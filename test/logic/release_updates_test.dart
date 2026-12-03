@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -42,7 +43,9 @@ void main() {
     final releases = updates('1.0.9', 'v1.0.10');
     await releases.check();
     expect(releases.available, '1.0.10');
-    expect(releases.page(releases.available!).path, '/eugggeneee/journal/releases/tag/v1.0.10');
+    final page = releases.page(releases.available!, platform: TargetPlatform.iOS, language: 'be');
+    expect(page.toString(), 'https://eugggeneee.github.io/journal/bel/ios/?version=v1.0.10&from=app#update');
+    expect(releases.page('1.0.10', platform: TargetPlatform.android, language: 'ru').path, '/journal/ru/android/');
   });
 
   test('беты, RC, черновики и ошибки сети не вызывают уведомлений', () async {

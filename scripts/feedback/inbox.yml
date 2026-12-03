@@ -1,0 +1,21 @@
+name: Обращения Journal
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: journal-feedback
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: python -m pip install 'PyNaCl==1.6.1'
+      - run: python import_messages.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOURNAL_PRIVATE_KEY: ${{ secrets.JOURNAL_PRIVATE_KEY }}

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appBuildName;
@@ -29,7 +30,22 @@ class ReleaseUpdates extends ChangeNotifier {
     return Version.parse(latest) > Version.parse(installed) ? latest : null;
   }
 
-  Uri page(String version) => Uri.https('github.com', '/eugggeneee/journal/releases/tag/v$version');
+  Uri page(String version, {TargetPlatform? platform, String? language}) {
+    final locale = switch (language ?? PlatformDispatcher.instance.locale.languageCode) {
+      'ru' => 'ru',
+      'be' => 'bel',
+      _ => 'en',
+    };
+    final route = switch (platform ?? defaultTargetPlatform) {
+      TargetPlatform.iOS => 'ios',
+      TargetPlatform.android => 'android',
+      _ => 'install',
+    };
+    return Uri.https('eugggeneee.github.io', '/journal/$locale/$route/', {
+      'version': 'v$version',
+      'from': 'app',
+    }).replace(fragment: 'update');
+  }
 
   bool get shouldNotify => available != null && _prefs.getString(_shown) != available;
   Future<bool> markShown(String version) => _prefs.setString(_shown, version);

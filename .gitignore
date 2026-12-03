@@ -2,6 +2,8 @@
 .dart_tool/
 .packages
 build/
+node_modules/
+graphify-out/
 .flutter-plugins
 .flutter-plugins-dependencies
 pubspec.lock

@@ -1,0 +1,42 @@
+"""Получить согласованные входные данные Pages от GitHub."""
+import argparse
+import json
+import subprocess
+from pathlib import Path
+
+from material import REPO, releases
+
+
+def git(*args):
+    return subprocess.check_output(['git', *map(str, args)], text=True).strip()
+
+
+def prepare(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    pages = subprocess.check_output(['gh','api','--paginate','--slurp',f'repos/{REPO}/releases?per_page=100'])
+    items = releases(json.loads(pages))
+    checkout = directory/'screens'
+    if not checkout.exists():
+        git('clone','--quiet','--depth=1','--single-branch','-b','screenshots',f'https://github.com/{REPO}.git',checkout)
+    else:
+        git('-C',checkout,'fetch','--quiet','--depth=1',f'https://github.com/{REPO}.git','refs/heads/screenshots')
+        git('-C',checkout,'checkout','--quiet','--detach','FETCH_HEAD')
+    for channel in ('stable','beta'):
+        release = next((r for r in items if r['channel']==channel),None)
+        manifest = checkout/'pack'/channel/'manifest.json'
+        if manifest.exists():
+            tag = json.loads(manifest.read_bytes())['tag']
+            git('fetch','--quiet','--depth=1','origin',f'refs/tags/{tag}:refs/tags/{tag}')
+        if not release:
+            continue
+        tag = release['tag']
+        name = f'Journal-{tag}-ios.ipa'
+        if name in release['assets']:
+            subprocess.run(['gh','release','download',tag,'--repo',REPO,'--pattern',name,'--dir',str(directory),'--clobber'],check=True)
+    (directory/'releases.json').write_bytes(pages)
+
+
+if __name__ == '__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('directory',type=Path)
+    prepare(parser.parse_args().directory)

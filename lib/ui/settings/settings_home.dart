@@ -148,7 +148,7 @@ class SettingsHomePage extends StatelessWidget {
                     child: BadgeRow(
                       icon: Icons.info_outline_rounded,
                       title: 'Версия ${releases.installed}',
-                      subtitle: next == null ? null : 'Доступно обновление до $next',
+                      subtitle: next == null ? null : 'Доступно обновление до $next. Для AltStore Classic и Obtainium откройте обновления в том же приложении.',
                       showChevron: next != null,
                     ),
                   );
