@@ -43,6 +43,38 @@ async function run() {
         page.on('pageerror', e => errors.push(e.message));
         await page.goto(base);
         await page.waitForURL('**/bel/');
+        for (const [locale, slug] of [['ru-RU','ru'],['en-GB','en'],['de-DE','en']]) {
+          const other = await browser.newContext({locale});
+          const localized = await other.newPage();
+          await localized.goto(base);
+          await localized.waitForURL('**/'+slug+'/');
+          await other.close();
+        }
+        await page.goto(base+'ru/ios/?from=app&version=v999.0.0#update');
+        assert.ok((await page.locator('#update').textContent()).includes('v999.0.0'));
+        await page.locator('footer [data-language="bel"]').click();
+        await page.waitForURL('**/bel/ios/?from=app&version=v999.0.0#update');
+        await page.goto(base);
+        await page.waitForURL('**/bel/');
+        await page.goto(base+'en/releases/');
+        await page.locator('[data-filter]').fill('no-such-release');
+        assert.ok(await page.locator('[data-empty]').isVisible());
+        await page.goto(base+'en/gallery/');
+        await page.locator('[data-filter]').fill('timetable');
+        const firstImage = page.locator('[data-zoom]:visible').first();
+        await firstImage.click();
+        await page.locator('dialog[open]').waitFor();
+        await page.keyboard.press('Escape');
+        assert.ok(await firstImage.evaluate(e => document.activeElement === e));
+        await page.goto(base+'bel/test-missing/');
+        await page.locator('[data-locale="bel"]:visible').waitFor();
+        await page.setViewportSize({width:844,height:390});
+        await page.goto(base+'bel/ios/');
+        await page.locator('html').evaluate(el => el.style.fontSize='200%');
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'landscape large text');
+        await page.locator('select[data-mode]').selectOption('dark');
+        assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
+        await page.locator('select[data-mode]').selectOption('auto');
         for (const width of [320,360,390,430,768,1024,1440,1920]) {
           await page.setViewportSize({width,height:850});
           const lang = width === 360 ? 'en' : width === 768 ? 'bel' : 'ru';

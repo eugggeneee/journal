@@ -4,7 +4,7 @@ function preference(key, value) {
     localStorage.setItem(key, value);
   } catch { /* Pages also work when storage is unavailable. */ }
 }
-const mode = document.querySelector('[data-mode]');
+const mode = document.querySelector('select[data-mode]');
 if (mode) {
   mode.value = preference('journal-mode') || 'auto';
   const apply = () => { document.documentElement.dataset.mode = mode.value; };

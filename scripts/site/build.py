@@ -124,9 +124,22 @@ def build(inputs, output):
     historical = history(inputs/'screens',items,output,galleries)
     assets = {}
     assets['key']=Path('site/feedback/public-key.txt').read_text().strip()
+    fonts = {}
+    font_dir = output/'assets/fonts'
+    font_dir.mkdir(parents=True,exist_ok=True)
+    for font in Path('site/assets/fonts').iterdir():
+        name = font.name
+        if font.suffix == '.woff2':
+            name = f'{font.stem}-{hashlib.sha256(font.read_bytes()).hexdigest()[:12]}.woff2'
+            fonts[font.name] = name
+        shutil.copyfile(font,font_dir/name)
     for key,src in [('css','site/assets/journal.css'),('js','site/assets/journal.js'),('logo','docs/logo.png'),('feedback',inputs/'feedback.js')]:
         path = Path(src)
-        hashed = f'assets/{path.stem}-{hashlib.sha256(path.read_bytes()).hexdigest()[:12]}{path.suffix}'
+        data = path.read_bytes()
+        if key == 'css':
+            for old,new in fonts.items():
+                data = data.replace(('fonts/'+old).encode(),('fonts/'+new).encode())
+        hashed = f'assets/{path.stem}-{hashlib.sha256(data).hexdigest()[:12]}{path.suffix}'
         (output/'assets').mkdir(exist_ok=True,parents=True)
         if key == 'logo':
             from PIL import Image
@@ -134,9 +147,8 @@ def build(inputs, output):
                 icon.thumbnail((96,96),Image.Resampling.LANCZOS)
                 icon.save(output/hashed,optimize=True)
         else:
-            shutil.copyfile(path,output/hashed)
+            (output/hashed).write_bytes(data)
         assets[key]=BASE+hashed
-    shutil.copytree('site/assets/fonts',output/'assets/fonts')
     shutil.copytree('assets/icons/preview',output/'icons')
     (output/'ios').mkdir()
     shutil.copyfile('docs/logo.png',output/'ios/icon.png')
