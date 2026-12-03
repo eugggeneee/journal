@@ -8,9 +8,9 @@ GUIDES = {
         [('Установите iTunes и iCloud с сайта Apple. Затем скачайте AltServer для Windows и запустите Setup.exe.',
           'Усталюйце iTunes і iCloud з сайта Apple. Спампуйце AltServer для Windows і запусціце Setup.exe.',
           'Install iTunes and iCloud from Apple. Download AltServer for Windows and run Setup.exe.'),
-         ('Запустите AltServer. Подключите разблокированный iPhone по USB, подтвердите доверие и включите синхронизацию по Wi-Fi в iTunes.',
-          'Запусціце AltServer. Падлучыце разблакаваны iPhone праз USB, пацвердзіце давер і ўключыце сінхранізацыю праз Wi-Fi у iTunes.',
-          'Start AltServer. Connect your unlocked iPhone by USB, trust the computer and enable Wi-Fi sync in iTunes.'),
+         ('Запустите AltServer от имени администратора. При запросе разрешите доступ к частным сетям. Войдите в iTunes. Подключите разблокированный iPhone по USB, подтвердите доверие и включите синхронизацию по Wi-Fi в iTunes.',
+          'Запусціце AltServer ад імя адміністратара. Пры запыце дазвольце доступ да прыватных сетак. Увайдзіце ў iTunes. Падлучыце разблакаваны iPhone праз USB, пацвердзіце давер і ўключыце сінхранізацыю праз Wi-Fi у iTunes.',
+          'Run AltServer as administrator. Allow private network access if prompted and sign in to iTunes. Connect your unlocked iPhone by USB, trust the computer and enable Wi-Fi sync in iTunes.'),
          ('В меню AltServer в области уведомлений выберите Install AltStore и своё устройство. Введите Apple Account в окне AltServer. На iPhone появится Classic.',
           'У меню AltServer у вобласці апавяшчэнняў выберыце Install AltStore і сваю прыладу. Увядзіце Apple Account у акне AltServer. На iPhone з’явіцца Classic.',
           'Open AltServer in the system tray. Choose Install AltStore and your device, then sign in to AltServer with your Apple Account. Classic appears on your home screen.')]),
@@ -51,9 +51,9 @@ GUIDES = {
           'Праверце нумар знойдзенага выпуску, дадайце Journal і выберыце Android APK. Наступную версію ўсталёўвайце кнопкай Update у Obtainium.',
           'Check the detected version, add Journal and choose its Android APK. Use Update in Obtainium for future versions.')]),
 }
-TRUST = ('На iPhone откройте Настройки → Основные → VPN и управление устройством и подтвердите доверие профилю своего Apple Account. При запросе iOS включите режим разработчика в разделе конфиденциальности, перезагрузите телефон и подтвердите включение.',
-         'На iPhone адкрыйце Налады → Асноўныя → VPN і кіраванне прыладай і пацвердзіце давер профілю свайго Apple Account. Калі iOS запытае, уключыце рэжым распрацоўшчыка ў наладах прыватнасці, перазапусціце тэлефон і пацвердзіце ўключэнне.',
-         'On iPhone, open Settings → General → VPN & Device Management and trust your Apple Account profile. If iOS asks for Developer Mode, enable it in Privacy & Security, restart the phone and confirm.')
+TRUST = ('На iPhone откройте Настройки → Основные → VPN и управление устройством и подтвердите доверие профилю своего Apple Account. В iOS 16 и новее включите режим разработчика в разделе конфиденциальности, перезагрузите телефон и подтвердите включение.',
+         'На iPhone адкрыйце Налады → Асноўныя → VPN і кіраванне прыладай і пацвердзіце давер профілю свайго Apple Account. У iOS 16 і навейшых версіях уключыце рэжым распрацоўшчыка ў наладах прыватнасці, перазапусціце тэлефон і пацвердзіце ўключэнне.',
+         'On iPhone, open Settings → General → VPN & Device Management and trust your Apple Account profile. On iOS 16 or later, enable Developer Mode in Privacy & Security, restart the phone and confirm.')
 
 
 def guide(page, key, has_beta=True):
@@ -65,6 +65,14 @@ def guide(page, key, has_beta=True):
             'Адкрыйце Classic, вярніцеся на старонку ўсталявання Journal і дадайце крыніцу выбранага канала.',
             'Open Classic, return to Journal’s installation page and add your chosen channel’s source.')])
     extra = ''
+    if key in ('windows','mac'):
+        filename = 'altinstaller.zip' if key == 'windows' else 'altserver.zip'
+        label = t('Скачать AltServer','Спампаваць AltServer','Download AltServer')
+        extra = f'<a class="button alt" href="https://cdn.altstore.io/file/altstore/{filename}">{label}</a>'
+        if key == 'mac':
+            extra += '<p>AltServer · macOS 11+. '+t('Для macOS 10.14–10.15 в инструкции AltStore есть версия 1.6.2.','Для macOS 10.14–10.15 у інструкцыі AltStore ёсць версія 1.6.2.','For macOS 10.14–10.15 the official guide links to AltServer 1.6.2.')+'</p>'
+        else:
+            extra += '<p><a href="https://www.apple.com/itunes/download/win64">iTunes · 64-bit</a> · <a href="https://www.apple.com/itunes/download/win32">iTunes · 32-bit</a></p>'
     if key == 'obtainium':
         extra = '<p><code>https://github.com/eugggeneee/journal</code></p><p>Beta · <code>-beta\\.[0-9]+$</code></p><a href="https://obtainium.imranr.dev/">Obtainium</a>'
     content = ''.join(f'<li class="step">{escape(t(*step))}</li>' for step in steps)
@@ -79,4 +87,4 @@ def guide(page, key, has_beta=True):
     links = page.link(platform+'/',t('Стабильная версия','Стабільная версія','Stable release'),'button')
     if has_beta:
         links += page.link(platform+'/beta/',t('Бета','Бэта','Beta'),'button alt')
-    return f'<article class="article"><h1>{t(*title)}</h1>{flow}<ol>{content}</ol>{extra}<p><a href="{url}">{t("Инструкция разработчика","Інструкцыя распрацоўшчыка","Developer’s guide")}</a></p><div class="actions">{links}</div></article>'
+    return f'<article class="article"><h1>{t(*title)}</h1>{flow}{extra}<ol>{content}</ol><p><time datetime="2026-12-03">2026-12-03</time> · <a href="{url}">{t("Инструкция разработчика","Інструкцыя распрацоўшчыка","Developer’s guide")}</a></p><div class="actions">{links}</div></article>'

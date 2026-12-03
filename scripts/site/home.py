@@ -20,7 +20,7 @@ def home(page, gallery, palette, stable, beta):
 'Дзённік навучэнца МГТЭК. Цяпер другая пара. Аўдыторыя і заданні на сёння — у Journal.',
 'A student journal for MGTK. Second class is underway. Find your room and today’s assignments in Journal.')}</p>
 <div class="actions">{ios}{android}</div></div><figure class="stage">
-<img fetchpriority="high" width="480" height="990" sizes="(max-width:700px) 310px, 252px" srcset="{gallery.screen('home-default',width=320)} 320w, {hero} 480w" src="{hero}" alt="{t('Главная Journal в 11:10','Галоўны экран Journal а 11:10','Journal home at 11:10')}"></figure></section>'''
+<img fetchpriority="high" width="480" height="990" sizes="(max-width:700px) 310px, 252px" srcset="{gallery.screen('home-default',width=320)} 320w, {hero} 480w" src="{hero}" alt="{t('Главная Journal в 11:10','Галоўны экран Journal а 11:10','Journal home at 11:10')}"><figcaption class="capture-label">iPhone 17 · Journal {gallery.tag}</figcaption></figure></section>'''
     moments = [
         ('schedule', t('Найти кабинет','Знайсці аўдыторыю','Find your classroom'),
          t('Откройте пару в расписании. Здесь предмет, преподаватель, кабинет и задания. Загруженные дни доступны офлайн.',
@@ -53,12 +53,15 @@ def home(page, gallery, palette, stable, beta):
 <label><input type="checkbox" data-demo-dark> {t('Тёмный экран','Цёмны экран','Dark screen')}</label></div>
 <figure class="shot"><img data-preview loading="lazy" src="{gallery.screen('home-default',width=320)}" alt="Journal" width="320" height="680"></figure></section>'''
     themes += '<noscript>'+link('gallery/',t('Все темы в галерее','Усе тэмы ў галерэі','View all themes in the gallery'))+'</noscript>'
-    notes = next((line.lstrip('-* ') for line in stable['notes'].splitlines() if line.strip()), '')
-    news = f'''<section class="section"><div class="news"><h2>{t('Что нового','Што новага','What’s new')}</h2>
-<p>{stable['tag']} · <time>{stable['date']}</time></p><details open><summary>{t('Из заметок автора','З GitHub · на мове аўтара','From GitHub · original language')}</summary><p lang="ru">{escape(notes)}</p></details>
-<div class="actions">{link('releases/'+stable['tag']+'/', t('О выпуске','Пра выпуск','Release notes'))}
-{link('releases/beta/', t('Бета-версия','Бэта-версія','Beta channel')) if beta else ''}
-{link('releases/',t('Все выпуски','Усе выпускі','All releases'))}</div></div></section>'''
+    if stable:
+        notes = next((line.lstrip('-* ') for line in stable['notes'].splitlines() if line.strip()), '')
+        news = f'''<section class="section"><div class="news"><h2>{t('Что нового','Што новага','What’s new')}</h2>
+    <p>{stable['tag']} · <time>{stable['date']}</time></p><details open><summary>{t('Из заметок автора','З GitHub · на мове аўтара','From GitHub · original language')}</summary><p lang="ru">{escape(notes)}</p></details>
+    <div class="actions">{link('releases/'+stable['tag']+'/', t('О выпуске','Пра выпуск','Release notes'))}
+    {link('releases/beta/', t('Бета-версия','Бэта-версія','Beta channel')) if beta else ''}
+    {link('releases/',t('Все выпуски','Усе выпускі','All releases'))}</div></div></section>'''
+    else:
+        news = '<section class="section"><h2>'+t('Что нового','Што новага','What’s new')+'</h2><p>'+t('Стабильных выпусков пока нет.','Пакуль няма стабільных выпускаў.','No stable releases have been published.')+'</p>'+link('releases/',t('Все выпуски','Усе выпускі','All releases'))+'</section>'
     start = f'''<section class="section"><h2>{t('Начните со своей группы','Пачніце са сваёй групы','Start with your group')}</h2>
 <p>{t('При первом запуске выберите группу и проверьте звонки для будней, субботы и сокращённого дня. Journal читает расписание с открытой страницы колледжа. Приложение неофициальное.',
 'Пры першым запуску выберыце групу і праверце званкі для будняў, суботы і скарочанага дня. Journal чытае расклад з адкрытай старонкі каледжа. Гэта неафіцыйная праграма.',

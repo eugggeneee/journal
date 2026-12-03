@@ -50,12 +50,14 @@ async function run() {
           await localized.waitForURL('**/'+slug+'/');
           await other.close();
         }
-        await page.goto(base+'ru/ios/?from=app&version=v999.0.0#update');
-        assert.ok((await page.locator('#update').textContent()).includes('v999.0.0'));
-        await page.locator('footer [data-language="bel"]').click();
-        await page.waitForURL('**/bel/ios/?from=app&version=v999.0.0#update');
-        await page.goto(base);
-        await page.waitForURL('**/bel/');
+        if (data.channels.stable) {
+          await page.goto(base+'ru/ios/?from=app&version=v999.0.0#update');
+          assert.ok((await page.locator('#update').textContent()).includes('v999.0.0'));
+          await page.locator('footer [data-language="bel"]').click();
+          await page.waitForURL('**/bel/ios/?from=app&version=v999.0.0#update');
+          await page.goto(base);
+          await page.waitForURL('**/bel/');
+        }
         await page.goto(base+'en/releases/');
         await page.locator('[data-filter]').fill('no-such-release');
         assert.ok(await page.locator('[data-empty]').isVisible());
@@ -112,7 +114,7 @@ async function run() {
         if (engine === chromium) await fs.writeFile(path.join(captures,'test-envelope.txt'),await page.locator('[data-envelope]').inputValue());
         const plain = await browser.newPage({javaScriptEnabled:false});
         await plain.goto(base+'bel/ios/');
-        assert.equal(await plain.locator('a[href$=".ipa"]').count(),data.channels.stable.assets.ios ? 1 : 0);
+        assert.equal(await plain.locator('a[href$=".ipa"]').count(),data.channels.stable?.assets.ios ? 1 : 0);
         assert.deepEqual(errors,[]);
         if (engine === chromium) await require('./performance.cjs').measure(browser,base,captures);
         console.log(engine.name()+': размеры, языки, темы, четыре установки, шифрование и HTML без JavaScript прошли');

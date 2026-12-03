@@ -23,3 +23,5 @@ dialog{color:var(--ink);background:var(--paper);border:1px solid var(--rule);bor
 @media(min-width:701px){.episodes{display:block;position:relative;min-height:33rem;padding-block:2rem}.episode{width:50%;padding:1rem 1rem 1rem 0}.episode img{position:absolute;top:0;right:12%;height:32rem;width:auto;max-width:33%}.episode p{max-width:33ch}.episodes:before{content:"";position:absolute;inset:0 0 0 54%;border-radius:1.8rem;background:var(--wash)}}
 
 .article .guide-flow{list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:1.2rem;margin:1.5rem 0;background:var(--wash);border-radius:1rem;font-weight:650}.guide-flow li{display:inline-flex;align-items:center;gap:.5rem;margin:0}.guide-flow li+li:before{content:"→";color:var(--blue)}.installer-choice{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin-block:1rem}
+
+.capture-label{position:absolute;right:.5rem;bottom:.4rem;background:var(--wash);color:var(--blue);padding:.2rem .55rem;border-radius:.4rem;font-size:.8rem}.handoff label{display:block;margin-block:.5rem}.handoff input{width:min(38rem,100%)}

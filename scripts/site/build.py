@@ -58,7 +58,7 @@ def localized(page, output, items, latest, galleries, palette, historical):
         return ''.join(link(prefix + platform + '/', title, 'button alt')
                        for platform,title in [('ios','iPhone / iPad'),('android','Android')])
     write('', t('Дневник студента МГТЭК','Дзённік навучэнца МГТЭК','Student journal for MGTK'),
-          home(page,galleries['stable'],palette,latest['stable'],latest.get('beta')))
+          home(page,galleries['stable'],palette,latest.get('stable'),latest.get('beta')))
     archive = ''
     for item in items:
         tag, channel = item['tag'], item['channel']
@@ -80,6 +80,14 @@ def localized(page, output, items, latest, galleries, palette, historical):
             for platform in ('ios','android'):
                 route = platform+'/' + ('beta/' if channel=='beta' else '')
                 write(route,tag+' · '+platform,install(page,platform,item,latest,gallery))
+    for channel in ('stable','beta'):
+        if channel in latest:
+            continue
+        title = t('Выпуск пока недоступен','Выпуск пакуль недаступны','No published release')
+        fallback = intro(title, link('releases/',t(*NAV['releases/']),'button'))
+        write('releases/'+channel+'/',title,fallback)
+        for platform in ('ios','android'):
+            write(platform+'/'+('beta/' if channel=='beta' else ''),title,fallback)
     search = t('Поиск по версии','Пошук па версіі','Search versions')
     empty = t('Ничего не найдено','Нічога не знойдзена','No matches')
     filters = '<select data-channel aria-label="'+t('Канал','Канал','Channel')+'"><option value="">'+t('Все каналы','Усе каналы','All channels')+'</option><option>stable</option><option>beta</option><option>rc</option></select>'
@@ -113,14 +121,17 @@ def localized(page, output, items, latest, galleries, palette, historical):
     privacy = t('Записи и настройки Journal хранятся на устройстве. Расписание загружается с сайта колледжа, обновления проверяются через GitHub. Сайт сохраняет выбранный язык и оформление в браузере.',
         'Запісы і налады Journal захоўваюцца на прыладзе. Расклад загружаецца з сайта каледжа, абнаўленні правяраюцца праз GitHub. Сайт захоўвае выбраную мову і афармленне ў браўзеры.',
         'Journal stores records and settings on your device. It fetches the timetable from the college and checks GitHub for updates. The website saves language and appearance preferences in your browser.')
-    write('privacy/',t(*NAV['privacy/']),intro(t(*NAV['privacy/']),f'<p>{privacy}</p>'))
+    delivery = t('При отправке обращения браузер шифрует сообщение и контакт для разработчика. После подтверждения в GitHub имя аккаунта и факт отправки видны публично. Расшифрованное обращение хранится в закрытом репозитории разработчика.',
+        'Пры адпраўцы звароту браўзер шыфруе паведамленне і кантакт для распрацоўшчыка. Пасля пацвярджэння ў GitHub імя акаўнта і факт адпраўкі бачныя публічна. Расшыфраваны зварот захоўваецца ў закрытым рэпазіторыі распрацоўшчыка.',
+        'When you send feedback, your browser encrypts the message and contact details for the developer. After you confirm on GitHub, your account name and the fact that you sent a message are public. The developer receives the decrypted message in a private repository.')
+    write('privacy/',t(*NAV['privacy/']),intro(t(*NAV['privacy/']),f'<p>{privacy}</p><h2>{t(*NAV["feedback/"])}</h2><p>{delivery}</p>'))
     write('feedback/',t(*NAV['feedback/']),feedback(page))
 
 
 def build(inputs, output):
     items = releases(read_json(inputs / 'releases.json'))
     latest = {c:next(r for r in items if r['channel']==c) for c in ('stable','beta') if any(r['channel']==c for r in items)}
-    galleries = {c:Gallery(inputs/'screens',c,output) for c in latest if (inputs/'screens/pack'/c/'manifest.json').exists()}
+    galleries = {c:Gallery(inputs/'screens',c,output) for c in ('stable','beta') if (inputs/'screens/pack'/c/'manifest.json').exists()}
     historical = history(inputs/'screens',items,output,galleries)
     assets = {}
     assets['key']=Path('site/feedback/public-key.txt').read_text().strip()
