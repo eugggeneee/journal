@@ -4,12 +4,7 @@
 
 ### Скачать
 
-| Платформа | Файл | Установка |
-|---|---|---|
-| Android | `Journal-{{TAG}}-android.apk` | Открыть файл и разрешить установку из этого источника |
-| iPhone, iPad | [Скачать IPA](https://github.com/{{REPO}}/releases/download/{{TAG}}/Journal-{{TAG}}-ios.ipa) | В AltStore Classic или SideStore открыть **My Apps → +** и выбрать файл. На компьютере можно использовать [Sideloadly](https://sideloadly.io) |
-
-Для установки стабильной версии и дальнейших обновлений [добавьте источник Journal в AltStore Classic или SideStore](https://eugggeneee.github.io/journal/ios/).
+[Установить Journal {{TAG}} на iPhone или iPad](https://eugggeneee.github.io/journal/ru/releases/{{TAG}}/ios/) · [Установить на Android](https://eugggeneee.github.io/journal/ru/releases/{{TAG}}/android/).
 
 - Android-сборка {{ANDROID_SIGNING}}.
 - iOS-сборка не подписана Apple: подпись ставит AltStore или Sideloadly при установке.

@@ -6,7 +6,6 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from PIL import Image
 
 REPO = 'eugggeneee/journal'
 BASE = '/journal/'
@@ -65,6 +64,7 @@ class Gallery:
         path = self.output / dest
         path.parent.mkdir(parents=True, exist_ok=True)
         if width:
+            from PIL import Image
             with Image.open(src) as im:
                 im.thumbnail((width, 2**14), Image.Resampling.LANCZOS)
                 im.save(path, quality=85, method=4)

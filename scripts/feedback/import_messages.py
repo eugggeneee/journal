@@ -6,6 +6,7 @@ import re
 import subprocess
 
 from nacl.public import PrivateKey, SealedBox
+from nacl.exceptions import CryptoError
 
 
 def api(endpoint, *args, body=None):
@@ -36,7 +37,7 @@ def main():
             data = json.loads(decoded)
             if not isinstance(data, dict) or not isinstance(data.get('message'), str):
                 continue
-        except (ValueError, TypeError, RuntimeError):
+        except (ValueError, TypeError, CryptoError):
             continue
         # Отступ сохраняет текст пользователя как код Markdown и исключает упоминания.
         lines = [marker,issue['html_url'],'']

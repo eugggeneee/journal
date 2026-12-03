@@ -20,7 +20,7 @@ def home(page, gallery, palette, stable, beta):
 'Дзённік навучэнца МГТЭК. Цяпер другая пара. Аўдыторыя і заданні на сёння — у Journal.',
 'A student journal for MGTK. Second class is underway. Find your room and today’s assignments in Journal.')}</p>
 <div class="actions">{ios}{android}</div></div><figure class="stage">
-<img fetchpriority="high" width="480" height="990" src="{hero}" alt="{t('Главная Journal в 11:10','Галоўны экран Journal а 11:10','Journal home at 11:10')}"></figure></section>'''
+<img fetchpriority="high" width="480" height="990" sizes="(max-width:700px) 310px, 252px" srcset="{gallery.screen('home-default',width=320)} 320w, {hero} 480w" src="{hero}" alt="{t('Главная Journal в 11:10','Галоўны экран Journal а 11:10','Journal home at 11:10')}"></figure></section>'''
     moments = [
         ('schedule', t('Найти кабинет','Знайсці аўдыторыю','Find your classroom'),
          t('Откройте пару в расписании. Здесь предмет, преподаватель, кабинет и задания. Загруженные дни доступны офлайн.',
@@ -36,8 +36,11 @@ def home(page, gallery, palette, stable, beta):
            'The due date and note stay with the class. Mark the assignment complete when you finish.'))]
     stories = ''
     for index, (scene, label, copy) in enumerate(moments):
-        stories += f'<details class="episode" name="episode" {"open" if index == 0 else ""}><summary>{label}</summary><p>{copy}</p><a href="{gallery.screen(scene,width=0,framed=False)}"><img loading="lazy" width="240" height="522" src="{gallery.screen(scene,width=360,framed=False)}" alt="{label}"></a></details>'
+        stories += f'<details class="episode" name="episode" {"open" if index == 0 else ""}><summary>{label}</summary><p>{copy}</p><a data-zoom href="{gallery.screen(scene,width=0,framed=False)}"><img loading="lazy" width="240" height="522" src="{gallery.screen(scene,width=360,framed=False)}" alt="{label}"></a></details>'
     story = f'<section class="section"><h2>{t("Один учебный день","Адзін навучальны дзень","A day at college")}</h2><div class="episodes">{stories}</div></section>'
+    lesson = gallery.screen('lesson',width=360,framed=False)
+    detail = t('Пара крупным планом','Пара буйным планам','Inside a class')
+    story += f'<section class="section split lesson"><div><h2>{detail}</h2><p>{moments[0][2]}</p>{link("help/offline/",t("Расписание без сети","Расклад без інтэрнэту","Using the timetable offline"))}</div><figure class="shot"><a data-zoom href="{gallery.screen("lesson",width=0,framed=False)}"><img src="{lesson}" alt="{detail}" width="240" height="522" loading="lazy"></a></figure></section>'
     buttons = ''
     for index, item in enumerate(palette):
         label = t(item['name'], THEMES_BE[index], THEMES_EN[index])
@@ -49,14 +52,15 @@ def home(page, gallery, palette, stable, beta):
 <strong aria-live="polite" data-name>{t('Стандартная','Стандартная','Standard')}</strong></div>
 <label><input type="checkbox" data-demo-dark> {t('Тёмный экран','Цёмны экран','Dark screen')}</label></div>
 <figure class="shot"><img data-preview loading="lazy" src="{gallery.screen('home-default',width=320)}" alt="Journal" width="320" height="680"></figure></section>'''
+    themes += '<noscript>'+link('gallery/',t('Все темы в галерее','Усе тэмы ў галерэі','View all themes in the gallery'))+'</noscript>'
     notes = next((line.lstrip('-* ') for line in stable['notes'].splitlines() if line.strip()), '')
     news = f'''<section class="section"><div class="news"><h2>{t('Что нового','Што новага','What’s new')}</h2>
-<p>{stable['tag']} · <time>{stable['date']}</time></p><p lang="ru">{escape(notes)}</p>
+<p>{stable['tag']} · <time>{stable['date']}</time></p><details open><summary>{t('Из заметок автора','З GitHub · на мове аўтара','From GitHub · original language')}</summary><p lang="ru">{escape(notes)}</p></details>
 <div class="actions">{link('releases/'+stable['tag']+'/', t('О выпуске','Пра выпуск','Release notes'))}
 {link('releases/beta/', t('Бета-версия','Бэта-версія','Beta channel')) if beta else ''}
 {link('releases/',t('Все выпуски','Усе выпускі','All releases'))}</div></div></section>'''
     start = f'''<section class="section"><h2>{t('Начните со своей группы','Пачніце са сваёй групы','Start with your group')}</h2>
 <p>{t('При первом запуске выберите группу и проверьте звонки для будней, субботы и сокращённого дня. Journal читает расписание с открытой страницы колледжа. Приложение неофициальное.',
 'Пры першым запуску выберыце групу і праверце званкі для будняў, суботы і скарочанага дня. Journal чытае расклад з адкрытай старонкі каледжа. Гэта неафіцыйная праграма.',
-'Choose your group, then confirm bell times for weekdays, Saturdays and shortened days. Journal is an independent app that reads the college’s public timetable.')}</p><div class="actions">{ios}{android}</div></section>'''
+'Choose your group, then confirm bell times for weekdays, Saturdays and shortened days. Journal is an independent app that reads the college’s public timetable.')}</p><div class="actions">{ios}{android}{link("help/",t("Помощь","Дапамога","Help"))}</div></section>'''
     return hero_html + story + themes + news + start

@@ -5,12 +5,17 @@ import json
 from html import escape
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 from tempfile import mkdtemp
 
+from catalog_media import attach
+from gallery_labels import scene_name
 from guides import GUIDES, guide
 from feedback import feedback
+from help_pages import TOPICS, help_topic, not_found
 from home import home
+from history import history
 from install import install
 from layout import LANGS, NAV, Page, chooser
 from material import BASE, ORIGIN, Gallery, read_json, releases
@@ -32,22 +37,16 @@ def catalog(output, release, gallery, inputs):
         return
     source = make_source(release['raw'], inputs / filename)
     app = source['apps'][0]
-    app['iconURL'] = source['iconURL'] = ORIGIN + BASE + 'ios/icon.png'
     app['versions'][0]['localizedDescription'] = release['notes']
-    if gallery and gallery.tag == tag:
-        source['headerURL'] = ORIGIN + gallery.image('mockups/overview.webp', 1000)
-        app['screenshotURLs'] = [ORIGIN + gallery.screen(scene, mode, 540, False)
-                                 for scene in ['home-default','schedule','grades','absences','tasks']
-                                 for mode in ['light','dark']]
-    else:
-        source.pop('headerURL', None)
+    release['minIOS'] = app['versions'][0]['minOSVersion']
+    attach(output,release,gallery,source)
     text = json.dumps(source, ensure_ascii=False, indent=2) + '\n'
     save(output / 'ios' / (channel+'.json'), text)
     if channel == 'stable':
         save(output / 'ios/source.json', text)
 
 
-def localized(page, output, items, latest, galleries, palette):
+def localized(page, output, items, latest, galleries, palette, historical):
     t, link = page.t, page.link
     def write(route, title, content):
         page.write(output, route, title, content)
@@ -67,7 +66,10 @@ def localized(page, output, items, latest, galleries, palette):
         archive += f'<div data-search="{tag} {channel}">{row(prefix,tag+" · "+item["date"])}</div>'
         label = t('Заметки автора в GitHub','З GitHub · на мове аўтара','From GitHub · original language')
         notes = ''.join(f'<p lang="ru">{escape(line.lstrip("-* "))}</p>' for line in item['notes'].splitlines() if line.strip())
-        content = f'<article class="article"><p>{channel} · {item["date"]}</p><h1>Journal {tag}</h1><details open><summary>{label}</summary>{notes}</details><div class="actions">{platforms(prefix)}</div></article>'
+        report = link('feedback/?version='+tag,t('Сообщить о проблеме','Паведаміць пра праблему','Report a problem'))
+        content = f'<article class="article"><p>{channel} · {item["date"]}</p><h1>Journal {tag}</h1><details open><summary>{label}</summary><p>{t("Описание взято со страницы выпуска.","Апісанне ўзята са старонкі выпуску і падаецца ў арыгінале.","These notes appear in the author’s original language.")}</p>{notes}</details><div class="actions">{platforms(prefix)}</div><p>{report}</p></article>'
+        if tag in historical:
+            content += f'<figure><img loading="lazy" width="800" style="max-width:100%;height:auto" src="{historical[tag]["url"]}" alt="Journal {tag}"></figure>'
         write(prefix,tag,content)
         gallery = galleries.get(channel)
         for platform in ('ios','android'):
@@ -79,24 +81,34 @@ def localized(page, output, items, latest, galleries, palette):
                 route = platform+'/' + ('beta/' if channel=='beta' else '')
                 write(route,tag+' · '+platform,install(page,platform,item,latest,gallery))
     search = t('Поиск по версии','Пошук па версіі','Search versions')
-    write('releases/',t(*NAV['releases/']),intro(t(*NAV['releases/']),f'<label>{search} <input type="search" data-filter></label>'+archive))
-    write('install/',t(*NAV['install/']),intro(t(*NAV['install/']),'<h2>'+t('Стабильная версия','Стабільная версія','Stable release')+'</h2><div class="actions">'+platforms()+'</div><h2>Beta</h2><div class="actions">'+link('ios/beta/','iPhone / iPad','button alt')+link('android/beta/','Android','button alt')+'</div>'))
+    empty = t('Ничего не найдено','Нічога не знойдзена','No matches')
+    filters = '<select data-channel aria-label="'+t('Канал','Канал','Channel')+'"><option value="">'+t('Все каналы','Усе каналы','All channels')+'</option><option>stable</option><option>beta</option><option>rc</option></select>'
+    write('releases/',t(*NAV['releases/']),intro(t(*NAV['releases/']),f'<label>{search} <input type="search" data-filter></label>'+filters+archive+f'<p hidden data-empty>{empty}</p>'))
+    channel_choices = '<h2>'+t('Стабильная версия','Стабільная версія','Stable release')+'</h2><div class="actions">'+platforms()+'</div>'
+    if 'beta' in latest:
+        channel_choices += '<h2>'+t('Бета-версия','Бэта-версія','Beta release')+'</h2><div class="actions">'+link('ios/beta/','iPhone / iPad','button alt')+link('android/beta/','Android','button alt')+'</div>'
+    write('install/',t(*NAV['install/']),intro(t(*NAV['install/']),channel_choices))
     albums = ''
     for channel,g in galleries.items():
         shots = ''
         for scene in g.manifest['scenes']:
             for mode in ('light','dark'):
-                name = scene+' · '+mode
+                name = scene_name(page,scene,palette) + ' · ' + (t('Светлый','Светлы','Light') if mode=='light' else t('Тёмный','Цёмны','Dark'))
                 src = g.screen(scene,mode,240,False)
                 full = g.screen(scene,mode,0,False)
-                shots += f'<figure data-search="{name} {channel} {g.tag}"><a href="{full}"><img loading="lazy" width="240" height="522" src="{src}" alt="{name}"></a><figcaption>{name}</figcaption></figure>'
+                shots += f'<figure data-search="{name} {channel} {g.tag}"><a data-zoom href="{full}"><img loading="lazy" width="240" height="522" src="{src}" alt="{name}"></a><figcaption>{name}</figcaption></figure>'
         albums += f'<details><summary>{channel} · {g.tag}</summary><div class="shots">{shots}</div></details>'
-    write('gallery/',t(*NAV['gallery/']),intro(t(*NAV['gallery/']),f'<input type="search" aria-label="{search}" data-filter>{albums}'))
+    search = t('Найти экран','Знайсці экран','Find a screen')
+    write('gallery/',t(*NAV['gallery/']),intro(t(*NAV['gallery/']),f'<input type="search" aria-label="{search}" placeholder="{search}" data-filter>{albums}<p data-empty hidden>{empty}</p>'))
     help_links = ''
     for key,(titles,_,_) in GUIDES.items():
         route='help/'+key+'/'
         help_links += row(route,t(*titles))
-        write(route,t(*titles),guide(page,key))
+        write(route,t(*titles),guide(page,key, bool(latest.get("beta"))))
+    for key,(titles,_,_) in TOPICS.items():
+        route='help/'+key+'/'
+        help_links += row(route,t(*titles))
+        write(route,t(*titles),help_topic(page,key,galleries['stable']))
     write('help/',t(*NAV['help/']),intro(t(*NAV['help/']),help_links))
     privacy = t('Записи и настройки Journal хранятся на устройстве. Расписание загружается с сайта колледжа, обновления проверяются через GitHub. Сайт сохраняет выбранный язык и оформление в браузере.',
         'Запісы і налады Journal захоўваюцца на прыладзе. Расклад загружаецца з сайта каледжа, абнаўленні правяраюцца праз GitHub. Сайт захоўвае выбраную мову і афармленне ў браўзеры.',
@@ -109,13 +121,20 @@ def build(inputs, output):
     items = releases(read_json(inputs / 'releases.json'))
     latest = {c:next(r for r in items if r['channel']==c) for c in ('stable','beta') if any(r['channel']==c for r in items)}
     galleries = {c:Gallery(inputs/'screens',c,output) for c in latest if (inputs/'screens/pack'/c/'manifest.json').exists()}
+    historical = history(inputs/'screens',items,output,galleries)
     assets = {}
     assets['key']=Path('site/feedback/public-key.txt').read_text().strip()
     for key,src in [('css','site/assets/journal.css'),('js','site/assets/journal.js'),('logo','docs/logo.png'),('feedback',inputs/'feedback.js')]:
         path = Path(src)
         hashed = f'assets/{path.stem}-{hashlib.sha256(path.read_bytes()).hexdigest()[:12]}{path.suffix}'
         (output/'assets').mkdir(exist_ok=True,parents=True)
-        shutil.copyfile(path,output/hashed)
+        if key == 'logo':
+            from PIL import Image
+            with Image.open(path) as icon:
+                icon.thumbnail((96,96),Image.Resampling.LANCZOS)
+                icon.save(output/hashed,optimize=True)
+        else:
+            shutil.copyfile(path,output/hashed)
         assets[key]=BASE+hashed
     shutil.copytree('site/assets/fonts',output/'assets/fonts')
     shutil.copytree('assets/icons/preview',output/'icons')
@@ -125,12 +144,29 @@ def build(inputs, output):
     for channel,release in latest.items():
         catalog(output,release,galleries.get(channel),inputs)
     palette=read_json(Path('assets/icons/palette.json'))
+    snapshot = {'site': subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
+                'screenshots': galleries['stable'].ref, 'channels': {}}
+    for channel, release in latest.items():
+        files = {}
+        for platform, ext in [('ios','ipa'),('android','apk')]:
+            name = f'Journal-{release["tag"]}-{platform}.{ext}'
+            if name in release['assets']:
+                files[platform] = release['assets'][name]['browser_download_url']
+        snapshot['channels'][channel] = dict(tag=release['tag'],assets=files)
+    save(output/'build.json', json.dumps(snapshot,indent=2)+'\n')
     for language in LANGS:
-        localized(Page(language,assets),output,items,latest,galleries,palette)
+        localized(Page(language,assets),output,items,latest,galleries,palette,historical)
     for route in ('','ios/','android/','install/'):
         save(output/route/'index.html',chooser(route))
-    save(output/'404.html', '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 · Journal</title><link rel="stylesheet" href="'+assets['css']+'"><main class="intro"><h1>404</h1><p>Страница не найдена · Старонка не знойдзена · Page not found</p>'+''.join(f'<p><a href="{BASE}{k}/">{v[1]} → Journal</a></p>' for k,v in LANGS.items())+'</main>')
-    entries = [d for g in galleries.values() for d in g.registry.values()]
+    save(output/'404.html', not_found(assets))
+    locations = {}
+    import re
+    for file in output.rglob('*.html'):
+        route = BASE + file.relative_to(output).as_posix().removesuffix('index.html')
+        for asset_url in set(re.findall(r'(/journal/media/[^" ]+?\.webp)',file.read_text(encoding='utf-8'))):
+            locations.setdefault(asset_url, []).append(route)
+    entries = [dict(d, pages=sorted(locations.get(d['url'], []))) for g in galleries.values() for d in g.registry.values()]
+    entries += [dict(d,pages=sorted(locations.get(d['url'],[]))) for d in historical.values()]
     save(output/'media/sources.json',json.dumps(entries,ensure_ascii=False,indent=2))
     urls = sorted(ORIGIN+BASE+p.parent.relative_to(output).as_posix()+'/' for k in LANGS for p in (output/k).rglob('index.html'))
     save(output/'sitemap.xml','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join(f'<url><loc>{u}</loc></url>' for u in urls)+'</urlset>')

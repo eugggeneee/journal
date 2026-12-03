@@ -34,18 +34,22 @@ def install(page, platform, release, latest, gallery):
     guide = link('help/apk/' if platform == 'android' else 'help/windows/',
                  t('Пошаговая инструкция','Пакрокавая інструкцыя','Step-by-step guide'))
     sections = ''
+    choice = ''
+    if platform == 'ios' and release.get('minIOS'):
+        choice += '<p>Journal · iOS / iPadOS '+escape(release['minIOS'])+'+</p>'
     if platform == 'ios':
-        if channel != 'rc' and current:
+        if channel != 'rc' and current and f'Journal-{current["tag"]}-ios.ipa' in current['assets']:
             source = ORIGIN + BASE + 'ios/' + channel + '.json'
             label = t('Добавить источник','Дадаць крыніцу','Add source')
-            sections += f'''<section><h2>AltStore Classic</h2><p>{t('Источник предлагает','Крыніца прапануе','This source offers')} {current["tag"]}.</p>
+            choice += f'<div class="installer-choice"><a class="button" href="#classic">{t("Classic уже установлен","Classic ужо ўсталяваны","I have Classic")}</a><a class="button alt" href="#first">{t("Устанавливаю впервые","Усталёўваю ўпершыню","First installation")}</a></div>'
+            sections += f'''<section id="classic"><h2>AltStore Classic</h2><p>{t('Источник предлагает','Крыніца прапануе','This source offers')} {current["tag"]}.</p>
 <a class="button" href="altstore-classic://source?url={quote(source,safe='')}">{label} · {names[channel]}</a>
 <p>{t('В Classic подтвердите добавление, откройте Journal в новом источнике и нажмите кнопку установки.',
 'У Classic пацвердзіце даданне, адкрыйце Journal у новай крыніцы і націсніце кнопку ўсталявання.',
 'Confirm in Classic, open Journal in the new source and tap Install.')}</p>
 <label>Sources → + <input readonly id="source-url" value="{source}"></label>
 <button type="button" data-copy="source-url" data-done="{t('Скопировано','Скапіявана','Copied')}">{t('Скопировать адрес','Скапіяваць адрас','Copy URL')}</button>
-<p>{t('Устанавливаете Classic впервые? Выберите компьютер.','Усталёўваеце Classic упершыню? Выберыце камп’ютар.','Setting up Classic for the first time? Choose your computer.')}</p><div class="actions">{link('help/windows/','Windows','button alt')}{link('help/mac/','macOS','button alt')}</div></section>'''
+<p id="first">{t('Устанавливаете Classic впервые? Выберите компьютер.','Усталёўваеце Classic упершыню? Выберыце камп’ютар.','Setting up Classic for the first time? Choose your computer.')}</p><div class="actions">{link('help/windows/','Windows','button alt')}{link('help/mac/','macOS','button alt')}</div></section>'''
         sections += f'''<section id="ipa"><h2>{t('Установка из IPA','Усталяванне з IPA','Install from IPA')}</h2>
 <p>{t('Сохраните файл, затем в AltStore Classic или SideStore откройте My Apps → + и выберите IPA.',
 'Захавайце файл. У AltStore Classic або SideStore адкрыйце My Apps → + і выберыце IPA.',
@@ -61,12 +65,14 @@ def install(page, platform, release, latest, gallery):
     note = t('Перед сменой канала сохраните резервную копию в настройках Journal.',
              'Перад зменай канала захавайце рэзервовую копію ў наладах Journal.',
              'Export a backup in Journal settings before switching channels.')
+    if channel == 'rc':
+        note += ' ' + t('Кандидат в релиз доступен для ручной установки.', 'Кандыдат у выпуск даступны для ручнога ўсталявання.', 'Install this release candidate manually.')
     if historical:
         note += ' ' + t('Для этой версии используйте файл ниже.','Для гэтай версіі выкарыстоўвайце файл ніжэй.','For this version use the file below.')
     if channel == 'beta' and latest.get('stable') and latest['stable']['order'] > release['order']:
         note += ' ' + t('Стабильная версия новее этой беты.','Стабільная версія навейшая за гэту бэту.','The stable release is newer than this beta.')
     preview = ''
-    if gallery:
+    if gallery and gallery.tag == tag:
         cover = gallery.image('mockups/overview.webp',800)
         preview = f'<figure><img src="{cover}" alt="Journal {gallery.tag}" width="800" loading="lazy"><figcaption>{t("Кадры версии","Здымкі версіі","Screenshots from")} {gallery.tag}</figcaption></figure>'
-    return f'<article class="article"><p>{names[channel]} · {tag}</p><h1>{title}</h1><p>{note}</p><p id="update">{update}</p>{sections}{preview}</article>'
+    return f'<article class="article"><p>{names[channel]} · {tag}</p><h1>{title}</h1>{choice}<p>{note}</p><p id="update" data-tag="{tag}" data-pending="{t('Обнаружена новая версия. Сайт обновляется. Проверьте страницу позже.','Знойдзена новая версія. Сайт абнаўляецца. Праверце старонку пазней.','A newer release is available. The site is updating. Check back shortly.')}">{update}</p>{sections}{preview}</article>'

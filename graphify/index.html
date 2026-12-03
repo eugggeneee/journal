@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Граф проекта Journal</title>
+<style>
+:root{color-scheme:light dark}body{font:1rem/1.55 system-ui;max-width:80rem;margin:auto;padding:2rem}label{display:block;margin:1rem 0}input,button,select{font:inherit;max-width:100%}#view{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:2rem}select{width:100%}li{overflow-wrap:anywhere}svg{width:100%;height:auto}svg text{font:13px system-ui;fill:currentColor}svg line{stroke:currentColor;opacity:.5}@media(max-width:640px){#view{display:block}}
+</style>
+<h1>Граф проекта Journal</h1><label>Открыть graph.json.gz <input id="file" type="file" accept=".gz"></label>
+<p id="status" role="status"></p><div id="view" hidden><section><label>Найти файл или сущность <input id="query" type="search"></label><select id="list" size="14" aria-label="Узлы"></select></section><section><h2 id="title"></h2><svg viewBox="0 0 500 220" role="img" aria-label="До восьми ближайших связей"></svg><ul id="edges"></ul></section></div>
+<script>
+const el=id=>document.getElementById(id);let data,byId;
+function choose(id){
+  const node=byId.get(id);if(!node)return;
+  el('title').textContent=node.label;el('edges').replaceChildren();
+  const svg=document.querySelector('svg');svg.replaceChildren();
+  const part=(tag,attributes,label)=>{const item=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attributes))item.setAttribute(k,v);if(label)item.textContent=label;svg.append(item);};
+  const edges=data.links.filter(e=>e.source===id||e.target===id);
+  edges.forEach((edge,i)=>{const out=edge.source===id;const other=byId.get(out?edge.target:edge.source);
+    const li=document.createElement('li'),button=document.createElement('button');button.textContent=other.label;button.onclick=()=>choose(other.id);
+    li.append(out?'→ ':'← ',edge.relation+' ',button);el('edges').append(li);
+    if(i<8){const y=16+i*26;part('line',{x1:60,y1:110,x2:145,y2:y});part('text',{x:150,y:y+4},other.label.slice(-43));}
+  });
+  part('circle',{cx:60,cy:110,r:8,fill:'currentColor'});
+}
+function search(){const q=el('query').value.toLowerCase();el('list').replaceChildren();
+  for(const n of data.nodes.filter(n=>(n.label+' '+n.source_file).toLowerCase().includes(q)).slice(0,200))el('list').add(new Option(n.label,n.id));
+  if(el('list').options.length){el('list').selectedIndex=0;choose(el('list').value);}else{el('title').textContent='Ничего не найдено';el('edges').replaceChildren();document.querySelector('svg').replaceChildren();}
+}
+el('file').onchange=async()=>{try{const stream=el('file').files[0].stream().pipeThrough(new DecompressionStream('gzip'));data=await new Response(stream).json();byId=new Map(data.nodes.map(n=>[n.id,n]));el('status').textContent=data.nodes.length+' узлов, '+data.links.length+' связей';el('view').hidden=false;search();}catch{el('status').textContent='Не удалось прочитать граф. Выберите graph.json.gz.';}};
+el('query').oninput=search;el('list').onchange=()=>choose(el('list').value);
+</script></html>

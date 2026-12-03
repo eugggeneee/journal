@@ -46,6 +46,8 @@ class Page:
         alternates = ''.join(f'<link rel="alternate" hreflang="{code}" href="{ORIGIN}{BASE}{k}/{route}">'
                              for k, (code, _) in LANGS.items())
         logo = f'<img src="{self.assets["logo"]}" width="36" height="36" alt=""> Journal'
+        section = route.partition('/')[0]+'/'
+        current = (self.t(*NAV[section]) if section in NAV else self.t(*NAV['install/']) if section in ('ios/','android/') else self.t('Главная','Галоўная','Home'))
         theme = self.t('Оформление', 'Афармленне', 'Appearance')
         mode = ''.join(f'<option value="{v}">{label}</option>' for v, label in zip(
             ('auto','light','dark'), self.t(('Системное','Светлое','Тёмное'),
@@ -60,8 +62,10 @@ class Page:
 <a class="skip" href="#main">{self.t('К содержанию','Да зместу','Skip to content')}</a>
 <header><a class="brand" href="{self.url('')}">{logo}</a><nav>{nav}</nav>
 <details class="language"><summary>{self.language.upper()}</summary><div>{switch}</div></details>
-<details class="mobilemenu"><summary>{self.t('Меню','Меню','Menu')}</summary><div>{nav}{switch}</div></details></header>
-<main id="main">{content}</main><footer><a class="brand" href="{self.url('')}">{logo}</a>
+<details class="mobilemenu"><summary>{self.t('Меню','Меню','Menu')}<span class="section-name"> · {current}</span></summary><div>{nav}{switch}</div></details></header>
+<main id="main">{content}</main>
+<dialog data-viewer aria-label="{self.t('Просмотр снимка','Прагляд здымка','Screenshot viewer')}"><form method="dialog"><button autofocus>{self.t('Закрыть','Закрыць','Close')}</button></form>
+<figure><img alt=""><figcaption></figcaption></figure><div class="actions"><button data-step="-1">{self.t('Назад','Назад','Previous')}</button><button data-step="1">{self.t('Далее','Далей','Next')}</button></div></dialog><footer><a class="brand" href="{self.url('')}">{logo}</a>
 <nav>{nav}</nav><div class="preferences">{switch}<label>{theme} <select data-mode>{mode}</select></label>
 <a href="https://github.com/eugggeneee/journal">GitHub</a></div></footer></body></html>'''
 

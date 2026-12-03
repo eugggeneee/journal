@@ -31,6 +31,8 @@ def check(root):
         parser = Links()
         parser.feed(file.read_text(encoding='utf-8'))
         for url in parser.links:
+            if url.startswith('#') and url[1:] not in parser.ids:
+                raise ValueError(f'{file}: {url}')
             parts = urlsplit(url)
             if parts.scheme or parts.netloc or not parts.path:
                 continue
@@ -41,6 +43,10 @@ def check(root):
                 dest = dest/'index.html'
             if not dest.is_file():
                 raise ValueError(f'{file}: {url}')
+    for image in json.loads((root/'media/sources.json').read_bytes()):
+        assert (root/image['url'].removeprefix('/journal/')).is_file(), image['url']
+        assert len(image['sha256']) == 64 and len(image['galleryCommit']) == 40
+        assert image['source'].startswith('https://raw.githubusercontent.com/')
     stable = root/'ios/stable.json'
     if stable.exists():
         assert stable.read_bytes() == (root/'ios/source.json').read_bytes()

@@ -17,19 +17,22 @@ def prepare(directory):
     items = releases(json.loads(pages))
     checkout = directory/'screens'
     if not checkout.exists():
-        git('clone','--quiet','--depth=1','--single-branch','-b','screenshots',f'https://github.com/{REPO}.git',checkout)
+        git('clone','--quiet','--filter=blob:none','--single-branch','-b','screenshots',f'https://github.com/{REPO}.git',checkout)
     else:
-        git('-C',checkout,'fetch','--quiet','--depth=1',f'https://github.com/{REPO}.git','refs/heads/screenshots')
+        if git('-C', checkout, 'rev-parse', '--is-shallow-repository') == 'true':
+            git('-C', checkout, 'fetch', '--quiet', '--unshallow', 'origin')
+        git('-C',checkout,'fetch','--quiet',f'https://github.com/{REPO}.git','refs/heads/screenshots')
         git('-C',checkout,'checkout','--quiet','--detach','FETCH_HEAD')
     for channel in ('stable','beta'):
         release = next((r for r in items if r['channel']==channel),None)
         manifest = checkout/'pack'/channel/'manifest.json'
         if manifest.exists():
             tag = json.loads(manifest.read_bytes())['tag']
-            git('fetch','--quiet','--depth=1','origin',f'refs/tags/{tag}:refs/tags/{tag}')
+            git('fetch','--quiet','origin',f'refs/tags/{tag}:refs/tags/{tag}')
         if not release:
             continue
         tag = release['tag']
+        git('fetch','--quiet','origin',f'refs/tags/{tag}:refs/tags/{tag}')
         name = f'Journal-{tag}-ios.ipa'
         if name in release['assets']:
             subprocess.run(['gh','release','download',tag,'--repo',REPO,'--pattern',name,'--dir',str(directory),'--clobber'],check=True)

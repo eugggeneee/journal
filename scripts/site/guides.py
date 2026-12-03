@@ -56,7 +56,7 @@ TRUST = ('На iPhone откройте Настройки → Основные �
          'On iPhone, open Settings → General → VPN & Device Management and trust your Apple Account profile. If iOS asks for Developer Mode, enable it in Privacy & Security, restart the phone and confirm.')
 
 
-def guide(page, key):
+def guide(page, key, has_beta=True):
     t = page.t
     title, url, steps = GUIDES[key]
     steps = list(steps)
@@ -68,6 +68,15 @@ def guide(page, key):
     if key == 'obtainium':
         extra = '<p><code>https://github.com/eugggeneee/journal</code></p><p>Beta · <code>-beta\\.[0-9]+$</code></p><a href="https://obtainium.imranr.dev/">Obtainium</a>'
     content = ''.join(f'<li class="step">{escape(t(*step))}</li>' for step in steps)
+    if key in ('mac','windows'):
+        labels = ['Mac' if key == 'mac' else 'Windows', 'AltServer', 'iPhone', 'AltStore Classic', 'Journal']
+    elif key == 'obtainium':
+        labels = ['Obtainium', 'Add App', 'GitHub', 'Journal · APK', 'Update']
+    else:
+        labels = ['APK', t('Загрузки','Спампаваныя файлы','Downloads'), t('Установить','Усталяваць','Install'), 'Journal']
+    flow = '<ol class="guide-flow">'+''.join(f'<li>{escape(label)}</li>' for label in labels)+'</ol>'
     platform = 'ios' if key in ('windows','mac') else 'android'
-    links = page.link(platform+'/',t('Стабильная версия','Стабільная версія','Stable release'),'button') + page.link(platform+'/beta/',t('Бета','Бэта','Beta'),'button alt')
-    return f'<article class="article"><h1>{t(*title)}</h1><ol>{content}</ol>{extra}<p><a href="{url}">{t("Инструкция разработчика","Інструкцыя распрацоўшчыка","Developer’s guide")}</a></p><div class="actions">{links}</div></article>'
+    links = page.link(platform+'/',t('Стабильная версия','Стабільная версія','Stable release'),'button')
+    if has_beta:
+        links += page.link(platform+'/beta/',t('Бета','Бэта','Beta'),'button alt')
+    return f'<article class="article"><h1>{t(*title)}</h1>{flow}<ol>{content}</ol>{extra}<p><a href="{url}">{t("Инструкция разработчика","Інструкцыя распрацоўшчыка","Developer’s guide")}</a></p><div class="actions">{links}</div></article>'

@@ -1,0 +1,32 @@
+name: Граф проекта
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['graphify/graph.json.gz','graphify/manifest.json','graphify/REPORT.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: tracked-project-graph
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install graphifyy==0.9.122
+      - run: python3 scripts/project/graph.py
+      - run: python3 scripts/project/graph.py --check
+      - name: Записать проверенный граф
+        run: |
+          git add graphify
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'docs: обновить граф проекта'
+          git push origin HEAD:main

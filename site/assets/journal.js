@@ -47,8 +47,67 @@ for (const button of document.querySelectorAll('[data-copy]')) {
   });
 }
 for (const filter of document.querySelectorAll('[data-filter]')) {
-  filter.addEventListener('input', () => {
-    for (const row of document.querySelectorAll('[data-search]'))
-      row.hidden = !row.dataset.search.toLowerCase().includes(filter.value.trim().toLowerCase());
+  const channel = document.querySelector('[data-channel]');
+  const empty = document.querySelector('[data-empty]');
+  function refresh() {
+    let matches = 0;
+    const term = filter.value.trim().toLowerCase();
+    for (const row of document.querySelectorAll('[data-search]')) {
+      const value = row.dataset.search.toLowerCase();
+      row.hidden = !value.includes(term) || Boolean(channel?.value && !value.split(' ').includes(channel.value));
+      if (!row.hidden) matches++;
+    }
+    if (empty) empty.hidden = matches !== 0;
+    for (const album of document.querySelectorAll('details:has(.shots)')) {
+      album.open = Boolean(term && album.querySelector('[data-search]:not([hidden])'));
+    }
+  }
+  filter.addEventListener('input', refresh);
+  channel?.addEventListener('change', refresh);
+}
+
+const updateHint = document.querySelector('[data-tag][data-pending]');
+if (updateHint) {
+  const query = new URLSearchParams(location.search);
+  const tag = query.get('version') || '';
+  const parts = /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag);
+  const current = /^v(\d+)\.(\d+)\.(\d+)$/.exec(updateHint.dataset.tag);
+  if (query.get('from') === 'app' && parts && current) {
+    const difference = parts.slice(1).map((n,i) => Number(n) - Number(current[i+1])).find(Boolean);
+    if (difference > 0) {
+      updateHint.append(document.createElement('br'), tag + ' · ' + updateHint.dataset.pending);
+      for (const link of document.querySelectorAll('a[href$=".apk"],a[href$=".ipa"]')) link.hidden = true;
+    }
+  }
+}
+
+const viewer = document.querySelector('[data-viewer]');
+if (viewer?.showModal) {
+  let source, group, index;
+  const paint = () => {
+    const anchor = group[index];
+    const label = anchor.querySelector('img').alt;
+    const image = viewer.querySelector('img');
+    image.src = anchor.href;
+    image.alt = label;
+    viewer.querySelector('figcaption').textContent = label;
+    viewer.querySelector('[data-step="-1"]').disabled = index === 0;
+    viewer.querySelector('[data-step="1"]').disabled = index === group.length-1;
+  };
+  document.addEventListener('click', event => {
+    const link = event.target.closest('[data-zoom]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    source = link;
+    const scope = link.closest('.shots') || link.closest('section');
+    group = [...scope.querySelectorAll('[data-zoom]')].filter(a=>a.getClientRects().length);
+    index = group.indexOf(link);
+    paint();
+    viewer.showModal();
   });
+  for (const button of viewer.querySelectorAll('[data-step]')) button.onclick = () => {
+    index += Number(button.dataset.step);
+    paint();
+  };
+  viewer.addEventListener('close', () => source?.focus({preventScroll:true}));
 }
