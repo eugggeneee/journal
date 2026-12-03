@@ -1,7 +1,6 @@
 """Обложка и развороты одного учебного дня."""
 from html import escape
 
-from material import BASE
 
 THEMES_BE = 'Стандартная|Чорна-белая|Чырвоная|Ружовая|Пурпурная|Фіялетавая|Індыга|Сіняя|Блакітная|Бірузовая|Ізумрудная|Зялёная|Салатавая|Лаймавая|Жоўтая|Бурштынавая|Аранжавая|Каралавая|Карычневая|Шэра-сіняя'.split('|')
 THEMES_EN = 'Standard|Monochrome|Red|Pink|Purple|Violet|Indigo|Blue|Light blue|Cyan|Teal|Green|Light green|Lime|Yellow|Amber|Orange|Coral|Brown|Blue grey'.split('|')
@@ -45,10 +44,10 @@ def home(page, gallery, palette, stable, beta):
     for index, item in enumerate(palette):
         label = t(item['name'], THEMES_BE[index], THEMES_EN[index])
         attr = ' '.join(f'data-{mode}="{gallery.screen("home-"+item["id"],mode,320)}"' for mode in ('light','dark'))
-        buttons += f'<button type="button" data-palette {attr} data-icon="{BASE}icons/{item["id"]}.png" style="--seed:#{item["seed"]}" aria-label="{label}" title="{label}" aria-pressed="{str(index==0).lower()}"></button>'
+        buttons += f'<button type="button" data-palette {attr} data-icon="{page.assets['icons']}{item["id"]}.png" style="--seed:#{item["seed"]}" aria-label="{label}" title="{label}" aria-pressed="{str(index==0).lower()}"></button>'
     themes = f'''<section class="section split" data-themes><div><h2>{t('Цвет вашего дня','Колер вашага дня','Your day in colour')}</h2>
 <p>{t('Выберите цвет главного экрана и колокольчика Journal.','Выберыце колер галоўнага экрана і званочка Journal.','Choose a colour for the home screen and Journal bell.')}</p>
-<div class="choices">{buttons}</div><div><img data-icon-preview src="{BASE}icons/default.png" width="40" height="40" alt="">
+<div class="choices">{buttons}</div><div><img data-icon-preview src="{page.assets['icons']}default.png" width="40" height="40" alt="">
 <strong aria-live="polite" data-name>{t('Стандартная','Стандартная','Standard')}</strong></div>
 <label><input type="checkbox" data-demo-dark> {t('Тёмный экран','Цёмны экран','Dark screen')}</label></div>
 <figure class="shot"><img data-preview loading="lazy" src="{gallery.screen('home-default',width=320)}" alt="Journal" width="320" height="680"></figure></section>'''

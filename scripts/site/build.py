@@ -160,13 +160,21 @@ def build(inputs, output):
         else:
             (output/hashed).write_bytes(data)
         assets[key]=BASE+hashed
-    shutil.copytree('assets/icons/preview',output/'icons')
+    theme_commit = galleries['stable'].commit
+    def theme_asset(path):
+        return subprocess.check_output(['git','show',theme_commit+':assets/icons/'+path])
+    palette = json.loads(theme_asset('palette.json'))
+    icon_dir = output/'icons'/theme_commit
+    icon_dir.mkdir(parents=True)
+    for item in palette:
+        name = item['id']+'.png'
+        (icon_dir/name).write_bytes(theme_asset('preview/'+name))
+    assets['icons'] = BASE+icon_dir.relative_to(output).as_posix()+'/'
     (output/'ios').mkdir()
     shutil.copyfile('docs/logo.png',output/'ios/icon.png')
     assets['cover']=galleries['stable'].image('mockups/overview.webp',1000)
     for channel,release in latest.items():
         catalog(output,release,galleries.get(channel),inputs)
-    palette=read_json(Path('assets/icons/palette.json'))
     snapshot = {'site': subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
                 'screenshots': galleries['stable'].ref, 'channels': {}}
     for channel, release in latest.items():
