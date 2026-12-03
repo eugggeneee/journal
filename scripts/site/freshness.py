@@ -20,6 +20,15 @@ def check(directory):
     for branch, checkout in [('main','.'),('screenshots',str(directory/'screens'))]:
         expected = subprocess.check_output(['git','-C',checkout,'rev-parse','HEAD'],text=True).strip()
         actual = subprocess.check_output(['git','ls-remote','origin','refs/heads/'+branch],text=True).split()[0]
+        if expected == actual:
+            continue
+        if branch == 'main':
+            subprocess.run(['git','fetch','--quiet','origin',actual], check=True)
+            site_inputs = ['site','scripts/site','scripts/release/altstore_source.py','docs/logo.png',
+                           'assets/icons/palette.json','assets/icons/preview','.github/workflows/site.yml']
+            changed = subprocess.run(['git','diff','--quiet',expected,actual,'--',*site_inputs]).returncode
+            if changed == 0:
+                continue
         if expected != actual:
             raise SystemExit('Изменилась ветка '+branch+'. Повторите публикацию.')
 
