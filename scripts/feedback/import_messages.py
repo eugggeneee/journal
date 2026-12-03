@@ -43,7 +43,8 @@ def main():
         lines = [marker,issue['html_url'],'']
         for key in ('kind','platform','version','message','contact','publish'):
             lines += [key,''] + ['    '+line for line in str(data.get(key,'')).splitlines()] + ['']
-        api('repos/'+inbox+'/issues',body={'title':f'Journal #{issue["number"]}', 'body':'\n'.join(lines)})
+        api('repos/'+inbox+'/issues',body={'title':f'Journal #{issue["number"]}', 'body':'\n'.join(lines),
+                                          'assignees':[inbox.split('/',1)[0]]})
         received.add(marker)
 
 
