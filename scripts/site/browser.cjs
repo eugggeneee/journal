@@ -74,6 +74,17 @@ async function run() {
         await page.goto(base+'bel/ios/');
         await page.locator('html').evaluate(el => el.style.fontSize='200%');
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'landscape large text');
+        await page.setViewportSize({width:320,height:740});
+        for (const lang of ['ru','bel','en']) {
+          for (const route of ['','ios/','android/','help/windows/','releases/','gallery/','feedback/']) {
+            await page.goto(base+lang+'/'+route);
+            const fits = await page.evaluate(()=>{
+              document.documentElement.style.fontSize = '200%';
+              return document.documentElement.scrollWidth <= innerWidth;
+            });
+            assert.ok(fits,'320px, 200% text: '+lang+'/'+route);
+          }
+        }
         await page.locator('select[data-mode]').selectOption('dark');
         assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
         await page.locator('select[data-mode]').selectOption('auto');
