@@ -75,8 +75,12 @@ class Page:
         if route.startswith(('ios/', 'android/')) or route.endswith(('/ios/', '/android/')):
             url = ORIGIN + self.url(route)
             qrcode.make(url).save(dest.parent/'qr.png')
+            for section in ('classic','first','ipa','update'):
+                if f'id="{section}"' in content:
+                    qrcode.make(url+'#'+section).save(dest.parent/f'qr-{section}.png')
             label = self.t('Открыть на телефоне','Адкрыць на тэлефоне','Open on your phone')
-            content += f'<details class="handoff"><summary>{label}</summary><img src="{self.url(route)}qr.png" width="176" height="176" loading="lazy" alt="QR"><p><a href="{url}">{url}</a></p></details>'
+            content += f'''<details class="handoff"><summary>{label}</summary><img src="{self.url(route)}qr.png" width="176" height="176" loading="lazy" alt="QR"><label>{self.t("Адрес страницы","Адрас старонкі","Page URL")} <input readonly id="handoff-url" value="{url}"></label>
+<button type="button" data-copy="handoff-url" data-done="{self.t("Скопировано","Скапіявана","Copied")}">{self.t("Скопировать адрес","Скапіяваць адрас","Copy URL")}</button></details>'''
         dest.write_text(self.html(route, title, content, description), encoding='utf-8')
 
 

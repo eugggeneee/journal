@@ -111,3 +111,17 @@ if (viewer?.showModal) {
   };
   viewer.addEventListener('close', () => source?.focus({preventScroll:true}));
 }
+
+const handoff = document.querySelector('.handoff');
+if (handoff) {
+  const field = handoff.querySelector('input');
+  const base = field.value;
+  function updateHandoff() {
+    const id = location.hash.slice(1);
+    const step = ['classic','first','ipa','update'].includes(id) && document.getElementById(id) ? id : '';
+    field.value = base+(step ? '#'+step : '');
+    handoff.querySelector('img').src = base+'qr'+(step ? '-'+step : '')+'.png';
+  }
+  updateHandoff();
+  window.addEventListener('hashchange', updateHandoff);
+}

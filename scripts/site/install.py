@@ -29,6 +29,9 @@ def install(page, platform, release, latest, gallery):
     if asset:
         download = t('Скачать ','Спампаваць ','Download ') + ext.upper()
         button = f'<a class="button" href="{escape(asset["browser_download_url"], quote=True)}">{download} · {asset["size"]/1048576:.1f} MB</a>'
+        digest = asset.get('digest','').removeprefix('sha256:')
+        if digest:
+            button += f'<details><summary>SHA-256</summary><code>{escape(digest)}</code></details>'
     current = latest.get(channel)
     historical = not current or current['tag'] != tag
     guide = link('help/apk/' if platform == 'android' else 'help/windows/',
