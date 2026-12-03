@@ -112,6 +112,15 @@ async function run() {
         const outgoing = await page.locator('[data-issue]').getAttribute('href');
         assert.ok(!decodeURIComponent(outgoing).includes('synthetic'));
         if (engine === chromium) await fs.writeFile(path.join(captures,'test-envelope.txt'),await page.locator('[data-envelope]').inputValue());
+        await page.locator('[name=message]').fill('Journal QA. '.repeat(460));
+        await page.locator('button[type=submit]').click();
+        await page.locator('[data-next]:visible').waitFor();
+        assert.equal(new URL(await page.locator('[data-issue]').getAttribute('href')).searchParams.has('body'),false);
+        assert.ok((await page.locator('[data-envelope]').inputValue()).length > 5700);
+        await page.locator('form[data-feedback]').evaluate(form => { form.dataset.key='invalid'; });
+        await page.locator('button[type=submit]').click();
+        await page.locator('[data-next]').waitFor({state:'hidden'});
+        assert.match(await page.locator('[role=status]').innerText(),/Encryption failed/);
         const plain = await browser.newPage({javaScriptEnabled:false});
         await plain.goto(base+'bel/ios/');
         assert.equal(await plain.locator('a[href$=".ipa"]').count(),data.channels.stable?.assets.ios ? 1 : 0);
