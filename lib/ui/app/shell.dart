@@ -49,7 +49,7 @@ class _ShellState extends State<Shell> {
     final version = releases.available!;
     final page = releases.page(version);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('Доступен Journal $version'),
+      content: Text('Доступен Journal $version. Устанавливали через AltStore Classic или Obtainium? Обновите Journal там же.'),
       persist: false,
       action: SnackBarAction(label: 'Открыть', onPressed: () => openRelease(context, page)),
     ));

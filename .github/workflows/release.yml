@@ -299,6 +299,9 @@ jobs:
               "${FLAGS[@]}"
           fi
 
+      - name: Обновить сайт Journal
+        run: gh workflow run site.yml --ref main
+
       - name: Собрать галерею опубликованного стабильного релиза
         if: ${{ !contains(needs.meta.outputs.tag, '-') }}
         run: gh workflow run screenshots.yml --ref main -f channel=stable

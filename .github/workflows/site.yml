@@ -1,13 +1,18 @@
-name: Каталог Journal для iOS
+name: Сайт Journal
 on:
   push:
-    branches: [main]
+    branches: [main, screenshots]
     paths:
       - 'site/**'
+      - 'scripts/site/**'
+      - 'assets/icons/palette.json'
+      - 'assets/icons/preview/**'
+      - 'pack/**'
       - 'docs/logo.png'
       - 'scripts/release/altstore_source.py'
-      - 'scripts/release/build_catalog.py'
       - '.github/workflows/site.yml'
+  release:
+    types: [published, edited, unpublished, deleted]
   workflow_run:
     workflows: ['Пак скриншотов Journal']
     types: [completed]
@@ -26,16 +31,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
       - id: catalog
-        name: Собрать стабильный каталог
+        name: Собрать три языка и проверить каталоги
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -m pip install --quiet Pillow
-          python3 scripts/release/build_catalog.py
+          python3 -m pip install --quiet Pillow qrcode
+          python3 scripts/site/inputs.py build/website-input
+          npm ci --prefix site/feedback
+          npm run build --prefix site/feedback
+          python3 scripts/site/build.py --inputs build/website-input --output build/pages
+          python3 scripts/site/check.py build/pages
+          npm install --prefix "$RUNNER_TEMP/journal-browser" playwright@1.65.2 --no-save
+          "$RUNNER_TEMP/journal-browser/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+          NODE_PATH="$RUNNER_TEMP/journal-browser/node_modules" node scripts/site/browser.cjs build/pages build/site-qa
+          python3 scripts/site/freshness.py build/website-input
+          cat build/pages/build.json >> "$GITHUB_STEP_SUMMARY"
+          echo "path=build/pages" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-browser-review
+          path: |
+            build/site-qa/*.png
+            build/site-qa/performance.json
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ steps.catalog.outputs.path }}
+          retention-days: 14
 
   deploy:
     needs: build
@@ -45,7 +70,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}ios/
+      url: ${{ steps.publish.outputs.page_url }}
     steps:
       - id: publish
         uses: actions/deploy-pages@v4

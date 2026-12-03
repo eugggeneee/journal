@@ -28,9 +28,10 @@ def verified_info(release: dict, ipa: Path) -> tuple[dict, dict]:
 
 def make_source(release: dict, ipa: Path) -> dict:
     tag = release['tag_name']
-    match = re.fullmatch(r'v(\d+\.\d+\.\d+)', tag)
-    if not match or release['draft'] or release['prerelease']:
+    match = re.fullmatch(r'v(\d+\.\d+\.\d+)(-beta\.\d+)?', tag)
+    if not match or release['draft'] or bool(match[2]) != release['prerelease']:
         raise ValueError('Тег и канал выпуска не совпадают')
+    beta = bool(match[2])
     asset, info = verified_info(release, ipa)
     version = {
         'version': info['CFBundleShortVersionString'],
@@ -45,7 +46,7 @@ def make_source(release: dict, ipa: Path) -> dict:
     if notes.is_file():
         version['localizedDescription'] = notes.read_text(encoding='utf-8').strip()
     app = {
-        'name': 'Journal',
+        'name': 'Journal Beta' if beta else 'Journal',
         'bundleIdentifier': BUNDLE_ID,
         'developerName': 'eugggeneee',
         'subtitle': 'Расписание, отметки и пропуски МГТЭК',
@@ -59,15 +60,15 @@ def make_source(release: dict, ipa: Path) -> dict:
         'appPermissions': {'entitlements': [], 'privacy': {k: v for k, v in info.items() if 'UsageDescription' in k}},
     }
     return {
-        'name': 'Journal',
-        'identifier': BUNDLE_ID + '.source',
+        'name': 'Journal Beta' if beta else 'Journal',
+        'identifier': BUNDLE_ID + ('.source.beta' if beta else '.source'),
         'subtitle': 'Студенческий дневник МГТЭК',
         'description': 'Официальный источник Journal для iPhone и iPad.',
         'tintColor': '#5364A4',
         'iconURL': BASE_URL + 'icon.png',
         'headerURL': BASE_URL + 'media/header.jpg',
         'featuredApps': [BUNDLE_ID],
-        'sourceURL': BASE_URL + 'stable.json',
+        'sourceURL': BASE_URL + ('beta.json' if beta else 'stable.json'),
         'website': BASE_URL,
         'apps': [app],
         'news': [],

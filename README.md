@@ -31,24 +31,14 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 ## Установка
 
-Файлы лежат в [Releases](https://github.com/eugggeneee/journal/releases/latest).
+Выберите платформу и канал. На странице установки указаны версия, размер файла и действия на устройстве.
 
-| Платформа | Файл | Как установить |
+| Платформа | Стабильная версия | Бета-версия |
 |---|---|---|
-| Android | `Journal-vX.Y.Z-android.apk` | Открыть файл, разрешить установку из этого источника |
-| iPhone, iPad | Источник Journal | [Добавить в AltStore Classic или SideStore](https://eugggeneee.github.io/journal/ios/), затем установить Journal из каталога |
-| iPhone, iPad | Файл IPA | [Скачать IPA](https://eugggeneee.github.io/journal/ios/#ipa) и выбрать файл в **My Apps → +** в AltStore Classic или SideStore. На компьютере можно использовать [Sideloadly](https://sideloadly.io) |
+| iPhone и iPad | [AltStore Classic или IPA](https://eugggeneee.github.io/journal/ru/ios/) | [Бета-источник и IPA](https://eugggeneee.github.io/journal/ru/ios/beta/) |
+| Android | [APK или Obtainium](https://eugggeneee.github.io/journal/ru/android/) | [Бета через APK или Obtainium](https://eugggeneee.github.io/journal/ru/android/beta/) |
 
-**На iPhone начните с AltStore Classic.** Установите магазин с помощью AltServer на компьютере, затем добавьте источник один раз. Новая стабильная версия появится в **My Apps → Update**. С бесплатной учётной записью Apple подпись действует семь дней, для продления устройству нужен доступ к AltServer. [Скачать AltServer](https://altstore.io/download)
-
-| Как установить | Что сделать |
-|---|---|
-| Предварительные версии | В [GitHub Releases](https://github.com/eugggeneee/journal/releases?q=beta) откройте нужный pre-release и скачайте APK или IPA из **Assets**. |
-| SideStore на iOS | Пройдите первоначальную настройку, затем добавьте источник по ссылке выше. SideStore умеет продлевать подпись на устройстве через локальное VPN-подключение. [Инструкция SideStore](https://docs.sidestore.io/docs/installation/install.html) |
-| IPA через компьютер | Скачайте IPA из [стабильного выпуска](https://github.com/eugggeneee/journal/releases/latest), подключите iPhone и перетащите файл в Sideloadly. Поддерживаются Windows, macOS и бесплатная учётная запись Apple. [Sideloadly](https://sideloadly.io/) |
-| Обновления Android через Obtainium | [Откройте Journal в Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2Feugggeneee%2Fjournal) или вставьте адрес репозитория в **Add App**, выберите APK и оставьте приём предварительных версий выключенным для стабильного канала. [Официальный Obtainium](https://github.com/ImranR98/Obtainium) |
-
-Для ручного добавления в **Sources → +** используйте [стабильный источник Journal](https://eugggeneee.github.io/journal/ios/stable.json).
+[Все выпуски](https://eugggeneee.github.io/journal/ru/releases/) · [Помощь](https://eugggeneee.github.io/journal/ru/help/) · [Сопровождение сайта](docs/SITE.md)
 
 <details>
 <summary>Проверка файла</summary>
@@ -137,3 +127,5 @@ flutter run
 | [CHANGELOG.md](CHANGELOG.md) | История изменений |
 
 <div align="center"><sub>Лицензия <a href="LICENSE">MIT</a></sub></div>
+
+[Граф файлов и связей проекта](graphify/README.md)
