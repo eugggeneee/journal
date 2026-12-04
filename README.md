@@ -36,10 +36,26 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 | Платформа | Стабильная версия | Бета-версия |
 |---|---|---|
-| iPhone и iPad | [AltStore Classic или IPA](https://eugggeneee.github.io/journal/ru/ios/) | [Бета-источник и IPA](https://eugggeneee.github.io/journal/ru/ios/beta/) |
-| Android | [APK или Obtainium](https://eugggeneee.github.io/journal/ru/android/) | [Бета через APK или Obtainium](https://eugggeneee.github.io/journal/ru/android/beta/) |
+| iPhone и iPad | [AltStore Classic или IPA](https://eugggeneee.github.io/journal/install/?platform=ios) | [Бета-источник и IPA](https://eugggeneee.github.io/journal/install/?platform=ios&channel=beta) |
+| Android | [APK или Obtainium](https://eugggeneee.github.io/journal/install/?platform=android) | [Бета через APK или Obtainium](https://eugggeneee.github.io/journal/install/?platform=android&channel=beta) |
 
-[Все выпуски](https://eugggeneee.github.io/journal/ru/releases/) · [Помощь](https://eugggeneee.github.io/journal/ru/help/) · [Сопровождение сайта](docs/SITE.md)
+[Все выпуски](https://eugggeneee.github.io/journal/releases/) · [Помощь](https://eugggeneee.github.io/journal/help/) · [Сопровождение сайта](docs/SITE.md)
+
+## Архитектура сайта
+
+Сайт — статический Pages-артефакт с пятью пользовательскими страницами и одной красивой страницей 404:
+
+| Слой | Адрес | Ответственность |
+|---|---|---|
+| Главная | `/journal/` | Лендинг, интерактивный учебный день, палитры и быстрый переход к установке |
+| Установка | `/journal/install/` | iPhone/Android, стабильный/бета-канал, AltStore Classic, IPA, APK и Obtainium |
+| Выпуски | `/journal/releases/` | Единая лента карточек релизов, фильтр, заметки, SHA-256 и ссылки на файлы |
+| Экраны | `/journal/gallery/` | Живая галерея stable/beta, мокапы, поиск, темы и просмотр кадров |
+| Помощь | `/journal/help/` | FAQ, обратная связь с шифрованием и приватность |
+
+`scripts/site/inputs.py` получает данные GitHub Releases и ветки `screenshots`; `scripts/site/build.py` собирает HTML, AltStore-каталоги, QR-коды, хешированные CSS/JS/шрифты и `media/sources.json`. Контент страниц разделён по файлам `home.py`, `install.py`, `archive.py`, `screens.py`, `help_pages.py`, общая оболочка и навигация находятся в `layout.py`. Скриншоты и мокапы подключаются абсолютными raw-адресами ветки `screenshots`, поэтому обновление файла в галерее отражается на сайте автоматически после кеша GitHub.
+
+Сайт намеренно не генерирует страницы-обёртки для каждого выпуска, отдельные iOS/Android-маршруты и старые языковые/legacy HTML-редиректы: релизы раскрываются карточками на одной странице, а все новые ссылки ведут прямо на канонические разделы. Технические `/journal/ios/*.json` и `/journal/ios/icon.png` сохраняются для AltStore.
 
 <details>
 <summary>Проверка файла</summary>

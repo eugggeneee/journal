@@ -26,15 +26,16 @@ def fetch(url, method='GET', expected=200):
 
 
 def check():
-    for route in ('','ru/','bel/','en/','ios/','ru/install/','en/releases/','bel/help/','ru/gallery/','en/feedback/'):
+    for route in ('', 'install/', 'releases/', 'gallery/', 'help/'):
         assert b'Journal' in fetch(ROOT+route), route
-    assert b'4:04' in fetch(ROOT+'health-missing-page/',expected=404)
+    for route in ('ru/', 'bel/', 'en/', 'ios/', 'android/', 'feedback/', 'privacy/'):
+        fetch(ROOT+route, expected=404)
+    assert b'4:04' in fetch(ROOT+'health-missing-page/', expected=404)
     snapshot = json.loads(fetch(ROOT+'build.json'))
     for channel, release in snapshot['channels'].items():
-        suffix = 'beta/' if channel == 'beta' else ''
-        for platform in ('ios','android'):
-            html = fetch(ROOT+'ru/'+platform+'/'+suffix)
-            assert release['tag'].encode() in html
+        html = fetch(ROOT+'install/')
+        assert release['tag'].encode() in html
+        for platform in ('ios', 'android'):
             asset = release['assets'].get(platform)
             if asset:
                 assert asset.encode() in html
@@ -51,6 +52,8 @@ def check():
                 fetch(url,'HEAD')
         if channel == 'stable':
             assert source == json.loads(fetch(ROOT+'ios/source.json'))
+    for entry in json.loads(fetch(ROOT+'media/sources.json'))[:6]:
+        fetch(entry['url'], 'HEAD')
     print(json.dumps(snapshot,ensure_ascii=False))
 
 

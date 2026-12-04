@@ -10,6 +10,7 @@ from pathlib import Path
 REPO = 'eugggeneee/journal'
 BASE = '/journal/'
 ORIGIN = 'https://eugggeneee.github.io'
+RAW = f'https://raw.githubusercontent.com/{REPO}/screenshots/pack/'
 TAG = re.compile(r'v(\d+)\.(\d+)\.(\d+)(?:-(beta|rc)\.(\d+))?')
 
 
@@ -75,6 +76,28 @@ class Gallery:
                                           galleryCommit=self.ref, path=name, sha256=digest,
                                           source=f'https://raw.githubusercontent.com/{REPO}/screenshots/pack/{self.channel}/{name}')
         return url
+
+    def url(self, name):
+        """Абсолютный адрес кадра в ветке screenshots: замена файла в репозитории обновляет сайт без пересборки."""
+        if (name, 'raw') in self.registry:
+            return self.registry[name, 'raw']['url']
+        if name not in self.manifest['files']:
+            raise KeyError(f'Нет кадра {name} в манифесте {self.channel}')
+        url = f'{RAW}{self.channel}/{name}'
+        self.registry[name, 'raw'] = dict(url=url, channel=self.channel, tag=self.tag, commit=self.commit,
+                                          galleryCommit=self.ref, path=name, sha256=self.manifest['files'][name], source=url)
+        return url
+
+    def has(self, name):
+        return name in self.manifest['files']
+
+    def shot(self, scene, mode='light'):
+        """Кадр сцены в рамке iPhone, абсолютный адрес."""
+        return self.url(f'ios/{mode}/{scene}-framed-{mode}.webp')
+
+    def pattern(self, scene_prefix='home-'):
+        """Шаблон адреса для подмены кадров главной по палитре в браузере."""
+        return f'{RAW}{self.channel}/ios/{{mode}}/{scene_prefix}{{id}}-framed-{{mode}}.webp'
 
     def screen(self, scene, mode='light', width=420, framed=True):
         finish = f'framed-{mode}' if framed else 'raw'

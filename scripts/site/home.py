@@ -1,68 +1,83 @@
-"""Обложка и развороты одного учебного дня."""
+"""Главная: обложка, один учебный день, экраны, цвет, первый запуск, новости, установка."""
 from html import escape
 
+from gallery_labels import LABELS
+from layout import COOKIE, human_date, icon, note_lines, shot
 
-THEMES_BE = 'Стандартная|Чорна-белая|Чырвоная|Ружовая|Пурпурная|Фіялетавая|Індыга|Сіняя|Блакітная|Бірузовая|Ізумрудная|Зялёная|Салатавая|Лаймавая|Жоўтая|Бурштынавая|Аранжавая|Каралавая|Карычневая|Шэра-сіняя'.split('|')
-THEMES_EN = 'Standard|Monochrome|Red|Pink|Purple|Violet|Indigo|Blue|Light blue|Cyan|Teal|Green|Light green|Lime|Yellow|Amber|Orange|Coral|Brown|Blue grey'.split('|')
+CHAPTERS = [
+    ('lesson', 'Найти пару', 'Откройте пару в расписании: предмет, преподаватель, кабинет и задания на одном экране. Загруженные дни работают без интернета.'),
+    ('grades', 'Поставить отметку', 'Добавьте отметку к предмету и сразу увидите, как изменился средний балл.'),
+    ('absence-quick', 'Отметить пропуск', 'Пропуск ставится у самой пары. Журнал и календарь пропусков лежат отдельно.'),
+    ('tasks', 'Вернуться к заданию', 'Срок и пометка остаются рядом с парой. Сделали — отметьте выполненным.'),
+]
+RAIL = ['home-details', 'schedule-menu', 'whole-day', 'subject', 'grade-journal', 'absence-calendar', 'bell-editor', 'appearance', 'theme-picker', 'data']
+FIRST = [
+    ('group', 'Выберите группу', 'Journal читает расписание с открытой страницы колледжа.'),
+    ('bells-week', 'Проверьте звонки', 'Будни, суббота и сокращённый день настраиваются отдельно.'),
+    ('whole-day', 'Смотрите день', 'Первый день загрузится сразу, дальше он доступен без сети.'),
+]
 
 
 def home(page, gallery, palette, stable, beta):
-    t, link = page.t, page.link
-    ios = link('ios/', t('Установить на iPhone','Усталяваць на iPhone','Install on iPhone'), 'button')
-    android = link('android/', t('Установить на Android','Усталяваць на Android','Install on Android'), 'button alt')
-    hero = gallery.screen('home-default', width=480)
-    title = t('До обеда','Да абеду','Until lunch')
-    hero_html = f'''<section class="cover"><div class="cover-copy">
-<div class="clockline"><time>11:10</time><span></span><time>11:50</time></div>
-<h1>{title}<br><span class="time">40</span> {t('минут','хвілін','minutes')}</h1>
-<p>{t('Дневник студента МГТЭК. Сейчас вторая пара. Кабинет и задания на сегодня — в Journal.',
-'Дзённік навучэнца МГТЭК. Цяпер другая пара. Аўдыторыя і заданні на сёння — у Journal.',
-'A student journal for MGTK. Second class is underway. Find your room and today’s assignments in Journal.')}</p>
-<div class="actions">{ios}{android}</div></div><figure class="stage">
-<img fetchpriority="high" width="480" height="990" sizes="(max-width:700px) 310px, 252px" srcset="{gallery.screen('home-default',width=320)} 320w, {hero} 480w" src="{hero}" alt="{t('Главная Journal в 11:10','Галоўны экран Journal а 11:10','Journal home at 11:10')}"><figcaption class="capture-label">iPhone 17 · Journal {gallery.tag}</figcaption></figure></section>'''
-    moments = [
-        ('schedule', t('Найти кабинет','Знайсці аўдыторыю','Find your classroom'),
-         t('Откройте пару в расписании. Здесь предмет, преподаватель, кабинет и задания. Загруженные дни доступны офлайн.',
-           'Адкрыйце пару ў раскладзе. Тут прадмет, выкладчык, аўдыторыя і заданні. Загружаныя дні даступныя без інтэрнэту.',
-           'Open a class to see the subject, teacher, room and assignments. Downloaded days stay available offline.')),
-        ('grades', t('Записать отметку','Запісаць адзнаку','Record a grade'),
-         t('Добавьте отметку к предмету и проверьте, как изменился средний балл. Пропуск можно отметить прямо у пары.',
-           'Дадайце адзнаку да прадмета і паглядзіце, як змяніўся сярэдні бал. Пропуск можна адзначыць каля пары.',
-           'Record a grade against its subject and check your new average. Mark an absence on the class itself.')),
-        ('tasks',t('Вернуться к заданию','Вярнуцца да задання','Check your assignments'),
-         t('Срок и пометка остаются рядом с парой. Закончили задание — отметьте его выполненным.',
-           'Тэрмін і нататка застаюцца побач з парай. Скончыўшы заданне, адзначце яго выкананым.',
-           'The due date and note stay with the class. Mark the assignment complete when you finish.'))]
-    stories = ''
-    for index, (scene, label, copy) in enumerate(moments):
-        stories += f'<details class="episode" name="episode" {"open" if index == 0 else ""}><summary>{label}</summary><p>{copy}</p><a data-zoom href="{gallery.screen(scene,width=0,framed=False)}"><img loading="lazy" width="240" height="522" src="{gallery.screen(scene,width=360,framed=False)}" alt="{label}"></a></details>'
-    story = f'<section class="section"><h2>{t("Один учебный день","Адзін навучальны дзень","A day at college")}</h2><div class="episodes">{stories}</div></section>'
-    lesson = gallery.screen('lesson',width=360,framed=False)
-    detail = t('Пара крупным планом','Пара буйным планам','Inside a class')
-    story += f'<section class="section split lesson"><div><h2>{detail}</h2><p>{moments[0][2]}</p>{link("help/offline/",t("Расписание без сети","Расклад без інтэрнэту","Using the timetable offline"))}</div><figure class="shot"><a data-zoom href="{gallery.screen("lesson",width=0,framed=False)}"><img src="{lesson}" alt="{detail}" width="240" height="522" loading="lazy"></a></figure></section>'
-    buttons = ''
-    for index, item in enumerate(palette):
-        label = t(item['name'], THEMES_BE[index], THEMES_EN[index])
-        attr = ' '.join(f'data-{mode}="{gallery.screen("home-"+item["id"],mode,320)}"' for mode in ('light','dark'))
-        buttons += f'<button type="button" data-palette {attr} data-icon="{page.assets['icons']}{item["id"]}.png" style="--seed:#{item["seed"]}" aria-label="{label}" title="{label}" aria-pressed="{str(index==0).lower()}"></button>'
-    themes = f'''<section class="section split" data-themes><div><h2>{t('Цвет вашего дня','Колер вашага дня','Your day in colour')}</h2>
-<p>{t('Выберите цвет главного экрана и колокольчика Journal.','Выберыце колер галоўнага экрана і званочка Journal.','Choose a colour for the home screen and Journal bell.')}</p>
-<div class="choices">{buttons}</div><div><img data-icon-preview src="{page.assets['icons']}default.png" width="40" height="40" alt="">
-<strong aria-live="polite" data-name>{t('Стандартная','Стандартная','Standard')}</strong></div>
-<label><input type="checkbox" data-demo-dark> {t('Тёмный экран','Цёмны экран','Dark screen')}</label></div>
-<figure class="shot"><img data-preview loading="lazy" src="{gallery.screen('home-default',width=320)}" alt="Journal" width="320" height="680"></figure></section>'''
-    themes += '<noscript>'+link('gallery/',t('Все темы в галерее','Усе тэмы ў галерэі','View all themes in the gallery'))+'</noscript>'
+    link = page.link
+    ios = f'<a class="btn" href="{page.url("install/?platform=ios")}">{icon("phone")}Скачать для iPhone</a>'
+    android = f'<a class="btn ghost" href="{page.url("install/?platform=android")}">{icon("phone")}Скачать для Android</a>'
+    light, dark = gallery.shot('home-default', 'light'), gallery.shot('home-default', 'dark')
+    pattern = gallery.pattern('home-')
+    hero_img = (f'<picture class="mode-pic"><source media="(prefers-color-scheme: dark)" srcset="{dark}">'
+                f'<img src="{light}" data-l="{light}" data-d="{dark}" data-themed-home="{pattern}" width="782" height="1568" loading="lazy" fetchpriority="low" decoding="async" '
+                f'alt="Главный экран Journal в 11:10: идёт вторая пара, до обеда 40 минут"></picture>')
+    hero = f'''<section class="hero"><div class="wrap"><div class="copy">
+<h1 class="in-load">До обеда <span class="n" role="button" tabindex="0" aria-label="Сорок минут. Нажмите, чтобы позвонить">40</span> минут</h1>
+<p class="lead in-load d1">Пара, кабинет, отметки и задания студента МГТЭК в одном дневнике.</p>
+<div class="actions in-load d2">{ios}{android}</div>
+<div class="clock in-load d3" aria-label="Пример из приложения: 11:10, до обеда в 11:50"><time datetime="11:10">11:10</time><b></b><time datetime="11:50">11:50</time></div></div>
+<div class="stage in-load d2"><div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="cookie" aria-hidden="true">{COOKIE}</div><div class="phone">{hero_img}</div></div></div></section>'''
+
+    chapters, phones = '', ''
+    for i, (scene, title, text) in enumerate(CHAPTERS):
+        chapters += (f'<button type="button" class="chapter" role="tab" aria-selected="{"true" if i == 0 else "false"}" data-chapter>'
+                     f'<span class="k" aria-hidden="true">{i + 1}</span><h3>{title}</h3><p><span>{text}</span></p></button>')
+        phones += f'<div class="phone{"" if i == 0 else " off"}" data-phone>{shot(gallery, scene, title, lazy=True)}</div>'
+    day = f'''<section class="sec" id="day"><div class="wrap"><h2 class="rv">Один учебный день</h2>
+<div class="story rv" data-story><div class="chapters" role="tablist" aria-label="Эпизоды учебного дня">{chapters}</div><div class="screens">{phones}</div></div></div></section>'''
+
+    figures = ''
+    for scene in RAIL:
+        if not gallery.has(f'ios/light/{scene}-framed-light.webp'):
+            continue
+        name = LABELS[scene]
+        l, d = gallery.shot(scene, 'light'), gallery.shot(scene, 'dark')
+        figures += (f'<figure><a href="{l}" data-zoom data-l="{l}" data-d="{d}" data-label="{name}" aria-label="Увеличить: {name}">'
+                    f'<img src="{l}" data-l="{l}" data-d="{d}" width="782" height="1568" loading="lazy" decoding="async" alt="{name}"></a><figcaption>{name}</figcaption></figure>')
+    rail = f'''<section class="sec"><div class="wrap"><div class="rail-head rv"><h2>Экраны крупным планом</h2>
+<div class="arrows"><button class="iconbtn" type="button" data-rail-prev aria-label="Назад">{icon("left")}</button><button class="iconbtn" type="button" data-rail-next aria-label="Вперёд">{icon("right")}</button></div></div>
+<div class="rail rv" data-rail data-zoom-group tabindex="0" aria-label="Экраны Journal, прокручивается по горизонтали">{figures}</div>
+<div class="actions">{link("gallery/", "Все экраны приложения", "btn alt")}</div></div></section>'''
+
+    theme = f'''<section class="sec" id="theme"><div class="wrap"><div class="panel pc theme rv"><div>
+<h2>Цвет вашего дня</h2><p class="sub" style="margin-top:1rem;color:inherit">Выберите палитру: перекрасится сайт, экран телефона и значок колокольчика. В приложении таких палитр двадцать.</p>
+<div class="themeline"><img src="{page.assets["logo"]}" data-themed-icon="/journal/icons/{{id}}.png" width="56" height="56" alt=""><strong data-palette-name>Стандартная</strong></div>
+<div class="swatches" data-swatches></div>
+<div class="seg" role="group" aria-label="Режим экрана"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлый</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмный</button></div></div>
+<div class="duo" aria-label="Один экран в светлой и тёмной теме"><figure><img src="{light}" data-themed-home="{pattern.replace("{mode}", "light")}" width="782" height="1568" loading="lazy" alt="Главный экран, светлая тема"><figcaption>Светлая</figcaption></figure>
+<figure><img src="{dark}" data-themed-home="{pattern.replace("{mode}", "dark")}" width="782" height="1568" loading="lazy" alt="Главный экран, тёмная тема"><figcaption>Тёмная</figcaption></figure></div></div></div></section>'''
+
+    tiles = ''
+    for scene, title, text in FIRST:
+        tiles += f'<article class="tile"><div><h3>{title}</h3><p>{text}</p></div><div class="shot">{shot(gallery, scene, title)}</div></article>'
+    first = f'<section class="sec"><div class="wrap"><h2 class="rv">Первый запуск за минуту</h2><div class="trio rv">{tiles}</div></div></section>'
+
     if stable:
-        notes = next((line.lstrip('-* ') for line in stable['notes'].splitlines() if line.strip()), '')
-        news = f'''<section class="section"><div class="news"><h2>{t('Что нового','Што новага','What’s new')}</h2>
-    <p>{stable['tag']} · <time>{stable['date']}</time></p><details open><summary>{t('Из заметок автора','З GitHub · на мове аўтара','From GitHub · original language')}</summary><p lang="ru">{escape(notes)}</p></details>
-    <div class="actions">{link('releases/'+stable['tag']+'/', t('О выпуске','Пра выпуск','Release notes'))}
-    {link('releases/beta/', t('Бета-версия','Бэта-версія','Beta channel')) if beta else ''}
-    {link('releases/',t('Все выпуски','Усе выпускі','All releases'))}</div></div></section>'''
+        bullets = ''.join(f'<li>{escape(x)}</li>' for x in note_lines(stable['notes'], 4))
+        news = f'''<section class="sec"><div class="wrap"><div class="panel inv news rv"><div><h2>Что нового</h2><ul lang="ru">{bullets}</ul>
+<div class="actions">{link("releases/#" + stable["tag"], "Заметки к выпуску", "btn")}{link("releases/", "Все выпуски", "btn ghost")}{link("install/?channel=beta", "Бета-версия", "btn ghost") if beta else ""}</div></div>
+<div><p class="big">{escape(stable["tag"])}</p><p>Вышла {human_date(stable["date"])}</p></div></div></div></section>'''
     else:
-        news = '<section class="section"><h2>'+t('Что нового','Што новага','What’s new')+'</h2><p>'+t('Стабильных выпусков пока нет.','Пакуль няма стабільных выпускаў.','No stable releases have been published.')+'</p>'+link('releases/',t('Все выпуски','Усе выпускі','All releases'))+'</section>'
-    start = f'''<section class="section"><h2>{t('Начните со своей группы','Пачніце са сваёй групы','Start with your group')}</h2>
-<p>{t('При первом запуске выберите группу и проверьте звонки для будней, субботы и сокращённого дня. Journal читает расписание с открытой страницы колледжа. Приложение неофициальное.',
-'Пры першым запуску выберыце групу і праверце званкі для будняў, суботы і скарочанага дня. Journal чытае расклад з адкрытай старонкі каледжа. Гэта неафіцыйная праграма.',
-'Choose your group, then confirm bell times for weekdays, Saturdays and shortened days. Journal is an independent app that reads the college’s public timetable.')}</p><div class="actions">{ios}{android}{link("help/",t("Помощь","Дапамога","Help"))}</div></section>'''
-    return hero_html + story + themes + news + start
+        news = f'<section class="sec"><div class="wrap"><h2>Что нового</h2><p class="sub">Стабильных выпусков пока нет.</p>{link("releases/", "Все выпуски", "btn")}</div></section>'
+
+    cta = f'''<section class="sec"><div class="wrap"><div class="panel cta rv"><h2>Поставьте Journal</h2>
+<p class="lead" style="margin:1rem auto 0;color:var(--ink2)">Приложение неофициальное и бесплатное. Выберите свой телефон.</p>
+<div class="plat"><a href="{page.url("install/?platform=ios")}"><strong>iPhone и iPad</strong><span>AltStore Classic или файл IPA</span></a>
+<a href="{page.url("install/?platform=android")}"><strong>Android</strong><span>Файл APK или Obtainium</span></a></div></div></div></section>'''
+    return hero + day + rail + theme + first + news + cta

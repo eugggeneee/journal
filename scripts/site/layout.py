@@ -1,97 +1,170 @@
-"""Общая разметка и локализованные адреса страниц Journal."""
+"""Общая оболочка страниц Journal: шапка, нижняя навигация, подвал, диалоги."""
+import json
 from html import escape
-from pathlib import Path
-import qrcode
 
 from material import BASE, ORIGIN
 
-LANGS = {'ru': ('ru', 'Русский'), 'bel': ('be', 'Беларуская'), 'en': ('en', 'English')}
-NAV = {
-    'install/': ('Установка', 'Усталяванне', 'Install'),
-    'releases/': ('Выпуски', 'Выпускі', 'Releases'),
-    'gallery/': ('Галерея', 'Галерэя', 'Gallery'),
-    'help/': ('Помощь', 'Дапамога', 'Help'),
-    'feedback/': ('Обратная связь', 'Зваротная сувязь', 'Feedback'),
-    'privacy/': ('Конфиденциальность', 'Прыватнасць', 'Privacy'),
+NAV = (
+    ('', 'Главная', 'home'),
+    ('install/', 'Установка', 'download'),
+    ('releases/', 'Выпуски', 'clock'),
+    ('gallery/', 'Экраны', 'image'),
+    ('help/', 'Помощь', 'help'),
+)
+
+ICONS = {
+    'home': '<path d="M4 11.5 12 4l8 7.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
+    'download': '<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/>',
+    'clock': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    'image': '<rect x="4" y="5" width="16" height="14" rx="3.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 4.8-4.6 3.6 3.4 2.6-2.4 4 3.6"/>',
+    'help': '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.7a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8M12 16.8v.1"/>',
+    'search': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+    'palette': '<path d="M12 4a8 8 0 1 0 0 16c1.3 0 1.8-.8 1.8-1.6 0-1.2-1-1.4-1-2.5 0-.9.7-1.4 1.6-1.4H16a4 4 0 0 0 4-4C20 6.9 16.4 4 12 4z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.8" r="1"/><circle cx="15.2" cy="8.6" r="1"/>',
+    'left': '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
+    'right': '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
+    'close': '<path d="m6 6 12 12M18 6 6 18"/>',
+    'phone': '<rect x="7" y="3" width="10" height="18" rx="3"/><path d="M11 18h2"/>',
+    'apple': '<path d="M16.2 12.6c0-2.2 1.8-3.2 1.9-3.3-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.6.8-3.3.8-.7 0-1.700-.8-2.800-.8-1.400 0-2.800.9-3.500 2.100-1.500 2.600-.4 6.400 1.100 8.500.7 1 1.600 2.200 2.700 2.100 1.100 0 1.500-.7 2.800-.7s1.700.7 2.800.7c1.200 0 1.900-1 2.600-2.100.8-1.200 1.100-2.300 1.200-2.400-.1 0-2.300-.9-2.300-3.200zM14.100 6.200c.6-.7 1-1.700.9-2.700-.9 0-1.900.6-2.500 1.300-.5.600-1 1.600-.9 2.600 1 .1 1.900-.5 2.500-1.200z"/>',
+    'android': '<path d="M7 9h10v8a1.500 1.500 0 0 1-1.500 1.500h-7A1.500 1.500 0 0 1 7 17zM8.500 5.500 7.300 3.600M15.500 5.500l1.200-1.900M7 9a5 5 0 0 1 10 0"/>',
+    'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>',
+    'copy': '<rect x="8" y="8" width="11" height="11" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1"/>',
+    'github': '<path d="M9 19c-4 1.200-4-2-6-2.500m12 4.500v-3.100a2.700 2.700 0 0 0-.8-2.100c2.600-.3 5.300-1.300 5.300-5.700a4.400 4.400 0 0 0-1.200-3.100 4.100 4.100 0 0 0-.1-3.100s-1-.3-3.200 1.200a11 11 0 0 0-5.800 0C6.900 3.900 5.900 4.200 5.900 4.200a4.100 4.100 0 0 0-.1 3.100A4.400 4.400 0 0 0 4.600 10.400c0 4.400 2.700 5.400 5.300 5.700A2.700 2.700 0 0 0 9 18.200V21"/>',
 }
 
 
+def icon(name):
+    return f'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">{ICONS[name]}</svg>'
+
+
+def cookie(sides=12, bump=.14):
+    """Волнистый «печенье»-контур Material Expressive."""
+    import math
+    pts = []
+    for i in range(sides * 16):
+        a = i / (sides * 16) * math.tau
+        r = 46 * (1 + bump * math.cos(sides * a) * .5)
+        pts.append(f'{50 + r * math.cos(a):.2f},{50 + r * math.sin(a):.2f}')
+    return f'<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><polygon points="{" ".join(pts)}"/></svg>'
+
+
+COOKIE = cookie()
+
+
+def plural(n, one, few, many):
+    n = abs(n)
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return few
+    return many
+
+
+MONTHS = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split()
+
+
+def human_date(iso):
+    y, m, d = iso.split('-')
+    return f'{int(d)} {MONTHS[int(m) - 1]} {y}'
+
+
 class Page:
-    def __init__(self, language, assets):
-        self.language = language
-        self.code = LANGS[language][0]
-        self.index = list(LANGS).index(language)
+    def __init__(self, assets, palette, current_cover=''):
         self.assets = assets
+        self.palette = palette
+        self.cover = current_cover
 
-    def t(self, ru, bel, en):
-        return (ru, bel, en)[self.index]
-
-    def url(self, route):
-        return BASE + self.language + '/' + route
+    def url(self, route=''):
+        return BASE + route
 
     def link(self, route, label, cls=''):
         return f'<a class="{cls}" href="{self.url(route)}">{escape(label)}</a>'
 
-    def languages(self, route):
-        return ' '.join(f'<a data-language="{key}" lang="{code}" hreflang="{code}" '
-                        f'href="{BASE}{key}/{route}"' + (' aria-current="true"' if key == self.language else '')
-                        + f'>{name}</a>' for key, (code, name) in LANGS.items())
+    def palettes_json(self):
+        data = [dict(id=p['id'], name=p['name'], seed=p['seed']) for p in self.palette]
+        return json.dumps(data, ensure_ascii=False)
 
-    def html(self, route, title, content, description=''):
-        description = description or self.t('Расписание, отметки и задания студента МГТЭК.',
-            'Расклад, адзнакі і заданні навучэнца МГТЭК.', 'Timetable, grades and assignments for MGTK students.')
-        nav = ''.join(self.link(k, self.t(*v)) for k, v in NAV.items())
-        switch = self.languages(route)
+    def html(self, route, title, content, description='', extra_head='', body_class=''):
+        description = description or 'Неофициальный дневник студента МГТЭК: расписание, отметки, пропуски и задания. Приложение для iPhone и Android.'
         canonical = ORIGIN + self.url(route)
-        alternates = ''.join(f'<link rel="alternate" hreflang="{code}" href="{ORIGIN}{BASE}{k}/{route}">'
-                             for k, (code, _) in LANGS.items())
-        logo = f'<img src="{self.assets["logo"]}" width="36" height="36" alt=""> Journal'
-        section = route.partition('/')[0]+'/'
-        current = (self.t(*NAV[section]) if section in NAV else self.t(*NAV['install/']) if section in ('ios/','android/') else self.t('Главная','Галоўная','Home'))
-        theme = self.t('Оформление', 'Афармленне', 'Appearance')
-        mode = ''.join(f'<option value="{v}">{label}</option>' for v, label in zip(
-            ('auto','light','dark'), self.t(('Системное','Светлое','Тёмное'),
-            ('Сістэмнае','Светлае','Цёмнае'),('System','Light','Dark'))))
-        return f'''<!doctype html><html lang="{self.code}"><head><meta charset="utf-8">
+        full_title = 'Journal. Дневник студента МГТЭК' if route == '' else f'{title}. Journal'
+        section = route.partition('/')[0] + '/' if route else ''
+        pills = ''.join(
+            f'<a href="{self.url(r)}"{" aria-current=\"page\"" if r == section else ""}>{label}</a>'
+            for r, label, _ in NAV)
+        dock = ''.join(
+            f'<a href="{self.url(r)}"{" aria-current=\"page\"" if r == section else ""}><span>{icon(i)}</span>{label}</a>'
+            for r, label, i in NAV)
+        early = ('<script>(function(){try{var d=document.documentElement;d.classList.add("js");'
+                 'var m=localStorage.getItem("journal-mode");if(m==="light"||m==="dark")d.dataset.mode=m;'
+                 'var p=localStorage.getItem("journal-hue");if(p){p=JSON.parse(p);d.style.setProperty("--h",p.h);d.style.setProperty("--c",p.c)}}catch(e){}})()</script>')
+        sheet = f'''<dialog class="sheet" data-sheet aria-label="Оформление сайта"><button class="iconbtn close" data-close type="button" aria-label="Закрыть">{icon('close')}</button>
+<h2>Оформление</h2><div class="seg" role="group" aria-label="Режим"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлое</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмное</button></div>
+<div class="swatches" data-swatches></div><p class="sub">Палитра: <b data-palette-name>Стандартная</b>. Цвет перекрашивает весь сайт и экран телефона. Выбор сохранится в браузере.</p></dialog>'''
+        palette = f'''<dialog class="palette" data-palette-dialog aria-label="Поиск по сайту"><input type="search" placeholder="Куда перейти? Например, обновление или APK" aria-label="Поиск по сайту" autocomplete="off"><ul role="listbox"></ul></dialog>'''
+        viewer = f'''<dialog class="viewer" data-viewer aria-label="Просмотр снимка"><div class="bar"><span data-count></span><button class="iconbtn" data-close type="button" aria-label="Закрыть">{icon('close')}</button></div>
+<img alt=""><div class="nav2"><button class="iconbtn" type="button" data-step="-1" aria-label="Предыдущий снимок">{icon('left')}</button><span data-label></span><button class="iconbtn" type="button" data-step="1" aria-label="Следующий снимок">{icon('right')}</button></div></dialog>'''
+        return f'''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{escape(title)} · Journal</title><meta name="description" content="{escape(description, quote=True)}">
-<link rel="canonical" href="{canonical}">{alternates}<meta property="og:title" content="{escape(title, quote=True)} · Journal">
-<meta property="og:image" content="{ORIGIN}{self.assets['cover']}"><meta property="og:url" content="{canonical}">
-<link rel="icon" href="{self.assets['logo']}"><link rel="stylesheet" href="{self.assets['css']}">
-<script defer src="{self.assets['js']}"></script></head><body>
-<a class="skip" href="#main">{self.t('К содержанию','Да зместу','Skip to content')}</a>
-<header><a class="brand" href="{self.url('')}">{logo}</a><nav>{nav}</nav>
-<details class="language"><summary>{self.language.upper()}</summary><div>{switch}</div></details>
-<details class="mobilemenu"><summary>{self.t('Меню','Меню','Menu')}<span class="section-name"> · {current}</span></summary><div>{nav}{switch}</div></details></header>
+<title>{escape(full_title)}</title><meta name="description" content="{escape(description, quote=True)}">
+<meta name="theme-color" content="#3b5bdb"><link rel="canonical" href="{canonical}">
+<meta property="og:title" content="{escape(full_title, quote=True)}"><meta property="og:description" content="{escape(description, quote=True)}">
+<meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:image" content="{self.cover}"><meta property="og:url" content="{canonical}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="search-index" content="{self.assets['search']}">{extra_head}
+<link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+<link rel="icon" href="{self.assets['logo']}"><link rel="apple-touch-icon" href="{self.assets['logo']}">
+<link rel="preload" href="{self.assets['font_display']}" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="{self.assets['css']}">{early}
+<script type="application/json" id="palettes">{self.palettes_json()}</script>
+<script defer src="{self.assets['js']}"></script></head><body class="{body_class}">
+<a class="skip" href="#main">К содержанию</a>
+<header class="top"><a class="brand" href="{self.url()}" aria-label="Journal, на главную"><img src="{self.assets['logo']}" data-themed-icon="{BASE}icons/{{id}}.png" width="40" height="40" alt="">Journal</a>
+<nav class="pill" aria-label="Разделы"><i></i>{pills}</nav>
+<div class="tools"><button class="iconbtn wide" type="button" data-open-palette aria-label="Поиск по сайту">{icon('search')}<kbd>/</kbd></button><button class="iconbtn" type="button" data-open-sheet aria-label="Цвет и тема сайта">{icon('palette')}</button></div></header>
+<nav class="dock" aria-label="Разделы">{dock}</nav>
 <main id="main">{content}</main>
-<dialog data-viewer aria-label="{self.t('Просмотр снимка','Прагляд здымка','Screenshot viewer')}"><form method="dialog"><button autofocus>{self.t('Закрыть','Закрыць','Close')}</button></form>
-<figure><img alt=""><figcaption></figcaption></figure><div class="actions"><button data-step="-1">{self.t('Назад','Назад','Previous')}</button><button data-step="1">{self.t('Далее','Далей','Next')}</button></div></dialog><footer><a class="brand" href="{self.url('')}">{logo}</a>
-<nav>{nav}</nav><div class="preferences">{switch}<label>{theme} <select data-mode>{mode}</select></label>
-<a href="https://github.com/eugggeneee/journal">GitHub</a></div></footer></body></html>'''
+{self.footer()}{sheet}{palette}{viewer}
+</body></html>'''
 
-    def write(self, output, route, title, content, description=''):
-        dest = output / self.language / route / 'index.html'
+    def footer(self):
+        links = ''.join(f'<a href="{self.url(r)}">{label}</a>' for r, label, _ in NAV)
+        links += (f'<a href="{self.url("help/#privacy")}">Приватность</a>'
+                  f'<a href="{self.url("help/#feedback")}">Написать разработчику</a>'
+                  '<a href="https://github.com/eugggeneee/journal">Исходный код</a>')
+        return f'''<footer class="foot"><div class="wrap"><p class="word" aria-hidden="true">Journal</p>
+<nav aria-label="Ссылки внизу страницы">{links}</nav>
+<p>Journal не связан с колледжем. Приложение читает расписание с открытой страницы МГТЭК и хранит записи только на вашем телефоне.</p></div></footer>'''
+
+    def write(self, output, route, title, content, description='', extra_head=''):
+        dest = output / route / 'index.html'
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if route.startswith(('ios/', 'android/')) or route.endswith(('/ios/', '/android/')):
-            url = ORIGIN + self.url(route)
-            qrcode.make(url).save(dest.parent/'qr.png')
-            for section in ('classic','first','ipa','update'):
-                if f'id="{section}"' in content:
-                    qrcode.make(url+'#'+section).save(dest.parent/f'qr-{section}.png')
-            label = self.t('Открыть на телефоне','Адкрыць на тэлефоне','Open on your phone')
-            content += f'''<details class="handoff"><summary>{label}</summary><img src="{self.url(route)}qr.png" width="176" height="176" loading="lazy" alt="QR"><label>{self.t("Адрес страницы","Адрас старонкі","Page URL")} <input readonly id="handoff-url" value="{url}"></label>
-<button type="button" data-copy="handoff-url" data-done="{self.t("Скопировано","Скапіявана","Copied")}">{self.t("Скопировать адрес","Скапіяваць адрас","Copy URL")}</button></details>'''
-        dest.write_text(self.html(route, title, content, description), encoding='utf-8')
+        dest.write_text(self.html(route, title, content, description, extra_head), encoding='utf-8')
 
 
-def chooser(route=''):
-    links = ''.join(f'<p><a lang="{code}" href="{BASE}{key}/{route}">{name}</a></p>'
-                    for key, (code, name) in LANGS.items())
-    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Journal · Language</title><main><h1>Journal</h1>{links}</main><script>
-let selected; try {{selected=localStorage.getItem("journal-language")}} catch {{}}
-const choices={{ru:"ru",be:"bel",en:"en"}};
-const preferred=(navigator.languages||[navigator.language]).map(x=>choices[x.toLowerCase().split("-")[0]]).find(Boolean);
-const lang=["ru","bel","en"].includes(selected)?selected:preferred||"en";
-location.replace("{BASE}"+lang+"/{route}"+location.search+location.hash);
-</script></html>'''
+def head(title, lead, cookie_art=True):
+    art = f'<div class="cookie" aria-hidden="true">{COOKIE}</div>' if cookie_art else ''
+    return f'<section class="page-head"><div class="wrap">{art}<h1>{escape(title)}</h1><p class="lead">{escape(lead)}</p></div></section>'
+
+
+def stub(target, hash_default=''):
+    """Страница-перенаправление для старых адресов: сохраняет query и якорь."""
+    full = BASE + target
+    return f'''<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Journal</title><link rel="canonical" href="{ORIGIN}{full}">
+<noscript><meta http-equiv="refresh" content="0;url={full}{hash_default}"></noscript></head><body>
+<p><a href="{full}{hash_default}">Перейти на новую страницу Journal</a></p>
+<script>var t={json.dumps(full)},s=location.search.slice(1);if(s)t+=(t.indexOf("?")>-1?"&":"?")+s;location.replace(t+(location.hash||{json.dumps(hash_default)}))</script></body></html>'''
+
+
+def shot(gallery, scene, alt, lazy=True, extra=''):
+    """Кадр в рамке iPhone: светлый и тёмный варианты, адреса абсолютные."""
+    light, dark = gallery.shot(scene, 'light'), gallery.shot(scene, 'dark')
+    loading = 'loading="lazy" decoding="async"' if lazy else 'fetchpriority="high" decoding="async"'
+    return (f'<img src="{light}" data-l="{light}" data-d="{dark}" width="782" height="1568" '
+            f'alt="{escape(alt, quote=True)}" {loading}{extra}>')
+
+
+def note_lines(notes, limit=0):
+    lines = [line.lstrip('-*• ').strip() for line in notes.splitlines()]
+    lines = [line for line in lines if line and not line.startswith('#')]
+    return lines[:limit] if limit else lines

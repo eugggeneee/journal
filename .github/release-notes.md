@@ -4,7 +4,7 @@
 
 ### Скачать
 
-[Установить Journal {{TAG}} на iPhone или iPad](https://eugggeneee.github.io/journal/ru/releases/{{TAG}}/ios/) · [Установить на Android](https://eugggeneee.github.io/journal/ru/releases/{{TAG}}/android/).
+[Скачать Journal {{TAG}} для iPhone, iPad и Android](https://eugggeneee.github.io/journal/releases/#{{TAG}}).
 
 - Android-сборка {{ANDROID_SIGNING}}.
 - iOS-сборка не подписана Apple: подпись ставит AltStore или Sideloadly при установке.

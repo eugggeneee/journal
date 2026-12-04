@@ -1,49 +1,72 @@
-"""Подписи к сценам автоматической съёмки Journal."""
-
-from home import THEMES_BE, THEMES_EN
+"""Подписи и разделы сцен автоматической съёмки Journal."""
 
 LABELS = {
-    'absence-calendar': ('Календарь пропусков','Каляндар пропускаў','Absence calendar'),
-    'absence-form': ('Добавление пропуска','Даданне пропуску','Add an absence'),
-    'absence-journal': ('Журнал пропусков','Журнал пропускаў','Absence log'),
-    'absence-quick': ('Быстрый пропуск','Хуткі запіс пропуску','Quick absence entry'),
-    'absence-settings': ('Настройки пропусков','Налады пропускаў','Absence settings'),
-    'absences': ('Пропуски','Пропускі','Absences'),
-    'appearance': ('Оформление','Афармленне','Appearance'),
-    'behavior': ('Поведение приложения','Паводзіны праграмы','App behaviour'),
-    'bell-editor': ('Редактор звонков','Рэдактар званкоў','Edit bell times'),
-    'bells-sat': ('Звонки в субботу','Званкі ў суботу','Saturday bells'),
-    'bells-short': ('Сокращённый день','Скарочаны дзень','Shortened day'),
-    'bells-week': ('Звонки в будни','Званкі ў будні','Weekday bells'),
-    'data': ('Управление данными','Кіраванне данымі','Manage data'),
-    'date-picker': ('Выбор даты','Выбар даты','Choose a date'),
-    'grade-form': ('Добавление отметки','Даданне адзнакі','Record a grade'),
-    'grade-journal': ('Журнал отметок','Журнал адзнак','Grade book'),
-    'grades': ('Отметки','Адзнакі','Grades'),
-    'group': ('Выбор группы','Выбар групы','Choose a group'),
-    'home-compact': ('Компактная главная','Кампактны галоўны экран','Compact home'),
-    'home-details': ('Подробная главная','Падрабязны галоўны экран','Detailed home'),
-    'layout': ('Вид главной','Выгляд галоўнага экрана','Home layout'),
-    'lesson': ('Учебная пара','Вучэбная пара','Class details'),
-    'mark': ('Пометка','Нататка','Class note'),
-    'schedule': ('Расписание','Расклад','Timetable'),
-    'schedule-menu': ('Меню расписания','Меню раскладу','Timetable menu'),
-    'schedule-settings': ('Настройки расписания','Налады раскладу','Timetable settings'),
-    'settings': ('Настройки','Налады','Settings'),
-    'subject': ('Предмет','Прадмет','Subject'),
-    'task-form': ('Добавление задания','Даданне задання','Add an assignment'),
-    'tasks': ('Задания','Заданні','Assignments'),
-    'theme-picker': ('Выбор темы','Выбар тэмы','Choose a theme'),
-    'whole-day': ('Весь день','Увесь дзень','The whole day'),
+    'absence-calendar': 'Календарь пропусков',
+    'absence-form': 'Добавление пропуска',
+    'absence-journal': 'Журнал пропусков',
+    'absence-quick': 'Быстрый пропуск',
+    'absence-settings': 'Настройки пропусков',
+    'absences': 'Пропуски',
+    'appearance': 'Оформление',
+    'behavior': 'Поведение приложения',
+    'bell-editor': 'Редактор звонков',
+    'bells-sat': 'Звонки в субботу',
+    'bells-short': 'Сокращённый день',
+    'bells-week': 'Звонки в будни',
+    'data': 'Управление данными',
+    'date-picker': 'Выбор даты',
+    'grade-form': 'Добавление отметки',
+    'grade-journal': 'Журнал отметок',
+    'grades': 'Отметки',
+    'group': 'Выбор группы',
+    'home-compact': 'Компактная главная',
+    'home-details': 'Подробная главная',
+    'layout': 'Вид главной',
+    'lesson': 'Учебная пара',
+    'mark': 'Пометка',
+    'schedule': 'Расписание',
+    'schedule-menu': 'Меню расписания',
+    'schedule-settings': 'Настройки расписания',
+    'settings': 'Настройки',
+    'subject': 'Предмет',
+    'task-form': 'Добавление задания',
+    'tasks': 'Задания',
+    'theme-picker': 'Выбор темы',
+    'whole-day': 'Весь день',
 }
 
+HOME_VIEWS = {'home-default', 'home-compact', 'home-details'}
+CATEGORIES = ('Главная', 'Расписание', 'Отметки', 'Пропуски', 'Задания', 'Звонки', 'Темы', 'Настройки', 'Первый запуск')
 
-def scene_name(page, scene, palette):
+
+def scene_name(scene, palette):
     if scene in LABELS:
-        return page.t(*LABELS[scene])
+        return LABELS[scene]
     if scene.startswith('welcome-'):
-        return page.t('Первый запуск','Першы запуск','First launch') + ' · ' + scene.split('-')[1]
-    for index, theme in enumerate(palette):
+        return 'Первый запуск, шаг ' + scene.split('-', 1)[1]
+    for theme in palette:
         if scene == 'home-' + theme['id']:
-            return page.t('Главная','Галоўны экран','Home') + ' · ' + page.t(theme['name'], THEMES_BE[index], THEMES_EN[index])
-    raise ValueError('Нужен перевод сцены ' + scene)
+            return 'Главная, ' + theme['name'].lower()
+    raise ValueError('Нужна подпись сцены ' + scene)
+
+
+def category(scene, palette):
+    if scene in HOME_VIEWS:
+        return 'Главная'
+    if scene.startswith('home-') and scene[5:] in {p['id'] for p in palette}:
+        return 'Темы'
+    if scene.startswith('welcome') or scene == 'group':
+        return 'Первый запуск'
+    if scene.startswith('bell'):
+        return 'Звонки'
+    if scene.startswith('grade') or scene == 'grades':
+        return 'Отметки'
+    if scene.startswith('absence'):
+        return 'Пропуски'
+    if scene.startswith('task'):
+        return 'Задания'
+    if scene in ('theme-picker', 'appearance'):
+        return 'Темы'
+    if scene in ('schedule', 'schedule-menu', 'lesson', 'whole-day', 'subject', 'date-picker', 'mark', 'schedule-settings'):
+        return 'Расписание'
+    return 'Настройки'
