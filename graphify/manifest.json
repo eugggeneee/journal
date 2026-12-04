@@ -1,6 +1,6 @@
 {
-  "commit": "8b82ee23411f9262cc27ef02713e4d87079a37e9",
-  "date": "2026-12-04T20:53:45+03:00",
+  "commit": "e8c4290f5146c77671de99c789bb2448488cdad2",
+  "date": "2026-12-04T21:19:01+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -445,7 +445,7 @@
     "docs/COMMITS.md": "33502b8ec46ff2ced12fefdf39d5640274b0d6e1",
     "docs/GUIDE-INSTALL-VERIFICATION.md": "b4ccd72f355168087a9b62736b84f84d26a666a0",
     "docs/PLAN-1.0.2-beta.2.md": "0d53f5b30e38f283cdd8f150908270fec1129e3d",
-    "docs/PLAN-SITE-EXPRESSIVE.md": "d8b3101565a8987a9206041738fcb492a02208ad",
+    "docs/PLAN-SITE-EXPRESSIVE.md": "9d3c419261c84a6e08aacd8c15e7220ead8018d4",
     "docs/PLAN-SITE.md": "f7993cb5b234ae94931a96fb06e3338f70560386",
     "docs/PRERELEASES.md": "4369e63dbfa22dfe69293614a11a5b4219f7a97e",
     "docs/RELEASING.md": "ee6ce734323f7f8427956091c4c7d301323a8e66",
@@ -602,7 +602,7 @@
     "scripts/screenshots/record.py": "56dcaf87e14846959c38327d9cbf268a745e91fe",
     "scripts/screenshots/scenes.dart.in": "024f3c024292f867a45d22cbde83662449aa9a92",
     "scripts/site/archive.py": "997b230804ff19d658a8d44a9ea125cf3b6f32f8",
-    "scripts/site/browser.cjs": "b6b097e5106c449f6ea4d39196591a0065fd090e",
+    "scripts/site/browser.cjs": "ea2a4e8e87ecaa8d73378d738e05266f181a330e",
     "scripts/site/build.py": "b2b8956d1b30b174a8cd48e04a695fee1987e61c",
     "scripts/site/catalog_media.py": "70c255654043da3fcf04d880597d0ee6c5a2d5f5",
     "scripts/site/check.py": "ff4f863711b67cdbae1821ae9314824af84c5e1b",
@@ -612,10 +612,10 @@
     "scripts/site/health.py": "8a4465aaf4ea17788f8f6d3fb98ec99bc4ad9e28",
     "scripts/site/help_pages.py": "c8ef4252f2cd379f1eb7cd96cd9b353ebdb90532",
     "scripts/site/history.py": "c30fa84d6350a285225003ac700cf5077fa2c110",
-    "scripts/site/home.py": "5c10285c26e22f9ed5fa009cb183c992a1304387",
+    "scripts/site/home.py": "49f7b24d03d87cb9fbbd9a50c26c785ee8e8fce7",
     "scripts/site/inputs.py": "d143863e348fad554ba3fcd2c9d00bf345ea5598",
     "scripts/site/install.py": "78b34fc1310cb489e117514d121bc21873943cf6",
-    "scripts/site/layout.py": "dac2be3b966fb17e5c46517556a9f6057811c964",
+    "scripts/site/layout.py": "316b79b42e6436f375a2ce6754b3b9910f3dad22",
     "scripts/site/material.py": "c65d1db578afb151f01f1c1e269c69c8e7112e37",
     "scripts/site/performance.cjs": "daabaa0daedcc1cea520ba3984f8a4629935b2ec",
     "scripts/site/screens.py": "c124798375a76ea18e2b00ace63c26db8eb5267c",
@@ -623,8 +623,8 @@
     "site/assets/fonts/montserrat.woff": "4c44ff6b8fdebd6b4293011c686912ffd6f570cc",
     "site/assets/fonts/roboto-OFL.txt": "65a3057b1f24b7425ccf7c94a3e092d42b08e4eb",
     "site/assets/fonts/roboto.woff": "8fb460092dc93d8ced26bafb5aa5567c0ee469a5",
-    "site/assets/journal.css": "fe8005bc64a0da1037275cc2e3061e9791d2adc1",
-    "site/assets/journal.js": "b4074e802ef18a01047869774f7f85b103e7f2d9",
+    "site/assets/journal.css": "94e9dc8c4705ed8d8732129d1bb72858db3c8727",
+    "site/assets/journal.js": "7a31ed75bc537262d334a5a58ab1b1cd1b322c87",
     "site/feedback/form.js": "4a1830dc99587424e1c7d8feb043071da65129fd",
     "site/feedback/package-lock.json": "18a42732c5c254bb3f37ccc25e674c1e86cedfb5",
     "site/feedback/package.json": "f4d8481b7ec488769f2ddc0bb8b598a09ed703e6",
@@ -646,6 +646,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "85cdcc159a888538dcb5a1241c1d28265a06d1d9c555a53ab48ec53822757924",
-  "graphSHA256": "9b2c1c334ecfb431b6a84d7ac0406ccc8cd6073b6e59e6bd7ca822d8a0d1e5e0"
+  "treeSHA256": "4ea9ad68e5e909ddc36613ead438ab9ea38d034e6ea5ca1df81e72ef3bea30ac",
+  "graphSHA256": "a5385ea2cdeef29a7d50c01e3ed198593705ed1bb0d0569720f73d14fe24de96"
 }
