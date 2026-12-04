@@ -88,7 +88,7 @@ async function run() {
         assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
         await page.locator('.sheet [data-close]').click();
         // The visible restore action returns the standard two-card presentation.
-        await page.locator('[data-reset-palette]').first().click();
+        await page.locator('[data-reset-palette]:visible').first().click();
         assert.equal(await page.locator('[data-theme-card]:visible').count(), 2);
         assert.match(await page.locator('[data-theme-panel]').getAttribute('class'), /is-standard/);
         await page.locator('[data-random-palette]').first().click();
