@@ -144,9 +144,8 @@ for (const holder of $$('[data-swatches]')) swatches(holder);
 for (const b of $$('[data-mode-set]')) b.addEventListener('click', () => setMode(b.dataset.modeSet));
 setMode(store.get('journal-mode') || 'auto');
 setPalette(store.get('journal-palette') || palettes[0]?.id, true);
-const randomPalette = $('[data-random-palette]');
 const resetPalette = $('[data-reset-palette]');
-randomPalette?.addEventListener('click', () => {
+for (const randomPalette of $$('[data-random-palette]')) randomPalette.addEventListener('click', () => {
   if (palettes.length < 2) return;
   const choices = palettes.filter(p => p.id !== 'default');
   const source = globalThis.crypto?.getRandomValues ? crypto.getRandomValues(new Uint32Array(1))[0] : Date.now();
