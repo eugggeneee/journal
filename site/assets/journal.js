@@ -69,20 +69,11 @@ function swapImages() {
   if (viewer?.open) viewer.dispatchEvent(new Event('repaint'));
 }
 function setMode(mode) {
-  const wipe = $('[data-theme-wipe]');
-  const animateTheme = !reduced && wipe && ((root.dataset.mode || 'auto') !== mode);
   if (mode === 'auto') delete root.dataset.mode; else root.dataset.mode = mode;
   store.set('journal-mode', mode);
   for (const b of $$('[data-mode-set]')) b.setAttribute('aria-pressed', String(b.dataset.modeSet === mode));
   applyStandardScheme();
-  if (animateTheme) {
-    wipe.style.setProperty('--wipe-color', getComputedStyle(root).getPropertyValue('--primary').trim());
-    wipe.classList.remove('on');
-    void wipe.offsetWidth;
-    wipe.classList.add('on');
-    clearTimeout(setMode.wipeTimer);
-    setMode.wipeTimer = setTimeout(() => wipe.classList.remove('on'), 900);
-  }
+  syncThemeCards(activePaletteId === 'default');
   swapImages();
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyStandardScheme(); swapImages(); });
@@ -98,12 +89,28 @@ function oklch(hex) {
   const B = .0259040371 * l + .7827717662 * m - .8086757660 * s;
   return { h: (Math.atan2(B, A) * 180 / Math.PI + 360) % 360, c: Math.hypot(A, B), L };
 }
+function syncThemeCards(standard) {
+  const panel = $('[data-theme-panel]');
+  if (!panel) return;
+  panel.classList.toggle('is-standard', standard);
+  const active = isDark() ? 'dark' : 'light';
+  for (const card of $$('[data-theme-card]', panel)) {
+    const visible = standard || card.dataset.themeCard === active;
+    card.hidden = !visible;
+    card.classList.toggle('is-active', visible && (standard || card.dataset.themeCard === active));
+    card.setAttribute('aria-hidden', String(!visible));
+  }
+}
 function setPalette(id, silent) {
   const p = palettes.find(x => x.id === id) || palettes[0];
   if (!p) return;
   const { h, c } = oklch(p.seed);
   const chroma = p.id === 'mono' ? 0 : Math.min(.17, Math.max(.07, c * .85));
   activePaletteId = p.id;
+  const baseHue = oklch('3B5BDB').h;
+  const hueDelta = ((h - baseHue + 540) % 360) - 180;
+  root.style.setProperty('--icon-hue', hueDelta.toFixed(1) + 'deg');
+  root.style.setProperty('--icon-sat', p.id === 'mono' ? '.12' : '1');
   root.style.setProperty('--h', h.toFixed(1));
   root.style.setProperty('--c', chroma.toFixed(3));
   applyStandardScheme();
@@ -111,6 +118,7 @@ function setPalette(id, silent) {
   store.set('journal-hue', JSON.stringify({ h: h.toFixed(1), c: chroma.toFixed(3) }));
   for (const b of $$('[data-palette]')) b.setAttribute('aria-pressed', String(b.dataset.palette === p.id));
   for (const el of $$('[data-palette-name]')) el.textContent = p.name;
+  syncThemeCards(p.id === 'default');
   for (const img of $$('[data-themed-home]')) {
     const pattern = img.dataset.themedHome;
     img.dataset.l = pattern.replace(/\{mode\}/g, 'light').replace('{id}', p.id);
@@ -144,7 +152,6 @@ for (const holder of $$('[data-swatches]')) swatches(holder);
 for (const b of $$('[data-mode-set]')) b.addEventListener('click', () => setMode(b.dataset.modeSet));
 setMode(store.get('journal-mode') || 'auto');
 setPalette(store.get('journal-palette') || palettes[0]?.id, true);
-const resetPalette = $('[data-reset-palette]');
 for (const randomPalette of $$('[data-random-palette]')) randomPalette.addEventListener('click', () => {
   if (palettes.length < 2) return;
   const choices = palettes.filter(p => p.id !== 'default');
@@ -153,11 +160,11 @@ for (const randomPalette of $$('[data-random-palette]')) randomPalette.addEventL
   setPalette(picked.id);
   toast(`Палитра: ${picked.name}`);
 });
-resetPalette?.addEventListener('click', () => { setPalette('default'); toast('Стандартная палитра'); });
+for (const resetPalette of $$('[data-reset-palette]')) resetPalette.addEventListener('click', () => { setPalette('default'); toast('Стандартная палитра'); });
 
 /* ---------- карусель светлой/тёмной демонстрации ---------- */
 const themeCarousel = $('[data-theme-carousel]');
-if (themeCarousel) {
+if (themeCarousel && $$('[data-theme-prev], [data-theme-next], [data-theme-slide]', themeCarousel).length) {
   const cards = $$('[data-theme-card]', themeCarousel);
   const dots = $$('[data-theme-slide]');
   let current = Math.max(0, cards.findIndex(card => card.classList.contains('is-active')));

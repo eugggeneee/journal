@@ -71,22 +71,26 @@ async function run() {
         // палитра перекрашивает сайт, режим переключается
         await page.goto(base);
         assert.equal(await page.locator('.brand').innerText(), 'Journal');
-        assert.equal(await page.locator('.brand img').count(), 1);
-        assert.equal(await page.locator('.brand img').getAttribute('src'), await page.locator('.hero-icon-float img').getAttribute('data-l'));
+        assert.equal(await page.locator('.brand-mark img').count(), 1);
+        assert.equal(await page.locator('.brand-mark img').getAttribute('src'), await page.locator('.hero-icon-float img').getAttribute('data-l'));
         assert.equal(await page.locator('[data-phone-carousel]').count(), 0);
         assert.ok(await page.locator('.hero-icon-float img').count());
+        assert.equal(await page.locator('[data-theme-card]:visible').count(), 2);
         const hue = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--h'));
         const before = await hue();
         await page.locator('[data-open-sheet]').first().click();
         assert.equal(await page.locator('.sheet [data-palette]').count(), 0);
         await page.locator('.sheet [data-random-palette]').click();
         assert.notEqual(await hue(), before);
+        assert.equal(await page.locator('[data-theme-card]:visible').count(), 1);
+        assert.doesNotMatch(await page.locator('[data-theme-panel]').getAttribute('class'), /is-standard/);
         await page.locator('.sheet [data-mode-set=dark]').click();
         assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
         await page.locator('.sheet [data-close]').click();
-        // Theme gallery remains keyboard/click navigable.
-        await page.locator('[data-theme-next]').click();
-        assert.equal(await page.locator('[data-theme-card].is-active').getAttribute('data-theme-card'),'dark');
+        // The visible restore action returns the standard two-card presentation.
+        await page.locator('[data-reset-palette]').first().click();
+        assert.equal(await page.locator('[data-theme-card]:visible').count(), 2);
+        assert.match(await page.locator('[data-theme-panel]').getAttribute('class'), /is-standard/);
         await page.locator('[data-random-palette]').first().click();
         await page.evaluate(() => localStorage.clear());
 
