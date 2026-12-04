@@ -1,56 +1,58 @@
-"""Справка для студента и восстановление маршрута при ошибке адреса."""
-from layout import LANGS, NAV, Page
+"""Справка, обращение к разработчику, приватность и страница 404."""
+from html import escape
+
+from guides import TOPICS
+from layout import COOKIE, head, icon, shot
 from material import BASE
 
-TOPICS = {
-    'start': (
-        ('Первый учебный день','Першы навучальны дзень','Your first day'),
-        ('Выберите группу и подтвердите звонки для будней, субботы и сокращённого дня. Проверьте первую пару на главной. В настройках можно поменять группу и каждый профиль звонков.',
-         'Выберыце групу і пацвердзіце званкі для будняў, суботы і скарочанага дня. Праверце першую пару на галоўным экране. Групу і расклад званкоў можна змяніць у наладах.',
-         'Choose your group and confirm the bells for weekdays, Saturdays and shortened days. Check the first class on Home. You can change your group and each bell profile in Settings.'), 'group'),
-    'offline': (
-        ('Расписание без сети','Расклад без інтэрнэту','Using the timetable offline'),
-        ('Откройте нужный день при подключении к интернету. После загрузки его можно открыть без сети. Если время или аудитория изменились, сверьтесь с сайтом колледжа и обновите расписание.',
-         'Адкрыйце патрэбны дзень з падлучэннем да інтэрнэту. Пасля загрузкі ён будзе даступны без сеткі. Калі час ці аўдыторыя змяніліся, зверцеся да сайта каледжа і абнавіце расклад.',
-         'Open the day you need while online. Once downloaded, it stays available without a connection. If the time or room changes, check the college timetable and refresh the day.'), 'schedule'),
-    'backup': (
-        ('Резервная копия и смена канала','Рэзервовая копія і змена канала','Backups and switching channels'),
-        ('Откройте настройки данных и экспортируйте копию в JSON или буфер обмена. Сохраните файл отдельно от телефона. Стабильная версия и бета используют один идентификатор Journal. Перед заменой сборки сделайте копию и проверьте номер нужного выпуска.',
-         'Адкрыйце налады даных і экспартуйце копію ў JSON або буфер абмену. Захавайце файл асобна ад тэлефона. Стабільная версія і бэта маюць адзін ідэнтыфікатар Journal. Перад зменай зборкі зрабіце копію і праверце нумар выпуску.',
-         'Open the data settings and export a JSON backup or copy it to the clipboard. Keep a copy off your phone. Stable and beta share the same Journal application ID. Back up and check the target release before switching builds.'), 'data'),
-    'refresh': (
-        ('Продление подписи на iPhone','Падаўжэнне подпісу на iPhone','Refreshing the iPhone signature'),
-        ('При бесплатной учётной записи Apple подпись действует семь дней. До окончания срока откройте My Apps в AltStore Classic и нажмите Refresh. При локальном AltServer компьютер должен быть доступен телефону. В версиях Classic с Remote AltServer можно настроить удалённый сервер по инструкции AltStore.',
-         'З бясплатным акаўнтам Apple подпіс дзейнічае сем дзён. Да заканчэння тэрміну адкрыйце My Apps у AltStore Classic і націсніце Refresh. Пры лакальным AltServer камп’ютар павінен быць даступны тэлефону. Калі версія Classic падтрымлівае Remote AltServer, можна наладзіць аддалены сервер.',
-         'With a free Apple Account the signature lasts seven days. Before it expires, open My Apps in AltStore Classic and tap Refresh. When using local AltServer your computer must be reachable. Classic versions supporting Remote AltServer can use a configured remote server.'), None),
-}
+PRIVACY = [
+    ('Что хранит приложение', 'Записи и настройки Journal лежат на вашем устройстве. Расписание загружается с сайта колледжа, обновления проверяются через GitHub.'),
+    ('Что хранит сайт', 'Только выбранные цвет и режим оформления, в памяти браузера. Аккаунтов и счётчиков нет.'),
+    ('Что происходит с обращением', 'Браузер шифрует сообщение и контакт ключом разработчика. После подтверждения в GitHub имя вашего аккаунта и факт обращения видны публично. Расшифрованный текст остаётся в закрытом репозитории разработчика.'),
+]
 
 
-def help_topic(page, key, gallery):
-    title, text, scene = TOPICS[key]
-    body = f'<p>{page.t(*text)}</p>'
-    if scene:
-        src = gallery.screen(scene,width=360,framed=False)
-        body += f'<figure class="shot"><img width="240" height="522" loading="lazy" src="{src}" alt="{page.t(*title)}"></figure>'
-    else:
-        body += '<p><a href="https://faq.altstore.io/altstore-classic/remote-altservers">Remote AltServer</a></p>'
-    return f'<article class="article"><h1>{page.t(*title)}</h1>{body}</article>'
+def feedback_form(key):
+    kinds = ''.join(f'<option value="{k}">{v}</option>' for k, v in (('bug', 'Ошибка'), ('idea', 'Идея'), ('question', 'Вопрос')))
+    return f'''<form data-feedback data-key="{key}" data-ready="Подтвердите создание Issue в GitHub." data-long="Скопируйте зашифрованный текст и вставьте его в Issue." data-error="Шифрование не удалось. Попробуйте ещё раз.">
+<label class="field">О чём вы пишете<select name="kind">{kinds}</select></label>
+<label class="field">Платформа<select name="platform"><option>iOS</option><option>Android</option><option>Web</option></select></label>
+<label class="field">Версия Journal<input maxlength="48" name="version" placeholder="Например, v1.0.2"></label>
+<label class="field">Сообщение<textarea name="message" required maxlength="6000" rows="6"></textarea></label>
+<label class="field">Email или Telegram, если нужен личный ответ<input name="contact" maxlength="180"></label>
+<label class="check"><input type="checkbox" name="publish"> Можно опубликовать суть обращения без контакта</label>
+<button type="submit" disabled class="btn">Подготовить обращение</button><p role="status" class="sub" style="margin-top:1rem"></p>
+<div data-next hidden><textarea data-envelope readonly aria-label="Зашифрованное обращение" class="field" style="width:100%;max-width:46rem;margin-top:12px;padding:1rem;border-radius:20px"></textarea>
+<div class="actions" style="margin-top:12px"><a data-issue class="btn">Продолжить в GitHub</a></div></div></form>
+<noscript><p class="hint">Для шифрования нужен JavaScript.</p></noscript>'''
 
 
-def not_found(assets):
-    panels = ''
-    for key,(lang, name) in LANGS.items():
-        p = Page(key,assets)
-        title = p.t('Такой пары в расписании нет','Такой пары ў раскладзе няма','An empty slot in the timetable')
-        text = p.t('Страница по этому адресу не найдена.','Старонка па гэтым адрасе не знойдзена.','No page was found at this address.')
-        links = p.link('',p.t('На главную','На галоўную','Home'),'button')
-        links += ''.join(p.link(k,p.t(*NAV[k]),'button alt') for k in ('install/','releases/','help/'))
-        panels += f'<section class="error-panel" data-locale="{key}" lang="{lang}"><h1>{title}</h1><p>{text}</p><div class="actions">{links}</div></section>'
-    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>404 · Journal</title><link rel="stylesheet" href="{assets['css']}"><header><a class="brand" href="{BASE}"><img src="{assets['logo']}" alt=""> Journal</a></header>
-<main class="error-page"><div class="lost-time" aria-hidden="true">4:04</div>{panels}</main><script>
-const pathLang=location.pathname.split('/')[2];let saved;try{{saved=localStorage.getItem('journal-language')}}catch{{}}
-const available=['ru','bel','en'];const system=(navigator.languages||[navigator.language]).map(x=>x.split('-')[0]).map(x=>x==='be'?'bel':x).find(x=>available.includes(x));
-const lang=[pathLang,saved,system,'en'].find(x=>available.includes(x));document.documentElement.lang=lang==='bel'?'be':lang;
-for(const panel of document.querySelectorAll('[data-locale]'))panel.hidden=panel.dataset.locale!==lang;
-</script></html>'''
+def help_content(page, gallery, key, title='Помощь', lead='Ответы на частые вопросы и прямая связь с разработчиком.'):
+    faq = ''
+    for slug, title, text, scene in TOPICS:
+        figure = f'<figure class="shot" style="width:min(220px,100%);margin-top:1rem">{shot(gallery, scene, title)}</figure>' if scene and gallery.has(f'ios/light/{scene}-framed-light.webp') else ''
+        extra = '<p><a href="https://faq.altstore.io/altstore-classic/remote-altservers">Remote AltServer</a></p>' if slug == 'refresh' else ''
+        faq += f'<details class="fold" id="{slug}"><summary>{title}</summary><div><p>{text}</p>{extra}{figure}</div></details>'
+    aside = (f'<aside class="panel pc"><h2>Не нашли ответ?</h2><p style="margin:1rem 0 1.4rem">Напишите разработчику. Сообщение шифруется прямо в браузере.</p>'
+             f'{page.link("help/#feedback", "Написать", "btn")}</aside>')
+    faq = f'<div class="grid2" style="align-items:start"><div>{faq}</div>{aside}</div>'
+    privacy = ''.join(f'<h3 style="margin-top:1.4rem">{t}</h3><p style="margin-top:.4rem;max-width:60ch">{p}</p>' for t, p in PRIVACY)
+    tabs = ''.join(f'<button type="button" role="tab" data-tab="{k}" aria-selected="{"true" if i == 0 else "false"}">{v}</button>'
+                   for i, (k, v) in enumerate((('faq', 'Вопросы'), ('feedback', 'Написать разработчику'), ('privacy', 'Приватность'))))
+    return (head(title, lead)
+            + f'''<div class="wrap" data-tabs data-help><div class="tabs"><div class="seg" role="tablist" aria-label="Разделы помощи">{tabs}</div></div>
+<div data-pane="faq" id="faq">{faq}</div>
+<div data-pane="feedback" id="feedback"><p class="sub" style="margin-bottom:1.4rem">Форма шифрует текст и контакт. Для отправки войдите в GitHub: имя аккаунта и факт обращения будут видны в публичном Issue.</p>{feedback_form(page.assets["key"])}</div>
+<div data-pane="privacy" id="privacy">{privacy}</div></div>''')
+
+
+def help_page(page, gallery, key):
+    return help_content(page, gallery, key)
+
+
+def not_found(page):
+    body = f'''<div class="lost"><div class="cookie" style="top:14%;left:8%" aria-hidden="true">{COOKIE}</div><div><p class="time" aria-hidden="true">4:04</p>
+<h1>Такой пары в расписании нет</h1><p class="lead" style="margin-inline:auto">Страницы по этому адресу не нашлось. Ошибка в адресе или страницу переместили.</p>
+<div class="actions">{page.link("", "На главную", "btn")}{page.link("install/", "Установка", "btn alt")}{page.link("releases/", "Выпуски", "btn alt")}{page.link("help/", "Помощь", "btn alt")}</div></div></div>'''
+    html = page.html('404', 'Страница не найдена', body, 'Страница не найдена')
+    return html.replace('<main id="main">', '<main id="main">', 1)

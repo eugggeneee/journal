@@ -7,7 +7,7 @@ const { chromium, firefox, webkit } = require('playwright');
 
 async function preview(root) {
   const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css',
-    '.woff2':'font/woff2', '.webp':'image/webp', '.png':'image/png', '.json':'application/json' };
+    '.woff2':'font/woff2', '.woff':'font/woff', '.txt':'text/plain', '.webp':'image/webp', '.png':'image/png', '.json':'application/json' };
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -38,84 +38,85 @@ async function run() {
     for (const engine of [chromium, firefox, webkit]) {
       const browser = await engine.launch();
       try {
-        const page = await browser.newPage({ locale:'be-BY', reducedMotion:'reduce' });
+        const page = await browser.newPage({ locale:'ru-RU' });
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         await page.goto(base);
-        await page.waitForURL('**/bel/');
-        for (const [locale, slug] of [['ru-RU','ru'],['en-GB','en'],['de-DE','en']]) {
-          const other = await browser.newContext({locale});
-          const localized = await other.newPage();
-          await localized.goto(base);
-          await localized.waitForURL('**/'+slug+'/');
-          await other.close();
-        }
+        assert.equal(await page.locator('html').getAttribute('lang'),'ru');
+
+        // Одна страница установки принимает параметры платформы и канала.
         if (data.channels.stable) {
-          await page.goto(base+'ru/ios/?from=app&version=v999.0.0#update');
+          await page.goto(base+'install/?platform=ios&from=app&version=v999.0.0#update');
           assert.ok((await page.locator('#update').textContent()).includes('v999.0.0'));
-          await page.locator('footer [data-language="bel"]').click();
-          await page.waitForURL('**/bel/ios/?from=app&version=v999.0.0#update');
-          await page.goto(base);
-          await page.waitForURL('**/bel/');
         }
-        await page.goto(base+'en/releases/');
+        for (const old of ['ru/','bel/','en/','ios/','android/','feedback/','privacy/']) {
+          const response = await page.goto(base+old);
+          assert.equal(response.status(), 404, old+' must not be a legacy page');
+        }
+
+        // поиск и лайтбокс
+        await page.goto(base+'releases/');
         await page.locator('[data-filter]').fill('no-such-release');
         assert.ok(await page.locator('[data-empty]').isVisible());
-        await page.goto(base+'en/gallery/');
-        await page.locator('[data-filter]').fill('timetable');
+        await page.goto(base+'gallery/');
         const firstImage = page.locator('[data-zoom]:visible').first();
         await firstImage.click();
         await page.locator('dialog[open]').waitFor();
         await page.keyboard.press('Escape');
         assert.ok(await firstImage.evaluate(e => document.activeElement === e));
-        await page.goto(base+'bel/test-missing/');
-        await page.locator('[data-locale="bel"]:visible').waitFor();
+
+        // палитра перекрашивает сайт, режим переключается
+        await page.goto(base);
+        const hue = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--h'));
+        const before = await hue();
+        await page.locator('[data-open-sheet]').first().click();
+        await page.locator('.sheet [data-palette]').nth(2).click();
+        assert.notEqual(await hue(), before);
+        await page.locator('.sheet [data-mode-set=dark]').click();
+        assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
+        await page.locator('.sheet [data-close]').click();
+        await page.evaluate(() => localStorage.clear());
+
+        // командная палитра
+        await page.goto(base);
+        await page.keyboard.press('/');
+        await page.locator('[data-palette-dialog] input').fill('apk');
+        assert.ok(await page.locator('[data-palette-dialog] li a').first().isVisible());
+        await page.keyboard.press('Escape');
+
+        // страница 404 и отсутствие горизонтальной прокрутки
+        await page.goto(base+'test-missing/');
+        await page.locator('text=4:04').waitFor();
+        for (const route of ['','install/','releases/','gallery/','help/']) {
+          for (const width of [320,360,390,430,768,1024,1440,1920]) {
+            await page.setViewportSize({width,height:850});
+            await page.goto(base+route);
+            await page.evaluate(() => document.fonts.ready);
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), engine.name()+' overflow '+route+' at '+width);
+            if (engine === chromium && !route) await page.screenshot({path:path.join(captures,'cover-'+width+'.png')});
+          }
+        }
         await page.setViewportSize({width:844,height:390});
-        await page.goto(base+'bel/ios/');
+        await page.goto(base+'install/');
         await page.locator('html').evaluate(el => el.style.fontSize='200%');
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'landscape large text');
-        await page.setViewportSize({width:320,height:740});
-        for (const lang of ['ru','bel','en']) {
-          for (const route of ['','ios/','android/','help/windows/','releases/','gallery/','feedback/']) {
-            await page.goto(base+lang+'/'+route);
-            const fits = await page.evaluate(()=>{
-              document.documentElement.style.fontSize = '200%';
-              return document.documentElement.scrollWidth <= innerWidth;
-            });
-            assert.ok(fits,'320px, 200% text: '+lang+'/'+route);
-          }
-        }
-        await page.locator('select[data-mode]').selectOption('dark');
-        assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
-        await page.locator('select[data-mode]').selectOption('auto');
-        for (const width of [320,360,390,430,768,1024,1440,1920]) {
-          await page.setViewportSize({width,height:850});
-          const lang = width === 360 ? 'en' : width === 768 ? 'bel' : 'ru';
-          await page.goto(base + lang + '/');
-          await page.evaluate(() => document.fonts.ready);
-          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), engine.name() + ' overflow at ' + width);
-          if (engine === chromium) await page.screenshot({path:path.join(captures,'cover-'+width+'-'+lang+'.png')});
-        }
-        await page.locator('[data-palette]').last().click();
-        assert.equal(await page.locator('[data-palette]').last().getAttribute('aria-pressed'),'true');
-        await page.locator('[data-demo-dark]').check();
-        assert.match(await page.locator('[data-preview]').getAttribute('src'),/dark/);
+        await page.setViewportSize({width:1280,height:850});
+
+        // каждый канал и платформа дают свои файлы
         for (const platform of ['ios','android']) {
           for (const [channel,release] of Object.entries(data.channels)) {
-            const suffix = channel === 'beta' ? 'beta/' : '';
-            await page.goto(base + 'ru/'+platform+'/'+suffix);
+            await page.goto(base+'install/?platform='+platform+'&channel='+channel);
             const ext = platform === 'ios' ? '.ipa' : '.apk';
-            if (!release.assets[platform]) {
-              assert.equal(await page.locator('a[href$="'+ext+'"]').count(),0);
-              continue;
-            }
-            const url = await page.locator('a[href$="'+ext+'"]').first().getAttribute('href');
-            assert.equal(url.includes('-beta.'),Boolean(suffix));
+            const links = page.locator('[data-platform="'+platform+'"][data-channel="'+channel+'"] a[href$="'+ext+'"]:visible');
+            if (!release.assets[platform]) { assert.equal(await links.count(),0); continue; }
+            const url = await links.first().getAttribute('href');
+            assert.equal(url.includes('-beta.'),channel === 'beta');
             assert.equal(new URL(url).hostname,'github.com');
-            assert.equal(await page.locator('.handoff img').count(),1);
           }
         }
-        await page.goto(base+'en/feedback/');
+
+        // зашифрованное обращение
+        await page.goto(base+'help/#feedback');
         await page.locator('[name=message]').fill('Journal synthetic delivery check');
         await page.locator('button[type=submit]').click();
         await page.locator('[data-next]:visible').waitFor();
@@ -131,13 +132,17 @@ async function run() {
         await page.locator('form[data-feedback]').evaluate(form => { form.dataset.key='invalid'; });
         await page.locator('button[type=submit]').click();
         await page.locator('[data-next]').waitFor({state:'hidden'});
-        assert.match(await page.locator('[role=status]').innerText(),/Encryption failed/);
+        assert.match(await page.locator('[role=status]').innerText(),/Шифрование не удалось/);
+
+        // без JavaScript все ссылки на файлы и ответы остаются в HTML
         const plain = await browser.newPage({javaScriptEnabled:false});
-        await plain.goto(base+'bel/ios/');
-        assert.equal(await plain.locator('a[href$=".ipa"]').count(),data.channels.stable?.assets.ios ? 1 : 0);
+        await plain.goto(base+'install/');
+        assert.ok(await plain.locator('a[href$=".ipa"]').count() >= (data.channels.stable?.assets.ios ? 1 : 0));
+        await plain.goto(base+'help/');
+        assert.ok(await plain.locator('details#refresh').count() === 1);
         assert.deepEqual(errors,[]);
         if (engine === chromium) await require('./performance.cjs').measure(browser,base,captures);
-        console.log(engine.name()+': размеры, языки, темы, четыре установки, шифрование и HTML без JavaScript прошли');
+        console.log(engine.name()+': размеры, канонические маршруты, палитры, поиск, установка, шифрование и HTML без JavaScript прошли');
       } finally { await browser.close(); }
     }
   } finally { server.close(); }

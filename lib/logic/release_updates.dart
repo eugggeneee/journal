@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appBuildName;
@@ -30,18 +29,14 @@ class ReleaseUpdates extends ChangeNotifier {
     return Version.parse(latest) > Version.parse(installed) ? latest : null;
   }
 
-  Uri page(String version, {TargetPlatform? platform, String? language}) {
-    final locale = switch (language ?? PlatformDispatcher.instance.locale.languageCode) {
-      'ru' => 'ru',
-      'be' => 'bel',
-      _ => 'en',
-    };
-    final route = switch (platform ?? defaultTargetPlatform) {
+  Uri page(String version, {TargetPlatform? platform}) {
+    final system = switch (platform ?? defaultTargetPlatform) {
       TargetPlatform.iOS => 'ios',
       TargetPlatform.android => 'android',
-      _ => 'install',
+      _ => null,
     };
-    return Uri.https('eugggeneee.github.io', '/journal/$locale/$route/', {
+    return Uri.https('eugggeneee.github.io', '/journal/install/', {
+      if (system != null) 'platform': system,
       'version': 'v$version',
       'from': 'app',
     }).replace(fragment: 'update');

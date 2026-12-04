@@ -43,9 +43,9 @@ void main() {
     final releases = updates('1.0.9', 'v1.0.10');
     await releases.check();
     expect(releases.available, '1.0.10');
-    final page = releases.page(releases.available!, platform: TargetPlatform.iOS, language: 'be');
-    expect(page.toString(), 'https://eugggeneee.github.io/journal/bel/ios/?version=v1.0.10&from=app#update');
-    expect(releases.page('1.0.10', platform: TargetPlatform.android, language: 'ru').path, '/journal/ru/android/');
+    final page = releases.page(releases.available!, platform: TargetPlatform.iOS);
+    expect(page.toString(), 'https://eugggeneee.github.io/journal/install/?platform=ios&version=v1.0.10&from=app#update');
+    expect(releases.page('1.0.10', platform: TargetPlatform.android).queryParameters['platform'], 'android');
   });
 
   test('беты, RC, черновики и ошибки сети не вызывают уведомлений', () async {

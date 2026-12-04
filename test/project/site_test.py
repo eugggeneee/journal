@@ -5,16 +5,8 @@ import unittest
 from urllib.parse import unquote
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts/site'))
-from install import install, obtainium_url
+from install import obtainium_url, panel
 from material import releases
-
-
-class Labels:
-    def t(self,*labels):
-        return labels[2]
-
-    def link(self,route,text,cls=''):
-        return f'<a href="{route}">{text}</a>'
 
 
 def release(tag, prerelease=False, draft=False):
@@ -32,15 +24,15 @@ class SiteTest(unittest.TestCase):
     def test_missing_assets_and_late_beta(self):
         stable, beta = releases([[release('v1.0.3'),release('v1.0.2-beta.4',True)]])
         latest = {'stable':stable,'beta':beta}
-        html = install(Labels(),'ios',beta,latest,None)
-        self.assertIn('File currently unavailable',html)
-        self.assertIn('newer than this beta',html)
+        html = panel('ios',beta,latest)
+        self.assertIn('Файл пока недоступен',html)
+        self.assertIn('новее этой беты',html)
         self.assertNotIn('altstore-classic://',html)
 
     def test_rc_has_no_store_subscription(self):
         item = releases([[release('v1.0.2-rc.1',True)]])[0]
-        html = install(Labels(),'android',item,{},None)
-        self.assertIn('manually',html)
+        html = panel('android',item,{})
+        self.assertIn('вручную',html)
         self.assertNotIn('obtainium://',html)
 
     def test_obtainium_beta_selects_only_beta(self):
