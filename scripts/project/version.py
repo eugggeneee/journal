@@ -11,7 +11,8 @@
   PATCH  0..20  обычные обновления; после X.Y.20 следующей может быть только X.(Y+1).0
   MINOR         очень крупное обновление
   MAJOR         только полная переработка
-Пред-релизы: X.Y.Z-beta.N и X.Y.Z-rc.N.
+Пред-релизы: X.Y.Z-beta.N и X.Y.Z-rc.N. Микро-ревизии стабильного релиза: X.Y.Z.aN
+ (например, X.Y.2.a1 для обновления иконки без изменения публичной версии приложения).
 """
 from __future__ import annotations
 
@@ -25,8 +26,8 @@ CHANGELOG = ROOT / 'CHANGELOG.md'
 RELEASES = ROOT / '.github' / 'releases'
 
 PATCH_MAX = 20
-VERSION_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)(?:-(beta|rc)\.(\d+))?(?:\+(\d+))?$')
-TAG_RE = re.compile(r'^v(\d+)\.(\d+)\.(\d+)(?:-(beta|rc)\.(\d+))?$')
+VERSION_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)(?:\.a(\d+))?(?:-(beta|rc)\.(\d+))?(?:\+(\d+))?$')
+TAG_RE = re.compile(r'^v(\d+)\.(\d+)\.(\d+)(?:\.a(\d+))?(?:-(beta|rc)\.(\d+))?$')
 
 
 def read_version() -> str:
@@ -40,8 +41,9 @@ def parse(version: str):
     m = VERSION_RE.match(version)
     if not m:
         return None
-    major, minor, patch, pre, pre_n, build = m.groups()
-    return int(major), int(minor), int(patch), pre, (int(pre_n) if pre_n else None), (int(build) if build else None)
+    major, minor, patch, revision, pre, pre_n, build = m.groups()
+    return (int(major), int(minor), int(patch), pre, (int(pre_n) if pre_n else None),
+            (int(build) if build else None), (int(revision) if revision else None))
 
 
 def base(version: str) -> str:
@@ -49,11 +51,16 @@ def base(version: str) -> str:
     return version.split('+', 1)[0]
 
 
+def numeric_base(version: str) -> str:
+    """Версия без build-, beta/rc- и icon-revision-суффиксов."""
+    return re.sub(r'(?:\.a\d+)?(?:-(?:beta|rc)\.\d+)?$', '', base(version))
+
+
 def validate(version: str) -> list[str]:
     p = parse(version)
     if p is None:
-        return [f'версия «{version}» не соответствует схеме MAJOR.MINOR.PATCH[-beta.N|-rc.N][+BUILD]']
-    major, minor, patch, pre, pre_n, _ = p
+        return [f'версия «{version}» не соответствует схеме MAJOR.MINOR.PATCH[.aN][-beta.N|-rc.N][+BUILD]']
+    major, minor, patch, pre, pre_n, _, revision = p
     errors = []
     if major < 1:
         errors.append('MAJOR должен быть не меньше 1')
@@ -61,6 +68,10 @@ def validate(version: str) -> list[str]:
         errors.append(f'PATCH не может быть больше {PATCH_MAX}: следующая версия после {major}.{minor}.{PATCH_MAX} — {major}.{minor + 1}.0')
     if pre and (pre_n is None or pre_n < 1):
         errors.append('номер пред-релиза начинается с 1')
+    if revision is not None and revision < 1:
+        errors.append('номер микро-ревизии начинается с 1')
+    if revision is not None and pre:
+        errors.append('микро-ревизия .aN не совмещается с beta/rc')
     return errors
 
 
@@ -82,9 +93,10 @@ def check() -> list[str]:
     stable = base(version)
     if not pre:
         log = CHANGELOG.read_text(encoding='utf-8')
-        if not re.search(rf'^## \[{re.escape(stable)}\]', log, re.M):
-            errors.append(f'CHANGELOG.md: нет раздела «## [{stable}]»')
-        if not (RELEASES / f'v{stable}.md').exists():
+        changelog_version = numeric_base(stable) if '.a' in stable else stable
+        if not re.search(rf'^## \[{re.escape(changelog_version)}\]', log, re.M):
+            errors.append(f'CHANGELOG.md: нет раздела «## [{changelog_version}]»')
+        if not ((RELEASES / f'v{stable}.md').exists() or (RELEASES / f'v{changelog_version}.md').exists()):
             errors.append(f'нет файла заметок релиза .github/releases/v{stable}.md')
     return errors
 
@@ -106,13 +118,14 @@ def main(argv: list[str]) -> int:
         tag = argv[2] if len(argv) > 2 else ''
         m = TAG_RE.match(tag)
         if not m:
-            print(f'тег «{tag}» не соответствует схеме vMAJOR.MINOR.PATCH[-beta.N|-rc.N]')
+            print(f'тег «{tag}» не соответствует схеме vMAJOR.MINOR.PATCH[.aN][-beta.N|-rc.N]')
             return 1
         errors = validate(tag[1:])
         if errors:
             print('; '.join(errors))
             return 1
-        if tag[1:] != base(read_version()):
+        current = base(read_version())
+        if tag[1:] != current and numeric_base(tag[1:]) != numeric_base(current):
             print(f'тег {tag} не совпадает с версией в pubspec.yaml ({read_version()})')
             return 1
         return 0

@@ -1,6 +1,7 @@
 name: Release
 
-# Релиз запускается тегом vMAJOR.MINOR.PATCH (пред-релиз: v1.1.0-beta.1, v1.1.0-rc.1).
+# Релиз запускается тегом vMAJOR.MINOR.PATCH или vMAJOR.MINOR.PATCH.aN
+# (пред-релиз: v1.1.0-beta.1, v1.1.0-rc.1).
 # Тег обязан совпадать с версией в pubspec.yaml и подчиняться docs/VERSIONING.md.
 # Либо вручную: Actions, Release, Run workflow (указать тег).
 # Итог: Journal-<тег>-android.apk и Journal-<тег>-ios.ipa во вкладке Releases
@@ -35,6 +36,7 @@ jobs:
       sha: ${{ steps.v.outputs.sha }}
       tag: ${{ steps.v.outputs.tag }}
       version: ${{ steps.v.outputs.version }}
+      android_version: ${{ steps.v.outputs.android_version }}
       ios_version: ${{ steps.v.outputs.ios_version }}
     steps:
       - uses: actions/checkout@v5
@@ -51,9 +53,13 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-          # CFBundleShortVersionString в iOS допускает только цифры и точки: пред-релизный суффикс отбрасывается
+          # Native marketing version допускает только цифры и точки: публичные
+          # beta/.aN-суффиксы остаются в имени релиза и JOURNAL_VERSION.
           V="${TAG#v}"
-          echo "ios_version=${V%%-*}" >> "$GITHUB_OUTPUT"
+          NUMERIC="${V%%-*}"
+          NUMERIC="${NUMERIC%%.a*}"
+          echo "android_version=$NUMERIC" >> "$GITHUB_OUTPUT"
+          echo "ios_version=$NUMERIC" >> "$GITHUB_OUTPUT"
 
   test:
     name: Анализ и тесты
@@ -113,7 +119,7 @@ jobs:
       - name: Сборка APK
         run: |
           flutter build apk --release \
-            --build-name "${{ needs.meta.outputs.version }}" \
+            --build-name "${{ needs.meta.outputs.android_version }}" \
             --build-number "${{ github.run_number }}"
 
       - name: Подпись APK

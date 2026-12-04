@@ -68,7 +68,9 @@ def build(inputs, output):
             fonts[font.name] = name
         shutil.copyfile(font, font_dir / name)
     (output / 'assets').mkdir(exist_ok=True, parents=True)
-    for key, src in [('css', 'site/assets/journal.css'), ('js', 'site/assets/journal.js'), ('logo', 'docs/logo.png'), ('feedback', inputs / 'feedback.js')]:
+    # В интерфейсе сайта используем плоский стандартный знак; нативные
+    # рельефные варианты остаются отдельными ресурсами приложения и AltStore.
+    for key, src in [('css', 'site/assets/journal.css'), ('js', 'site/assets/journal.js'), ('logo', 'assets/icons/preview/default.png'), ('phone_shell', 'site/assets/iphone-shell.webp'), ('feedback', inputs / 'feedback.js')]:
         path = Path(src)
         data = path.read_bytes()
         if key == 'css':

@@ -23,6 +23,7 @@ ICONS = {
     'left': '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
     'right': '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
     'close': '<path d="m6 6 12 12M18 6 6 18"/>',
+    'reset': '<path d="M5 8a7.5 7.5 0 1 1 1.4 8.7"/><path d="M5 4v4h4"/>',
     'phone': '<rect x="7" y="3" width="10" height="18" rx="3"/><path d="M11 18h2"/>',
     'apple': '<path d="M16.2 12.6c0-2.2 1.8-3.2 1.9-3.3-1-1.5-2.6-1.7-3.2-1.7-1.4-.1-2.6.8-3.3.8-.7 0-1.700-.8-2.800-.8-1.400 0-2.800.9-3.500 2.100-1.500 2.600-.4 6.400 1.100 8.500.7 1 1.600 2.200 2.700 2.100 1.100 0 1.500-.7 2.800-.7s1.700.7 2.800.7c1.200 0 1.900-1 2.600-2.100.8-1.200 1.100-2.300 1.200-2.400-.1 0-2.300-.9-2.300-3.200zM14.100 6.200c.6-.7 1-1.700.9-2.700-.9 0-1.900.6-2.500 1.300-.5.600-1 1.600-.9 2.600 1 .1 1.900-.5 2.500-1.200z"/>',
     'android': '<path d="M7 9h10v8a1.500 1.500 0 0 1-1.500 1.500h-7A1.500 1.500 0 0 1 7 17zM8.500 5.500 7.300 3.600M15.500 5.500l1.200-1.900M7 9a5 5 0 0 1 10 0"/>',
@@ -118,7 +119,7 @@ class Page:
 <script type="application/json" id="palettes">{self.palettes_json()}</script>
 <script defer src="{self.assets['js']}"></script></head><body class="{body_class}">
 <a class="skip" href="#main">К содержанию</a>
-<header class="top"><a class="brand" href="{self.url()}" aria-label="Journal, на главную"><img src="{self.assets['logo']}" data-themed-icon="{BASE}icons/{{id}}.png" width="40" height="40" alt="">Journal</a>
+<header class="top"><a class="brand" href="{self.url()}" aria-label="Journal, на главную"><img src="{self.assets['logo']}" width="40" height="40" alt="">Journal</a>
 <nav class="pill" aria-label="Разделы"><i></i>{pills}</nav>
 <div class="tools"><button class="iconbtn wide" type="button" data-open-palette aria-label="Поиск по сайту">{icon('search')}<kbd>/</kbd></button><button class="iconbtn" type="button" data-open-sheet aria-label="Цвет и тема сайта">{icon('palette')}</button></div></header>
 <nav class="dock" aria-label="Разделы">{dock}</nav>

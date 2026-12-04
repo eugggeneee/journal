@@ -10,7 +10,7 @@ def latest(channel):
     api = f"repos/{os.environ['GITHUB_REPOSITORY']}/releases"
     if channel == 'stable':
         release = json.loads(subprocess.check_output(['gh', 'api', api + '/latest']))
-        if not release['draft'] and not release['prerelease'] and re.fullmatch(r'v\d+\.\d+\.\d+', release['tag_name']):
+        if not release['draft'] and not release['prerelease'] and re.fullmatch(r'v\d+\.\d+\.\d+(?:\.a\d+)?', release['tag_name']):
             return release['tag_name']
     elif channel == 'beta':
         pages = json.loads(subprocess.check_output(['gh', 'api', '--paginate', '--slurp', api + '?per_page=100']))

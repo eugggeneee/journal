@@ -6,14 +6,24 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* хранилище недоступно: сайт работает без запоминания */ } },
 };
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = motionQuery.matches;
 const coarse = matchMedia('(pointer: coarse)').matches;
 const buzz = ms => { if (coarse) navigator.vibrate?.(ms); };
 root.classList.add('js');
-for (const image of $$('.hero .phone img, .mocks img, .shots img')) {
-  const reveal = () => image.classList.add('media-ready');
+function revealImage(image) {
+  image.classList.remove('media-pending');
+  image.classList.add('media-ready');
+}
+for (const image of $$('img[data-l], .hero .phone img')) {
+  image.classList.add('media-pending');
+  const reveal = () => revealImage(image);
   image.addEventListener('load', reveal, { once: true });
   image.addEventListener('error', reveal, { once: true });
+  if (image.complete) {
+    if (image.naturalWidth) image.decode?.().catch(() => {}).finally(reveal);
+    else reveal();
+  }
 }
 
 /* ---------- уведомление ---------- */
@@ -30,6 +40,17 @@ function toast(text) {
 /* ---------- режим и цвет ---------- */
 const palettes = JSON.parse($('#palettes')?.textContent || '[]');
 const isDark = () => root.dataset.mode ? root.dataset.mode === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+const standardSchemes = {
+  light: { surface: '#fbf8ff', surface2: '#efedf4', surface3: '#e3e1e9', ink: '#1b1b21', ink2: '#45464f', line: '#767680', primary: '#4f5b92', onPrimary: '#ffffff', pc: '#ccd4f6', onPc: '#374379', pop1: '#dfe1f9', pop2: '#ccd4f6', pop3: '#e3e1e9' },
+  dark: { surface: '#121318', surface2: '#1f1f25', surface3: '#34343a', ink: '#e3e1e9', ink2: '#c6c5d0', line: '#90909a', primary: '#b8c3ff', onPrimary: '#202c61', pc: '#374379', onPc: '#dde1ff', pop1: '#424659', pop2: '#374379', pop3: '#34343a' },
+};
+let activePaletteId = null;
+function applyStandardScheme() {
+  const vars = ['surface', 'surface2', 'surface3', 'ink', 'ink2', 'line', 'primary', 'on-primary', 'pc', 'on-pc', 'pop1', 'pop2', 'pop3'];
+  if (activePaletteId !== 'default') { vars.forEach(name => root.style.removeProperty(`--${name}`)); return; }
+  const scheme = standardSchemes[isDark() ? 'dark' : 'light'];
+  for (const [name, value] of Object.entries(scheme)) root.style.setProperty(`--${name.replace('onPrimary', 'on-primary').replace('onPc', 'on-pc')}`, value);
+}
 
 function swapImages() {
   const dark = isDark();
@@ -51,9 +72,10 @@ function setMode(mode) {
   if (mode === 'auto') delete root.dataset.mode; else root.dataset.mode = mode;
   store.set('journal-mode', mode);
   for (const b of $$('[data-mode-set]')) b.setAttribute('aria-pressed', String(b.dataset.modeSet === mode));
+  applyStandardScheme();
   swapImages();
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', swapImages);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyStandardScheme(); swapImages(); });
 
 function oklch(hex) {
   const v = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
@@ -71,13 +93,14 @@ function setPalette(id, silent) {
   if (!p) return;
   const { h, c } = oklch(p.seed);
   const chroma = p.id === 'mono' ? 0 : Math.min(.17, Math.max(.07, c * .85));
+  activePaletteId = p.id;
   root.style.setProperty('--h', h.toFixed(1));
   root.style.setProperty('--c', chroma.toFixed(3));
+  applyStandardScheme();
   store.set('journal-palette', p.id);
   store.set('journal-hue', JSON.stringify({ h: h.toFixed(1), c: chroma.toFixed(3) }));
   for (const b of $$('[data-palette]')) b.setAttribute('aria-pressed', String(b.dataset.palette === p.id));
   for (const el of $$('[data-palette-name]')) el.textContent = p.name;
-  for (const img of $$('img[data-themed-icon]')) img.src = img.dataset.themedIcon.replace('{id}', p.id);
   for (const img of $$('[data-themed-home]')) {
     const pattern = img.dataset.themedHome;
     img.dataset.l = pattern.replace(/\{mode\}/g, 'light').replace('{id}', p.id);
@@ -89,7 +112,9 @@ function setPalette(id, silent) {
   if (!silent) buzz(10);
 }
 function swatches(into) {
-  for (const p of palettes) {
+  const compact = into.dataset.swatchesMode === 'compact';
+  const visible = compact ? palettes.slice(0, 6) : palettes;
+  for (const p of visible) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'sw'; b.dataset.palette = p.id;
     b.style.setProperty('--seed', '#' + p.seed);
@@ -97,11 +122,46 @@ function swatches(into) {
     b.addEventListener('click', () => { setPalette(p.id); toast(p.name); });
     into.append(b);
   }
+  if (compact && palettes.length > visible.length) {
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'palette-more'; more.dataset.openSheet = '';
+    more.textContent = `Ещё ${palettes.length - visible.length}`;
+    more.setAttribute('aria-label', 'Открыть все палитры');
+    into.append(more);
+  }
 }
 for (const holder of $$('[data-swatches]')) swatches(holder);
 for (const b of $$('[data-mode-set]')) b.addEventListener('click', () => setMode(b.dataset.modeSet));
 setMode(store.get('journal-mode') || 'auto');
 setPalette(store.get('journal-palette') || palettes[0]?.id, true);
+const randomPalette = $('[data-random-palette]');
+const resetPalette = $('[data-reset-palette]');
+randomPalette?.addEventListener('click', () => {
+  if (palettes.length < 2) return;
+  const choices = palettes.filter(p => p.id !== 'default');
+  const source = globalThis.crypto?.getRandomValues ? crypto.getRandomValues(new Uint32Array(1))[0] : Date.now();
+  const picked = choices[source % choices.length];
+  setPalette(picked.id);
+  toast(`Палитра: ${picked.name}`);
+});
+resetPalette?.addEventListener('click', () => { setPalette('default'); toast('Стандартная палитра'); });
+
+/* ---------- карусель светлой/тёмной демонстрации ---------- */
+const themeCarousel = $('[data-theme-carousel]');
+if (themeCarousel) {
+  const cards = $$('[data-theme-card]', themeCarousel);
+  const dots = $$('[data-theme-slide]');
+  let current = Math.max(0, cards.findIndex(card => card.classList.contains('is-active')));
+  const render = next => {
+    current = (next + cards.length) % cards.length;
+    cards.forEach((card, i) => { card.classList.toggle('is-active', i === current); card.setAttribute('aria-hidden', String(i !== current)); });
+    dots.forEach((dot, i) => dot.setAttribute('aria-current', String(i === current)));
+  };
+  $$('[data-theme-prev]').forEach(button => button.addEventListener('click', () => { render(current - 1); buzz(8); }));
+  $$('[data-theme-next]').forEach(button => button.addEventListener('click', () => { render(current + 1); buzz(8); }));
+  dots.forEach((dot, i) => dot.addEventListener('click', () => render(i)));
+  render(current);
+}
 
 /* ---------- диалоги: оформление ---------- */
 const sheet = $('[data-sheet]');
@@ -398,14 +458,64 @@ if (pal) {
   });
 }
 
-/* ---------- обложка: наклон телефона и звонок ---------- */
+/* ---------- hero: 3D-карусель экранов и звонок ---------- */
 const stage = $('.stage');
+const carousel = $('[data-phone-carousel]');
+if (carousel) {
+  const cards = $$('[data-phone-card]', carousel);
+  const dots = $$('[data-phone-slide]');
+  const caption = $('[data-phone-caption]');
+  const count = $('[data-phone-count]');
+  let current = Math.max(0, cards.findIndex(card => card.classList.contains('is-active')));
+  let timer;
+  const index = value => (value + cards.length) % cards.length;
+  const render = (next, announce = true) => {
+    if (!cards.length) return;
+    current = index(next);
+    const previous = index(current - 1), following = index(current + 1);
+    cards.forEach((card, i) => {
+      card.classList.toggle('is-active', i === current);
+      card.classList.toggle('is-prev', i === previous);
+      card.classList.toggle('is-next', i === following);
+      card.setAttribute('aria-hidden', String(i !== current));
+    });
+    dots.forEach((dot, i) => {
+      dot.classList.toggle('is-active', i === current);
+      dot.setAttribute('aria-current', String(i === current));
+    });
+    if (caption) caption.textContent = cards[current].dataset.label || '';
+    if (count) count.textContent = `${String(current + 1).padStart(2, '0')}/${String(cards.length).padStart(2, '0')}`;
+    if (announce) carousel.setAttribute('aria-label', `Экран Journal: ${cards[current].dataset.label || ''}`);
+  };
+  const arm = () => {
+    clearTimeout(timer);
+    if (reduced || cards.length < 2 || document.hidden) return;
+    timer = setTimeout(() => { render(current + 1); arm(); }, 6000);
+  };
+  const move = next => { render(next); arm(); buzz(8); };
+  for (const button of $$('[data-phone-prev]')) button.addEventListener('click', () => move(current - 1));
+  for (const button of $$('[data-phone-next]')) button.addEventListener('click', () => move(current + 1));
+  dots.forEach((dot, i) => dot.addEventListener('click', () => move(i)));
+  carousel.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); move(current - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); move(current + 1); }
+  });
+  const pause = () => clearTimeout(timer);
+  const resume = () => arm();
+  stage?.addEventListener('pointerenter', pause, { passive: true });
+  stage?.addEventListener('pointerleave', resume, { passive: true });
+  stage?.addEventListener('focusin', pause);
+  stage?.addEventListener('focusout', e => { if (!stage.contains(e.relatedTarget)) resume(); });
+  document.addEventListener('visibilitychange', () => document.hidden ? pause() : arm());
+  render(current, false);
+  arm();
+}
 if (stage && !reduced && matchMedia('(hover: hover)').matches) {
-  const phone = $('.phone', stage);
+  const phone = $('[data-phone-carousel]', stage) || $('.phone', stage);
   stage.addEventListener('pointermove', e => {
     const r = stage.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-    phone.style.transform = `perspective(900px) rotate(${5 - x * 4}deg) rotateY(${x * 14}deg) rotateX(${-y * 10}deg)`;
+    phone.style.transform = `perspective(900px) rotate(${5 - x * 4}deg) rotateY(${x * 10}deg) rotateX(${-y * 8}deg)`;
   });
   stage.addEventListener('pointerleave', () => { phone.style.transform = ''; });
 }

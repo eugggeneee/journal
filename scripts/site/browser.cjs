@@ -35,7 +35,10 @@ async function run() {
   const server = await preview(root);
   const base = 'http://127.0.0.1:' + server.address().port + '/journal/';
   try {
-    for (const engine of [chromium, firefox, webkit]) {
+    const engines = process.env.BROWSER_ENGINES
+      ? process.env.BROWSER_ENGINES.split(',').map(name => ({ chromium, firefox, webkit }[name.trim()])).filter(Boolean)
+      : [chromium, firefox, webkit];
+    for (const engine of engines) {
       const browser = await engine.launch();
       try {
         const page = await browser.newPage({ locale:'ru-RU' });
@@ -75,6 +78,14 @@ async function run() {
         await page.locator('.sheet [data-mode-set=dark]').click();
         assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
         await page.locator('.sheet [data-close]').click();
+        // Hero phone carousel and theme gallery remain keyboard/click navigable.
+        const phoneBefore = await page.locator('[data-phone-caption]').innerText();
+        await page.locator('[data-phone-next]').click();
+        assert.notEqual(await page.locator('[data-phone-caption]').innerText(), phoneBefore);
+        await page.locator('[data-theme-next]').click();
+        assert.equal(await page.locator('[data-theme-card].is-active').getAttribute('data-theme-card'),'dark');
+        await page.locator('[data-random-palette]').click();
+        await page.locator('[data-reset-palette]').click();
         await page.evaluate(() => localStorage.clear());
 
         // командная палитра

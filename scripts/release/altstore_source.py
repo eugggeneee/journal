@@ -20,7 +20,10 @@ def verified_info(release: dict, ipa: Path) -> tuple[dict, dict]:
         raise ValueError('IPA отличается от файла релиза')
     with zipfile.ZipFile(ipa) as archive:
         info = plistlib.loads(archive.read('Payload/Runner.app/Info.plist'))
-    if info['CFBundleIdentifier'] != BUNDLE_ID or info['CFBundleShortVersionString'] != tag[1:].split('-')[0]:
+    # iOS marketing version остаётся числовым; публичная .aN-ревизия живёт в
+    # metadata релиза и не ломает CFBundleShortVersionString.
+    numeric_tag = re.sub(r'\.a\d+(?=-|$)', '', tag[1:]).split('-')[0]
+    if info['CFBundleIdentifier'] != BUNDLE_ID or info['CFBundleShortVersionString'] != numeric_tag:
         raise ValueError('Идентификатор приложения или версия IPA не совпадают с релизом')
 
     return asset, info
@@ -28,10 +31,10 @@ def verified_info(release: dict, ipa: Path) -> tuple[dict, dict]:
 
 def make_source(release: dict, ipa: Path) -> dict:
     tag = release['tag_name']
-    match = re.fullmatch(r'v(\d+\.\d+\.\d+)(-beta\.\d+)?', tag)
-    if not match or release['draft'] or bool(match[2]) != release['prerelease']:
+    match = re.fullmatch(r'v(?P<base>\d+\.\d+\.\d+)(?P<revision>\.a\d+)?(?P<beta>-beta\.\d+)?', tag)
+    if not match or release['draft'] or bool(match.group('beta')) != release['prerelease']:
         raise ValueError('Тег и канал выпуска не совпадают')
-    beta = bool(match[2])
+    beta = bool(match.group('beta'))
     asset, info = verified_info(release, ipa)
     version = {
         'version': info['CFBundleShortVersionString'],

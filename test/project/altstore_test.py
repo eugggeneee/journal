@@ -31,6 +31,14 @@ class StableSourceTest(unittest.TestCase):
         self.assertEqual(catalog['sourceURL'], BASE_URL + 'stable.json')
         self.assertEqual(catalog['apps'][0]['versions'][0]['buildVersion'], '28')
 
+    def test_icon_revision_keeps_numeric_native_version(self):
+        release = {**self.release, 'tag_name': 'v1.0.1.a1', 'assets': [{
+            **self.release['assets'][0], 'name': 'Journal-v1.0.1.a1-ios.ipa'}]}
+        catalog = make_source(release, self.ipa)
+        version = catalog['apps'][0]['versions'][0]
+        self.assertEqual(version['version'], '1.0.1')
+        self.assertEqual(version['marketingVersion'], '1.0.1.a1')
+
     def test_prereleases_and_drafts_are_excluded(self):
         for patch in [{'draft': True}, {'prerelease': True}, {'tag_name': 'v1.0.1-beta.3'},
                       {'tag_name': 'v1.0.1-rc.1', 'prerelease': True}]:

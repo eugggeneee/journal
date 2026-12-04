@@ -3,8 +3,43 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appBuildName;
 import 'package:http/http.dart' as http;
-import 'package:pub_semver/pub_semver.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Public Journal versions. Native build names stay numeric, while the
+/// website/release tag may carry an icon-only `.aN` revision or a prerelease.
+class _PublicVersion implements Comparable<_PublicVersion> {
+  _PublicVersion(this.major, this.minor, this.patch, this.channel, this.pre, this.revision);
+  final int major;
+  final int minor;
+  final int patch;
+  final int channel; // beta=0, rc=1, stable=2
+  final int pre;
+  final int revision;
+
+  static final _pattern = RegExp(r'^(\d+)\.(\d+)\.(\d+)(?:\.a(\d+))?(?:-(beta|rc)\.(\d+))?$');
+
+  factory _PublicVersion.parse(String value) {
+    final m = _pattern.firstMatch(value);
+    if (m == null) throw FormatException('Unsupported Journal version', value);
+    final kind = m.group(5);
+    return _PublicVersion(
+      int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!),
+      kind == null ? 2 : (kind == 'rc' ? 1 : 0), int.tryParse(m.group(6) ?? '') ?? 0,
+      int.tryParse(m.group(4) ?? '') ?? 0,
+    );
+  }
+
+  @override
+  int compareTo(_PublicVersion other) {
+    for (final pair in <List<int>>[
+      [major, other.major], [minor, other.minor], [patch, other.patch],
+      [channel, other.channel], [pre, other.pre], [revision, other.revision],
+    ]) {
+      if (pair[0] != pair[1]) return pair[0].compareTo(pair[1]);
+    }
+    return 0;
+  }
+}
 
 class ReleaseUpdates extends ChangeNotifier {
   ReleaseUpdates(this._prefs, {this.installed = buildVersion, http.Client? client})
@@ -13,7 +48,7 @@ class ReleaseUpdates extends ChangeNotifier {
   // iOS хранит в Info.plist только числовую часть. CI передаёт полный тег отдельно.
   static const buildVersion = String.fromEnvironment('JOURNAL_VERSION', defaultValue: appBuildName ?? '');
   static final _endpoint = Uri.https('api.github.com', '/repos/eugggeneee/journal/releases/latest');
-  static final _stable = RegExp(r'^v(\d+\.\d+\.\d+)$');
+  static final _stable = RegExp(r'^v(\d+\.\d+\.\d+(?:\.a\d+)?)$');
   static const _latest = 'release.latest';
   static const _checked = 'release.checked';
   static const _shown = 'release.shown';
@@ -26,7 +61,11 @@ class ReleaseUpdates extends ChangeNotifier {
   String? get available {
     final latest = _prefs.getString(_latest);
     if (latest == null || installed.isEmpty) return null;
-    return Version.parse(latest) > Version.parse(installed) ? latest : null;
+    try {
+      return _PublicVersion.parse(latest).compareTo(_PublicVersion.parse(installed)) > 0 ? latest : null;
+    } on FormatException {
+      return null;
+    }
   }
 
   Uri page(String version, {TargetPlatform? platform}) {
@@ -64,7 +103,7 @@ class ReleaseUpdates extends ChangeNotifier {
         if (data is! Map || data['draft'] != false || data['prerelease'] != false) return;
         final match = _stable.firstMatch(data['tag_name']?.toString() ?? '');
         if (match == null) return;
-        await _prefs.setString(_latest, Version.parse(match[1]!).toString());
+        await _prefs.setString(_latest, match[1]!);
       }
       await _prefs.setInt(_checked, now.millisecondsSinceEpoch);
       notifyListeners();

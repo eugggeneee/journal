@@ -48,6 +48,13 @@ void main() {
     expect(releases.page('1.0.10', platform: TargetPlatform.android).queryParameters['platform'], 'android');
   });
 
+  test('микро-ревизия иконки считается обновлением стабильной версии', () async {
+    final releases = updates('1.0.2', 'v1.0.2.a1');
+    await releases.check();
+    expect(releases.available, '1.0.2.a1');
+    expect(releases.page(releases.available!, platform: TargetPlatform.iOS).queryParameters['version'], 'v1.0.2.a1');
+  });
+
   test('беты, RC, черновики и ошибки сети не вызывают уведомлений', () async {
     for (final releases in [
       updates('1.0.1', 'v1.0.2-beta.1'),

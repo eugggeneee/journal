@@ -11,7 +11,7 @@ REPO = 'eugggeneee/journal'
 BASE = '/journal/'
 ORIGIN = 'https://eugggeneee.github.io'
 RAW = f'https://raw.githubusercontent.com/{REPO}/screenshots/pack/'
-TAG = re.compile(r'v(\d+)\.(\d+)\.(\d+)(?:-(beta|rc)\.(\d+))?')
+TAG = re.compile(r'^v(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:\.a(?P<revision>\d+))?(?:-(?P<channel>beta|rc)\.(?P<pre>\d+))?$')
 
 
 def read_json(path):
@@ -23,16 +23,18 @@ def releases(pages):
     for page in pages:
         for item in page:
             match = TAG.fullmatch(item['tag_name'])
-            if not match or item['draft'] or bool(match[4]) != item['prerelease']:
+            channel = match.group('channel') if match else None
+            if not match or item['draft'] or bool(channel) != item['prerelease']:
                 continue
             tag = item['tag_name']
             body = (item['body'] or '').replace('\r\n', '\n').strip()
             notes = re.search(r'^#{1,4}\s+Что нового\s*$\n(.*?)(?=^#{1,3}\s|\Z)', body, re.M | re.S)
             assets = {a['name']: a for a in item['assets'] if a['state'] == 'uploaded'}
-            result.append(dict(tag=tag, channel=match[4] or 'stable', date=item['published_at'][:10],
+            result.append(dict(tag=tag, channel=channel or 'stable', date=item['published_at'][:10],
                                notes=(notes[1] if notes else body).strip(), assets=assets, raw=item,
-                               order=tuple(int(x) for x in match.groups()[:3]) +
-                               ({None: 2, 'rc': 1, 'beta': 0}[match[4]], int(match[5] or 0))))
+                               order=(int(match.group('major')), int(match.group('minor')), int(match.group('patch')),
+                                      {None: 2, 'rc': 1, 'beta': 0}[channel],
+                                      int(match.group('pre') or 0), int(match.group('revision') or 0))))
     return sorted(result, key=lambda item: item['order'], reverse=True)
 
 
