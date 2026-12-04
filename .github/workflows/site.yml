@@ -57,7 +57,7 @@ jobs:
           path: |
             build/site-qa/*.png
             build/site-qa/performance.json
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ steps.catalog.outputs.path }}
           retention-days: 14
