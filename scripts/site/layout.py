@@ -20,6 +20,7 @@ ICONS = {
     'help': '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.7a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8M12 16.8v.1"/>',
     'search': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
     'palette': '<path d="M12 4a8 8 0 1 0 0 16c1.3 0 1.8-.8 1.8-1.6 0-1.2-1-1.4-1-2.5 0-.9.7-1.4 1.6-1.4H16a4 4 0 0 0 4-4C20 6.9 16.4 4 12 4z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.8" r="1"/><circle cx="15.2" cy="8.6" r="1"/>',
+    'bell': '<path d="M12 3.8c-1.8 0-3.1 1.3-3.2 3.1-2.2.7-3.7 2.8-3.7 5.3v2.2l-1.4 2.2c-.5.8.1 1.8 1.1 1.8h14.4c1 0 1.6-1 1.1-1.8l-1.4-2.2v-2.2c0-2.5-1.5-4.6-3.7-5.3-.1-1.8-1.4-3.1-3.2-3.1Z"/><path d="M9.5 20.2c.4 1 1.3 1.6 2.5 1.6s2.1-.6 2.5-1.6"/>',
     'left': '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
     'right': '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
     'close': '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -99,8 +100,8 @@ class Page:
                  'var m=localStorage.getItem("journal-mode");if(m==="light"||m==="dark")d.dataset.mode=m;'
                  'var p=localStorage.getItem("journal-hue");if(p){p=JSON.parse(p);d.style.setProperty("--h",p.h);d.style.setProperty("--c",p.c)}}catch(e){}})()</script>')
         sheet = f'''<dialog class="sheet" data-sheet aria-label="Оформление сайта"><button class="iconbtn close" data-close type="button" aria-label="Закрыть">{icon('close')}</button>
-<h2>Оформление</h2><div class="seg" role="group" aria-label="Режим"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлое</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмное</button></div>
-<div class="swatches" data-swatches></div><p class="sub">Палитра: <b data-palette-name>Стандартная</b>. Цвет перекрашивает весь сайт и экран телефона. Выбор сохранится в браузере.</p></dialog>'''
+<h2>Оформление</h2><p class="sub">Сайт бережно показывает стандартную иконку Journal. Цвет дня можно менять одной кнопкой — без лишних настроек.</p>
+<div class="sheet-actions"><button class="btn sm" type="button" data-random-palette>Случайный цвет</button></div><div class="seg" role="group" aria-label="Режим"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлое</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмное</button></div></dialog>'''
         palette = f'''<dialog class="palette" data-palette-dialog aria-label="Поиск по сайту"><input type="search" placeholder="Куда перейти? Например, обновление или APK" aria-label="Поиск по сайту" autocomplete="off"><ul role="listbox"></ul></dialog>'''
         viewer = f'''<dialog class="viewer" data-viewer aria-label="Просмотр снимка"><div class="bar"><span data-count></span><button class="iconbtn" data-close type="button" aria-label="Закрыть">{icon('close')}</button></div>
 <img alt=""><div class="nav2"><button class="iconbtn" type="button" data-step="-1" aria-label="Предыдущий снимок">{icon('left')}</button><span data-label></span><button class="iconbtn" type="button" data-step="1" aria-label="Следующий снимок">{icon('right')}</button></div></dialog>'''
@@ -119,9 +120,10 @@ class Page:
 <script type="application/json" id="palettes">{self.palettes_json()}</script>
 <script defer src="{self.assets['js']}"></script></head><body class="{body_class}">
 <a class="skip" href="#main">К содержанию</a>
-<header class="top"><a class="brand" href="{self.url()}" aria-label="Journal, на главную"><img src="{self.assets['logo']}" width="40" height="40" alt="">Journal</a>
+<div class="theme-wipe" data-theme-wipe aria-hidden="true"></div>
+<header class="top"><a class="brand" href="{self.url()}" aria-label="Journal, на главную"><img src="{self.assets['logo']}" width="40" height="40" alt="" aria-hidden="true">Journal</a>
 <nav class="pill" aria-label="Разделы"><i></i>{pills}</nav>
-<div class="tools"><button class="iconbtn wide" type="button" data-open-palette aria-label="Поиск по сайту">{icon('search')}<kbd>/</kbd></button><button class="iconbtn" type="button" data-open-sheet aria-label="Цвет и тема сайта">{icon('palette')}</button></div></header>
+<div class="tools"><button class="iconbtn wide" type="button" data-open-palette aria-label="Поиск по сайту">{icon('search')}<kbd>/</kbd></button><button class="iconbtn" type="button" data-open-sheet aria-label="Оформление и случайный цвет">{icon('palette')}</button></div></header>
 <nav class="dock" aria-label="Разделы">{dock}</nav>
 <main id="main">{content}</main>
 {self.footer()}{sheet}{palette}{viewer}

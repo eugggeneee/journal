@@ -24,12 +24,16 @@ def pane(page, channel, g, palette):
     chips = '<button type="button" class="chip" data-kind="" aria-pressed="true">Все</button>' + ''.join(
         f'<button type="button" class="chip" data-kind="{c}" aria-pressed="false">{c}</button>' for c in CATEGORIES if c in cats)
     posters = ''
-    for name, label in POSTERS:
+    for index, (name, label) in enumerate(POSTERS, 1):
         for_light, for_dark = f'mockups/{name}.webp', f'mockups/{name}-dark.webp'
         if g.has(for_light):
-            l, d = g.url(for_light), g.url(for_dark) if g.has(for_dark) else g.url(for_light)
-            posters += (f'<a href="{l}" data-zoom data-l="{l}" data-d="{d}" data-label="{label}" aria-label="Увеличить: {label}">'
-                        f'<img src="{l}" data-l="{l}" data-d="{d}" loading="lazy" width="1800" height="1200" alt="{label}"></a>')
+            # Кэшируем исходный mockup в его реальном размере: это даёт чёткий
+            # fullscreen-viewer и при этом обновляется по digest после нового пака.
+            l, d = g.image(for_light, 1800), g.image(for_dark, 1800) if g.has(for_dark) else g.image(for_light, 1800)
+            posters += (f'<figure class="mock-card"><span class="mock-index" aria-hidden="true">{index:02d}</span>'
+                        f'<a href="{l}" data-zoom data-l="{l}" data-d="{d}" data-label="{label}" aria-label="Увеличить: {label}">'
+                        f'<img src="{l}" data-l="{l}" data-d="{d}" loading="lazy" width="1800" height="1200" alt="{label}, фирменный макет Journal"></a>'
+                        f'<figcaption><strong>{label}</strong><small>iPhone · {g.tag}</small></figcaption></figure>')
     return f'''<div data-pane="{channel}" data-zoom-group data-filter-box>
 <div class="mocks">{posters}</div>
 <div class="finder"><label class="vh" for="gq-{channel}">Найти экран</label><input id="gq-{channel}" type="search" data-filter placeholder="Найти экран: звонки, отметки, тема" autocomplete="off"><span class="num"><b data-count-out>{len(scenes.split("<figure")) - 1}</b> экранов</span></div>

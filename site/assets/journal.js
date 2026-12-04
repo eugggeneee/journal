@@ -69,10 +69,20 @@ function swapImages() {
   if (viewer?.open) viewer.dispatchEvent(new Event('repaint'));
 }
 function setMode(mode) {
+  const wipe = $('[data-theme-wipe]');
+  const animateTheme = !reduced && wipe && ((root.dataset.mode || 'auto') !== mode);
   if (mode === 'auto') delete root.dataset.mode; else root.dataset.mode = mode;
   store.set('journal-mode', mode);
   for (const b of $$('[data-mode-set]')) b.setAttribute('aria-pressed', String(b.dataset.modeSet === mode));
   applyStandardScheme();
+  if (animateTheme) {
+    wipe.style.setProperty('--wipe-color', getComputedStyle(root).getPropertyValue('--primary').trim());
+    wipe.classList.remove('on');
+    void wipe.offsetWidth;
+    wipe.classList.add('on');
+    clearTimeout(setMode.wipeTimer);
+    setMode.wipeTimer = setTimeout(() => wipe.classList.remove('on'), 900);
+  }
   swapImages();
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyStandardScheme(); swapImages(); });
@@ -458,67 +468,7 @@ if (pal) {
   });
 }
 
-/* ---------- hero: 3D-карусель экранов и звонок ---------- */
-const stage = $('.stage');
-const carousel = $('[data-phone-carousel]');
-if (carousel) {
-  const cards = $$('[data-phone-card]', carousel);
-  const dots = $$('[data-phone-slide]');
-  const caption = $('[data-phone-caption]');
-  const count = $('[data-phone-count]');
-  let current = Math.max(0, cards.findIndex(card => card.classList.contains('is-active')));
-  let timer;
-  const index = value => (value + cards.length) % cards.length;
-  const render = (next, announce = true) => {
-    if (!cards.length) return;
-    current = index(next);
-    const previous = index(current - 1), following = index(current + 1);
-    cards.forEach((card, i) => {
-      card.classList.toggle('is-active', i === current);
-      card.classList.toggle('is-prev', i === previous);
-      card.classList.toggle('is-next', i === following);
-      card.setAttribute('aria-hidden', String(i !== current));
-    });
-    dots.forEach((dot, i) => {
-      dot.classList.toggle('is-active', i === current);
-      dot.setAttribute('aria-current', String(i === current));
-    });
-    if (caption) caption.textContent = cards[current].dataset.label || '';
-    if (count) count.textContent = `${String(current + 1).padStart(2, '0')}/${String(cards.length).padStart(2, '0')}`;
-    if (announce) carousel.setAttribute('aria-label', `Экран Journal: ${cards[current].dataset.label || ''}`);
-  };
-  const arm = () => {
-    clearTimeout(timer);
-    if (reduced || cards.length < 2 || document.hidden) return;
-    timer = setTimeout(() => { render(current + 1); arm(); }, 6000);
-  };
-  const move = next => { render(next); arm(); buzz(8); };
-  for (const button of $$('[data-phone-prev]')) button.addEventListener('click', () => move(current - 1));
-  for (const button of $$('[data-phone-next]')) button.addEventListener('click', () => move(current + 1));
-  dots.forEach((dot, i) => dot.addEventListener('click', () => move(i)));
-  carousel.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft') { e.preventDefault(); move(current - 1); }
-    if (e.key === 'ArrowRight') { e.preventDefault(); move(current + 1); }
-  });
-  const pause = () => clearTimeout(timer);
-  const resume = () => arm();
-  stage?.addEventListener('pointerenter', pause, { passive: true });
-  stage?.addEventListener('pointerleave', resume, { passive: true });
-  stage?.addEventListener('focusin', pause);
-  stage?.addEventListener('focusout', e => { if (!stage.contains(e.relatedTarget)) resume(); });
-  document.addEventListener('visibilitychange', () => document.hidden ? pause() : arm());
-  render(current, false);
-  arm();
-}
-if (stage && !reduced && matchMedia('(hover: hover)').matches) {
-  const phone = $('[data-phone-carousel]', stage) || $('.phone', stage);
-  stage.addEventListener('pointermove', e => {
-    const r = stage.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-    phone.style.transform = `perspective(900px) rotate(${5 - x * 4}deg) rotateY(${x * 10}deg) rotateX(${-y * 8}deg)`;
-  });
-  stage.addEventListener('pointerleave', () => { phone.style.transform = ''; });
-}
+/* ---------- hero: звонок ---------- */
 const forty = $('.hero .n');
 forty?.addEventListener('click', () => {
   forty.classList.remove('spin'); void forty.offsetWidth; forty.classList.add('spin');

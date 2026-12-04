@@ -24,7 +24,7 @@ def check(directory):
             continue
         if branch == 'main':
             subprocess.run(['git','fetch','--quiet','origin',actual], check=True)
-            site_inputs = ['site','scripts/site','scripts/release/altstore_source.py','docs/logo.png','site/assets/iphone-shell.webp',
+            site_inputs = ['site','scripts/site','scripts/release/altstore_source.py','docs/logo.png','docs/logo-dark.png','docs/design/icon-variants',
                            'assets/icons/palette.json','assets/icons/preview','.github/workflows/site.yml']
             changed = subprocess.run(['git','diff','--quiet',expected,actual,'--',*site_inputs]).returncode
             if changed == 0:

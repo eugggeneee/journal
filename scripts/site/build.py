@@ -68,22 +68,16 @@ def build(inputs, output):
             fonts[font.name] = name
         shutil.copyfile(font, font_dir / name)
     (output / 'assets').mkdir(exist_ok=True, parents=True)
-    # В интерфейсе сайта используем плоский стандартный знак; нативные
-    # рельефные варианты остаются отдельными ресурсами приложения и AltStore.
-    for key, src in [('css', 'site/assets/journal.css'), ('js', 'site/assets/journal.js'), ('logo', 'assets/icons/preview/default.png'), ('phone_shell', 'site/assets/iphone-shell.webp'), ('feedback', inputs / 'feedback.js')]:
+    # Внешние поверхности используют точные референсные варианты иконки;
+    # нативные рендеры остаются отдельными ресурсами установленного приложения.
+    for key, src in [('css', 'site/assets/journal.css'), ('js', 'site/assets/journal.js'), ('logo', 'docs/logo.png'), ('logo_dark', 'docs/logo-dark.png'), ('feedback', inputs / 'feedback.js')]:
         path = Path(src)
         data = path.read_bytes()
         if key == 'css':
             for old, new in fonts.items():
                 data = data.replace(f'fonts/{old})'.encode(), f'fonts/{new})'.encode())
         hashed = f'assets/{path.stem}-{hashlib.sha256(data).hexdigest()[:12]}{path.suffix}'
-        if key == 'logo':
-            from PIL import Image
-            with Image.open(path) as icon:
-                icon.thumbnail((96, 96), Image.Resampling.LANCZOS)
-                icon.save(output / hashed, optimize=True)
-        else:
-            (output / hashed).write_bytes(data)
+        (output / hashed).write_bytes(data)
         assets[key] = BASE + hashed
     assets['font_display'] = BASE + 'assets/fonts/' + fonts['montserrat.woff']
     shutil.copytree('assets/icons/preview', output / 'icons')

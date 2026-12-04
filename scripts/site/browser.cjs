@@ -70,22 +70,24 @@ async function run() {
 
         // палитра перекрашивает сайт, режим переключается
         await page.goto(base);
+        assert.equal(await page.locator('.brand').innerText(), 'Journal');
+        assert.equal(await page.locator('.brand img').count(), 1);
+        assert.equal(await page.locator('.brand img').getAttribute('src'), await page.locator('.hero-icon-float img').getAttribute('data-l'));
+        assert.equal(await page.locator('[data-phone-carousel]').count(), 0);
+        assert.ok(await page.locator('.hero-icon-float img').count());
         const hue = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--h'));
         const before = await hue();
         await page.locator('[data-open-sheet]').first().click();
-        await page.locator('.sheet [data-palette]').nth(2).click();
+        assert.equal(await page.locator('.sheet [data-palette]').count(), 0);
+        await page.locator('.sheet [data-random-palette]').click();
         assert.notEqual(await hue(), before);
         await page.locator('.sheet [data-mode-set=dark]').click();
         assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
         await page.locator('.sheet [data-close]').click();
-        // Hero phone carousel and theme gallery remain keyboard/click navigable.
-        const phoneBefore = await page.locator('[data-phone-caption]').innerText();
-        await page.locator('[data-phone-next]').click();
-        assert.notEqual(await page.locator('[data-phone-caption]').innerText(), phoneBefore);
+        // Theme gallery remains keyboard/click navigable.
         await page.locator('[data-theme-next]').click();
         assert.equal(await page.locator('[data-theme-card].is-active').getAttribute('data-theme-card'),'dark');
-        await page.locator('[data-random-palette]').click();
-        await page.locator('[data-reset-palette]').click();
+        await page.locator('[data-random-palette]').first().click();
         await page.evaluate(() => localStorage.clear());
 
         // командная палитра

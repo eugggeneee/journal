@@ -33,36 +33,12 @@ def home(page, gallery, palette, stable, beta):
     hero_img = (f'<picture class="mode-pic"><source media="(prefers-color-scheme: dark)" srcset="{dark}">'
                 f'<img src="{light}" data-l="{light}" data-d="{dark}" data-themed-home="{pattern}" width="782" height="1568" loading="eager" fetchpriority="high" decoding="async" '
                 f'alt="Главный экран Journal в 11:10: идёт вторая пара, до обеда 40 минут"></picture>')
-    slides, slide_labels = [], []
-    for i, (scene, label) in enumerate(PHONE_SCENES):
-        if not gallery.has(f'ios/light/{scene}-framed-light.webp'):
-            continue
-        framed_l = gallery.screen(scene, 'light', width=420, framed=True)
-        framed_d = gallery.screen(scene, 'dark', width=420, framed=True)
-        slide_labels.append(label)
-        screen = (f'<div class="device-shell"><img class="device-shell-art" src="{page.assets["phone_shell"]}" width="1064" height="1478" alt="">'
-                  f'<img class="device-screen" src="{framed_l}" data-l="{framed_l}" data-d="{framed_d}" width="782" height="1568" '
-                  f'loading="{"eager" if not slides else "lazy"}" decoding="async" alt="Экран Journal: {label}"></div>')
-        slides.append(
-            f'<figure class="device-card {"is-active" if not slides else ""}" data-phone-card data-label="{label}" '
-            f'aria-hidden="{"false" if not slides else "true"}">{screen}</figure>'
-        )
-    slide_markup = ''.join(slides)
-    dots = ''.join(
-        f'<button type="button" class="device-dot {"is-active" if i == 0 else ""}" data-phone-slide="{i}" '
-        f'aria-label="Показать экран: {label}" aria-current="{"true" if i == 0 else "false"}"></button>'
-        for i, label in enumerate(slide_labels)
-    )
     hero = f'''<section class="hero"><div class="wrap"><div class="copy">
 <h1 class="in-load">До обеда <span class="n" role="button" tabindex="0" aria-label="Сорок минут. Нажмите, чтобы позвонить">40</span> минут</h1>
 <p class="lead in-load d1">Расписание, кабинеты, отметки и задания студента МГТЭК — в одном офлайн‑дневнике.</p>
 <div class="actions in-load d2">{ios}{android}</div>
 <div class="clock in-load d3" aria-label="Пример из приложения: 11:10, до обеда в 11:50"><time datetime="11:10">11:10</time><b></b><time datetime="11:50">11:50</time></div></div>
-<div class="stage in-load d2" data-phone-stage aria-label="Интерактивный просмотр экранов Journal"><div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="cookie" aria-hidden="true">{COOKIE}</div>
-<div class="device-scene"><div class="device-carousel" data-phone-carousel tabindex="0" aria-live="polite">{slide_markup}</div>
-<div class="device-toolbar"><span class="device-caption" data-phone-caption>{slide_labels[0] if slide_labels else 'Главная'}</span><span class="device-count" data-phone-count>01/{len(slides):02d}</span>
-<div class="device-controls"><button class="iconbtn" type="button" data-phone-prev aria-label="Предыдущий экран">{icon("left")}</button><button class="iconbtn" type="button" data-phone-next aria-label="Следующий экран">{icon("right")}</button></div></div>
-<div class="device-dots" role="tablist" aria-label="Экраны в hero">{dots}</div></div></div></div></section>'''
+<div class="stage in-load d2" data-phone-stage aria-label="Главный экран Journal"><div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="hero-note note-a" aria-hidden="true">офлайн · 24/7</div><div class="hero-note note-b" aria-hidden="true">МГТЭК / Journal</div><picture class="hero-icon-float mode-pic" aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcset="{page.assets['logo_dark']}"><img src="{page.assets['logo']}" data-l="{page.assets['logo']}" data-d="{page.assets['logo_dark']}" width="1024" height="1024" alt=""></picture><div class="cookie" aria-hidden="true">{COOKIE}</div><div class="phone">{hero_img}</div></div></div></section>'''
 
     chapters, phones = '', ''
     for i, (scene, title, text) in enumerate(CHAPTERS):
@@ -86,10 +62,9 @@ def home(page, gallery, palette, stable, beta):
 <div class="actions">{link("gallery/", "Все экраны приложения", "btn alt")}</div></div></section>'''
 
     theme = f'''<section class="sec" id="theme"><div class="wrap"><div class="panel pc theme rv"><div>
-<h2>Цвет вашего дня</h2><p class="sub" style="margin-top:1rem;color:inherit">Выберите палитру: перекрасятся сайт и экраны телефона. В самом приложении таких палитр двадцать; знак на сайте остаётся стандартным.</p>
-<div class="themeline"><img src="{page.assets["logo"]}" width="56" height="56" alt=""><strong data-palette-name>Стандартная</strong></div>
-<div class="swatches" data-swatches="compact" aria-label="Популярные палитры"></div>
-<div class="theme-actions"><button class="btn sm" type="button" data-random-palette>Случайный цвет</button><button class="iconbtn" type="button" data-reset-palette aria-label="Вернуть стандартную палитру">{icon("reset")}</button></div>
+<h2>Цвет вашего дня</h2><p class="sub" style="margin-top:1rem;color:inherit">Одна кнопка меняет настроение сайта и экранов телефона. Иконка Journal остаётся неизменной и узнаваемой.</p>
+<div class="themeline"><span class="theme-bell" aria-hidden="true">{icon("bell")}</span><strong>Journal</strong></div>
+<div class="theme-actions"><button class="btn sm" type="button" data-random-palette>Случайный цвет</button></div>
 <div class="seg" role="group" aria-label="Режим экрана"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлый</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмный</button></div></div>
 <div class="duo" data-theme-carousel aria-label="Один экран в светлой и тёмной теме"><figure class="duo-card is-active" data-theme-card="light"><img src="{light}" data-themed-home="{pattern.replace("{mode}", "light")}" width="782" height="1568" loading="lazy" alt="Главный экран, светлая тема"><figcaption>Светлая</figcaption></figure>
 <figure class="duo-card" data-theme-card="dark"><img src="{dark}" data-themed-home="{pattern.replace("{mode}", "dark")}" width="782" height="1568" loading="lazy" alt="Главный экран, тёмная тема"><figcaption>Тёмная</figcaption></figure></div>
