@@ -1,6 +1,6 @@
 {
-  "commit": "c6d9f87f316b48cbec14553df2147e7919966451",
-  "date": "2026-12-04T20:45:04+03:00",
+  "commit": "8b82ee23411f9262cc27ef02713e4d87079a37e9",
+  "date": "2026-12-04T20:53:45+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -47,7 +47,7 @@
     ".github/workflows/upgrade.yml": "a96d418e5e6c32754728889745b7a579cf56ddc0",
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
     ".impeccable/design.json": "2bc007e324556729f05157eef51df866f8d6218f",
-    "CHANGELOG.md": "5a9952da88c89bbd9b9b96e028fda074ccbbca27",
+    "CHANGELOG.md": "2d025388a44fad2bd8266504797cd7a4a790be23",
     "CONTRIBUTING.md": "86f30ffdff6ebb4659e75e1254e6cb585a11f5c7",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
@@ -571,7 +571,7 @@
     "lib/ui/tasks/tasks_page.dart": "48072a526543ed849010c6064233fd95eb5e7bac",
     "lib/ui/theme/app_theme.dart": "855eaac06907a6b57ac5cde8d0f8e7b330d67578",
     "lib/ui/theme/page_transitions.dart": "eb71e9f1c7a145930496d4b746c04d6b98cf2423",
-    "pubspec.yaml": "fced6cc563f645d2585772945ec57da3de7e9795",
+    "pubspec.yaml": "2f6169ee625d754f7905e7ececa40f906eb327ac",
     "scripts/feedback/import_messages.py": "d78dff2e08272892d641c2c2739aedea81a19a67",
     "scripts/feedback/inbox.yml": "fe9fd44bd05d355c00ca1360e11e8db8fca70c40",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
@@ -646,6 +646,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "83ff41aea2c44a88635311c896341b965be3a55b6f355924330b4dfe1e2ce9c5",
-  "graphSHA256": "127ffe1579fe0083852f8851ada7fc3d65d758946ffcb907f0734179e58e9a4f"
+  "treeSHA256": "85cdcc159a888538dcb5a1241c1d28265a06d1d9c555a53ab48ec53822757924",
+  "graphSHA256": "9b2c1c334ecfb431b6a84d7ac0406ccc8cd6073b6e59e6bd7ca822d8a0d1e5e0"
 }
