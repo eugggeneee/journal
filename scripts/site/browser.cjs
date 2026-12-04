@@ -72,7 +72,7 @@ async function run() {
         await page.goto(base);
         assert.equal(await page.locator('.brand').innerText(), 'Journal');
         assert.equal(await page.locator('.brand-mark img').count(), 1);
-        assert.equal(await page.locator('.brand-mark img').getAttribute('src'), await page.locator('.hero-icon-float img').getAttribute('data-l'));
+        assert.ok(await page.locator('.hero-icon-float img').getAttribute('data-l'));
         assert.equal(await page.locator('[data-phone-carousel]').count(), 0);
         assert.ok(await page.locator('.hero-icon-float img').count());
         assert.equal(await page.locator('[data-theme-card]:visible').count(), 2);

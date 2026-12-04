@@ -114,7 +114,8 @@ class Page:
 <meta name="twitter:card" content="summary_large_image">
 <meta name="search-index" content="{self.assets['search']}">{extra_head}
 <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
-<link rel="icon" href="{self.assets['logo']}"><link rel="apple-touch-icon" href="{self.assets['logo']}">
+<link rel="icon" type="image/png" sizes="1024x1024" href="{self.assets['logo']}"><link rel="shortcut icon" type="image/png" href="{self.assets['logo']}"><link rel="apple-touch-icon" sizes="1024x1024" href="{self.assets['logo']}">
+<link rel="preload" href="{self.assets['logo']}" as="image" type="image/png">
 <link rel="preload" href="{self.assets['font_display']}" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="{self.assets['css']}">{early}
 <script type="application/json" id="palettes">{self.palettes_json()}</script>

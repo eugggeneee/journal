@@ -70,7 +70,7 @@ def build(inputs, output):
     (output / 'assets').mkdir(exist_ok=True, parents=True)
     # Внешние поверхности используют точные референсные варианты иконки;
     # нативные рендеры остаются отдельными ресурсами установленного приложения.
-    for key, src in [('css', 'site/assets/journal.css'), ('js', 'site/assets/journal.js'), ('logo', 'docs/logo.png'), ('logo_dark', 'docs/logo-dark.png'), ('feedback', inputs / 'feedback.js')]:
+    for key, src in [('css', 'site/assets/journal.css'), ('js', 'site/assets/journal.js'), ('logo', 'docs/logo.png'), ('logo_dark', 'docs/logo-dark.png'), ('logo_decorative', 'docs/design/icon-variants/journal-decorative.png'), ('logo_decorative_dark', 'docs/design/icon-variants/journal-decorative-dark.png'), ('feedback', inputs / 'feedback.js')]:
         path = Path(src)
         data = path.read_bytes()
         if key == 'css':
