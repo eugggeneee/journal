@@ -2,6 +2,7 @@
 import json
 import time
 from urllib.error import HTTPError
+from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 
 ROOT = 'https://eugggeneee.github.io/journal/'
@@ -53,7 +54,7 @@ def check():
         if channel == 'stable':
             assert source == json.loads(fetch(ROOT+'ios/source.json'))
     for entry in json.loads(fetch(ROOT+'media/sources.json'))[:6]:
-        fetch(entry['url'], 'HEAD')
+        fetch(urljoin(ROOT, entry['url']), 'HEAD')
     print(json.dumps(snapshot,ensure_ascii=False))
 
 

@@ -2,9 +2,7 @@
 import hashlib
 import json
 import subprocess
-from io import BytesIO
 
-from PIL import Image
 from material import BASE, REPO
 
 
@@ -38,11 +36,9 @@ def history(checkout, items, output, galleries):
             digest = hashlib.sha256(body).hexdigest()
             if digest != data['files'][path]:
                 raise ValueError('Повреждён архивный кадр '+tag)
-            dest = 'media/archive/'+tag+'-'+digest[:16]+'.webp'
+            dest = 'media/archive/'+tag+'-'+digest[:16]+'-original.webp'
             (output/dest).parent.mkdir(exist_ok=True,parents=True)
-            with Image.open(BytesIO(body)) as image:
-                image.thumbnail((800,1600),Image.Resampling.LANCZOS)
-                image.save(output/dest,quality=85)
+            (output/dest).write_bytes(body)
             found[tag] = dict(url=BASE+dest,tag=tag,channel=next(i['channel'] for i in items if i['tag']==tag),
                               commit=expected,galleryCommit=ref,path=folder+'/'+path,sha256=digest,
                               source=f'https://raw.githubusercontent.com/{REPO}/{ref}/{folder}/{path}')

@@ -1,5 +1,6 @@
 """Проверить итоговый Pages-артефакт под префиксом /journal/."""
 import argparse
+import hashlib
 import json
 from html.parser import HTMLParser
 from pathlib import Path
@@ -48,7 +49,8 @@ def check(root):
     for image in json.loads((root/'media/sources.json').read_bytes()):
         url = image['url']
         if url.startswith('/journal/'):
-            assert (root/url.removeprefix('/journal/')).is_file(), url
+            published = (root/url.removeprefix('/journal/')).read_bytes()
+            assert hashlib.sha256(published).hexdigest() == image['sha256'], url
         else:
             assert url.startswith(RAW), url
         assert len(image['sha256']) == 64 and len(image['galleryCommit']) == 40

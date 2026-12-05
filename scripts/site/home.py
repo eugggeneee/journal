@@ -16,14 +16,6 @@ FIRST = [
     ('bells-week', 'Проверьте звонки', 'Будни, суббота и сокращённый день настраиваются отдельно.'),
     ('schedule', 'Смотрите день', 'Первый день загрузится сразу, дальше он доступен без сети.'),
 ]
-PHONE_SCENES = [
-    ('home-default', 'Главная'),
-    ('schedule', 'Расписание'),
-    ('grades', 'Отметки'),
-    ('absence-quick', 'Пропуски'),
-]
-
-
 def home(page, gallery, palette, stable, beta):
     link = page.link
     ios = f'<a class="btn" href="{page.url("install/?platform=ios")}">{icon("phone")}Скачать для iPhone</a>'
@@ -35,7 +27,13 @@ def home(page, gallery, palette, stable, beta):
 <p class="lead in-load d1">Расписание, кабинеты, отметки и задания студента МГТЭК — в одном офлайн‑дневнике.</p>
 <div class="actions in-load d2">{ios}{android}</div>
 <div class="clock in-load d3" aria-label="Пример из приложения: 11:10, до обеда в 11:50"><time datetime="11:10">11:10</time><b></b><time datetime="11:50">11:50</time></div></div>
-<div class="stage in-load d2" data-phone-stage aria-label="Выразительная иллюстрация Journal"><div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="hero-note note-a" aria-hidden="true">офлайн · 24/7</div><div class="hero-note note-b" aria-hidden="true">МГТЭК / Journal</div><picture class="hero-icon-float mode-pic" aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcset="{page.assets['logo_decorative_dark']}"><img src="{page.assets['logo_decorative']}" data-l="{page.assets['logo_decorative']}" data-d="{page.assets['logo_decorative_dark']}" width="256" height="256" alt="" data-icon-image></picture><div class="cookie" aria-hidden="true">{COOKIE}</div><div class="hero-art" role="img" aria-label="11:10, сейчас вторая пара, до обеда 40 минут"><div class="art-halo"></div><div class="art-orbit orbit-a"></div><div class="art-orbit orbit-b"></div><span class="art-sticker sticker-offline" aria-hidden="true">ОФЛАЙН</span><span class="art-sticker sticker-journal" aria-hidden="true">ЖУРНАЛ · 01</span><div class="art-core"><span class="art-kicker">Сейчас идёт</span><strong>40</strong><em>МИН</em><small>до обеда · 11:50</small></div><div class="art-card art-now"><span>2</span><b>ТоварПродТов</b><small>ауд. 214 · А. С. Миронова</small></div><div class="art-card art-next"><span>→</span><b>ЭкономикаОрган</b><small>следующая пара · 12:20</small></div><div class="art-progress"><time>11:10</time><i></i><time>11:50</time></div><picture class="art-bell"><source media="(prefers-color-scheme: dark)" srcset="{page.assets['logo_decorative_dark']}"><img src="{page.assets['logo_decorative']}" data-l="{page.assets['logo_decorative']}" data-d="{page.assets['logo_decorative_dark']}" alt="" data-icon-image></picture></div></div></div></section>'''
+<div class="stage in-load d2"><div class="day-print" role="img" aria-label="Вторая пара заканчивается в 11:50. В 12:20 начнётся ЭкономикаОрган.">
+<div class="dial-face">{COOKIE}<div class="dial-time"><small>Конец пары</small><strong>11<span>:</span>50</strong></div></div>
+<picture class="hero-icon-float mode-pic" aria-hidden="true">
+<source media="(prefers-color-scheme: dark)" srcset="{page.assets['logo_decorative_dark']}">
+<img src="{page.assets['logo_decorative']}" data-l="{page.assets['logo_decorative']}" data-d="{page.assets['logo_decorative_dark']}" width="256" height="256" alt=""></picture>
+<div class="lesson-strip"><span>Следующая пара</span><b>ЭкономикаОрган</b><time>12:20</time></div>
+</div></div></div></section>'''
 
     chapters, phones = '', ''
     for i, (scene, title, text) in enumerate(CHAPTERS):
@@ -52,20 +50,20 @@ def home(page, gallery, palette, stable, beta):
         name = LABELS[scene]
         l, d = gallery.shot(scene, 'light'), gallery.shot(scene, 'dark')
         figures += (f'<figure><a href="{l}" data-zoom data-l="{l}" data-d="{d}" data-label="{name}" aria-label="Увеличить: {name}">'
-                    f'<img src="{l}" data-l="{l}" data-d="{d}" width="782" height="1568" loading="lazy" decoding="async" alt="{name}"></a><figcaption>{name}</figcaption></figure>')
+                    f'<img src="{l}" data-l="{l}" data-d="{d}" width="1367" height="2757" loading="lazy" decoding="async" alt="{name}"></a><figcaption>{name}</figcaption></figure>')
     rail = f'''<section class="sec"><div class="wrap"><div class="rail-head rv"><h2>Экраны крупным планом</h2>
 <div class="arrows"><button class="iconbtn" type="button" data-rail-prev aria-label="Назад">{icon("left")}</button><button class="iconbtn" type="button" data-rail-next aria-label="Вперёд">{icon("right")}</button></div></div>
 <div class="rail rv" data-rail data-zoom-group tabindex="0" aria-label="Экраны Journal, прокручивается по горизонтали">{figures}</div>
 <div class="actions">{link("gallery/", "Все экраны приложения", "btn alt")}</div></div></section>'''
 
     theme = f'''<section class="sec" id="theme"><div class="wrap"><div class="panel pc theme theme-panel is-standard rv" data-theme-panel><div>
-<h2>Цвет вашего дня</h2><p class="sub" style="margin-top:1rem;color:inherit">Выберите настроение — Journal мягко перекрасит интерфейс и покажет один точный кадр приложения.</p>
+<h2>Цвет вашего дня</h2>
 <div class="themeline"><picture class="theme-bell mode-pic" aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcset="{page.assets['logo_dark']}"><img src="{page.assets['logo']}" data-l="{page.assets['logo']}" data-d="{page.assets['logo_dark']}" alt="" data-icon-image></picture><strong>Journal</strong></div>
 <div class="theme-actions"><button class="btn sm" type="button" data-random-palette>Случайный цвет</button><button class="iconbtn reset-palette" type="button" data-reset-palette aria-label="Вернуть стандартное оформление" title="Вернуть стандартное оформление">{icon("reset")}</button></div>
 <div class="seg" role="group" aria-label="Режим экрана"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлый</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмный</button></div></div>
-<div class="duo" data-theme-carousel aria-label="Один экран в светлой и тёмной теме"><figure class="duo-card is-active" data-theme-card="light"><img src="{light}" data-themed-home="{pattern.replace("{mode}", "light")}" width="782" height="1568" loading="lazy" alt="Главный экран, светлая тема"><figcaption>Светлая</figcaption></figure>
-<figure class="duo-card" data-theme-card="dark"><img src="{dark}" data-themed-home="{pattern.replace("{mode}", "dark")}" width="782" height="1568" loading="lazy" alt="Главный экран, тёмная тема"><figcaption>Тёмная</figcaption></figure></div>
-<div class="theme-carousel-tools" hidden></div></div></div></section>'''
+<div class="duo" data-theme-carousel aria-label="Один экран в светлой и тёмной теме"><figure class="duo-card is-active" data-theme-card="light"><img src="{light}" data-themed-home="{pattern.replace("{mode}", "light")}" width="1367" height="2757" loading="lazy" alt="Главный экран, светлая тема"><figcaption>Светлая</figcaption></figure>
+<figure class="duo-card" data-theme-card="dark"><img src="{dark}" data-themed-home="{pattern.replace("{mode}", "dark")}" width="1367" height="2759" loading="lazy" alt="Главный экран, тёмная тема"><figcaption>Тёмная</figcaption></figure></div>
+</div></div></section>'''
 
     tiles = ''
     for i, (scene, title, text) in enumerate(FIRST, 1):

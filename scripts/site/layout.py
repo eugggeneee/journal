@@ -103,7 +103,7 @@ class Page:
 <h2>Оформление</h2><p class="sub">Сайт бережно показывает стандартную иконку Journal. Цвет дня можно менять одной кнопкой — без лишних настроек.</p>
 <div class="sheet-actions"><button class="btn sm" type="button" data-random-palette>Случайный цвет</button><button class="iconbtn reset-palette" type="button" data-reset-palette aria-label="Вернуть стандартное оформление" title="Вернуть стандартное оформление">{icon('reset')}</button></div><div class="seg" role="group" aria-label="Режим"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлое</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмное</button></div></dialog>'''
         palette = f'''<dialog class="palette" data-palette-dialog aria-label="Поиск по сайту"><input type="search" placeholder="Куда перейти? Например, обновление или APK" aria-label="Поиск по сайту" autocomplete="off"><ul role="listbox"></ul></dialog>'''
-        viewer = f'''<dialog class="viewer" data-viewer aria-label="Просмотр снимка"><div class="bar"><span data-count></span><button class="iconbtn" data-close type="button" aria-label="Закрыть">{icon('close')}</button></div>
+        viewer = f'''<dialog class="viewer" data-viewer aria-label="Просмотр снимка"><div class="bar"><span data-count></span><a data-original target="_blank" rel="noopener">Открыть оригинал</a><button class="iconbtn" data-close type="button" aria-label="Закрыть">{icon('close')}</button></div>
 <img alt=""><div class="nav2"><button class="iconbtn" type="button" data-step="-1" aria-label="Предыдущий снимок">{icon('left')}</button><span data-label></span><button class="iconbtn" type="button" data-step="1" aria-label="Следующий снимок">{icon('right')}</button></div></dialog>'''
         return f'''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -115,14 +115,13 @@ class Page:
 <meta name="search-index" content="{self.assets['search']}">{extra_head}
 <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
 <link rel="icon" type="image/png" sizes="1024x1024" href="{self.assets['logo']}"><link rel="shortcut icon" type="image/png" href="{self.assets['logo']}"><link rel="apple-touch-icon" sizes="1024x1024" href="{self.assets['logo']}">
-<link rel="preload" href="{self.assets['logo']}" as="image" type="image/png">
-<link rel="preload" href="{self.assets['font_display']}" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="{self.assets['font_display']}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{self.assets['css']}">{early}
 <script type="application/json" id="palettes">{self.palettes_json()}</script>
 <script defer src="{self.assets['js']}"></script></head><body class="{body_class}">
 <a class="skip" href="#main">К содержанию</a>
-<header class="top"><a class="brand" href="{self.url()}" aria-label="Journal, на главную"><span class="brand-mark"><img src="{self.assets['logo']}" width="1024" height="1024" alt="" aria-hidden="true"></span>Journal</a>
-<nav class="pill" aria-label="Разделы"><i></i>{pills}</nav>
+<header class="top"><a class="brand" href="{self.url()}" aria-label="Journal, на главную"><span class="brand-mark"><img src="{self.assets['logo_decorative']}" fetchpriority="low" width="256" height="256" alt="" aria-hidden="true"></span>Journal</a>
+<nav class="pill" aria-label="Разделы">{pills}</nav>
 <div class="tools"><button class="iconbtn wide" type="button" data-open-palette aria-label="Поиск по сайту">{icon('search')}<kbd>/</kbd></button><button class="iconbtn" type="button" data-open-sheet aria-label="Оформление и случайный цвет">{icon('palette')}</button></div></header>
 <nav class="dock" aria-label="Разделы">{dock}</nav>
 <main id="main">{content}</main>
@@ -163,7 +162,7 @@ def shot(gallery, scene, alt, lazy=True, extra=''):
     """Кадр в рамке iPhone: светлый и тёмный варианты, адреса абсолютные."""
     light, dark = gallery.shot(scene, 'light'), gallery.shot(scene, 'dark')
     loading = 'loading="lazy" decoding="async"' if lazy else 'fetchpriority="high" decoding="async"'
-    return (f'<img src="{light}" data-l="{light}" data-d="{dark}" width="782" height="1568" '
+    return (f'<img src="{light}" data-l="{light}" data-d="{dark}" width="1367" height="2757" '
             f'alt="{escape(alt, quote=True)}" {loading}{extra}>')
 
 

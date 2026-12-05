@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
+const { gzipSync } = require('node:zlib');
 const { chromium, firefox, webkit } = require('playwright');
 
 async function preview(root) {
@@ -16,6 +17,11 @@ async function preview(root) {
       if (!file.startsWith(root + path.sep) && file !== root) throw new Error('outside build');
       if (url.pathname.endsWith('/')) file = path.join(file, 'index.html');
       const body = await fs.readFile(file);
+      if (/\.(html|css|js|json)$/.test(file) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+        res.writeHead(200, { 'Content-Type':mime[path.extname(file)], 'Content-Encoding':'gzip', Vary:'Accept-Encoding' });
+        res.end(gzipSync(body));
+        return;
+      }
       res.writeHead(200, { 'Content-Type':mime[path.extname(file)] || 'application/octet-stream' });
       res.end(body);
     } catch {
@@ -62,11 +68,26 @@ async function run() {
         await page.locator('[data-filter]').fill('no-such-release');
         assert.ok(await page.locator('[data-empty]').isVisible());
         await page.goto(base+'gallery/');
+        assert.equal(await page.locator('.mock-index').count(), 0);
+        const galleryNav = page.locator('.pill a[aria-current="page"]');
+        await page.locator('.pill a').first().hover();
+        assert.equal(await galleryNav.innerText(), 'Экраны');
+        assert.ok(await galleryNav.evaluate(el => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'));
         const firstImage = page.locator('[data-zoom]:visible').first();
         await firstImage.click();
         await page.locator('dialog[open]').waitFor();
+        assert.equal(await page.locator('[data-original]').getAttribute('href'), await firstImage.evaluate(a => a.href));
         await page.keyboard.press('Escape');
         assert.ok(await firstImage.evaluate(e => document.activeElement === e));
+        const poster = page.locator('.mock-card:visible').filter({hasText:'Расписание'}).first();
+        await poster.scrollIntoViewIfNeeded();
+        const posterImage = poster.locator('a > img');
+        await posterImage.waitFor();
+        await posterImage.evaluate(img => img.decode());
+        assert.ok(await posterImage.evaluate(img => {
+          const box = img.getBoundingClientRect();
+          return Math.abs(box.width / box.height - img.naturalWidth / img.naturalHeight) < .01;
+        }), 'poster must preserve original proportions');
 
         // палитра перекрашивает сайт, режим переключается
         await page.goto(base);
@@ -86,6 +107,14 @@ async function run() {
         assert.doesNotMatch(await page.locator('[data-theme-panel]').getAttribute('class'), /is-standard/);
         await page.locator('.sheet [data-mode-set=dark]').click();
         assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
+        for (const width of [320, 1440]) {
+          await page.setViewportSize({width, height:850});
+          assert.ok(await page.locator('[data-theme-card]:visible img').evaluate(img => {
+            const photo = img.getBoundingClientRect();
+            const panel = img.closest('[data-theme-panel]').getBoundingClientRect();
+            return photo.top >= panel.top && photo.bottom <= panel.bottom && photo.right <= panel.right && photo.left >= panel.left;
+          }), 'theme preview must fit inside the panel at ' + width);
+        }
         await page.locator('.sheet [data-close]').click();
         // The visible restore action returns the standard two-card presentation.
         await page.locator('[data-reset-palette]:visible').first().click();

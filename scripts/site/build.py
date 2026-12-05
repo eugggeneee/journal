@@ -79,7 +79,7 @@ def build(inputs, output):
         hashed = f'assets/{path.stem}-{hashlib.sha256(data).hexdigest()[:12]}{path.suffix}'
         (output / hashed).write_bytes(data)
         assets[key] = BASE + hashed
-    assets['font_display'] = BASE + 'assets/fonts/' + fonts['montserrat.woff']
+    assets['font_display'] = BASE + 'assets/fonts/' + fonts['montserrat.woff2']
     shutil.copytree('assets/icons/preview', output / 'icons')
     (output / 'ios').mkdir(exist_ok=True)
     shutil.copyfile('docs/logo.png', output / 'ios/icon.png')
@@ -152,7 +152,7 @@ def build(inputs, output):
         route = BASE + file.relative_to(output).as_posix().removesuffix('index.html')
         for asset_url in set(re.findall(r'(https://raw\.githubusercontent\.com/[^" ]+?\.webp)', file.read_text(encoding='utf-8'))):
             locations.setdefault(asset_url, []).append(route)
-    entries = [dict(d, pages=sorted(locations.get(d['url'], []))) for g in galleries.values() for d in g.registry.values() if d['url'].startswith('https://')]
+    entries = [dict(d, pages=sorted(locations.get(d['url'], []))) for g in galleries.values() for (_, variant), d in g.registry.items() if variant in ('raw', 0)]
     entries += [dict(d, pages=sorted(locations.get(d['url'], []))) for d in historical.values()]
     save(output / 'media/sources.json', json.dumps(entries, ensure_ascii=False, indent=2))
     urls = [ORIGIN + BASE + route for route, _, _ in NAV]
