@@ -29,6 +29,7 @@ def home(page, gallery, palette, stable, beta):
 <div class="clock in-load d3" aria-label="Пример из приложения: 11:10, до обеда в 11:50"><time datetime="11:10">11:10</time><b></b><time datetime="11:50">11:50</time></div></div>
 <div class="stage in-load d2"><div class="hero-art" role="img" aria-label="Живой экран Journal: сейчас идёт вторая пара, до обеда 40 минут, следующая пара в 12:20.">
 <div class="hero-art-wash" aria-hidden="true"></div>
+<span class="hero-sculpt hero-sculpt-one" aria-hidden="true"></span><span class="hero-sculpt hero-sculpt-two" aria-hidden="true"></span><span class="hero-sculpt hero-sculpt-three" aria-hidden="true"></span>
 <span class="hero-orbit hero-orbit-a" aria-hidden="true"></span><span class="hero-orbit hero-orbit-b" aria-hidden="true"></span>
 <div class="hero-art-card hero-art-card-main">
 <div class="hero-art-bar"><span class="hero-art-status"><i></i>сейчас идёт</span><span class="hero-art-group">0000 <b>⌄</b></span></div>
@@ -38,6 +39,7 @@ def home(page, gallery, palette, stable, beta):
 </div>
 <div class="hero-art-card hero-art-card-next"><span class="hero-chip-icon">{icon("bell")}</span><small>следующая пара</small><strong>ЭкономикаОрган</strong><time>12:20</time></div>
 <div class="hero-art-card hero-art-card-day"><span>Пара</span><strong>02</strong><small>сегодня</small></div>
+<div class="hero-art-sticker"><span>✦</span><strong>Без сети</strong><small>день всегда под рукой</small></div>
 <picture class="hero-icon-float mode-pic" aria-hidden="true"><source media="(prefers-color-scheme: dark)" srcset="{page.assets['logo_decorative_dark']}"><img src="{page.assets['logo_decorative']}" data-l="{page.assets['logo_decorative']}" data-d="{page.assets['logo_decorative_dark']}" width="256" height="256" alt=""></picture>
 <div class="hero-art-spark spark-a" aria-hidden="true"></div><div class="hero-art-spark spark-b" aria-hidden="true"></div><div class="hero-art-spark spark-c" aria-hidden="true"></div>
 </div></div></div></section>'''

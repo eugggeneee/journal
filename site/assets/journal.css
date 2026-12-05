@@ -147,6 +147,10 @@ h3{font:800 clamp(1.25rem,2.2vw,1.7rem)/1.15 var(--display);letter-spacing:-.025
 .hero-art-wash::before,.hero-art-wash::after{content:"";position:absolute;border-radius:50%;border:1px solid color-mix(in oklab,var(--on-pc) 25%,transparent);pointer-events:none}
 .hero-art-wash::before{inset:12% 9% 9% 8%;transform:rotate(-9deg)}
 .hero-art-wash::after{inset:21% 16% 18% 15%;transform:rotate(11deg)}
+.hero-sculpt{position:absolute;z-index:-1;display:block;pointer-events:none}
+.hero-sculpt-one{left:-2%;top:16%;width:30%;height:34%;background:var(--pop1);clip-path:polygon(15% 0,73% 7%,100% 34%,89% 78%,58% 100%,11% 83%,0 42%);transform:rotate(-18deg);opacity:.88}
+.hero-sculpt-two{right:-2%;bottom:3%;width:31%;height:23%;border:clamp(7px,1.8cqi,16px) solid var(--pop3);border-radius:48% 52% 38% 62%;transform:rotate(18deg);opacity:.9}
+.hero-sculpt-three{left:54%;top:-2%;width:12%;aspect-ratio:1;background:var(--primary);clip-path:polygon(50% 0,61% 35%,100% 50%,61% 65%,50% 100%,39% 65%,0 50%,39% 35%);opacity:.9}
 .hero-art-card{position:absolute;display:grid;box-shadow:0 20px 46px color-mix(in oklab,var(--ink) 22%,transparent);will-change:transform}
 .hero-art-card-main{inset:9% 8% 12% 10%;grid-template-rows:auto 1fr auto;padding:clamp(18px,3.2cqi,34px);border:1px solid color-mix(in oklab,var(--on-pc) 16%,transparent);border-radius:8cqi 7cqi 10cqi 6cqi;background:color-mix(in oklab,var(--surface) 88%,var(--pc) 12%);transform:rotate(-2.2deg)}
 .hero-art-bar,.hero-art-footer,.hero-art-status{display:flex;align-items:center;gap:10px}
@@ -177,6 +181,10 @@ h3{font:800 clamp(1.25rem,2.2vw,1.7rem)/1.15 var(--display);letter-spacing:-.025
 .hero-art-card-day span{font:700 clamp(.58rem,1.6cqi,.8rem) var(--sans)}
 .hero-art-card-day strong{font:900 clamp(1.8rem,5.4cqi,3.4rem)/.9 var(--display);letter-spacing:-.08em}
 .hero-art-card-day small{font:700 clamp(.55rem,1.5cqi,.78rem) var(--sans)}
+.hero-art-sticker{position:absolute;left:1%;bottom:12%;z-index:4;display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:.6em;width:24%;padding:1em 1.1em;border-radius:1.5em 2.2em .9em 2.1em;background:var(--art-ink);color:var(--surface);box-shadow:0 12px 24px color-mix(in oklab,var(--ink) 20%,transparent);transform:rotate(-5deg)}
+.hero-art-sticker span{grid-row:1/3;display:grid;place-items:center;width:1.8em;height:1.8em;border-radius:50%;background:var(--primary);color:var(--on-primary);font:900 1em var(--display)}
+.hero-art-sticker strong{font:900 clamp(.65rem,2cqi,1rem) var(--display);letter-spacing:-.03em}
+.hero-art-sticker small{font:600 clamp(.5rem,1.45cqi,.72rem) var(--sans);opacity:.75}
 .hero-icon-float{position:absolute;right:7%;top:3%;z-index:4;width:12%;transform:rotate(11deg);filter:drop-shadow(0 12px 16px color-mix(in oklab,var(--ink) 26%,transparent))}
 .hero-icon-float img{display:block;width:100%;height:auto;filter:hue-rotate(var(--icon-hue,0deg)) saturate(var(--icon-sat,1))}
 .hero-orbit{position:absolute;z-index:0;border:1px solid color-mix(in oklab,var(--primary) 55%,transparent);border-radius:50%;pointer-events:none}
@@ -188,12 +196,17 @@ h3{font:800 clamp(1.25rem,2.2vw,1.7rem)/1.15 var(--display);letter-spacing:-.025
   .hero-art-card-main{animation:hero-drift 7s 1.2s ease-in-out infinite alternate}
   .hero-art-card-next{animation:hero-float 5.8s 1.4s ease-in-out infinite alternate}
   .hero-art-card-day{animation:hero-float 4.7s .9s ease-in-out infinite alternate-reverse}
+  .hero-sculpt-one{animation:hero-float 7s -1.2s ease-in-out infinite alternate-reverse}
+  .hero-sculpt-two{animation:hero-sculpt-breathe 8s ease-in-out infinite alternate}
+  .hero-sculpt-three{animation:hero-pulse 3.2s -.4s ease-in-out infinite}
+  .hero-art-sticker{animation:hero-float 5.2s -1.1s ease-in-out infinite alternate-reverse}
   .hero-icon-float{animation:school-bell 1s .6s both,hero-float 5.3s 1.7s ease-in-out infinite alternate;transform-origin:50% 20%}
   .hero-orbit-a{animation:hero-orbit 12s linear infinite}.hero-orbit-b{animation:hero-orbit 15s -3s linear infinite reverse}
   .hero-art-spark{animation:hero-pulse 2.4s ease-in-out infinite}.spark-b{animation-delay:.7s}.spark-c{animation-delay:1.3s}
   @keyframes school-bell{0%,100%{transform:rotate(11deg)}35%{transform:rotate(-7deg)}68%{transform:rotate(16deg)}}
   @keyframes hero-drift{to{transform:rotate(-1deg) translate3d(0,-5px,0)}}
   @keyframes hero-float{to{transform:translate3d(0,-10px,0) rotate(2deg)}}
+  @keyframes hero-sculpt-breathe{to{transform:rotate(26deg) scale(1.05)}}
   @keyframes hero-orbit{to{transform:rotate(342deg)}}
   @keyframes hero-pulse{0%,100%{opacity:.42;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 }
