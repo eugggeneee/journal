@@ -27,16 +27,11 @@ def home(page, gallery, palette, stable, beta):
 <p class="lead in-load d1">Расписание, кабинеты, отметки и задания студента МГТЭК — в одном офлайн‑дневнике.</p>
 <div class="actions in-load d2">{ios}{android}</div>
 <div class="clock in-load d3" aria-label="Пример из приложения: 11:10, до обеда в 11:50"><time datetime="11:10">11:10</time><b></b><time datetime="11:50">11:50</time></div></div>
-<div class="stage in-load d2"><div class="hero-art" role="img" aria-label="Живой экран Journal: сейчас идёт вторая пара, до обеда 40 минут, следующая пара в 12:20.">
+<div class="stage in-load d2"><div class="hero-art" role="img" aria-label="Главный экран Journal: сейчас идёт вторая пара, до обеда 40 минут, следующая пара в 12:20.">
 <div class="hero-art-wash" aria-hidden="true"></div>
-<span class="hero-sculpt hero-sculpt-one" aria-hidden="true"></span><span class="hero-sculpt hero-sculpt-two" aria-hidden="true"></span><span class="hero-sculpt hero-sculpt-three" aria-hidden="true"></span>
+<span class="hero-sculpt hero-sculpt-one" aria-hidden="true"></span><span class="hero-sculpt hero-sculpt-two" aria-hidden="true"></span><span class="hero-sculpt hero-sculpt-three" aria-hidden="true"></span><span class="hero-sculpt hero-sculpt-four" aria-hidden="true"></span>
 <span class="hero-orbit hero-orbit-a" aria-hidden="true"></span><span class="hero-orbit hero-orbit-b" aria-hidden="true"></span>
-<div class="hero-art-card hero-art-card-main">
-<div class="hero-art-bar"><span class="hero-art-status"><i></i>сейчас идёт</span><span class="hero-art-group">0000 <b>⌄</b></span></div>
-<div class="hero-art-content"><div class="hero-art-copy"><small>Среда, 18 ноября</small><strong>ТоварПродТов</strong><span>ауд. 214 · А. С. Миронова</span><em>40<small>МИН<br>до обеда</small></em></div>
-<div class="hero-art-phone"><img src="{light}" data-l="{light}" data-d="{dark}" data-themed-home="{pattern.replace("{mode}", "light")}" width="1367" height="2757" loading="eager" fetchpriority="high" decoding="async" alt="Главный экран Journal"></div></div>
-<div class="hero-art-footer"><span><b>11:10</b><i></i><b>11:50</b></span><strong>ОФЛАЙН · 24/7</strong></div>
-</div>
+<div class="hero-art-device"><img src="{light}" data-l="{light}" data-d="{dark}" data-themed-home="{pattern.replace("{mode}", "light")}" width="1367" height="2757" loading="eager" fetchpriority="high" decoding="async" alt="Главный экран Journal в рамке iPhone"><span aria-hidden="true"></span></div>
 <div class="hero-art-card hero-art-card-next"><span class="hero-chip-icon">{icon("bell")}</span><small>следующая пара</small><strong>ЭкономикаОрган</strong><time>12:20</time></div>
 <div class="hero-art-card hero-art-card-day"><span>Пара</span><strong>02</strong><small>сегодня</small></div>
 <div class="hero-art-sticker"><span>✦</span><strong>Без сети</strong><small>день всегда под рукой</small></div>
