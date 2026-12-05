@@ -1,6 +1,6 @@
 {
-  "commit": "863dbe8c22dedf2cc813d0b33d5bb8ca0601cab0",
-  "date": "2026-12-05T18:20:06+03:00",
+  "commit": "b3052454a8cf3b54bd38fbec4bd91dde0805d520",
+  "date": "2026-12-05T18:25:45+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -614,10 +614,10 @@
     "scripts/site/health.py": "1714be01df8dc3fc6f9fa7115014a0a883f4d466",
     "scripts/site/help_pages.py": "c8ef4252f2cd379f1eb7cd96cd9b353ebdb90532",
     "scripts/site/history.py": "4debdd42b2e6995c24c102a6f8fcfa3641233a88",
-    "scripts/site/home.py": "44b08f0110b06c939a471b2871f31c84ac593da8",
+    "scripts/site/home.py": "d4fc8dafe1e02caef2ad4049400ab5f22df2ccbb",
     "scripts/site/inputs.py": "d143863e348fad554ba3fcd2c9d00bf345ea5598",
     "scripts/site/install.py": "78b34fc1310cb489e117514d121bc21873943cf6",
-    "scripts/site/layout.py": "8af828521d7dbccdb89365ae9824d93574d1ff66",
+    "scripts/site/layout.py": "a93f5911d9366ada29881cdd227564abfa026d7e",
     "scripts/site/material.py": "c65d1db578afb151f01f1c1e269c69c8e7112e37",
     "scripts/site/performance.cjs": "daabaa0daedcc1cea520ba3984f8a4629935b2ec",
     "scripts/site/screens.py": "11926a466aa24c83657c7e2082f3a0f32b5e4579",
@@ -625,7 +625,7 @@
     "site/assets/fonts/montserrat.woff2": "795f4d0748ad42a22d968c27dc25c54403d1492a",
     "site/assets/fonts/roboto-OFL.txt": "65a3057b1f24b7425ccf7c94a3e092d42b08e4eb",
     "site/assets/fonts/roboto.woff2": "4b9ebf430dbc7fc8c0f36882000523e55aa80080",
-    "site/assets/journal.css": "e57075a8c2e48a13bde5441560cb4e87f9f1cc38",
+    "site/assets/journal.css": "89990e557f14aa319bb0322b6d2651c70789f240",
     "site/assets/journal.js": "5f69452c0db34bb6143e53ab21632cc1cec79d15",
     "site/feedback/form.js": "4a1830dc99587424e1c7d8feb043071da65129fd",
     "site/feedback/package-lock.json": "18a42732c5c254bb3f37ccc25e674c1e86cedfb5",
@@ -648,6 +648,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "d5af6ff6112d8c2febf2e9d67084944be54da0f51a926f5db744906a74ea592c",
-  "graphSHA256": "330b582a93d19d59503a8af52a847f02d5d8b5a26f243130452f2da075d86fcf"
+  "treeSHA256": "51334ec2ce41013ff85f640dd21189552e513559c13a1e564ef7ce3f0f56bbbb",
+  "graphSHA256": "8c5a8366719910c279d68858277c141f438f45af7f9b5936a99343c69d7c455a"
 }
