@@ -58,6 +58,8 @@ const posterObserver = 'IntersectionObserver' in window ? new IntersectionObserv
   }
 }, {rootMargin:'100px 0px'}) : null;
 function observePosters() {
+  if (observePosters.started) return;
+  observePosters.started = true;
   for (const template of $$('template[data-poster]')) {
     const link = template.parentElement;
     if (posterObserver) posterObserver.observe(link); else loadPoster(link);
@@ -74,7 +76,15 @@ if (cover && !cover.complete && !location.hash && !location.search) {
   addEventListener('pointerdown', observePosters, {once:true, passive:true});
   addEventListener('keydown', observePosters, {once:true});
 } else {
-  observePosters();
+  const deferPosters = () => {
+    const start = () => observePosters();
+    addEventListener('scroll', start, {once:true, passive:true});
+    addEventListener('pointerdown', start, {once:true, passive:true});
+    addEventListener('keydown', start, {once:true});
+    if ('requestIdleCallback' in window) requestIdleCallback(start, {timeout:1400});
+    else setTimeout(start, 900);
+  };
+  deferPosters();
 }
 function swapImages() {
   const dark = isDark();

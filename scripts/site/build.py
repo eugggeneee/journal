@@ -11,8 +11,11 @@ import re
 import shutil
 import subprocess
 import sys
+from io import BytesIO
 from pathlib import Path
 from tempfile import mkdtemp
+
+from PIL import Image
 
 from archive import archive_page
 from catalog_media import attach
@@ -73,6 +76,15 @@ def build(inputs, output):
     for key, src in [('css', 'site/assets/journal.css'), ('js', 'site/assets/journal.js'), ('logo', 'docs/logo.png'), ('logo_dark', 'docs/logo-dark.png'), ('logo_decorative', 'docs/design/icon-variants/journal-decorative.png'), ('logo_decorative_dark', 'docs/design/icon-variants/journal-decorative-dark.png'), ('feedback', inputs / 'feedback.js')]:
         path = Path(src)
         data = path.read_bytes()
+        if key in ('logo', 'logo_dark'):
+            # Favicon and touch icon are rendered at small physical sizes.
+            # Keep the exact source artwork while avoiding a 1024px PNG on
+            # every page's critical request path.
+            with Image.open(BytesIO(data)) as image:
+                resized = image.convert('RGBA').resize((256, 256), Image.Resampling.LANCZOS)
+                encoded = BytesIO()
+                resized.save(encoded, format='PNG', optimize=True)
+                data = encoded.getvalue()
         if key == 'css':
             for old, new in fonts.items():
                 data = data.replace(f'fonts/{old})'.encode(), f'fonts/{new})'.encode())
@@ -88,7 +100,7 @@ def build(inputs, output):
     # автоматическое обновление из ветки screenshots и не делает LCP зависимым
     # от холодного запроса к raw.githubusercontent.com.
     for mode in ('light', 'dark'):
-        for width, key_suffix in ((810, ''), (540, '_mobile')):
+        for width, key_suffix in ((810, ''), (420, '_mobile')):
             resized_url = stable_gallery.screen('home-default', mode, width)
             data = (output / resized_url.removeprefix(BASE)).read_bytes()
             hashed = f'assets/hero-home-{mode}{key_suffix}-{hashlib.sha256(data).hexdigest()[:12]}.webp'
