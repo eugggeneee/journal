@@ -1,6 +1,6 @@
 {
-  "commit": "2a6fe61b6f105c582ab3ddd2dec031a4f842fbd5",
-  "date": "2026-12-05T17:32:42+03:00",
+  "commit": "24d191247c2f74657c90c90fc2da598ac72b1952",
+  "date": "2026-12-05T17:41:21+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -605,7 +605,7 @@
     "scripts/screenshots/scenes.dart.in": "024f3c024292f867a45d22cbde83662449aa9a92",
     "scripts/site/archive.py": "997b230804ff19d658a8d44a9ea125cf3b6f32f8",
     "scripts/site/browser.cjs": "4c3a1a3b991f77b49b43f3104a3b70a9b1aa30e4",
-    "scripts/site/build.py": "085f617171c374e5c668b339e7195b610ad8ca7a",
+    "scripts/site/build.py": "6d21211409e8e9b5d8c219ae846a74083c862a05",
     "scripts/site/catalog_media.py": "70c255654043da3fcf04d880597d0ee6c5a2d5f5",
     "scripts/site/check.py": "290394e0fb4be98dc905825018a77e3fc2faed1c",
     "scripts/site/freshness.py": "d8ae43116f95e5d32fcb80d9cd9eb4ca61c3e6e0",
@@ -626,7 +626,7 @@
     "site/assets/fonts/roboto-OFL.txt": "65a3057b1f24b7425ccf7c94a3e092d42b08e4eb",
     "site/assets/fonts/roboto.woff2": "4b9ebf430dbc7fc8c0f36882000523e55aa80080",
     "site/assets/journal.css": "e098f8d27cfbbd6c27e0b4b8d52c2d0c027c8770",
-    "site/assets/journal.js": "c8da14cb6638416e3b37451d9050f84a01fd3dc0",
+    "site/assets/journal.js": "5f69452c0db34bb6143e53ab21632cc1cec79d15",
     "site/feedback/form.js": "4a1830dc99587424e1c7d8feb043071da65129fd",
     "site/feedback/package-lock.json": "18a42732c5c254bb3f37ccc25e674c1e86cedfb5",
     "site/feedback/package.json": "f4d8481b7ec488769f2ddc0bb8b598a09ed703e6",
@@ -648,6 +648,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "1924a8ab1aa53f1f23db8d36fc4a78589be3862ad3e64be31021e60d0a3aabdb",
-  "graphSHA256": "7c43c27ff438d9a202d345ef611d37f1d0b1dea0cf28d096fcf97a175ed6f660"
+  "treeSHA256": "3164e730e841ec3cba5cb07f32dd6edf2af6ef633384c012947ab1ed4718260c",
+  "graphSHA256": "69f5d7b338cbb09d7ffaf01d0764a096f80b5a5d880cddb670ecd207d3d2d0a7"
 }
