@@ -140,7 +140,11 @@ def build(inputs, output):
     for g in galleries.values():
         covers[g.tag] = g.url('mockups/overview.webp')
     feedback_head = f'<meta name="feedback-src" content="{assets["feedback"]}">'
-    page.write(output, '', 'Дневник студента МГТЭК', home(page, stable_gallery, palette, latest.get('stable'), latest.get('beta')))
+    home_preload = (
+        f'<link rel="preload" as="image" href="{stable_gallery.shot("home-default", "light")}" fetchpriority="high" media="(prefers-color-scheme: light)">'
+        f'<link rel="preload" as="image" href="{stable_gallery.shot("home-default", "dark")}" fetchpriority="high" media="(prefers-color-scheme: dark)">'
+    )
+    page.write(output, '', 'Дневник студента МГТЭК', home(page, stable_gallery, palette, latest.get('stable'), latest.get('beta')), extra_head=home_preload)
     page.write(output, 'releases/', 'Выпуски', archive_page(page, items, latest, covers), 'Все версии Journal: стабильные, беты и кандидаты в релиз.')
     page.write(output, 'install/', 'Установка', install_page(page, latest, qr_names), 'Как установить Journal на iPhone и Android: AltStore Classic, IPA, APK и Obtainium.')
     page.write(output, 'gallery/', 'Экраны', gallery_page(page, galleries, palette), 'Настоящие экраны Journal в светлой и тёмной теме.')
