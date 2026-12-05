@@ -1,6 +1,6 @@
 {
-  "commit": "36de0205c1a225a1a5ccb83913e5f77f32041bc5",
-  "date": "2026-12-05T17:09:28+03:00",
+  "commit": "d00bd67ce189f42c1bb5c6bfb0ac410a3c143297",
+  "date": "2026-12-05T17:12:55+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -625,7 +625,7 @@
     "site/assets/fonts/montserrat.woff2": "795f4d0748ad42a22d968c27dc25c54403d1492a",
     "site/assets/fonts/roboto-OFL.txt": "65a3057b1f24b7425ccf7c94a3e092d42b08e4eb",
     "site/assets/fonts/roboto.woff2": "4b9ebf430dbc7fc8c0f36882000523e55aa80080",
-    "site/assets/journal.css": "4ee9fd27937c7fee8ad4ca67ba43c1b37daaacce",
+    "site/assets/journal.css": "5af762c440db51ef8be867699ee100729a010034",
     "site/assets/journal.js": "ec47dc6226a9091942be313dff2cf753d903269c",
     "site/feedback/form.js": "4a1830dc99587424e1c7d8feb043071da65129fd",
     "site/feedback/package-lock.json": "18a42732c5c254bb3f37ccc25e674c1e86cedfb5",
@@ -648,6 +648,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "b4a4938ebbd7c750fd9066215784471ba362203ab842457554118723de8ae8e8",
-  "graphSHA256": "7b2ef090586a769973a4dc33f02b1ec0873f955b8390ce26674b663b2f211a89"
+  "treeSHA256": "cf1bbfbd9cfff7bb4f8286a25ebef319094668cea9c520046101d9c506c9b6fa",
+  "graphSHA256": "0f77dbfb6e131ceec45e933b09ebaa4fdf7ebc5a0bf1bc0ed95238e186046e68"
 }
