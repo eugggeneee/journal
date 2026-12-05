@@ -89,6 +89,14 @@ function swapImages() {
     const next = dark ? img.dataset.d : img.dataset.l;
     if (img.getAttribute('src') !== next) img.src = next;
   }
+  for (const el of $$('[data-background="image"][data-d]')) {
+    const mobile = matchMedia('(max-width: 820px)').matches;
+    const next = dark ? (mobile ? el.dataset.mobileD || el.dataset.d : el.dataset.d) : (mobile ? el.dataset.mobileL || el.dataset.l : el.dataset.l);
+    if (el.dataset.backgroundSrc !== next) {
+      el.style.backgroundImage = `url("${next}")`;
+      el.dataset.backgroundSrc = next;
+    }
+  }
   for (const a of $$('a[data-d]')) a.href = dark ? a.dataset.d : a.dataset.l;
   for (const pic of $$('picture.mode-pic')) {
     const source = $('source', pic), img = $('img', pic);
@@ -99,6 +107,7 @@ function swapImages() {
   const viewer = $('[data-viewer]');
   if (viewer?.open) viewer.dispatchEvent(new Event('repaint'));
 }
+matchMedia('(max-width: 820px)').addEventListener?.('change', swapImages);
 function setMode(mode) {
   if (mode === 'auto') delete root.dataset.mode; else root.dataset.mode = mode;
   store.set('journal-mode', mode);
@@ -152,12 +161,19 @@ function setPalette(id, silent) {
   for (const b of $$('[data-palette]')) b.setAttribute('aria-pressed', String(b.dataset.palette === p.id));
   for (const el of $$('[data-palette-name]')) el.textContent = p.name;
   syncThemeCards(p.id === 'default');
-  for (const img of $$('[data-themed-home]')) {
-    const pattern = img.dataset.themedHome;
-    img.dataset.l = pattern.replace(/\{mode\}/g, 'light').replace('{id}', p.id);
-    img.dataset.d = pattern.replace(/\{mode\}/g, 'dark').replace('{id}', p.id);
-    const pic = img.closest('picture');
-    if (pic) { const s = $('source', pic); s.srcset = img.dataset.d; }
+  for (const item of $$('[data-themed-home]')) {
+    const pattern = item.dataset.themedHome;
+    if (p.id === 'default' && item.dataset.defaultL) {
+      item.dataset.l = item.dataset.defaultL;
+      item.dataset.d = item.dataset.defaultD;
+      if (item.dataset.defaultMobileL) item.dataset.mobileL = item.dataset.defaultMobileL;
+      if (item.dataset.defaultMobileD) item.dataset.mobileD = item.dataset.defaultMobileD;
+    } else {
+      item.dataset.l = pattern.replace(/\{mode\}/g, 'light').replace('{id}', p.id);
+      item.dataset.d = pattern.replace(/\{mode\}/g, 'dark').replace('{id}', p.id);
+    }
+    const pic = item.closest('picture');
+    if (pic) { const s = $('source', pic); s.srcset = item.dataset.d; }
   }
   swapImages();
   if (!silent) buzz(10);

@@ -84,6 +84,16 @@ def build(inputs, output):
     (output / 'ios').mkdir(exist_ok=True)
     shutil.copyfile('docs/logo.png', output / 'ios/icon.png')
     stable_gallery = galleries['stable']
+    # Первый кадр hero хранится локально в Pages-артефакте. Это сохраняет
+    # автоматическое обновление из ветки screenshots и не делает LCP зависимым
+    # от холодного запроса к raw.githubusercontent.com.
+    for mode in ('light', 'dark'):
+        for width, key_suffix in ((810, ''), (540, '_mobile')):
+            resized_url = stable_gallery.screen('home-default', mode, width)
+            data = (output / resized_url.removeprefix(BASE)).read_bytes()
+            hashed = f'assets/hero-home-{mode}{key_suffix}-{hashlib.sha256(data).hexdigest()[:12]}.webp'
+            (output / hashed).write_bytes(data)
+            assets[f'hero_home_{mode}{key_suffix}'] = BASE + hashed
     cover = stable_gallery.url('mockups/overview.webp')
     for channel, release in latest.items():
         catalog(output, release, galleries.get(channel), inputs)
@@ -140,11 +150,7 @@ def build(inputs, output):
     for g in galleries.values():
         covers[g.tag] = g.url('mockups/overview.webp')
     feedback_head = f'<meta name="feedback-src" content="{assets["feedback"]}">'
-    home_preload = (
-        f'<link rel="preload" as="image" href="{stable_gallery.shot("home-default", "light")}" fetchpriority="high" media="(prefers-color-scheme: light)">'
-        f'<link rel="preload" as="image" href="{stable_gallery.shot("home-default", "dark")}" fetchpriority="high" media="(prefers-color-scheme: dark)">'
-    )
-    page.write(output, '', 'Дневник студента МГТЭК', home(page, stable_gallery, palette, latest.get('stable'), latest.get('beta')), extra_head=home_preload)
+    page.write(output, '', 'Дневник студента МГТЭК', home(page, stable_gallery, palette, latest.get('stable'), latest.get('beta')))
     page.write(output, 'releases/', 'Выпуски', archive_page(page, items, latest, covers), 'Все версии Journal: стабильные, беты и кандидаты в релиз.')
     page.write(output, 'install/', 'Установка', install_page(page, latest, qr_names), 'Как установить Journal на iPhone и Android: AltStore Classic, IPA, APK и Obtainium.')
     page.write(output, 'gallery/', 'Экраны', gallery_page(page, galleries, palette), 'Настоящие экраны Journal в светлой и тёмной теме.')

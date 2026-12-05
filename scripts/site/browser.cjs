@@ -146,7 +146,8 @@ async function run() {
           if (!route && width === 390) {
             assert.equal(await page.locator('.dock').evaluate(el => getComputedStyle(el).boxShadow), 'none', 'mobile dock must not cast a light shadow');
             assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'), /interactive-widget=resizes-content/);
-            assert.equal(await page.locator('link[rel="preload"][as="image"]').count(), 2, 'hero light/dark mockups must be preloaded');
+            assert.equal(await page.locator('.hero-art-device[data-background="image"]').count(), 1, 'hero mockup must use a non-blocking background layer');
+            assert.match(await page.locator('.hero-art-device').getAttribute('data-default-l'), /\/journal\/assets\/hero-home-light-/);
           }
             if (engine === chromium && !route) await page.screenshot({path:path.join(captures,'cover-'+width+'.png')});
           }
