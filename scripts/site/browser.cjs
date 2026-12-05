@@ -146,6 +146,7 @@ async function run() {
           if (!route && width === 390) {
             assert.equal(await page.locator('.dock').evaluate(el => getComputedStyle(el).boxShadow), 'none', 'mobile dock must not cast a light shadow');
             assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'), /interactive-widget=resizes-content/);
+            assert.equal(await page.locator('link[rel="preload"][as="image"]').count(), 2, 'hero light/dark mockups must be preloaded');
           }
             if (engine === chromium && !route) await page.screenshot({path:path.join(captures,'cover-'+width+'.png')});
           }
