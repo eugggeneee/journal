@@ -109,6 +109,10 @@ async function run() {
         assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
         for (const width of [320, 1440]) {
           await page.setViewportSize({width, height:850});
+          if (width === 320) {
+            const tops = await page.locator('.sheet .seg button').evaluateAll(buttons => buttons.map(b => b.offsetTop));
+            assert.equal(new Set(tops).size, 1, 'appearance modes must share one row on mobile');
+          }
           assert.ok(await page.locator('[data-theme-card]:visible img').evaluate(img => {
             const photo = img.getBoundingClientRect();
             const panel = img.closest('[data-theme-panel]').getBoundingClientRect();

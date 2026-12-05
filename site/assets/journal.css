@@ -241,6 +241,11 @@ h3{font:800 clamp(1.25rem,2.2vw,1.7rem)/1.15 var(--display);letter-spacing:-.025
 .duo-card img{display:block;width:100%;height:auto;aspect-ratio:auto 1367/2757;filter:drop-shadow(0 8px 10px color-mix(in oklab,var(--ink) 14%,transparent))}
 .duo-card figcaption{text-align:center;font-weight:700}
 @media(max-width:820px){.theme{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:540px){
+  .theme-panel .seg,.sheet .seg{display:grid;grid-template-columns:minmax(0,1.25fr) repeat(2,minmax(0,1fr));width:100%}
+  .theme-panel .seg button,.sheet .seg button{justify-content:center;min-width:0;padding:4px;font-size:.88rem;line-height:1.15;text-align:center}
+  .toast{width:max-content;max-width:calc(100% - 2rem);text-align:center}
+}
 
 /* На широком экране композиция должна заполнять пространство, а не теряться в центре. */
 @media(min-width:1200px){
