@@ -106,9 +106,9 @@ class Page:
         viewer = f'''<dialog class="viewer" data-viewer aria-label="Просмотр снимка"><div class="bar"><span data-count></span><a data-original target="_blank" rel="noopener">Открыть оригинал</a><button class="iconbtn" data-close type="button" aria-label="Закрыть">{icon('close')}</button></div>
 <img alt=""><div class="nav2"><button class="iconbtn" type="button" data-step="-1" aria-label="Предыдущий снимок">{icon('left')}</button><span data-label></span><button class="iconbtn" type="button" data-step="1" aria-label="Следующий снимок">{icon('right')}</button></div></dialog>'''
         return f'''<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>{escape(full_title)}</title><meta name="description" content="{escape(description, quote=True)}">
-<meta name="theme-color" content="#3b5bdb"><link rel="canonical" href="{canonical}">
+<meta name="theme-color" content="#fbf8ff"><meta name="color-scheme" content="light dark"><link rel="canonical" href="{canonical}">
 <meta property="og:title" content="{escape(full_title, quote=True)}"><meta property="og:description" content="{escape(description, quote=True)}">
 <meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:image" content="{self.cover}"><meta property="og:url" content="{canonical}">
 <meta name="twitter:card" content="summary_large_image">

@@ -24,6 +24,10 @@ function toast(text) {
 /* ---------- режим и цвет ---------- */
 const palettes = JSON.parse($('#palettes')?.textContent || '[]');
 const isDark = () => root.dataset.mode ? root.dataset.mode === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+const themeColor = $('meta[name="theme-color"]');
+function syncThemeColor() {
+  themeColor?.setAttribute('content', isDark() ? '#121318' : '#fbf8ff');
+}
 const standardSchemes = {
   light: { surface: '#fbf8ff', surface2: '#efedf4', surface3: '#e3e1e9', ink: '#1b1b21', ink2: '#45464f', line: '#767680', primary: '#4f5b92', onPrimary: '#ffffff', pc: '#ccd4f6', onPc: '#374379', pop1: '#dfe1f9', pop2: '#ccd4f6', pop3: '#e3e1e9' },
   dark: { surface: '#121318', surface2: '#1f1f25', surface3: '#34343a', ink: '#e3e1e9', ink2: '#c6c5d0', line: '#90909a', primary: '#b8c3ff', onPrimary: '#202c61', pc: '#374379', onPc: '#dde1ff', pop1: '#424659', pop2: '#374379', pop3: '#34343a' },
@@ -34,6 +38,7 @@ function applyStandardScheme() {
   if (activePaletteId !== 'default') { vars.forEach(name => root.style.removeProperty(`--${name}`)); return; }
   const scheme = standardSchemes[isDark() ? 'dark' : 'light'];
   for (const [name, value] of Object.entries(scheme)) root.style.setProperty(`--${name.replace('onPrimary', 'on-primary').replace('onPc', 'on-pc')}`, value);
+  syncThemeColor();
 }
 
 const galleryLinks = $$('[data-gallery-dark]').map(link => ({
@@ -99,10 +104,11 @@ function setMode(mode) {
   store.set('journal-mode', mode);
   for (const b of $$('[data-mode-set]')) b.setAttribute('aria-pressed', String(b.dataset.modeSet === mode));
   applyStandardScheme();
+  syncThemeColor();
   syncThemeCards(activePaletteId === 'default');
   swapImages();
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyStandardScheme(); syncThemeCards(activePaletteId === 'default'); swapImages(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { applyStandardScheme(); syncThemeColor(); syncThemeCards(activePaletteId === 'default'); swapImages(); });
 
 function oklch(hex) {
   const v = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
@@ -140,6 +146,7 @@ function setPalette(id, silent) {
   root.style.setProperty('--h', h.toFixed(1));
   root.style.setProperty('--c', chroma.toFixed(3));
   applyStandardScheme();
+  syncThemeColor();
   store.set('journal-palette', p.id);
   store.set('journal-hue', JSON.stringify({ h: h.toFixed(1), c: chroma.toFixed(3) }));
   for (const b of $$('[data-palette]')) b.setAttribute('aria-pressed', String(b.dataset.palette === p.id));
