@@ -1,6 +1,6 @@
 {
-  "commit": "1093eb072ed9afa173310893b83f9275294a3ae8",
-  "date": "2026-12-05T13:27:04+03:00",
+  "commit": "048f95ad206d86d5ab58ed1b7d58d5e58df8f1ab",
+  "date": "2026-12-05T13:32:29+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -614,7 +614,7 @@
     "scripts/site/health.py": "1714be01df8dc3fc6f9fa7115014a0a883f4d466",
     "scripts/site/help_pages.py": "c8ef4252f2cd379f1eb7cd96cd9b353ebdb90532",
     "scripts/site/history.py": "4debdd42b2e6995c24c102a6f8fcfa3641233a88",
-    "scripts/site/home.py": "88077749c62de1d39aa1a9a7073ce815af2f9139",
+    "scripts/site/home.py": "a01ca53d763972b841e2cd43d37da40c3b4ef4cc",
     "scripts/site/inputs.py": "d143863e348fad554ba3fcd2c9d00bf345ea5598",
     "scripts/site/install.py": "78b34fc1310cb489e117514d121bc21873943cf6",
     "scripts/site/layout.py": "64d234416ac25f1fb8790b388bf6ca4ae1e7bed3",
@@ -625,7 +625,7 @@
     "site/assets/fonts/montserrat.woff2": "795f4d0748ad42a22d968c27dc25c54403d1492a",
     "site/assets/fonts/roboto-OFL.txt": "65a3057b1f24b7425ccf7c94a3e092d42b08e4eb",
     "site/assets/fonts/roboto.woff2": "4b9ebf430dbc7fc8c0f36882000523e55aa80080",
-    "site/assets/journal.css": "613211ab2e484607edfc6d41d9a6fe9b7a46698e",
+    "site/assets/journal.css": "fac90e4789096bc45426f006a425b25f8b9bd08a",
     "site/assets/journal.js": "231c665c69694810278f625dbbf3df7cc2160fb1",
     "site/feedback/form.js": "4a1830dc99587424e1c7d8feb043071da65129fd",
     "site/feedback/package-lock.json": "18a42732c5c254bb3f37ccc25e674c1e86cedfb5",
@@ -648,6 +648,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "c5413128133eb39bb69fac7fdcccf5dbd8f3cc95da17f76add120be042c0f85b",
-  "graphSHA256": "038b371d3c872b8a6ffaa5dfae54fa3ac99f60edbd85b9e59e5eaefcdb55ec7e"
+  "treeSHA256": "55133edfdd8a96fd2ed23d313a660e15f81cd2ee3ea5172dfbad51abba0e1f7c",
+  "graphSHA256": "9f73f789de1d21fea68efdfc536c0adf3f842a933ec11087b0717cf588c1ffc0"
 }
