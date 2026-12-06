@@ -88,8 +88,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         return a.toLowerCase().compareTo(b.toLowerCase());
       });
     final selected = names.contains(_teacher) ? _teacher : (names.isEmpty ? '' : names.first);
-    final filtered = selected.isEmpty ? const <_TeacherLesson>[] : all.where((x) => _key(x.entry.teacher) == _key(selected)).toList()
-      ..sort((a, b) {
+    final filtered = <_TeacherLesson>[];
+    if (selected.isNotEmpty) {
+      filtered.addAll(all.where((x) => _key(x.entry.teacher) == _key(selected)));
+      filtered.sort((a, b) {
         final groupA = a.group == currentGroup ? 0 : 1;
         final groupB = b.group == currentGroup ? 0 : 1;
         final group = groupA.compareTo(groupB);
@@ -98,6 +100,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         if (date != 0) return date;
         return a.lesson.compareTo(b.lesson);
       });
+    }
     if (!mounted || generation != _generation) return;
     setState(() {
       _teachers = names;
