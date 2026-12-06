@@ -65,14 +65,13 @@ def check(root):
             data = json.loads(file.read_bytes())
             assert data['sourceURL'].endswith('/ios/'+file.name)
             assert data['apps'][0]['versions'][0]['downloadURL'].endswith('.ipa')
-    for name in ('', 'install', 'releases', 'gallery', 'help'):
+    for name in ('', 'install', 'releases', 'help'):
         parser = Links()
         parser.feed((root/name/'index.html').read_text(encoding='utf-8'))
         assert parser.lang == 'ru', name
     assert (root/'404.html').is_file()
     html_files = list(root.rglob('*.html'))
-    assert len(html_files) == 6, f'ожидались 5 основных страниц и 404, найдено {len(html_files)}'
-    assert not any((root / old / 'index.html').exists() for old in ('ru', 'bel', 'en', 'ios', 'android', 'feedback', 'privacy')), 'legacy HTML не должен собираться'
+    assert len(html_files) == 5, f'ожидались 4 основные страницы и 404, найдено {len(html_files)}'
     assert not list(root.glob('assets/fonts/spectral*')), 'шрифт Spectral больше не используется'
     print(f'{len(list(root.rglob("*.html")))} HTML')
 
