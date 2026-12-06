@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../foundation/journal_theme.dart';
 import 'widgets.dart';
 
 /// Руководство по жестам: шесть коротких карточек. Используется на стартовых экранах и в «Поведении».
@@ -24,12 +25,19 @@ class GestureGuide extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => GuideRows(_items);
+  // Справочные строки: значки без подложки, чтобы шесть подсказок не сливались в ряд плиток.
+  Widget build(BuildContext context) => const GuideRows(_items, plain: true);
 }
 
 class GuideRows extends StatelessWidget {
-  const GuideRows(this.items, {super.key});
+  const GuideRows(this.items, {super.key, this.plain = false, this.hues});
   final List<(IconData, String, String)> items;
+
+  /// Значки без подложки.
+  final bool plain;
+
+  /// Оттенки пастельных подложек по строкам (если заданы, строки получают разные цвета).
+  final List<double>? hues;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -37,7 +45,12 @@ class GuideRows extends StatelessWidget {
     children: [
       for (var i = 0; i < items.length; i++)
         SegmentCard(index: i, count: items.length,
-          child: JournalRow(leading: IconBox(icon: items[i].$1),
+          child: JournalRow(
+            leading: IconBox(
+              icon: items[i].$1,
+              plain: plain,
+              tone: hues == null ? null : hueTone(context, hues![i % hues!.length]),
+            ),
             title: items[i].$2, subtitle: items[i].$3)),
     ],
   );

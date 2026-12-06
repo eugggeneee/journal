@@ -152,33 +152,70 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   Widget _welcome(BuildContext context) {
     final cs = context.cs;
     return _fit([
-      Container(
-        width: 148, height: 132, alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: cs.primaryContainer,
-          borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(66), topRight: Radius.circular(66),
-            bottomLeft: Radius.circular(36), bottomRight: Radius.circular(36),
-          ),
+      // Герой экрана «вырастает» с пружинкой: фигура-печенье, два мягких круга и колокольчик на куполе.
+      _Pop(
+        child: SizedBox(
+          width: 240,
+          height: 220,
+          child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+            Container(
+              width: 214,
+              height: 214,
+              decoration: ShapeDecoration(
+                color: cs.secondaryContainer.withValues(alpha: 0.75),
+                shape: const StarBorder(points: 12, innerRadiusRatio: 0.88, pointRounding: 0.55, valleyRounding: 0.4),
+              ),
+            ),
+            Positioned(right: 6, top: 6, child: _Blob(color: cs.tertiaryContainer, size: 46)),
+            Positioned(left: 2, bottom: 16, child: _Blob(color: cs.primaryContainer, size: 32)),
+            Container(
+              width: 148,
+              height: 132,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: cs.primaryContainer,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(66), topRight: Radius.circular(66),
+                  bottomLeft: Radius.circular(36), bottomRight: Radius.circular(36),
+                ),
+              ),
+              child: _BellSwing(active: _page == 0, size: 86, color: cs.onPrimaryContainer),
+            ),
+          ]),
         ),
-        child: _BellSwing(active: _page == 0, size: 86, color: cs.onPrimaryContainer),
-      ),
-      const SizedBox(height: 32),
-      Text('Journal', textAlign: TextAlign.center, style: context.tt.displaySmall?.copyWith(fontWeight: JournalType.heading)),
-      const SizedBox(height: 4),
-      Text('Дневник студента МГТЭК', textAlign: TextAlign.center, style: context.tt.titleMedium?.copyWith(color: cs.primary, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 12),
-      Text(
-        'Расписание вашей группы, отметки и пропуски.',
-        textAlign: TextAlign.center,
-        style: context.tt.titleMedium?.copyWith(height: 1.4, color: cs.onSurfaceVariant, fontWeight: FontWeight.w400),
       ),
       const SizedBox(height: 28),
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.lock_outline_rounded, size: 16, color: cs.onSurfaceVariant),
-        const SizedBox(width: 6),
-        Flexible(child: Text('Данные хранятся только на вашем устройстве', style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant))),
-      ]),
+      Appear(
+        index: 1,
+        child: Text('Journal', textAlign: TextAlign.center, style: context.tt.displayMedium?.copyWith(fontWeight: JournalType.heading, letterSpacing: -1.5)),
+      ),
+      const SizedBox(height: 8),
+      Appear(
+        index: 2,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(100)),
+          child: Text('Дневник студента МГТЭК', textAlign: TextAlign.center, style: context.tt.titleSmall?.copyWith(color: cs.onTertiaryContainer, fontWeight: JournalType.emphasis)),
+        ),
+      ),
+      const SizedBox(height: 16),
+      Appear(
+        index: 3,
+        child: Text(
+          'Расписание вашей группы, отметки и пропуски.',
+          textAlign: TextAlign.center,
+          style: context.tt.titleMedium?.copyWith(height: 1.4, color: cs.onSurfaceVariant, fontWeight: FontWeight.w400),
+        ),
+      ),
+      const SizedBox(height: 28),
+      Appear(
+        index: 4,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.lock_outline_rounded, size: 16, color: cs.onSurfaceVariant),
+          const SizedBox(width: 6),
+          Flexible(child: Text('Данные хранятся только на вашем устройстве', style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant))),
+        ]),
+      ),
     ]);
   }
 
@@ -205,7 +242,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   );
 
   Widget _features(BuildContext context) => _info(context, 'Всё под рукой',
-    'Расписание и записи об учёбе.', Icons.menu_book_rounded, const GuideRows([
+    'Расписание и записи об учёбе.', Icons.menu_book_rounded, GuideRows(hues: const [kHueBlue, kHueAmber, kHueRose], const [
       (Icons.calendar_month_rounded, 'Расписание', 'Расписание группы на любую дату. Загруженные дни доступны без интернета.'),
       (Icons.star_rounded, 'Отметки', 'Отметки по 10-балльной шкале и средний балл по каждому предмету.'),
       (Icons.event_busy_rounded, 'Пропуски', 'Пропуск одним нажатием на пару или сразу на весь день.'),
@@ -292,6 +329,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 ));
               },
               child: BadgeRow(
+                tone: hueTone(context, kHueAmber),
                 icon: Icons.notifications_active_rounded,
                 title: 'Время пар',
                 subtitle: 'Подтверждено ${store.settings.confirmedBells.length} из 3',
@@ -329,6 +367,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         count: 2,
         onTap: () => store.setHaptics(!s.haptics),
         child: SettingsTile(
+          plain: true,
           icon: Icons.vibration_rounded,
           title: 'Виброотклик',
           subtitle: 'Лёгкая вибрация при нажатиях и отметках',
@@ -343,6 +382,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           store.setAutoRefresh(!s.autoRefresh);
         },
         child: SettingsTile(
+          plain: true,
           icon: Icons.sync_rounded,
           title: 'Автообновление',
           subtitle: 'Подгружать расписание при запуске',
@@ -364,19 +404,24 @@ class _Backdrop extends StatelessWidget {
     return CustomPaint(painter: _BellWaves(
       cs.primaryContainer.withValues(alpha: .46),
       cs.tertiaryContainer.withValues(alpha: .58),
+      cs.secondaryContainer.withValues(alpha: .42),
     ));
   }
 }
 
 class _BellWaves extends CustomPainter {
-  const _BellWaves(this.primary, this.accent);
+  const _BellWaves(this.primary, this.accent, this.soft);
   final Color primary;
   final Color accent;
+
+  /// Заливка большого мягкого круга внизу слева.
+  final Color soft;
 
   @override
   void paint(Canvas canvas, Size size) {
     final unit = math.min(size.width, 640.0);
     final center = Offset(size.width - unit * .04, -unit * .18);
+    canvas.drawCircle(Offset(-unit * .08, size.height + unit * .02), unit * .42, Paint()..color = soft);
     final paint = Paint()..style = PaintingStyle.stroke;
     for (var i = 0; i < 3; i++) {
       paint
@@ -400,7 +445,33 @@ class _BellWaves extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BellWaves old) => old.primary != primary || old.accent != accent;
+  bool shouldRepaint(_BellWaves old) => old.primary != primary || old.accent != accent || old.soft != soft;
+}
+
+/// Круглое пятно-украшение.
+class _Blob extends StatelessWidget {
+  const _Blob({required this.color, required this.size});
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(width: size, height: size, decoration: BoxDecoration(color: color, shape: BoxShape.circle));
+}
+
+/// Появление с пружинкой: фигура вырастает из 60 % и слегка перелетает. Играет один раз.
+class _Pop extends StatelessWidget {
+  const _Pop({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: context.reduceMotion ? 1 : 0.6, end: 1),
+        duration: context.motion(Motion.ms(700)),
+        curve: Motion.spring,
+        builder: (context, v, child) => Transform.scale(scale: v, child: child),
+        child: child,
+      );
 }
 
 class _Dots extends StatelessWidget {

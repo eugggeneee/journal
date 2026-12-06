@@ -38,7 +38,7 @@ class SettingsScaffold extends StatelessWidget {
             slivers: [
               SubHeader(title),
               Inset(children: children),
-              const SliverToBoxAdapter(child: SizedBox(height: 40)),
+              SliverToBoxAdapter(child: SizedBox(height: 32 + MediaQuery.paddingOf(context).bottom)),
             ],
           ),
         ),

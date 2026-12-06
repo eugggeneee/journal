@@ -25,6 +25,22 @@ class SettingsHomePage extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
+  /// Группа разделов: у каждого раздела свой пастельный цвет подложки значка.
+  List<Widget> _group(BuildContext context, List<_Section> rows) => [
+        for (var i = 0; i < rows.length; i++)
+          SegmentCard(
+            index: i,
+            count: rows.length,
+            onTap: () => _open(context, rows[i].page),
+            child: BadgeRow(
+              icon: rows[i].icon,
+              title: rows[i].title,
+              subtitle: rows[i].subtitle,
+              tone: hueTone(context, rows[i].hue),
+            ),
+          ),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
@@ -33,12 +49,13 @@ class SettingsHomePage extends StatelessWidget {
     const modeNames = ['как в системе', 'светлая', 'тёмная'];
     final sem = store.semesterOn();
 
-    final rows = <_Section>[
+    final appearance = <_Section>[
       _Section(
         icon: Icons.palette_rounded,
         title: 'Оформление',
         subtitle: '${AppTheme.nameOf(s.themeColor, hasDynamic: AppTheme.dynamicAvailable.value)} · ${modeNames[s.themeMode]}',
 
+        hue: kHueViolet,
         page: const ThemePage(),
       ),
       _Section(
@@ -46,13 +63,17 @@ class SettingsHomePage extends StatelessWidget {
         title: 'Главная',
         subtitle: s.homeHidden.isEmpty ? 'Все блоки показаны' : 'Скрыто блоков: ${s.homeHidden.length}',
 
+        hue: kHueBlue,
         page: const HomeLayoutPage(),
       ),
+    ];
+    final study = <_Section>[
       _Section(
         icon: Icons.calendar_month_rounded,
         title: 'Расписание',
         subtitle: s.autoRefresh ? 'Группа и автообновление' : 'Автообновление выключено',
 
+        hue: kHueGreen,
         page: const ScheduleSettingsPage(),
       ),
       _Section(
@@ -60,6 +81,7 @@ class SettingsHomePage extends StatelessWidget {
         title: 'Звонки',
         subtitle: bellsSummary(s),
 
+        hue: kHueAmber,
         page: const BellsPage(),
       ),
       _Section(
@@ -67,13 +89,17 @@ class SettingsHomePage extends StatelessWidget {
         title: 'Пропуски',
         subtitle: sem.upcoming ? 'Каникулы · лимит $kMonthLimit ч в месяц' : '${sem.title} · лимиты $kMonthLimit ч и $kSemesterLimit ч',
 
+        hue: kHueRose,
         page: const AbsenceSettingsPage(),
       ),
+    ];
+    final app = <_Section>[
       _Section(
         icon: Icons.tune_rounded,
         title: 'Поведение',
         subtitle: '${s.haptics ? 'Вибро включено' : 'Вибро выключено'} · ${const ['анимации полные', 'анимации спокойные', 'без анимаций'][s.motion]}',
 
+        hue: kHueTeal,
         page: const BehaviorSettingsPage(),
       ),
       _Section(
@@ -81,6 +107,7 @@ class SettingsHomePage extends StatelessWidget {
         title: 'Данные',
         subtitle: 'Копия и восстановление',
 
+        hue: kHueBlue,
         page: const DataSettingsPage(),
       ),
     ];
@@ -127,14 +154,12 @@ class SettingsHomePage extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              for (var i = 0; i < rows.length; i++)
-                SegmentCard(
-                  index: i,
-                  count: rows.length,
-                  onTap: () => _open(context, rows[i].page),
-                  child: BadgeRow(icon: rows[i].icon, title: rows[i].title, subtitle: rows[i].subtitle),
-                ),
+              const SectionHeader('Внешний вид'),
+              ..._group(context, appearance),
+              const SectionHeader('Учёба'),
+              ..._group(context, study),
+              const SectionHeader('Приложение'),
+              ..._group(context, app),
               const SizedBox(height: 16),
               ListenableBuilder(
                 listenable: store.releases,
@@ -144,9 +169,12 @@ class SettingsHomePage extends StatelessWidget {
                   return SegmentCard(
                     index: 0,
                     count: 1,
+                    // Доступное обновление выделено третичным пастельным цветом: это единственное, что требует внимания.
+                    color: next == null ? null : cs.tertiaryContainer,
                     onTap: next == null ? null : () => openRelease(context, releases.page(next)),
                     child: BadgeRow(
-                      icon: Icons.info_outline_rounded,
+                      plain: true,
+                      icon: next == null ? Icons.info_outline_rounded : Icons.system_update_rounded,
                       title: 'Версия ${releases.installed}',
                       subtitle: next == null ? null : 'Доступно обновление до $next. Для AltStore Classic и Obtainium откройте обновления в том же приложении.',
                       showChevron: next != null,
@@ -155,7 +183,7 @@ class SettingsHomePage extends StatelessWidget {
                 },
               ),
             ]),
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+            SliverToBoxAdapter(child: SizedBox(height: 24 + MediaQuery.paddingOf(context).bottom)),
           ],
         ),
       ),
@@ -164,7 +192,8 @@ class SettingsHomePage extends StatelessWidget {
 }
 
 class _Section {
-  const _Section({required this.icon, required this.title, required this.subtitle, required this.page});
+  const _Section({required this.icon, required this.title, required this.subtitle, required this.page, required this.hue});
+  final double hue;
   final IconData icon;
   final String title;
   final String subtitle;

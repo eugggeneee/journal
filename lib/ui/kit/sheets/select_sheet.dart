@@ -56,7 +56,7 @@ class OptionTile extends StatelessWidget {
           color: selected
               ? cs.secondaryContainer
               : (card ? cs.surfaceContainerHighest.withValues(alpha: 0.6) : Colors.transparent),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () {

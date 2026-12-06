@@ -1,14 +1,28 @@
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+/// Геометрия Material 3 Expressive: крупные скругления, сетка отступов кратна 4,
+/// а у интерактивных форм есть «покой» и «нажатие» (форма меняется от действия).
 abstract final class JournalLayout {
   static const double heroRadius = 32;
   static const double cardRadius = 28;
   static const double panelRadius = 24;
+  static const double tileRadius = 20;
   static const double joinedRadius = 6;
+
+  /// Скругление нажатой кнопки: капсула «схлопывается» в мягкий прямоугольник.
+  static const double pressedRadius = 14;
   static const double touchTarget = 48;
   static const double gap = 4;
   static const double inset = 16;
+
+  /// Шаги вертикального ритма: между блоками, разделами и внутри карточек.
+  static const double space1 = 4;
+  static const double space2 = 8;
+  static const double space3 = 12;
+  static const double space4 = 16;
+  static const double space5 = 24;
+  static const double space6 = 32;
   static const rowPadding = EdgeInsets.symmetric(horizontal: inset, vertical: 12);
 }
 
@@ -114,6 +128,12 @@ Color absenceDayFill(BuildContext context, double intensity) {
   if (t <= 0) return context.cs.surfaceContainerHigh;
   return Color.lerp(context.cs.surfaceContainerHigh, context.cs.errorContainer, .18 + t * .72)!;
 }
+
+/// Пастельные тона из семантических ролей схемы: второй и третий акцент Material 3.
+/// Нужны, чтобы цвет на экране не сводился к одному оттенку, но оставался в палитре темы.
+Tone secondaryTone(ColorScheme s) => Tone(s.secondaryContainer, s.onSecondaryContainer);
+Tone tertiaryTone(ColorScheme s) => Tone(s.tertiaryContainer, s.onTertiaryContainer);
+Tone primaryTone(ColorScheme s) => Tone(s.primaryContainer, s.onPrimaryContainer);
 
 /// Нейтральный тон (пока ничего не выбрано).
 Tone neutralTone(BuildContext context) => Tone(context.cs.surfaceContainerHighest, context.cs.onSurfaceVariant);

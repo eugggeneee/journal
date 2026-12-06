@@ -197,21 +197,51 @@ class _Disc extends StatelessWidget {
 }
 
 /// Значок в цветном квадрате: тот же размер и скругление, что у номеров пар и отметок. Основа строк списков.
+///
+/// Правило подложки: значок стоит на цветной подложке, когда строка ведёт на другой экран или это главное
+/// действие. Переключатели, справочные строки и значки на уже закрашенных поверхностях рисуются
+/// без подложки ([plain]) — только цветной значок. Так экран не превращается в ряд одинаковых плиток.
 class IconBox extends StatelessWidget {
-  const IconBox({super.key, required this.icon, this.size = 44, this.glyphSize = 24});
+  const IconBox({
+    super.key,
+    required this.icon,
+    this.size = 44,
+    this.glyphSize = 24,
+    this.tone,
+    this.plain = false,
+    this.color,
+  });
   final IconData icon;
   final double glyphSize;
   final double size;
 
+  /// Свои цвета подложки и значка (например, пастельный тон раздела). По умолчанию — акцент темы.
+  final Tone? tone;
+
+  /// Без подложки: значок занимает тот же квадрат, поэтому текст в строках не сдвигается.
+  final bool plain;
+
+  /// Цвет значка без подложки; по умолчанию берётся из [tone] или акцента темы.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) {
-    final tone = iconTone(context.cs);
-    return Container(
+    final t = tone ?? iconTone(context.cs);
+    if (plain) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: Center(child: Icon(icon, size: glyphSize, color: color ?? t.fg)),
+      );
+    }
+    return AnimatedContainer(
+      duration: Motion.short,
+      curve: Motion.standard,
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(size * 14 / 44)),
-      child: Icon(icon, size: glyphSize, color: tone.fg),
+      decoration: BoxDecoration(color: t.bg, borderRadius: BorderRadius.circular(size * 14 / 44)),
+      child: Icon(icon, size: glyphSize, color: color ?? t.fg),
     );
   }
 }

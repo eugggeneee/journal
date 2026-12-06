@@ -31,6 +31,7 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
         count: 1,
         onTap: () => openGroupPicker(context),
         child: SettingsTile(
+          tone: hueTone(context, kHueGreen),
           icon: Icons.groups_rounded,
           title: 'Группа ${s.group}',
           subtitle: 'Нажмите, чтобы сменить',
@@ -43,6 +44,7 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
         count: 2,
         onTap: _refreshing ? null : _refresh,
         child: SettingsTile(
+          plain: true,
           icon: Icons.refresh_rounded,
           title: _refreshing ? 'Обновляю…' : 'Обновить расписание',
           subtitle: 'Сохранено: ${daysText(cached)} на устройстве',
@@ -57,6 +59,7 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
           store.setAutoRefresh(!s.autoRefresh);
         },
         child: SettingsTile(
+          plain: true,
           icon: Icons.sync_rounded,
           title: 'Автообновление',
           subtitle: 'Подгружать расписание при запуске',
@@ -69,6 +72,7 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
         count: 1,
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BellsPage())),
         child: SettingsTile(
+          tone: hueTone(context, kHueAmber),
           icon: Icons.notifications_active_rounded,
           title: 'Звонки',
           subtitle: bellsSummary(store.settings),

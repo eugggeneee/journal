@@ -13,6 +13,7 @@ class BehaviorSettingsPage extends StatelessWidget {
         count: 1,
         onTap: () => store.setHaptics(!s.haptics),
         child: SettingsTile(
+          plain: true,
           icon: Icons.vibration_rounded,
           title: 'Виброотклик',
           subtitle: 'Лёгкая вибрация при нажатиях и отметках',
@@ -43,7 +44,8 @@ class BehaviorSettingsPage extends StatelessWidget {
             (_) => const SheetScaffold(title: 'Жесты', subtitle: 'Что делают нажатие, удержание и смахивание', children: [GestureGuide()]),
           );
         },
-        child: const SettingsTile(
+        child: SettingsTile(
+          tone: hueTone(context, kHueTeal),
           icon: Icons.gesture_rounded,
           title: 'Руководство по жестам',
           subtitle: 'Нажатие, удержание, смахивание и свёрнутая карточка',

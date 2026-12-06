@@ -4,6 +4,7 @@ import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
@@ -14,11 +15,11 @@ class HomeLayoutPage extends StatelessWidget {
   const HomeLayoutPage({super.key});
 
   static const _info = {
-    kBlockMetrics: (Icons.insights_rounded, 'Показатели', 'Балл, пропуски и задания в карточке дня'),
-    kBlockTasks: (Icons.task_alt_rounded, 'Задания', 'Домашнее задание и заметки со сроком'),
-    kBlockTomorrow: (Icons.event_rounded, 'Завтра', 'Сколько пар и когда начало'),
-    kBlockWeek: (Icons.view_week_rounded, 'Эта неделя', 'Число пар по дням'),
-    kBlockRecent: (Icons.star_rounded, 'Последние отметки', 'Три последние записи'),
+    kBlockMetrics: (Icons.insights_rounded, 'Показатели', 'Балл, пропуски и задания в карточке дня', kHueBlue),
+    kBlockTasks: (Icons.task_alt_rounded, 'Задания', 'Домашнее задание и заметки со сроком', kHueGreen),
+    kBlockTomorrow: (Icons.event_rounded, 'Завтра', 'Сколько пар и когда начало', kHueAmber),
+    kBlockWeek: (Icons.view_week_rounded, 'Эта неделя', 'Число пар по дням', kHueViolet),
+    kBlockRecent: (Icons.star_rounded, 'Последние отметки', 'Три последние записи', kHueRose),
   };
 
   @override
@@ -76,7 +77,7 @@ class HomeLayoutPage extends StatelessWidget {
                         AnimatedOpacity(
                           opacity: visible ? 1 : 0.5,
                           duration: Motion.short,
-                          child: IconBox(icon: info.$1),
+                          child: IconBox(icon: info.$1, tone: hueTone(context, info.$4)),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -107,26 +108,33 @@ class HomeLayoutPage extends StatelessWidget {
                   }),
                 ),
               const SizedBox(height: 16),
-              SegmentCard(
-                index: 0,
-                count: 1,
-                onTap: () {
-                  Haptics.selection();
-                  store.setHomeLayout(kHomeBlocks, const []);
-                },
-                child: const SettingsTile(icon: Icons.restart_alt_rounded, title: 'Вернуть обычный вид', subtitle: 'Все блоки в первоначальном порядке'),
-              ),
-              SegmentCard(
-                index: 0,
-                count: 1,
-                onTap: () {
-                  Haptics.selection();
-                  store.setTipGestures(false);
-                },
-                child: const SettingsTile(icon: Icons.lightbulb_outline_rounded, title: 'Показать подсказку о жестах', subtitle: 'Снова вывести подсказку на главной'),
-              ),
+              Builder(builder: (context) {
+                final messenger = ScaffoldMessenger.of(context);
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  SegmentCard(
+                    index: 0,
+                    count: 2,
+                    onTap: () {
+                      Haptics.selection();
+                      store.setHomeLayout(kHomeBlocks, const []);
+                      showNote(messenger, 'Главная в обычном виде');
+                    },
+                    child: const SettingsTile(plain: true, icon: Icons.restart_alt_rounded, title: 'Вернуть обычный вид', subtitle: 'Все блоки в первоначальном порядке'),
+                  ),
+                  SegmentCard(
+                    index: 1,
+                    count: 2,
+                    onTap: () {
+                      Haptics.selection();
+                      store.setTipGestures(false);
+                      showNote(messenger, 'Подсказка снова появится на главной');
+                    },
+                    child: const SettingsTile(plain: true, icon: Icons.lightbulb_outline_rounded, title: 'Показать подсказку о жестах', subtitle: 'Снова вывести подсказку на главной'),
+                  ),
+                ]);
+              }),
             ]),
-            const SliverToBoxAdapter(child: SizedBox(height: 40)),
+            SliverToBoxAdapter(child: SizedBox(height: 32 + MediaQuery.paddingOf(context).bottom)),
           ],
         ),
       ),

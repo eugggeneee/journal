@@ -281,7 +281,7 @@ class _BellsPageState extends State<BellsPage> {
               for (var i = 0; i < extra.length; i++)
                 SegmentCard(index: i, count: extra.length, onTap: extraActions[i], child: extra[i]),
             ]),
-            const SliverToBoxAdapter(child: SizedBox(height: 40)),
+            SliverToBoxAdapter(child: SizedBox(height: 32 + MediaQuery.paddingOf(context).bottom)),
           ],
         ),
       ),

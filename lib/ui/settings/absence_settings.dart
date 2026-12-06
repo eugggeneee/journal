@@ -123,6 +123,7 @@ class AbsenceSettingsPage extends StatelessWidget {
         index: 0,
         count: 2,
         child: SettingsTile(
+          plain: true,
           icon: Icons.calendar_month_rounded,
           title: 'В месяц: $kMonthLimit ч',
           subtitle: 'Сейчас $month ч без уважительной. Счётчик обнуляется с 1-го числа каждого месяца',
@@ -132,6 +133,7 @@ class AbsenceSettingsPage extends StatelessWidget {
         index: 1,
         count: 2,
         child: SettingsTile(
+          plain: true,
           icon: Icons.school_rounded,
           title: 'В семестр: $kSemesterLimit ч',
           subtitle: 'Предупреждение с $kSemesterWarnFrom ч без уважительной причины',
