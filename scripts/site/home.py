@@ -1,4 +1,4 @@
-"""Главная: обложка, один учебный день, экраны, цвет, первый запуск, новости, установка."""
+"""Главная: обложка, один учебный день, возможности, цвет, первый запуск, новости, установка."""
 from html import escape
 
 from gallery_labels import LABELS
@@ -55,10 +55,10 @@ def home(page, gallery, palette, stable, beta):
         l, d = gallery.shot(scene, 'light'), gallery.shot(scene, 'dark')
         figures += (f'<figure><a href="{l}" data-zoom data-l="{l}" data-d="{d}" data-label="{name}" aria-label="Увеличить: {name}">'
                     f'<img src="{l}" data-l="{l}" data-d="{d}" width="1367" height="2757" loading="lazy" decoding="async" alt="{name}"></a><figcaption>{name}</figcaption></figure>')
-    rail = f'''<section class="sec"><div class="wrap"><div class="rail-head rv"><h2>Экраны крупным планом</h2>
+    rail = f'''<section class="sec"><div class="wrap"><div class="rail-head rv"><h2>Возможности крупным планом</h2>
 <div class="arrows"><button class="iconbtn" type="button" data-rail-prev aria-label="Назад">{icon("left")}</button><button class="iconbtn" type="button" data-rail-next aria-label="Вперёд">{icon("right")}</button></div></div>
-<div class="rail rv" data-rail data-zoom-group tabindex="0" aria-label="Экраны Journal, прокручивается по горизонтали">{figures}</div>
-<div class="actions">{link("gallery/", "Все экраны приложения", "btn alt")}</div></div></section>'''
+<div class="rail rv" data-rail data-zoom-group tabindex="0" aria-label="Возможности Journal, прокручивается по горизонтали">{figures}</div>
+</div></section>'''
 
     theme = f'''<section class="sec" id="theme"><div class="wrap"><div class="panel pc theme theme-panel is-standard rv" data-theme-panel><div>
 <h2>Цвет вашего дня</h2>

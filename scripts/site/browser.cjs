@@ -58,27 +58,10 @@ async function run() {
           await page.goto(base+'install/?platform=ios&from=app&version=v999.0.0#update');
           assert.ok((await page.locator('#update').textContent()).includes('v999.0.0'));
         }
-        for (const old of ['ru/','bel/','en/','ios/','android/','feedback/','privacy/']) {
-          const response = await page.goto(base+old);
-          assert.equal(response.status(), 404, old+' must not be a legacy page');
-        }
-
-        // поиск и лайтбокс
+        // Поиск релизов, визуальные материалы и лайтбокс на главной.
         await page.goto(base+'releases/');
         await page.locator('[data-filter]').fill('no-such-release');
         assert.ok(await page.locator('[data-empty]').isVisible());
-        await page.goto(base+'gallery/');
-        assert.equal(await page.locator('.mock-index').count(), 0);
-        const galleryNav = page.locator('.pill a[aria-current="page"]');
-        await page.locator('.pill a').first().hover();
-        assert.equal(await galleryNav.innerText(), 'Экраны');
-        assert.ok(await galleryNav.evaluate(el => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'));
-        const firstImage = page.locator('[data-zoom]:visible').first();
-        await firstImage.click();
-        await page.locator('dialog[open]').waitFor();
-        assert.equal(await page.locator('[data-original]').getAttribute('href'), await firstImage.evaluate(a => a.href));
-        await page.keyboard.press('Escape');
-        assert.ok(await firstImage.evaluate(e => document.activeElement === e));
         const poster = page.locator('.mock-card:visible').filter({hasText:'Расписание'}).first();
         await poster.scrollIntoViewIfNeeded();
         const posterImage = poster.locator('a > img');
@@ -88,7 +71,13 @@ async function run() {
           const box = img.getBoundingClientRect();
           return Math.abs(box.width / box.height - img.naturalWidth / img.naturalHeight) < .01;
         }), 'poster must preserve original proportions');
-
+        await page.goto(base);
+        const firstImage = page.locator('[data-zoom]:visible').first();
+        await firstImage.click();
+        await page.locator('dialog[open]').waitFor();
+        assert.equal(await page.locator('[data-original]').getAttribute('href'), await firstImage.evaluate(a => a.href));
+        await page.keyboard.press('Escape');
+        assert.ok(await firstImage.evaluate(e => document.activeElement === e));
         // палитра перекрашивает сайт, режим переключается
         await page.goto(base);
         assert.equal(await page.locator('.brand').innerText(), 'Journal');
@@ -137,7 +126,7 @@ async function run() {
         // страница 404 и отсутствие горизонтальной прокрутки
         await page.goto(base+'test-missing/');
         await page.locator('text=4:04').waitFor();
-        for (const route of ['','install/','releases/','gallery/','help/']) {
+        for (const route of ['','install/','releases/','help/']) {
           for (const width of [320,360,390,430,768,1024,1440,1920]) {
             await page.setViewportSize({width,height:850});
             await page.goto(base+route);

@@ -8,7 +8,6 @@ NAV = (
     ('', 'Главная', 'home'),
     ('install/', 'Установка', 'download'),
     ('releases/', 'Выпуски', 'clock'),
-    ('gallery/', 'Экраны', 'image'),
     ('help/', 'Помощь', 'help'),
 )
 
@@ -16,7 +15,6 @@ ICONS = {
     'home': '<path d="M4 11.5 12 4l8 7.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
     'download': '<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/>',
     'clock': '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-    'image': '<rect x="4" y="5" width="16" height="14" rx="3.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4.5 17 4.8-4.6 3.6 3.4 2.6-2.4 4 3.6"/>',
     'help': '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.7a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8M12 16.8v.1"/>',
     'search': '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
     'palette': '<path d="M12 4a8 8 0 1 0 0 16c1.3 0 1.8-.8 1.8-1.6 0-1.2-1-1.4-1-2.5 0-.9.7-1.4 1.6-1.4H16a4 4 0 0 0 4-4C20 6.9 16.4 4 12 4z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.8" r="1"/><circle cx="15.2" cy="8.6" r="1"/>',

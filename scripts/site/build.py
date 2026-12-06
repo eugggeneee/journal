@@ -1,6 +1,6 @@
-"""Собрать пять канонических страниц Journal и технические ресурсы Pages.
+"""Собрать четыре канонические страницы Journal и технические ресурсы Pages.
 
-Сайт состоит из главной, установки, выпусков, экранов, помощи и 404. Страницы релизов,
+Сайт состоит из главной, установки, выпусков, помощи и 404. Страницы релизов,
 языковые маршруты и legacy-обёртки намеренно не генерируются. Кадры приложения подключаются
 абсолютными адресами ветки screenshots.
 """
@@ -19,7 +19,7 @@ from PIL import Image
 
 from archive import archive_page
 from catalog_media import attach
-from gallery_labels import LABELS, scene_name
+from gallery_labels import LABELS
 from guides import GUIDES, TOPICS
 from help_pages import help_page, not_found
 from history import history
@@ -27,7 +27,6 @@ from home import home
 from install import install_page
 from layout import NAV, Page
 from material import BASE, ORIGIN, RAW, Gallery, read_json, releases
-from screens import gallery_page
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
 from altstore_source import make_source
@@ -147,11 +146,6 @@ def build(inputs, output):
               dict(t='Цвет и палитры Journal', u=f'{BASE}#theme', k='Главная')]
     index += [dict(t=title, u=f'{BASE}help/#{slug}', k='Помощь') for slug, title, _, _ in TOPICS]
     index += [dict(t=f'{it["tag"]}', u=f'{BASE}releases/#{it["tag"]}', k='Выпуск') for it in items]
-    for scene in stable_gallery.manifest['scenes']:
-        try:
-            index.append(dict(t=scene_name(scene, palette), u=f'{BASE}gallery/#s-stable-{scene}', k='Экран'))
-        except ValueError:
-            continue
     body = json.dumps(index, ensure_ascii=False, separators=(',', ':')).encode()
     hashed = f'assets/search-{hashlib.sha256(body).hexdigest()[:12]}.json'
     (output / hashed).write_bytes(body)
@@ -165,7 +159,6 @@ def build(inputs, output):
     page.write(output, '', 'Дневник студента МГТЭК', home(page, stable_gallery, palette, latest.get('stable'), latest.get('beta')))
     page.write(output, 'releases/', 'Выпуски', archive_page(page, items, latest, covers), 'Все версии Journal: стабильные, беты и кандидаты в релиз.')
     page.write(output, 'install/', 'Установка', install_page(page, latest, qr_names), 'Как установить Journal на iPhone и Android: AltStore Classic, IPA, APK и Obtainium.')
-    page.write(output, 'gallery/', 'Экраны', gallery_page(page, galleries, palette), 'Настоящие экраны Journal в светлой и тёмной теме.')
     page.write(output, 'help/', 'Помощь', help_page(page, stable_gallery, assets['key']), 'Ответы на вопросы, связь с разработчиком и приватность.', extra_head=feedback_head)
     save(output / '404.html', not_found(page))
 
