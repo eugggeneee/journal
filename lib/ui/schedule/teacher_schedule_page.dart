@@ -117,6 +117,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
       initialDateRange: DateTimeRange(start: _from, end: _to),
+      currentDate: today(),
       helpText: 'Период расписания',
       saveText: 'Готово',
       cancelText: 'Отмена',
