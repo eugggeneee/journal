@@ -1,6 +1,6 @@
 {
-  "commit": "c437ae393864c12b0bcec88701613ac8a94363dd",
-  "date": "2026-12-06T11:32:50+03:00",
+  "commit": "262ec65958bd0440e305432e4929c05c3ff0a25f",
+  "date": "2026-12-06T11:38:23+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -37,7 +37,7 @@
     ".github/releases/v1.0.2.md": "ce4a0cb153302200e637e165ed302b8afa780d9a",
     ".github/releases/v1.0.3.md": "d8f81d8f12af5dc636c9609ac6b153bc74449f84",
     ".github/releases/v1.0.4-beta.1.md": "ff898b1b109fef00c95321f90222cb2b51f444eb",
-    ".github/releases/v1.0.4-beta.2.md": "bae4f983171b3a47421f8be9567d817a14fe1d13",
+    ".github/releases/v1.0.4-beta.2.md": "7350bfaa1dc2dd26cf893e857f35ee3690cedca2",
     ".github/workflows/ci.yml": "eb36a62792a22d9ad728d06a84c208d0ede58e87",
     ".github/workflows/graph.yml": "10f68f3fdf358a96aeb7d60149a91e4e4032ca22",
     ".github/workflows/native-icons.yml": "bb6788a554edbadfa96b8c83c163197a616f653c",
@@ -49,7 +49,7 @@
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
     ".impeccable/design.json": "2bc007e324556729f05157eef51df866f8d6218f",
     "AGENTS.md": "0139a35dc2555c6d798cd407029bb70aba23f567",
-    "CHANGELOG.md": "5288085981daaf474eea50caa1d58d51139f68f3",
+    "CHANGELOG.md": "bab8e3b0323826fb60cbd42afeb915d5646f51b8",
     "CONTRIBUTING.md": "95da479cff546eac9b70da8a7780f78c97978b68",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
@@ -489,7 +489,7 @@
     "docs/design/icon-variants/palette/yellow.png": "b956037b1d12ffef5fcdd9f5768045d13f4f4111",
     "docs/logo-dark.png": "00ab0d75cfe3546874038b1806d2998c2b1bb9a0",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
-    "docs/screenshots/README.md": "24e237f6381b85a6c1e83eed223a73421a68ceab",
+    "docs/screenshots/README.md": "5f8b698ee489f6652798a595312db8591a32ea34",
     "docs/website-badge.svg": "9c91ad0dd25bcad1d73a25af3dc01ed074e3bf2c",
     "graphify/README.md": "8e57dea09dab98ff650843f3e8f46f9cfeb96e1e",
     "graphify/index.html": "d98e4569d127c35dd3ce76223d4136643f47ff81",
@@ -602,11 +602,11 @@
     "scripts/screenshots/frames/iphone-dark.png": "7de241738dfe47b7245d860d00e8a2bccc23c545",
     "scripts/screenshots/frames/iphone-light.png": "51ef73b34ed8c943ec15ad23a570660c3e79e6f1",
     "scripts/screenshots/latest.py": "1a5f94be54f15310b548e5bd32add20bbe64951e",
-    "scripts/screenshots/mockups.py": "11c1f98b15a7d6b09ed58e0cda139b0e4c85ae70",
-    "scripts/screenshots/pack.py": "a8d65d7f30a9ace506e14e824b91ebde39988f6f",
+    "scripts/screenshots/mockups.py": "082b5f41bc357a80cd48380afcacd45e2b430864",
+    "scripts/screenshots/pack.py": "7ed06f62ec47919feee385fdabdaffc1719a3d3e",
     "scripts/screenshots/prepare.py": "b47be6a12468912de280d6d8cb6b5f407d325ba4",
     "scripts/screenshots/record.py": "56dcaf87e14846959c38327d9cbf268a745e91fe",
-    "scripts/screenshots/scenes.dart.in": "4793ac457a3f49b4d5f95146aac9864eb482ca58",
+    "scripts/screenshots/scenes.dart.in": "c7cfd6b878dd875e26f1b20a85b3be977581ed8b",
     "scripts/site/archive.py": "997b230804ff19d658a8d44a9ea125cf3b6f32f8",
     "scripts/site/browser.cjs": "4c3a1a3b991f77b49b43f3104a3b70a9b1aa30e4",
     "scripts/site/build.py": "6d21211409e8e9b5d8c219ae846a74083c862a05",
@@ -652,6 +652,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "fe4852dec619a9d9dee6cc8353f4240ae3b70a0468cb8d8fdd3eec2e6c039d47",
-  "graphSHA256": "ef96a6b06fada4103205980638b8f1cccb063bd5b0bbc00fcd9ebf643ff79d68"
+  "treeSHA256": "63a6c47239265916e9d30cb7d978bfec6936d554a1aefe88a50b4c386ab2a165",
+  "graphSHA256": "254917bf39b49a32f40dbabd9411f7a50b8771cefcc5697f071d5de8fb5d7285"
 }
