@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="206" height="36" viewBox="0 0 206 36" role="img" aria-labelledby="title desc">
+  <title id="title">История изменений CHANGELOG</title>
+  <desc id="desc">Material 3 Expressive бейдж журнала изменений Journal</desc>
+  <rect x="1" y="1" width="204" height="34" rx="17" fill="#1D1B20" stroke="#49454F"/>
+  <rect x="3" y="3" width="30" height="30" rx="11" fill="#D6C9FF"/>
+  <circle cx="28" cy="7" r="2" fill="#FBF8FF" opacity=".8"/>
+  <path d="M12 12h10M12 17h8M12 22h6" fill="none" stroke="#302B42" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="m22 22 2.8 2.8L28 21.6" fill="none" stroke="#302B42" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="44" y="15" fill="#E8DEFF" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">изменения</text>
+  <text x="44" y="28" fill="#CAC4D0" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700">CHANGELOG</text>
+</svg>

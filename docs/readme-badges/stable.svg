@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="36" viewBox="0 0 210 36" role="img" aria-labelledby="title desc">
+  <title id="title">Стабильная версия v1.0.3</title>
+  <desc id="desc">Material 3 Expressive бейдж стабильного релиза Journal</desc>
+  <rect x="1" y="1" width="208" height="34" rx="17" fill="#1D1B20" stroke="#49454F"/>
+  <rect x="3" y="3" width="30" height="30" rx="11" fill="#D0BCFF"/>
+  <circle cx="28" cy="7" r="2" fill="#FFF7FF" opacity=".8"/>
+  <path d="m18 8.5 2.3 5.2 5.6.5-4.2 3.7 1.3 5.4-5-2.8-5 2.8 1.3-5-4.2-3.7 5.6-.5z" fill="none" stroke="#322D3B" stroke-width="1.7" stroke-linejoin="round"/>
+  <path d="m15.3 18.1 1.7 1.7 3.9-4" fill="none" stroke="#322D3B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="44" y="15" fill="#EADDFF" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">стабильная</text>
+  <text x="44" y="28" fill="#CAC4D0" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700">v1.0.3</text>
+</svg>

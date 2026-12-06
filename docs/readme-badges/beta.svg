@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="232" height="36" viewBox="0 0 232 36" role="img" aria-labelledby="title desc">
+  <title id="title">Бета версия v1.0.4-beta.3</title>
+  <desc id="desc">Material 3 Expressive бейдж последней бета-версии Journal</desc>
+  <rect x="1" y="1" width="230" height="34" rx="17" fill="#1D1B20" stroke="#49454F"/>
+  <rect x="3" y="3" width="30" height="30" rx="11" fill="#C7EBD9"/>
+  <circle cx="28" cy="7" r="2" fill="#F4FFF8" opacity=".8"/>
+  <path d="M14 9h8m-5 0v5l-5.2 8.4A2.2 2.2 0 0 0 13.7 26h8.6a2.2 2.2 0 0 0 1.9-3.4L19 14V9" fill="none" stroke="#23362C" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15 21h7" fill="none" stroke="#23362C" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="m25.5 8 .7 1.7 1.8.2-1.4 1.2.4 1.8-1.5-1-1.5 1 .4-1.8-1.4-1.2 1.8-.2z" fill="#23362C"/>
+  <text x="44" y="15" fill="#D4F8E2" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">бета</text>
+  <text x="44" y="28" fill="#CAC4D0" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700">v1.0.4-beta.3</text>
+</svg>

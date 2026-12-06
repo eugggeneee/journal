@@ -7,12 +7,12 @@
 Дневник студента МГТЭК: расписание, отметки, пропуски и задания.<br>
 Android и iOS. Без рекламы и аккаунтов, работает офлайн.
 
-[![Последний стабильный релиз](https://img.shields.io/github/v/release/eugggeneee/journal?style=flat-square&labelColor=1E1F25&color=BEC3FF&label=%D1%81%D1%82%D0%B0%D0%B1%D0%B8%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F)](https://github.com/eugggeneee/journal/releases/latest)
-[![Последняя бета](https://img.shields.io/github/v/release/eugggeneee/journal?include_prereleases=&filter=v%2A-beta.%2A&sort=semver&style=flat-square&labelColor=1E1F25&color=CAF0DF&label=%D0%B1%D0%B5%D1%82%D0%B0)](https://github.com/eugggeneee/journal/releases?q=beta&expanded=true)
-[![CI](https://img.shields.io/github/actions/workflow/status/eugggeneee/journal/ci.yml?branch=main&style=flat-square&labelColor=1E1F25&label=CI)](https://github.com/eugggeneee/journal/actions/workflows/ci.yml)
-[![Лицензия](https://img.shields.io/badge/лицензия-MIT-E9B9DA?style=flat-square&labelColor=1E1F25)](LICENSE)
-[![Открыть сайт Journal](docs/website-badge.svg)](https://eugggeneee.github.io/journal/)
-[![История изменений](https://img.shields.io/badge/изменения-CHANGELOG-BEC3FF?style=flat-square&labelColor=1E1F25)](CHANGELOG.md)
+<a href="https://github.com/eugggeneee/journal/releases/latest"><img src="docs/readme-badges/stable.svg" alt="Стабильная версия v1.0.3" height="36"></a>
+<a href="https://github.com/eugggeneee/journal/releases?q=beta&expanded=true"><img src="docs/readme-badges/beta.svg" alt="Последняя бета v1.0.4-beta.3" height="36"></a>
+<a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><img src="docs/readme-badges/ci.svg" alt="CI passing" height="36"></a>
+<a href="LICENSE"><img src="docs/readme-badges/license.svg" alt="Лицензия MIT" height="36"></a>
+<a href="https://eugggeneee.github.io/journal/"><img src="docs/readme-badges/site.svg" alt="Открыть сайт Journal" height="36"></a>
+<a href="CHANGELOG.md"><img src="docs/readme-badges/changelog.svg" alt="История изменений CHANGELOG" height="36"></a>
 
 </div>
 
