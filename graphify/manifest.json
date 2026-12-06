@@ -1,6 +1,6 @@
 {
-  "commit": "327794d46a53f5a4b1a811ecf06796217cdc3d03",
-  "date": "2026-12-06T11:44:14+03:00",
+  "commit": "70fdb9a0a317c70e8bd9d5476abbcb1ebfe01d48",
+  "date": "2026-12-06T12:19:49+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -614,7 +614,7 @@
     "scripts/site/catalog_media.py": "70c255654043da3fcf04d880597d0ee6c5a2d5f5",
     "scripts/site/check.py": "290394e0fb4be98dc905825018a77e3fc2faed1c",
     "scripts/site/freshness.py": "d8ae43116f95e5d32fcb80d9cd9eb4ca61c3e6e0",
-    "scripts/site/gallery_labels.py": "1298bebbba76b6a61b5fa68ae7b9a4ff5e601baa",
+    "scripts/site/gallery_labels.py": "e771006951dc68ed59f49cbca4bb4bd4974faffc",
     "scripts/site/guides.py": "6b2fbe9dbe031c5b272a21fefcf43514fbcb11a1",
     "scripts/site/health.py": "1714be01df8dc3fc6f9fa7115014a0a883f4d466",
     "scripts/site/help_pages.py": "c8ef4252f2cd379f1eb7cd96cd9b353ebdb90532",
@@ -653,6 +653,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "befe99128e2847405d17c82634c8bd1092dbc94e8a9d4fa532e354b41ab26aeb",
-  "graphSHA256": "503a979e37a21850589982421213e4bad4c8f83c6a9cdab26601cfddd25a0a9d"
+  "treeSHA256": "4f7eb869e596a0b86e980eb0a0a9831e2494872582545591562de3c0cce2fefe",
+  "graphSHA256": "1b87bc74fdf5c99987be1c4052da10ec9e8342bb83a692fda12b968e15ba2f30"
 }
