@@ -37,7 +37,6 @@ class ScheduleService {
 
   /// Скачивает и разбирает страницу дня целиком (все группы).
   Future<FetchResult> download(DateTime date) async {
-    if (date.weekday == DateTime.sunday) return const FetchResult(FetchStatus.sunday);
     final http.Response res;
     try {
       res = await _client
@@ -97,7 +96,18 @@ class ScheduleService {
   }
 }
 
-enum DayStatus { ok, notPublished, noGroup, sunday, offline, error }
+enum DayStatus { ok, notPublished, noGroup, sunday, dayOff, archiveUnavailable, offline, error }
+
+/// До этого момента отсутствие страницы означает только «расписание ещё не
+/// опубликовано». После дедлайна приложение показывает выходной по умолчанию,
+/// но продолжает проверять сайт при обновлении: если страница появится позже,
+/// расписание автоматически заменит этот статус.
+DateTime publicationDeadline(DateTime date) =>
+    DateTime(date.year, date.month, date.day).subtract(const Duration(days: 1)).add(const Duration(hours: 18));
+
+bool isAfterPublicationDeadline(DateTime date, {DateTime? now}) =>
+    (now ?? journalNow()).isAfter(publicationDeadline(date)) ||
+    (now ?? journalNow()).isAtSameMomentAs(publicationDeadline(date));
 
 /// Итог для экрана одного дня.
 class DayState {
@@ -139,14 +149,12 @@ class ScheduleRepo {
     final t = today();
     await Future.wait([
       for (var i = 0; i <= days; i++)
-        if (addDays(t, i).weekday != DateTime.sunday)
-          load(addDays(t, i), force: force).catchError((_) => const DayState(DayStatus.error)),
+        load(addDays(t, i), force: force).catchError((_) => const DayState(DayStatus.error)),
     ]);
   }
 
   Future<DayState> _load(DateTime date, String group, bool force) async {
     if (group.isEmpty) return const DayState(DayStatus.noGroup);
-    if (date.weekday == DateTime.sunday) return const DayState(DayStatus.sunday);
 
     final cached = store.cachedSchedule(group, date);
     final isPast = date.isBefore(today());
@@ -160,9 +168,23 @@ class ScheduleRepo {
         store.putSchedule(loaded);
         return DayState(DayStatus.ok, schedule: loaded);
       case FetchStatus.sunday:
-        return const DayState(DayStatus.sunday);
+        return const DayState(DayStatus.dayOff);
       case FetchStatus.noGroup:
+        if (cached != null) {
+          return DayState(
+            DayStatus.ok,
+            schedule: cached,
+            fromCache: true,
+            note: null,
+          );
+        }
+        return const DayState(DayStatus.noGroup);
       case FetchStatus.notPublished:
+        if (cached != null) return DayState(DayStatus.ok, schedule: cached, fromCache: true);
+        if (date.isBefore(today())) return const DayState(DayStatus.archiveUnavailable);
+        return isAfterPublicationDeadline(date)
+            ? const DayState(DayStatus.dayOff, note: 'Расписание не опубликовано после дедлайна — считаем день выходным по умолчанию.')
+            : DayState(DayStatus.notPublished, note: 'До дедлайна публикации расписание ещё может появиться.');
       case FetchStatus.offline:
       case FetchStatus.error:
         if (cached != null) {
@@ -170,16 +192,18 @@ class ScheduleRepo {
             DayStatus.ok,
             schedule: cached,
             fromCache: true,
-            note: res.status == FetchStatus.offline ? 'Нет сети — показано сохранённое расписание' : null,
+            note: res.status == FetchStatus.offline ? 'Нет сети — показано сохранённое расписание' : 'Показано сохранённое расписание',
           );
         }
-        final status = switch (res.status) {
-          FetchStatus.offline => DayStatus.offline,
-          FetchStatus.error => DayStatus.error,
-          FetchStatus.noGroup => DayStatus.noGroup,
-          _ => DayStatus.notPublished,
-        };
-        return DayState(status, note: res.message);
+        if (isAfterPublicationDeadline(date) && !date.isBefore(today())) {
+          return DayState(
+            DayStatus.dayOff,
+            note: res.message == null
+                ? 'Сайт недоступен. День показан как выходной по умолчанию — обновите позже для проверки.'
+                : '${res.message}. День показан как выходной по умолчанию — обновите позже для проверки.',
+          );
+        }
+        return DayState(res.status == FetchStatus.offline ? DayStatus.offline : DayStatus.error, note: res.message);
     }
   }
 }

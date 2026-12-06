@@ -71,10 +71,6 @@ class _WeekViewState extends State<WeekView> {
     _states.clear();
     for (var i = 0; i < 7; i++) {
       final date = addDays(monday, i);
-      if (date.weekday == DateTime.sunday) {
-        _states[date] = const DayState(DayStatus.sunday);
-        continue;
-      }
       final cache = store.cachedSchedule(store.settings.group, date);
       if (cache != null) _states[date] = DayState(DayStatus.ok, schedule: cache, fromCache: true);
       repo.load(date, force: force).catchError((_) => const DayState(DayStatus.error)).then((state) {
@@ -138,8 +134,10 @@ class _WeekViewState extends State<WeekView> {
       final status = switch (state?.status) {
         null => 'Загрузка…',
         DayStatus.sunday => 'Выходной',
+        DayStatus.dayOff => 'Выходной',
         DayStatus.noGroup => 'Нет пар',
         DayStatus.notPublished => 'Нет расписания',
+        DayStatus.archiveUnavailable => 'Архив недоступен',
         DayStatus.offline => 'Нет сети',
         DayStatus.error => 'Ошибка загрузки',
         _ => null,

@@ -9,6 +9,7 @@ import 'package:journal/core/palette.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/bells.dart';
+import 'package:journal/logic/schedule/schedule_parser.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/absences/absence_sheet.dart';
 import 'package:journal/ui/grades/grade_sheet.dart';
@@ -17,6 +18,7 @@ import 'package:journal/ui/grades/subject_page.dart';
 import 'package:journal/ui/onboarding/onboarding.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/schedule/marks.dart';
+import 'package:journal/ui/schedule/teacher_schedule_page.dart';
 import 'package:journal/ui/settings/bells_page.dart';
 import 'package:journal/ui/settings/group_picker.dart';
 import 'package:journal/ui/settings/home_layout_page.dart';
@@ -34,6 +36,24 @@ const teachers = ['И. И. Иванова', 'А. С. Миронова', 'Н. В.
 class DemoService extends ScheduleService {
   @override
   Future<({List<String> groups, bool offline})> listGroups() async => (groups: ['0000'], offline: false);
+
+  @override
+  Future<FetchResult> download(DateTime date) async {
+    final rows = <ParsedRow>[
+      for (final group in ['0000', '0001', '0002'])
+        for (var i = 1; i <= 4; i++)
+          ParsedRow(
+            group,
+            i,
+            LessonEntry(
+              subject: subjects[(i - 1) % subjects.length],
+              room: '${200 + i}',
+              teacher: teachers[(i - 1) % teachers.length],
+            ),
+          ),
+    ];
+    return FetchResult(FetchStatus.ok, page: ParsedPage(rows: rows, headerDates: const {}, hasText: true));
+  }
 }
 
 class DemoRepo extends ScheduleRepo {
@@ -181,6 +201,8 @@ void main() {
         nav().pop();
         await settle();
       }
+      await page('$brightness/teacher-schedule', const TeacherSchedulePage());
+      await sheet('$brightness/rest-day-mark', () => showRestDayMarkMenu(context(), day.add(const Duration(days: 4))));
       final slot = store.cachedSchedule('0000', day)!.slots[1];
       await sheet('$brightness/lesson', () => showLessonSheet(context(), day, slot));
       await sheet('$brightness/mark', () => showMarkSheet(context(), day, edit: store.marks.first));

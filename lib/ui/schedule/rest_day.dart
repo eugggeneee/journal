@@ -7,6 +7,7 @@ import '../../logic/bells.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
+import 'marks.dart';
 
 /// Состояние дня без пар (выходной, нет занятий): что делать дальше и, по желанию, итоги недели.
 /// Показывает ближайший учебный день из сохранённых расписаний; нажатие открывает его.
@@ -87,26 +88,30 @@ class RestDay extends StatelessWidget {
       }
     }
 
+    final actions = <Widget>[
+      FilledButton.tonalIcon(
+        onPressed: () => showRestDayMarkMenu(context, date),
+        icon: const Icon(Icons.bookmark_add_outlined),
+        label: Text(store.markFor(date, 0) == null ? 'Добавить пометку' : 'Изменить пометку'),
+      ),
+      for (var i = 0; i < rows.length; i++)
+        SegmentCard(
+          index: i,
+          count: rows.length,
+          onTap: rows[i].onTap,
+          child: BadgeRow(
+            icon: rows[i].icon,
+            title: rows[i].title,
+            subtitle: rows[i].subtitle,
+            showChevron: rows[i].onTap != null,
+          ),
+        ),
+    ];
     return EmptyState(
       icon: icon,
       title: title,
       message: message,
-      action: rows.isEmpty
-          ? null
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (var i = 0; i < rows.length; i++)
-                SegmentCard(
-                  index: i,
-                  count: rows.length,
-                  onTap: rows[i].onTap,
-                  child: BadgeRow(
-                    icon: rows[i].icon,
-                    title: rows[i].title,
-                    subtitle: rows[i].subtitle,
-                    showChevron: rows[i].onTap != null,
-                  ),
-                ),
-            ]),
+      action: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: actions),
     );
   }
 }

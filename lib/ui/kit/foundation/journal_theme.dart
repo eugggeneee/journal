@@ -107,12 +107,13 @@ Tone warnTone(BuildContext context) => _pastel(context, Colors.amber);
 Color warnAccent(BuildContext context) => _ink(context, Colors.deepOrange);
 
 /// Те же ступени интенсивности используются в календаре и его легенде.
-Color absenceDayFill(BuildContext context, double intensity) => switch (intensity) {
-  <= 0 => context.cs.surfaceContainerHigh,
-  < .4 => Colors.red.shade50,
-  < .7 => Colors.red.shade100,
-  _ => Colors.red.shade200,
-};
+/// Тон строится от семантических ролей схемы, поэтому календарь одинаково
+/// хорошо выглядит во всех 20 темах, в тёмном режиме и на динамических цветах.
+Color absenceDayFill(BuildContext context, double intensity) {
+  final t = intensity.clamp(0.0, 1.0).toDouble();
+  if (t <= 0) return context.cs.surfaceContainerHigh;
+  return Color.lerp(context.cs.surfaceContainerHigh, context.cs.errorContainer, .18 + t * .72)!;
+}
 
 /// Нейтральный тон (пока ничего не выбрано).
 Tone neutralTone(BuildContext context) => Tone(context.cs.surfaceContainerHighest, context.cs.onSurfaceVariant);
