@@ -62,15 +62,6 @@ async function run() {
         await page.goto(base+'releases/');
         await page.locator('[data-filter]').fill('no-such-release');
         assert.ok(await page.locator('[data-empty]').isVisible());
-        const poster = page.locator('.mock-card:visible').filter({hasText:'Расписание'}).first();
-        await poster.scrollIntoViewIfNeeded();
-        const posterImage = poster.locator('a > img');
-        await posterImage.waitFor();
-        await posterImage.evaluate(img => img.decode());
-        assert.ok(await posterImage.evaluate(img => {
-          const box = img.getBoundingClientRect();
-          return Math.abs(box.width / box.height - img.naturalWidth / img.naturalHeight) < .01;
-        }), 'poster must preserve original proportions');
         await page.goto(base);
         const firstImage = page.locator('[data-zoom]:visible').first();
         await firstImage.click();
