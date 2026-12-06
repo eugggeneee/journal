@@ -1,11 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="206" height="36" viewBox="0 0 206 36" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="218" height="44" viewBox="0 0 218 44" role="img" aria-labelledby="title desc">
   <title id="title">История изменений CHANGELOG</title>
-  <desc id="desc">Material 3 Expressive бейдж журнала изменений Journal</desc>
-  <rect x="1" y="1" width="204" height="34" rx="17" fill="#1D1B20" stroke="#49454F"/>
-  <rect x="3" y="3" width="30" height="30" rx="11" fill="#D6C9FF"/>
-  <circle cx="28" cy="7" r="2" fill="#FBF8FF" opacity=".8"/>
-  <path d="M12 12h10M12 17h8M12 22h6" fill="none" stroke="#302B42" stroke-width="1.8" stroke-linecap="round"/>
-  <path d="m22 22 2.8 2.8L28 21.6" fill="none" stroke="#302B42" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="44" y="15" fill="#E8DEFF" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">изменения</text>
-  <text x="44" y="28" fill="#CAC4D0" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700">CHANGELOG</text>
+  <desc id="desc">Выразительный бейдж журнала изменений Journal в цветах логотипа</desc>
+  <path d="M22 1h174q20 0 20 20v2q0 20-20 20H22Q2 43 2 23v-2Q2 1 22 1Z" fill="#24242E" stroke="#55609E" stroke-width="1.5"/>
+  <path d="M9 11c4-7 14-8 22-3 7 5 9 14 5 21-5 8-15 10-23 5-7-5-8-16-4-23Z" fill="#879CFF"/>
+  <path d="M10 29c4 3 8 5 14 4" fill="none" stroke="#C3CBFA" stroke-width="2" stroke-linecap="round"/>
+  <path d="M15 16h10M15 22h8M15 28h6" fill="none" stroke="#24242E" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="m26 27 3 3 5-6" fill="none" stroke="#24242E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="34" cy="9" r="2.5" fill="#C3CBFA"/>
+  <text x="52" y="17" fill="#C3CBFA" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">изменения</text>
+  <text x="52" y="33" fill="#879CFF" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">CHANGELOG</text>
 </svg>

@@ -7,12 +7,12 @@
 Дневник студента МГТЭК: расписание, отметки, пропуски и задания.<br>
 Android и iOS. Без рекламы и аккаунтов, работает офлайн.
 
-<a href="https://github.com/eugggeneee/journal/releases/latest"><img src="docs/readme-badges/stable.svg" alt="Стабильная версия v1.0.3" height="36"></a>
-<a href="https://github.com/eugggeneee/journal/releases?q=beta&expanded=true"><img src="docs/readme-badges/beta.svg" alt="Последняя бета v1.0.4-beta.3" height="36"></a>
-<a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><img src="docs/readme-badges/ci.svg" alt="CI passing" height="36"></a>
-<a href="LICENSE"><img src="docs/readme-badges/license.svg" alt="Лицензия MIT" height="36"></a>
-<a href="https://eugggeneee.github.io/journal/"><img src="docs/readme-badges/site.svg" alt="Открыть сайт Journal" height="36"></a>
-<a href="CHANGELOG.md"><img src="docs/readme-badges/changelog.svg" alt="История изменений CHANGELOG" height="36"></a>
+<a href="https://github.com/eugggeneee/journal/releases/latest"><img src="docs/readme-badges/stable.svg" alt="Стабильная версия v1.0.3" height="44"></a>
+<a href="https://github.com/eugggeneee/journal/releases?q=beta&expanded=true"><img src="docs/readme-badges/beta.svg" alt="Последняя бета v1.0.4-beta.3" height="44"></a>
+<a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><img src="docs/readme-badges/ci.svg" alt="CI passing" height="44"></a>
+<a href="LICENSE"><img src="docs/readme-badges/license.svg" alt="Лицензия MIT" height="44"></a>
+<a href="https://eugggeneee.github.io/journal/"><img src="docs/readme-badges/site.svg" alt="Открыть сайт Journal" height="44"></a>
+<a href="CHANGELOG.md"><img src="docs/readme-badges/changelog.svg" alt="История изменений CHANGELOG" height="44"></a>
 
 </div>
 

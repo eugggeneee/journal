@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="232" height="36" viewBox="0 0 232 36" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="246" height="44" viewBox="0 0 246 44" role="img" aria-labelledby="title desc">
   <title id="title">Бета версия v1.0.4-beta.3</title>
-  <desc id="desc">Material 3 Expressive бейдж последней бета-версии Journal</desc>
-  <rect x="1" y="1" width="230" height="34" rx="17" fill="#1D1B20" stroke="#49454F"/>
-  <rect x="3" y="3" width="30" height="30" rx="11" fill="#C7EBD9"/>
-  <circle cx="28" cy="7" r="2" fill="#F4FFF8" opacity=".8"/>
-  <path d="M14 9h8m-5 0v5l-5.2 8.4A2.2 2.2 0 0 0 13.7 26h8.6a2.2 2.2 0 0 0 1.9-3.4L19 14V9" fill="none" stroke="#23362C" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M15 21h7" fill="none" stroke="#23362C" stroke-width="1.7" stroke-linecap="round"/>
-  <path d="m25.5 8 .7 1.7 1.8.2-1.4 1.2.4 1.8-1.5-1-1.5 1 .4-1.8-1.4-1.2 1.8-.2z" fill="#23362C"/>
-  <text x="44" y="15" fill="#D4F8E2" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">бета</text>
-  <text x="44" y="28" fill="#CAC4D0" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700">v1.0.4-beta.3</text>
+  <desc id="desc">Выразительный бейдж beta-релиза Journal в цветах логотипа</desc>
+  <path d="M22 1h202q20 0 20 20v2q0 20-20 20H22Q2 43 2 23v-2Q2 1 22 1Z" fill="#24242E" stroke="#55609E" stroke-width="1.5"/>
+  <path d="M8 11c2-7 11-8 17-5 9 4 14 11 11 20-2 8-12 13-21 9C6 32 4 19 8 11Z" fill="#B3BEFC"/>
+  <path d="M10 10c4-3 8-4 12-4" fill="none" stroke="#879CFF" stroke-width="2" stroke-linecap="round"/>
+  <path d="M17 11h10m-6 0v7l-6 9c-1 2 0 4 3 4h9c3 0 4-2 3-4l-6-9v-7" fill="none" stroke="#394DC3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M18 25h10" fill="none" stroke="#394DC3" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="m31 9 1.1 2.4 2.6.3-2 1.8.6 2.6-2.3-1.3-2.3 1.3.6-2.6-2-1.8 2.6-.3z" fill="#394DC3"/>
+  <text x="52" y="17" fill="#C3CBFA" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">бета</text>
+  <text x="52" y="33" fill="#879CFF" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">v1.0.4-beta.3</text>
 </svg>
