@@ -201,7 +201,21 @@ void main() {
         nav().pop();
         await settle();
       }
-      await page('$brightness/teacher-schedule', const TeacherSchedulePage());
+      nav().push(MaterialPageRoute<void>(builder: (_) => const TeacherSchedulePage()));
+      await settle();
+      await shot('$brightness/teacher-schedule');
+      await tester.tap(find.byTooltip('Выбрать период').first);
+      await settle();
+      await shot('$brightness/teacher-schedule-range');
+      nav().pop();
+      await settle();
+      await tester.tap(find.byIcon(Icons.person_search_rounded).first);
+      await settle();
+      await shot('$brightness/teacher-schedule-picker');
+      nav().pop();
+      await settle();
+      nav().pop();
+      await settle();
       await sheet('$brightness/rest-day-mark', () => showRestDayMarkMenu(context(), day.add(const Duration(days: 4))));
       final slot = store.cachedSchedule('0000', day)!.slots[1];
       await sheet('$brightness/lesson', () => showLessonSheet(context(), day, slot));
