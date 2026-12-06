@@ -1,6 +1,6 @@
 {
-  "commit": "1ac2ab0c139cd82827be462a734bc0c8fab6bc47",
-  "date": "2026-12-06T14:42:07+03:00",
+  "commit": "b6fea77d1ae478dad96f26796583181617376cde",
+  "date": "2026-12-06T14:55:59+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -50,12 +50,12 @@
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
     ".impeccable/design.json": "2bc007e324556729f05157eef51df866f8d6218f",
     "AGENTS.md": "0139a35dc2555c6d798cd407029bb70aba23f567",
-    "CHANGELOG.md": "1449f6fbf3123c9e6e6dd780a6edf464c50d1aa6",
+    "CHANGELOG.md": "1401393cbf61d005b4122c3f3ad142326e0dbe90",
     "CONTRIBUTING.md": "95da479cff546eac9b70da8a7780f78c97978b68",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "PRODUCT.md": "0ebee01b04e3014d5a1b48d26dc708a5ee5f5f68",
-    "README.md": "4dbf617dc5ddba4f7f7fe6955287333d8bb219f7",
+    "README.md": "9fc248f525713ad9f20627445d1f4db79a4a35bc",
     "SECURITY.md": "0eb7259fc8cf12c311e81b7cda5c19d05f35c190",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/icons/android/drawable-nodpi/ic_bg_amber.png": "a483530c2e982ac72d4e490e4e43010ca8efcc3d",
@@ -452,7 +452,7 @@
     "docs/PLAN-SITE-EXPRESSIVE.md": "2b46fd481eb200ea3a8bb8499ed08b3c494198af",
     "docs/PLAN-SITE.md": "f7993cb5b234ae94931a96fb06e3338f70560386",
     "docs/PRERELEASES.md": "4369e63dbfa22dfe69293614a11a5b4219f7a97e",
-    "docs/RELEASING.md": "5260cdd6213f05eac104b77026995da292e248fd",
+    "docs/RELEASING.md": "7937d6772ebb823f46b46e39a5a7104afcfdec23",
     "docs/SITE.md": "af1a225a9719ff9d8cc92d692c0130fd32a4f24f",
     "docs/STYLE.md": "f650cf359cc0722a49fdfa690d36481d1ae0dd52",
     "docs/TESTING.md": "e967a6e5af93f0b455d50a65f324a072982b19cd",
@@ -490,12 +490,6 @@
     "docs/design/icon-variants/palette/yellow.png": "b956037b1d12ffef5fcdd9f5768045d13f4f4111",
     "docs/logo-dark.png": "00ab0d75cfe3546874038b1806d2998c2b1bb9a0",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
-    "docs/readme-badges/beta.svg": "58bf82b91e47d3e1ac23150aeb9952cc83c6ad26",
-    "docs/readme-badges/changelog.svg": "b2b31d45ca3f60b4ca90e7fd559c82be74b665ba",
-    "docs/readme-badges/ci.svg": "3e53ee0b72bbfbd75c1d50e6a2a2c00f72c2816e",
-    "docs/readme-badges/license.svg": "cea31c8bca1aff0b840a91f985140af2b5e8bdee",
-    "docs/readme-badges/site.svg": "b26404c87d3c3297f7039e914ffb2469dda9d673",
-    "docs/readme-badges/stable.svg": "80999bf263dbbeee52dad8fcede2512ae6a63c6d",
     "docs/screenshots/README.md": "5f8b698ee489f6652798a595312db8591a32ea34",
     "graphify/README.md": "8e57dea09dab98ff650843f3e8f46f9cfeb96e1e",
     "graphify/index.html": "d98e4569d127c35dd3ce76223d4136643f47ff81",
@@ -657,6 +651,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "8dbd8432b33d3311c1f6194fb6f77b804eb1b53b2df079ed11f82896115570e7",
-  "graphSHA256": "b738a18620ba8517758ee4ae6e5d02681aa6a0f3a186b0b74e35612adda0baeb"
+  "treeSHA256": "9fa653d2979a41c8c486fb93d3f468be1e2c11e0a8caf5ecc0bbdb752a904625",
+  "graphSHA256": "088da256239501c6d373db9b0b63d81f90a8a1a3c0497921a0e267ae58cbe0e4"
 }
