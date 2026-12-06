@@ -1,6 +1,6 @@
 {
-  "commit": "46f3cf8e6c3d4b0a745adadd1a457e5c3c6999b3",
-  "date": "2026-12-06T20:15:48+03:00",
+  "commit": "c4cdc492c903a3eb37172d5781167d793bd9bbfb",
+  "date": "2026-12-06T20:17:32+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -649,11 +649,12 @@
     "test/project/site_test.py": "d1bffd01072e86106f0ddc44c4cbeadc7ef706a3",
     "test/project/version_test.dart": "0ed8a20b12581a9a23788d688ead0c2ccff8422a",
     "test/ui/backup_share_test.dart": "bd064406265e054c12d8db8f64688db7358d4743",
+    "test/ui/calendar_test.dart": "3b30bb88c47ab8e361e1663c85bd9efc5888b850",
     "test/ui/colors_test.dart": "bc468f9eb77255bfdda428b1151df800788b1c00",
     "test/ui/day_views_test.dart": "d3f2a6af26c85f98e07bc0042210744104f6316a",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "c35ab710919fc04f32cec51875299ce461c16936bd3922e556b7c5843b11b431",
-  "graphSHA256": "79cd4544fe60544e648d92bd189eaa84a59e1b2bf20c39ccf7f2d203f2a56529"
+  "treeSHA256": "f0fd6f160c86eba7dec9f872dc9a996034c4c09e4008482370d3b5f5cb21e110",
+  "graphSHA256": "ca84ab3f6bdbde49f596510f89b05b005067cc32f2fcd58d3874d9ef43f3f410"
 }
