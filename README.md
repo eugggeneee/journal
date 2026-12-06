@@ -7,12 +7,13 @@
 Дневник студента МГТЭК: расписание, отметки, пропуски и задания.<br>
 Android и iOS. Без рекламы и аккаунтов, работает офлайн.
 
-<a href="https://github.com/eugggeneee/journal/releases/latest"><img src="docs/readme-badges/stable.svg" alt="Стабильная версия v1.0.3" height="44"></a>
-<a href="https://github.com/eugggeneee/journal/releases?q=beta&expanded=true"><img src="docs/readme-badges/beta.svg" alt="Последняя бета v1.0.4-beta.3" height="44"></a>
-<a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><img src="docs/readme-badges/ci.svg" alt="CI passing" height="44"></a>
-<a href="LICENSE"><img src="docs/readme-badges/license.svg" alt="Лицензия MIT" height="44"></a>
-<a href="https://eugggeneee.github.io/journal/"><img src="docs/readme-badges/site.svg" alt="Открыть сайт Journal" height="44"></a>
-<a href="CHANGELOG.md"><img src="docs/readme-badges/changelog.svg" alt="История изменений CHANGELOG" height="44"></a>
+<a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-%2302569B.svg?style=for-the-badge&logo=Flutter&logoColor=white" alt="Flutter"></a>
+<a href="https://dart.dev"><img src="https://img.shields.io/badge/dart-%230175C2.svg?style=for-the-badge&logo=dart&logoColor=white" alt="Dart"></a>
+<a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android-%233DDC84.svg?style=for-the-badge&logo=android&logoColor=white" alt="Android"></a>
+<a href="https://developer.apple.com/ios/"><img src="https://img.shields.io/badge/iOS-%23000000.svg?style=for-the-badge&logo=ios&logoColor=white" alt="iOS"></a>
+<a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/github%20actions-%232671E5.svg?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"></a>
+<a href="https://eugggeneee.github.io/journal/"><img src="https://img.shields.io/badge/github_pages-%23222222.svg?style=for-the-badge&logo=githubpages&logoColor=white&logoSize=auto" alt="GitHub Pages"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/Ileriayo/markdown-badges?style=for-the-badge" alt="MIT license"></a>
 
 </div>
 
