@@ -1,6 +1,6 @@
 {
-  "commit": "262ec65958bd0440e305432e4929c05c3ff0a25f",
-  "date": "2026-12-06T11:38:23+03:00",
+  "commit": "327794d46a53f5a4b1a811ecf06796217cdc3d03",
+  "date": "2026-12-06T11:44:14+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -38,6 +38,7 @@
     ".github/releases/v1.0.3.md": "d8f81d8f12af5dc636c9609ac6b153bc74449f84",
     ".github/releases/v1.0.4-beta.1.md": "ff898b1b109fef00c95321f90222cb2b51f444eb",
     ".github/releases/v1.0.4-beta.2.md": "7350bfaa1dc2dd26cf893e857f35ee3690cedca2",
+    ".github/releases/v1.0.4-beta.3.md": "c3cc64d3eaaf02bd36c7e5daaf9b4685e94bc222",
     ".github/workflows/ci.yml": "eb36a62792a22d9ad728d06a84c208d0ede58e87",
     ".github/workflows/graph.yml": "10f68f3fdf358a96aeb7d60149a91e4e4032ca22",
     ".github/workflows/native-icons.yml": "bb6788a554edbadfa96b8c83c163197a616f653c",
@@ -49,7 +50,7 @@
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
     ".impeccable/design.json": "2bc007e324556729f05157eef51df866f8d6218f",
     "AGENTS.md": "0139a35dc2555c6d798cd407029bb70aba23f567",
-    "CHANGELOG.md": "bab8e3b0323826fb60cbd42afeb915d5646f51b8",
+    "CHANGELOG.md": "60fe4174bdcc534b401474eee6b1a6c3903f60d1",
     "CONTRIBUTING.md": "95da479cff546eac9b70da8a7780f78c97978b68",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
@@ -577,7 +578,7 @@
     "lib/ui/tasks/tasks_page.dart": "48072a526543ed849010c6064233fd95eb5e7bac",
     "lib/ui/theme/app_theme.dart": "855eaac06907a6b57ac5cde8d0f8e7b330d67578",
     "lib/ui/theme/page_transitions.dart": "eb71e9f1c7a145930496d4b746c04d6b98cf2423",
-    "pubspec.yaml": "3e248cd1df4a5ff64b43abe43ae82238806121fe",
+    "pubspec.yaml": "2aa865a650e5369f9ebcaa0ce3b713fe182f3540",
     "scripts/feedback/import_messages.py": "d78dff2e08272892d641c2c2739aedea81a19a67",
     "scripts/feedback/inbox.yml": "fe9fd44bd05d355c00ca1360e11e8db8fca70c40",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
@@ -652,6 +653,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "63a6c47239265916e9d30cb7d978bfec6936d554a1aefe88a50b4c386ab2a165",
-  "graphSHA256": "254917bf39b49a32f40dbabd9411f7a50b8771cefcc5697f071d5de8fb5d7285"
+  "treeSHA256": "befe99128e2847405d17c82634c8bd1092dbc94e8a9d4fa532e354b41ab26aeb",
+  "graphSHA256": "503a979e37a21850589982421213e4bad4c8f83c6a9cdab26601cfddd25a0a9d"
 }
