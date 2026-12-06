@@ -1,6 +1,6 @@
 {
-  "commit": "78ee36f85481f14a92c89e3fe7b6a2a7213f5ae5",
-  "date": "2026-12-06T15:01:54+03:00",
+  "commit": "ae73bc0a0453854d6b48ee976133846043d23156",
+  "date": "2026-12-06T15:13:00+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -50,12 +50,12 @@
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
     ".impeccable/design.json": "2bc007e324556729f05157eef51df866f8d6218f",
     "AGENTS.md": "0139a35dc2555c6d798cd407029bb70aba23f567",
-    "CHANGELOG.md": "c1e21b84fcdb02405e903d0121e107060d68ed54",
+    "CHANGELOG.md": "935890746406edd54b1ae5bb8ff0b146263813c6",
     "CONTRIBUTING.md": "95da479cff546eac9b70da8a7780f78c97978b68",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "PRODUCT.md": "0ebee01b04e3014d5a1b48d26dc708a5ee5f5f68",
-    "README.md": "96e328a6791c47ee48cdd721be0222257f1bab56",
+    "README.md": "26bbf6621f7bb099de2570f7949450b5ec671a06",
     "SECURITY.md": "0eb7259fc8cf12c311e81b7cda5c19d05f35c190",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/icons/android/drawable-nodpi/ic_bg_amber.png": "a483530c2e982ac72d4e490e4e43010ca8efcc3d",
@@ -452,7 +452,7 @@
     "docs/PLAN-SITE-EXPRESSIVE.md": "2b46fd481eb200ea3a8bb8499ed08b3c494198af",
     "docs/PLAN-SITE.md": "f7993cb5b234ae94931a96fb06e3338f70560386",
     "docs/PRERELEASES.md": "4369e63dbfa22dfe69293614a11a5b4219f7a97e",
-    "docs/RELEASING.md": "e3ac8eb50a8503b0ee6b56bb6e905615f390414f",
+    "docs/RELEASING.md": "faaaa210e6c8511cc187640945609c406b226e62",
     "docs/SITE.md": "af1a225a9719ff9d8cc92d692c0130fd32a4f24f",
     "docs/STYLE.md": "f650cf359cc0722a49fdfa690d36481d1ae0dd52",
     "docs/TESTING.md": "e967a6e5af93f0b455d50a65f324a072982b19cd",
@@ -651,6 +651,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "6f79528cfcbf3bead4155dd085d8792d911f199dbb7506d4a2d5c19c4be94dfb",
-  "graphSHA256": "0a3ea4502cac997f4c3626944bdffd08779d2f7091bfe5905fb5a885dbddce27"
+  "treeSHA256": "8bb88dccd3cd4a717643c7df871eeff7d0080edc09adff23c0f5cab11b747220",
+  "graphSHA256": "5538d91d8d87204c539aef974460cb4fcbb6e5fe475fbb4ff792624169b19249"
 }
