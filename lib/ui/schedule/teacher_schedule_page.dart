@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../data/models.dart';
-import '../../logic/schedule/schedule_parser.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
 import '../kit/components/widgets.dart';
@@ -20,7 +19,12 @@ class TeacherSchedulePage extends StatefulWidget {
 }
 
 class _TeacherLesson {
-  const _TeacherLesson({required this.date, required this.group, required this.lesson, required this.entry});
+  const _TeacherLesson({
+    required this.date,
+    required this.group,
+    required this.lesson,
+    required this.entry,
+  });
   final DateTime date;
   final String group;
   final int lesson;
@@ -32,6 +36,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
   late DateTime _to = addDays(_from, 6);
   String _teacher = '';
   List<String> _teachers = const [];
+  // Полный снимок загруженных пар. Переключение преподавателя всегда должно
+  // начинаться с него, иначе выбор A → B очищает список и выбор A обратно уже
+  // не может восстановить исходные пары.
+  List<_TeacherLesson> _allLessons = const [];
   List<_TeacherLesson> _lessons = const [];
   List<DateTime> _loadedDates = const [];
   String? _error;
@@ -57,6 +65,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     setState(() {
       _loading = true;
       _error = null;
+      _allLessons = const [];
       _lessons = const [];
       _loadedDates = dates;
     });
@@ -68,14 +77,23 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       final result = await service.download(date);
       if (!mounted || generation != _generation) return;
       if (result.status != FetchStatus.ok || result.page == null) {
-        if (result.status == FetchStatus.offline || result.status == FetchStatus.error) failed++;
+        if (result.status == FetchStatus.offline ||
+            result.status == FetchStatus.error)
+          failed++;
         continue;
       }
       for (final row in result.page!.rows) {
         final teacher = row.entry.teacher.trim();
         if (teacher.isEmpty) continue;
         teachers.putIfAbsent(teacher, () => <String>{}).add(row.group);
-        all.add(_TeacherLesson(date: date, group: row.group, lesson: row.lesson, entry: row.entry));
+        all.add(
+          _TeacherLesson(
+            date: date,
+            group: row.group,
+            lesson: row.lesson,
+            entry: row.entry,
+          ),
+        );
       }
     }
 
@@ -87,10 +105,14 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         if (ag != bg) return ag ? -1 : 1;
         return a.toLowerCase().compareTo(b.toLowerCase());
       });
-    final selected = names.contains(_teacher) ? _teacher : (names.isEmpty ? '' : names.first);
+    final selected = names.contains(_teacher)
+        ? _teacher
+        : (names.isEmpty ? '' : names.first);
     final filtered = <_TeacherLesson>[];
     if (selected.isNotEmpty) {
-      filtered.addAll(all.where((x) => _key(x.entry.teacher) == _key(selected)));
+      filtered.addAll(
+        all.where((x) => _key(x.entry.teacher) == _key(selected)),
+      );
       filtered.sort((a, b) {
         final groupA = a.group == currentGroup ? 0 : 1;
         final groupB = b.group == currentGroup ? 0 : 1;
@@ -105,10 +127,32 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     setState(() {
       _teachers = names;
       _teacher = selected;
+      _allLessons = all;
       _lessons = filtered;
       _loading = false;
-      _error = failed > 0 ? 'Часть дней не загрузилась ($failed). Потяните вниз, чтобы повторить.' : null;
+      _error = failed > 0
+          ? 'Часть дней не загрузилась ($failed). Потяните вниз, чтобы повторить.'
+          : null;
     });
+  }
+
+  List<_TeacherLesson> _lessonsFor(String teacher) {
+    final currentGroup = StoreScope.of(context).settings.group;
+    final filtered = _allLessons
+        .where((x) => _key(x.entry.teacher) == _key(teacher))
+        .toList();
+    filtered.sort((a, b) {
+      final groupA = a.group == currentGroup ? 0 : 1;
+      final groupB = b.group == currentGroup ? 0 : 1;
+      final group = groupA.compareTo(groupB);
+      if (group != 0) return group;
+      final date = a.date.compareTo(b.date);
+      if (date != 0) return date;
+      final lesson = a.lesson.compareTo(b.lesson);
+      if (lesson != 0) return lesson;
+      return a.group.compareTo(b.group);
+    });
+    return filtered;
   }
 
   Future<void> _pickRange() async {
@@ -130,10 +174,18 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Большой диапазон'),
-          content: Text('Будет проверено $length дней. Загрузка может занять время и использует сайт колледжа. Продолжить?'),
+          content: Text(
+            'Будет проверено $length дней. Загрузка может занять время и использует сайт колледжа. Продолжить?',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Продолжить')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Продолжить'),
+            ),
           ],
         ),
       );
@@ -159,18 +211,9 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
           MenuOption(name, name, icon: Icons.person_outline_rounded),
       ],
       onSelected: (name) {
-        final currentGroup = StoreScope.of(context).settings.group;
         setState(() {
           _teacher = name;
-          _lessons = _lessons.where((x) => _key(x.entry.teacher) == _key(name)).toList()
-            ..sort((a, b) {
-              final ga = a.group == currentGroup ? 0 : 1;
-              final gb = b.group == currentGroup ? 0 : 1;
-              final group = ga.compareTo(gb);
-              if (group != 0) return group;
-              final date = a.date.compareTo(b.date);
-              return date != 0 ? date : a.lesson.compareTo(b.lesson);
-            });
+          _lessons = _lessonsFor(name);
         });
       },
     );
@@ -178,7 +221,8 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
 
   Map<DateTime, List<_TeacherLesson>> get _byDay {
     final result = <DateTime, List<_TeacherLesson>>{};
-    for (final lesson in _lessons) result.putIfAbsent(lesson.date, () => []).add(lesson);
+    for (final lesson in _lessons)
+      result.putIfAbsent(lesson.date, () => []).add(lesson);
     return result;
   }
 
@@ -190,7 +234,11 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       appBar: AppBar(
         title: const Text('Расписание преподавателя'),
         actions: [
-          IconButton(tooltip: 'Обновить', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh_rounded)),
+          IconButton(
+            tooltip: 'Обновить',
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
         ],
       ),
       body: RefreshIndicator(
@@ -199,27 +247,42 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            Row(children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: _pickTeacher,
-                  icon: const Icon(Icons.person_search_rounded),
-                  label: Text(_teacher.isEmpty ? 'Выбрать преподавателя' : _teacher),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: _pickTeacher,
+                    icon: const Icon(Icons.person_search_rounded),
+                    label: Text(
+                      _teacher.isEmpty ? 'Выбрать преподавателя' : _teacher,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(tooltip: 'Выбрать период', onPressed: _loading ? null : _pickRange, icon: const Icon(Icons.date_range_rounded)),
-            ]),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'Выбрать период',
+                  onPressed: _loading ? null : _pickRange,
+                  icon: const Icon(Icons.date_range_rounded),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             Text(
               '${shortDate(_from)} – ${shortDate(_to)} · ${store.settings.group} первой',
-              style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant),
+              style: context.tt.bodySmall?.copyWith(
+                color: context.cs.onSurfaceVariant,
+              ),
             ),
             if (_loading) ...[
               const SizedBox(height: 20),
               const LinearProgressIndicator(),
               const SizedBox(height: 8),
-              Text('Проверяем дни и группы…', style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant)),
+              Text(
+                'Проверяем дни и группы…',
+                style: context.tt.bodySmall?.copyWith(
+                  color: context.cs.onSurfaceVariant,
+                ),
+              ),
             ],
             if (_error != null)
               Padding(
@@ -229,24 +292,42 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                   borderRadius: BorderRadius.circular(18),
                   child: Padding(
                     padding: const EdgeInsets.all(14),
-                    child: Text(_error!, style: context.tt.bodyMedium?.copyWith(color: context.cs.onErrorContainer)),
+                    child: Text(
+                      _error!,
+                      style: context.tt.bodyMedium?.copyWith(
+                        color: context.cs.onErrorContainer,
+                      ),
+                    ),
                   ),
                 ),
               ),
             if (!_loading && _teacher.isEmpty)
               const Padding(
                 padding: EdgeInsets.only(top: 56),
-                child: EmptyState(icon: Icons.person_search_rounded, title: 'Выберите преподавателя', message: 'После загрузки дней здесь будут доступны все преподаватели из таблицы расписания.'),
+                child: EmptyState(
+                  icon: Icons.person_search_rounded,
+                  title: 'Выберите преподавателя',
+                  message: 'После загрузки дней здесь будут доступны все преподаватели из таблицы расписания.',
+                ),
               ),
             if (!_loading && _teacher.isNotEmpty && byDay.isEmpty)
               const Padding(
                 padding: EdgeInsets.only(top: 56),
-                child: EmptyState(icon: Icons.event_busy_rounded, title: 'Пар не найдено', message: 'В выбранном диапазоне у этого преподавателя нет опубликованных занятий.'),
+                child: EmptyState(
+                  icon: Icons.event_busy_rounded,
+                  title: 'Пар не найдено',
+                  message: 'В выбранном диапазоне у этого преподавателя нет опубликованных занятий.',
+                ),
               ),
             for (final entry in byDay.entries) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
-                child: Text('${relativeDay(entry.key)} · ${shortDate(entry.key)}', style: context.tt.titleMedium?.copyWith(fontWeight: JournalType.heading)),
+                child: Text(
+                  '${relativeDay(entry.key)} · ${shortDate(entry.key)}',
+                  style: context.tt.titleMedium?.copyWith(
+                    fontWeight: JournalType.heading,
+                  ),
+                ),
               ),
               for (var i = 0; i < entry.value.length; i++)
                 SegmentCard(
@@ -257,20 +338,38 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        NumberBadge('${entry.value[i].lesson}', tone: Tone(context.cs.primaryContainer, context.cs.onPrimaryContainer), size: 44),
+                        NumberBadge(
+                          '${entry.value[i].lesson}',
+                          tone: Tone(
+                            context.cs.primaryContainer,
+                            context.cs.onPrimaryContainer,
+                          ),
+                          size: 44,
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(entry.value[i].entry.subject, style: context.tt.titleSmall?.copyWith(fontWeight: JournalType.emphasis)),
-                            const SizedBox(height: 3),
-                            Text(
-                              [
-                                'Группа ${entry.value[i].group}',
-                                if (entry.value[i].entry.room.isNotEmpty) 'ауд. ${entry.value[i].entry.room}',
-                              ].join(' · '),
-                              style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant),
-                            ),
-                          ]),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.value[i].entry.subject,
+                                style: context.tt.titleSmall?.copyWith(
+                                  fontWeight: JournalType.emphasis,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                [
+                                  'Группа ${entry.value[i].group}',
+                                  if (entry.value[i].entry.room.isNotEmpty)
+                                    'ауд. ${entry.value[i].entry.room}',
+                                ].join(' · '),
+                                style: context.tt.bodySmall?.copyWith(
+                                  color: context.cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
