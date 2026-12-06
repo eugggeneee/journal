@@ -2,4 +2,4 @@
 
 [stable · v1.0.3](stable/)
 
-[beta · v1.0.2-beta.4](beta/)
+[beta · v1.0.4-beta.3](beta/)
