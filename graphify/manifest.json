@@ -1,6 +1,6 @@
 {
-  "commit": "ae73bc0a0453854d6b48ee976133846043d23156",
-  "date": "2026-12-06T15:13:00+03:00",
+  "commit": "9179908c02464f01b19b9aa460ec90a5f9850523",
+  "date": "2026-12-06T15:15:12+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -652,5 +652,5 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
   "treeSHA256": "8bb88dccd3cd4a717643c7df871eeff7d0080edc09adff23c0f5cab11b747220",
-  "graphSHA256": "5538d91d8d87204c539aef974460cb4fcbb6e5fe475fbb4ff792624169b19249"
+  "graphSHA256": "44c4b204a4434c7cfe88547b6887f27c7a6594c8cbf47ee171eb46dd5a9508a6"
 }
