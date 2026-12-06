@@ -98,12 +98,12 @@ class ScheduleService {
 
 enum DayStatus { ok, notPublished, noGroup, sunday, dayOff, archiveUnavailable, offline, error }
 
-/// До этого момента отсутствие страницы означает только «расписание ещё не
-/// опубликовано». После дедлайна приложение показывает выходной по умолчанию,
+/// До 16:00 в день расписания отсутствие страницы означает только «расписание
+/// ещё не опубликовано». После дедлайна приложение показывает выходной по умолчанию,
 /// но продолжает проверять сайт при обновлении: если страница появится позже,
 /// расписание автоматически заменит этот статус.
 DateTime publicationDeadline(DateTime date) =>
-    DateTime(date.year, date.month, date.day).subtract(const Duration(days: 1)).add(const Duration(hours: 18));
+    DateTime(date.year, date.month, date.day, 16);
 
 bool isAfterPublicationDeadline(DateTime date, {DateTime? now}) =>
     (now ?? journalNow()).isAfter(publicationDeadline(date)) ||
