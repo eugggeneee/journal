@@ -1,6 +1,6 @@
 {
-  "commit": "36f69614f5029a791ce00995dff599091716b098",
-  "date": "2026-12-06T11:30:21+03:00",
+  "commit": "c437ae393864c12b0bcec88701613ac8a94363dd",
+  "date": "2026-12-06T11:32:50+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -37,6 +37,7 @@
     ".github/releases/v1.0.2.md": "ce4a0cb153302200e637e165ed302b8afa780d9a",
     ".github/releases/v1.0.3.md": "d8f81d8f12af5dc636c9609ac6b153bc74449f84",
     ".github/releases/v1.0.4-beta.1.md": "ff898b1b109fef00c95321f90222cb2b51f444eb",
+    ".github/releases/v1.0.4-beta.2.md": "bae4f983171b3a47421f8be9567d817a14fe1d13",
     ".github/workflows/ci.yml": "eb36a62792a22d9ad728d06a84c208d0ede58e87",
     ".github/workflows/graph.yml": "10f68f3fdf358a96aeb7d60149a91e4e4032ca22",
     ".github/workflows/native-icons.yml": "bb6788a554edbadfa96b8c83c163197a616f653c",
@@ -48,7 +49,7 @@
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
     ".impeccable/design.json": "2bc007e324556729f05157eef51df866f8d6218f",
     "AGENTS.md": "0139a35dc2555c6d798cd407029bb70aba23f567",
-    "CHANGELOG.md": "6ca9c0d4da6836185824d9c0ce73cef73ab25084",
+    "CHANGELOG.md": "5288085981daaf474eea50caa1d58d51139f68f3",
     "CONTRIBUTING.md": "95da479cff546eac9b70da8a7780f78c97978b68",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
@@ -556,7 +557,7 @@
     "lib/ui/schedule/marks.dart": "115b2c4d08934a044f138f4b9f60e1fb03b7fb69",
     "lib/ui/schedule/rest_day.dart": "dec80feb34abf6d83fef360af13ab2b0b49adfbe",
     "lib/ui/schedule/schedule_page.dart": "92900c56a4090b99bf01f0233de7437eb986027c",
-    "lib/ui/schedule/teacher_schedule_page.dart": "64f7370a952944dcc20212fb7c1883473556f3d9",
+    "lib/ui/schedule/teacher_schedule_page.dart": "88a14157765bb17ed19766f06c86fa2546eaaa62",
     "lib/ui/schedule/week_view.dart": "d4ceb6e4b144ecedfcf6f406c882fb88c13ff73c",
     "lib/ui/settings/absence_settings.dart": "aca9802fde6f252940a3749cbe343fc2351ef9be",
     "lib/ui/settings/behavior_settings.dart": "3f39379d2d28601be982e205ced66b0098bd266d",
@@ -576,7 +577,7 @@
     "lib/ui/tasks/tasks_page.dart": "48072a526543ed849010c6064233fd95eb5e7bac",
     "lib/ui/theme/app_theme.dart": "855eaac06907a6b57ac5cde8d0f8e7b330d67578",
     "lib/ui/theme/page_transitions.dart": "eb71e9f1c7a145930496d4b746c04d6b98cf2423",
-    "pubspec.yaml": "2f6169ee625d754f7905e7ececa40f906eb327ac",
+    "pubspec.yaml": "3e248cd1df4a5ff64b43abe43ae82238806121fe",
     "scripts/feedback/import_messages.py": "d78dff2e08272892d641c2c2739aedea81a19a67",
     "scripts/feedback/inbox.yml": "fe9fd44bd05d355c00ca1360e11e8db8fca70c40",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
@@ -651,6 +652,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "3addcdb735e636be8e907d7c3a39bcd56ad38f565fe341ea2e44812f5719d456",
-  "graphSHA256": "765f40426c86b1fb9304a2d0121e0e5f2363c65675cbb6c60a38f15e4da2df74"
+  "treeSHA256": "fe4852dec619a9d9dee6cc8353f4240ae3b70a0468cb8d8fdd3eec2e6c039d47",
+  "graphSHA256": "ef96a6b06fada4103205980638b8f1cccb063bd5b0bbc00fcd9ebf643ff79d68"
 }
