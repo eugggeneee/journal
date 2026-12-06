@@ -1,6 +1,6 @@
 {
-  "commit": "fb01d953500a7061df46da73a5962f4504eae596",
-  "date": "2026-12-06T13:11:08+03:00",
+  "commit": "8e078ec9d91842681ba298f722276cb2989a4850",
+  "date": "2026-12-06T13:12:15+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -54,7 +54,7 @@
     "CONTRIBUTING.md": "95da479cff546eac9b70da8a7780f78c97978b68",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
-    "PRODUCT.md": "495b5758a9195cb475f50e53f5fdf4bb5248a587",
+    "PRODUCT.md": "0ebee01b04e3014d5a1b48d26dc708a5ee5f5f68",
     "README.md": "b51d3d10a37f86aeec6dc002efd9903a9f8b50bf",
     "SECURITY.md": "0eb7259fc8cf12c311e81b7cda5c19d05f35c190",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
@@ -652,6 +652,6 @@
     "test/ui/day_views_test.dart": "e5b6f34c385658bbb2918c1e28a8e4b7be38b68c",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394"
   },
-  "treeSHA256": "2a6af7eacade2a1fbd7c0f4c2341bb55a81462f6f440645591c99a14a19f108f",
-  "graphSHA256": "0c12cd1a689abe6ac659e2989c76d83d8aca60a624bb3ef274ad8de46148411a"
+  "treeSHA256": "5ea5bf431a24e5541553015a98fb07806306dbe0622c75755346d083ed056f04",
+  "graphSHA256": "b3b8c713e6d3e9a88ccd9893cb48060145262aa0e99f961a77c2e1e69ae5c711"
 }
