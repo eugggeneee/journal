@@ -29,10 +29,14 @@ LABELS = {
     'schedule-settings': 'Настройки расписания',
     'settings': 'Настройки',
     'subject': 'Предмет',
+    'teacher-schedule': 'Расписание преподавателя',
+    'teacher-schedule-picker': 'Выбор преподавателя',
+    'teacher-schedule-range': 'Период расписания преподавателя',
     'task-form': 'Добавление задания',
     'tasks': 'Задания',
     'theme-picker': 'Выбор темы',
     'whole-day': 'Весь день',
+    'rest-day-mark': 'Пометка на выходной',
 }
 
 HOME_VIEWS = {'home-default', 'home-compact', 'home-details'}
@@ -67,6 +71,7 @@ def category(scene, palette):
         return 'Задания'
     if scene in ('theme-picker', 'appearance'):
         return 'Темы'
-    if scene in ('schedule', 'schedule-menu', 'lesson', 'whole-day', 'subject', 'date-picker', 'mark', 'schedule-settings'):
+    if scene in ('schedule', 'schedule-menu', 'lesson', 'whole-day', 'subject', 'date-picker', 'mark', 'schedule-settings',
+                 'teacher-schedule', 'teacher-schedule-picker', 'teacher-schedule-range', 'rest-day-mark'):
         return 'Расписание'
     return 'Настройки'
