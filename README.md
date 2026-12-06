@@ -12,6 +12,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 [![CI](https://img.shields.io/github/actions/workflow/status/eugggeneee/journal/ci.yml?branch=main&style=flat-square&labelColor=1E1F25&label=CI)](https://github.com/eugggeneee/journal/actions/workflows/ci.yml)
 [![Лицензия](https://img.shields.io/badge/лицензия-MIT-E9B9DA?style=flat-square&labelColor=1E1F25)](LICENSE)
 [![Открыть сайт Journal](docs/website-badge.svg)](https://eugggeneee.github.io/journal/)
+[![История изменений](https://img.shields.io/badge/изменения-CHANGELOG-BEC3FF?style=flat-square&labelColor=1E1F25)](CHANGELOG.md)
 
 </div>
 
@@ -144,6 +145,7 @@ flutter run
 | [docs/TESTING.md](docs/TESTING.md) | Автоматические и ручные проверки |
 | [SECURITY.md](SECURITY.md) | Сообщения об уязвимостях |
 | [CHANGELOG.md](CHANGELOG.md) | История изменений |
+| [docs/GRAPHIFY-AI.md](docs/GRAPHIFY-AI.md) | Обязательный гайд по графу проекта для ИИ |
 
 <div align="center"><sub>Лицензия <a href="LICENSE">MIT</a></sub></div>
 

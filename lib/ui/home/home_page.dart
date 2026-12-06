@@ -278,6 +278,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     final (IconData icon, String title, String message, bool retry) = switch (st.status) {
       DayStatus.sunday => (Icons.wb_sunny_rounded, 'Сегодня выходной', 'Пар нет, можно отдохнуть.', false),
+      DayStatus.dayOff => (
+        Icons.wb_sunny_rounded,
+        'Сегодня выходной',
+        st.note ?? 'Расписание не появилось после дедлайна. Обновите позже для проверки.',
+        false,
+      ),
       DayStatus.noGroup => (
         Icons.search_off_rounded,
         'Расписание не найдено',
@@ -287,7 +293,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       DayStatus.notPublished => (
         Icons.hourglass_empty_rounded,
         'Расписание пока отсутствует',
-        'Колледж публикует расписание только на ближайшие дни. Потяните вниз, чтобы проверить ещё раз.',
+        st.note ?? 'Колледж публикует расписание только на ближайшие дни. Потяните вниз, чтобы проверить ещё раз.',
+        false,
+      ),
+      DayStatus.archiveUnavailable => (
+        Icons.history_toggle_off_rounded,
+        'Архив недоступен',
+        'Старое расписание не сохранено на устройстве, а сайт его больше не публикует.',
         false,
       ),
       DayStatus.offline => (
@@ -303,6 +315,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         true,
       ),
     };
+    final canMark = st.status == DayStatus.sunday || st.status == DayStatus.dayOff || st.status == DayStatus.noGroup;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -329,6 +342,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(message, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+              if (canMark)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => showRestDayMarkMenu(context, day),
+                    icon: const Icon(Icons.bookmark_add_outlined),
+                    label: Text(store.markFor(day, 0) == null ? 'Добавить пометку' : 'Изменить пометку'),
+                  ),
+                ),
               if (retry)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

@@ -126,13 +126,14 @@ class _DayViewState extends State<DayView> {
           ],
         );
       case DayStatus.sunday:
+      case DayStatus.dayOff:
         return RestDay(
           date: widget.date,
           store: store,
           onJump: widget.onJump,
           icon: Icons.wb_sunny_rounded,
           title: 'Выходной',
-          message: 'В этот день пар нет, можно отдохнуть.',
+          message: st.note ?? 'В этот день пар нет, можно отдохнуть.',
           recap: true,
         );
       case DayStatus.noGroup:
@@ -150,8 +151,14 @@ class _DayViewState extends State<DayView> {
           icon: Icons.hourglass_empty_rounded,
           title: 'Расписание пока отсутствует',
           message: future
-              ? 'Колледж публикует расписание только на ближайшие дни. Потяните вниз, чтобы проверить ещё раз.'
+              ? st.note ?? 'Колледж публикует расписание только на ближайшие дни. Потяните вниз, чтобы проверить ещё раз.'
               : 'Этот день не был сохранён на устройстве, а на сайте старые расписания не хранятся.',
+        );
+      case DayStatus.archiveUnavailable:
+        return EmptyState(
+          icon: Icons.history_toggle_off_rounded,
+          title: 'Архив недоступен',
+          message: 'Старое расписание не сохранено на устройстве, а сайт его больше не публикует.',
         );
       case DayStatus.offline:
       case DayStatus.error:

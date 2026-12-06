@@ -43,6 +43,20 @@ void main() {
     expect(ScheduleService.pageMatchesDate(page, DateTime(2026, 10, 29)), isFalse);
   });
 
+  test('публикационный дедлайн — 18:00 накануне, включая воскресенье', () {
+    final target = DateTime(2026, 12, 7);
+    expect(publicationDeadline(target), DateTime(2026, 12, 6, 18));
+    expect(isAfterPublicationDeadline(target, now: DateTime(2026, 12, 6, 17, 59)), isFalse);
+    expect(isAfterPublicationDeadline(target, now: DateTime(2026, 12, 6, 18)), isTrue);
+    expect(isAfterPublicationDeadline(DateTime(2026, 12, 6), now: DateTime(2026, 12, 6, 17)), isTrue);
+  });
+
+  test('страница хранит преподавателей всех групп, а не только выбранной', () {
+    final teachers = page.rows.map((r) => r.entry.teacher).where((t) => t.isNotEmpty).toSet();
+    expect(teachers.length, greaterThan(1));
+    expect(page.rows.map((r) => r.group).toSet().length, greaterThan(1));
+  });
+
   test('plural', () {
     expect(hoursText(1), '1 час');
     expect(hoursText(2), '2 часа');

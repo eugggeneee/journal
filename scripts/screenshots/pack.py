@@ -13,7 +13,7 @@ from PIL import Image
 
 from mockups import FINISHES, FRAMES, POSTERS, framed, poster_path, posters
 
-SCENES = ('home-details date-picker schedule-menu grade-journal absence-calendar absence-journal home-compact schedule lesson mark absence-quick whole-day grades subject grade-form '
+SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-schedule-range teacher-schedule-picker rest-day-mark grade-journal absence-calendar absence-journal home-compact schedule lesson mark absence-quick whole-day grades subject grade-form '
           'absences absence-form tasks task-form settings appearance theme-picker layout schedule-settings '
           'group bells-week bells-sat bells-short bell-editor absence-settings behavior data').split()
 
@@ -94,8 +94,8 @@ def make(source, output, app, tag, commit):
     ids = json.loads((app / 'assets/icons/icons.json').read_text(encoding='utf-8'))
     scenes = names(ids)
     device = json.loads((source / 'device.json').read_text(encoding='utf-8'))
-    if len(scenes) != 57 or len(set(scenes)) != 57:
-        raise ValueError('gallery-v2 требует 57 различных сцен')
+    if len(scenes) != 61 or len(set(scenes)) != 61:
+        raise ValueError('gallery-v2 требует 61 различных сцен')
     size = None
     for mode in ('light', 'dark'):
         folder = source / mode

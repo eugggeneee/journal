@@ -12,6 +12,7 @@ import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/pickers.dart';
 import '../kit/sheets/sheet.dart';
+import '../kit/sheets/select_sheet.dart';
 
 /// Пометка к дате: «ОКР», «Зачёт», «Практика» или своя. Можно на весь день или на конкретную пару —
 /// и на любую дату, даже если расписания на неё нет.
@@ -29,6 +30,47 @@ Future<void> showMarkSheet(
 IconData markIcon(String label) => label == kShortDayMark ? Icons.timelapse_rounded : Icons.bookmark_rounded;
 
 Tone markTone(BuildContext context) => Tone(context.cs.tertiaryContainer, context.cs.onTertiaryContainer);
+
+/// Компактный сценарий для выходного/пустого дня: сначала показываем нижнее
+/// меню с частыми вариантами, а произвольный текст открываем в полном редакторе.
+/// Пометка сохраняется на весь день и не зависит от наличия расписания.
+Future<void> showRestDayMarkMenu(BuildContext context, DateTime date) {
+  final store = StoreScope.of(context);
+  final existing = store.markFor(date, 0);
+  return showSelectSheet<int>(
+    context,
+    title: existing == null ? 'Добавить пометку' : 'Пометка на день',
+    subtitle: dayCaption(date),
+    options: [
+      for (var i = 0; i < kMarkPresets.length; i++)
+        MenuOption(i, kMarkPresets[i], icon: markIcon(kMarkPresets[i])),
+      const MenuOption(99, 'Своя пометка', icon: Icons.edit_rounded),
+    ],
+    actions: existing == null
+        ? const []
+        : [
+            MenuAction(
+              icon: Icons.edit_outlined,
+              label: 'Изменить текущую',
+              onTap: () => showMarkSheet(context, date, edit: existing),
+            ),
+          ],
+    onSelected: (index) {
+      if (index == 99) {
+        showMarkSheet(context, date, edit: existing);
+        return;
+      }
+      final label = kMarkPresets[index];
+      final before = store.snapshotMarks(date);
+      store.saveMark(DayMark(id: existing?.id ?? newId(), date: date, lesson: 0, label: label));
+      Haptics.medium();
+      final messenger = ScaffoldMessenger.of(context);
+      showUndo(messenger, existing == null ? 'Пометка добавлена · $label' : 'Пометка заменена · $label', () {
+        store.restoreMarks(date, before);
+      });
+    },
+  );
+}
 
 class MarkPill extends StatelessWidget {
   const MarkPill(this.mark, {super.key});

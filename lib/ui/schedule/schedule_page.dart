@@ -20,6 +20,7 @@ import 'day_actions.dart';
 import 'marks.dart';
 import 'day_view.dart';
 import 'week_view.dart';
+import 'teacher_schedule_page.dart';
 
 /// Открывает выбранную дату из других вкладок.
 class ScheduleController extends ChangeNotifier {
@@ -209,6 +210,9 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
         ),
       ],
       ('Обновить расписание', Icons.refresh_rounded, 'Расписание', () => setState(() => _refresh++)),
+      ('Расписание преподавателя', Icons.person_search_rounded, 'Расписание', () {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TeacherSchedulePage()));
+      }),
       ('Сменить группу', Icons.groups_outlined, 'Расписание', () => openGroupPicker(context)),
     ];
     showSelectSheet<int>(

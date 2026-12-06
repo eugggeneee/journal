@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 FRAMES = Path(__file__).parent / 'frames'
 FINISHES = ('light', 'dark')
-POSTERS = ('overview', 'day', 'schedule', 'journal')
+POSTERS = ('overview', 'day', 'schedule', 'journal', 'teacher')
 
 
 @lru_cache(maxsize=4)
@@ -128,6 +128,10 @@ def posters(pack, logo, channel):
             ('schedule', (600, 896), 1040)]),
         'journal': ((1600, 1360), 'Отметки и пропуски', (80, 174), 154, [
             ('grades', (532, 824), 896), ('absences', (1068, 824), 896)]),
+        'teacher': ((1800, 1320), 'Расписание\nпреподавателя', (96, 178), 132, [
+            ('teacher-schedule', (470, 828), 760),
+            ('teacher-schedule-range', (900, 828), 760),
+            ('teacher-schedule-picker', (1330, 828), 760)]),
     }
     palettes = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
     standard = json.loads(palettes.read_text(encoding='utf-8'))['default']
@@ -162,6 +166,16 @@ def posters(pack, logo, channel):
                     (272, 984, 320, 476, 672, 476), (888, 476, 1024, 604, 1216, 536),
                 ], [(1216, 1516), (-16, 1516)], field)
                 draw.ellipse((-768, 1032, 304, 2104), fill=accent)
+            elif name == 'teacher':
+                # Три телефона держит одна выразительная «лента расписания»:
+                # мягкий верхний изгиб и три акцентных островка под экранами.
+                shape(draw, (-16, 928), [
+                    (208, 928, 272, 408, 656, 408), (1008, 408, 1120, 664, 1456, 544),
+                    (1624, 480, 1720, 640, 1816, 592),
+                ], [(1816, 1336), (-16, 1336)], field)
+                draw.ellipse((-312, 1032, 312, 1632), fill=accent)
+                draw.ellipse((744, 1112, 1248, 1600), fill=accent)
+                draw.ellipse((1456, 1040, 2048, 1632), fill=accent)
             else:
                 # A continuous two-lobed field holds both screens at the same height.
                 shape(draw, (-16, 808), [
