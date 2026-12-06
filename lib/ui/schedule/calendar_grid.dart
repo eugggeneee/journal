@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../logic/subject_names.dart';
+import '../kit/animation/motion.dart';
 import '../kit/foundation/journal_theme.dart';
 
 const double calendarGutter = 48;
@@ -177,6 +178,8 @@ class CalendarBand extends StatelessWidget {
   }
 }
 
+/// Дата в ленте дней: вертикальная «пилюля» Material 3 Expressive. Выбранный день залит цветом primary,
+/// сегодняшний обведён кольцом, день с пропуском или пометкой отмечен точкой под числом.
 class CalendarDate extends StatelessWidget {
   const CalendarDate({super.key, required this.date, required this.selected, required this.onTap, this.marked = false});
   final DateTime date;
@@ -188,59 +191,63 @@ class CalendarDate extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final isToday = sameDay(date, today());
-    final fg = isToday ? cs.primary : cs.onSurface;
+    final weekend = date.weekday >= 6;
+    final dayColor = selected ? cs.onPrimary : (isToday ? cs.primary : cs.onSurface);
+    final nameColor = selected ? cs.onPrimary.withValues(alpha: 0.85) : (isToday ? cs.primary : (weekend ? cs.tertiary : cs.onSurfaceVariant));
+    final duration = context.motion(Motion.short);
     return Semantics(
       button: true,
       selected: selected,
       onTap: onTap,
-      label: isToday ? 'Сегодня, ${longDate(date)}' : longDate(date),
+      label: '${isToday ? 'Сегодня, ' : ''}${longDate(date)}${marked ? ', есть записи' : ''}',
       excludeSemantics: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    weekdayShort(date),
-                    style: context.tt.labelMedium?.copyWith(color: isToday ? cs.primary : cs.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 2),
-                  Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: selected ? cs.primary : null,
-                      border: isToday && !selected ? Border.all(color: cs.primary, width: 1.5) : null,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+            child: AnimatedContainer(
+              duration: duration,
+              curve: Motion.standard,
+              decoration: BoxDecoration(
+                color: selected ? cs.primary : Colors.transparent,
+                borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+                border: isToday && !selected ? Border.all(color: cs.primary, width: 1.5) : Border.all(color: Colors.transparent, width: 1.5),
+              ),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        weekdayShort(date),
+                        style: context.tt.labelMedium?.copyWith(color: nameColor, fontWeight: JournalType.emphasis),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
                         '${date.day}',
                         style: context.tt.titleMedium?.copyWith(
-                          fontWeight: isToday || selected ? JournalType.heading : FontWeight.w600,
-                          color: selected ? cs.onPrimary : fg,
+                          fontWeight: selected || isToday ? JournalType.heading : FontWeight.w600,
+                          color: dayColor,
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 3),
+                      AnimatedContainer(
+                        duration: duration,
+                        curve: Motion.standard,
+                        height: 4,
+                        width: marked ? 12 : 0,
+                        decoration: BoxDecoration(
+                          color: selected ? cs.onPrimary : cs.tertiary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Container(
-                    height: 3,
-                    width: 8,
-                    decoration: BoxDecoration(
-                      color: marked ? cs.tertiary : Colors.transparent,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

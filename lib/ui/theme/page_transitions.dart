@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../kit/animation/motion.dart';
 
 /// Переход между экранами: новый экран плавно проявляется и сдвигается справа налево, прежний чуть
-/// смещается влево; при возврате всё идёт в обратную сторону. Без теней и затемнения: поверхности
+/// смещается влево и чуть уменьшается; при возврате всё идёт в обратную сторону. Без теней и затемнения: поверхности
 /// остаются плоскими. При выключенных анимациях экран меняется сразу.
 class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
   const SlidePageTransitionsBuilder();
@@ -15,6 +15,9 @@ class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
   Duration get reverseTransitionDuration => Motion.medium;
   static final Tween<Offset> _enter = Tween<Offset>(begin: const Offset(0.1, 0), end: Offset.zero);
   static final Tween<Offset> _leave = Tween<Offset>(begin: Offset.zero, end: const Offset(-0.06, 0));
+  // Входящий экран чуть «вырастает», уходящий — чуть отступает: возникает ощущение глубины.
+  static final Tween<double> _grow = Tween<double>(begin: 0.965, end: 1);
+  static final Tween<double> _recede = Tween<double>(begin: 1, end: 0.975);
 
   @override
   Widget buildTransitions<T>(
@@ -30,9 +33,15 @@ class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
     final fade = animation.drive(CurveTween(curve: const Interval(0, 0.6, curve: Curves.easeOut)));
     return SlideTransition(
       position: under.drive(_leave),
-      child: FadeTransition(
-        opacity: fade,
-        child: SlideTransition(position: over.drive(_enter), child: child),
+      child: ScaleTransition(
+        scale: under.drive(_recede),
+        child: FadeTransition(
+          opacity: fade,
+          child: SlideTransition(
+            position: over.drive(_enter),
+            child: ScaleTransition(scale: over.drive(_grow), child: child),
+          ),
+        ),
       ),
     );
   }

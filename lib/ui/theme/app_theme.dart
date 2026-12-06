@@ -57,6 +57,14 @@ class AppTheme {
     return t;
   }
 
+  /// Форма кнопки Material 3 Expressive: в покое капсула, при нажатии — мягкий прямоугольник.
+  /// Material сам плавно перетекает между двумя формами.
+  static final WidgetStateProperty<OutlinedBorder> _morph = WidgetStateProperty.resolveWith<OutlinedBorder>(
+    (states) => states.contains(WidgetState.pressed)
+        ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.pressedRadius))
+        : const StadiumBorder(),
+  );
+
   static ThemeData build(ColorScheme source) {
     final s = source;
     final icons = iconTone(s);
@@ -91,7 +99,8 @@ class AppTheme {
         clipBehavior: Clip.antiAlias,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 76,
+        height: 80,
+        indicatorShape: const StadiumBorder(),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         elevation: 0,
         shadowColor: Colors.transparent,
@@ -102,7 +111,7 @@ class AppTheme {
               color: states.contains(WidgetState.selected) ? icons.fg : s.onSurfaceVariant,
             )),
         labelTextStyle: WidgetStateProperty.resolveWith((states) => base.textTheme.labelMedium!.copyWith(
-              fontWeight: FontWeight.w500,
+              fontWeight: states.contains(WidgetState.selected) ? JournalType.emphasis : FontWeight.w500,
               height: 1.25,
               letterSpacing: .1,
               color: states.contains(WidgetState.selected) ? s.onSurface : s.onSurfaceVariant,
@@ -118,25 +127,27 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 52),
-          shape: const StadiumBorder(),
-          textStyle: actionLabel.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
+          minimumSize: const Size(64, 56),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          textStyle: actionLabel.copyWith(fontSize: 16, fontWeight: JournalType.emphasis),
+        ).copyWith(shape: _morph),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(64, 52),
-          shape: const StadiumBorder(),
-          textStyle: actionLabel.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
+          minimumSize: const Size(64, 56),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          side: BorderSide(color: s.outlineVariant),
+          textStyle: actionLabel.copyWith(fontSize: 16, fontWeight: JournalType.emphasis),
+        ).copyWith(shape: _morph),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(64, 48),
-          shape: const StadiumBorder(),
-          textStyle: actionLabel.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
-        ),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          textStyle: actionLabel.copyWith(fontSize: 15, fontWeight: JournalType.emphasis),
+        ).copyWith(shape: _morph),
       ),
+      iconButtonTheme: IconButtonThemeData(style: ButtonStyle(shape: _morph)),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: s.primaryContainer,
         foregroundColor: s.onPrimaryContainer,
@@ -144,7 +155,7 @@ class AppTheme {
         focusElevation: 0,
         hoverElevation: 0,
         highlightElevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.panelRadius)),
         extendedTextStyle: actionLabel.copyWith(fontSize: 15, fontWeight: JournalType.emphasis),
       ),
       chipTheme: ChipThemeData(
@@ -172,6 +183,8 @@ class AppTheme {
       ),
       bottomSheetTheme: BottomSheetThemeData(
         showDragHandle: true,
+        dragHandleSize: const Size(36, 4),
+        dragHandleColor: s.onSurfaceVariant.withValues(alpha: 0.4),
         clipBehavior: Clip.antiAlias,
         backgroundColor: s.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
@@ -205,6 +218,21 @@ class AppTheme {
         style: SegmentedButton.styleFrom(
           textStyle: actionLabel.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
         ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: s.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+          side: BorderSide(color: s.outlineVariant),
+        ),
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: s.surfaceContainerHigh,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.cardRadius)),
+        hourMinuteShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.tileRadius)),
+        dayPeriodShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.tileRadius)),
       ),
       dividerTheme: DividerThemeData(color: s.outlineVariant.withValues(alpha: 0.6), space: 1, thickness: 1),
     );

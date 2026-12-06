@@ -365,9 +365,23 @@ class _AppIconSectionState extends State<AppIconSection> {
   Widget build(BuildContext context) {
     if (!AppIcons.platformOk) return const SizedBox.shrink();
     final store = StoreScope.of(context);
-    return Column(children: [
-      SettingsTile(icon: Icons.palette_outlined, title: 'Значок в цвет темы',
-        trailing: SettingsSwitch(value: store.settings.followThemeIcon, onChanged: store.setFollowThemeIcon)),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SegmentCard(
+        index: 0,
+        count: 1,
+        onTap: () {
+          Haptics.selection();
+          store.setFollowThemeIcon(!store.settings.followThemeIcon);
+        },
+        child: SettingsTile(
+          plain: true,
+          icon: Icons.palette_outlined,
+          title: 'Значок в цвет темы',
+          subtitle: 'Значок приложения меняется вместе с цветом',
+          trailing: SettingsSwitch(value: store.settings.followThemeIcon, onChanged: store.setFollowThemeIcon),
+        ),
+      ),
+      const SizedBox(height: 8),
       ValueListenableBuilder<String?>(
       valueListenable: _current,
       builder: (context, current, _) {

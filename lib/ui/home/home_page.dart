@@ -281,7 +281,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       DayStatus.dayOff => (
         Icons.wb_sunny_rounded,
         'Сегодня выходной',
-        st.note ?? 'Расписание не появилось после дедлайна. Обновите позже для проверки.',
+        'Пар нет, можно отдохнуть.',
         false,
       ),
       DayStatus.noGroup => (
@@ -401,7 +401,7 @@ class _Tomorrow extends StatelessWidget {
     }
     return JournalRow(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      leading: IconBox(icon: Icons.event_rounded),
+      leading: IconBox(icon: Icons.event_rounded, tone: hueTone(context, kHueAmber)),
       title: title,
       subtitle: sub,
       onTap: () => onDay(date),
@@ -562,7 +562,7 @@ class _LimitNote extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      IconBox(icon: reached ? Icons.error_rounded : Icons.warning_amber_rounded, size: 36, glyphSize: 20),
+                      IconBox(icon: reached ? Icons.error_rounded : Icons.warning_amber_rounded, size: 36, glyphSize: 24, plain: true, tone: tone),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

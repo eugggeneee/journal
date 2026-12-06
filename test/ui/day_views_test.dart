@@ -61,11 +61,12 @@ class _FixtureRepo extends ScheduleRepo {
   _FixtureRepo(super.store);
   final refreshed = <DateTime>[];
   DayStatus status = DayStatus.ok;
+  String? note;
 
   @override
   Future<DayState> load(DateTime date, {bool force = false}) async {
     if (force) refreshed.add(date);
-    if (status != DayStatus.ok) return DayState(status);
+    if (status != DayStatus.ok) return DayState(status, note: note);
     final cached = store.cachedSchedule(store.settings.group, date);
     return DayState(
       DayStatus.ok,
@@ -129,11 +130,12 @@ void main() {
         await screen(tester, CalendarDate(date: date, selected: selected, onTap: () {}), brightness: brightness);
         final digit = find.text('${date.day}');
         final cs = Theme.of(tester.element(digit)).colorScheme;
-        final circle = tester.widgetList<Container>(find.byType(Container))
-            .map((c) => c.decoration).whereType<BoxDecoration>()
-            .singleWhere((d) => d.shape == BoxShape.circle);
-        expect(circle.color, selected ? cs.primary : null);
-        expect(circle.border != null, !selected);
+        // Первая AnimatedContainer внутри CalendarDate — «пилюля» дня, вторая — точка под числом.
+        final pill = tester.widgetList<AnimatedContainer>(find.descendant(of: find.byType(CalendarDate), matching: find.byType(AnimatedContainer)))
+            .first.decoration! as BoxDecoration;
+        expect(pill.color, selected ? cs.primary : Colors.transparent);
+        // Кольцо видно только у сегодняшнего дня, который не выбран.
+        expect(pill.border!.top.color, selected ? Colors.transparent : cs.primary);
         expect(tester.widget<Text>(digit).style!.color, selected ? cs.onPrimary : cs.primary);
         expect(find.bySemanticsLabel('Сегодня, ${longDate(date)}'), findsOneWidget);
       }
@@ -440,6 +442,15 @@ void main() {
       expect(find.text(status == DayStatus.sunday ? 'Сегодня выходной' : 'Не удалось загрузить'), findsOneWidget);
       expect(find.descendant(of: find.byType(HeroSurface), matching: find.byType(DayMetrics)), findsOneWidget);
     }
+  });
+
+  testWidgets('главная не показывает диагностическую причину выходного по умолчанию', (tester) async {
+    repo.status = DayStatus.dayOff;
+    repo.note = 'Расписание не опубликовано после дедлайна — считаем день выходным по умолчанию.';
+    await screen(tester, HomePage(onTab: (_) {}, onDay: (_) {}), scroll: false);
+    expect(find.text('Сегодня выходной'), findsOneWidget);
+    expect(find.text('Пар нет, можно отдохнуть.'), findsOneWidget);
+    expect(find.text(repo.note!), findsNothing);
   });
 
   testWidgets('кольца показывают запас и превышение, включая крупный шрифт', (tester) async {

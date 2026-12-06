@@ -43,7 +43,7 @@ class ThemePage extends StatelessWidget {
               const SectionHeader('Значок приложения'),
               const AppIconSection(),
             ]),
-            const SliverToBoxAdapter(child: SizedBox(height: 40)),
+            SliverToBoxAdapter(child: SizedBox(height: 32 + MediaQuery.paddingOf(context).bottom)),
           ],
         ),
       ),

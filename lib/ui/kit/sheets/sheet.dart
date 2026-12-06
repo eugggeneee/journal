@@ -6,6 +6,7 @@ import '../../../core/dates.dart';
 import '../animation/motion.dart';
 import '../foundation/journal_theme.dart';
 import '../components/widgets.dart';
+import '../inputs/calendar_picker.dart';
 
 const double _wideBreakpoint = 700;
 
@@ -73,14 +74,18 @@ class SheetScaffold extends StatelessWidget {
     final wide = context.screen.width >= _wideBreakpoint;
     final keyboard = wide ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
     final safe = wide ? 0.0 : MediaQuery.paddingOf(context).bottom;
-    final bottom = keyboard > 0 ? keyboard : safe;
+    // Клавиатура сдвигает всю шторку. Нижняя безопасная зона (жест «домой») остаётся внутри
+    // прокручиваемой области: список доходит до самого края экрана и проезжает под индикатором,
+    // а последний пункт останавливается над ним.
+    final tail = keyboard > 0 ? 0.0 : safe;
+    final hasFooter = footer != null;
     return Padding(
-      padding: EdgeInsets.only(bottom: bottom),
+      padding: EdgeInsets.only(bottom: keyboard),
       child: Column(
         mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(24, wide ? 20 : 0, 12, 8),
+            padding: EdgeInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
             child: Row(
               children: [
                 if (leading != null) ...[leading!, const SizedBox(width: 14)],
@@ -88,10 +93,13 @@ class SheetScaffold extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: context.tt.titleLarge?.copyWith(fontWeight: JournalType.heading)),
+                      Semantics(
+                        header: true,
+                        child: Text(title, style: context.tt.headlineSmall?.copyWith(fontWeight: JournalType.heading, height: 1.15)),
+                      ),
                       if (subtitle != null)
                         Padding(
-                          padding: const EdgeInsets.only(top: 2),
+                          padding: const EdgeInsets.only(top: 4),
                           child: Text(subtitle!, style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
                         ),
                     ],
@@ -101,19 +109,21 @@ class SheetScaffold extends StatelessWidget {
               ],
             ),
           ),
-          if (pinned != null) Padding(padding: const EdgeInsets.fromLTRB(24, 4, 24, 4), child: pinned),
+          if (pinned != null) Padding(padding: const EdgeInsets.fromLTRB(24, 4, 24, 8), child: pinned),
           Flexible(
             fit: fill ? FlexFit.tight : FlexFit.loose,
-            child: SingleChildScrollView(
+            child: EdgeFade(
+              child: SingleChildScrollView(
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                padding: EdgeInsets.fromLTRB(24, 12, 24, hasFooter ? 16 : 16 + tail),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
               ),
+            ),
           ),
-          if (footer != null)
+          if (hasFooter)
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+              padding: EdgeInsets.fromLTRB(24, 12, 24, 16 + tail),
               decoration: BoxDecoration(border: Border(top: BorderSide(color: context.cs.outlineVariant.withValues(alpha: 0.5)))),
               child: footer,
             ),
@@ -121,6 +131,29 @@ class SheetScaffold extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Мягкое затухание краёв прокручиваемого списка: содержимое не «обрезается» резко
+/// под строкой поиска и у нижнего края шторки, а уходит плавно.
+class EdgeFade extends StatelessWidget {
+  const EdgeFade({super.key, required this.child, this.extent = 12});
+  final Widget child;
+  final double extent;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (rect) {
+          final f = rect.height <= 0 ? 0.0 : (extent / rect.height).clamp(0.0, 0.5).toDouble();
+          return LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: const [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
+            stops: [0, f, 1 - f, 1],
+          ).createShader(rect);
+        },
+        child: child,
+      );
 }
 
 /// Задаёт шторке со списком и поиском постоянную высоту: список меняется при вводе,
@@ -188,15 +221,8 @@ Future<void> infoDialog(BuildContext context, String title, String message) => s
       ),
     );
 
-Future<DateTime?> pickDay(BuildContext context, DateTime initial) => showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-      helpText: 'Выберите дату',
-      cancelText: 'Отмена',
-      confirmText: 'Готово',
-    );
+/// Выбор одной даты в шторке Journal (календарь Material 3 Expressive).
+Future<DateTime?> pickDay(BuildContext context, DateTime initial) => showDayPicker(context, initial);
 
 Future<String?> promptText(BuildContext context, {required String title, String hint = ''}) =>
     showDialog<String>(context: context, builder: (ctx) => _PromptDialog(title: title, hint: hint));
