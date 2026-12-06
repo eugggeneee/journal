@@ -6,7 +6,7 @@
 
 ### README — 2026-12-06
 
-- Бейджи README заменены на готовые canonical-варианты `for-the-badge` только из [ileriayo/markdown-badges](https://github.com/ileriayo/markdown-badges); локальные кастомные SVG-ассеты удалены.
+- Бейджи README заменены на готовые canonical-варианты `for-the-badge` из [ileriayo/markdown-badges](https://github.com/ileriayo/markdown-badges); добавлены два динамических бейджа текущих стабильного и beta-релизов, локальные кастомные SVG-ассеты удалены.
 
 ### Бета расписания и Material 3 — 2026-12-06 11:26 Europe/Minsk
 
