@@ -2,8 +2,9 @@
 from html import escape
 
 from guides import TOPICS
-from layout import COOKIE, head, icon, shot
+from layout import PAGE_ART, head, shot
 from material import BASE
+from shapes import shape_svg
 
 PRIVACY = [
     ('Что хранит приложение', 'Записи и настройки Journal лежат на вашем устройстве. Расписание загружается с сайта колледжа, обновления проверяются через GitHub.'),
@@ -39,7 +40,7 @@ def help_content(page, gallery, key, title='Помощь', lead='Ответы н
     privacy = ''.join(f'<h3 style="margin-top:1.4rem">{t}</h3><p style="margin-top:.4rem;max-width:60ch">{p}</p>' for t, p in PRIVACY)
     tabs = ''.join(f'<button type="button" role="tab" data-tab="{k}" aria-selected="{"true" if i == 0 else "false"}">{v}</button>'
                    for i, (k, v) in enumerate((('faq', 'Вопросы'), ('feedback', 'Написать разработчику'), ('privacy', 'Приватность'))))
-    return (head(title, lead)
+    return (head(title, lead, PAGE_ART['help/'])
             + f'''<div class="wrap" data-tabs data-help><div class="tabs"><div class="seg" role="tablist" aria-label="Разделы помощи">{tabs}</div></div>
 <div data-pane="faq" id="faq">{faq}</div>
 <div data-pane="feedback" id="feedback"><p class="sub" style="margin-bottom:1.4rem">Форма шифрует текст и контакт. Для отправки войдите в GitHub: имя аккаунта и факт обращения будут видны в публичном Issue.</p>{feedback_form(page.assets["key"])}</div>
@@ -51,7 +52,7 @@ def help_page(page, gallery, key):
 
 
 def not_found(page):
-    body = f'''<div class="lost"><div class="cookie" style="top:14%;left:8%" aria-hidden="true">{COOKIE}</div><div><p class="time" aria-hidden="true">4:04</p>
+    body = f'''<div class="lost">{shape_svg('cookie', 'shape lost-shape', 'cookie,sunny,clover,flower')}<div><p class="time" aria-hidden="true">4:04</p>
 <h1>Такой пары в расписании нет</h1><p class="lead" style="margin-inline:auto">Страницы по этому адресу не нашлось. Ошибка в адресе или страницу переместили.</p>
 <div class="actions">{page.link("", "На главную", "btn")}{page.link("install/", "Установка", "btn alt")}{page.link("releases/", "Выпуски", "btn alt")}{page.link("help/", "Помощь", "btn alt")}</div></div></div>'''
     html = page.html('404', 'Страница не найдена', body, 'Страница не найдена')

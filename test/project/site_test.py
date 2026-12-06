@@ -7,6 +7,8 @@ from urllib.parse import unquote
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts/site'))
 from install import obtainium_url, panel
 from material import releases
+from shapes import POINTS, SHAPES, radii, shape_svg, shapes_json
+from layout import NAV, Page, ld, used_shapes
 
 
 def release(tag, prerelease=False, draft=False):
@@ -43,3 +45,36 @@ class SiteTest(unittest.TestCase):
         self.assertIsNotNone(re.search(pattern,'Journal v1.0.2-beta.4'))
         self.assertIsNone(re.search(pattern,'Journal v1.0.2-rc.1'))
         self.assertIsNone(re.search(pattern,'Journal v1.0.2'))
+
+
+class ExpressiveSiteTest(unittest.TestCase):
+    def test_shapes_share_one_grid_and_fit_viewbox(self):
+        for name in SHAPES:
+            values = radii(name)
+            self.assertEqual(len(values), POINTS)
+            self.assertLessEqual(max(values), 1)
+            self.assertGreater(min(values), .5)
+        self.assertEqual(set(json.loads(shapes_json())), set(SHAPES))
+
+    def test_static_shape_markup_and_usage(self):
+        svg = shape_svg('cookie', 'shape', 'cookie,sunny')
+        self.assertIn('data-morph="cookie,sunny"', svg)
+        self.assertEqual(used_shapes(svg), ['cookie', 'sunny'])
+
+    def test_menu_has_four_sections_and_no_screens_page(self):
+        self.assertEqual([route for route, _, _ in NAV], ['', 'install/', 'releases/', 'help/'])
+        self.assertFalse((Path(__file__).resolve().parents[2] / 'scripts/site/screens.py').exists())
+
+    def test_structured_data_is_escaped_json(self):
+        block = ld({'name': '</script><b>'})
+        self.assertNotIn('</script><b>', block)
+        self.assertEqual(block.count('</script>'), 1)
+
+    def test_structured_data_describes_app_on_home_and_crumbs_elsewhere(self):
+        assets = {'logo': '/journal/assets/logo.png'}
+        page = Page(assets, [])
+        page.app = {'version': 'v1.0.3', 'date': '2026-12-04'}
+        home = page.structured('', 'Journal')
+        self.assertIn('MobileApplication', home)
+        self.assertIn('"softwareVersion":"1.0.3"', home)
+        self.assertIn('BreadcrumbList', page.structured('help/', 'Помощь'))

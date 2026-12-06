@@ -71,7 +71,8 @@ def check(root):
         assert parser.lang == 'ru', name
     assert (root/'404.html').is_file()
     html_files = list(root.rglob('*.html'))
-    assert len(html_files) == 5, f'ожидались 4 основные страницы и 404, найдено {len(html_files)}'
+    assert len(html_files) == 5, f'ожидались 4 основных страницы и 404, найдено {len(html_files)}'
+    assert not any((root / old / 'index.html').exists() for old in ('ru', 'bel', 'en', 'ios', 'android', 'feedback', 'privacy', 'gallery')), 'legacy HTML не должен собираться'
     assert not list(root.glob('assets/fonts/spectral*')), 'шрифт Spectral больше не используется'
     print(f'{len(list(root.rglob("*.html")))} HTML')
 

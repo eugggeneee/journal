@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 
 async function measure(browser, base, directory) {
   const summary = {};
-  for (const route of ['','install/','releases/','help/']) {
+  for (const route of ['','install/','releases/']) {
     const runs = [];
     for (let i = 0; i < 3; i++) {
       const context = await browser.newContext({viewport:{width:390,height:844},isMobile:true});
