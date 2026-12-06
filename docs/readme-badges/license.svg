@@ -1,10 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="174" height="36" viewBox="0 0 174 36" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="188" height="44" viewBox="0 0 188 44" role="img" aria-labelledby="title desc">
   <title id="title">Лицензия MIT</title>
-  <desc id="desc">Material 3 Expressive бейдж лицензии MIT</desc>
-  <rect x="1" y="1" width="172" height="34" rx="17" fill="#1D1B20" stroke="#49454F"/>
-  <rect x="3" y="3" width="30" height="30" rx="11" fill="#F2B8D5"/>
-  <circle cx="28" cy="7" r="2" fill="#FFF7FB" opacity=".8"/>
-  <path d="M18 10v15m-6-12h12M12 25h12M14 13l-3 6h6zM22 13l-3 6h6z" fill="none" stroke="#402936" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="44" y="15" fill="#F8D9E7" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">лицензия</text>
-  <text x="44" y="28" fill="#CAC4D0" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700">MIT</text>
+  <desc id="desc">Выразительный бейдж лицензии MIT Journal в цветах логотипа</desc>
+  <path d="M22 1h144q20 0 20 20v2q0 20-20 20H22Q2 43 2 23v-2Q2 1 22 1Z" fill="#24242E" stroke="#55609E" stroke-width="1.5"/>
+  <path d="M8 14c2-8 12-11 20-7 8 4 12 13 8 21-4 8-14 11-22 6-7-4-9-13-6-20Z" fill="#8195FF"/>
+  <path d="M10 13c4-4 8-5 13-5" fill="none" stroke="#C3CBFA" stroke-width="2" stroke-linecap="round"/>
+  <path d="M22 13v17m-8-13h16M13 30h18M15 17l-4 7h8zM29 17l-4 7h8z" fill="none" stroke="#394DC3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="34" cy="32" r="2.5" fill="#879CFF"/>
+  <text x="52" y="17" fill="#C3CBFA" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">лицензия</text>
+  <text x="52" y="33" fill="#879CFF" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">MIT</text>
 </svg>

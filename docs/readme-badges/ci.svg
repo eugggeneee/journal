@@ -1,11 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="164" height="36" viewBox="0 0 164 36" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="174" height="44" viewBox="0 0 174 44" role="img" aria-labelledby="title desc">
   <title id="title">CI passing</title>
-  <desc id="desc">Material 3 Expressive бейдж успешной сборки CI</desc>
-  <rect x="1" y="1" width="162" height="34" rx="17" fill="#1D1B20" stroke="#49454F"/>
-  <rect x="3" y="3" width="30" height="30" rx="11" fill="#C8F2D1"/>
-  <circle cx="28" cy="7" r="2" fill="#F4FFF5" opacity=".8"/>
-  <circle cx="18" cy="18" r="7" fill="none" stroke="#203628" stroke-width="1.7"/>
-  <path d="m14.3 18.2 2.5 2.5 5-5.3" fill="none" stroke="#203628" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="44" y="15" fill="#D4F8D9" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">CI</text>
-  <text x="44" y="28" fill="#CAC4D0" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="700">passing</text>
+  <desc id="desc">Выразительный бейдж успешной сборки CI Journal в цветах логотипа</desc>
+  <path d="M22 1h130q20 0 20 20v2q0 20-20 20H22Q2 43 2 23v-2Q2 1 22 1Z" fill="#24242E" stroke="#55609E" stroke-width="1.5"/>
+  <path d="M9 9c6-6 16-5 22 1 6 7 5 17-2 23-7 5-18 2-22-5-4-7-3-14 2-19Z" fill="#879CFF"/>
+  <path d="M11 31c4 3 9 5 14 3" fill="none" stroke="#C3CBFA" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="22" cy="22" r="8" fill="none" stroke="#24242E" stroke-width="1.8"/>
+  <path d="m17.5 22.2 3 3 6-6.3" fill="none" stroke="#24242E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="34" cy="9" r="2.5" fill="#8195FF"/>
+  <text x="52" y="17" fill="#C3CBFA" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="700">CI</text>
+  <text x="52" y="33" fill="#879CFF" font-family="Arial,Helvetica,sans-serif" font-size="14" font-weight="700">passing</text>
 </svg>
