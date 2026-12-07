@@ -11,6 +11,7 @@ import 'package:journal/data/store.dart';
 import 'package:journal/logic/bells.dart';
 import 'package:journal/logic/schedule/schedule_parser.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
+import 'package:journal/logic/schedule/day_rules.dart';
 import 'package:journal/ui/absences/absence_sheet.dart';
 import 'package:journal/ui/grades/grade_sheet.dart';
 import 'package:journal/ui/kit/components/overview.dart';
@@ -62,7 +63,7 @@ class DemoRepo extends ScheduleRepo {
   @override
   Future<DayState> load(DateTime date, {bool force = false}) async {
     final cached = store.cachedSchedule('0000', date);
-    return DayState(cached == null ? DayStatus.sunday : DayStatus.ok, schedule: cached);
+    return DayState(cached == null ? DayStatus.dayOff : DayStatus.ok, schedule: cached, reason: cached == null ? RestReason.sunday : null);
   }
 }
 
