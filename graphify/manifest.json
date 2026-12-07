@@ -1,6 +1,6 @@
 {
-  "commit": "f1b54a109e13e44610df7aa049d5687c19bfc7b2",
-  "date": "2026-12-07T12:52:37+03:00",
+  "commit": "985b5314db2a175c1b1cade3c622414ede7a2100",
+  "date": "2026-12-07T13:28:55+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -41,6 +41,7 @@
     ".github/releases/v1.0.4-beta.3.md": "b784ecc9be4a89ca0b25dee8c07f9c8558c49f57",
     ".github/releases/v1.0.4-beta.4.md": "fb67bf17cf43179c35557bd2a69c05bb033a4bcc",
     ".github/releases/v1.0.4-beta.5.md": "2630d2bffd5d070baa979edbbd726c2c5bb5d523",
+    ".github/releases/v1.0.4-beta.6.md": "945dfbb2be4bdc459ac266afb3391a821b5e0895",
     ".github/workflows/ci.yml": "eb36a62792a22d9ad728d06a84c208d0ede58e87",
     ".github/workflows/graph.yml": "10f68f3fdf358a96aeb7d60149a91e4e4032ca22",
     ".github/workflows/native-icons.yml": "bb6788a554edbadfa96b8c83c163197a616f653c",
@@ -52,7 +53,7 @@
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
     ".impeccable/design.json": "2bc007e324556729f05157eef51df866f8d6218f",
     "AGENTS.md": "761dfc3bd7d2371c0203050c9a256acfb1074c2c",
-    "CHANGELOG.md": "9b899ec8724b6d35acf390eebb7baa82d02d8b13",
+    "CHANGELOG.md": "d51f3e82f81082e21f25ac34634f2a853865048b",
     "CONTRIBUTING.md": "95da479cff546eac9b70da8a7780f78c97978b68",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
@@ -586,7 +587,7 @@
     "lib/ui/tasks/tasks_page.dart": "48072a526543ed849010c6064233fd95eb5e7bac",
     "lib/ui/theme/app_theme.dart": "8287b1302077edcf0171d0cd37f3d30ea5b69913",
     "lib/ui/theme/page_transitions.dart": "bdabb3d8d198b3fb6547ef9c83f31ee1bceb467b",
-    "pubspec.yaml": "a0b8102562bc45b0009e36ac52a55fc8863f8f1f",
+    "pubspec.yaml": "2474006b6d06961a273843505c914eac716b31e0",
     "scripts/feedback/import_messages.py": "d78dff2e08272892d641c2c2739aedea81a19a67",
     "scripts/feedback/inbox.yml": "fe9fd44bd05d355c00ca1360e11e8db8fca70c40",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
@@ -615,7 +616,7 @@
     "scripts/screenshots/pack.py": "7ed06f62ec47919feee385fdabdaffc1719a3d3e",
     "scripts/screenshots/prepare.py": "b47be6a12468912de280d6d8cb6b5f407d325ba4",
     "scripts/screenshots/record.py": "56dcaf87e14846959c38327d9cbf268a745e91fe",
-    "scripts/screenshots/scenes.dart.in": "c7cfd6b878dd875e26f1b20a85b3be977581ed8b",
+    "scripts/screenshots/scenes.dart.in": "c9d92b1a45a928a68881fda93580b5bf8994755b",
     "scripts/site/archive.py": "2464935d68884ec6fb10e882cbed7ee5256e1d7b",
     "scripts/site/browser.cjs": "d0f94d3fcf32edd85a9208fa16cb63bc4599d9b2",
     "scripts/site/build.py": "924c949344c2e0bef4df654204fd4655a64f527a",
@@ -665,6 +666,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "fa43e8c6240f3f8d6eece2cace561cd4838dd1b046e0f9471339f04e16133c94",
-  "graphSHA256": "6bd107ab2eeac07b11bd1a465ed102f5323ccf04a8d80b2f484f58a80fdc71a2"
+  "treeSHA256": "5f1adb813240dc9b16be65c095bd4df9c077075d218def7ccaae3f7b915c42c0",
+  "graphSHA256": "60334012377a0858624bc32619245d86c798bf6caab7bf49b040e8caf786e13f"
 }
