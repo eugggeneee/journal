@@ -77,7 +77,7 @@ jobs:
           flutter create --platforms=ios --org eugggeneee --project-name journal .
           python3 scripts/icons/setup_ios.py
           cd ..
-          python3 scripts/screenshots/prepare.py capture-app
+          python3 capture-app/scripts/screenshots/prepare.py capture-app
           cd capture-app
           flutter pub get
       - name: Снять экраны iPhone
