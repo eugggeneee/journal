@@ -56,7 +56,7 @@ jobs:
   capture:
     needs: plan
     if: needs.plan.outputs.ready == 'false'
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 55
     env:
       TAG: ${{ needs.plan.outputs.tag }}
