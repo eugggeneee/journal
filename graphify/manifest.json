@@ -1,6 +1,6 @@
 {
-  "commit": "985b5314db2a175c1b1cade3c622414ede7a2100",
-  "date": "2026-12-07T13:28:55+03:00",
+  "commit": "1b889d66a441c8d0b464afb5f97ce41275fca978",
+  "date": "2026-12-07T13:51:02+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -46,7 +46,7 @@
     ".github/workflows/graph.yml": "10f68f3fdf358a96aeb7d60149a91e4e4032ca22",
     ".github/workflows/native-icons.yml": "bb6788a554edbadfa96b8c83c163197a616f653c",
     ".github/workflows/release.yml": "84a82459acd46ec923f88a4330636f527eadbf45",
-    ".github/workflows/screenshots.yml": "b32e2aefdd21727a518dd481536d880295cd49fb",
+    ".github/workflows/screenshots.yml": "abfd028c77922365d89f7c2fd416c681e3e9cf70",
     ".github/workflows/site-health.yml": "6ab936534346721502cb06eeb9019d170c532398",
     ".github/workflows/site.yml": "4d4f508a91a6ae42fc701ea7af391ac439cb1414",
     ".github/workflows/upgrade.yml": "a96d418e5e6c32754728889745b7a579cf56ddc0",
@@ -666,6 +666,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "5f1adb813240dc9b16be65c095bd4df9c077075d218def7ccaae3f7b915c42c0",
-  "graphSHA256": "60334012377a0858624bc32619245d86c798bf6caab7bf49b040e8caf786e13f"
+  "treeSHA256": "bfd38796c8216d37e4f0c5906e6282688a37a434e5af40d048d22345e10f3b64",
+  "graphSHA256": "c22f9c43171bd5a596a00b8a1fbc94738c44032a1b4fe3cf1e3923758d124ec0"
 }
