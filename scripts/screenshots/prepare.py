@@ -5,7 +5,7 @@ from pathlib import Path
 
 tool = Path(__file__).resolve().parent
 app = Path(sys.argv[1]).resolve()
-if app == tool.parents[1] or not (app / 'pubspec.yaml').is_file():
+if app == Path.cwd().resolve() or not (app / 'pubspec.yaml').is_file():
     raise SystemExit('Нужен отдельный checkout приложения')
 pubspec = app / 'pubspec.yaml'
 text = pubspec.read_text()
