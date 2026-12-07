@@ -71,7 +71,7 @@ class _SegmentCardState extends State<SegmentCard> {
   }) => Container(
     color: bg,
     alignment: alignment,
-    padding: const EdgeInsets.symmetric(horizontal: 24),
+    padding: const JournalInsets.symmetric(horizontal: 24),
     child: ValueListenableBuilder<double>(
       valueListenable: _swipe,
       builder: (context, progress, child) {
@@ -144,7 +144,7 @@ class _SegmentCardState extends State<SegmentCard> {
     final card = AnimatedPadding(
       duration: d,
       curve: Motion.standard,
-      padding: EdgeInsets.only(bottom: widget.index == widget.count - 1 ? 0 : 2),
+      padding: JournalInsets.only(bottom: widget.index == widget.count - 1 ? 0 : 2),
       child: PressScale(
         enabled: widget.onTap != null || widget.onLongPress != null,
         child: TweenAnimationBuilder<BorderRadius?>(
@@ -319,7 +319,7 @@ class JournalRow extends StatelessWidget {
                 ),
                 if (subtitle?.isNotEmpty == true)
                   Padding(
-                    padding: const EdgeInsets.only(top: 2),
+                    padding: const JournalInsets.only(top: 2),
                     child: Text(
                       subtitle!,
                       style: (compact ? context.tt.bodySmall : context.tt.bodyMedium)?.copyWith(

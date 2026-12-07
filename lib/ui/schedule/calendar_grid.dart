@@ -116,7 +116,7 @@ class CalendarBand extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.only(left: calendarGutter),
+          padding: const JournalInsets.only(left: calendarGutter),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: (end - start) * pixelsPerMinute, minWidth: double.infinity),
             child: child,
@@ -202,7 +202,7 @@ class CalendarDate extends StatelessWidget {
       label: '${isToday ? 'Сегодня, ' : ''}${longDate(date)}${marked ? ', есть записи' : ''}',
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        padding: const JournalInsets.symmetric(horizontal: 2, vertical: 2),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -212,9 +212,9 @@ class CalendarDate extends StatelessWidget {
               duration: duration,
               curve: Motion.standard,
               decoration: BoxDecoration(
-                color: selected ? cs.primary : Colors.transparent,
+                color: selected ? cs.primary : const Color(0x00000000),
                 borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
-                border: isToday && !selected ? Border.all(color: cs.primary, width: 1.5) : Border.all(color: Colors.transparent, width: 1.5),
+                border: isToday && !selected ? Border.all(color: cs.primary, width: 1.5) : Border.all(color: const Color(0x00000000), width: 1.5),
               ),
               child: Center(
                 child: FittedBox(
@@ -262,7 +262,7 @@ class CalendarDateDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
+    padding: const JournalInsets.only(top: 8),
     child: Divider(
       height: 1,
       color: context.cs.outlineVariant.withValues(alpha: .6),

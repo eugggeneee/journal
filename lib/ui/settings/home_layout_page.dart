@@ -55,7 +55,7 @@ class HomeLayoutPage extends StatelessWidget {
             const SubHeader('Главная', subtitle: 'Блоки и их порядок'),
             Inset(children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
                 child: Text(
                   'Выключите ненужное или передвиньте блок стрелками. Цветной блок дня остаётся сверху всегда.',
                   style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant, height: 1.35),
@@ -72,7 +72,7 @@ class HomeLayoutPage extends StatelessWidget {
                     final info = _info[id]!;
                     final visible = !hidden.contains(id);
                     return Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
+                      padding: const JournalInsets.fromLTRB(16, 10, 6, 10),
                       child: Row(children: [
                         AnimatedOpacity(
                           opacity: visible ? 1 : 0.5,

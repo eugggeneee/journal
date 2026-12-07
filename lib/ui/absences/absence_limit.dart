@@ -107,13 +107,13 @@ class _Banner extends StatelessWidget {
     final bg = tone.bg;
     final fg = tone.fg;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const JournalInsets.only(bottom: 12),
       child: Semantics(
         container: true,
         label: '$title. $text',
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 14, 6, 14),
+          padding: const JournalInsets.fromLTRB(16, 14, 6, 14),
           decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(28)),
           child: Row(
             children: [
@@ -257,7 +257,7 @@ class _LimitGauge extends StatelessWidget {
         ? 'Близко к лимиту'
         : 'Осталось часов';
     final body = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      padding: const JournalInsets.symmetric(horizontal: 8, vertical: 12),
       child: Column(
         children: [
           Wrap(
@@ -288,7 +288,7 @@ class _LimitGauge extends StatelessWidget {
                 child: child,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(10),
+                padding: const JournalInsets.all(10),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(

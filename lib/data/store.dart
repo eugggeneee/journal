@@ -25,8 +25,10 @@ class AppStore extends ChangeNotifier {
   List<Absence> absences = [];
   List<DayMark> marks = [];
   List<Task> tasks = [];
+  int _absenceVersion = 0;
   final Map<String, DaySchedule> _cache = {}; // 'группа|yyyy-MM-dd'
   bool get hasGroup => settings.group.isNotEmpty;
+  int get absencesVersion => _absenceVersion;
 
   static Future<AppStore> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -66,6 +68,7 @@ class AppStore extends ChangeNotifier {
     settings = restoredSettings;
     grades = restoredGrades;
     absences = restoredAbsences;
+    _absenceVersion = absences.isEmpty ? 0 : 1;
     marks = restoredMarks;
     tasks = restoredTasks;
   }
@@ -205,6 +208,7 @@ class AppStore extends ChangeNotifier {
 
   void saveAbsence(Absence a) {
     _putAbsence(a);
+    _absenceVersion++;
     _changed();
   }
 
@@ -213,17 +217,20 @@ class AppStore extends ChangeNotifier {
     for (final a in list) {
       _putAbsence(a);
     }
+    _absenceVersion++;
     _changed();
   }
 
   void deleteAbsence(String id) {
     absences.removeWhere((a) => a.id == id);
+    _absenceVersion++;
     _changed();
   }
 
   /// Удаляет пропуски дня; если [lessons] задан — только эти пары.
   void clearAbsencesOn(DateTime date, {Set<int>? lessons}) {
     absences.removeWhere((a) => sameDay(a.date, date) && (lessons == null || lessons.contains(a.lesson)));
+    _absenceVersion++;
     _changed();
   }
 
@@ -233,6 +240,7 @@ class AppStore extends ChangeNotifier {
   void restoreDay(DateTime date, List<Absence> snapshot) {
     absences.removeWhere((a) => sameDay(a.date, date));
     absences.addAll(snapshot);
+    _absenceVersion++;
     _changed();
   }
 
@@ -317,7 +325,7 @@ class AppStore extends ChangeNotifier {
   // ───────────────────────── лимиты и семестры ─────────────────────────
 
   /// Текущий семестр (на сегодня или на указанную дату).
-  Semester semesterOn([DateTime? now]) => semesterFor(now ?? DateTime.now(), settings.semesterSplits);
+  Semester semesterOn([DateTime? now]) => semesterFor(now ?? journalNow(), settings.semesterSplits);
 
   /// Завершает 1-й семестр: со дня [from] идёт 2-й, до 1 августа.
   bool endFirstSemester(DateTime from) {

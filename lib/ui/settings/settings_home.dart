@@ -135,7 +135,7 @@ class SettingsHomePage extends StatelessWidget {
                           openGroupPicker(context);
                         },
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 22, 20, 22),
+                          padding: const JournalInsets.fromLTRB(24, 22, 20, 22),
                           child: Row(children: [
                             const IconBox(icon: Icons.school_outlined, size: 64, glyphSize: 38),
                             const SizedBox(width: 18),

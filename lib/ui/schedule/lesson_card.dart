@@ -68,7 +68,7 @@ class LessonCard extends StatelessWidget {
                 border: Border.all(color: cs.outline, width: 2),
               )
             : null,
-        padding: const EdgeInsets.fromLTRB(16, 2, 8, 16),
+        padding: const JournalInsets.fromLTRB(16, 2, 8, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -108,7 +108,7 @@ class LessonCard extends StatelessWidget {
               for (final entry in slot.entries.where((e) => e.subject == subject))
                 if (entry.room.isNotEmpty || entry.teacher.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 2),
+                    padding: const JournalInsets.only(top: 4, bottom: 2),
                     child: Text(
                       [roomText(entry.room), entry.teacher].where((x) => x.isNotEmpty).join(' · '),
                       style: tt.bodyMedium?.copyWith(color: muted),
@@ -117,7 +117,7 @@ class LessonCard extends StatelessWidget {
             ],
             if (mark != null || absence != null)
               Padding(
-                padding: const EdgeInsets.only(top: 10),
+                padding: const JournalInsets.only(top: 10),
                 child: Wrap(
                   spacing: 4,
                   runSpacing: 4,
@@ -134,12 +134,12 @@ class LessonCard extends StatelessWidget {
               ),
             if (absence != null && absence.note.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const JournalInsets.only(top: 6),
                 child: Text(absence.note, style: tt.bodyMedium?.copyWith(color: fg)),
               ),
             if (bell != null && bell.hasBreak)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: const JournalInsets.only(top: 8),
                 child: Text(
                   '${bell.lunchInside ? 'Обед' : 'Перерыв'} · ${shortRange(bell.breakStart!, bell.breakEnd!)}',
                   style: tt.labelMedium?.copyWith(color: muted),

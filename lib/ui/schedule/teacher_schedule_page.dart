@@ -200,7 +200,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + safeBottom),
+          padding: JournalInsets.fromLTRB(16, 8, 16, 24 + safeBottom),
           children: [
             Row(children: [
               Expanded(
@@ -234,12 +234,12 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
             ],
             if (_error != null)
               Padding(
-                padding: const EdgeInsets.only(top: 12),
+                padding: const JournalInsets.only(top: 12),
                 child: Material(
                   color: cs.errorContainer,
                   borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const JournalInsets.all(16),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -253,17 +253,17 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
               ),
             if (!_loading && _teacher.isEmpty)
               const Padding(
-                padding: EdgeInsets.only(top: 56),
+                padding: JournalInsets.only(top: 56),
                 child: EmptyState(icon: Icons.person_search_rounded, title: 'Выберите преподавателя', message: 'После загрузки дней здесь будут доступны все преподаватели из таблицы расписания.'),
               ),
             if (!_loading && _teacher.isNotEmpty && byDay.isEmpty)
               const Padding(
-                padding: EdgeInsets.only(top: 56),
+                padding: JournalInsets.only(top: 56),
                 child: EmptyState(icon: Icons.event_busy_rounded, title: 'Пар не найдено', message: 'В выбранном диапазоне у этого преподавателя нет опубликованных занятий.'),
               ),
             for (final entry in byDay.entries) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
+                padding: const JournalInsets.fromLTRB(4, 24, 4, 8),
                 child: Row(children: [
                   Expanded(
                     child: Text(
@@ -279,7 +279,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                   index: i,
                   count: entry.value.length,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    padding: const JournalInsets.fromLTRB(16, 14, 16, 14),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

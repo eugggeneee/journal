@@ -12,10 +12,10 @@ import 'widgets.dart';
 
 /// Итоговая карточка страницы: тональная поверхность с общей формой и внутренними отступами.
 class HeroCard extends StatelessWidget {
-  const HeroCard({super.key, required this.tone, required this.child, this.padding = const EdgeInsets.all(20)});
+  const HeroCard({super.key, required this.tone, required this.child, this.padding = const JournalInsets.all(20)});
   final Tone tone;
   final Widget child;
-  final EdgeInsets padding;
+  final JournalInsets padding;
 
   @override
   Widget build(BuildContext context) => Appear(
@@ -97,7 +97,7 @@ class ValuePill extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedContainer(
     duration: Motion.short,
     curve: Motion.standard,
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    padding: const JournalInsets.symmetric(horizontal: 14, vertical: 8),
     decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(18)),
     child: AnimatedDefaultTextStyle(
       duration: Motion.short,
@@ -136,7 +136,7 @@ class OverviewCard extends StatelessWidget {
       count: count,
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+        padding: const JournalInsets.fromLTRB(18, 14, 14, 14),
         child: Row(
           children: [
             Expanded(
@@ -288,7 +288,7 @@ class SliverFilterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverToBoxAdapter(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const JournalInsets.fromLTRB(16, 8, 16, 0),
       child: Align(
         alignment: Alignment.centerLeft,
         child: FilterButton(
@@ -311,7 +311,7 @@ class SliverNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverToBoxAdapter(
     child: Padding(
-      padding: const EdgeInsets.all(32),
+      padding: const JournalInsets.all(32),
       child: Center(
         child: Text(
           text,

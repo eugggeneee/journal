@@ -85,6 +85,33 @@ class SubHeader extends StatelessWidget {
 }
 
 /// Страница с закреплённой шапкой: название всегда в самом верху, при прокрутке шапка остаётся на месте.
+class PageScroll extends StatelessWidget {
+  const PageScroll({
+    super.key,
+    required this.header,
+    required this.slivers,
+    this.onRefresh,
+    this.bottomGap,
+  });
+  final Widget header;
+  final List<Widget> slivers;
+  final Future<void> Function()? onRefresh;
+  final double? bottomGap;
+
+  @override
+  Widget build(BuildContext context) {
+    final view = CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        header,
+        ...slivers,
+        SliverToBoxAdapter(child: SizedBox(height: bottomGap ?? (FabScope.of(context) ? kFabClearance : JournalLayout.sectionGap))),
+      ],
+    );
+    return onRefresh == null ? view : RefreshIndicator(onRefresh: onRefresh!, child: view);
+  }
+}
+
 class LargePage extends StatelessWidget {
   const LargePage({
     super.key,
@@ -93,7 +120,7 @@ class LargePage extends StatelessWidget {
     this.subtitle,
     this.actions = const [],
     this.onRefresh,
-    this.bottomGap = kFabClearance,
+    this.bottomGap,
   });
   final String title;
   final String? subtitle;
@@ -102,15 +129,15 @@ class LargePage extends StatelessWidget {
   final Future<void> Function()? onRefresh;
 
   /// Запас снизу: под плавающую кнопку нужен [kFabClearance], на страницах без кнопки достаточно небольшого.
-  final double bottomGap;
+  final double? bottomGap;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final view = CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverAppBar(
+    final view = PageScroll(
+      bottomGap: bottomGap,
+      onRefresh: onRefresh,
+      header: SliverAppBar(
           pinned: true,
           toolbarHeight: kHeaderHeight,
           titleSpacing: 20,
@@ -118,12 +145,10 @@ class LargePage extends StatelessWidget {
           title: PageTitle(title, subtitle: subtitle),
           actions: actions,
         ),
-        ...slivers,
-        SliverToBoxAdapter(child: SizedBox(height: bottomGap)),
-      ],
+      slivers: slivers,
     );
     return ContentFrame(
-      child: onRefresh == null ? view : RefreshIndicator(onRefresh: onRefresh!, child: view),
+      child: view,
     );
   }
 }
@@ -136,7 +161,7 @@ class Inset extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SliverPadding(
-    padding: EdgeInsets.fromLTRB(16, top, 16, 0),
+    padding: JournalInsets.fromLTRB(16, top, 16, 0),
     sliver: SliverList.list(children: children),
   );
 }
@@ -158,7 +183,7 @@ class SectionHeader extends StatelessWidget {
     final row = Semantics(
       header: true,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(4, top, 4, 8),
+        padding: JournalInsets.fromLTRB(4, top, 4, 8),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,

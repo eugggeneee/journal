@@ -67,7 +67,7 @@ class AbsenceSettingsPage extends StatelessWidget {
       Appear(
         index: 1,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          padding: const JournalInsets.fromLTRB(20, 18, 20, 20),
           decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(28)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
@@ -96,7 +96,7 @@ class AbsenceSettingsPage extends StatelessWidget {
               child: canEnd
                   ? Padding(
                       key: const ValueKey('end'),
-                      padding: const EdgeInsets.only(top: 16),
+                      padding: const JournalInsets.only(top: 16),
                       child: FilledButton.icon(
                         icon: const Icon(Icons.flag_rounded),
                         label: const Text('Завершить 1-й семестр'),
@@ -106,7 +106,7 @@ class AbsenceSettingsPage extends StatelessWidget {
                   : second
                       ? Padding(
                           key: const ValueKey('reopen'),
-                          padding: const EdgeInsets.only(top: 16),
+                          padding: const JournalInsets.only(top: 16),
                           child: OutlinedButton.icon(
                             icon: const Icon(Icons.undo_rounded),
                             label: const Text('Вернуть 1-й семестр'),

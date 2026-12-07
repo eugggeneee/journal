@@ -114,7 +114,7 @@ class _BellsPageState extends State<BellsPage> {
       rows.add(gap == null
           ? const SizedBox(height: 8)
           : Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const JournalInsets.symmetric(vertical: 6),
               child: Center(
                 child: Pill(
                   gap,
@@ -182,7 +182,7 @@ class _BellsPageState extends State<BellsPage> {
       backgroundColor: cs.surface,
       bottomNavigationBar: widget.setup ? SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          padding: const JournalInsets.fromLTRB(16, 8, 16, 12),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('Подтверждено ${store.settings.confirmedBells.length} из 3'),
             const SizedBox(height: 6),
@@ -208,7 +208,7 @@ class _BellsPageState extends State<BellsPage> {
               LayoutBuilder(builder: (context, box) => SegmentedButton<String>(
                 direction: box.maxWidth / MediaQuery.textScalerOf(context).scale(1) < 310 ? Axis.vertical : Axis.horizontal,
                 showSelectedIcon: false,
-                style: SegmentedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
+                style: SegmentedButton.styleFrom(padding: const JournalInsets.symmetric(horizontal: 6)),
                 segments: [
                   for (final key in kBellKeys)
                     ButtonSegment(
@@ -222,7 +222,7 @@ class _BellsPageState extends State<BellsPage> {
                 onSelectionChanged: (keys) => setState(() => _key = keys.single),
               )),
               Padding(
-                padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+                padding: const JournalInsets.fromLTRB(8, 12, 8, 0),
                 child: Text(hint, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant, height: 1.35)),
               ),
               if (presets.isNotEmpty) const SectionHeader('Готовые расписания', top: 20),
@@ -236,7 +236,7 @@ class _BellsPageState extends State<BellsPage> {
                     title: presets[i].title,
                     subtitle: presets[i].subtitle,
                     trailing: Padding(
-                      padding: const EdgeInsets.only(right: 6),
+                      padding: const JournalInsets.only(right: 6),
                       child: Icon(
                         p.sameAs(presets[i].profile) ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
                         color: p.sameAs(presets[i].profile) ? cs.primary : cs.onSurfaceVariant,
@@ -249,9 +249,9 @@ class _BellsPageState extends State<BellsPage> {
                     ? const SizedBox(key: ValueKey('problem-none'), width: double.infinity)
                     : Padding(
                         key: ValueKey(problem),
-                        padding: const EdgeInsets.only(top: 12),
+                        padding: const JournalInsets.only(top: 12),
                         child: Container(
-                          padding: const EdgeInsets.all(14),
+                          padding: const JournalInsets.all(14),
                           decoration: BoxDecoration(color: cs.errorContainer, borderRadius: BorderRadius.circular(20)),
                           child: Row(children: [
                             const IconBox(icon: Icons.error_outline_rounded, size: 32, glyphSize: 20),
@@ -264,7 +264,7 @@ class _BellsPageState extends State<BellsPage> {
               SectionHeader('Пары', trailing: nums.isEmpty ? null : pairsText(nums.length)),
               if (nums.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                  padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
                   child: Text('Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.', style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant, height: 1.35)),
                 ),
               ...rows,
@@ -320,7 +320,7 @@ class _PairRow extends StatelessWidget {
         appear: false,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+          padding: const JournalInsets.fromLTRB(16, 12, 14, 12),
           child: Row(children: [
             NumberBadge('$n', tone: neutralTone(context), size: 46, round: false),
             const SizedBox(width: 14),
@@ -453,7 +453,7 @@ class _PairSheet extends StatelessWidget {
           child: InkWell(
             onTap: () => _toggleBreak(context, store, p, s),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+              padding: const JournalInsets.fromLTRB(16, 12, 8, 12),
               child: Row(children: [
                 Icon(s.lunchInside ? Icons.restaurant_rounded : Icons.coffee_rounded, color: s.hasBreak ? cs.tertiary : cs.onSurfaceVariant),
                 const SizedBox(width: 14),
@@ -528,7 +528,7 @@ class _HalvesBar extends StatelessWidget {
         );
 
     return Padding(
-      padding: const EdgeInsets.only(left: 8),
+      padding: const JournalInsets.only(left: 8),
       child: LayoutBuilder(builder: (context, box) {
         final free = (box.maxWidth - _space * 2).clamp(0.0, double.infinity).toDouble();
         final gapW = (free * gap / (a + gap + b)).clamp(_minGap, free * 0.5 < _minGap ? _minGap : free * 0.5).toDouble();
@@ -635,13 +635,13 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
           child: (lunchAfter > 0 && lunchAfter < count)
               ? Padding(
                   key: const ValueKey('lunch'),
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const JournalInsets.only(top: 8),
                   child: _Stepper(label: 'Длительность обеда', value: lunch, min: 10, max: 120, step: 5, suffix: ' мин', onChanged: (v) => setState(() => lunch = v)),
                 )
               : const SizedBox.shrink(key: ValueKey('lunch-none')),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 4),
+          padding: const JournalInsets.fromLTRB(4, 14, 4, 4),
           child: Text(
             last == null
                 ? 'Слишком поздно: пары не помещаются в сутки.'
@@ -651,7 +651,7 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+          padding: const JournalInsets.fromLTRB(4, 4, 4, 0),
           child: Text('Дальше любое время можно поправить вручную.', style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
         ),
       ],
@@ -677,12 +677,12 @@ class _Stepper extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const JournalInsets.only(bottom: 6),
       child: Material(
         color: cs.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 4, 6, 4),
+          padding: const JournalInsets.fromLTRB(18, 4, 6, 4),
           child: Row(children: [
             Expanded(child: Text(label, style: context.tt.bodyLarge?.copyWith(fontWeight: FontWeight.w600))),
             IconButton(

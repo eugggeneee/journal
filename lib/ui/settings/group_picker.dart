@@ -91,7 +91,7 @@ class _GroupSheetState extends State<GroupSheet> {
     final String stateKey;
     if (_loading) {
       stateKey = 'loading';
-      body = const Padding(padding: EdgeInsets.symmetric(vertical: 56), child: Center(child: CircularProgressIndicator()));
+      body = const Padding(padding: JournalInsets.symmetric(vertical: 56), child: Center(child: CircularProgressIndicator()));
     } else if (_offline) {
       stateKey = 'offline';
       body = _Notice(
@@ -109,7 +109,7 @@ class _GroupSheetState extends State<GroupSheet> {
     } else if (filtered.isEmpty) {
       stateKey = 'nomatch';
       body = Padding(
-        padding: const EdgeInsets.symmetric(vertical: 28),
+        padding: const JournalInsets.symmetric(vertical: 28),
         child: Center(
           child: Text(
             manualOk ? 'Такой группы нет в списке — можно ввести номер вручную' : 'Такой группы нет в списке',
@@ -122,7 +122,7 @@ class _GroupSheetState extends State<GroupSheet> {
       stateKey = 'grid';
       body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+          padding: const JournalInsets.fromLTRB(8, 4, 8, 10),
           child: Text(
             query.isEmpty ? 'Группы на сайте · ${_groups.length}' : 'Найдено: ${filtered.length}',
             style: context.tt.labelLarge?.copyWith(color: cs.primary, fontWeight: JournalType.emphasis),
@@ -254,7 +254,7 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 8),
+        padding: const JournalInsets.only(top: 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(icon, color: context.cs.onSurfaceVariant),

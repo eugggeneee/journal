@@ -10,6 +10,7 @@ import '../../logic/bells.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
 import '../kit/components/widgets.dart' show segmentRadius;
+import '../kit/animation/motion.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'calendar_grid.dart';
 import 'lesson_card.dart';
@@ -43,7 +44,7 @@ class _WeekViewState extends State<WeekView> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+    _timer = Timer.periodic(Motion.weekTick, (_) {
       if (dayDiff(today(), monday) >= 0 && dayDiff(today(), monday) < 7) setState(() {});
     });
   }
@@ -133,7 +134,6 @@ class _WeekViewState extends State<WeekView> {
       final notes = store.marksOn(date).where((m) => m.wholeDay || !slots[i].any((s) => s.number == m.lesson));
       final status = switch (state?.status) {
         null => 'Загрузка…',
-        DayStatus.sunday => 'Выходной',
         DayStatus.dayOff => 'Выходной',
         DayStatus.noGroup => 'Нет пар',
         DayStatus.notPublished => 'Нет расписания',
@@ -143,7 +143,7 @@ class _WeekViewState extends State<WeekView> {
         _ => null,
       };
       Widget entry(String label, VoidCallback tap, {bool marked = false, Color? background}) => Padding(
-        padding: const EdgeInsets.all(2),
+        padding: const JournalInsets.all(2),
         child: Material(
           color: background ?? (marked ? cs.tertiaryContainer : cs.surfaceContainer),
           borderRadius: BorderRadius.circular(8),
@@ -151,7 +151,7 @@ class _WeekViewState extends State<WeekView> {
             onTap: tap,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.all(5),
+              padding: const JournalInsets.all(5),
               child: Text(
                 label,
                 maxLines: 2,
@@ -180,7 +180,7 @@ class _WeekViewState extends State<WeekView> {
     }
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const JournalInsets.symmetric(horizontal: 12),
       child: Column(
         children: [
           Row(
@@ -231,7 +231,7 @@ class _WeekViewState extends State<WeekView> {
                       SizedBox(
                         width: calendarGutter,
                         child: Padding(
-                          padding: const EdgeInsets.only(top: 6),
+                          padding: const JournalInsets.only(top: 6),
                           child: Text('День', style: context.tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
                         ),
                       ),
@@ -308,7 +308,7 @@ class _WeekEvent extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(borderRadius: radius, border: live ? Border.all(color: context.cs.outline, width: 2) : null),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 7, 6, 6),
+              padding: const JournalInsets.fromLTRB(10, 7, 6, 6),
               child: LayoutBuilder(
                 builder: (context, box) {
                   final titleStyle = context.tt.bodySmall!.copyWith(

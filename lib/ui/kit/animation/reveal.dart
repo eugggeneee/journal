@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/dates.dart';
 import 'motion.dart';
 
 /// Запоминает, какие записи (отметки, пропуски) появились уже после первого показа списка —
 /// именно они должны плавно «въезжать», а не все сразу при открытии страницы.
 class FreshTracker {
   static final DateTime _epoch = DateTime.fromMillisecondsSinceEpoch(0);
-  static const Duration _window = Duration(milliseconds: 900);
+  static const Duration _window = Motion.freshWindow;
 
   final Map<String, DateTime> _first = {};
   bool _primed = false;
@@ -17,7 +18,7 @@ class FreshTracker {
   void sync(Iterable<String> ids) {
     final live = ids.toSet();
     _first.removeWhere((id, _) => !live.contains(id));
-    final now = DateTime.now();
+    final now = journalNow();
     for (final id in live) {
       _first.putIfAbsent(id, () => _primed ? now : _epoch);
     }
@@ -27,7 +28,7 @@ class FreshTracker {
   /// Запись только что добавлена (или восстановлена кнопкой «Отменить»).
   bool isFresh(String id) {
     final t = _first[id];
-    return t != null && DateTime.now().difference(t) < _window;
+    return t != null && journalNow().difference(t) < _window;
   }
 }
 

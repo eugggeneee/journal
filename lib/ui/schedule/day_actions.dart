@@ -62,7 +62,7 @@ class DayToolbar extends StatelessWidget {
       if (shortDay) kShortDayMark,
     ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+      padding: const JournalInsets.fromLTRB(4, 8, 4, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

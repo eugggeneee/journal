@@ -24,7 +24,7 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
       builder: (ctx) => Dialog(
         backgroundColor: ctx.cs.surfaceContainerLow,
         clipBehavior: Clip.antiAlias,
-        insetPadding: const EdgeInsets.all(24),
+        insetPadding: const JournalInsets.all(24),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: 560, maxHeight: size.height * 0.9),
           child: builder(ctx),
@@ -80,12 +80,12 @@ class SheetScaffold extends StatelessWidget {
     final tail = keyboard > 0 ? 0.0 : safe;
     final hasFooter = footer != null;
     return Padding(
-      padding: EdgeInsets.only(bottom: keyboard),
+      padding: JournalInsets.only(bottom: keyboard),
       child: Column(
         mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
+            padding: JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
             child: Row(
               children: [
                 if (leading != null) ...[leading!, const SizedBox(width: 14)],
@@ -99,7 +99,7 @@ class SheetScaffold extends StatelessWidget {
                       ),
                       if (subtitle != null)
                         Padding(
-                          padding: const EdgeInsets.only(top: 4),
+                          padding: const JournalInsets.only(top: 4),
                           child: Text(subtitle!, style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
                         ),
                     ],
@@ -109,13 +109,13 @@ class SheetScaffold extends StatelessWidget {
               ],
             ),
           ),
-          if (pinned != null) Padding(padding: const EdgeInsets.fromLTRB(24, 4, 24, 8), child: pinned),
+          if (pinned != null) Padding(padding: const JournalInsets.fromLTRB(24, 4, 24, 8), child: pinned),
           Flexible(
             fit: fill ? FlexFit.tight : FlexFit.loose,
             child: EdgeFade(
               child: SingleChildScrollView(
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(24, 12, 24, hasFooter ? 16 : 16 + tail),
+                padding: JournalInsets.fromLTRB(24, 12, 24, hasFooter ? 16 : 16 + tail),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
               ),
             ),
@@ -123,7 +123,7 @@ class SheetScaffold extends StatelessWidget {
           if (hasFooter)
             Container(
               width: double.infinity,
-              padding: EdgeInsets.fromLTRB(24, 12, 24, 16 + tail),
+              padding: JournalInsets.fromLTRB(24, 12, 24, 16 + tail),
               decoration: BoxDecoration(border: Border(top: BorderSide(color: context.cs.outlineVariant.withValues(alpha: 0.5)))),
               child: footer,
             ),
@@ -148,7 +148,7 @@ class EdgeFade extends StatelessWidget {
           return LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: const [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
+            colors: const [const Color(0x00000000), const Color(0xFF000000), const Color(0xFF000000), const Color(0x00000000)],
             stops: [0, f, 1 - f, 1],
           ).createShader(rect);
         },

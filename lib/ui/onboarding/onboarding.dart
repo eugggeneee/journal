@@ -102,7 +102,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+                    padding: const JournalInsets.fromLTRB(24, 8, 24, 12),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       _Dots(count: _count, index: _page),
                       const SizedBox(height: 18),
@@ -138,7 +138,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   Widget _fit(List<Widget> children) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      padding: const JournalInsets.symmetric(horizontal: 24, vertical: 12),
       child: Column(mainAxisSize: MainAxisSize.min, children: children),
     ),
   );
@@ -193,7 +193,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       Appear(
         index: 2,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          padding: const JournalInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(100)),
           child: Text('Дневник студента МГТЭК', textAlign: TextAlign.center, style: context.tt.titleSmall?.copyWith(color: cs.onTertiaryContainer, fontWeight: JournalType.emphasis)),
         ),
@@ -220,7 +220,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   Widget _info(BuildContext context, String title, String subtitle, IconData icon, Widget rows) => ListView(
-    padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+    padding: const JournalInsets.fromLTRB(24, 24, 24, 12),
     children: [
       Align(child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
@@ -229,7 +229,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         builder: (_, t, child) => Transform.translate(
           offset: Offset(context.reduceMotion ? 0 : (1 - t) * 18, 0), child: child),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 12),
+          padding: const JournalInsets.symmetric(horizontal: 26, vertical: 12),
           decoration: ShapeDecoration(shape: const StadiumBorder(), color: context.cs.secondaryContainer),
           child: Icon(icon, size: 36, color: context.cs.onSecondaryContainer),
         ),
@@ -280,7 +280,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                   );
                 },
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: const JournalInsets.all(20),
                   child: Row(children: [
                     const IconBox(icon: Icons.groups_rounded, size: 64, glyphSize: 38),
                     const SizedBox(width: 18),
@@ -342,7 +342,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         ),
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+        padding: const JournalInsets.fromLTRB(12, 14, 12, 0),
         child: Text(
           'Выберите время для будней, субботы и сокращённого дня. Расписания можно изменить позже.',
           textAlign: TextAlign.center,
@@ -490,7 +490,7 @@ class _Dots extends StatelessWidget {
           AnimatedContainer(
             duration: context.motion(Motion.short),
             curve: Motion.standard,
-            margin: const EdgeInsets.symmetric(horizontal: 4),
+            margin: const JournalInsets.symmetric(horizontal: 4),
             width: i == index ? 26 : 8,
             height: 8,
             decoration: BoxDecoration(

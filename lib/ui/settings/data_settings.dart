@@ -82,7 +82,7 @@ class DataSettingsPage extends StatelessWidget {
             child: SettingsTile(icon: tiles[i].$1, title: tiles[i].$2, subtitle: tiles[i].$3),
           )),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 0),
+          padding: const JournalInsets.fromLTRB(12, 16, 12, 0),
           child: Text(
             'Отметки, пропуски и пометки хранятся только на этом устройстве. Расписание берётся с сайта bseumtc.by.',
             style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant, height: 1.4),
