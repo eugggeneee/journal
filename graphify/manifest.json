@@ -1,6 +1,6 @@
 {
-  "commit": "1b889d66a441c8d0b464afb5f97ce41275fca978",
-  "date": "2026-12-07T13:51:02+03:00",
+  "commit": "10b63bc390a2f4a5a509bcfe3a0fe0f4e9275ae2",
+  "date": "2026-12-07T13:55:36+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -614,7 +614,7 @@
     "scripts/screenshots/latest.py": "1a5f94be54f15310b548e5bd32add20bbe64951e",
     "scripts/screenshots/mockups.py": "082b5f41bc357a80cd48380afcacd45e2b430864",
     "scripts/screenshots/pack.py": "7ed06f62ec47919feee385fdabdaffc1719a3d3e",
-    "scripts/screenshots/prepare.py": "b47be6a12468912de280d6d8cb6b5f407d325ba4",
+    "scripts/screenshots/prepare.py": "4fe2e627bc9d3af581b85c0034b1287ee1d06587",
     "scripts/screenshots/record.py": "56dcaf87e14846959c38327d9cbf268a745e91fe",
     "scripts/screenshots/scenes.dart.in": "c9d92b1a45a928a68881fda93580b5bf8994755b",
     "scripts/site/archive.py": "2464935d68884ec6fb10e882cbed7ee5256e1d7b",
@@ -666,6 +666,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "bfd38796c8216d37e4f0c5906e6282688a37a434e5af40d048d22345e10f3b64",
-  "graphSHA256": "c22f9c43171bd5a596a00b8a1fbc94738c44032a1b4fe3cf1e3923758d124ec0"
+  "treeSHA256": "1861e2a2eb96df41c9d29c2cd49d3c319acd867afb89d8a54d3d20000b02c288",
+  "graphSHA256": "46b8c11ff040803290140155c2e707a2d60df68ac6ea60b7ddd0e7e5e6830376"
 }
