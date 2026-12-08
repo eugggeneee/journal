@@ -137,6 +137,7 @@ flutter run
 
 | Документ | Содержание |
 |---|---|
+| [AGENTS.md](AGENTS.md) | Вход для агентов: карта проекта, настройка и выбор скилла |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Порядок работы и проверки перед коммитом |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Структура проекта, слои, данные |
 | [docs/STYLE.md](docs/STYLE.md) | Правила кода и интерфейса |

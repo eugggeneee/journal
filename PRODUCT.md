@@ -1,7 +1,5 @@
 # Journal · сайт приложения
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
 web

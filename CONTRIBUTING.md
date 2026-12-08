@@ -2,6 +2,8 @@
 
 ## Перед началом
 
+Для агентов начальная точка: [AGENTS.md](AGENTS.md). В нём карта проекта, скиллы и проверки по типу задачи.
+
 1. Прочитать документы: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/STYLE.md](docs/STYLE.md), [docs/COMMITS.md](docs/COMMITS.md), [docs/VERSIONING.md](docs/VERSIONING.md), [docs/TESTING.md](docs/TESTING.md).
 2. Подготовить окружение: команды в [README.md](README.md#разработка).
 
