@@ -7,8 +7,8 @@
 ```
 journal/
   .github/
-    workflows/          CI, release, native-icons, upgrade, site, screenshots
-    releases/           vX.Y.Z.md: текст релиза стабильной версии
+    workflows/          CI, release, native-icons, upgrade, site, site-health, screenshots и graph
+    releases/           заметки к стабильным и предварительным выпускам
     ISSUE_TEMPLATE/     шаблоны issue
     release-notes.md    шаблон оформления релиза
     dependabot.yml, PULL_REQUEST_TEMPLATE.md
@@ -17,7 +17,7 @@ journal/
   docs/
     logo.png            логотип для README
     ARCHITECTURE.md, COMMITS.md, PRERELEASES.md, RELEASING.md,
-    STYLE.md, TESTING.md, VERSIONING.md
+    SITE.md, STYLE.md, TESTING.md, VERSIONING.md
   lib/
     core/               даты, вибро, палитра тем, смена значка
     data/               models.dart (модели), store.dart (хранилище)
@@ -36,11 +36,16 @@ journal/
   scripts/
     icons/              генерация и подключение значков тем; мастер bell.svg, подготовка растров и экспорт нативных превью
     screenshots/        сценарий iOS, сборка галерей и фирменных макетов
-    project/            check.py, layers.py, version.py
+    project/            проверки репозитория и обновлений, граф, слои и версии
+    site/               сборка страниц, история медиа и проверки сайта
+    feedback/           импорт зашифрованных обращений
     release/            ключ подписи Android и генератор каталога AltStore из опубликованного IPA
-  site/ios/             страница добавления источника в AltStore Classic и SideStore
+  site/
+    assets/             CSS, JavaScript и локальные шрифты
+    feedback/           клиентская форма шифрования; сборка через npm
+  graphify/             переносимый снимок графа и его просмотрщик
   test/
-    data/ logic/ project/ fixtures/
+    data/ logic/ project/ ui/ fixtures/
   CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, README.md, LICENSE
 ```
 
