@@ -45,6 +45,9 @@ def icon(name):
 COOKIE = shape_svg('cookie', 'shape')
 
 
+MONTHS = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split()
+
+
 def human_date(iso):
     y, m, d = iso.split('-')
     return f'{int(d)} {MONTHS[int(m) - 1]} {y}'

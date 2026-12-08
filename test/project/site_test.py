@@ -7,7 +7,7 @@ from urllib.parse import unquote
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts/site'))
 from help_pages import help_page
 from install import obtainium_url, panel
-from layout import Page
+from layout import Page, human_date
 from material import releases
 from shapes import POINTS, SHAPES, radii, shape_svg, shapes_json
 from layout import NAV, Page, ld, used_shapes
@@ -19,6 +19,10 @@ def release(tag, prerelease=False, draft=False):
 
 
 class SiteTest(unittest.TestCase):
+    def test_release_date_in_russian(self):
+        self.assertEqual(human_date('2026-12-01'), '1 декабря 2026')
+        self.assertEqual(human_date('2027-01-09'), '9 января 2027')
+
     def test_help_with_gallery_renders_both_themes(self):
         class Gallery:
             def has(self, path):
