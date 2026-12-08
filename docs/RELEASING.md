@@ -78,7 +78,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 ## iOS
 
-Сборка без подписи Apple, платный аккаунт разработчика не нужен. Подпись ставят AltStore или Sideloadly при установке. App Store и TestFlight таким способом недоступны.
+Сборка без подписи Apple, платный аккаунт разработчика не нужен. Перед установкой подпишите IPA. App Store и TestFlight таким способом недоступны.
 
 После публикации проверьте Assets тега на GitHub: APK, IPA и SHA256SUMS. Для стабильного релиза автоматически запускается съёмка галереи.
 
