@@ -197,7 +197,7 @@ void main() {
     repo = _FixtureRepo(store);
     await screen(tester, const SettingsHomePage(), scroll: false);
     await tester.scrollUntilVisible(find.text('Версия ${ReleaseUpdates.buildVersion}'), 400);
-    expect(find.text('Доступно обновление до 99.0.0. Для AltStore Classic и Obtainium откройте обновления в том же приложении.'), findsOneWidget);
+    expect(find.text('Доступно обновление до 99.0.0. Файлы обновления доступны в GitHub Releases.'), findsOneWidget);
   });
 
   testWidgets('отсчёт до внутреннего перерыва, во время перерыва и после занятий', (tester) async {

@@ -206,7 +206,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" build
 
-      - name: Упаковка IPA (для AltStore / Sideloadly)
+      - name: Упаковка неподписанного IPA
         env:
           TAG: ${{ needs.meta.outputs.tag }}
         run: |
@@ -227,7 +227,7 @@ jobs:
     needs: [meta, android, ios]
     runs-on: ubuntu-latest
     permissions:
-      actions: write         # обновить каталог и запустить съёмку
+      actions: write         # запустить съёмку после стабильного выпуска
       contents: write        # создать релиз и загрузить файлы
       id-token: write        # подпись-аттестация сборок
       attestations: write
@@ -304,9 +304,6 @@ jobs:
               --verify-tag \
               "${FLAGS[@]}"
           fi
-
-      - name: Обновить каталоги AltStore
-        run: gh workflow run altstore.yml --ref main
 
       - name: Собрать галерею опубликованного стабильного релиза
         if: ${{ !contains(needs.meta.outputs.tag, '-') }}

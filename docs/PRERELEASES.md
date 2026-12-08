@@ -28,7 +28,7 @@
    git tag v1.1.0-beta.1
    git push origin main v1.1.0-beta.1
    ```
-5. Проверить APK, IPA и SHA256SUMS в Assets на GitHub. Запустить съёмку канала beta и проверить обе темы галереи. Убедиться, что AltStore предлагает последнюю стабильную версию. Сверить бета-источник с IPA и передать тестировщикам постоянную страницу тега на GitHub. Для RC использовать [GitHub Releases](https://github.com/eugggeneee/journal/releases) и ручную загрузку. Установка и проверка файлов: как в [RELEASING.md](RELEASING.md).
+5. Проверить APK, IPA и SHA256SUMS в Assets на GitHub. Запустить съёмку канала beta и проверить обе темы галереи. Передать тестировщикам постоянную страницу тега на GitHub. Для RC использовать [GitHub Releases](https://github.com/eugggeneee/journal/releases) и ручную загрузку. Установка и проверка файлов: как в [RELEASING.md](RELEASING.md).
 6. Собирать замечания в issues с меткой `beta`, указывая версию тестовой сборки.
 7. Исправления выпускать как `beta.2`, `beta.3`; после стабилизации перейти на `rc.1`.
 

@@ -37,8 +37,8 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 Выберите [стабильный выпуск](https://github.com/eugggeneee/journal/releases/latest) или [бета-версию](https://github.com/eugggeneee/journal/releases?q=beta&expanded=true). Файлы находятся в **Assets** выбранного релиза.
 
-- **Android:** скачайте APK. В Obtainium добавьте [этот репозиторий](https://github.com/eugggeneee/journal); для беты разрешите предварительные выпуски.
-- **iPhone / iPad:** добавьте в AltStore Classic или SideStore URL источника: [стабильный](https://raw.githubusercontent.com/eugggeneee/journal/altstore/stable.json) или [бета](https://raw.githubusercontent.com/eugggeneee/journal/altstore/beta.json). Либо скачайте IPA из Assets и импортируйте вручную.
+- **Android:** скачайте APK из Assets и установите его.
+- **iPhone / iPad:** скачайте IPA из Assets. Сборку нужно подписать перед установкой.
 
 <details>
 <summary>Проверка файла</summary>
@@ -87,7 +87,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 <details>
 <summary>Почему на iPhone приложение нужно переподписывать?</summary>
 
-С бесплатным Apple ID подпись действует 7 дней. Магазин может продлевать её в фоне. Если фоновое продление пропущено, нажмите **Refresh** в **My Apps** до истечения подписи. AltStore Classic для этого нужен доступ к AltServer.
+С бесплатным Apple ID подпись действует 7 дней. Продлите подпись тем же инструментом, которым устанавливали приложение.
 
 </details>
 

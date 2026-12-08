@@ -7,7 +7,7 @@
 ```
 journal/
   .github/
-    workflows/          CI, release, native-icons, upgrade, altstore, screenshots и graph
+    workflows/          CI, release, native-icons, upgrade, screenshots и graph
     releases/           заметки к стабильным и предварительным выпускам
     ISSUE_TEMPLATE/     шаблоны issue
     release-notes.md    шаблон оформления релиза
@@ -38,7 +38,7 @@ journal/
     icons/              генерация и подключение значков тем; мастер bell.svg, подготовка растров и экспорт нативных превью
     screenshots/        сценарий iOS, сборка галерей и фирменных макетов
     project/            проверки репозитория и обновлений, граф, слои и версии
-    release/            ключ подписи Android и генератор каталога AltStore из опубликованного IPA
+    release/            ключ подписи Android и проверка метаданных опубликованного IPA
   graphify/             переносимый снимок графа и его просмотрщик
   test/
     data/ logic/ project/ ui/ fixtures/

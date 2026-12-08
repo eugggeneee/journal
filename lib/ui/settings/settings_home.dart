@@ -176,7 +176,7 @@ class SettingsHomePage extends StatelessWidget {
                       plain: true,
                       icon: next == null ? Icons.info_outline_rounded : Icons.system_update_rounded,
                       title: 'Версия ${releases.installed}',
-                      subtitle: next == null ? null : 'Доступно обновление до $next. Для AltStore Classic и Obtainium откройте обновления в том же приложении.',
+                      subtitle: next == null ? null : 'Доступно обновление до $next. Файлы обновления доступны в GitHub Releases.',
                       showChevron: next != null,
                     ),
                   );

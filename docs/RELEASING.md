@@ -80,7 +80,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 Сборка без подписи Apple, платный аккаунт разработчика не нужен. Подпись ставят AltStore или Sideloadly при установке. App Store и TestFlight таким способом недоступны.
 
-После публикации проверьте Assets тега на GitHub: APK, IPA, SHA256SUMS и соответствующий каталог AltStore. Для стабильного релиза автоматически запускается съёмка галереи.
+После публикации проверьте Assets тега на GitHub: APK, IPA и SHA256SUMS. Для стабильного релиза автоматически запускается съёмка галереи.
 
 ## Если релиз содержит ошибку
 
@@ -95,7 +95,3 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 - Название приложения на устройстве: Journal (задаётся в workflow).
 - Исходники в `assets/icons/ios` и `assets/icons/android` собираются скриптами `scripts/icons/setup_ios.py` и `scripts/icons/setup_android.py`. Имена вариантов используются при обновлении установленного приложения.
 - При изменении платформенных ресурсов проверка Native icons устанавливает приложения на симулятор и эмулятор. Для обновления изображений в README и настройках запустите Native icons вручную. Артефакт icon-composer содержит нативный экспорт.
-
-## Каталоги AltStore
-
-Workflow `altstore.yml` проверяет SHA-256, версию и идентификатор опубликованных IPA, затем обновляет JSON в ветке `altstore`. Стабильная сборка берётся из GitHub Latest Release, бета из последнего тега `v*-beta.*` по версии. Для RC используйте IPA из Assets. При обновлении источников не нужно публиковать новый релиз: запустите «Каталоги AltStore» вручную из Actions.
