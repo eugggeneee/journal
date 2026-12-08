@@ -197,7 +197,7 @@ void main() {
     repo = _FixtureRepo(store);
     await screen(tester, const SettingsHomePage(), scroll: false);
     await tester.scrollUntilVisible(find.text('Версия ${ReleaseUpdates.buildVersion}'), 400);
-    expect(find.text('Доступно обновление до 99.0.0. Для AltStore Classic и Obtainium откройте обновления в том же приложении.'), findsOneWidget);
+    expect(find.text('Доступно обновление до 99.0.0. Файлы обновления доступны в GitHub Releases.'), findsOneWidget);
   });
 
   testWidgets('отсчёт до внутреннего перерыва, во время перерыва и после занятий', (tester) async {
@@ -616,7 +616,7 @@ void main() {
   });
 
   testWidgets('главная обновляет расписание при смене группы', (tester) async {
-    final day = DateTime.now();
+    final day = today();
     for (final group in ['ИС-31', 'ИС-32']) {
       store.putSchedule(
         DaySchedule(
@@ -625,7 +625,7 @@ void main() {
           fetchedAt: day,
           slots: [
             LessonSlot(
-              number: 1,
+              number: 20, // Без профиля звонков тест не зависит от текущего времени.
               entries: [LessonEntry(subject: 'Предмет $group', room: '', teacher: '')],
             ),
           ],

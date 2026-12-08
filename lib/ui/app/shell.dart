@@ -52,7 +52,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final version = releases.available!;
     final page = releases.page(version);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('Доступен Journal $version. Устанавливали через AltStore Classic или Obtainium? Обновите Journal там же.'),
+      content: Text('Доступен Journal $version. Файлы обновления доступны в GitHub Releases.'),
       persist: false,
       action: SnackBarAction(label: 'Открыть', onPressed: () => openRelease(context, page)),
     ));

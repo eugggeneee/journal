@@ -19,7 +19,7 @@ SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-sched
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
-from altstore_source import verified_info
+from ipa_info import verified_info
 
 
 def record_build(output, tag, commit):

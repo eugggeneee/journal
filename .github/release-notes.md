@@ -4,10 +4,10 @@
 
 ### Скачать
 
-[Скачать Journal {{TAG}} для iPhone, iPad и Android](https://eugggeneee.github.io/journal/releases/#{{TAG}}).
+Файлы для Android и iOS находятся в разделе **Assets** этого выпуска.
 
 - Android-сборка {{ANDROID_SIGNING}}.
-- iOS-сборка не подписана Apple: подпись ставит AltStore или Sideloadly при установке.
+- iOS-сборка не подписана Apple: её нужно подписать перед установкой.
 
 ### Что нового
 

@@ -206,7 +206,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" build
 
-      - name: Упаковка IPA (для AltStore / Sideloadly)
+      - name: Упаковка неподписанного IPA
         env:
           TAG: ${{ needs.meta.outputs.tag }}
         run: |
@@ -304,9 +304,6 @@ jobs:
               --verify-tag \
               "${FLAGS[@]}"
           fi
-
-      - name: Обновить сайт Journal
-        run: gh workflow run site.yml --ref main
 
       - name: Собрать галерею опубликованного стабильного релиза
         if: ${{ !contains(needs.meta.outputs.tag, '-') }}

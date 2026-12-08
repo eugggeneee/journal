@@ -14,7 +14,6 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 <a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android-%233DDC84.svg?style=for-the-badge&logo=android&logoColor=white" alt="Android"></a>
 <a href="https://developer.apple.com/ios/"><img src="https://img.shields.io/badge/iOS-%23000000.svg?style=for-the-badge&logo=ios&logoColor=white" alt="iOS"></a>
 <a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/github%20actions-%232671E5.svg?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"></a>
-<a href="https://eugggeneee.github.io/journal/"><img src="https://img.shields.io/badge/github_pages-%23222222.svg?style=for-the-badge&logo=githubpages&logoColor=white&logoSize=auto" alt="GitHub Pages"></a>
 <a href="LICENSE"><img src="https://img.shields.io/github/license/eugggeneee/journal?style=for-the-badge" alt="MIT license"></a>
 
 </div>
@@ -36,31 +35,10 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 ## Установка
 
-Выберите платформу и канал. На странице установки указаны версия, размер файла и действия на устройстве.
+Выберите [стабильный выпуск](https://github.com/eugggeneee/journal/releases/latest) или [бета-версию](https://github.com/eugggeneee/journal/releases?q=beta&expanded=true). Файлы находятся в **Assets** выбранного релиза.
 
-| Платформа | Стабильная версия | Бета-версия |
-|---|---|---|
-| iPhone и iPad | [AltStore Classic или IPA](https://eugggeneee.github.io/journal/install/?platform=ios) | [Бета-источник и IPA](https://eugggeneee.github.io/journal/install/?platform=ios&channel=beta) |
-| Android | [APK или Obtainium](https://eugggeneee.github.io/journal/install/?platform=android) | [Бета через APK или Obtainium](https://eugggeneee.github.io/journal/install/?platform=android&channel=beta) |
-
-[Все выпуски](https://eugggeneee.github.io/journal/releases/) · [Помощь](https://eugggeneee.github.io/journal/help/) · [Сопровождение сайта](docs/SITE.md)
-
-## Архитектура сайта
-
-Сайт — статический Pages-артефакт с четырьмя основными страницами и страницей 404:
-
-| Слой | Адрес | Ответственность |
-|---|---|---|
-| Главная | `/journal/` | Лендинг, интерактивный учебный день, палитры и быстрый переход к установке |
-| Установка | `/journal/install/` | iPhone/Android, стабильный/бета-канал, AltStore Classic, IPA, APK и Obtainium |
-| Выпуски | `/journal/releases/` | Единая лента карточек релизов, фильтр, заметки, SHA-256 и ссылки на файлы |
-| Помощь | `/journal/help/` | FAQ, обратная связь с шифрованием и приватность |
-
-`scripts/site/inputs.py` получает данные GitHub Releases и ветки `screenshots`; `scripts/site/build.py` собирает HTML, AltStore-каталоги, QR-коды, хешированные CSS/JS/шрифты и `media/sources.json`. Контент страниц разделён по файлам `home.py`, `install.py`, `archive.py`, `help_pages.py`, общая оболочка и навигация находятся в `layout.py`. Скриншоты и мокапы подключаются абсолютными raw-адресами ветки `screenshots` для главной, карточек выпусков и технических каталогов; отдельная страница кадров приложения на сайте не генерируется.
-
-Сайт намеренно не генерирует страницы-обёртки для каждого выпуска, отдельные iOS/Android-маршруты и старые языковые/legacy HTML-редиректы: релизы раскрываются карточками на одной странице, а все новые ссылки ведут прямо на канонические разделы. Технические `/journal/ios/*.json` и `/journal/ios/icon.png` сохраняются для AltStore.
-
-Внешняя иконка закреплена в [пакете вариантов](docs/design/icon-variants/): `journal-light.png`, `journal-dark.png` и `journal-tinted.png` сохраняют точные пиксели референса, а углы обрезаны прозрачной iOS‑style squircle‑маской без изменения колокольчика. Сайт, README, GitHub Release и AltStore используют эти варианты; единственное исключение — нативный iOS/Android‑рендер внутри уже установленного приложения.
+- **Android:** скачайте APK из Assets и установите его.
+- **iPhone / iPad:** скачайте IPA из Assets. Сборку нужно подписать перед установкой.
 
 <details>
 <summary>Проверка файла</summary>
@@ -109,7 +87,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 <details>
 <summary>Почему на iPhone приложение нужно переподписывать?</summary>
 
-С бесплатным Apple ID подпись действует 7 дней. Магазин может продлевать её в фоне. Если фоновое продление пропущено, нажмите **Refresh** в **My Apps** до истечения подписи. AltStore Classic для этого нужен доступ к AltServer.
+С бесплатным Apple ID подпись действует 7 дней. Продлите подпись тем же инструментом, которым устанавливали приложение.
 
 </details>
 
