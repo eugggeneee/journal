@@ -1,8 +1,12 @@
 {
-  "commit": "c2b7b5c354135a31b93086103b663f1d447e6a94",
-  "date": "2026-12-08T10:54:40+03:00",
+  "commit": "9c341e188c3de1cb8c2d1ad048d9efc2ca086cb7",
+  "date": "2026-12-08T10:59:40+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
+    ".agents/skills/journal-delivery/SKILL.md": "52f5b4dc9202c16cf65375ec46042de1fe5f745b",
+    ".agents/skills/journal-flutter/SKILL.md": "e097136882aa333a2160b19612c4dbb25bf5cb15",
+    ".agents/skills/journal-graph/SKILL.md": "e0abb396c19bc9cc954547e35c280b8ae72861d1",
+    ".agents/skills/journal-site/SKILL.md": "881f130190dd577d2aedf1ea50bb8c60c25fe2b4",
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
     ".gitattributes": "72f1c44f05f5b48d6bcdeaac15049f8683efb2fd",
     ".github/ISSUE_TEMPLATE/bug_report.yml": "8bbf781d8f91e7368811337947204a3f2aa8980c",
@@ -51,13 +55,13 @@
     ".github/workflows/site.yml": "4d4f508a91a6ae42fc701ea7af391ac439cb1414",
     ".github/workflows/upgrade.yml": "a96d418e5e6c32754728889745b7a579cf56ddc0",
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
-    "AGENTS.md": "761dfc3bd7d2371c0203050c9a256acfb1074c2c",
+    "AGENTS.md": "e0fe93633d17dd1c55da03a9310b85bb518e4ff1",
     "CHANGELOG.md": "d51f3e82f81082e21f25ac34634f2a853865048b",
-    "CONTRIBUTING.md": "95da479cff546eac9b70da8a7780f78c97978b68",
+    "CONTRIBUTING.md": "e2a5bd1436b3b58e70d3abda7bfae00b5df143ff",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
-    "PRODUCT.md": "7c3af826777af682fe2b19519e63d4465ffb1f0e",
-    "README.md": "47464482ca1e24563c34849df91ba3db17b2257d",
+    "PRODUCT.md": "94959d4e938921ea00d8555fce2d94f243b1e9b2",
+    "README.md": "0e1467f12434aa7152dfc572abd179a085dfe6c3",
     "SECURITY.md": "0eb7259fc8cf12c311e81b7cda5c19d05f35c190",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/fonts/RobotoFlex.ttf": "2a11e4cd5588a89e0047140b09c912059d1a150f",
@@ -650,6 +654,7 @@
     "test/logic/parser_test.dart": "248f297dd8c93ebac4853a83c256eb1eb23c5c54",
     "test/logic/release_updates_test.dart": "8db642befa0266d77d5f54b61a43452673f10e75",
     "test/logic/schedule_repo_test.dart": "502ed39b0a17b5b7697b35f858d585b4aca730e0",
+    "test/project/agent_skills_test.py": "9c5ac70d19d34c9e68c20c27f862be4e4eb59a5b",
     "test/project/altstore_test.py": "888f262e3d2cd9985bfb32bbdfc00b4a481de270",
     "test/project/artwork_palette_test.dart": "c9b653fc9dc0cb9da0e81a6d052c3263a64d5eb8",
     "test/project/site_test.py": "3956814de633153792235acd03c41c27289dfbfe",
@@ -661,6 +666,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "eef77eec7e811546c60925e648f4c3b505298e50925acb8d2d00d55d6457ae7e",
-  "graphSHA256": "2fcae575be7973e70f56304c9b1f552ef32ab2449fc75e22d351597d1decd00a"
+  "treeSHA256": "708ad4e74773b94ff21d0592a90dcc25ddb0b1d62a31c03d65efca2b63cab959",
+  "graphSHA256": "3b2c814fe3f131bf2fcb25c12d4d46b750b57760f67e25180148b7f63452d658"
 }
