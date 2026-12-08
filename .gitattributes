@@ -4,3 +4,4 @@
 *.jpg binary
 *.jpeg binary
 *.jks binary
+docs/designs/penpot/*.penpot binary
