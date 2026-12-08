@@ -104,24 +104,13 @@ class DayCard extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context);
     final availableHeight = viewportHeight - MediaQuery.paddingOf(context).top;
     final sideBySide = width >= 560 && viewportHeight < 500;
-    final columnWidth = sideBySide ? (width - 56) / 2 : width - 40;
     final titleStyle = tt.headlineSmall!.copyWith(height: 1.1, fontWeight: JournalType.heading);
     final place = focus != null ? _place(focus) : '';
-    final summaryText = TextPainter(
-      text: TextSpan(
-        children: [
-          TextSpan(text: '$caption\n', style: tt.labelLarge),
-          TextSpan(text: title, style: titleStyle),
-          if (!folded && place.isNotEmpty) TextSpan(text: '\n$place', style: tt.bodyMedium),
-        ],
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: scale,
-    )..layout(maxWidth: (columnWidth - 48 - (focus == null ? 0 : 66)).clamp(1, double.infinity).toDouble());
-    final longSummary = summaryText.height > availableHeight * .40;
-    summaryText.dispose();
-    final compact = folded || availableHeight < scale.scale(560) || longSummary;
-    final detailsBelow = !folded && reason.isNotEmpty && (availableHeight < scale.scale(440) || longSummary);
+    // Высоту больше не измеряем в build: LayoutBuilder/Flexible ниже сами
+    // ужимают длинные названия, поэтому DayCard не запускает TextPainter на
+    // каждом кадре таймера.
+    final compact = folded || availableHeight < scale.scale(560);
+    final detailsBelow = !folded && reason.isNotEmpty && availableHeight < scale.scale(440);
     final summaryFg = detailsBelow ? cs.onSurface : fg;
     final summaryBg = detailsBelow ? cs.surface : tone.bg;
     final summary = Row(
@@ -145,7 +134,7 @@ class DayCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(caption, style: tt.labelLarge?.copyWith(color: summaryFg)),
-                Text(title, style: titleStyle.copyWith(color: summaryFg)),
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: titleStyle.copyWith(color: summaryFg)),
                 if (!folded && place.isNotEmpty)
                   Text(place, style: tt.bodyMedium?.copyWith(color: summaryFg.withValues(alpha: .85))),
                 if (folded && reason.isNotEmpty)
@@ -193,7 +182,7 @@ class DayCard extends StatelessWidget {
                   Flexible(
                     flex: 2,
                     child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                      padding: const JournalInsets.only(bottom: 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -239,7 +228,7 @@ class DayCard extends StatelessWidget {
           const SizedBox(height: 8),
           if (!compact)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const JournalInsets.only(bottom: 8),
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 spacing: 8,
@@ -287,7 +276,7 @@ class DayCard extends StatelessWidget {
               : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [heroContent(), overview]),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const JournalInsets.symmetric(horizontal: 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -296,7 +285,7 @@ class DayCard extends StatelessWidget {
                 _LessonActions(date: now, slot: current, store: store, fg: cs.onSurface),
                 if (store.markFor(now, current.number) case final mark?)
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                    padding: const JournalInsets.only(top: 8),
                     child: Align(alignment: Alignment.centerLeft, child: MarkPill(mark)),
                   ),
               ],
@@ -322,7 +311,7 @@ class DayCard extends StatelessWidget {
                     child: InkWell(
                       onTap: () => showLessonSheet(context, now, next),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        padding: const JournalInsets.symmetric(horizontal: 16, vertical: 12),
                         child: Row(
                           children: [
                             Expanded(
@@ -405,7 +394,7 @@ class _LessonActions extends StatelessWidget {
                 color: fg.withValues(alpha: .1),
                 onTap: actions[i].$3,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                  padding: const JournalInsets.symmetric(horizontal: 4, vertical: 8),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

@@ -8,6 +8,16 @@ import 'package:material_ui/material_ui.dart';
 class Motion {
   Motion._();
 
+  static const refreshTick = Duration(seconds: 30);
+  static const weekTick = Duration(minutes: 1);
+  static const iconSync = Duration(milliseconds: 350);
+  static const freshWindow = Duration(milliseconds: 900);
+  static const wave = Duration(seconds: 2);
+  static const restDayRotation = Duration(seconds: 24);
+  static const quickHold = Duration(milliseconds: 260);
+  static const undo = Duration(seconds: 5);
+  static const note = Duration(seconds: 3);
+
   /// Режим анимаций: 0 — выразительные, 1 — спокойные, 2 — выключены. Выставляется из настроек.
   static int level = 0;
 
@@ -66,6 +76,9 @@ class Motion {
 
   /// Смена формы элемента (капсула → мягкий прямоугольник при нажатии).
   static Duration get shape => ms(200);
+
+  /// Морфинг фигур и форм из референсов Material 3 Expressive.
+  static Duration get shapeMorph => ms(500);
 
   /// Проявление нового содержимого: чуть позже старта движения, чтобы оно не мелькало до того,
   /// как займёт место.

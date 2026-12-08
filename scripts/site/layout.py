@@ -1,8 +1,10 @@
 """Общая оболочка страниц Journal: шапка, нижняя навигация, подвал, диалоги."""
 import json
+import re
 from html import escape
 
 from material import BASE, ORIGIN
+from shapes import shape_svg, shapes_json
 
 NAV = (
     ('', 'Главная', 'home'),
@@ -29,6 +31,9 @@ ICONS = {
     'android': '<path d="M7 9h10v8a1.500 1.500 0 0 1-1.500 1.500h-7A1.500 1.500 0 0 1 7 17zM8.500 5.500 7.300 3.600M15.500 5.500l1.200-1.900M7 9a5 5 0 0 1 10 0"/>',
     'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/>',
     'copy': '<rect x="8" y="8" width="11" height="11" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h1"/>',
+    'pause': '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
+    'play': '<path d="M8 5.5v13l10-6.5z"/>',
+    'check': '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     'github': '<path d="M9 19c-4 1.200-4-2-6-2.500m12 4.500v-3.100a2.700 2.700 0 0 0-.8-2.100c2.600-.3 5.300-1.300 5.300-5.700a4.400 4.400 0 0 0-1.200-3.100 4.100 4.100 0 0 0-.1-3.100s-1-.3-3.200 1.200a11 11 0 0 0-5.800 0C6.900 3.900 5.900 4.200 5.900 4.200a4.100 4.100 0 0 0-.1 3.100A4.400 4.400 0 0 0 4.600 10.400c0 4.400 2.700 5.400 5.300 5.700A2.700 2.700 0 0 0 9 18.200V21"/>',
 }
 
@@ -37,18 +42,10 @@ def icon(name):
     return f'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">{ICONS[name]}</svg>'
 
 
-def cookie(sides=12, bump=.14):
-    """Волнистый «печенье»-контур Material Expressive."""
-    import math
-    pts = []
-    for i in range(sides * 16):
-        a = i / (sides * 16) * math.tau
-        r = 46 * (1 + bump * math.cos(sides * a) * .5)
-        pts.append(f'{50 + r * math.cos(a):.2f},{50 + r * math.sin(a):.2f}')
-    return f'<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><polygon points="{" ".join(pts)}"/></svg>'
+COOKIE = shape_svg('cookie', 'shape')
 
 
-COOKIE = cookie()
+MONTHS = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split()
 
 
 def human_date(iso):
@@ -56,11 +53,32 @@ def human_date(iso):
     return f'{int(d)} {MONTHS[int(m) - 1]} {y}'
 
 
+SUMMARY = 'Неофициальный дневник студента МГТЭК: расписание, отметки, пропуски и задания. Приложение для iPhone и Android.'
+# Формы, которые морфят заголовки страниц: большая и малая.
+PAGE_ART = {'': ('cookie', 'sunny'), 'install/': ('sunny', 'clover'), 'releases/': ('clover', 'flower'),
+            'help/': ('flower', 'burst')}
+SHAPE_USE = re.compile(r'data-(?:shape|morph)="([a-z0-9,]+)"')
+
+
+def ld(data):
+    """Структурированные данные для поисковых систем: компактный JSON-LD без закрывающих тегов внутри."""
+    body = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    return f'<script type="application/ld+json">{body}</script>'
+
+
+def used_shapes(content):
+    names = set()
+    for group in SHAPE_USE.findall(content):
+        names.update(group.split(','))
+    return sorted(names)
+
+
 class Page:
     def __init__(self, assets, palette, current_cover=''):
         self.assets = assets
         self.palette = palette
         self.cover = current_cover
+        self.app = {}
 
     def url(self, route=''):
         return BASE + route
@@ -72,8 +90,41 @@ class Page:
         data = [dict(id=p['id'], name=p['name'], seed=p['seed']) for p in self.palette]
         return json.dumps(data, ensure_ascii=False)
 
+    def structured(self, route, title):
+        """JSON-LD: приложение и сайт на главной, хлебные крошки на остальных страницах."""
+        site = ORIGIN + BASE
+        if route == '':
+            app = {'@type': 'MobileApplication', 'name': 'Journal', 'inLanguage': 'ru',
+                   'description': SUMMARY, 'applicationCategory': 'EducationalApplication',
+                   'operatingSystem': 'iOS, Android', 'isAccessibleForFree': True,
+                   'url': site, 'downloadUrl': site + 'install/', 'image': ORIGIN + self.assets['logo'],
+                   'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'RUB'},
+                   'author': {'@type': 'Person', 'name': 'eugggeneee', 'url': 'https://github.com/eugggeneee'}}
+            if self.app.get('version'):
+                app['softwareVersion'] = self.app['version'].lstrip('v')
+            if self.app.get('date'):
+                app['datePublished'] = self.app['date']
+            return ld({'@context': 'https://schema.org', '@graph': [
+                {'@type': 'WebSite', 'name': 'Journal', 'url': site, 'inLanguage': 'ru'}, app]})
+        crumbs = [('Journal', site), (title, ORIGIN + self.url(route))]
+        return ld({'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
+            {'@type': 'ListItem', 'position': i, 'name': name, 'item': link} for i, (name, link) in enumerate(crumbs, 1)]})
+
+    def preload(self, route):
+        """Главная предзагружает кадр hero для светлой и тёмной системной темы: это кандидат на LCP."""
+        if route != '':
+            return ''
+        a = self.assets
+        out = ''
+        for mode in ('light', 'dark'):
+            media = '(prefers-color-scheme: dark)' if mode == 'dark' else '(prefers-color-scheme: light)'
+            out += (f'<link rel="preload" as="image" fetchpriority="high" media="{media}" href="{a["hero_home_" + mode + "_mobile"]}" '
+                    f'imagesrcset="{a["hero_home_" + mode + "_mobile"]} 420w, {a["hero_home_" + mode]} 810w" imagesizes="(max-width: 899px) 52vw, 380px">')
+        return out
+
     def html(self, route, title, content, description='', extra_head='', body_class=''):
-        description = description or 'Неофициальный дневник студента МГТЭК: расписание, отметки, пропуски и задания. Приложение для iPhone и Android.'
+        description = description or SUMMARY
+        missing = route == '404'
         canonical = ORIGIN + self.url(route)
         full_title = 'Journal. Дневник студента МГТЭК' if route == '' else f'{title}. Journal'
         section = route.partition('/')[0] + '/' if route else ''
@@ -81,37 +132,52 @@ class Page:
             f'<a href="{self.url(r)}"{" aria-current=\"page\"" if r == section else ""}>{label}</a>'
             for r, label, _ in NAV)
         dock = ''.join(
-            f'<a href="{self.url(r)}"{" aria-current=\"page\"" if r == section else ""}><span>{icon(i)}</span>{label}</a>'
+            f'<a href="{self.url(r)}"{" aria-current=\"page\"" if r == section else ""}><span>{icon(i)}</span><b>{label}</b></a>'
             for r, label, i in NAV)
-        early = ('<script>(function(){try{var d=document.documentElement;d.classList.add("js");'
-                 'var m=localStorage.getItem("journal-mode");if(m==="light"||m==="dark")d.dataset.mode=m;'
-                 'var p=localStorage.getItem("journal-hue");if(p){p=JSON.parse(p);d.style.setProperty("--h",p.h);d.style.setProperty("--c",p.c)}}catch(e){}})()</script>')
-        sheet = f'''<dialog class="sheet" data-sheet aria-label="Оформление сайта"><button class="iconbtn close" data-close type="button" aria-label="Закрыть">{icon('close')}</button>
-<h2>Оформление</h2><p class="sub">Сайт бережно показывает стандартную иконку Journal. Цвет дня можно менять одной кнопкой — без лишних настроек.</p>
-<div class="sheet-actions"><button class="btn sm" type="button" data-random-palette>Случайный цвет</button><button class="iconbtn reset-palette" type="button" data-reset-palette aria-label="Вернуть стандартное оформление" title="Вернуть стандартное оформление">{icon('reset')}</button></div><div class="seg" role="group" aria-label="Режим"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлое</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмное</button></div></dialog>'''
-        palette = f'''<dialog class="palette" data-palette-dialog aria-label="Поиск по сайту"><input type="search" placeholder="Куда перейти? Например, обновление или APK" aria-label="Поиск по сайту" autocomplete="off"><ul role="listbox"></ul></dialog>'''
+        early = ('<script>(function(){try{var d=document.documentElement,s=localStorage;d.classList.add("js");'
+                 'var m=s.getItem("journal-mode");if(m==="light"||m==="dark")d.dataset.mode=m;'
+                 'if(s.getItem("journal-motion")==="off")d.dataset.motion="off";'
+                 'var p=s.getItem("journal-hue");if(p){p=JSON.parse(p);d.style.setProperty("--h",p.h);d.style.setProperty("--c",p.c);'
+                 'if(p.ih!==undefined){d.style.setProperty("--icon-hue",p.ih+"deg");d.style.setProperty("--icon-sat",p.is)}}}catch(e){}})()</script>')
+        sheet = f'''<dialog class="sheet" data-sheet aria-labelledby="sheet-title"><div class="grab" data-grab aria-hidden="true"></div><button class="iconbtn close" data-close type="button" aria-label="Закрыть">{icon('close')}</button>
+<h2 id="sheet-title">Оформление</h2><p class="sub">Цвет дня меняет весь сайт: кнопки, формы и кадры приложения. Иконка Journal остаётся точной.</p>
+<div class="sheet-group"><p class="label">Цвет</p><div class="sheet-actions"><button class="btn sm" type="button" data-random-palette>Случайный цвет</button><button class="iconbtn reset-palette" type="button" data-reset-palette aria-label="Вернуть стандартное оформление" title="Вернуть стандартное оформление">{icon('reset')}</button></div></div>
+<div class="sheet-group"><p class="label" id="mode-label">Тема</p><div class="seg" role="group" aria-labelledby="mode-label"><button type="button" data-mode-set="auto" aria-pressed="true">Как в системе</button><button type="button" data-mode-set="light" aria-pressed="false">Светлая</button><button type="button" data-mode-set="dark" aria-pressed="false">Тёмная</button></div></div>
+<div class="sheet-group"><p class="label" id="motion-label">Анимации</p><div class="seg" role="group" aria-labelledby="motion-label"><button type="button" data-motion-set="auto" aria-pressed="true">Включены</button><button type="button" data-motion-set="off" aria-pressed="false">Выключены</button></div></div></dialog>'''
+        palette = '<dialog class="palette" data-palette-dialog aria-label="Поиск по сайту"><input type="search" placeholder="Куда перейти? Например, обновление или APK" aria-label="Поиск по сайту" autocomplete="off" enterkeyhint="go"><ul role="listbox" aria-label="Результаты"></ul></dialog>'
         viewer = f'''<dialog class="viewer" data-viewer aria-label="Просмотр снимка"><div class="bar"><span data-count></span><a data-original target="_blank" rel="noopener">Открыть оригинал</a><button class="iconbtn" data-close type="button" aria-label="Закрыть">{icon('close')}</button></div>
 <img alt=""><div class="nav2"><button class="iconbtn" type="button" data-step="-1" aria-label="Предыдущий снимок">{icon('left')}</button><span data-label></span><button class="iconbtn" type="button" data-step="1" aria-label="Следующий снимок">{icon('right')}</button></div></dialog>'''
+        shapes = used_shapes(content)
+        shapes_tag = f'<script type="application/json" id="shapes">{shapes_json(shapes)}</script>' if shapes else ''
+        robots = 'noindex' if missing else 'index,follow,max-image-preview:large'
+        canon = '' if missing else f'<link rel="canonical" href="{canonical}">'
+        social = '' if missing else (
+            f'<meta property="og:title" content="{escape(full_title, quote=True)}"><meta property="og:description" content="{escape(description, quote=True)}">'
+            f'<meta property="og:type" content="website"><meta property="og:site_name" content="Journal"><meta property="og:locale" content="ru_RU">'
+            f'<meta property="og:image" content="{self.cover}"><meta property="og:image:alt" content="Journal на экране телефона"><meta property="og:url" content="{canonical}">'
+            f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(full_title, quote=True)}"><meta name="twitter:image" content="{self.cover}">')
+        data = '' if missing else self.structured(route, title)
         return f'''<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>{escape(full_title)}</title><meta name="description" content="{escape(description, quote=True)}">
-<meta name="theme-color" content="#fbf8ff"><meta name="color-scheme" content="light dark"><link rel="canonical" href="{canonical}">
-<meta property="og:title" content="{escape(full_title, quote=True)}"><meta property="og:description" content="{escape(description, quote=True)}">
-<meta property="og:type" content="website"><meta property="og:locale" content="ru_RU"><meta property="og:image" content="{self.cover}"><meta property="og:url" content="{canonical}">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="robots" content="{robots}"><meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbf8ff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121318">
+<meta name="application-name" content="Journal"><meta name="apple-mobile-web-app-title" content="Journal"><meta name="format-detection" content="telephone=no">
+{canon}{social}
 <meta name="search-index" content="{self.assets['search']}">{extra_head}
+<link rel="manifest" href="{self.url('manifest.webmanifest')}">
 <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
-<link rel="icon" type="image/png" sizes="1024x1024" href="{self.assets['logo']}"><link rel="shortcut icon" type="image/png" href="{self.assets['logo']}"><link rel="apple-touch-icon" sizes="1024x1024" href="{self.assets['logo']}">
+<link rel="icon" type="image/png" sizes="256x256" href="{self.assets['logo']}"><link rel="shortcut icon" type="image/png" href="{self.assets['logo']}"><link rel="apple-touch-icon" sizes="256x256" href="{self.assets['logo']}">
 <link rel="preload" href="{self.assets['font_display']}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{self.assets['css']}">{early}
-<script type="application/json" id="palettes">{self.palettes_json()}</script>
+{self.preload(route)}<link rel="stylesheet" href="{self.assets['css']}">{early}
+<script type="application/json" id="palettes">{self.palettes_json()}</script>{shapes_tag}{data}
 <script defer src="{self.assets['js']}"></script></head><body class="{body_class}">
 <a class="skip" href="#main">К содержанию</a>
 <header class="top"><a class="brand" href="{self.url()}" aria-label="Journal, на главную"><span class="brand-mark"><img src="{self.assets['logo_decorative']}" fetchpriority="low" width="256" height="256" alt="" aria-hidden="true"></span>Journal</a>
 <nav class="pill" aria-label="Разделы">{pills}</nav>
-<div class="tools"><button class="iconbtn wide" type="button" data-open-palette aria-label="Поиск по сайту">{icon('search')}<kbd>/</kbd></button><button class="iconbtn" type="button" data-open-sheet aria-label="Оформление и случайный цвет">{icon('palette')}</button></div></header>
+<div class="tools"><button class="iconbtn wide" type="button" data-open-palette aria-label="Поиск по сайту" aria-keyshortcuts="/">{icon('search')}<kbd>/</kbd></button><button class="iconbtn" type="button" data-open-sheet aria-label="Оформление: цвет, тема, анимации">{icon('palette')}</button></div></header>
 <nav class="dock" aria-label="Разделы">{dock}</nav>
-<main id="main">{content}</main>
+<main id="main" tabindex="-1">{content}</main>
 {self.footer()}{sheet}{palette}{viewer}
 </body></html>'''
 
@@ -130,9 +196,13 @@ class Page:
         dest.write_text(self.html(route, title, content, description, extra_head), encoding='utf-8')
 
 
-def head(title, lead, cookie_art=True):
-    art = f'<div class="cookie" aria-hidden="true">{COOKIE}</div>' if cookie_art else ''
-    return f'<section class="page-head"><div class="wrap">{art}<h1>{escape(title)}</h1><p class="lead">{escape(lead)}</p></div></section>'
+def head(title, lead, art=('sunny', 'cookie')):
+    """Заголовок внутренней страницы: крупное название и две формы, которые морфят друг в друга."""
+    big, small = art
+    forms = (shape_svg(big, 'shape head-shape big', f'{big},{small},clover,flower')
+             + shape_svg(small, 'shape head-shape small', f'{small},{big},burst,softburst'))
+    return (f'<section class="page-head"><div class="wrap"><div class="head-art" aria-hidden="true">{forms}</div>'
+            f'<h1>{escape(title)}</h1><p class="lead">{escape(lead)}</p></div></section>')
 
 
 def shot(gallery, scene, alt, lazy=True, extra=''):

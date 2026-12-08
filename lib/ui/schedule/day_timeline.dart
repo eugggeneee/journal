@@ -40,7 +40,7 @@ class DayTimeline extends StatelessWidget {
             child: gap == null
                 ? const SizedBox.shrink()
                 : Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    padding: const JournalInsets.symmetric(horizontal: 12, vertical: 4),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(gap, style: context.tt.labelSmall?.copyWith(color: context.cs.onSurfaceVariant)),
@@ -55,7 +55,7 @@ class DayTimeline extends StatelessWidget {
           end: bell.end,
           minute: minute,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 2, 0, 2),
+            padding: const JournalInsets.fromLTRB(8, 2, 0, 2),
             child: LessonCard(
               slot: slot,
               date: date,
@@ -71,7 +71,7 @@ class DayTimeline extends StatelessWidget {
     if (numbered.any((s) => profile[s.number] == null)) {
       rows.add(
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const JournalInsets.symmetric(vertical: 8),
           child: Text(
             'Время звонков не задано',
             style: context.tt.labelLarge?.copyWith(color: context.cs.onSurfaceVariant),
@@ -82,7 +82,7 @@ class DayTimeline extends StatelessWidget {
     for (final slot in numbered.where((s) => profile[s.number] == null)) {
       rows.add(
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          padding: const JournalInsets.symmetric(vertical: 3),
           child: LessonCard(slot: slot, date: date, store: store, darker: darker.contains(slot.number)),
         ),
       );

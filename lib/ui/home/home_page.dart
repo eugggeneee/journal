@@ -10,14 +10,17 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/limits.dart';
 import '../../logic/schedule/schedule_service.dart';
+import '../../logic/schedule/day_rules.dart';
 import '../app/scope.dart';
 import '../grades/grade_sheet.dart';
 import '../kit/animation/reveal.dart';
+import '../kit/animation/motion.dart';
 import '../kit/components/gesture_guide.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
 import '../schedule/marks.dart';
+import '../schedule/rest_day_hero.dart';
 import '../settings/settings_button.dart';
 import '../settings/group_picker.dart';
 import '../tasks/task_sheet.dart';
@@ -56,8 +59,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Раз в полминуты обновляем карточку дня: оставшееся время и шкала идут сами.
-    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+    _tick = Timer.periodic(Motion.refreshTick, (_) {
       if (!mounted) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
       if (!sameDay(_day, today())) {
         setState(() {
           _day = today();
@@ -159,6 +163,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final now = journalNow();
     final day = dateOnly(now);
     final slots = _st?.schedule?.slots ?? const <LessonSlot>[];
+    final scheduleSnapshot = <String, DaySchedule>{
+      for (final schedule in store.schedulesFor(store.settings.group)) ymd(schedule.date): schedule,
+    };
 
     // Блоки идут в порядке, который выбрал пользователь, скрытые пропускаются. Между блоками тонкая линия.
     final shown = [
@@ -167,12 +174,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ];
     Widget block(String id) => switch (id) {
       kBlockTasks => _TasksBlock(store: store),
-      kBlockTomorrow => _Tomorrow(store: store, date: addDays(day, 1), onDay: widget.onDay),
+      kBlockTomorrow => _Tomorrow(store: store, schedules: scheduleSnapshot, date: addDays(day, 1), onDay: widget.onDay),
       kBlockWeek => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SectionHeader('Эта неделя'),
-          _Week(store: store, today: day, onDay: widget.onDay),
+          _Week(store: store, schedules: scheduleSnapshot, today: day, onDay: widget.onDay),
           const SizedBox(height: 8),
         ],
       ),
@@ -189,7 +196,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       for (var i = 0; i < shown.length; i++) ...[if (i > 0) const _Hairline(), block(shown[i])],
       if (shown.isEmpty && store.settings.homeHidden.contains(kBlockMetrics))
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 24),
+          padding: const JournalInsets.symmetric(vertical: 24),
           child: Text(
             'Все блоки скрыты. Вернуть их можно в настройках, раздел «Главная».',
             textAlign: TextAlign.center,
@@ -227,7 +234,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   DecoratedSliver(
                     decoration: BoxDecoration(color: bodyColor),
                     sliver: SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                      padding: const JournalInsets.fromLTRB(20, 12, 20, 24),
                       sliver: SliverList(
                         delegate: SliverChildListDelegate([
                           for (var i = 0; i < sections.length; i++) Appear(index: i + 1, child: sections[i]),
@@ -276,14 +283,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         header: (fg, active) => _header(context, fg, now, hasLessonActions: active),
       );
     }
+    if (st.status == DayStatus.dayOff) {
+      return RestDayHero(
+        date: day,
+        store: store,
+        onJump: widget.onDay,
+        reason: st.reason,
+        note: st.note,
+        showNote: st.showNote,
+        header: hdr,
+        footer: showMetrics ? metrics(calm, true) : null,
+      );
+    }
     final (IconData icon, String title, String message, bool retry) = switch (st.status) {
-      DayStatus.sunday => (Icons.wb_sunny_rounded, 'Сегодня выходной', 'Пар нет, можно отдохнуть.', false),
-      DayStatus.dayOff => (
-        Icons.wb_sunny_rounded,
-        'Сегодня выходной',
-        'Пар нет, можно отдохнуть.',
-        false,
-      ),
       DayStatus.noGroup => (
         Icons.search_off_rounded,
         'Расписание не найдено',
@@ -315,7 +327,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         true,
       ),
     };
-    final canMark = st.status == DayStatus.sunday || st.status == DayStatus.dayOff || st.status == DayStatus.noGroup;
+    final canMark = st.status == DayStatus.dayOff || st.status == DayStatus.noGroup;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -337,14 +349,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          padding: const JournalInsets.fromLTRB(20, 16, 20, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(message, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
               if (canMark)
                 Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const JournalInsets.only(top: 12),
                   child: FilledButton.tonalIcon(
                     onPressed: () => showRestDayMarkMenu(context, day),
                     icon: const Icon(Icons.bookmark_add_outlined),
@@ -353,7 +365,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
               if (retry)
                 Padding(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const JournalInsets.only(top: 8),
                   child: FilledButton.tonal(onPressed: () => _load(force: true), child: const Text('Повторить')),
                 ),
             ],
@@ -370,22 +382,24 @@ class _Hairline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Padding(padding: const EdgeInsets.only(top: 8, bottom: 4), child: Divider(height: 1, thickness: 1, color: context.cs.outlineVariant.withValues(alpha: 0.6)));
+      Padding(padding: const JournalInsets.only(top: 8, bottom: 4), child: Divider(height: 1, thickness: 1, color: context.cs.outlineVariant.withValues(alpha: 0.6)));
 }
 
 /// Завтра: сколько пар и когда начало. Берётся из сохранённых расписаний, без ожидания сети.
 class _Tomorrow extends StatelessWidget {
-  const _Tomorrow({required this.store, required this.date, required this.onDay});
+  const _Tomorrow({required this.store, required this.schedules, required this.date, required this.onDay});
   final AppStore store;
+  final Map<String, DaySchedule> schedules;
   final DateTime date;
   final ValueChanged<DateTime> onDay;
 
   @override
   Widget build(BuildContext context) {
-    final sched = store.cachedSchedule(store.settings.group, date);
+    final sched = schedules[ymd(date)];
     String title;
     String sub;
-    if (date.weekday == DateTime.sunday) {
+    final reason = defaultRestReason(date, hasSlots: sched?.slots.isNotEmpty == true);
+    if (reason == RestReason.sunday || reason == RestReason.saturdayNoLessons) {
       title = 'Завтра выходной';
       sub = 'Пар нет, можно отдохнуть';
     } else if (sched == null || sched.slots.isEmpty) {
@@ -400,7 +414,7 @@ class _Tomorrow extends StatelessWidget {
       sub = [if (bell != null) 'с ${fmtMin(bell.start)}', name].join(' · ');
     }
     return JournalRow(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const JournalInsets.symmetric(vertical: 10),
       leading: IconBox(icon: Icons.event_rounded, tone: hueTone(context, kHueAmber)),
       title: title,
       subtitle: sub,
@@ -411,8 +425,9 @@ class _Tomorrow extends StatelessWidget {
 
 /// Неделя одним взглядом: шесть учебных дней, у каждого число пар. Сегодняшний день выделен.
 class _Week extends StatelessWidget {
-  const _Week({required this.store, required this.today, required this.onDay});
+  const _Week({required this.store, required this.schedules, required this.today, required this.onDay});
   final AppStore store;
+  final Map<String, DaySchedule> schedules;
   final DateTime today;
   final ValueChanged<DateTime> onDay;
 
@@ -429,7 +444,7 @@ class _Week extends StatelessWidget {
           child: Builder(builder: (context) {
             final d = addDays(monday, i);
             final sel = sameDay(d, today);
-            final sched = store.cachedSchedule(store.settings.group, d);
+            final sched = schedules[ymd(d)];
             final n = sched?.slots.length;
             final bg = sel ? cs.primary : cs.surfaceContainerLow;
             final fg = sel ? cs.onPrimary : cs.onSurface;
@@ -448,7 +463,7 @@ class _Week extends StatelessWidget {
                     onDay(d);
                   },
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const JournalInsets.symmetric(vertical: 10),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -463,7 +478,7 @@ class _Week extends StatelessWidget {
                           height: 6,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: absentDays.contains(ymd(d)) ? (sel ? cs.onPrimary : absenceAccent(context, excused: false)) : Colors.transparent,
+                            color: absentDays.contains(ymd(d)) ? (sel ? cs.onPrimary : absenceAccent(context, excused: false)) : const Color(0x00000000),
                           ),
                         ),
                       ]),
@@ -491,7 +506,7 @@ class _Recent extends StatelessWidget {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SectionHeader('Отметки'),
         JournalRow(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const JournalInsets.symmetric(vertical: 10),
           leading: IconBox(icon: Icons.add_rounded),
           title: 'Добавьте первую отметку',
           subtitle: 'Приложение посчитает средний балл по каждому предмету',
@@ -508,7 +523,7 @@ class _Recent extends StatelessWidget {
       SectionHeader('Последние отметки', trailing: gradesText(store.grades.length)),
       for (final g in shown)
         JournalRow(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const JournalInsets.symmetric(vertical: 10),
           leading: NumberBadge('${g.value}', tone: gradeTone(context, g.value), size: 46, round: false),
           title: g.subject,
           subtitle: [longDate(g.date), if (g.kind.isNotEmpty) g.kind].join(' · '),
@@ -549,7 +564,7 @@ class _LimitNote extends StatelessWidget {
           ? const SizedBox(key: ValueKey('limit-none'), width: double.infinity)
           : Padding(
               key: ValueKey('limit-${lines.length}-$reached'),
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const JournalInsets.only(bottom: 8),
               child: Material(
                 color: tone.bg,
                 borderRadius: BorderRadius.circular(20),
@@ -560,7 +575,7 @@ class _LimitNote extends StatelessWidget {
                     onTab(3);
                   },
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                    padding: const JournalInsets.fromLTRB(14, 12, 12, 12),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       IconBox(icon: reached ? Icons.error_rounded : Icons.warning_amber_rounded, size: 36, glyphSize: 24, plain: true, tone: tone),
                       const SizedBox(width: 12),
@@ -614,7 +629,7 @@ class _TasksBlock extends StatelessWidget {
     final Widget body;
     if (open.isEmpty) {
       body = JournalRow(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const JournalInsets.symmetric(vertical: 10),
         leading: IconBox(icon: store.tasks.isEmpty ? Icons.add_task_rounded : Icons.task_alt_rounded),
         title: store.tasks.isEmpty ? 'Добавьте первое задание' : 'Всё сделано',
         subtitle: store.tasks.isEmpty ? 'Домашнее задание и заметки со сроком' : 'Невыполненных заданий нет',
@@ -632,7 +647,7 @@ class _TasksBlock extends StatelessWidget {
           ),
         if (open.length > 3)
           Padding(
-            padding: const EdgeInsets.only(top: 2, left: 4),
+            padding: const JournalInsets.only(top: 2, left: 4),
             child: Text('и ещё ${open.length - 3}', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
           ),
       ]);
@@ -656,9 +671,9 @@ class _GestureTip extends StatelessWidget {
     final tt = context.tt;
     final tone = iconTone(context.cs);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const JournalInsets.only(bottom: 8),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 6),
+        padding: const JournalInsets.fromLTRB(14, 12, 8, 6),
         decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(24)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

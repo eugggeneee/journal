@@ -246,7 +246,7 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
     final header = SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+        padding: const JournalInsets.fromLTRB(16, 8, 8, 4),
         child: Row(
           children: [
             Expanded(
@@ -256,7 +256,7 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
                   onTap: _pickDate,
                   borderRadius: BorderRadius.circular(16),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                    padding: const JournalInsets.symmetric(vertical: 4, horizontal: 4),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -312,7 +312,7 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
           _jumpTo(_dateAt(index.clamp(0, _total - 1)));
         },
         itemBuilder: (context, w) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const JournalInsets.symmetric(horizontal: 8),
           child: Row(
             children: [
               for (var i = 0; i < 7; i++)

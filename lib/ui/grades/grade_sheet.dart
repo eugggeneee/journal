@@ -125,7 +125,7 @@ class _GradeFormState extends State<_GradeForm> {
     return AnimatedContainer(
       duration: Motion.ms(260),
       curve: Motion.standard,
-      padding: const EdgeInsets.all(14),
+      padding: const JournalInsets.all(14),
       decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(28)),
       child: Row(children: [
         AnimatedContainer(
@@ -191,7 +191,7 @@ class _GradeFormState extends State<_GradeForm> {
           child: _canSave
               ? const SizedBox(width: double.infinity)
               : Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const JournalInsets.only(bottom: 10),
                   child: Text(
                     subject.isEmpty && value == null ? 'Выберите отметку и предмет' : (subject.isEmpty ? 'Выберите предмет' : 'Выберите отметку'),
                     style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant),

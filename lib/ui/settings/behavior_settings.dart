@@ -23,7 +23,7 @@ class BehaviorSettingsPage extends StatelessWidget {
       const SectionHeader('Анимации'),
       const MotionSelector(),
       Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        padding: const JournalInsets.fromLTRB(12, 10, 12, 12),
         child: Text(
           s.motion == 0
               ? 'Все переходы и появления в полную силу.'

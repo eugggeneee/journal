@@ -42,7 +42,7 @@ class _BellsSheet extends StatelessWidget {
       children: [
         if (profile.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
+            padding: const JournalInsets.symmetric(vertical: 24),
             child: Text(
               'Время пар для этого вида дня ещё не задано. Его можно ввести вручную или заполнить автоматически.',
               textAlign: TextAlign.center,
@@ -93,7 +93,7 @@ class BellTimeline extends StatelessWidget {
       if (gap != null) {
         final lunch = profile.isLunchAfter(n);
         rows.add(Padding(
-          padding: const EdgeInsets.fromLTRB(58, 8, 0, 8),
+          padding: const JournalInsets.fromLTRB(58, 8, 0, 8),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Pill(

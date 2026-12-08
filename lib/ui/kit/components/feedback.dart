@@ -14,7 +14,7 @@ void showUndo(ScaffoldMessengerState m, String message, VoidCallback onUndo) {
   m.showSnackBar(SnackBar(
     content: Text(message),
     persist: false,
-    duration: const Duration(seconds: 5),
+    duration: Motion.undo,
     showCloseIcon: false,
     action: SnackBarAction(
       label: 'Отменить',
@@ -28,6 +28,6 @@ void showUndo(ScaffoldMessengerState m, String message, VoidCallback onUndo) {
 
 void showNote(ScaffoldMessengerState m, String message) {
   m.hideCurrentSnackBar();
-  m.showSnackBar(SnackBar(content: Text(message), persist: false, duration: const Duration(seconds: 3)),
+  m.showSnackBar(SnackBar(content: Text(message), persist: false, duration: Motion.note),
     snackBarAnimationStyle: _feedbackTiming(m.context));
 }

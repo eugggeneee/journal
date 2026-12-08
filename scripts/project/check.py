@@ -112,6 +112,30 @@ def check_package_id() -> list[str]:
     return out
 
 
+def check_expressive_rules() -> list[str]:
+    """Проверяет beta.5-политику UI: роли темы и токены вместо литералов."""
+    out = []
+    ui_root = ROOT / 'lib' / 'ui'
+    foundation = ui_root / 'kit' / 'foundation'
+    for p in ui_root.rglob('*.dart'):
+        if foundation in p.parents:
+            continue
+        text = p.read_text(encoding='utf-8')
+        rel = p.relative_to(ROOT).as_posix()
+        if re.search(r'\bColors\.', text):
+            out.append(f'цветовой литерал Colors.* вне foundation: {rel}')
+        if re.search(r'\.shade\d+', text):
+            out.append(f'палитра shade* вне foundation: {rel}')
+        if re.search(r'\bEdgeInsets(?:\.|\b)', text):
+            out.append(f'литерал EdgeInsets вне токенов: {rel}')
+    for p in (ROOT / 'lib').rglob('*.dart'):
+        if p.relative_to(ROOT).as_posix() == 'lib/core/dates.dart':
+            continue
+        if 'DateTime.now(' in p.read_text(encoding='utf-8'):
+            out.append(f'DateTime.now() вне journalNow: {p.relative_to(ROOT).as_posix()}')
+    return out
+
+
 def main() -> int:
     sections = [
         ('Dart', check_dart()),
@@ -120,6 +144,7 @@ def main() -> int:
         ('Ссылки', check_markdown_links()),
         ('Workflow', check_workflows()),
         ('Идентификатор пакета', check_package_id()),
+        ('Expressive', check_expressive_rules()),
     ]
     failed = False
     for title, problems in sections:

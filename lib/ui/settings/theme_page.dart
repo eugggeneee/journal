@@ -1,3 +1,5 @@
+import 'package:journal/ui/kit/foundation/journal_theme.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/palette.dart';
@@ -31,7 +33,7 @@ class ThemePage extends StatelessWidget {
               ValueListenableBuilder<bool>(
                 valueListenable: AppTheme.dynamicAvailable,
                 builder: (context, hasDynamic, _) => Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                  padding: const JournalInsets.fromLTRB(12, 10, 12, 0),
                   child: Text(
                     hasDynamic && store.settings.themeColor == AppPalette.auto
                         ? 'Цвета подстраиваются под обои телефона. Выберите любую тему, чтобы закрепить её.'

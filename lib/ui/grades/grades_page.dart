@@ -186,7 +186,7 @@ class GradesHero extends StatelessWidget {
                       label: 'Отметка ${i + 1}, ${gradesText(stats.distribution[i])}',
                       excludeSemantics: true,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const JournalInsets.symmetric(horizontal: 2),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
@@ -199,7 +199,7 @@ class GradesHero extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: stats.distribution[i] == 0
                                     ? tone.fg.withValues(alpha: 0.2)
-                                    : gradeChartFill(i + 1),
+                                    : gradeChartFill(context, i + 1),
                                 border: stats.distribution[i] == 0
                                     ? null
                                     : Border.all(color: tone.fg.withValues(alpha: .55)),
@@ -255,7 +255,7 @@ class _SubjectCard extends StatelessWidget {
           ),
           if (impact != null && impact.abs() >= 0.005)
             Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: const JournalInsets.only(top: 6),
               child: Icon(
                 impact > 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
                 size: 20,
@@ -289,9 +289,9 @@ class Spark extends StatelessWidget {
             curve: Motion.standard,
             width: barWidth,
             height: 4 + (height - 4) * g.value / 10,
-            margin: const EdgeInsets.only(right: 3),
+            margin: const JournalInsets.only(right: 3),
             decoration: BoxDecoration(
-              color: gradeChartFill(g.value),
+                color: gradeChartFill(context, g.value),
               borderRadius: BorderRadius.circular(3),
               border: Border.all(color: context.cs.onSurface.withValues(alpha: .45)),
             ),

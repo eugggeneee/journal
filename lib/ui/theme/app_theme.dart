@@ -19,6 +19,8 @@ class AppTheme {
   static void setDynamic(ColorScheme? light, ColorScheme? dark) {
     _dynLight = light;
     _dynDark = dark;
+    _schemeCache.clear();
+    _themeCache.clear();
     final has = light != null && dark != null;
     if (dynamicAvailable.value != has) {
       WidgetsBinding.instance.addPostFrameCallback((_) => dynamicAvailable.value = has);
@@ -41,19 +43,19 @@ class AppTheme {
     return AppPalette.byId(id).name;
   }
 
-  static final Map<Brightness, ColorScheme> _lastScheme = {};
-  static final Map<Brightness, ThemeData> _lastTheme = {};
+  static final Map<String, ColorScheme> _schemeCache = {};
+  static final Map<String, ThemeData> _themeCache = {};
 
   /// ThemeData для темы; пока схема не изменилась, возвращается один и тот же объект
   /// (не пересобирается при каждом изменении отметок и пропусков).
   static ThemeData themeFor(String id, Brightness b) {
     final s = schemeFor(id, b);
-    final prev = _lastScheme[b];
-    final cached = _lastTheme[b];
-    if (prev != null && cached != null && identical(prev, s)) return cached;
+    final key = '$id|${b.name}';
+    final cached = _themeCache[key];
+    if (cached != null && identical(_schemeCache[key], s)) return cached;
     final t = build(s);
-    _lastScheme[b] = s;
-    _lastTheme[b] = t;
+    _schemeCache[key] = s;
+    _themeCache[key] = t;
     return t;
   }
 
@@ -67,13 +69,42 @@ class AppTheme {
 
   static ThemeData build(ColorScheme source) {
     final s = source;
-    final icons = iconTone(s);
+    final accents = JournalAccents.fromScheme(s);
+    final icons = accents.primary.tone;
     final shape24 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.panelRadius));
     final base = ThemeData(colorScheme: s);
-    final type = base.textTheme;
+    final type = base.textTheme.apply(fontFamily: 'RobotoFlex').copyWith(
+      displayLarge: base.textTheme.displayLarge?.copyWith(
+        fontFamily: 'RobotoFlex',
+        fontWeight: FontWeight.w800,
+        height: .95,
+        fontVariations: const [FontVariation('wght', 850), FontVariation('wdth', 85), FontVariation('opsz', 57)],
+      ),
+      headlineLarge: base.textTheme.headlineLarge?.copyWith(
+        fontFamily: 'RobotoFlex',
+        fontWeight: FontWeight.w800,
+        fontVariations: const [FontVariation('wght', 800), FontVariation('wdth', 100), FontVariation('opsz', 36)],
+      ),
+      titleLarge: base.textTheme.titleLarge?.copyWith(
+        fontFamily: 'RobotoFlex',
+        fontWeight: FontWeight.w700,
+        fontVariations: const [FontVariation('wght', 700), FontVariation('wdth', 100), FontVariation('opsz', 22)],
+      ),
+      bodyLarge: base.textTheme.bodyLarge?.copyWith(
+        fontFamily: 'RobotoFlex',
+        fontVariations: const [FontVariation('wght', 400), FontVariation('wdth', 100), FontVariation('opsz', 16)],
+      ),
+      labelLarge: base.textTheme.labelLarge?.copyWith(
+        fontFamily: 'RobotoFlex',
+        fontWeight: FontWeight.w600,
+        fontVariations: const [FontVariation('wght', 650), FontVariation('wdth', 100), FontVariation('opsz', 14)],
+      ),
+    );
     final actionLabel = type.labelLarge!;
     return base.copyWith(
+      extensions: [accents],
       scaffoldBackgroundColor: s.surface,
+      textTheme: type,
       // Экраны скользят по горизонтали: вперёд справа налево, назад обратно.
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
         TargetPlatform.android: SlidePageTransitionsBuilder(),
@@ -86,7 +117,7 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         systemOverlayStyle: overlayForSurface(s.surface),
         backgroundColor: s.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -94,7 +125,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: s.surfaceContainerLow,
         elevation: 0,
-        margin: EdgeInsets.zero,
+        margin: JournalInsets.zero,
         shape: shape24,
         clipBehavior: Clip.antiAlias,
       ),
@@ -103,8 +134,8 @@ class AppTheme {
         indicatorShape: const StadiumBorder(),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         elevation: 0,
-        shadowColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0x00000000),
+        surfaceTintColor: const Color(0x00000000),
         backgroundColor: s.surfaceContainer,
         indicatorColor: icons.bg,
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
@@ -128,14 +159,14 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(64, 56),
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const JournalInsets.symmetric(horizontal: 24),
           textStyle: actionLabel.copyWith(fontSize: 16, fontWeight: JournalType.emphasis),
         ).copyWith(shape: _morph),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(64, 56),
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const JournalInsets.symmetric(horizontal: 24),
           side: BorderSide(color: s.outlineVariant),
           textStyle: actionLabel.copyWith(fontSize: 16, fontWeight: JournalType.emphasis),
         ).copyWith(shape: _morph),
@@ -143,7 +174,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(64, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const JournalInsets.symmetric(horizontal: 16),
           textStyle: actionLabel.copyWith(fontSize: 15, fontWeight: JournalType.emphasis),
         ).copyWith(shape: _morph),
       ),
@@ -162,7 +193,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         // Выбранный чип залит цветом, обводка у него прозрачная: размер при выборе не меняется.
         side: WidgetStateBorderSide.resolveWith(
-          (states) => BorderSide(color: states.contains(WidgetState.selected) ? Colors.transparent : s.outlineVariant),
+          (states) => BorderSide(color: states.contains(WidgetState.selected) ? const Color(0x00000000) : s.outlineVariant),
         ),
         labelStyle: WidgetStateTextStyle.resolveWith((states) => actionLabel.copyWith(
               color: states.contains(WidgetState.selected) ? s.onSecondaryContainer : s.onSurface,
@@ -172,7 +203,7 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: s.surfaceContainerHighest.withValues(alpha: 0.6),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const JournalInsets.symmetric(horizontal: 16, vertical: 16),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: s.primary, width: 2)),
@@ -187,23 +218,23 @@ class AppTheme {
         dragHandleColor: s.onSurfaceVariant.withValues(alpha: 0.4),
         clipBehavior: Clip.antiAlias,
         backgroundColor: s.surfaceContainerLow,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         elevation: 0,
         modalElevation: 0,
-        shadowColor: Colors.transparent,
+        shadowColor: const Color(0x00000000),
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(JournalLayout.cardRadius))),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: s.surfaceContainerHigh,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         elevation: 0,
-        shadowColor: Colors.transparent,
+        shadowColor: const Color(0x00000000),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.cardRadius)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         elevation: 0,
-        insetPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        insetPadding: const JournalInsets.fromLTRB(12, 0, 12, 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
@@ -212,7 +243,7 @@ class AppTheme {
       ),
       listTileTheme: ListTileThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        contentPadding: const JournalInsets.symmetric(horizontal: 16, vertical: 2),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
@@ -221,7 +252,7 @@ class AppTheme {
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: s.surfaceContainerHigh,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0x00000000),
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(JournalLayout.tileRadius),

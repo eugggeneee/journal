@@ -1,11 +1,13 @@
 """Подготовить отдельный checkout стабильного тега к съёмке. Релизные файлы не публикуются из этой копии."""
+import os
 import shutil
 import sys
 from pathlib import Path
 
 tool = Path(__file__).resolve().parent
 app = Path(sys.argv[1]).resolve()
-if app == tool.parents[1] or not (app / 'pubspec.yaml').is_file():
+allow_source_checkout = os.environ.get('JOURNAL_ALLOW_SOURCE_CHECKOUT') == '1'
+if (app == tool.parents[1] and not allow_source_checkout) or not (app / 'pubspec.yaml').is_file():
     raise SystemExit('Нужен отдельный checkout приложения')
 pubspec = app / 'pubspec.yaml'
 text = pubspec.read_text()

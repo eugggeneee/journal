@@ -29,6 +29,8 @@ def fetch(url, method='GET', expected=200):
 def check():
     for route in ('', 'install/', 'releases/', 'help/'):
         assert b'Journal' in fetch(ROOT+route), route
+    for route in ('ru/', 'bel/', 'en/', 'ios/', 'android/', 'feedback/', 'privacy/'):
+        fetch(ROOT+route, expected=404)
     assert b'4:04' in fetch(ROOT+'health-missing-page/', expected=404)
     snapshot = json.loads(fetch(ROOT+'build.json'))
     for channel, release in snapshot['channels'].items():

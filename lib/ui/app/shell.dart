@@ -7,6 +7,7 @@ import '../grades/grade_sheet.dart';
 import '../grades/grades_page.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/tab_switcher.dart';
+import '../kit/components/fab_scope.dart';
 import '../home/home_page.dart';
 import '../schedule/schedule_page.dart';
 import 'scope.dart';
@@ -20,7 +21,7 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
   static const _wide = 640.0;
 
   static const _items = [
@@ -31,12 +32,14 @@ class _ShellState extends State<Shell> {
   ];
 
   int _tab = 0;
+  bool _appActive = true;
   bool _prefetched = false;
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(onResume: _checkRelease);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkRelease());
   }
@@ -75,9 +78,16 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _sched.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (active != _appActive && mounted) setState(() => _appActive = active);
   }
 
   void _select(int i) {
@@ -126,7 +136,10 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= _wide;
-    final body = TabSwitcher(index: _tab, children: _pages);
+    final body = FabScope(
+      hasFab: (_tab == 2 && StoreScope.of(context).grades.isNotEmpty) || _tab == 3,
+      child: TickerMode(enabled: _appActive, child: TabSwitcher(index: _tab, children: _pages)),
+    );
 
     return PopScope(
       canPop: _tab == 0,

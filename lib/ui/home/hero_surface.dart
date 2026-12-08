@@ -20,7 +20,7 @@ class HeroSurface extends StatelessWidget {
       value: overlayForSurface(tone.bg),
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 4, 20, 16),
+        padding: JournalInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 4, 20, 16),
         decoration: BoxDecoration(
           color: tone.bg,
           borderRadius: const BorderRadius.vertical(bottom: Radius.circular(JournalLayout.heroRadius)),

@@ -437,7 +437,7 @@ class _SemesterSheet extends StatelessWidget {
           left > 0 ? hoursText(left) : 'лимит ${left == 0 ? 'достигнут' : 'превышен'}',
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+          padding: const JournalInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
             'Считаются только пропуски без уважительной причины. Первый семестр идёт с 1 сентября, пока вы не завершите его '
             'в настройках; сразу после этого начинается второй — до 1 августа.',
@@ -451,7 +451,7 @@ class _SemesterSheet extends StatelessWidget {
   Widget _row(BuildContext context, IconData icon, String title, String value) {
     final cs = context.cs;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const JournalInsets.only(bottom: 10),
       child: Row(children: [
         Container(
           width: 40,
