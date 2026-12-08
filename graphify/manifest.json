@@ -1,6 +1,6 @@
 {
-  "commit": "25463457356b7492e26d3cd4fa199107377c670c",
-  "date": "2026-12-08T10:37:07+03:00",
+  "commit": "7887976a0173aec81a9303761be228409e43aaf0",
+  "date": "2026-12-08T10:45:56+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -651,5 +651,5 @@
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
   "treeSHA256": "66f27e6d61e754505dcc2caae071049df1b6952dea4acd22add99f0955db6061",
-  "graphSHA256": "2882c22faaae045d1558b11a3dd43b2a1c2cead7adfaa1a2cdc704bbe2a5c80c"
+  "graphSHA256": "1b617b8bc1718feb9053a91f29e2ba18b08f3349b4999bacbae869686212c8e7"
 }
