@@ -9,6 +9,7 @@
 | Расписание и расчёты | `lib/logic/schedule/`, `lib/logic/`, `test/logic/`, `test/fixtures/` | [Архитектура](docs/ARCHITECTURE.md), [проверки](docs/TESTING.md) |
 | Данные и резервные копии | `lib/data/`, `lib/core/file_io.dart`, `test/data/` | [Архитектура](docs/ARCHITECTURE.md) |
 | Flutter-интерфейс | `lib/main.dart`, `lib/ui/`; общие элементы в `lib/ui/kit/` | [Стиль и ограничения](docs/STYLE.md), [дизайн](DESIGN.md) |
+| Макеты, токены и сценарии Penpot | `docs/designs/penpot/` | [Каталог дизайна](docs/designs/README.md), [порядок работы в Penpot](docs/designs/penpot/README.md) |
 | Сайт и установка | `scripts/site/build.py`, шаблоны `scripts/site/`, CSS и JS в `site/assets/` | [Сопровождение сайта](docs/SITE.md), [проверка инструкций](docs/GUIDE-INSTALL-VERIFICATION.md) |
 | CI, релизы и скриншоты | `.github/workflows/`, `scripts/release/`, `scripts/screenshots/`, `scripts/icons/` | [Релизы](docs/RELEASING.md), [предрелизы](docs/PRERELEASES.md), [скриншоты](docs/screenshots/README.md) |
 | Зависимости и границы изменения | `graphify/`, `scripts/project/graph.py`, `scripts/project/layers.py` | [Граф проекта](graphify/README.md), [поиск связей](docs/GRAPHIFY-AI.md) |
@@ -20,6 +21,8 @@
 | Когда нужен | Локальный скилл |
 |---|---|
 | Dart, состояние, виджеты, доступность или тесты приложения | [journal-flutter](.agents/skills/journal-flutter/SKILL.md) |
+| Импорт, прототип, редактируемые компоненты или токены Penpot | [journal-penpot](.agents/skills/journal-penpot/SKILL.md) |
+| Новый или изменённый экран, меню, шторка и проверка полноты атласа | [journal-design-qa](.agents/skills/journal-design-qa/SKILL.md) |
 | Сайт, адаптивность, доступность, ссылки или Playwright | [journal-site](.agents/skills/journal-site/SKILL.md) |
 | Диагностика CI, версии, сборки, иконки и галереи | [journal-delivery](.agents/skills/journal-delivery/SKILL.md) |
 | Аудит структуры, поиск зависимостей, удаление файлов или актуализация графа | [journal-graph](.agents/skills/journal-graph/SKILL.md) |
@@ -49,5 +52,6 @@
 ## Не ломайте договорённости проекта
 
 - Интерфейс следует Material 3 Expressive: семантические роли `ColorScheme`, общие компоненты и движение из `lib/ui/kit/`. Выбор даты и периода только через `lib/ui/kit/inputs/calendar_picker.dart`, без `showDatePicker` и `showDateRangePicker`. Безопасная зона внизу должна быть внутри прокручиваемой области.
+- Добавляя экран или UI-состояние, включите в единый атлас все его визуально различимые варианты в стандартной светлой и тёмной темах. Сохраните действующие состояния из предыдущего файла. См. [правило полноты](docs/designs/README.md#правило-полноты).
 - Локальные данные студента не публикуются и не используются как тестовый материал. Для тестов и скриншотов берите фикстуры. Секреты и сборочные артефакты не коммитьте.
 - Не меняйте идентификатор пакета, метки выпусков, публичные адреса установки или правила совместимости без отдельной задачи. Выпуск, развёртывание, публикация галерей и изменение истории не следуют из разрешения на обычную правку кода.
