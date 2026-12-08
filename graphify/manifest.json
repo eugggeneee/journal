@@ -1,6 +1,6 @@
 {
-  "commit": "5c15c6d131e2078e7e6939522d971814a8142ad1",
-  "date": "2026-12-08T20:25:34+01:00",
+  "commit": "77a0f1eafffc5736d81ce4712d878c0bdc074147",
+  "date": "2026-12-08T20:29:19+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -53,7 +53,7 @@
     ".github/workflows/screenshots.yml": "200e1637f7dbeb0b67751cd52cf7888d4ea46aad",
     ".github/workflows/upgrade.yml": "a96d418e5e6c32754728889745b7a579cf56ddc0",
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
-    "AGENTS.md": "02c35dcb88a169a8670c3796e147a84e5069cbbd",
+    "AGENTS.md": "2b89b687e2b820bb783c8cd9320f68772efd7d85",
     "CHANGELOG.md": "8157717ed58452133f866c65d1f53987e1b2dd23",
     "CONTRIBUTING.md": "e2a5bd1436b3b58e70d3abda7bfae00b5df143ff",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
@@ -448,7 +448,7 @@
     "assets/icons/preview/teal.png": "8ba879033ecb44d9074d97d3d0a620bd9974209c",
     "assets/icons/preview/yellow.png": "b956037b1d12ffef5fcdd9f5768045d13f4f4111",
     "docs/ARCHITECTURE.md": "fc683b08016efa158a7f78b8e900d8b5d2fde8f7",
-    "docs/COMMITS.md": "33502b8ec46ff2ced12fefdf39d5640274b0d6e1",
+    "docs/COMMITS.md": "c611686bee1b3e163cc224da4de1140c5fe584f7",
     "docs/EXPRESSIVE-AUDIT.md": "fa0f28ee3a86b4040b4783596b112c97b89c2ea5",
     "docs/GRAPHIFY-AI.md": "ba03f7f19f7181eefa87cb694b12e7b780e0c1be",
     "docs/PRERELEASES.md": "3f977e5077529d476408f1ebf500c7e4d7b0bfb7",
@@ -632,6 +632,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "9f96849fa17e11c8c5d9a6362629c79ff6844ffc065d5dff86d3babf7820632f",
-  "graphSHA256": "0c7b9c1e50d7f8d1a3fbe064c64b6503d5a2a3207756803258ab90a1d6ede66b"
+  "treeSHA256": "ce9639fe3b3a00a4978c0fd84a1a73b581785eb3953dff476e60c1c37fe836b1",
+  "graphSHA256": "10feae76f97831c06c1892c8d45e7137121e70357018842f3932e1e4d35bee93"
 }
