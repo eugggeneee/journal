@@ -1,14 +1,16 @@
 {
-  "commit": "4db97685c9f4874f115ddaaf94ab47fa3d8fe327",
-  "date": "2026-12-08T11:02:24+03:00",
+  "commit": "580318d8abf9be3b3b6e001d1cf3bec64574dc0c",
+  "date": "2026-12-08T13:15:00+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "52f5b4dc9202c16cf65375ec46042de1fe5f745b",
+    ".agents/skills/journal-design-qa/SKILL.md": "4eb3a2b9860f064487d0ee37e63973cdd9154a97",
     ".agents/skills/journal-flutter/SKILL.md": "e097136882aa333a2160b19612c4dbb25bf5cb15",
     ".agents/skills/journal-graph/SKILL.md": "e0abb396c19bc9cc954547e35c280b8ae72861d1",
+    ".agents/skills/journal-penpot/SKILL.md": "19b06fc1b29d13d1c0557c74257b05fe9b7ed9c0",
     ".agents/skills/journal-site/SKILL.md": "881f130190dd577d2aedf1ea50bb8c60c25fe2b4",
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
-    ".gitattributes": "72f1c44f05f5b48d6bcdeaac15049f8683efb2fd",
+    ".gitattributes": "777d8b788d70bf9d03b442fdba853447a38960dd",
     ".github/ISSUE_TEMPLATE/bug_report.yml": "8bbf781d8f91e7368811337947204a3f2aa8980c",
     ".github/ISSUE_TEMPLATE/config.yml": "2e57956f9fd09ad3d49b8378700c9d9c69c3da25",
     ".github/ISSUE_TEMPLATE/feature_request.yml": "8a25eebd317ea7fb23afe1213aab21cb4ab4e0b8",
@@ -55,7 +57,7 @@
     ".github/workflows/site.yml": "4d4f508a91a6ae42fc701ea7af391ac439cb1414",
     ".github/workflows/upgrade.yml": "a96d418e5e6c32754728889745b7a579cf56ddc0",
     ".gitignore": "db824915bfd51de0e42f6cb0c1da8e753f98ab90",
-    "AGENTS.md": "e0fe93633d17dd1c55da03a9310b85bb518e4ff1",
+    "AGENTS.md": "408a91b81d9c7af9befabac3c37d6a8f19f96dd0",
     "CHANGELOG.md": "d51f3e82f81082e21f25ac34634f2a853865048b",
     "CONTRIBUTING.md": "e2a5bd1436b3b58e70d3abda7bfae00b5df143ff",
     "DESIGN.md": "35d5f0ced830a96528a609bcbd74362b04b54bb6",
@@ -459,7 +461,7 @@
     "docs/PRERELEASES.md": "4369e63dbfa22dfe69293614a11a5b4219f7a97e",
     "docs/RELEASING.md": "faaaa210e6c8511cc187640945609c406b226e62",
     "docs/SITE.md": "bcfe560bece8647bec087bb1190e4521b1d0f4d9",
-    "docs/STYLE.md": "427f9582a0417ac6dfb59f6928144b4f1628085d",
+    "docs/STYLE.md": "cb5c9af00d033068ab437cf991a7fec104ec39c0",
     "docs/TESTING.md": "cb5e37bc544fe38a57f2c8b1bb0d45b447d35349",
     "docs/VERSIONING.md": "5d46b99b55e5d309ec49c266ace19b2635dafd64",
     "docs/design/icon-variants/README.md": "316926c87d69ccb97ce50a0116e6d300746a96b4",
@@ -492,6 +494,9 @@
     "docs/design/icon-variants/palette/red.png": "bb16e026f08f8fb4ee8ff991db6b8c5045159881",
     "docs/design/icon-variants/palette/teal.png": "8ba879033ecb44d9074d97d3d0a620bd9974209c",
     "docs/design/icon-variants/palette/yellow.png": "b956037b1d12ffef5fcdd9f5768045d13f4f4111",
+    "docs/designs/README.md": "437b87a03728736050fdf2de842d98cbe38cb673",
+    "docs/designs/penpot/Journal-beta.6-atlas.penpot": "74255c56f8ef706769a7791cd21ce7cdf86491d8",
+    "docs/designs/penpot/README.md": "a598a162c3ff1f5cc3f8b452fd28178caefa5a67",
     "docs/logo-dark.png": "00ab0d75cfe3546874038b1806d2998c2b1bb9a0",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
     "docs/screenshots/README.md": "5f8b698ee489f6652798a595312db8591a32ea34",
@@ -666,6 +671,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "708ad4e74773b94ff21d0592a90dcc25ddb0b1d62a31c03d65efca2b63cab959",
-  "graphSHA256": "190ef1705b0af170e12e8bf9d18a851ad5a8c9117afc5994e62bd662cb11d74d"
+  "treeSHA256": "df5e8035025bd211e409f7cb12423e45735fb3014e111f64e8115b46f68e8332",
+  "graphSHA256": "c7552b01e80ed4f0ae28c7b585cb57ee759bb40a04654368d6bf13d606aad464"
 }
