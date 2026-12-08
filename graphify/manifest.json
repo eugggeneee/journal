@@ -1,6 +1,6 @@
 {
-  "commit": "33f0f359aa3c1287529a1a25ff85c1195af2ad0d",
-  "date": "2026-12-08T10:49:42+03:00",
+  "commit": "5e941a6f9c985b42a8566d6bca7e0e1824d62725",
+  "date": "2026-12-08T10:51:30+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
@@ -626,7 +626,7 @@
     "scripts/site/home.py": "cf6b5a7b6161021f05658f012447d9b2cbd54f47",
     "scripts/site/inputs.py": "d143863e348fad554ba3fcd2c9d00bf345ea5598",
     "scripts/site/install.py": "baacb366c3af41227fa38a5a875ab17965e5370b",
-    "scripts/site/layout.py": "a690e4aac34c20f07a87c0018669e80cb74b88a1",
+    "scripts/site/layout.py": "90399a291c19ed84ebe110c36ae12b194d90a640",
     "scripts/site/material.py": "c65d1db578afb151f01f1c1e269c69c8e7112e37",
     "scripts/site/performance.cjs": "06ae104e9f4eff90b03e3fc18ec4d118047f2840",
     "scripts/site/shapes.py": "5409bc755928ff11663b7a6fd2b07da9b38d2522",
@@ -652,7 +652,7 @@
     "test/logic/schedule_repo_test.dart": "502ed39b0a17b5b7697b35f858d585b4aca730e0",
     "test/project/altstore_test.py": "888f262e3d2cd9985bfb32bbdfc00b4a481de270",
     "test/project/artwork_palette_test.dart": "c9b653fc9dc0cb9da0e81a6d052c3263a64d5eb8",
-    "test/project/site_test.py": "59fa20be712efe334bdbaf658d1153e77850c4c5",
+    "test/project/site_test.py": "3956814de633153792235acd03c41c27289dfbfe",
     "test/project/version_test.dart": "0ed8a20b12581a9a23788d688ead0c2ccff8422a",
     "test/ui/backup_share_test.dart": "bd064406265e054c12d8db8f64688db7358d4743",
     "test/ui/calendar_test.dart": "3b30bb88c47ab8e361e1663c85bd9efc5888b850",
@@ -661,6 +661,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "ffc3edf9aef7f38f2226471fb7bc9615a67d9b3128c26526045a955aa31ca768",
-  "graphSHA256": "416df16c77f430bc7de9f462ca183310ec8d31b4a1f298ba0f1374211a1b93e7"
+  "treeSHA256": "eef77eec7e811546c60925e648f4c3b505298e50925acb8d2d00d55d6457ae7e",
+  "graphSHA256": "338751582cc8352c5ccdcd163fad24e59075dc78d450fa902aff4bd7dd034985"
 }
