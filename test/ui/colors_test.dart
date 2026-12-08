@@ -30,13 +30,18 @@ void main() {
 
   testWidgets('все светлые образцы показывают пастельные заливки карточек', (tester) async {
     final key = GlobalKey();
-    await tester.pumpWidget(RepaintBoundary(
-      key: key,
-      child: Row(textDirection: TextDirection.ltr, children: [
-        for (final theme in AppPalette.choices)
-          SchemeDot(scheme: AppPalette.scheme(theme, Brightness.light), size: 32),
-      ]),
-    ));
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: Row(
+          textDirection: TextDirection.ltr,
+          children: [
+            for (final theme in AppPalette.choices)
+              SchemeDot(scheme: AppPalette.scheme(theme, Brightness.light), size: 32),
+          ],
+        ),
+      ),
+    );
     await tester.runAsync(() async {
       final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image = await boundary.toImage();
@@ -48,6 +53,7 @@ void main() {
             final offset = 4 * (image.width * y + 32 * i + x);
             return Color.fromARGB(255, data.getUint8(offset), data.getUint8(offset + 1), data.getUint8(offset + 2));
           }
+
           final expected = AppTheme.themeFor(theme.id, Brightness.light).colorScheme.primaryContainer;
           final actual = pixel(16, row - 8);
           for (final (a, b) in [(actual.r, expected.r), (actual.g, expected.g), (actual.b, expected.b)]) {
@@ -99,6 +105,31 @@ void main() {
     }
   });
 
+  test('JournalAccents дают светлые пастельные фоны и контрастные подписи', () {
+    for (final theme in AppPalette.choices) {
+      for (final brightness in Brightness.values) {
+        final data = AppTheme.themeFor(theme.id, brightness);
+        final accents = data.extension<JournalAccents>()!;
+        for (final accent in [
+          accents.primary,
+          accents.secondary,
+          accents.tertiary,
+          accents.rose,
+          accents.mint,
+          accents.sun,
+        ]) {
+          expect(accent.bg.computeLuminance(), greaterThan(.55), reason: '${theme.id}, $brightness');
+          final levels = [accent.bg.computeLuminance(), accent.fg.computeLuminance()]..sort();
+          expect(
+            (levels.last + .05) / (levels.first + .05),
+            greaterThanOrEqualTo(4.5),
+            reason: '${theme.id}, $brightness',
+          );
+        }
+      }
+    }
+  });
+
   testWidgets('приглушённые акценты сохраняют контраст в обеих темах', (tester) async {
     for (final b in Brightness.values) {
       await tester.pumpWidget(
@@ -107,8 +138,8 @@ void main() {
           home: Builder(
             builder: (context) {
               for (var g = 1; g <= 10; g++) {
-                final levels = [gradeTone(context, g).bg.computeLuminance(),
-                  gradeAccent(context, g).computeLuminance()]..sort();
+                final levels = [gradeTone(context, g).bg.computeLuminance(), gradeAccent(context, g).computeLuminance()]
+                  ..sort();
                 expect((levels.last + .05) / (levels.first + .05), greaterThanOrEqualTo(3), reason: 'Отметка $g, $b');
               }
               final tones = [

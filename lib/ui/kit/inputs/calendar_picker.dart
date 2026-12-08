@@ -409,7 +409,7 @@ class _RangePageState extends State<_RangePage> {
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 4, 16, 0),
+                  padding: const JournalInsets.fromLTRB(4, 4, 16, 0),
                   child: Row(
                     children: [
                       IconButton(
@@ -444,7 +444,7 @@ class _RangePageState extends State<_RangePage> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+                  padding: const JournalInsets.fromLTRB(24, 12, 24, 4),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Swap(
@@ -457,7 +457,7 @@ class _RangePageState extends State<_RangePage> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                  padding: const JournalInsets.fromLTRB(24, 0, 24, 12),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Swap(
@@ -473,7 +473,7 @@ class _RangePageState extends State<_RangePage> {
                   height: 48,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const JournalInsets.symmetric(horizontal: 16),
                     itemCount: presets.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (context, i) {
@@ -493,7 +493,7 @@ class _RangePageState extends State<_RangePage> {
                 ),
                 const SizedBox(height: 8),
                 const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  padding: JournalInsets.symmetric(horizontal: 12),
                   child: CalendarWeekdays(),
                 ),
                 const SizedBox(height: 8),
@@ -502,7 +502,7 @@ class _RangePageState extends State<_RangePage> {
                   child: EdgeFade(
                     child: ListView.builder(
                       controller: _scroll,
-                      padding: EdgeInsets.fromLTRB(12, 0, 12, 16 + bottom),
+                      padding: JournalInsets.fromLTRB(12, 0, 12, 16 + bottom),
                       itemCount: _count,
                       itemBuilder: (context, i) {
                         final month = _monthAt(i);
@@ -514,7 +514,7 @@ class _RangePageState extends State<_RangePage> {
                               SizedBox(
                                 height: _kMonthTitle,
                                 child: Padding(
-                                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                                  padding: const JournalInsets.fromLTRB(12, 8, 12, 0),
                                   child: Align(
                                     alignment: Alignment.bottomLeft,
                                     child: Semantics(

@@ -49,7 +49,7 @@ class DayMetrics extends StatelessWidget {
                 label: '${items[i].$1}, ${items[i].$2}, ${items[i].$3}',
                 excludeSemantics: true,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8, vertical: compact ? 4 : 8),
+                  padding: JournalInsets.symmetric(horizontal: 8, vertical: compact ? 4 : 8),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,

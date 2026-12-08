@@ -436,11 +436,11 @@ void main() {
   });
 
   testWidgets('локальные показатели доступны в выходной и без сети', (tester) async {
-    for (final status in [DayStatus.sunday, DayStatus.offline]) {
+    for (final status in [DayStatus.dayOff, DayStatus.offline]) {
       repo.status = status;
       await screen(tester, HomePage(key: ValueKey(status), onTab: (_) {}, onDay: (_) {}), scroll: false);
-      expect(find.text(status == DayStatus.sunday ? 'Сегодня выходной' : 'Не удалось загрузить'), findsOneWidget);
-      expect(find.descendant(of: find.byType(HeroSurface), matching: find.byType(DayMetrics)), findsOneWidget);
+      expect(find.text(status == DayStatus.dayOff ? 'Выходной' : 'Не удалось загрузить'), findsOneWidget);
+      expect(find.byType(DayMetrics), findsOneWidget);
     }
   });
 
@@ -448,8 +448,8 @@ void main() {
     repo.status = DayStatus.dayOff;
     repo.note = 'Расписание не опубликовано после дедлайна — считаем день выходным по умолчанию.';
     await screen(tester, HomePage(onTab: (_) {}, onDay: (_) {}), scroll: false);
-    expect(find.text('Сегодня выходной'), findsOneWidget);
-    expect(find.text('Пар нет, можно отдохнуть.'), findsOneWidget);
+    expect(find.text('Выходной'), findsOneWidget);
+    expect(find.text('Пар нет · можно отдохнуть'), findsOneWidget);
     expect(find.text(repo.note!), findsNothing);
   });
 

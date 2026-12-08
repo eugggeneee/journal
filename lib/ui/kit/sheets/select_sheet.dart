@@ -47,7 +47,7 @@ class OptionTile extends StatelessWidget {
     final cs = context.cs;
     final fg = selected ? cs.onSecondaryContainer : cs.onSurface;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const JournalInsets.only(bottom: 4),
       child: Semantics(
         button: true,
         selected: selected,
@@ -55,7 +55,7 @@ class OptionTile extends StatelessWidget {
           animationDuration: context.motion(Motion.short),
           color: selected
               ? cs.secondaryContainer
-              : (card ? cs.surfaceContainerHighest.withValues(alpha: 0.6) : Colors.transparent),
+              : (card ? cs.surfaceContainerHighest.withValues(alpha: 0.6) : const Color(0x00000000)),
           borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -66,7 +66,7 @@ class OptionTile extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: JournalLayout.touchTarget),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                padding: const JournalInsets.symmetric(horizontal: 12, vertical: 9),
                 child: Row(
                   children: [
                     if (icon != null) ...[
@@ -195,7 +195,7 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
       if (o.section != null && o.section != lastSection) {
         children.add(
           Padding(
-            padding: EdgeInsets.fromLTRB(8, children.isEmpty ? 4 : 16, 8, 6),
+            padding: JournalInsets.fromLTRB(8, children.isEmpty ? 4 : 16, 8, 6),
             child: Text(
               o.section!,
               style: context.tt.labelLarge?.copyWith(color: cs.primary, fontWeight: JournalType.emphasis),
@@ -216,7 +216,7 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
     if (visible.isEmpty) {
       children.add(
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 28),
+          padding: const JournalInsets.symmetric(vertical: 28),
           child: Center(
             child: Text('Ничего не найдено', style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
           ),
@@ -226,7 +226,7 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
     if (widget.actions.isNotEmpty) {
       children.add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          padding: const JournalInsets.symmetric(horizontal: 8, vertical: 8),
           child: Divider(height: 1, color: cs.outlineVariant),
         ),
       );

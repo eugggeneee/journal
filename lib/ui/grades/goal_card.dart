@@ -48,7 +48,7 @@ class GoalCard extends StatelessWidget {
       count: 1,
       onTap: () => _pick(context),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+        padding: const JournalInsets.fromLTRB(16, 14, 14, 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             IconBox(icon: Icons.flag_rounded),

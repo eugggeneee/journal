@@ -8,12 +8,14 @@ import '../../data/store.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
 import '../kit/animation/reveal.dart';
+import '../kit/animation/motion.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'day_actions.dart';
 import 'day_timeline.dart';
 import 'marks.dart';
 import 'rest_day.dart';
+import 'rest_day_hero.dart';
 
 /// Один день расписания: панель дня, лента пар и состояния без пар.
 class DayView extends StatefulWidget {
@@ -39,7 +41,7 @@ class _DayViewState extends State<DayView> {
     super.initState();
     // Сегодня: раз в полминуты обновляем карточку «Сейчас» и шкалу дня.
     if (sameDay(widget.date, today())) {
-      _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      _tick = Timer.periodic(Motion.refreshTick, (_) {
         if (mounted) setState(() {});
       });
     }
@@ -84,7 +86,7 @@ class _DayViewState extends State<DayView> {
     final Widget content = st == null
         ? const Padding(
             key: ValueKey('day-loading'),
-            padding: EdgeInsets.only(top: 120),
+            padding: JournalInsets.only(top: 120),
             child: Center(child: CircularProgressIndicator()),
           )
         : KeyedSubtree(key: ValueKey('day-${st.status.name}'), child: _content(context, store, st));
@@ -92,7 +94,7 @@ class _DayViewState extends State<DayView> {
       onRefresh: () => _load(force: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const JournalInsets.fromLTRB(16, 8, 16, 24),
         children: [
           if (st?.status != DayStatus.ok) MarksSection(date: widget.date, store: store, slots: slots),
           Smooth(child: content),
@@ -114,7 +116,7 @@ class _DayViewState extends State<DayView> {
             MarksSection(date: date, store: store, slots: s.slots),
             DayTimeline(date: date, slots: s.slots, store: store, now: journalNow()),
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const JournalInsets.only(top: 12),
               child: Center(
                 child: Text(
                   status,
@@ -125,15 +127,14 @@ class _DayViewState extends State<DayView> {
             ),
           ],
         );
-      case DayStatus.sunday:
       case DayStatus.dayOff:
-        return RestDay(
+        return RestDayHero(
           date: widget.date,
           store: store,
           onJump: widget.onJump,
-          icon: Icons.wb_sunny_rounded,
-          title: 'Выходной',
-          message: st.note ?? 'В этот день пар нет, можно отдохнуть.',
+          reason: st.reason,
+          note: st.note,
+          showNote: st.showNote,
           recap: true,
         );
       case DayStatus.noGroup:

@@ -85,7 +85,7 @@ class _LessonSheetState extends State<_LessonSheet> {
     final info = <Widget>[
       if (bell != null)
         Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const JournalInsets.only(bottom: 8),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
               width: 36,
@@ -111,7 +111,7 @@ class _LessonSheetState extends State<_LessonSheet> {
       for (final e in slot.entries)
         if (e.room.isNotEmpty || e.teacher.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+            padding: const JournalInsets.only(bottom: 8),
             child: Row(children: [
               Container(
                 width: 36,
@@ -189,7 +189,7 @@ class _LessonSheetState extends State<_LessonSheet> {
           child: absence != null
               ? Padding(
                   key: const ValueKey('absence-actions'),
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const JournalInsets.only(top: 8),
                   child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     TextButton.icon(
                       style: TextButton.styleFrom(foregroundColor: cs.error),
@@ -234,7 +234,7 @@ class _LessonSheetState extends State<_LessonSheet> {
         FieldLabel('Задания', top: 16, trailing: lessonTasks.isEmpty ? null : '${lessonTasks.length}'),
         for (final t in lessonTasks)
           Padding(
-            padding: const EdgeInsets.only(bottom: 4),
+            padding: const JournalInsets.only(bottom: 4),
             child: InkWell(borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
               onTap: () {
                 final host = Navigator.of(context).context;

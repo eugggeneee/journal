@@ -1,7 +1,7 @@
 name: journal
 description: "Journal — МГТЭК · Дневник: расписание, отметки и пропуски."
 publish_to: none
-version: 1.0.4-beta.4+30
+version: 1.0.4-beta.6+32
 
 environment:
   sdk: '>=3.13.0 <4.0.0'
@@ -32,3 +32,7 @@ flutter:
     - assets/icons/preview/
     - assets/icons/bell.png
     - assets/icons/clapper.png
+  fonts:
+    - family: RobotoFlex
+      fonts:
+        - asset: assets/fonts/RobotoFlex.ttf

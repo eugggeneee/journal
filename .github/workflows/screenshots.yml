@@ -73,12 +73,11 @@ jobs:
       - name: Подготовить исходники выбранного выпуска
         run: |
           set -euo pipefail
-          cd capture-app
+          cd "$GITHUB_WORKSPACE/capture-app"
           flutter create --platforms=ios --org eugggeneee --project-name journal .
           python3 scripts/icons/setup_ios.py
-          cd ..
-          python3 scripts/screenshots/prepare.py capture-app
-          cd capture-app
+          JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 "$GITHUB_WORKSPACE/capture-app/scripts/screenshots/prepare.py" "$GITHUB_WORKSPACE/capture-app"
+          cd "$GITHUB_WORKSPACE/capture-app"
           flutter pub get
       - name: Снять экраны iPhone
         run: |

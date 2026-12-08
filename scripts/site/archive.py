@@ -2,7 +2,7 @@
 from html import escape
 
 from install import NAMES, file_button
-from layout import head, human_date, icon, note_lines
+from layout import PAGE_ART, head, human_date, icon, note_lines
 
 KINDS = (('', 'Все'), ('stable', 'Стабильные'), ('beta', 'Беты'), ('rc', 'Кандидаты'))
 
@@ -36,12 +36,12 @@ def archive_page(page, items, latest, covers):
             continue
         ipa, _ = file_button(item, 'ios')
         apk, _ = file_button(item, 'android')
-        cards += (f'<div class="panel {"pc" if channel == "stable" else ""} rv"><span class="tag {channel}">{NAMES[channel]}</span>'
+        cards += (f'<div class="panel {"pc" if channel == "stable" else ""}"><span class="tag {channel}">{NAMES[channel]}</span>'
                   f'<p class="tagname">{escape(item["tag"])}</p><p>Вышла {human_date(item["date"])}</p>'
                   f'<div class="actions">{ipa}{apk}</div>{page.link(f"install/?channel={channel}", "Как установить", "btn ghost sm")}</div>')
     chips = ''.join(f'<button type="button" class="chip" data-kind="{k}" aria-pressed="{"true" if not k else "false"}">{label}</button>' for k, label in KINDS)
     rows = ''.join(release_row(page, it, latest, covers.get(it['tag'])) for it in items)
-    return (head('Выпуски', 'Все версии Journal, от новых к старым. Каждую можно скачать отдельно.')
+    return (head('Выпуски', 'Все версии Journal, от новых к старым. Каждую можно скачать отдельно.', PAGE_ART['releases/'])
             + f'''<div class="wrap" data-filter-box><div class="latest">{cards}</div>
 <div class="finder"><label class="vh" for="rq">Поиск по версиям</label><input id="rq" type="search" data-filter placeholder="Версия или слово из заметок" autocomplete="off"><span class="num"><b data-count-out>{len(items)}</b> выпусков</span></div>
 <div class="chips" role="group" aria-label="Канал" style="margin-bottom:1.2rem">{chips}</div>

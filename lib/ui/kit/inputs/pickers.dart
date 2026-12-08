@@ -112,7 +112,7 @@ class FieldTile extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 72),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+              padding: const JournalInsets.fromLTRB(14, 12, 12, 12),
               child: Row(children: [
                 SizedBox(
                   width: 46,
@@ -217,8 +217,8 @@ class FilterButton extends StatelessWidget {
     final clearable = active && onClear != null;
     return Material(
       animationDuration: context.motion(Motion.short),
-      color: active ? cs.secondaryContainer : Colors.transparent,
-      shape: StadiumBorder(side: BorderSide(color: active ? Colors.transparent : cs.outlineVariant)),
+      color: active ? cs.secondaryContainer : const Color(0x00000000),
+      shape: StadiumBorder(side: BorderSide(color: active ? const Color(0x00000000) : cs.outlineVariant)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
@@ -233,7 +233,7 @@ class FilterButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(12, 0, clearable ? 0 : 8, 0),
+              padding: JournalInsets.fromLTRB(12, 0, clearable ? 0 : 8, 0),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(icon, size: 18, color: fg),
                 const SizedBox(width: 8),
@@ -258,7 +258,7 @@ class FilterButton extends StatelessWidget {
                         Haptics.selection();
                         onClear!();
                       },
-                      child: Padding(padding: const EdgeInsets.all(11), child: Icon(Icons.close_rounded, size: 18, color: fg)),
+                      child: Padding(padding: const JournalInsets.all(11), child: Icon(Icons.close_rounded, size: 18, color: fg)),
                     ),
                   )
                 else
@@ -521,7 +521,7 @@ class ExcuseTile extends StatelessWidget {
           color: tone.bg,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
-            side: BorderSide(color: selected ? tone.fg : Colors.transparent, width: 2.5),
+            side: BorderSide(color: selected ? tone.fg : const Color(0x00000000), width: 2.5),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -532,7 +532,7 @@ class ExcuseTile extends StatelessWidget {
                   }
                 : null,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+              padding: const JournalInsets.fromLTRB(14, 14, 14, 14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Row(children: [
                   IconBox(icon: excused ? Icons.verified_rounded : Icons.event_busy_rounded, size: 40, glyphSize: 22),

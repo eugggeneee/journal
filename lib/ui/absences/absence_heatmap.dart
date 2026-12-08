@@ -24,6 +24,8 @@ class AbsenceHeatmap extends StatefulWidget {
 
 class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
   late DateTime _month = DateTime(journalNow().year, journalNow().month);
+  int _cacheVersion = -1;
+  final Map<String, MonthAbsences> _months = {};
 
   /// Куда листали в последний раз: 1 — вперёд, -1 — назад (задаёт сторону въезда нового месяца).
   int _direction = 1;
@@ -68,9 +70,9 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
         children: [
           for (final e in subjects.entries)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const JournalInsets.only(bottom: 8),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                padding: const JournalInsets.fromLTRB(16, 14, 16, 14),
                 decoration: BoxDecoration(
                   color: ctx.cs.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
@@ -94,7 +96,12 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final tt = context.tt;
-    final data = MonthAbsences.of(widget.store.absences, _month.year, _month.month);
+    if (_cacheVersion != widget.store.absencesVersion) {
+      _cacheVersion = widget.store.absencesVersion;
+      _months.clear();
+    }
+    final key = '${_month.year}-${_month.month}';
+    final data = _months.putIfAbsent(key, () => MonthAbsences.of(widget.store.absences, _month.year, _month.month));
     final leading = DateTime(_month.year, _month.month, 1).weekday - 1;
     final days = data.daysInMonth;
     final rowCount = ((leading + days) / 7).ceil();
@@ -156,7 +163,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
       children: [
         for (var r = 0; r < rowCount; r++)
           Padding(
-            padding: const EdgeInsets.only(bottom: _gap),
+            padding: const JournalInsets.only(bottom: _gap),
             child: Row(children: [
               for (var c = 0; c < 7; c++) ...[
                 if (c > 0) const SizedBox(width: _gap),
@@ -171,7 +178,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
       index: 0,
       count: 1,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+        padding: const JournalInsets.fromLTRB(12, 12, 12, 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             IconButton.filledTonal(
@@ -188,7 +195,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                   onTap: _isCurrent ? null : _toCurrent,
                   borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const JournalInsets.symmetric(vertical: 4),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text(monthYear(_month), style: tt.titleMedium?.copyWith(fontWeight: JournalType.heading)),
                       const SizedBox(height: 2),
@@ -246,7 +253,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
               Container(
                 width: 18,
                 height: 18,
-                margin: const EdgeInsets.only(right: 4),
+                margin: const JournalInsets.only(right: 4),
                 decoration: BoxDecoration(
                   color: absenceDayFill(context, k),
                   borderRadius: BorderRadius.circular(_radius(k) * 0.42),

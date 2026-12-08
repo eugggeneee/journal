@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../kit/animation/motion.dart';
+import '../kit/components/widgets.dart';
 
 /// Номера пар, перерывы и метка часов используют одну шкалу в минутах.
 class DayBar extends StatelessWidget {
@@ -74,7 +75,9 @@ class DayBar extends StatelessWidget {
                           bottom: 0,
                           width: width * done,
                           height: compact ? 3 : 4,
-                          child: ColoredBox(color: fg),
+                          child: active && minute >= b.start && minute < b.end
+                              ? WaveProgress(color: fg, height: compact ? 3 : 4)
+                              : ColoredBox(color: fg),
                         ),
                       if (b.hasBreak && !compact && done < 1)
                         Positioned(

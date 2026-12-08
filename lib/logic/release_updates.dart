@@ -5,6 +5,8 @@ import 'package:flutter/services.dart' show appBuildName;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/dates.dart';
+
 /// Public Journal versions. Native build names stay numeric, while the
 /// website/release tag may carry an icon-only `.aN` revision or a prerelease.
 class _PublicVersion implements Comparable<_PublicVersion> {
@@ -87,7 +89,7 @@ class ReleaseUpdates extends ChangeNotifier {
   Future<void> check() => _checking ??= _refresh().whenComplete(() { _checking = null; });
 
   Future<void> _refresh() async {
-    final now = DateTime.now();
+    final now = journalNow();
     final checked = DateTime.fromMillisecondsSinceEpoch(_prefs.getInt(_checked) ?? 0);
     bool recent(DateTime then, Duration interval) => !then.isAfter(now) && now.difference(then) < interval;
     if (recent(checked, const Duration(hours: 12)) ||

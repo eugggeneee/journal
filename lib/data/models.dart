@@ -650,4 +650,4 @@ class Settings {
 }
 
 int _idCounter = 0;
-String newId() => '${DateTime.now().microsecondsSinceEpoch}-${_idCounter++}';
+String newId() => '${journalNow().microsecondsSinceEpoch}-${_idCounter++}';

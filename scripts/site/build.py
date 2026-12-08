@@ -19,7 +19,6 @@ from PIL import Image
 
 from archive import archive_page
 from catalog_media import attach
-from gallery_labels import LABELS
 from guides import GUIDES, TOPICS
 from help_pages import help_page, not_found
 from history import history
@@ -91,6 +90,21 @@ def build(inputs, output):
         (output / hashed).write_bytes(data)
         assets[key] = BASE + hashed
     assets['font_display'] = BASE + 'assets/fonts/' + fonts['montserrat.woff2']
+    # Значки для манифеста: Android берёт их при добавлении ссылки на экран.
+    manifest_icons = []
+    with Image.open('docs/logo.png') as source_icon:
+        for size in (192, 512):
+            encoded = BytesIO()
+            source_icon.convert('RGBA').resize((size, size), Image.Resampling.LANCZOS).save(encoded, format='PNG', optimize=True)
+            body = encoded.getvalue()
+            name = f'assets/icon-{size}-{hashlib.sha256(body).hexdigest()[:12]}.png'
+            (output / name).write_bytes(body)
+            manifest_icons.append({'src': BASE + name, 'sizes': f'{size}x{size}', 'type': 'image/png', 'purpose': 'any'})
+    save(output / 'manifest.webmanifest', json.dumps({
+        'name': 'Journal. Дневник студента МГТЭК', 'short_name': 'Journal', 'lang': 'ru', 'dir': 'ltr',
+        'description': 'Неофициальный дневник студента МГТЭК: расписание, отметки, пропуски и задания.',
+        'id': BASE, 'start_url': BASE, 'scope': BASE, 'display': 'browser',
+        'background_color': '#fbf8ff', 'theme_color': '#fbf8ff', 'icons': manifest_icons}, ensure_ascii=False, indent=2) + '\n')
     shutil.copytree('assets/icons/preview', output / 'icons')
     (output / 'ios').mkdir(exist_ok=True)
     shutil.copyfile('docs/logo.png', output / 'ios/icon.png')
@@ -152,6 +166,8 @@ def build(inputs, output):
     assets['search'] = BASE + hashed
 
     page = Page(assets, palette, cover)
+    if latest.get('stable'):
+        page.app = {'version': latest['stable']['tag'], 'date': latest['stable']['date']}
     covers = {tag: d['url'] for tag, d in historical.items()}
     for g in galleries.values():
         covers[g.tag] = g.url('mockups/overview.webp')
@@ -171,7 +187,7 @@ def build(inputs, output):
     entries += [dict(d, pages=sorted(locations.get(d['url'], []))) for d in historical.values()]
     save(output / 'media/sources.json', json.dumps(entries, ensure_ascii=False, indent=2))
     urls = [ORIGIN + BASE + route for route, _, _ in NAV]
-    save(output / 'sitemap.xml', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{u}</loc></url>' for u in urls) + '</urlset>')
+    save(output / 'sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join(f'<url><loc>{u}</loc></url>' for u in urls) + '</urlset>')
     save(output / 'robots.txt', f'User-agent: *\nAllow: /\nSitemap: {ORIGIN}{BASE}sitemap.xml\n')
 
 

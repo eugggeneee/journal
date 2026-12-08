@@ -201,7 +201,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
                     const SizedBox(height: 16),
                     SubjectPicker(selected: manualSubject, onSelect: (s) => setState(() => manualSubject = s)),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                      padding: const JournalInsets.fromLTRB(4, 8, 4, 0),
                       child: Text(
                         'На эту дату расписания нет — укажите предмет.',
                         style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant),
@@ -239,7 +239,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
           child: already > 0
               ? Padding(
                   key: ValueKey('already-$already'),
-                  padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                  padding: const JournalInsets.fromLTRB(4, 10, 4, 0),
                   child: Row(children: [
                     Icon(Icons.info_outline_rounded, size: 18, color: context.cs.onSurfaceVariant),
                     const SizedBox(width: 8),
@@ -257,7 +257,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
           Align(
             alignment: Alignment.centerLeft,
             child: Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const JournalInsets.only(top: 8),
               child: TextButton.icon(
                 onPressed: _openDetails,
                 icon: const Icon(Icons.tune_rounded, size: 20),
@@ -319,7 +319,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
         child: (!whole && names.isNotEmpty)
             ? Padding(
                 key: const ValueKey('names'),
-                padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                padding: const JournalInsets.fromLTRB(4, 10, 4, 0),
                 child: Text(names, style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
               )
             : const SizedBox.shrink(key: ValueKey('names-none')),
@@ -422,7 +422,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
           child: _canSave
               ? const SizedBox(width: double.infinity)
               : Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const JournalInsets.only(bottom: 10),
                   child: Text('Выберите предмет', style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
                 ),
         ),

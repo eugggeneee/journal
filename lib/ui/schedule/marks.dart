@@ -206,7 +206,7 @@ class _MarkSheetState extends State<_MarkSheet> {
           child: custom
               ? Padding(
                   key: const ValueKey('custom'),
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const JournalInsets.only(top: 12),
                   child: TextField(
                     controller: _c,
                     autofocus: widget.customEntry || widget.edit == null || !kMarkPresets.contains(widget.edit!.label),
@@ -255,7 +255,7 @@ class _MarkSheetState extends State<_MarkSheet> {
           child: (lessonName != null || replaces || shortHint)
               ? Padding(
                   key: ValueKey('hint-$lesson-$replaces-$shortHint'),
-                  padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                  padding: const JournalInsets.fromLTRB(4, 10, 4, 0),
                   child: Text(
                     [
                       if (shortHint) 'Звонки этого дня станут сокращёнными: пары по часу.',
@@ -293,7 +293,7 @@ class MarksSection extends StatelessWidget {
           ? const SizedBox(key: ValueKey('marks-none'), width: double.infinity)
           : Padding(
               key: ValueKey('marks-${list.map((m) => m.id).join(',')}'),
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const JournalInsets.only(bottom: 12),
               child: Column(
                 children: [
                   for (var i = 0; i < list.length; i++)

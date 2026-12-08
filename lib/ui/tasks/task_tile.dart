@@ -71,7 +71,7 @@ class TaskCheck extends StatelessWidget {
               height: 26,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: done ? cs.primary : Colors.transparent,
+                color: done ? cs.primary : const Color(0x00000000),
                 border: Border.all(color: done ? cs.primary : cs.outline, width: 2),
               ),
               alignment: Alignment.center,
@@ -122,14 +122,14 @@ class TaskSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+      padding: const JournalInsets.fromLTRB(4, 4, 12, 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           TaskCheck(task: task, store: store),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const JournalInsets.symmetric(vertical: 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

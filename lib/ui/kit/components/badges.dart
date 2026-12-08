@@ -25,7 +25,7 @@ class CookieIcon extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: bg ?? tone.bg,
-        shape: const StarBorder(points: 10, innerRadiusRatio: 0.86, pointRounding: 0.55, valleyRounding: 0.4),
+        shape: expressiveShape(JournalShape.cookie),
       ),
       child:
           glyph ??
@@ -50,7 +50,7 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) => Center(
     child: Appear(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(32, 32, 32, 16),
+        padding: const JournalInsets.fromLTRB(32, 32, 32, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -125,7 +125,7 @@ class AbsenceBadge extends StatelessWidget {
       excludeSemantics: true,
       child: Container(
         constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const JournalInsets.symmetric(horizontal: 6),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: accent,
@@ -150,7 +150,7 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    padding: const JournalInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(100)),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -200,4 +200,65 @@ class Bar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Волнистая полоса прогресса для текущей пары. Анимация живёт в отдельном
+/// repaint boundary и полностью останавливается при reduceMotion/TickerMode.
+class WaveProgress extends StatefulWidget {
+  const WaveProgress({super.key, required this.color, this.height = 4});
+  final Color color;
+  final double height;
+
+  @override
+  State<WaveProgress> createState() => _WaveProgressState();
+}
+
+class _WaveProgressState extends State<WaveProgress> with SingleTickerProviderStateMixin {
+  late final AnimationController _phase = AnimationController(vsync: this, duration: Motion.wave);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion) {
+      _phase.stop();
+    } else if (!_phase.isAnimating) {
+      _phase.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _phase.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          painter: _WavePainter(color: widget.color, phase: _phase),
+          size: Size(double.infinity, widget.height),
+        ),
+      );
+}
+
+class _WavePainter extends CustomPainter {
+  _WavePainter({required this.color, required this.phase}) : super(repaint: phase);
+  final Color color;
+  final Animation<double> phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..moveTo(0, size.height);
+    for (double x = 0; x <= size.width; x += 2) {
+      final y = size.height * .5 + 1.5 * math.sin(x / 24 * math.pi * 2 + phase.value * math.pi * 2);
+      path.lineTo(x, y);
+    }
+    path
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_WavePainter oldDelegate) => oldDelegate.color != color || oldDelegate.phase != phase;
 }

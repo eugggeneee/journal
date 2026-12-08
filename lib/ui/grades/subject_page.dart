@@ -89,7 +89,7 @@ class _SubjectPageState extends State<SubjectPage> {
                     ),
                     if (trend != null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 8),
+                        padding: const JournalInsets.only(top: 8),
                         child: Text(trend, style: context.tt.bodyMedium?.copyWith(color: tone.fg)),
                       ),
                     const SizedBox(height: 16),

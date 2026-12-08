@@ -4,7 +4,7 @@ import json
 from urllib.parse import quote
 
 from guides import APK, GUIDES, OBTAINIUM, TRUST
-from layout import head, human_date, icon
+from layout import PAGE_ART, head, human_date, icon
 from material import BASE, ORIGIN
 
 NAMES = {'stable': 'Стабильная версия', 'beta': 'Бета-версия', 'rc': 'Кандидат в релиз'}
@@ -111,7 +111,7 @@ def install_page(page, latest, qr_names):
     stable, beta = latest.get('stable'), latest.get('beta')
     channels = [c for c in ('stable', 'beta') if c in latest]
     if not channels:
-        return head('Установка', 'Выпусков пока нет. Загляните позже.') + '<div class="wrap"><p class="empty">Опубликованных версий Journal ещё нет.</p></div>'
+        return head('Установка', 'Выпусков пока нет. Загляните позже.', PAGE_ART['install/']) + '<div class="wrap"><p class="empty">Опубликованных версий Journal ещё нет.</p></div>'
     channel_buttons = ''.join(
         f'<button type="button" data-set-channel="{c}" aria-pressed="{"true" if c == "stable" else "false"}">{NAMES[c]}, {escape(latest[c]["tag"])}</button>'
         for c in channels)
@@ -137,5 +137,5 @@ def install_page(page, latest, qr_names):
 <p>Для беты включите предварительные версии и задайте фильтр названия: <code>-beta\\.[0-9]+$</code></p>
 {steps(OBTAINIUM["steps"])}<p><a href="{OBTAINIUM["source"]}">Документация Obtainium</a></p></section></div>'''
         body += wrapper
-    return (head('Установка', 'Выберите телефон и канал. Сайт проведёт по шагам и скажет, что должно получиться.')
+    return (head('Установка', 'Выберите телефон и канал. Сайт проведёт по шагам и скажет, что должно получиться.', PAGE_ART['install/'])
             + f'<div class="wrap" data-install>{chooser}{update}{body}<div class="actions" style="margin-top:1rem"><button class="btn ghost sm" type="button" data-share>Поделиться страницей</button></div></div>')

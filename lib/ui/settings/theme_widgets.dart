@@ -101,7 +101,7 @@ class _ChoiceTile extends StatelessWidget {
           item.onTap();
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const JournalInsets.symmetric(vertical: 6),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             SizedBox(
               width: _size + 10,
@@ -115,7 +115,7 @@ class _ChoiceTile extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: round ? BoxShape.circle : BoxShape.rectangle,
                     borderRadius: round ? null : BorderRadius.circular(22),
-                    border: Border.all(color: sel ? cs.primary : Colors.transparent, width: 3),
+                    border: Border.all(color: sel ? cs.primary : const Color(0x00000000), width: 3),
                   ),
                 ),
                 AnimatedScale(
@@ -241,7 +241,7 @@ Future<void> showThemeColorSheet(BuildContext context) => showAdaptiveSheet<void
           width: double.infinity,
           child: FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Готово')),
         ),
-        children: const [Padding(padding: EdgeInsets.only(top: 4), child: ThemeColorGrid())],
+        children: const [Padding(padding: JournalInsets.only(top: 4), child: ThemeColorGrid())],
       ),
     );
 
@@ -258,7 +258,7 @@ class ThemePreview extends StatelessWidget {
           width: 44,
           height: 28,
           decoration: BoxDecoration(
-            color: selected ? iconTone(cs).bg : Colors.transparent,
+            color: selected ? iconTone(cs).bg : const Color(0x00000000),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Icon(icon, size: 18, color: selected ? iconTone(cs).fg : cs.onSurfaceVariant),
@@ -266,7 +266,7 @@ class ThemePreview extends StatelessWidget {
 
     return ExcludeSemantics(
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const JournalInsets.all(16),
         decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(JournalLayout.heroRadius)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
@@ -275,9 +275,9 @@ class ThemePreview extends StatelessWidget {
           ]),
           const SizedBox(height: 14),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const JournalInsets.all(12),
             decoration: BoxDecoration(color: cs.surfaceContainer, borderRadius: BorderRadius.circular(JournalLayout.panelRadius)),
-            child: JournalRow(padding: EdgeInsets.zero, title: 'Математика', subtitle: 'ауд. 214 · Иванова И. И.',
+            child: JournalRow(padding: JournalInsets.zero, title: 'Математика', subtitle: 'ауд. 214 · Иванова И. И.',
               leading: SizedBox(
                 width: 46,
                 height: 46,
@@ -293,7 +293,7 @@ class ThemePreview extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const JournalInsets.symmetric(vertical: 8),
             decoration: BoxDecoration(color: cs.surfaceContainer, borderRadius: BorderRadius.circular(JournalLayout.panelRadius)),
             child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
               navIcon(Icons.home_rounded, selected: true),
@@ -429,7 +429,7 @@ class _AppIconSheet extends StatelessWidget {
           footer: FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Готово')),
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 4),
+              padding: const JournalInsets.only(top: 4),
               child: _ChoiceGrid(
                 round: false,
                 items: [

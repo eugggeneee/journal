@@ -48,6 +48,8 @@ async function run() {
       const browser = await engine.launch();
       try {
         const page = await browser.newPage({ locale:'ru-RU' });
+        page.setDefaultTimeout(30000);
+        page.setDefaultNavigationTimeout(30000);
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
         await page.goto(base);
@@ -58,39 +60,55 @@ async function run() {
           await page.goto(base+'install/?platform=ios&from=app&version=v999.0.0#update');
           assert.ok((await page.locator('#update').textContent()).includes('v999.0.0'));
         }
-        // Поиск релизов, визуальные материалы и лайтбокс на главной.
+        for (const old of ['ru/','bel/','en/','ios/','android/','feedback/','privacy/','gallery/']) {
+          const response = await page.goto(base+old);
+          assert.equal(response.status(), 404, old+' must not be a legacy page');
+        }
+
+        // поиск и лайтбокс
         await page.goto(base+'releases/');
         await page.locator('[data-filter]').fill('no-such-release');
         assert.ok(await page.locator('[data-empty]').isVisible());
+        // активный пункт меню и лайтбокс на главной
         await page.goto(base);
-        const firstImage = page.locator('[data-zoom]:visible').first();
+        assert.equal(await page.locator('.dock a, .pill a').count(), 8, 'menu must keep exactly four sections');
+        const activeNav = page.locator('.pill a[aria-current="page"]');
+        if (await activeNav.isVisible()) {
+          assert.equal(await activeNav.innerText(), 'Главная');
+          assert.ok(await activeNav.evaluate(el => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)'));
+        }
+        const firstImage = page.locator('.rail [data-zoom]').first();
+        await firstImage.scrollIntoViewIfNeeded();
         await firstImage.click();
         await page.locator('dialog[open]').waitFor();
         assert.equal(await page.locator('[data-original]').getAttribute('href'), await firstImage.evaluate(a => a.href));
         await page.keyboard.press('Escape');
         assert.ok(await firstImage.evaluate(e => document.activeElement === e));
+
         // палитра перекрашивает сайт, режим переключается
         await page.goto(base);
         assert.equal(await page.locator('.brand').innerText(), 'Journal');
         assert.equal(await page.locator('.brand-mark img').count(), 1);
-        assert.ok(await page.locator('.hero-icon-float img').getAttribute('data-l'));
+        assert.ok(await page.locator('.app-icon img').getAttribute('data-l'));
         assert.equal(await page.locator('[data-phone-carousel]').count(), 0);
-        assert.ok(await page.locator('.hero-icon-float img').count());
+        assert.equal(await page.locator('a[href*="gallery/"]').count(), 0, 'removed screens page must not be linked');
         assert.equal(await page.locator('[data-theme-card]:visible').count(), 2);
         const hue = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--h'));
         const before = await hue();
         await page.locator('[data-open-sheet]').first().click();
         assert.equal(await page.locator('.sheet [data-palette]').count(), 0);
         await page.locator('.sheet [data-random-palette]').click();
+        await page.waitForFunction(previous => getComputedStyle(document.documentElement).getPropertyValue('--h').trim() !== previous, before);
         assert.notEqual(await hue(), before);
         assert.equal(await page.locator('[data-theme-card]:visible').count(), 1);
         assert.doesNotMatch(await page.locator('[data-theme-panel]').getAttribute('class'), /is-standard/);
         await page.locator('.sheet [data-mode-set=dark]').click();
+        await page.waitForFunction(() => document.documentElement.getAttribute('data-mode') === 'dark');
         assert.equal(await page.locator('html').getAttribute('data-mode'),'dark');
         for (const width of [320, 1440]) {
           await page.setViewportSize({width, height:850});
           if (width === 320) {
-            const tops = await page.locator('.sheet .seg button').evaluateAll(buttons => buttons.map(b => b.offsetTop));
+            const tops = await page.locator('.sheet [data-mode-set]').evaluateAll(buttons => buttons.map(b => b.offsetTop));
             assert.equal(new Set(tops).size, 1, 'appearance modes must share one row on mobile');
           }
           assert.ok(await page.locator('[data-theme-card]:visible img').evaluate(img => {
@@ -102,13 +120,19 @@ async function run() {
         await page.locator('.sheet [data-close]').click();
         // The visible restore action returns the standard two-card presentation.
         await page.locator('[data-reset-palette]:visible').first().click();
+        await page.waitForFunction(() => document.querySelectorAll('[data-theme-card]:not([hidden])').length === 2);
         assert.equal(await page.locator('[data-theme-card]:visible').count(), 2);
         assert.match(await page.locator('[data-theme-panel]').getAttribute('class'), /is-standard/);
         await page.locator('[data-random-palette]').first().click();
-        await page.evaluate(() => localStorage.clear());
+        await page.evaluate(() => {
+          localStorage.setItem('journal-palette', 'default');
+          localStorage.removeItem('journal-hue');
+        });
 
         // командная палитра
-        await page.goto(base);
+        await page.goto(base + '?qa-reset=' + Date.now(), { waitUntil: 'networkidle' });
+        await page.locator('[data-reset-palette]:visible').first().click();
+        await page.waitForFunction(() => document.querySelector('[data-theme-panel]')?.classList.contains('is-standard'));
         await page.keyboard.press('/');
         await page.locator('[data-palette-dialog] input').fill('apk');
         assert.ok(await page.locator('[data-palette-dialog] li a').first().isVisible());
@@ -126,8 +150,10 @@ async function run() {
           if (!route && width === 390) {
             assert.equal(await page.locator('.dock').evaluate(el => getComputedStyle(el).boxShadow), 'none', 'mobile dock must not cast a light shadow');
             assert.match(await page.locator('meta[name="viewport"]').getAttribute('content'), /interactive-widget=resizes-content/);
-            assert.equal(await page.locator('.hero-art-device[data-background="image"]').count(), 1, 'hero mockup must use a non-blocking background layer');
-            assert.match(await page.locator('.hero-art-device').getAttribute('data-default-l'), /\/journal\/assets\/hero-home-light-/);
+            assert.equal(await page.locator('.phone-pic img').getAttribute('fetchpriority'), 'high', 'hero frame is the LCP image');
+            assert.match(await page.locator('.phone-pic img').getAttribute('srcset'), /\/journal\/assets\/hero-home-light-/);
+            assert.equal(await page.locator('.dock a').count(), 4);
+            assert.ok(await page.locator('link[rel="manifest"]').count());
           }
             if (engine === chromium && !route) await page.screenshot({path:path.join(captures,'cover-'+width+'.png')});
           }
