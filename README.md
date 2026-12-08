@@ -15,7 +15,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 <a href="https://developer.apple.com/ios/"><img src="https://img.shields.io/badge/iOS-%23000000.svg?style=for-the-badge&logo=ios&logoColor=white" alt="iOS"></a>
 <a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/github%20actions-%232671E5.svg?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"></a>
 <a href="https://eugggeneee.github.io/journal/"><img src="https://img.shields.io/badge/github_pages-%23222222.svg?style=for-the-badge&logo=githubpages&logoColor=white&logoSize=auto" alt="GitHub Pages"></a>
-<a href="LICENSE"><img src="https://img.shields.io/github/license/Ileriayo/markdown-badges?style=for-the-badge" alt="MIT license"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/eugggeneee/journal?style=for-the-badge" alt="MIT license"></a>
 
 </div>
 
@@ -47,7 +47,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 ## Архитектура сайта
 
-Сайт — статический Pages-артефакт с пятью пользовательскими страницами и одной красивой страницей 404:
+Сайт — статический Pages-артефакт с четырьмя основными страницами и страницей 404:
 
 | Слой | Адрес | Ответственность |
 |---|---|---|

@@ -2,7 +2,7 @@
 from html import escape
 
 from guides import TOPICS
-from layout import COOKIE, head, icon, shot
+from layout import COOKIE, head, icon
 from material import BASE
 
 PRIVACY = [

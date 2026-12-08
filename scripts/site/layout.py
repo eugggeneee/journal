@@ -51,18 +51,6 @@ def cookie(sides=12, bump=.14):
 COOKIE = cookie()
 
 
-def plural(n, one, few, many):
-    n = abs(n)
-    if n % 10 == 1 and n % 100 != 11:
-        return one
-    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
-        return few
-    return many
-
-
-MONTHS = 'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split()
-
-
 def human_date(iso):
     y, m, d = iso.split('-')
     return f'{int(d)} {MONTHS[int(m) - 1]} {y}'
@@ -145,16 +133,6 @@ class Page:
 def head(title, lead, cookie_art=True):
     art = f'<div class="cookie" aria-hidden="true">{COOKIE}</div>' if cookie_art else ''
     return f'<section class="page-head"><div class="wrap">{art}<h1>{escape(title)}</h1><p class="lead">{escape(lead)}</p></div></section>'
-
-
-def stub(target, hash_default=''):
-    """Страница-перенаправление для старых адресов: сохраняет query и якорь."""
-    full = BASE + target
-    return f'''<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="robots" content="noindex">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Journal</title><link rel="canonical" href="{ORIGIN}{full}">
-<noscript><meta http-equiv="refresh" content="0;url={full}{hash_default}"></noscript></head><body>
-<p><a href="{full}{hash_default}">Перейти на новую страницу Journal</a></p>
-<script>var t={json.dumps(full)},s=location.search.slice(1);if(s)t+=(t.indexOf("?")>-1?"&":"?")+s;location.replace(t+(location.hash||{json.dumps(hash_default)}))</script></body></html>'''
 
 
 def shot(gallery, scene, alt, lazy=True, extra=''):
