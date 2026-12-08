@@ -7,7 +7,7 @@
 ```
 journal/
   .github/
-    workflows/          CI, release, native-icons, upgrade, site, site-health, screenshots и graph
+    workflows/          CI, release, native-icons, upgrade, altstore, screenshots и graph
     releases/           заметки к стабильным и предварительным выпускам
     ISSUE_TEMPLATE/     шаблоны issue
     release-notes.md    шаблон оформления релиза
@@ -16,8 +16,9 @@ journal/
     icons/              нативные исходники Icon Composer, ресурсы лаунчера Android и миниатюры тем
   docs/
     logo.png            логотип для README
+    designs/            атлас и правила работы с Penpot
     ARCHITECTURE.md, COMMITS.md, PRERELEASES.md, RELEASING.md,
-    SITE.md, STYLE.md, TESTING.md, VERSIONING.md
+    STYLE.md, TESTING.md, VERSIONING.md
   lib/
     core/               даты, вибро, палитра тем, смена значка
     data/               models.dart (модели), store.dart (хранилище)
@@ -37,12 +38,7 @@ journal/
     icons/              генерация и подключение значков тем; мастер bell.svg, подготовка растров и экспорт нативных превью
     screenshots/        сценарий iOS, сборка галерей и фирменных макетов
     project/            проверки репозитория и обновлений, граф, слои и версии
-    site/               сборка страниц, история медиа и проверки сайта
-    feedback/           импорт зашифрованных обращений
     release/            ключ подписи Android и генератор каталога AltStore из опубликованного IPA
-  site/
-    assets/             CSS, JavaScript и локальные шрифты
-    feedback/           клиентская форма шифрования; сборка через npm
   graphify/             переносимый снимок графа и его просмотрщик
   test/
     data/ logic/ project/ ui/ fixtures/

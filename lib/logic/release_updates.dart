@@ -8,9 +8,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/dates.dart';
 
 /// Public Journal versions. Native build names stay numeric, while the
-/// website/release tag may carry an icon-only `.aN` revision or a prerelease.
+/// release tag may carry an icon-only `.aN` revision or a prerelease.
 class _PublicVersion implements Comparable<_PublicVersion> {
-  _PublicVersion(this.major, this.minor, this.patch, this.channel, this.pre, this.revision);
+  _PublicVersion(
+    this.major,
+    this.minor,
+    this.patch,
+    this.channel,
+    this.pre,
+    this.revision,
+  );
   final int major;
   final int minor;
   final int patch;
@@ -18,15 +25,20 @@ class _PublicVersion implements Comparable<_PublicVersion> {
   final int pre;
   final int revision;
 
-  static final _pattern = RegExp(r'^(\d+)\.(\d+)\.(\d+)(?:\.a(\d+))?(?:-(beta|rc)\.(\d+))?$');
+  static final _pattern = RegExp(
+    r'^(\d+)\.(\d+)\.(\d+)(?:\.a(\d+))?(?:-(beta|rc)\.(\d+))?$',
+  );
 
   factory _PublicVersion.parse(String value) {
     final m = _pattern.firstMatch(value);
     if (m == null) throw FormatException('Unsupported Journal version', value);
     final kind = m.group(5);
     return _PublicVersion(
-      int.parse(m.group(1)!), int.parse(m.group(2)!), int.parse(m.group(3)!),
-      kind == null ? 2 : (kind == 'rc' ? 1 : 0), int.tryParse(m.group(6) ?? '') ?? 0,
+      int.parse(m.group(1)!),
+      int.parse(m.group(2)!),
+      int.parse(m.group(3)!),
+      kind == null ? 2 : (kind == 'rc' ? 1 : 0),
+      int.tryParse(m.group(6) ?? '') ?? 0,
       int.tryParse(m.group(4) ?? '') ?? 0,
     );
   }
@@ -34,8 +46,12 @@ class _PublicVersion implements Comparable<_PublicVersion> {
   @override
   int compareTo(_PublicVersion other) {
     for (final pair in <List<int>>[
-      [major, other.major], [minor, other.minor], [patch, other.patch],
-      [channel, other.channel], [pre, other.pre], [revision, other.revision],
+      [major, other.major],
+      [minor, other.minor],
+      [patch, other.patch],
+      [channel, other.channel],
+      [pre, other.pre],
+      [revision, other.revision],
     ]) {
       if (pair[0] != pair[1]) return pair[0].compareTo(pair[1]);
     }
@@ -44,18 +60,28 @@ class _PublicVersion implements Comparable<_PublicVersion> {
 }
 
 class ReleaseUpdates extends ChangeNotifier {
-  ReleaseUpdates(this._prefs, {this.installed = buildVersion, http.Client? client})
-      : _get = client?.get ?? http.get;
+  ReleaseUpdates(
+    this._prefs, {
+    this.installed = buildVersion,
+    http.Client? client,
+  }) : _get = client?.get ?? http.get;
 
   // iOS хранит в Info.plist только числовую часть. CI передаёт полный тег отдельно.
-  static const buildVersion = String.fromEnvironment('JOURNAL_VERSION', defaultValue: appBuildName ?? '');
-  static final _endpoint = Uri.https('api.github.com', '/repos/eugggeneee/journal/releases/latest');
+  static const buildVersion = String.fromEnvironment(
+    'JOURNAL_VERSION',
+    defaultValue: appBuildName ?? '',
+  );
+  static final _endpoint = Uri.https(
+    'api.github.com',
+    '/repos/eugggeneee/journal/releases/latest',
+  );
   static final _stable = RegExp(r'^v(\d+\.\d+\.\d+(?:\.a\d+)?)$');
   static const _latest = 'release.latest';
   static const _checked = 'release.checked';
   static const _shown = 'release.shown';
   final SharedPreferences _prefs;
-  final Future<http.Response> Function(Uri, {Map<String, String>? headers}) _get;
+  final Future<http.Response> Function(Uri, {Map<String, String>? headers})
+  _get;
   final String installed;
   Future<void>? _checking;
   DateTime? _attempt;
@@ -64,45 +90,59 @@ class ReleaseUpdates extends ChangeNotifier {
     final latest = _prefs.getString(_latest);
     if (latest == null || installed.isEmpty) return null;
     try {
-      return _PublicVersion.parse(latest).compareTo(_PublicVersion.parse(installed)) > 0 ? latest : null;
+      return _PublicVersion.parse(latest)
+                  .compareTo(_PublicVersion.parse(installed)) >
+              0
+          ? latest
+          : null;
     } on FormatException {
       return null;
     }
   }
 
-  Uri page(String version, {TargetPlatform? platform}) {
-    final system = switch (platform ?? defaultTargetPlatform) {
-      TargetPlatform.iOS => 'ios',
-      TargetPlatform.android => 'android',
-      _ => null,
-    };
-    return Uri.https('eugggeneee.github.io', '/journal/install/', {
-      if (system != null) 'platform': system,
-      'version': 'v$version',
-      'from': 'app',
-    }).replace(fragment: 'update');
+  static final _tag = RegExp(
+    r'^v?\d+\.\d+\.\d+(?:\.a\d+)?(?:-(?:beta|rc)\.\d+)?$',
+  );
+
+  Uri page(String version) {
+    final tag = version.startsWith('v') ? version : 'v$version';
+    final suffix = _tag.hasMatch(tag) ? 'tag/$tag' : 'latest';
+    return Uri.https('github.com', '/eugggeneee/journal/releases/$suffix');
   }
 
-  bool get shouldNotify => available != null && _prefs.getString(_shown) != available;
+  bool get shouldNotify =>
+      available != null && _prefs.getString(_shown) != available;
   Future<bool> markShown(String version) => _prefs.setString(_shown, version);
 
-  Future<void> check() => _checking ??= _refresh().whenComplete(() { _checking = null; });
+  Future<void> check() => _checking ??= _refresh().whenComplete(() {
+    _checking = null;
+  });
 
   Future<void> _refresh() async {
     final now = journalNow();
-    final checked = DateTime.fromMillisecondsSinceEpoch(_prefs.getInt(_checked) ?? 0);
-    bool recent(DateTime then, Duration interval) => !then.isAfter(now) && now.difference(then) < interval;
+    final checked = DateTime.fromMillisecondsSinceEpoch(
+      _prefs.getInt(_checked) ?? 0,
+    );
+    bool recent(DateTime then, Duration interval) =>
+        !then.isAfter(now) && now.difference(then) < interval;
     if (recent(checked, const Duration(hours: 12)) ||
-        (_attempt != null && recent(_attempt!, const Duration(minutes: 5)))) return;
+        (_attempt != null && recent(_attempt!, const Duration(minutes: 5))))
+      return;
     _attempt = now;
     try {
-      final response = await _get(_endpoint, headers: {'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 8));
+      final response = await _get(
+        _endpoint,
+        headers: {'Accept': 'application/vnd.github+json'},
+      ).timeout(const Duration(seconds: 8));
       if (response.statusCode == 404) {
         await _prefs.remove(_latest);
       } else {
         if (response.statusCode != 200) return;
         final data = jsonDecode(response.body);
-        if (data is! Map || data['draft'] != false || data['prerelease'] != false) return;
+        if (data is! Map ||
+            data['draft'] != false ||
+            data['prerelease'] != false)
+          return;
         final match = _stable.firstMatch(data['tag_name']?.toString() ?? '');
         if (match == null) return;
         await _prefs.setString(_latest, match[1]!);

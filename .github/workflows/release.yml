@@ -227,7 +227,7 @@ jobs:
     needs: [meta, android, ios]
     runs-on: ubuntu-latest
     permissions:
-      actions: write         # запустить съёмку после стабильного выпуска
+      actions: write         # обновить каталог и запустить съёмку
       contents: write        # создать релиз и загрузить файлы
       id-token: write        # подпись-аттестация сборок
       attestations: write
@@ -305,8 +305,8 @@ jobs:
               "${FLAGS[@]}"
           fi
 
-      - name: Обновить сайт Journal
-        run: gh workflow run site.yml --ref main
+      - name: Обновить каталоги AltStore
+        run: gh workflow run altstore.yml --ref main
 
       - name: Собрать галерею опубликованного стабильного релиза
         if: ${{ !contains(needs.meta.outputs.tag, '-') }}

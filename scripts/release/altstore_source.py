@@ -9,7 +9,8 @@ import zipfile
 from pathlib import Path
 
 BUNDLE_ID = 'eugggeneee.journal'
-BASE_URL = 'https://eugggeneee.github.io/journal/ios/'
+BASE_URL = 'https://raw.githubusercontent.com/eugggeneee/journal/altstore/'
+ICON_URL = 'https://raw.githubusercontent.com/eugggeneee/journal/main/docs/logo.png'
 
 
 def verified_info(release: dict, ipa: Path) -> tuple[dict, dict]:
@@ -57,7 +58,7 @@ def make_source(release: dict, ipa: Path) -> dict:
         'tintColor': '#5364A4',
         'localizedDescription': 'Когда начнётся следующая пара? Откройте главную, чтобы увидеть обратный отсчёт, кабинет и задания. '
                                 'Отметки, пропуски и пометки привязаны к конкретной паре. Загруженное расписание доступно офлайн.',
-        'iconURL': BASE_URL + 'icon.png',
+        'iconURL': ICON_URL,
         'versions': [version],
         # В release.yml Journal собирается без подписи и использует только основной пакет.
         'appPermissions': {'entitlements': [], 'privacy': {k: v for k, v in info.items() if 'UsageDescription' in k}},
@@ -66,13 +67,11 @@ def make_source(release: dict, ipa: Path) -> dict:
         'name': 'Journal Beta' if beta else 'Journal',
         'identifier': BUNDLE_ID + ('.source.beta' if beta else '.source'),
         'subtitle': 'Студенческий дневник МГТЭК',
-        'description': 'Официальный источник Journal для iPhone и iPad.',
+        'description': 'Источник Journal для iPhone и iPad.',
         'tintColor': '#5364A4',
-        'iconURL': BASE_URL + 'icon.png',
-        'headerURL': BASE_URL + 'media/header.jpg',
+        'iconURL': ICON_URL,
         'featuredApps': [BUNDLE_ID],
         'sourceURL': BASE_URL + ('beta.json' if beta else 'stable.json'),
-        'website': BASE_URL,
         'apps': [app],
         'news': [],
     }

@@ -29,6 +29,8 @@ class StableSourceTest(unittest.TestCase):
     def test_stable_install(self):
         catalog = make_source(self.release, self.ipa)
         self.assertEqual(catalog['sourceURL'], BASE_URL + 'stable.json')
+        self.assertTrue(catalog['iconURL'].endswith('/main/docs/logo.png'))
+        self.assertNotIn('website', catalog)
         self.assertEqual(catalog['apps'][0]['versions'][0]['buildVersion'], '28')
 
     def test_icon_revision_keeps_numeric_native_version(self):
