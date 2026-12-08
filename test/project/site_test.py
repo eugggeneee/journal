@@ -5,7 +5,9 @@ import unittest
 from urllib.parse import unquote
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts/site'))
+from help_pages import help_page
 from install import obtainium_url, panel
+from layout import Page
 from material import releases
 
 
@@ -15,6 +17,18 @@ def release(tag, prerelease=False, draft=False):
 
 
 class SiteTest(unittest.TestCase):
+    def test_help_with_gallery_renders_both_themes(self):
+        class Gallery:
+            def has(self, path):
+                return True
+
+            def shot(self, scene, mode):
+                return f'https://example.invalid/{mode}/{scene}.webp'
+
+        html = help_page(Page({'key': 'test-key'}, [], ''), Gallery(), 'test-key')
+        self.assertIn('data-l="https://example.invalid/light/', html)
+        self.assertIn('data-d="https://example.invalid/dark/', html)
+
     def test_channels_and_notes(self):
         data = releases([[release('v1.3.0',draft=True),release('v1.2.0-beta.4',True),release('v1.2.0')],
                          [release('v1.2.0-rc.1',True),release('v1.2.0-beta.11',True),release('v1.2.0-beta.99')]])
