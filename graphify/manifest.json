@@ -1,6 +1,6 @@
 {
-  "commit": "64b1b2c50c8d90f3bdc89c88f39e8474dadfaef4",
-  "date": "2026-12-09T08:30:57+03:00",
+  "commit": "eb51f424bd1b4a50a6f723582a5cf228a7ae60ab",
+  "date": "2026-12-09T08:36:04+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -57,7 +57,7 @@
     "CHANGELOG.md": "8157717ed58452133f866c65d1f53987e1b2dd23",
     "CONTRIBUTING.md": "e2a5bd1436b3b58e70d3abda7bfae00b5df143ff",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
-    "README.md": "e41e8083e775aa447634a14fd764db982a7aa186",
+    "README.md": "42d6b838815f9c132718b52fcca92ba6cdd9d99f",
     "SECURITY.md": "0eb7259fc8cf12c311e81b7cda5c19d05f35c190",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/fonts/RobotoFlex.ttf": "2a11e4cd5588a89e0047140b09c912059d1a150f",
@@ -491,6 +491,8 @@
     "docs/designs/penpot/README.md": "a598a162c3ff1f5cc3f8b452fd28178caefa5a67",
     "docs/logo-dark.png": "00ab0d75cfe3546874038b1806d2998c2b1bb9a0",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
+    "docs/readme/beta.svg": "f26f7dce32f17e506cd2d8ac4f7d18f9f34738d9",
+    "docs/readme/stable.svg": "1323ecbf038e26780d66ed9e02ffc17f97cb62b9",
     "docs/screenshots/README.md": "82cf0537e32acdaeccf25e2864a90d5e3fe8b7f3",
     "graphify/README.md": "8e57dea09dab98ff650843f3e8f46f9cfeb96e1e",
     "graphify/index.html": "d98e4569d127c35dd3ce76223d4136643f47ff81",
@@ -632,6 +634,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "356a27e0eac575c20f3f57eacf5ca23dd4e7e623f3d4157f41c9eb2a17e4b8ff",
-  "graphSHA256": "89dd5dea2a4ac81bf31257124615049642aa1aa5a844e591c33421a12aa548bb"
+  "treeSHA256": "4543dbecb3801468c1900ea12182fdbb98327b1fcad4a540e6a4ba37b27841fd",
+  "graphSHA256": "731aed2563449ce3a6ba7eede080e4118192b49e66db5189e076a038db3bc56c"
 }
