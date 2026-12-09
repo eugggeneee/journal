@@ -7,14 +7,11 @@
 Дневник студента МГТЭК: расписание, отметки, пропуски и задания.<br>
 Android и iOS. Без рекламы и аккаунтов, работает офлайн.
 
-<a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-%2302569B.svg?style=for-the-badge&logo=Flutter&logoColor=white" alt="Flutter"></a>
-<a href="https://github.com/eugggeneee/journal/releases/latest"><img src="https://img.shields.io/github/v/release/eugggeneee/journal?style=for-the-badge&label=%D1%81%D1%82%D0%B0%D0%B1%D0%B8%D0%BB%D1%8C%D0%BD%D0%B0%D1%8F&logo=github&logoColor=white&color=121011" alt="Текущий стабильный релиз"></a>
-<a href="https://github.com/eugggeneee/journal/releases?q=beta&expanded=true"><img src="https://img.shields.io/github/v/release/eugggeneee/journal?include_prereleases&filter=v%2A-beta.%2A&sort=semver&style=for-the-badge&label=%D0%B1%D0%B5%D1%82%D0%B0&logo=github&logoColor=white&color=121011" alt="Текущий beta-релиз"></a>
-<a href="https://dart.dev"><img src="https://img.shields.io/badge/dart-%230175C2.svg?style=for-the-badge&logo=dart&logoColor=white" alt="Dart"></a>
-<a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android-%233DDC84.svg?style=for-the-badge&logo=android&logoColor=white" alt="Android"></a>
-<a href="https://developer.apple.com/ios/"><img src="https://img.shields.io/badge/iOS-%23000000.svg?style=for-the-badge&logo=ios&logoColor=white" alt="iOS"></a>
-<a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/github%20actions-%232671E5.svg?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions"></a>
-<a href="LICENSE"><img src="https://img.shields.io/github/license/eugggeneee/journal?style=for-the-badge" alt="MIT license"></a>
+<p>
+  <a href="https://github.com/eugggeneee/journal/releases/latest">Стабильный выпуск</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/eugggeneee/journal/releases?q=beta&amp;expanded=true">Бета-версия</a>
+</p>
 
 </div>
 
@@ -100,7 +97,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 ## Разработка
 
-Нужны Flutter 3.47 или новее и Python 3.10 или новее.
+Для работы с исходниками на [Dart](https://dart.dev) нужны [Flutter](https://flutter.dev) 3.47 или новее и Python 3.10 или новее. [Результаты проверок CI](https://github.com/eugggeneee/journal/actions/workflows/ci.yml).
 
 ```bash
 flutter create --platforms=android,ios --org eugggeneee --project-name journal .
