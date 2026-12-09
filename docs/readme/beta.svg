@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="129" height="34" viewBox="0 0 129 34" role="img" aria-labelledby="label">
+  <title id="label">Бета-версия</title>
+  <style>
+    .surface { fill: #EFEDF4; stroke: #D5D4E1; }
+    .ink { color: #4F5B92; }
+    @media (prefers-color-scheme: dark) {
+      .surface { fill: #2A304A; stroke: #616D9F; }
+      .ink { color: #D9E1FF; }
+    }
+  </style>
+  <rect class="surface" x="2.5" y="1.5" width="124" height="31" rx="15.5"/>
+  <g class="ink" color="#4F5B92">
+    <path d="M4 1.5h4M5 1.5v3L2 9a1 1 0 0 0 .8 1.5h6.4A1 1 0 0 0 10 9L7 4.5v-3M3.5 7h5" transform="translate(15 11)" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="34" y="21.5" fill="currentColor" font-family="Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="600">Бета-версия</text>
+  </g>
+</svg>
