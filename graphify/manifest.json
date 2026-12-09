@@ -1,6 +1,6 @@
 {
-  "commit": "eb51f424bd1b4a50a6f723582a5cf228a7ae60ab",
-  "date": "2026-12-09T08:36:04+03:00",
+  "commit": "54798988ea7f0e2ab4636ef4f9151736a547d6e0",
+  "date": "2026-12-09T08:47:01+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -491,8 +491,8 @@
     "docs/designs/penpot/README.md": "a598a162c3ff1f5cc3f8b452fd28178caefa5a67",
     "docs/logo-dark.png": "00ab0d75cfe3546874038b1806d2998c2b1bb9a0",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
-    "docs/readme/beta.svg": "f26f7dce32f17e506cd2d8ac4f7d18f9f34738d9",
-    "docs/readme/stable.svg": "1323ecbf038e26780d66ed9e02ffc17f97cb62b9",
+    "docs/readme/beta.svg": "91b3f5d05e1e42464d682129f8126971e11cc8dc",
+    "docs/readme/stable.svg": "acd9b3769188f1d63a01626950ca0927a1694897",
     "docs/screenshots/README.md": "82cf0537e32acdaeccf25e2864a90d5e3fe8b7f3",
     "graphify/README.md": "8e57dea09dab98ff650843f3e8f46f9cfeb96e1e",
     "graphify/index.html": "d98e4569d127c35dd3ce76223d4136643f47ff81",
@@ -634,6 +634,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "4543dbecb3801468c1900ea12182fdbb98327b1fcad4a540e6a4ba37b27841fd",
-  "graphSHA256": "731aed2563449ce3a6ba7eede080e4118192b49e66db5189e076a038db3bc56c"
+  "treeSHA256": "d6b1de67028bac32b4d912cd257eb2575a94d37582efc1688668354b495cdfdb",
+  "graphSHA256": "f1e440db9e82e72f8ae0ca2b22eb534c890cc76f3b965446dcf22e7baf6e8674"
 }
