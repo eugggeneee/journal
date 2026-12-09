@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="173" height="34" viewBox="0 0 173 34" role="img" aria-labelledby="label">
+<svg xmlns="http://www.w3.org/2000/svg" width="181" height="34" viewBox="0 0 181 34" role="img" aria-labelledby="label">
   <title id="label">Стабильный выпуск</title>
   <style>
     .surface { fill: #CCD4F6; stroke: #CCD4F6; }
@@ -8,9 +8,9 @@
       .ink { color: #212C61; }
     }
   </style>
-  <rect class="surface" x="2.5" y="1.5" width="168" height="31" rx="15.5"/>
+  <rect class="surface" x="2.5" y="1.5" width="176" height="31" rx="15.5"/>
   <g class="ink" color="#263263">
     <path d="M6 1.5v7m-3-3 3 3 3-3M1.5 9v2h9V9" transform="translate(15 11)" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="34" y="21.5" fill="currentColor" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600">Стабильный выпуск</text>
+    <text x="34" y="21.5" fill="currentColor" font-family="Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="600">Стабильный выпуск</text>
   </g>
 </svg>
