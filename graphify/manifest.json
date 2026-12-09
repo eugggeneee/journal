@@ -1,6 +1,6 @@
 {
-  "commit": "77a0f1eafffc5736d81ce4712d878c0bdc074147",
-  "date": "2026-12-08T20:29:19+01:00",
+  "commit": "64b1b2c50c8d90f3bdc89c88f39e8474dadfaef4",
+  "date": "2026-12-09T08:30:57+03:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -57,7 +57,7 @@
     "CHANGELOG.md": "8157717ed58452133f866c65d1f53987e1b2dd23",
     "CONTRIBUTING.md": "e2a5bd1436b3b58e70d3abda7bfae00b5df143ff",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
-    "README.md": "6bbe7a23f44bfbaadb82f7e4699c45465b607104",
+    "README.md": "e41e8083e775aa447634a14fd764db982a7aa186",
     "SECURITY.md": "0eb7259fc8cf12c311e81b7cda5c19d05f35c190",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/fonts/RobotoFlex.ttf": "2a11e4cd5588a89e0047140b09c912059d1a150f",
@@ -632,6 +632,6 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "ce9639fe3b3a00a4978c0fd84a1a73b581785eb3953dff476e60c1c37fe836b1",
-  "graphSHA256": "10feae76f97831c06c1892c8d45e7137121e70357018842f3932e1e4d35bee93"
+  "treeSHA256": "356a27e0eac575c20f3f57eacf5ca23dd4e7e623f3d4157f41c9eb2a17e4b8ff",
+  "graphSHA256": "89dd5dea2a4ac81bf31257124615049642aa1aa5a844e591c33421a12aa548bb"
 }
