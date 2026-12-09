@@ -1,16 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="181" height="34" viewBox="0 0 181 34" role="img" aria-labelledby="label">
+<svg xmlns="http://www.w3.org/2000/svg" width="235" height="48" viewBox="0 0 235 48" role="img" aria-labelledby="label">
   <title id="label">Стабильный выпуск</title>
   <style>
-    .surface { fill: #CCD4F6; stroke: #CCD4F6; }
-    .ink { color: #263263; }
+    .surface { fill: #4F5B92; } .label { fill: #FFFFFF; } .medallion { fill: #DDE3FF; } .icon { stroke: #253461; } .echo { stroke: #FFFFFF; }
+    .label { font: 700 14px Arial, 'Liberation Sans', sans-serif; }
+    .icon { fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .echo { fill: none; stroke-width: 1.15; stroke-linecap: round; opacity: .20; }
     @media (prefers-color-scheme: dark) {
-      .surface { fill: #B8C3FF; stroke: #B8C3FF; }
-      .ink { color: #212C61; }
+      .surface { fill: #B8C3FF; } .label { fill: #202D60; } .medallion { fill: #354278; } .icon { stroke: #EFF1FF; } .echo { stroke: #202D60; }
     }
   </style>
-  <rect class="surface" x="2.5" y="1.5" width="176" height="31" rx="15.5"/>
-  <g class="ink" color="#263263">
-    <path d="M6 1.5v7m-3-3 3 3 3-3M1.5 9v2h9V9" transform="translate(15 11)" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="34" y="21.5" fill="currentColor" font-family="Arial, 'Liberation Sans', sans-serif" font-size="13" font-weight="600">Стабильный выпуск</text>
-  </g>
+  <path class="surface" d="M25 2h197q11 0 11 11v17q0 16-16 16H25a22 22 0 0 1 0-44Z"/>
+  <path class="echo" d="M201 12c12 5 12 19 0 24m9-28c15 6 15 26 0 32m9-35c15 8 15 30 0 38"/>
+  <path class="medallion" d="M16 8h13a13 13 0 0 1 13 13v8a11 11 0 0 1-11 11H22A12 12 0 0 1 10 28V14a6 6 0 0 1 6-6Z"/>
+  <path class="icon" d="M26 16v11m-4-4 4 4 4-4m-10 5v4h12v-4"/>
+  <text class="label" x="51" y="29">Стабильный выпуск</text>
 </svg>
