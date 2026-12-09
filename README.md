@@ -8,9 +8,8 @@
 Android и iOS. Без рекламы и аккаунтов, работает офлайн.
 
 <p>
-  <a href="https://github.com/eugggeneee/journal/releases/latest">Стабильный выпуск</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/eugggeneee/journal/releases?q=beta&amp;expanded=true">Бета-версия</a>
+  <a href="https://github.com/eugggeneee/journal/releases/latest"><img src="docs/readme/stable.svg" alt="Стабильный выпуск"></a>
+  <a href="https://github.com/eugggeneee/journal/releases?q=beta&amp;expanded=true"><img src="docs/readme/beta.svg" alt="Бета-версия"></a>
 </p>
 
 </div>
