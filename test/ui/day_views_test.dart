@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/core/palette.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
@@ -96,13 +97,14 @@ void main() {
     double scale = 1,
     Brightness brightness = Brightness.dark,
     bool scroll = true,
+    String palette = AppPalette.auto,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, height);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.themeFor('auto', brightness),
+        theme: AppTheme.themeFor(palette, brightness),
         builder: (context, navigator) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: true),
           child: StoreScope(store: store, repo: repo, child: navigator!),
@@ -258,13 +260,15 @@ void main() {
   testWidgets('отсчёт до внутреннего перерыва, во время перерыва и после занятий', (tester) async {
     await screen(tester, hero(now));
     expect(find.text('34'), findsOneWidget);
-    expect(find.text('до перерыва\nв 12:50'), findsOneWidget);
+    expect(find.text('до перерыва'), findsOneWidget);
+    expect(find.text('в 12:50'), findsOneWidget);
     expect(find.text('12:16'), findsOneWidget);
     await tester.tap(find.byTooltip('Свернуть карточку'));
     expect(store.settings.dayCardFolded, isTrue);
     store.setDayCardFolded(false);
     await screen(tester, hero(DateTime(2026, 11, 18, 12, 52)), scale: 1.8);
-    expect(find.textContaining(RegExp(r'до продолжения\s+в 12:55')), findsOneWidget);
+    expect(find.text('до продолжения'), findsOneWidget);
+    expect(find.text('в 12:55'), findsOneWidget);
     await screen(tester, hero(DateTime(2026, 11, 18, 18)), width: 900, brightness: Brightness.light);
     expect(find.text('Без времени звонков'), findsOneWidget);
   });
@@ -273,10 +277,10 @@ void main() {
     tester,
   ) async {
     for (final (left, visual, spoken) in [
-      (121, '2 ч 01 мин', '2 часа 1 минута'),
-      (120, '2 ч 00 мин', '2 часа 0 минут'),
-      (119, '1 ч 59 мин', '1 час 59 минут'),
-      (61, '1 ч 01 мин', '1 час 1 минута'),
+      (121, '2:01 мин', '2 часа 1 минута'),
+      (120, '2:00 мин', '2 часа 0 минут'),
+      (119, '1:59 мин', '1 час 59 минут'),
+      (61, '1:01 мин', '1 час 1 минута'),
       (60, '60', '60 минут'),
       (59, '59', '59 минут'),
       (10, '10', '10 минут'),
@@ -302,25 +306,21 @@ void main() {
           scale: scale,
           brightness: brightness,
         );
-        final countdown = find.text(visual);
-        expect(countdown, findsOneWidget);
-        expect(
-          find.textContaining(RegExp(r'до начала\s+в 11:20')),
-          findsOneWidget,
-        );
-        expect(
-          find.bySemanticsLabel('$spoken до начала в 11:20'),
-          findsOneWidget,
-        );
-        if (left > 60) {
-          expect(tester.getRect(countdown).right, lessThanOrEqualTo(width));
-          final spans = (tester.widget<Text>(countdown).textSpan! as TextSpan)
-              .children!
-              .whereType<TextSpan>()
-              .toList();
-          expect(spans[0].style!.fontFamily, 'JournalTimerDigits');
-          expect(spans[2].style!.fontFamily, 'JournalTimerDigits');
-        }
+        final digits = find.byKey(const ValueKey('home-timer-clock'));
+        final minBadge = find.byKey(const ValueKey('home-timer-minute-unit'));
+        final caption = find.byKey(const ValueKey('home-timer-caption'));
+        final endTime = find.byKey(const ValueKey('home-timer-end-time'));
+        expect(tester.widget<Text>(digits).data,
+            left > 60 ? visual.split(' ').first : '$left');
+        expect(tester.widget<Text>(digits).style!.fontFamily, 'JournalTimerDigits');
+        expect(find.descendant(of: minBadge, matching: find.text('мин')), findsOneWidget);
+        expect(find.descendant(of: caption, matching: minBadge), findsOneWidget);
+        expect(find.descendant(of: caption, matching: find.text('до начала')), findsOneWidget);
+        expect(tester.getRect(digits).right, lessThan(tester.getRect(minBadge).left));
+        expect(tester.getRect(caption).right, lessThanOrEqualTo(width));
+        expect(tester.widget<Text>(endTime).data, 'в 11:20');
+        expect(find.bySemanticsLabel('$spoken до начала в 11:20'), findsOneWidget);
+        expect(find.text('ч'), findsNothing);
         await tester.tap(find.byTooltip('Свернуть карточку'));
         expect(store.settings.dayCardFolded, isTrue);
         await screen(
@@ -336,6 +336,35 @@ void main() {
           find.bySemanticsLabel('$spoken до начала в 11:20'),
           findsOneWidget,
         );
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  testWidgets('общая плашка минут и подписи контрастна во всех палитрах', (tester) async {
+    final time = DateTime(2026, 11, 18, 10, 19);
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance(), y = b.computeLuminance();
+      return x > y ? (x + .05) / (y + .05) : (y + .05) / (x + .05);
+    }
+    for (final palette in AppPalette.choices) {
+      for (final brightness in Brightness.values) {
+        await screen(tester, hero(time), palette: palette.id, brightness: brightness);
+        for (final (fillKey, textFinder) in [
+          ('home-timer-caption', find.byKey(const ValueKey('home-timer-reason'))),
+          ('home-timer-minute-unit', find.text('мин')),
+        ]) {
+          final badge = find.byKey(ValueKey(fillKey));
+          final box = tester.widget<DecoratedBox>(badge).decoration as BoxDecoration;
+          final text = tester.widget<Text>(find.descendant(of: badge, matching: textFinder));
+          expect(contrast(box.color!, text.style!.color!), greaterThanOrEqualTo(4.5),
+              reason: '${palette.id}/${brightness.name}/$fillKey');
+          if (fillKey == 'home-timer-minute-unit') {
+            expect(text.style!.color, Colors.white);
+          }
+        }
+        final timeLabel = find.byKey(const ValueKey('home-timer-end-time'));
+        expect(tester.widget<Text>(timeLabel).data, 'в 11:20');
         expect(tester.takeException(), isNull);
       }
     }

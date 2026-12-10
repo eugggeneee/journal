@@ -338,6 +338,15 @@ Tone neutralTone(BuildContext context) =>
 Color onColorFor(Color c) =>
     c.computeLuminance() > .179 ? Colors.black : Colors.white;
 
+/// Слегка затемняет оттенок плашки, если белая надпись не набирает 4,5:1.
+Tone whiteInkTone(Color fill) {
+  var bg = fill;
+  for (var i = 0; i < 8 && bg.computeLuminance() > .175; i++) {
+    bg = Color.lerp(bg, Colors.black, .12)!;
+  }
+  return Tone(bg, Colors.white);
+}
+
 // Акценты разделов и настроек.
 const double kHueBlue = 214;
 const double kHueViolet = 268;

@@ -194,7 +194,6 @@ class DayCard extends StatelessWidget {
       ],
     );
     final endTime = fmtMin(minute + left);
-    final endLabel = '$reason\nв $endTime';
     final showHours = left > 60;
     final hours = left ~/ 60;
     final minutes = showHours ? left % 60 : left;
@@ -202,15 +201,12 @@ class DayCard extends StatelessWidget {
         ? minutes.toString().padLeft(2, '0')
         : '$minutes';
     final durationLabel = showHours
-        ? '$hours ч $minuteDigits мин'
+        ? '$hours:$minuteDigits мин'
         : '$minutes мин';
     final spokenMinutes = plural(minutes, 'минута', 'минуты', 'минут');
     final spokenDuration = showHours
         ? '${hoursText(hours)} $minutes $spokenMinutes'
         : '$minutes $spokenMinutes';
-    final endStyle = tt.titleMedium?.copyWith(color: fg);
-    // Rampart One используется только для цифр отсчёта; единицы и
-    // пояснение остаются в интерфейсном шрифте.
     final digits = TextStyle(
       color: fg,
       fontFamily: 'JournalTimerDigits',
@@ -219,98 +215,167 @@ class DayCard extends StatelessWidget {
       letterSpacing: -2,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final unitStyle = tt.headlineMedium?.copyWith(
-      color: fg,
-      fontWeight: JournalType.heading,
-      height: 1,
+
+    Color tint(double amount) =>
+        Color.alphaBlend(fg.withValues(alpha: amount), tone.bg);
+    Color readableInk(Color background, Color preferred) {
+      final a = background.computeLuminance();
+      final b = preferred.computeLuminance();
+      final ratio = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+      return ratio >= 4.5 ? preferred : onColorFor(background);
+    }
+
+    final noteFill = tint(.16);
+    final unitTone = whiteInkTone(tint(.32));
+    final labelStyle = tt.labelMedium?.copyWith(
+      fontWeight: JournalType.emphasis,
+      height: 1.12,
     );
-    final timer = LayoutBuilder(
+    final unit = DecoratedBox(
+      key: const ValueKey('home-timer-minute-unit'),
+      decoration: BoxDecoration(
+        color: unitTone.bg,
+        borderRadius: const BorderRadiusDirectional.only(
+          topStart: Radius.circular(14),
+          topEnd: Radius.circular(8),
+          bottomStart: Radius.circular(5),
+          bottomEnd: Radius.circular(12),
+        ),
+      ),
+      child: Padding(
+        padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text('мин', style: labelStyle?.copyWith(color: unitTone.fg)),
+      ),
+    );
+    final reasonText = Text(
+      reason,
+      key: const ValueKey('home-timer-reason'),
+      style: labelStyle?.copyWith(color: readableInk(noteFill, fg)),
+    );
+    final note = LayoutBuilder(
       builder: (context, box) {
-        if (showHours) {
-          return Semantics(
-            label: '$spokenDuration $reason в $endTime',
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text.rich(
-                    TextSpan(
-                      style: unitStyle,
-                      children: [
-                        TextSpan(
-                          text: '$hours',
-                          style: digits.copyWith(fontSize: 106),
-                        ),
-                        const TextSpan(text: ' ч '),
-                        TextSpan(
-                          text: minuteDigits,
-                          style: digits.copyWith(fontSize: 106),
-                        ),
-                        const TextSpan(text: ' мин'),
-                      ],
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
-                    textScaler: compact ? TextScaler.noScaling : null,
-                  ),
-                ),
-                Text('$reason в $endTime', style: endStyle),
-              ],
-            ),
-          );
-        }
-        final separateLabel =
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(250);
-        return Semantics(
-          label: '$spokenDuration $reason в $endTime',
-          excludeSemantics: true,
+        final stack =
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(112);
+        return Align(
+          key: const ValueKey('home-timer-note'),
+          alignment: AlignmentDirectional.centerStart,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Flexible(
-                    flex: 3,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Transform.translate(
-                        offset: const Offset(0, -8),
-                        child: Text(
-                          '$left',
-                          style: digits,
-                          textScaler: compact ? TextScaler.noScaling : null,
+              DecoratedBox(
+                key: const ValueKey('home-timer-caption'),
+                decoration: BoxDecoration(
+                  color: noteFill,
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(20),
+                    topEnd: Radius.circular(20),
+                    bottomStart: Radius.circular(7),
+                    bottomEnd: Radius.circular(14),
+                  ),
+                ),
+                child: Padding(
+                  padding: const JournalInsets.fromLTRB(3, 3, 9, 3),
+                  child: stack
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            unit,
+                            const SizedBox(height: 3),
+                            Padding(
+                              padding: const JournalInsets.fromLTRB(5, 0, 0, 2),
+                              child: reasonText,
+                            ),
+                          ],
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            unit,
+                            const SizedBox(width: 6),
+                            Flexible(child: reasonText),
+                          ],
                         ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    flex: 2,
-                    child: Padding(
-                      padding: const JournalInsets.only(bottom: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text('мин', style: unitStyle),
-                          ),
-                          if (!separateLabel) Text(endLabel, style: endStyle),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-              if (separateLabel) Text('$reason в $endTime', style: endStyle),
+              const SizedBox(height: 5),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: fg,
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(7),
+                    topEnd: Radius.circular(18),
+                    bottomStart: Radius.circular(16),
+                    bottomEnd: Radius.circular(18),
+                  ),
+                ),
+                child: Padding(
+                  padding: const JournalInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    'в $endTime',
+                    key: const ValueKey('home-timer-end-time'),
+                    style: labelStyle?.copyWith(
+                      color: readableInk(fg, tone.bg),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         );
       },
+    );
+
+    final constrainedVertically =
+        availableHeight < 520 && scale.scale(1) >= 1.5;
+    final timerRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Flexible(
+          flex: constrainedVertically ? 4 : 5,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Transform.translate(
+              offset: const Offset(0, -8),
+              child: Text(
+                showHours ? '$hours:$minuteDigits' : minuteDigits,
+                key: const ValueKey('home-timer-clock'),
+                style: digits,
+                textScaler: compact ? TextScaler.noScaling : null,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 9),
+        Flexible(
+          flex: constrainedVertically ? 4 : 3,
+          child: Padding(
+            padding: const JournalInsets.only(bottom: 9),
+            child: note,
+          ),
+        ),
+      ],
+    );
+    final timer = Semantics(
+      label: '$spokenDuration $reason в $endTime',
+      excludeSemantics: true,
+      child: constrainedVertically
+          ? LayoutBuilder(
+              builder: (context, box) => ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 92),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox(width: box.maxWidth, child: timerRow),
+                ),
+              ),
+            )
+          : timerRow,
     );
     Widget heroContent() {
       if (folded || reason.isEmpty) return summary;
