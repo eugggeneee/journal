@@ -546,12 +546,21 @@ void main() {
     expect(find.text('Отменить').hitTestable(), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
-    final distribution = find.bySemanticsLabel('Распределение отметок');
-    if (distribution.evaluate().isEmpty) {
-      await tester.scrollUntilVisible(distribution, 120, scrollable: find.byType(Scrollable).first);
-    }
+    // После закрытия формы ScrollView ещё хранит смещение пустого состояния.
+    // Возвращаемся к сводке, чтобы тест не зависел от метрик шрифта в CI.
+    final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    position.jumpTo(position.minScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.byType(GradesHero), findsOneWidget);
+    Finder semantics(String label) => find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == label,
+      description: label,
+    );
+    final distribution = semantics('Распределение отметок');
     expect(distribution, findsOneWidget);
-    expect(find.bySemanticsLabel('Отметка 9, 1 отметка'), findsOneWidget);
+    await tester.ensureVisible(distribution);
+    await tester.pumpAndSettle();
+    expect(semantics('Отметка 9, 1 отметка'), findsOneWidget);
   });
 
   testWidgets('в календаре тон меняется только при смене предмета', (tester) async {
