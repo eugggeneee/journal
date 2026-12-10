@@ -306,31 +306,21 @@ void main() {
           scale: scale,
           brightness: brightness,
         );
-        final minDigits = find.byKey(const ValueKey('home-timer-minutes'));
+        final digits = find.byKey(const ValueKey('home-timer-clock'));
         final minBadge = find.byKey(const ValueKey('home-timer-minute-unit'));
-        final hourDigits = find.byKey(const ValueKey('home-timer-hours'));
-        final separator = find.byKey(const ValueKey('home-timer-separator'));
         final caption = find.byKey(const ValueKey('home-timer-caption'));
         final endTime = find.byKey(const ValueKey('home-timer-end-time'));
-        expect(tester.widget<Text>(minDigits).data,
-            left > 60 ? (left % 60).toString().padLeft(2, '0') : '$left');
-        expect(tester.widget<Text>(minDigits).style!.fontFamily, 'JournalTimerDigits');
+        expect(tester.widget<Text>(digits).data,
+            left > 60 ? visual.split(' ').first : '$left');
+        expect(tester.widget<Text>(digits).style!.fontFamily, 'JournalTimerDigits');
         expect(find.descendant(of: minBadge, matching: find.text('мин')), findsOneWidget);
         expect(find.descendant(of: caption, matching: minBadge), findsOneWidget);
         expect(find.descendant(of: caption, matching: find.text('до начала')), findsOneWidget);
+        expect(tester.getRect(digits).right, lessThan(tester.getRect(minBadge).left));
         expect(tester.getRect(caption).right, lessThanOrEqualTo(width));
         expect(tester.widget<Text>(endTime).data, 'в 11:20');
         expect(find.bySemanticsLabel('$spoken до начала в 11:20'), findsOneWidget);
         expect(find.text('ч'), findsNothing);
-        if (left > 60) {
-          expect(tester.widget<Text>(hourDigits).data, '${left ~/ 60}');
-          expect(tester.widget<Text>(hourDigits).style!.fontFamily, 'JournalTimerDigits');
-          expect(tester.getRect(hourDigits).right, lessThanOrEqualTo(tester.getRect(separator).left));
-          expect(tester.getRect(separator).right, lessThanOrEqualTo(tester.getRect(minDigits).left));
-          expect(tester.getRect(minDigits).right, lessThanOrEqualTo(width));
-        } else {
-          expect(separator, findsNothing);
-        }
         await tester.tap(find.byTooltip('Свернуть карточку'));
         expect(store.settings.dayCardFolded, isTrue);
         await screen(

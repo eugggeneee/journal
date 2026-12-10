@@ -231,143 +231,138 @@ class DayCard extends StatelessWidget {
       fontWeight: JournalType.emphasis,
       height: 1.12,
     );
-    final note = Wrap(
-      key: const ValueKey('home-timer-note'),
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 6,
-      runSpacing: 4,
-      children: [
-        DecoratedBox(
-          key: const ValueKey('home-timer-caption'),
-          decoration: BoxDecoration(
-            color: noteFill,
-            borderRadius: const BorderRadiusDirectional.only(
-              topStart: Radius.circular(20),
-              topEnd: Radius.circular(20),
-              bottomStart: Radius.circular(7),
-              bottomEnd: Radius.circular(14),
-            ),
-          ),
-          child: Padding(
-            padding: const JournalInsets.fromLTRB(3, 3, 11, 3),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DecoratedBox(
-                  key: const ValueKey('home-timer-minute-unit'),
-                  decoration: BoxDecoration(
-                    color: unitFill,
-                    borderRadius: const BorderRadiusDirectional.only(
-                      topStart: Radius.circular(14),
-                      topEnd: Radius.circular(8),
-                      bottomStart: Radius.circular(5),
-                      bottomEnd: Radius.circular(12),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const JournalInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    child: Text(
-                      'мин',
-                      style: labelStyle?.copyWith(
-                        color: readableInk(unitFill, fg),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    reason,
-                    key: const ValueKey('home-timer-reason'),
-                    style: labelStyle?.copyWith(
-                      color: readableInk(noteFill, fg),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: fg,
-            borderRadius: const BorderRadiusDirectional.only(
-              topStart: Radius.circular(7),
-              topEnd: Radius.circular(18),
-              bottomStart: Radius.circular(16),
-              bottomEnd: Radius.circular(18),
-            ),
-          ),
-          child: Padding(
-            padding: const JournalInsets.symmetric(horizontal: 9, vertical: 5),
-            child: Text(
-              'в $endTime',
-              key: const ValueKey('home-timer-end-time'),
-              style: labelStyle?.copyWith(color: readableInk(fg, tone.bg)),
-            ),
-          ),
-        ),
-      ],
-    );
-
-    Widget colonDot({required bool mirrored}) => DecoratedBox(
+    final unit = DecoratedBox(
+      key: const ValueKey('home-timer-minute-unit'),
       decoration: BoxDecoration(
-        color: fg,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(mirrored ? 4 : 9),
-          topRight: Radius.circular(mirrored ? 9 : 4),
-          bottomLeft: Radius.circular(mirrored ? 9 : 4),
-          bottomRight: Radius.circular(mirrored ? 4 : 9),
+        color: unitFill,
+        borderRadius: const BorderRadiusDirectional.only(
+          topStart: Radius.circular(14),
+          topEnd: Radius.circular(8),
+          bottomStart: Radius.circular(5),
+          bottomEnd: Radius.circular(12),
         ),
       ),
-      child: const SizedBox.square(dimension: 13),
+      child: Padding(
+        padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text(
+          'мин',
+          style: labelStyle?.copyWith(color: readableInk(unitFill, fg)),
+        ),
+      ),
     );
-
-    Widget number(String value, {required bool hour}) => Text(
-      value,
-      key: ValueKey(hour ? 'home-timer-hours' : 'home-timer-minutes'),
-      style: showHours ? digits.copyWith(fontSize: 120) : digits,
-      textScaler: compact ? TextScaler.noScaling : null,
+    final reasonText = Text(
+      reason,
+      key: const ValueKey('home-timer-reason'),
+      style: labelStyle?.copyWith(color: readableInk(noteFill, fg)),
+    );
+    final note = LayoutBuilder(
+      builder: (context, box) {
+        final stack =
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(112);
+        return Align(
+          key: const ValueKey('home-timer-note'),
+          alignment: AlignmentDirectional.centerStart,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DecoratedBox(
+                key: const ValueKey('home-timer-caption'),
+                decoration: BoxDecoration(
+                  color: noteFill,
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(20),
+                    topEnd: Radius.circular(20),
+                    bottomStart: Radius.circular(7),
+                    bottomEnd: Radius.circular(14),
+                  ),
+                ),
+                child: Padding(
+                  padding: const JournalInsets.fromLTRB(3, 3, 9, 3),
+                  child: stack
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            unit,
+                            const SizedBox(height: 3),
+                            Padding(
+                              padding: const JournalInsets.fromLTRB(5, 0, 0, 2),
+                              child: reasonText,
+                            ),
+                          ],
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            unit,
+                            const SizedBox(width: 6),
+                            Flexible(child: reasonText),
+                          ],
+                        ),
+                ),
+              ),
+              const SizedBox(height: 5),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: fg,
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(7),
+                    topEnd: Radius.circular(18),
+                    bottomStart: Radius.circular(16),
+                    bottomEnd: Radius.circular(18),
+                  ),
+                ),
+                child: Padding(
+                  padding: const JournalInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    'в $endTime',
+                    key: const ValueKey('home-timer-end-time'),
+                    style: labelStyle?.copyWith(
+                      color: readableInk(fg, tone.bg),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
 
     final timer = Semantics(
       label: '$spokenDuration $reason в $endTime',
       excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Transform.translate(
-              offset: const Offset(0, -8),
-              child: showHours
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        number('$hours', hour: true),
-                        Padding(
-                          key: const ValueKey('home-timer-separator'),
-                          padding: const JournalInsets.symmetric(horizontal: 6),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              colonDot(mirrored: false),
-                              const SizedBox(height: 11),
-                              colonDot(mirrored: true),
-                            ],
-                          ),
-                        ),
-                        number(minuteDigits, hour: false),
-                      ],
-                    )
-                  : number(minuteDigits, hour: false),
+          Flexible(
+            flex: 5,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Transform.translate(
+                offset: const Offset(0, -8),
+                child: Text(
+                  showHours ? '$hours:$minuteDigits' : minuteDigits,
+                  key: const ValueKey('home-timer-clock'),
+                  style: digits,
+                  textScaler: compact ? TextScaler.noScaling : null,
+                ),
+              ),
             ),
           ),
-          note,
+          const SizedBox(width: 9),
+          Flexible(
+            flex: 3,
+            child: Padding(
+              padding: const JournalInsets.only(bottom: 9),
+              child: note,
+            ),
+          ),
         ],
       ),
     );

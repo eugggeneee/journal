@@ -68,4 +68,6 @@
 
 Шкала текста beta.7 использует локальный `RobotoFlex.ttf`: 12, 14, 16, 20, 24, 32, 48, 72 и 128 dp; основные веса 400, 700 и 900. Крупные показатели уменьшаются при нехватке доступной ширины.
 
+Цифры отсчёта и двоеточие берутся из локального поднабора [Rampart One](https://github.com/google/fonts/blob/1179807583d55291a13604e30b6affd988d08bb4/ofl/rampartone/RampartOne-Regular.ttf) под именем `JournalTimerDigits`; лицензия OFL лежит рядом с файлом шрифта.
+
 Иконки и постеры берут роли цветов из `AppTheme`. После изменения палитры обновите экспорт командой `flutter test --dart-define=EXPORT_ARTWORK_PALETTES=true test/project/artwork_palette_test.dart`. На iOS объём колокольчика задают плоскости Icon Composer и системное освещение.
