@@ -340,23 +340,6 @@ Color onColorFor(Color c) =>
 
 const Color journalWhiteInk = Colors.white;
 
-/// Тонкий контур вокруг белой надписи только на заливках, где он нужен.
-/// Сама заливка остаётся неизменной во всех палитрах.
-List<Shadow> whiteInkOutline(Color background) {
-  final ratio = 1.05 / (background.computeLuminance() + .05);
-  if (ratio >= 4.5) return const [];
-  return const [
-    Shadow(color: Colors.black, offset: Offset(-.75, 0)),
-    Shadow(color: Colors.black, offset: Offset(.75, 0)),
-    Shadow(color: Colors.black, offset: Offset(0, -.75)),
-    Shadow(color: Colors.black, offset: Offset(0, .75)),
-    Shadow(color: Colors.black, offset: Offset(-.54, -.54)),
-    Shadow(color: Colors.black, offset: Offset(.54, -.54)),
-    Shadow(color: Colors.black, offset: Offset(-.54, .54)),
-    Shadow(color: Colors.black, offset: Offset(.54, .54)),
-  ];
-}
-
 // Акценты разделов и настроек.
 const double kHueBlue = 214;
 const double kHueViolet = 268;
