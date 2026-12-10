@@ -195,18 +195,15 @@ class DayCard extends StatelessWidget {
     );
     final endLabel = '$reason\nв ${fmtMin(minute + left)}';
     final endStyle = tt.titleMedium?.copyWith(color: fg);
-    // Это отдельный акцент главной. Наклон задаётся родной осью Roboto Flex,
-    // табличные цифры сохраняют одинаковую ширину при смене минут.
-    final digits = JournalType.countdown.copyWith(
+    // Отдельное начертание только для минут. Пояснение, часы и число
+    // пар в остальных сценариях остаются в стандартном шрифте приложения.
+    final digits = TextStyle(
       color: fg,
-      fontWeight: FontWeight.w800,
+      fontFamily: 'JournalTimerDigits',
+      fontSize: 134,
+      height: 1,
       letterSpacing: -2,
-      fontVariations: const [
-        FontVariation('wght', 850),
-        FontVariation('wdth', 108),
-        FontVariation('opsz', 96),
-        FontVariation('slnt', -8),
-      ],
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
     final timer = LayoutBuilder(
       builder: (context, box) {
@@ -225,10 +222,13 @@ class DayCard extends StatelessWidget {
                     flex: 3,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        '$left',
-                        style: digits,
-                        textScaler: compact ? TextScaler.noScaling : null,
+                      child: Transform.translate(
+                        offset: const Offset(0, -8),
+                        child: Text(
+                          '$left',
+                          style: digits,
+                          textScaler: compact ? TextScaler.noScaling : null,
+                        ),
                       ),
                     ),
                   ),
