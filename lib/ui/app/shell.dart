@@ -8,6 +8,7 @@ import '../grades/grades_page.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/tab_switcher.dart';
 import '../kit/components/fab_scope.dart';
+import '../kit/components/feedback.dart';
 import '../home/home_page.dart';
 import '../schedule/schedule_page.dart';
 import '../settings/settings_button.dart';
@@ -56,17 +57,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       return;
     final version = releases.available!;
     final page = releases.page(version);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Доступен Journal $version. Файлы обновления доступны в GitHub Releases.',
-        ),
-        persist: false,
-        action: SnackBarAction(
-          label: 'Открыть',
-          onPressed: () => openRelease(context, page),
-        ),
+    showFeedbackAction(
+      ScaffoldMessenger.of(context),
+      Text(
+        'Доступен Journal $version. Файлы обновления доступны в GitHub Releases.',
       ),
+      label: 'Открыть',
+      action: () => openRelease(context, page),
     );
     await releases.markShown(version);
   }

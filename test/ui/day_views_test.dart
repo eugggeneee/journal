@@ -541,7 +541,16 @@ void main() {
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
     expect(store.grades.single.value, 9);
-    expect(find.bySemanticsLabel('Распределение отметок'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    // Сначала проверяем обратную связь и доступность отмены на этом размере.
+    expect(find.text('Отменить').hitTestable(), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    final distribution = find.bySemanticsLabel('Распределение отметок');
+    if (distribution.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(distribution, 120, scrollable: find.byType(Scrollable).first);
+    }
+    expect(distribution, findsOneWidget);
     expect(find.bySemanticsLabel('Отметка 9, 1 отметка'), findsOneWidget);
   });
 

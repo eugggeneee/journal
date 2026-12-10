@@ -74,24 +74,18 @@ class DataSettingsPage extends StatelessWidget {
     if (!ok || !context.mounted) return;
     final err = store.importJson(text);
     if (err != null) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.warning_amber_rounded, size: 20),
-                const SizedBox(width: 12),
-                Expanded(child: Text('Не удалось прочитать копию. $err')),
-              ],
-            ),
-            action: SnackBarAction(
-              label: 'Закрыть',
-              onPressed: messenger.hideCurrentSnackBar,
-            ),
-            persist: false,
-          ),
-        );
+      showFeedbackAction(
+        messenger,
+        Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, size: 20),
+            const SizedBox(width: 12),
+            Expanded(child: Text('Не удалось прочитать копию. $err')),
+          ],
+        ),
+        label: 'Закрыть',
+        action: () {},
+      );
     } else {
       showNote(messenger, 'Данные восстановлены');
     }
