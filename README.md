@@ -7,10 +7,12 @@
 Дневник студента МГТЭК: расписание, отметки, пропуски и задания.<br>
 Android и iOS. Без рекламы и аккаунтов, работает офлайн.
 
+<!-- release-badges:start -->
 <p>
-  <a href="https://github.com/eugggeneee/journal/releases/latest"><img src="docs/readme/stable.svg" alt="Стабильный выпуск"></a>
-  <a href="https://github.com/eugggeneee/journal/releases?q=beta&amp;expanded=true"><img src="docs/readme/beta.svg" alt="Бета-версия"></a>
+  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.0.3"><img src="docs/readme/stable.svg" alt="Стабильная версия 1.0.3"></a>
+  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.0.4-beta.12"><img src="docs/readme/beta.svg" alt="Бета-версия 1.0.4-beta.12"></a>
 </p>
+<!-- release-badges:end -->
 
 </div>
 

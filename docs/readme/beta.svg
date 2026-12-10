@@ -1,16 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="155" height="48" viewBox="0 0 155 48" role="img" aria-labelledby="label">
-  <title id="label">Бета-версия</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="181" height="34" viewBox="0 0 181 34" role="img" aria-labelledby="badge-title">
+  <title id="badge-title">Бета: 1.0.4-beta.12</title>
   <style>
-    .surface { fill: #E7EAFC; } .label { fill: #343E70; } .medallion { fill: #C8D1FB; } .icon { stroke: #263567; } .echo { stroke: #4F5B92; }
-    .label { font: 700 14px Arial, 'Liberation Sans', sans-serif; }
-    .icon { fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-    .echo { fill: none; stroke-width: 1.15; stroke-linecap: round; opacity: .20; }
+    .surface { fill: #E4E8FA; } .label { fill: #29375F; } .capsule { fill: #CFD7F7; } .version { fill: #25335D; } .medallion { fill: #CED7FA; } .icon { stroke: #263761; } .echo { stroke: #4E5B91; }
+    .label { font: 700 11px Arial, 'Liberation Sans', sans-serif; }
+    .version { font: 700 11px 'DejaVu Sans Mono', 'Liberation Mono', monospace; }
+    .icon, .echo { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+    .icon { stroke-width: 1.5; } .echo { stroke-width: 1; opacity: .25; }
     @media (prefers-color-scheme: dark) {
-      .surface { fill: #30395E; } .label { fill: #E3E8FF; } .medallion { fill: #505D94; } .icon { stroke: #FFFFFF; } .echo { stroke: #C3CCFF; }
+      .surface { fill: #30395E; } .label { fill: #EEF0FF; } .capsule { fill: #48557F; } .version { fill: #FFFFFF; } .medallion { fill: #515E93; } .icon { stroke: #FFFFFF; } .echo { stroke: #C7CFFF; }
     }
   </style>
-  <path class="surface" d="M18 2h109q26 0 26 21 0 23-25 23H14Q2 46 2 34V18Q2 2 18 2Z"/>
-  <path class="medallion" d="M26 8c5 0 6 5 9 6s7 3 7 8c0 4-3 6-5 8s-2 7-7 9c-5 2-8-2-11-3-4-1-8-1-9-6-2-4 1-7 2-10 1-3 0-7 5-9 4-2 6-3 9-3Z"/>
-  <path class="icon" d="M23 16h6m-5 0v5l-4.1 8a1.4 1.4 0 0 0 1.2 2h9.8a1.4 1.4 0 0 0 1.2-2L28 21v-5m-6 10h8"/>
-  <text class="label" x="51" y="29">Бета-версия</text>
+  <path class="surface" d="M15 1h148a16 16 0 0 1 0 32H15Q1 33 1 19v-4Q1 1 15 1Z"/>
+  <path class="echo" d="M170 7c7 5 7 15 0 20"/>
+  <path class="medallion" d="M17 6c3 0 4 2.5 6.1 3.8 2.8 1.6 5 2.9 5 6.4 0 3-2.3 4.1-3.7 6.4C23 25 22.2 28 18 28c-3.6 0-5.3-2.8-7.9-3.6-2.9-1-4.1-3-4.1-5.4 0-2.8 2-4.4 3-6.1C10.7 9.5 12.5 6 17 6Z"/>
+  <path class="icon" transform="translate(17 17)" d="M-2-5h4M-1.25-5v3L-4.4 3.8A.9.9 0 0 0-3.6 5h7.2a.9.9 0 0 0 .8-1.2L1.25-2v-3M-2.55 1.65h5.1"/>
+  <text class="label" x="35" y="21">Бета</text>
+  <rect class="capsule" x="64" y="7" width="107" height="20" rx="8"/>
+  <text class="version" x="117.5" y="21" text-anchor="middle">1.0.4-beta.12</text>
 </svg>
