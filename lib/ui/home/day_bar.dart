@@ -65,47 +65,74 @@ class DayBar extends StatelessWidget {
           if (width <= 0) return const SizedBox.shrink();
           final target = math.min(48.0, width / timed.length);
           final pad = target / 2;
-          double x(int value) =>
-              pad + (value - start) / (end - start) * (width - target);
-          final progress = x(minute).clamp(pad, width - pad).toDouble();
-          // Сохраняем порядок даже при очень коротких звонках; соседние
-          // интерактивные узлы не должны перекрывать друг друга.
+          // Первая и последняя пары занимают крайние позиции полосы,
+          // даже если последняя пара длиннее остальных. Между ними сохраняем
+          // реальную последовательность звонков и не пересекаем зоны нажатия.
+          final lastStart = timed.last.$2.start;
+          final startRange = math.max(1, lastStart - start);
           final nodes = <double>[];
           for (var i = 0; i < timed.length; i++) {
             final lower = i == 0 ? pad : nodes.last + target;
             final upper = width - pad - (timed.length - i - 1) * target;
-            nodes.add(
-              x(timed[i].$2.start)
-                  .clamp(math.min(lower, upper), upper)
-                  .toDouble(),
-            );
+            final natural = switch (i) {
+              _ when timed.length == 1 => width / 2,
+              0 => pad,
+              _ when i == timed.length - 1 => width - pad,
+              _ =>
+                pad +
+                    (timed[i].$2.start - start) / startRange * (width - target),
+            };
+            nodes.add(natural.clamp(math.min(lower, upper), upper).toDouble());
           }
+
+          // Интерполируем по фактическим центрам: метка не уходит вперёд,
+          // когда плотные соседние пары пришлось раздвинуть.
+          double currentPosition() {
+            if (minute < start) return 0;
+            if (minute >= end) return width;
+            for (var i = 1; i < timed.length; i++) {
+              final next = timed[i].$2.start;
+              if (minute < next) {
+                final prev = timed[i - 1].$2.start;
+                return nodes[i - 1] +
+                    (nodes[i] - nodes[i - 1]) * (minute - prev) / (next - prev);
+              }
+            }
+            return nodes.last +
+                (width - nodes.last) *
+                    (minute - lastStart) /
+                    math.max(1, end - lastStart);
+          }
+
+          final progress = currentPosition();
+          final labelWidth = math.min(50.0, width / timed.length);
 
           return SizedBox(
             height: height,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                if (!compact)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: TweenAnimationBuilder<double>(
-                        tween: Tween(end: progress),
-                        duration: duration,
-                        curve: Motion.standard,
-                        builder: (context, done, _) => CustomPaint(
-                          painter: _TimelineWave(
-                            from: nodes.first,
-                            to: nodes.last,
-                            done: done,
-                            y: trackY,
-                            line: fg,
-                            showProgress: minute > start,
-                          ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: progress),
+                      duration: duration,
+                      curve: Motion.standard,
+                      builder: (context, done, _) => CustomPaint(
+                        key: const ValueKey('home-timeline-track'),
+                        painter: _TimelineWave(
+                          from: 1.5,
+                          to: width - 1.5,
+                          done: done,
+                          y: trackY,
+                          line: fg,
+                          showProgress: minute > start,
+                          amplitude: compact ? 2 : 3.2,
                         ),
                       ),
                     ),
                   ),
+                ),
                 if (markerVisible)
                   AnimatedPositioned(
                     key: const ValueKey('home-current-time'),
@@ -161,11 +188,11 @@ class DayBar extends StatelessWidget {
                   ),
                   if (!compact)
                     Positioned(
-                      left: (nodes[i] - 25)
-                          .clamp(0, math.max(0, width - 50))
+                      left: (nodes[i] - labelWidth / 2)
+                          .clamp(0, width - labelWidth)
                           .toDouble(),
                       top: trackY + 28,
-                      width: math.min(50.0, width / timed.length),
+                      width: labelWidth,
                       height: 16,
                       child: ExcludeSemantics(
                         child: Center(
@@ -277,6 +304,7 @@ class _TimelineWave extends CustomPainter {
     required this.y,
     required this.line,
     required this.showProgress,
+    required this.amplitude,
   });
   final double from;
   final double to;
@@ -284,19 +312,21 @@ class _TimelineWave extends CustomPainter {
   final double y;
   final Color line;
   final bool showProgress;
+  final double amplitude;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (to <= from) return;
     final track = Paint()
       ..color = line.withValues(alpha: .35)
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(Offset(from, y), Offset(to, y), track);
-    if (!showProgress || to <= from) return;
+    if (!showProgress) return;
     final path = Path()..moveTo(from, y);
     final end = done.clamp(from, to);
     for (double x = from; x < end; x += 2) {
-      path.lineTo(x, y + 3.2 * math.sin((x - from) * math.pi / 10));
+      path.lineTo(x, y + amplitude * math.sin((x - from) * math.pi / 10));
     }
     path.lineTo(end.toDouble(), y);
     canvas.drawPath(
@@ -317,5 +347,6 @@ class _TimelineWave extends CustomPainter {
       done != old.done ||
       y != old.y ||
       line != old.line ||
-      showProgress != old.showProgress;
+      showProgress != old.showProgress ||
+      amplitude != old.amplitude;
 }

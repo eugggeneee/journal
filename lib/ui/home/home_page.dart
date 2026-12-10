@@ -302,7 +302,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   DecoratedSliver(
                     decoration: BoxDecoration(color: bodyColor),
                     sliver: SliverPadding(
-                      padding: const JournalInsets.fromLTRB(16, 12, 16, 24),
+                      padding: const JournalInsets.fromLTRB(
+                        JournalLayout.inset,
+                        12,
+                        JournalLayout.inset,
+                        24,
+                      ),
                       sliver: SliverList(
                         delegate: SliverChildListDelegate([
                           for (var i = 0; i < sections.length; i++)

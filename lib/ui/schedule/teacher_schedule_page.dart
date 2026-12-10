@@ -324,23 +324,17 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
               ],
             ),
             const SizedBox(height: 8),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  padding: const JournalInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                padding: const JournalInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
                 ),
-                onPressed: _loading ? null : _periodMenu,
-                icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                label: Text(_periodLabel),
               ),
+              onPressed: _loading ? null : _periodMenu,
+              icon: const Icon(Icons.calendar_today_outlined, size: 18),
+              label: Text(_periodLabel, textAlign: TextAlign.center),
             ),
             if (_loading) ...[
               const SizedBox(height: 20),

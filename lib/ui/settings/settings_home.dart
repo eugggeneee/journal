@@ -198,6 +198,15 @@ class SettingsHomePage extends StatelessWidget {
                             ? Icons.info_outline_rounded
                             : Icons.system_update_rounded,
                         title: 'Версия ${releases.installed}',
+                        titleBadge: releases.isBeta
+                            ? Pill(
+                                'Бета',
+                                tone: Tone(
+                                  cs.secondaryContainer,
+                                  cs.onSecondaryContainer,
+                                ),
+                              )
+                            : null,
                         subtitle: next == null
                             ? null
                             : 'Доступно обновление до $next. Файлы обновления доступны в GitHub Releases.',
