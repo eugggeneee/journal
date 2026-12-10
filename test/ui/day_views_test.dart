@@ -357,10 +357,22 @@ void main() {
           final badge = find.byKey(ValueKey(fillKey));
           final box = tester.widget<DecoratedBox>(badge).decoration as BoxDecoration;
           final text = tester.widget<Text>(find.descendant(of: badge, matching: textFinder));
-          expect(contrast(box.color!, text.style!.color!), greaterThanOrEqualTo(4.5),
-              reason: '${palette.id}/${brightness.name}/$fillKey');
           if (fillKey == 'home-timer-minute-unit') {
+            final colors = Theme.of(tester.element(badge)).colorScheme;
+            expect(box.color, Color.alphaBlend(
+              colors.onPrimaryContainer.withValues(alpha: .32), colors.primaryContainer));
             expect(text.style!.color, Colors.white);
+            if (contrast(box.color!, Colors.white) < 4.5) {
+              expect(text.style!.shadows, isNotEmpty);
+              for (final shadow in text.style!.shadows!) {
+                expect(contrast(shadow.color, Colors.white), greaterThanOrEqualTo(4.5));
+              }
+            } else {
+              expect(text.style!.shadows, isEmpty);
+            }
+          } else {
+            expect(contrast(box.color!, text.style!.color!), greaterThanOrEqualTo(4.5),
+                reason: '${palette.id}/${brightness.name}/$fillKey');
           }
         }
         final timeLabel = find.byKey(const ValueKey('home-timer-end-time'));

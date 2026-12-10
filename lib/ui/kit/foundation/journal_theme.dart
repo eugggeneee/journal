@@ -338,13 +338,23 @@ Tone neutralTone(BuildContext context) =>
 Color onColorFor(Color c) =>
     c.computeLuminance() > .179 ? Colors.black : Colors.white;
 
-/// Слегка затемняет оттенок плашки, если белая надпись не набирает 4,5:1.
-Tone whiteInkTone(Color fill) {
-  var bg = fill;
-  for (var i = 0; i < 8 && bg.computeLuminance() > .175; i++) {
-    bg = Color.lerp(bg, Colors.black, .12)!;
-  }
-  return Tone(bg, Colors.white);
+const Color journalWhiteInk = Colors.white;
+
+/// Тонкий контур вокруг белой надписи только на заливках, где он нужен.
+/// Сама заливка остаётся неизменной во всех палитрах.
+List<Shadow> whiteInkOutline(Color background) {
+  final ratio = 1.05 / (background.computeLuminance() + .05);
+  if (ratio >= 4.5) return const [];
+  return const [
+    Shadow(color: Colors.black, offset: Offset(-.75, 0)),
+    Shadow(color: Colors.black, offset: Offset(.75, 0)),
+    Shadow(color: Colors.black, offset: Offset(0, -.75)),
+    Shadow(color: Colors.black, offset: Offset(0, .75)),
+    Shadow(color: Colors.black, offset: Offset(-.54, -.54)),
+    Shadow(color: Colors.black, offset: Offset(.54, -.54)),
+    Shadow(color: Colors.black, offset: Offset(-.54, .54)),
+    Shadow(color: Colors.black, offset: Offset(.54, .54)),
+  ];
 }
 
 // Акценты разделов и настроек.
