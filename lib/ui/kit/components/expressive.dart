@@ -1,0 +1,347 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/haptics.dart';
+import '../animation/motion.dart';
+import '../foundation/journal_theme.dart';
+import 'shapes.dart';
+
+/// Connected options: neutral joined cells; selection detaches as a primary pill.
+class ExpressiveSwitch<T> extends StatelessWidget {
+  const ExpressiveSwitch({
+    super.key,
+    required this.segments,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<ButtonSegment<T>> segments;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final vertical =
+            box.maxWidth / scale < 76 * segments.length && scale > 1.15;
+        final children = <Widget>[
+          for (var i = 0; i < segments.length; i++) ...[
+            if (i > 0)
+              SizedBox(
+                width: vertical ? 0 : JournalLayout.groupGap,
+                height: vertical ? JournalLayout.groupGap : 0,
+              ),
+            Builder(
+              builder: (context) {
+                final item = segments[i];
+                final selected = item.value == value;
+                const outer = Radius.circular(100);
+                const inner = Radius.circular(JournalLayout.joinedRadius);
+                final leading = selected || i == 0 ? outer : inner;
+                final trailing = selected || i == segments.length - 1
+                    ? outer
+                    : inner;
+                final radius = vertical
+                    ? BorderRadius.vertical(top: leading, bottom: trailing)
+                    : BorderRadiusDirectional.only(
+                        topStart: leading,
+                        bottomStart: leading,
+                        topEnd: trailing,
+                        bottomEnd: trailing,
+                      ).resolve(Directionality.of(context));
+                final fg = selected ? cs.onPrimary : cs.onSurface;
+                final content = Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  runSpacing: 0,
+                  children: [
+                    if (item.icon != null)
+                      IconTheme.merge(
+                        data: IconThemeData(color: fg, size: 18),
+                        child: item.icon!,
+                      ),
+                    if (item.label != null) item.label!,
+                  ],
+                );
+                Widget button = AnimatedContainer(
+                  duration: context.motion(Motion.shape),
+                  curve: Motion.effects,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: selected ? cs.primary : cs.surfaceContainerHigh,
+                    borderRadius: radius,
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: item.enabled
+                          ? () {
+                              if (!selected) {
+                                Haptics.selection();
+                                onChanged(item.value);
+                              }
+                            }
+                          : null,
+                      borderRadius: radius,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: JournalLayout.touchTarget,
+                        ),
+                        child: Padding(
+                          padding: const JournalInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
+                          child: Center(
+                            child: DefaultTextStyle(
+                              textAlign: TextAlign.center,
+                              style: context.tt.labelLarge!.copyWith(color: fg),
+                              child: content,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+                if (item.tooltip case final tooltip?) {
+                  button = Tooltip(message: tooltip, child: button);
+                }
+                return Semantics(
+                  button: true,
+                  selected: selected,
+                  inMutuallyExclusiveGroup: true,
+                  child: button,
+                );
+              },
+            ),
+          ],
+        ];
+        return FocusTraversalGroup(
+          child: vertical
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                )
+              : Row(
+                  children: [
+                    for (final (index, child) in children.indexed)
+                      if (index.isEven) Expanded(child: child) else child,
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// One motif across day, grade goal, semester and onboarding. No infinite ticker.
+class ExpressiveProgress extends StatelessWidget {
+  const ExpressiveProgress({
+    super.key,
+    required this.value,
+    this.color,
+    this.trackColor,
+    this.height = 14,
+    this.semanticLabel,
+  });
+
+  final double value;
+  final Color? color;
+  final Color? trackColor;
+  final double height;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = value.isFinite ? value.clamp(0.0, 1.0).toDouble() : 0.0;
+    return Semantics(
+      label: semanticLabel,
+      value: '${(100 * progress).round()}%',
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: progress),
+        duration: context.motion(Motion.long),
+        curve: Motion.effects,
+        builder: (context, amount, _) => CustomPaint(
+          size: Size(double.infinity, height),
+          painter: _ProgressWave(
+            amount,
+            color ?? context.cs.primary,
+            trackColor ?? context.cs.surfaceContainerHighest,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProgressWave extends CustomPainter {
+  const _ProgressWave(this.value, this.fill, this.track);
+  final double value;
+  final Color fill, track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width < 5 || size.height < 5) return;
+    final y = size.height / 2;
+    final paint = Paint()
+      ..color = track
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(2, y), Offset(size.width - 2, y), paint);
+    if (value <= 0) return;
+    final amplitude = math.min(3.0, y - 2);
+    final end = 2 + (size.width - 4) * value;
+    double wave(double x) => y - amplitude * math.sin((x - 2) * math.pi / 8);
+    final p = Path()..moveTo(2, y);
+    for (double x = 3; x < end; x++) {
+      p.lineTo(x, wave(x));
+    }
+    p.lineTo(end, wave(end));
+    canvas.drawPath(p, paint..color = fill);
+  }
+
+  @override
+  bool shouldRepaint(_ProgressWave oldDelegate) =>
+      value != oldDelegate.value ||
+      fill != oldDelegate.fill ||
+      track != oldDelegate.track;
+}
+
+/// A borderless surface integrated into the viewport. The parent owns scrolling.
+class ExpressiveState extends StatelessWidget {
+  const ExpressiveState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+    this.eyebrow,
+    this.highlighted = false,
+    this.startAligned = false,
+    this.tonalBackground = false,
+    this.shape = JournalShape.clover,
+  });
+
+  final IconData icon;
+  final String title, message;
+  final String? eyebrow;
+  final Widget? action;
+  final JournalShape shape;
+  final bool highlighted, startAligned, tonalBackground;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final textAlign = startAligned ? TextAlign.start : TextAlign.center;
+    const radius = BorderRadius.vertical(
+      top: Radius.circular(JournalLayout.heroRadius),
+    );
+    final marker = tonalBackground
+        ? cs.primary
+        : highlighted
+        ? cs.primaryContainer
+        : cs.surfaceContainerHighest;
+    final markerInk = tonalBackground
+        ? cs.onPrimary
+        : highlighted
+        ? cs.onPrimaryContainer
+        : cs.onSurfaceVariant;
+    final titleInk = tonalBackground ? cs.onPrimaryContainer : cs.onSurface;
+    final bodyInk = tonalBackground
+        ? cs.onPrimaryContainer
+        : cs.onSurfaceVariant;
+    return SizedBox(
+      width: double.infinity,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: ColoredBox(
+          color: tonalBackground ? cs.primaryContainer : cs.surfaceContainerLow,
+          child: Stack(
+            children: [
+              if (startAligned)
+                PositionedDirectional(
+                  top: -50,
+                  end: -34,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 184,
+                      height: 184,
+                      decoration: ShapeDecoration(
+                        color: tonalBackground
+                            ? cs.primary.withValues(alpha: .14)
+                            : markerInk.withValues(alpha: .07),
+                        shape: expressiveShape(shape),
+                      ),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const JournalInsets.fromLTRB(20, 32, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: startAligned
+                      ? CrossAxisAlignment.start
+                      : CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: startAligned ? 64 : 104,
+                      height: startAligned ? 64 : 104,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        color: marker,
+                        shape: expressiveShape(shape),
+                      ),
+                      child: Icon(
+                        icon,
+                        size: startAligned ? 30 : 43,
+                        color: markerInk,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    if (eyebrow != null) ...[
+                      Text(
+                        eyebrow!,
+                        textAlign: textAlign,
+                        style: context.tt.labelMedium?.copyWith(color: bodyInk),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        textAlign: textAlign,
+                        style: context.tt.displaySmall?.copyWith(
+                          color: titleInk,
+                        ),
+                      ),
+                    ),
+                    if (message.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        message,
+                        textAlign: textAlign,
+                        style: context.tt.bodyLarge?.copyWith(color: bodyInk),
+                      ),
+                    ],
+                    if (action != null) ...[
+                      const SizedBox(height: 24),
+                      action!,
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

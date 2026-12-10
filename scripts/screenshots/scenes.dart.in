@@ -14,7 +14,7 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/logic/schedule/day_rules.dart';
 import 'package:journal/ui/absences/absence_sheet.dart';
 import 'package:journal/ui/grades/grade_sheet.dart';
-import 'package:journal/ui/kit/components/overview.dart';
+import 'package:journal/ui/kit/components/expressive.dart';
 import 'package:journal/ui/grades/subject_page.dart';
 import 'package:journal/ui/onboarding/onboarding.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
@@ -164,15 +164,18 @@ void main() {
       await settle();
     }
     Future<void> journal(String name) async {
-      for (var i = 0; i < 6 && find.byType(ModeSwitch).hitTestable().evaluate().isEmpty; i++) {
-        await scroll(-270);
-      }
-      final mode = tester.widget<ModeSwitch>(find.byType(ModeSwitch).first);
-      mode.onChanged(1);
+      final mode = find.byType(ExpressiveSwitch<int>);
+      await tester.ensureVisible(mode.first);
       await settle();
-      expect(tester.widget<ModeSwitch>(find.byType(ModeSwitch).first).value, 1, reason: name);
+      final journal = find.descendant(of: mode.first, matching: find.text('Журнал'));
+      await tester.tap(journal);
+      await settle();
+      expect(tester.widget<ExpressiveSwitch<int>>(mode.first).value, 1, reason: name);
       await shot(name);
-      mode.onChanged(0);
+      await tester.ensureVisible(mode.first);
+      await settle();
+      final choice = name.endsWith('absence-journal') ? 'Календарь' : 'Предметы';
+      await tester.tap(find.descendant(of: mode.first, matching: find.text(choice)));
       await settle();
       await scroll(1500);
     }
@@ -210,7 +213,10 @@ void main() {
       await shot('$brightness/teacher-schedule-range');
       nav().pop();
       await settle();
-      await tester.tap(find.byIcon(Icons.person_search_rounded).first);
+      await tester.tap(find.byWidgetPredicate((w) =>
+        w is FilledButton && w.child is Text &&
+        [...teachers, 'Выбрать преподавателя'].contains((w.child as Text).data),
+      ).first);
       await settle();
       await shot('$brightness/teacher-schedule-picker');
       nav().pop();

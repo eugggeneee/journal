@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../data/models.dart';
+import '../../logic/bells.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
+import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/calendar_picker.dart';
@@ -20,7 +22,12 @@ class TeacherSchedulePage extends StatefulWidget {
 }
 
 class _TeacherLesson {
-  const _TeacherLesson({required this.date, required this.group, required this.lesson, required this.entry});
+  const _TeacherLesson({
+    required this.date,
+    required this.group,
+    required this.lesson,
+    required this.entry,
+  });
   final DateTime date;
   final String group;
   final int lesson;
@@ -28,7 +35,7 @@ class _TeacherLesson {
 }
 
 class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
-  late DateTime _from = today();
+  late DateTime _from = addDays(today(), 1 - today().weekday);
   late DateTime _to = addDays(_from, 6);
   String _teacher = '';
   List<String> _teachers = const [];
@@ -72,14 +79,23 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       final result = await service.download(date);
       if (!mounted || generation != _generation) return;
       if (result.status != FetchStatus.ok || result.page == null) {
-        if (result.status == FetchStatus.offline || result.status == FetchStatus.error) failed++;
+        if (result.status == FetchStatus.offline ||
+            result.status == FetchStatus.error)
+          failed++;
         continue;
       }
       for (final row in result.page!.rows) {
         final teacher = row.entry.teacher.trim();
         if (teacher.isEmpty) continue;
         teachers.putIfAbsent(teacher, () => <String>{}).add(row.group);
-        all.add(_TeacherLesson(date: date, group: row.group, lesson: row.lesson, entry: row.entry));
+        all.add(
+          _TeacherLesson(
+            date: date,
+            group: row.group,
+            lesson: row.lesson,
+            entry: row.entry,
+          ),
+        );
       }
     }
 
@@ -91,7 +107,9 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         if (ag != bg) return ag ? -1 : 1;
         return a.toLowerCase().compareTo(b.toLowerCase());
       });
-    final selected = names.contains(_teacher) ? _teacher : (names.isEmpty ? '' : names.first);
+    final selected = names.contains(_teacher)
+        ? _teacher
+        : (names.isEmpty ? '' : names.first);
     final filtered = _filterLessons(all, selected, currentGroup);
     if (!mounted || generation != _generation) return;
     setState(() {
@@ -100,7 +118,9 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       _allLessons = all;
       _lessons = filtered;
       _loading = false;
-      _error = failed > 0 ? 'Часть дней не загрузилась ($failed). Потяните вниз, чтобы повторить.' : null;
+      _error = failed > 0
+          ? 'Часть дней не загрузилась ($failed). Потяните вниз, чтобы повторить.'
+          : null;
     });
   }
 
@@ -110,7 +130,9 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     String currentGroup,
   ) {
     if (teacher.isEmpty) return [];
-    final filtered = source.where((x) => _key(x.entry.teacher) == _key(teacher)).toList();
+    final filtered = source
+        .where((x) => _key(x.entry.teacher) == _key(teacher))
+        .toList();
     filtered.sort((a, b) {
       final groupA = a.group == currentGroup ? 0 : 1;
       final groupB = b.group == currentGroup ? 0 : 1;
@@ -138,10 +160,18 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Большой диапазон'),
-          content: Text('Будет проверено $length дней. Загрузка может занять время и использует сайт колледжа. Продолжить?'),
+          content: Text(
+            'Будет проверено $length дней. Загрузка может занять время и использует сайт колледжа. Продолжить?',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Продолжить')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Продолжить'),
+            ),
           ],
         ),
       );
@@ -156,11 +186,60 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     _load();
   }
 
+  void _periodMenu() {
+    final current = today();
+    final monday = addDays(current, 1 - current.weekday);
+    final choices = <(String, DateTime, DateTime)>[
+      ('Этот день', current, current),
+      ('Эта неделя', monday, addDays(monday, 6)),
+      ('Следующая неделя', addDays(monday, 7), addDays(monday, 13)),
+    ];
+    int? selected;
+    for (var i = 0; i < choices.length; i++) {
+      if (sameDay(choices[i].$2, _from) && sameDay(choices[i].$3, _to))
+        selected = i;
+    }
+    showSelectSheet<int>(
+      context,
+      title: 'Период',
+      subtitle: 'Какие дни показывать',
+      value: selected,
+      options: [
+        for (var i = 0; i < choices.length; i++) MenuOption(i, choices[i].$1),
+        const MenuOption(3, 'Выбрать даты…', icon: Icons.date_range_rounded),
+      ],
+      onSelected: (index) {
+        if (index == 3) {
+          _pickRange();
+        } else {
+          setState(() {
+            _from = choices[index].$2;
+            _to = choices[index].$3;
+            _loadedDates = const [];
+          });
+          _load();
+        }
+      },
+    );
+  }
+
+  String get _periodLabel {
+    final current = today();
+    final monday = addDays(current, 1 - current.weekday);
+    final range = '${shortDate(_from)} – ${shortDate(_to)}';
+    if (sameDay(_from, _to)) return shortDate(_from);
+    if (sameDay(monday, _from) && sameDay(addDays(monday, 6), _to))
+      return 'Эта неделя · $range';
+    if (sameDay(addDays(monday, 7), _from) && sameDay(addDays(monday, 13), _to))
+      return 'Следующая неделя · $range';
+    return range;
+  }
+
   void _pickTeacher() {
     showSelectSheet<String>(
       context,
       title: 'Преподаватель',
-      subtitle: 'ФИО берётся из таблицы расписания',
+      subtitle: 'Чьи занятия показывать',
       value: _teacher,
       options: [
         for (final name in _teachers)
@@ -178,8 +257,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
 
   Map<DateTime, List<_TeacherLesson>> get _byDay {
     final result = <DateTime, List<_TeacherLesson>>{};
-    for (final lesson in _lessons) result.putIfAbsent(lesson.date, () => []).add(lesson);
-    return result;
+    for (final lesson in _lessons)
+      result.putIfAbsent(lesson.date, () => []).add(lesson);
+    final chronological = result.keys.toList()..sort();
+    return {for (final date in chronological) date: result[date]!};
   }
 
   @override
@@ -191,9 +272,13 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     final currentGroup = store.settings.group;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Расписание преподавателя'),
+        title: Text('Расписание преподавателя', style: context.tt.labelLarge),
         actions: [
-          IconButton(tooltip: 'Обновить', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh_rounded)),
+          IconButton(
+            tooltip: 'Обновить',
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
         ],
       ),
       body: RefreshIndicator(
@@ -202,27 +287,61 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: JournalInsets.fromLTRB(16, 8, 16, 24 + safeBottom),
           children: [
-            Row(children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: _loading ? null : _pickTeacher,
-                  icon: const Icon(Icons.person_search_rounded),
-                  label: Text(_teacher.isEmpty ? 'Выбрать преподавателя' : _teacher, overflow: TextOverflow.ellipsis),
+            Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        backgroundColor: const Color(0x00000000),
+                        foregroundColor: cs.onSurface,
+                        padding: JournalInsets.zero,
+                      ),
+                      onPressed: _loading || _teachers.isEmpty
+                          ? null
+                          : _pickTeacher,
+                      child: Text(
+                        _teacher.isEmpty ? 'Выбрать преподавателя' : _teacher,
+                        style: context.tt.headlineLarge,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
                 ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Выбрать период',
+                  onPressed: _loading ? null : _periodMenu,
+                  icon: CookieIcon(
+                    icon: Icons.filter_list_rounded,
+                    size: 44,
+                    bg: cs.primaryContainer,
+                    fg: cs.onPrimaryContainer,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  padding: const JournalInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                ),
+                onPressed: _loading ? null : _periodMenu,
+                icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                label: Text(_periodLabel),
               ),
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: 'Выбрать период',
-                style: IconButton.styleFrom(minimumSize: const Size(56, 56)),
-                onPressed: _loading ? null : _pickRange,
-                icon: const Icon(Icons.date_range_rounded),
-              ),
-            ]),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              Pill('${shortDate(_from)} – ${shortDate(_to)}', tone: secondaryTone(cs)),
-              Pill('$currentGroup первой', tone: tertiaryTone(cs)),
-            ]),
+            ),
             if (_loading) ...[
               const SizedBox(height: 20),
               ClipRRect(
@@ -230,7 +349,12 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                 child: const LinearProgressIndicator(minHeight: 6),
               ),
               const SizedBox(height: 8),
-              Text('Проверяем дни и группы…', style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+              Text(
+                'Проверяем дни и группы…',
+                style: context.tt.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
             ],
             if (_error != null)
               Padding(
@@ -243,9 +367,19 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.cloud_off_rounded, color: cs.onErrorContainer),
+                        Icon(
+                          Icons.cloud_off_rounded,
+                          color: cs.onErrorContainer,
+                        ),
                         const SizedBox(width: 12),
-                        Expanded(child: Text(_error!, style: context.tt.bodyMedium?.copyWith(color: cs.onErrorContainer))),
+                        Expanded(
+                          child: Text(
+                            _error!,
+                            style: context.tt.bodyMedium?.copyWith(
+                              color: cs.onErrorContainer,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -254,25 +388,42 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
             if (!_loading && _teacher.isEmpty)
               const Padding(
                 padding: JournalInsets.only(top: 56),
-                child: EmptyState(icon: Icons.person_search_rounded, title: 'Выберите преподавателя', message: 'После загрузки дней здесь будут доступны все преподаватели из таблицы расписания.'),
+                child: EmptyState(
+                  icon: Icons.person_search_rounded,
+                  title: 'Выберите преподавателя',
+                  message: 'После загрузки дней здесь будут доступны все преподаватели из таблицы расписания.',
+                ),
               ),
             if (!_loading && _teacher.isNotEmpty && byDay.isEmpty)
               const Padding(
                 padding: JournalInsets.only(top: 56),
-                child: EmptyState(icon: Icons.event_busy_rounded, title: 'Пар не найдено', message: 'В выбранном диапазоне у этого преподавателя нет опубликованных занятий.'),
+                child: EmptyState(
+                  icon: Icons.event_busy_rounded,
+                  title: 'Пар не найдено',
+                  message: 'В выбранном диапазоне у этого преподавателя нет опубликованных занятий.',
+                ),
               ),
             for (final entry in byDay.entries) ...[
               Padding(
                 padding: const JournalInsets.fromLTRB(4, 24, 4, 8),
-                child: Row(children: [
-                  Expanded(
-                    child: Text(
-                      '${relativeDay(entry.key)} · ${shortDate(entry.key)}',
-                      style: context.tt.titleMedium?.copyWith(fontWeight: JournalType.heading),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        longDate(entry.key),
+                        style: context.tt.titleMedium?.copyWith(
+                          fontWeight: JournalType.heading,
+                        ),
+                      ),
                     ),
-                  ),
-                  Text(pairsText(entry.value.length), style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
-                ]),
+                    Text(
+                      pairsText(entry.value.length),
+                      style: context.tt.labelLarge?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               for (var i = 0; i < entry.value.length; i++)
                 SegmentCard(
@@ -283,25 +434,42 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Пары своей группы — основным цветом, остальных групп — третичным.
-                        NumberBadge(
-                          '${entry.value[i].lesson}',
-                          tone: entry.value[i].group == currentGroup ? primaryTone(cs) : tertiaryTone(cs),
-                          size: 44,
-                        ),
+                        _TeacherBadge(entry.value[i].lesson),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(entry.value[i].entry.subject, style: context.tt.titleSmall?.copyWith(fontWeight: JournalType.emphasis)),
-                            const SizedBox(height: 4),
-                            Text(
-                              [
-                                'Группа ${entry.value[i].group}',
-                                if (entry.value[i].entry.room.isNotEmpty) 'ауд. ${entry.value[i].entry.room}',
-                              ].join(' · '),
-                              style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                            ),
-                          ]),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (store.bellFor(
+                                    entry.key,
+                                    entry.value[i].lesson,
+                                  )
+                                  case final bell?
+                                  when entry.value[i].group == currentGroup)
+                                Text(
+                                  shortRange(bell.start, bell.end),
+                                  style: context.tt.labelMedium?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              Text(
+                                entry.value[i].entry.subject,
+                                style: context.tt.titleLarge?.copyWith(
+                                  fontWeight: JournalType.heading,
+                                ),
+                              ),
+                              Text(
+                                [
+                                  if (entry.value[i].entry.room.isNotEmpty)
+                                    'ауд. ${entry.value[i].entry.room}',
+                                  'гр. ${entry.value[i].group}',
+                                ].join(' · '),
+                                style: context.tt.bodyMedium?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
@@ -313,4 +481,21 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       ),
     );
   }
+}
+
+class _TeacherBadge extends StatelessWidget {
+  const _TeacherBadge(this.lesson);
+  final int lesson;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 44,
+    height: 44,
+    alignment: Alignment.center,
+    decoration: ShapeDecoration(
+      color: context.cs.surfaceContainer,
+      shape: expressiveShape(JournalShape.cookie),
+    ),
+    child: Text('$lesson', style: context.tt.titleMedium),
+  );
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -9,6 +11,7 @@ import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
+import '../kit/components/expressive.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/pickers.dart';
@@ -17,10 +20,17 @@ import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart';
 
 /// Выбор времени «чч:мм» (24-часовой формат). Возвращает минуты от полуночи.
-Future<int?> pickMinutes(BuildContext context, int initial, {String? help}) async {
+Future<int?> pickMinutes(
+  BuildContext context,
+  int initial, {
+  String? help,
+}) async {
   final t = await showTimePicker(
     context: context,
-    initialTime: TimeOfDay(hour: (initial ~/ 60).clamp(0, 23).toInt(), minute: initial % 60),
+    initialTime: TimeOfDay(
+      hour: (initial ~/ 60).clamp(0, 23).toInt(),
+      minute: initial % 60,
+    ),
     helpText: help,
     cancelText: 'Отмена',
     confirmText: 'Готово',
@@ -43,7 +53,9 @@ class BellsPage extends StatefulWidget {
 }
 
 class _BellsPageState extends State<BellsPage> {
-  late String _key = kBellKeys.contains(widget.initialKey) ? widget.initialKey : kBellWeek;
+  late String _key = kBellKeys.contains(widget.initialKey)
+      ? widget.initialKey
+      : kBellWeek;
 
   BellProfile _profile(AppStore store) => store.settings.bell(_key);
 
@@ -71,7 +83,10 @@ class _BellsPageState extends State<BellsPage> {
     if (n > kMaxPairs) return;
     final start = _suggestStart(p, n);
     if (start >= 24 * 60 - 1) {
-      showNote(ScaffoldMessenger.of(context), 'После предыдущей пары не осталось времени в этом дне');
+      showNote(
+        ScaffoldMessenger.of(context),
+        'После предыдущей пары не осталось времени в этом дне',
+      );
       return;
     }
     final end = (start + 90).clamp(start + 1, 24 * 60 - 1).toInt();
@@ -88,7 +103,10 @@ class _BellsPageState extends State<BellsPage> {
     final p = _profile(store);
     final problem = p.problem;
     final week = store.settings.bell(kBellWeek);
-    final presets = [for (final x in kBellPresets) if (x.key == _key) x];
+    final presets = [
+      for (final x in kBellPresets)
+        if (x.key == _key) x,
+    ];
     final nums = p.slots.keys.toList()..sort();
 
     final hint = switch (_key) {
@@ -101,28 +119,31 @@ class _BellsPageState extends State<BellsPage> {
     for (var i = 0; i < nums.length; i++) {
       final n = nums[i];
       final slot = p.slots[n]!;
-      rows.add(_PairRow(
-        key: ValueKey('pair-$_key-$n'),
-        n: n,
-        slot: slot,
-        onTap: () {
-          Haptics.selection();
-          showPairSheet(context, _key, n);
-        },
-      ));
-      final gap = (i + 1 < nums.length && nums[i + 1] == n + 1) ? gapLabel(p, n) : null;
-      rows.add(gap == null
-          ? const SizedBox(height: 8)
-          : Padding(
-              padding: const JournalInsets.symmetric(vertical: 6),
-              child: Center(
-                child: Pill(
-                  gap,
-                  tone: p.isLunchAfter(n) ? Tone(cs.tertiaryContainer, cs.onTertiaryContainer) : Tone(cs.surfaceContainerHighest, cs.onSurfaceVariant),
-                  icon: p.isLunchAfter(n) ? Icons.restaurant_rounded : Icons.timer_outlined,
+      rows.add(
+        _PairRow(
+          key: ValueKey('pair-$_key-$n'),
+          n: n,
+          slot: slot,
+          onTap: () {
+            Haptics.selection();
+            showPairSheet(context, _key, n);
+          },
+        ),
+      );
+      final gap = (i + 1 < nums.length && nums[i + 1] == n + 1)
+          ? gapLabel(p, n)
+          : null;
+      rows.add(
+        gap == null
+            ? const SizedBox(height: 8)
+            : Padding(
+                padding: const JournalInsets.symmetric(vertical: 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _BellGap(label: gap, lunch: p.isLunchAfter(n)),
                 ),
               ),
-            ));
+      );
     }
 
     final extra = <Widget>[
@@ -135,7 +156,9 @@ class _BellsPageState extends State<BellsPage> {
       SettingsTile(
         icon: Icons.restaurant_rounded,
         title: 'Обед',
-        subtitle: p.lunchAfter == 0 ? 'Без обеда между парами' : 'После ${p.lunchAfter} пары',
+        subtitle: p.lunchAfter == 0
+            ? 'Без обеда между парами'
+            : 'После ${p.lunchAfter} пары',
         trailing: Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
       ),
       if (_key != kBellWeek && !week.isEmpty)
@@ -143,150 +166,274 @@ class _BellsPageState extends State<BellsPage> {
           icon: Icons.content_copy_rounded,
           title: 'Скопировать из будней',
           subtitle: 'Те же пары и перерывы',
-          trailing: Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: cs.onSurfaceVariant,
+          ),
         ),
       SettingsTile(
-        icon: _key == kBellShort ? Icons.restore_rounded : Icons.delete_sweep_outlined,
+        icon: _key == kBellShort
+            ? Icons.restore_rounded
+            : Icons.delete_sweep_outlined,
         title: _key == kBellShort ? 'Вернуть шаблон колледжа' : 'Очистить всё',
-        subtitle: _key == kBellShort ? '6 пар по часу, перерывы по 10 минут' : 'Удалить все пары этого расписания',
+        subtitle: _key == kBellShort
+            ? '6 пар по часу, перерывы по 10 минут'
+            : 'Удалить все пары этого расписания',
         trailing: Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
       ),
     ];
     final extraActions = <VoidCallback>[
       () => showAdaptiveSheet<void>(
-            context,
-            (ctx) => _AutoFillSheet(
-              title: bellTitle(_key),
-              onApply: (plan) {
-                Navigator.of(ctx).pop();
-                _withUndo(store, 'Звонки заполнены', generateBells(plan));
-              },
-            ),
-          ),
+        context,
+        (ctx) => _AutoFillSheet(
+          title: bellTitle(_key),
+          onApply: (plan) {
+            Navigator.of(ctx).pop();
+            _withUndo(store, 'Звонки заполнены', generateBells(plan));
+          },
+        ),
+      ),
       () => showSelectSheet<int>(
-            context,
-            title: 'Перерыв на обед',
-            subtitle: 'Длительность: от конца этой пары до начала следующей',
-            value: p.lunchAfter,
-            options: [
-              const MenuOption(0, 'Без обеда', icon: Icons.block_rounded),
-              for (var n = 1; n < kMaxPairs; n++) MenuOption(n, 'После $n пары', icon: Icons.restaurant_rounded),
-            ],
-            onSelected: (v) => store.setBellProfile(_key, p.withLunch(v)),
-          ),
-      if (_key != kBellWeek && !week.isEmpty) () => _withUndo(store, 'Скопировано из будней', week),
-      () => _withUndo(store, _key == kBellShort ? 'Шаблон колледжа возвращён' : 'Звонки очищены', _key == kBellShort ? kShortDayProfile : const BellProfile()),
+        context,
+        title: 'Перерыв на обед',
+        subtitle: 'Длительность: от конца этой пары до начала следующей',
+        value: p.lunchAfter,
+        options: [
+          const MenuOption(0, 'Без обеда', icon: Icons.block_rounded),
+          for (var n = 1; n < kMaxPairs; n++)
+            MenuOption(n, 'После $n пары', icon: Icons.restaurant_rounded),
+        ],
+        onSelected: (v) => store.setBellProfile(_key, p.withLunch(v)),
+      ),
+      if (_key != kBellWeek && !week.isEmpty)
+        () => _withUndo(store, 'Скопировано из будней', week),
+      () => _withUndo(
+        store,
+        _key == kBellShort ? 'Шаблон колледжа возвращён' : 'Звонки очищены',
+        _key == kBellShort ? kShortDayProfile : const BellProfile(),
+      ),
     ];
 
     return Scaffold(
       backgroundColor: cs.surface,
-      bottomNavigationBar: widget.setup ? SafeArea(
-        child: Padding(
-          padding: const JournalInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('Подтверждено ${store.settings.confirmedBells.length} из 3'),
-            const SizedBox(height: 6),
-            SizedBox(width: double.infinity, child: FilledButton(
-              onPressed: p.isEmpty || problem != null ? null : () {
-                if (!store.confirmBells(_key)) return;
-                if (store.bellsReady) {
-                  Navigator.pop(context);
-                } else {
-                  setState(() => _key = kBellKeys.firstWhere((key) => !store.settings.confirmedBells.contains(key)));
-                }
-              },
-              child: Text('Подтвердить · ${bellTitle(_key)}'),
-            )),
-          ]),
-        ),
-      ) : null,
+      bottomNavigationBar: widget.setup
+          ? SafeArea(
+              child: Padding(
+                padding: const JournalInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Подтверждено ${store.settings.confirmedBells.length} из 3',
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: p.isEmpty || problem != null
+                            ? null
+                            : () {
+                                if (!store.confirmBells(_key)) return;
+                                if (store.bellsReady) {
+                                  Navigator.pop(context);
+                                } else {
+                                  setState(
+                                    () => _key = kBellKeys.firstWhere(
+                                      (key) => !store.settings.confirmedBells
+                                          .contains(key),
+                                    ),
+                                  );
+                                }
+                              },
+                        child: Text('Подтвердить · ${bellTitle(_key)}'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
       body: ContentFrame(
         child: CustomScrollView(
           slivers: [
             const SubHeader('Звонки', subtitle: 'Время пар и перерывы'),
-            Inset(children: [
-              LayoutBuilder(builder: (context, box) => SegmentedButton<String>(
-                direction: box.maxWidth / MediaQuery.textScalerOf(context).scale(1) < 310 ? Axis.vertical : Axis.horizontal,
-                showSelectedIcon: false,
-                style: SegmentedButton.styleFrom(padding: const JournalInsets.symmetric(horizontal: 6)),
-                segments: [
-                  for (final key in kBellKeys)
-                    ButtonSegment(
-                      value: key,
-                      label: Text(key == kBellShort ? 'Сокращённый' : bellTitle(key)),
-                      icon: widget.setup && store.settings.confirmedBells.contains(key) ? const Icon(Icons.check_rounded, size: 16) : null,
-                      tooltip: bellTitle(key),
-                    ),
-                ],
-                selected: {_key},
-                onSelectionChanged: (keys) => setState(() => _key = keys.single),
-              )),
-              Padding(
-                padding: const JournalInsets.fromLTRB(8, 12, 8, 0),
-                child: Text(hint, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant, height: 1.35)),
-              ),
-              if (presets.isNotEmpty) const SectionHeader('Готовые расписания', top: 20),
-              for (var i = 0; i < presets.length; i++)
-                SegmentCard(
-                  index: i,
-                  count: presets.length,
-                  onTap: () => _applyPreset(store, presets[i]),
-                  child: BadgeRow(
-                    icon: Icons.schedule_rounded,
-                    title: presets[i].title,
-                    subtitle: presets[i].subtitle,
-                    trailing: Padding(
-                      padding: const JournalInsets.only(right: 6),
-                      child: Icon(
-                        p.sameAs(presets[i].profile) ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
-                        color: p.sameAs(presets[i].profile) ? cs.primary : cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-              Smooth(
-                child: problem == null
-                    ? const SizedBox(key: ValueKey('problem-none'), width: double.infinity)
-                    : Padding(
-                        key: ValueKey(problem),
-                        padding: const JournalInsets.only(top: 12),
-                        child: Container(
-                          padding: const JournalInsets.all(14),
-                          decoration: BoxDecoration(color: cs.errorContainer, borderRadius: BorderRadius.circular(20)),
-                          child: Row(children: [
-                            const IconBox(icon: Icons.error_outline_rounded, size: 32, glyphSize: 20),
-                            const SizedBox(width: 12),
-                            Expanded(child: Text(problem, style: tt.bodyMedium?.copyWith(color: cs.onErrorContainer))),
-                          ]),
+            Inset(
+              children: [
+                ExpressiveSwitch<String>(
+                  segments: [
+                    for (final key in kBellKeys)
+                      ButtonSegment(
+                        value: key,
+                        label: Text(
+                          key == kBellShort ? 'Сокращённый' : bellTitle(key),
                         ),
+                        icon:
+                            widget.setup &&
+                                store.settings.confirmedBells.contains(key)
+                            ? const Icon(Icons.check_rounded, size: 16)
+                            : null,
+                        tooltip: bellTitle(key),
                       ),
-              ),
-              SectionHeader('Пары', trailing: nums.isEmpty ? null : pairsText(nums.length)),
-              if (nums.isEmpty)
-                Padding(
-                  padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
-                  child: Text('Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.', style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant, height: 1.35)),
+                  ],
+                  value: _key,
+                  onChanged: (key) => setState(() => _key = key),
                 ),
-              ...rows,
-              if (nums.length < kMaxPairs)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonalIcon(
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Добавить пару'),
-                    onPressed: () => _addPair(store),
+                Padding(
+                  padding: const JournalInsets.fromLTRB(8, 12, 8, 0),
+                  child: Text(
+                    hint,
+                    style: tt.bodyMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      height: 1.35,
+                    ),
                   ),
                 ),
-              const SectionHeader('Дополнительно'),
-              for (var i = 0; i < extra.length; i++)
-                SegmentCard(index: i, count: extra.length, onTap: extraActions[i], child: extra[i]),
-            ]),
-            SliverToBoxAdapter(child: SizedBox(height: 32 + MediaQuery.paddingOf(context).bottom)),
+                if (presets.isNotEmpty)
+                  const SectionHeader('Готовые расписания', top: 20),
+                for (var i = 0; i < presets.length; i++)
+                  Builder(
+                    builder: (context) {
+                      final preset = presets[i];
+                      final selected = p.sameAs(preset.profile);
+                      return Semantics(
+                        selected: selected,
+                        child: SegmentCard(
+                          index: i,
+                          count: presets.length,
+                          color: selected
+                              ? cs.primaryContainer
+                              : cs.surfaceContainer,
+                          onTap: () => _applyPreset(store, preset),
+                          child: BadgeRow(
+                            tone: selected
+                                ? Tone(cs.primary, cs.onPrimary)
+                                : null,
+                            icon: Icons.schedule_rounded,
+                            title: preset.title,
+                            subtitle: preset.subtitle,
+                            trailing: Icon(
+                              selected
+                                  ? Icons.check_rounded
+                                  : Icons.add_rounded,
+                              color: selected
+                                  ? cs.onPrimaryContainer
+                                  : cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                Smooth(
+                  child: problem == null
+                      ? const SizedBox(
+                          key: ValueKey('problem-none'),
+                          width: double.infinity,
+                        )
+                      : Padding(
+                          key: ValueKey(problem),
+                          padding: const JournalInsets.only(top: 12),
+                          child: Container(
+                            padding: const JournalInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: cs.errorContainer,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              children: [
+                                const IconBox(
+                                  icon: Icons.error_outline_rounded,
+                                  size: 32,
+                                  glyphSize: 20,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    problem,
+                                    style: tt.bodyMedium?.copyWith(
+                                      color: cs.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                ),
+                SectionHeader(
+                  'Пары',
+                  trailing: nums.isEmpty ? null : pairsText(nums.length),
+                ),
+                if (nums.isEmpty)
+                  Padding(
+                    padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
+                    child: Text(
+                      'Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.',
+                      style: tt.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ...rows,
+                if (nums.length < kMaxPairs)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text('Добавить пару'),
+                      onPressed: () => _addPair(store),
+                    ),
+                  ),
+                const SectionHeader('Дополнительно'),
+                for (var i = 0; i < extra.length; i++)
+                  SegmentCard(
+                    index: i,
+                    count: extra.length,
+                    onTap: extraActions[i],
+                    child: extra[i],
+                  ),
+              ],
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 32 + MediaQuery.paddingOf(context).bottom,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+class _BellGap extends StatelessWidget {
+  const _BellGap({required this.label, required this.lunch});
+  final String label;
+  final bool lunch;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.cs.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Padding(
+      padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            lunch ? Icons.restaurant_outlined : Icons.timer_outlined,
+            size: 16,
+            color: context.cs.onSurfaceVariant,
+          ),
+          const SizedBox(width: 4),
+          Flexible(child: Text(label, style: context.tt.labelMedium)),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Подсказка для времени ещё не заданной пары: через 10 минут после предыдущей.
@@ -300,7 +447,12 @@ int _suggestStart(BellProfile p, int n) {
 
 /// Строка пары в списке: номер, время и коротко о перерыве внутри.
 class _PairRow extends StatelessWidget {
-  const _PairRow({super.key, required this.n, required this.slot, required this.onTap});
+  const _PairRow({
+    super.key,
+    required this.n,
+    required this.slot,
+    required this.onTap,
+  });
   final int n;
   final BellSlot slot;
   final VoidCallback onTap;
@@ -321,17 +473,47 @@ class _PairRow extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const JournalInsets.fromLTRB(16, 12, 14, 12),
-          child: Row(children: [
-            NumberBadge('$n', tone: neutralTone(context), size: 46, round: false),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(slotRange(slot), style: tt.titleMedium?.copyWith(fontWeight: JournalType.heading, fontFeatures: const [FontFeature.tabularFigures()])),
-                Text(detail, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
-              ]),
-            ),
-            Icon(Icons.edit_outlined, size: 20, color: cs.onSurfaceVariant),
-          ]),
+          child: Row(
+            children: [
+              CookieIcon(
+                size: 44,
+                bg: cs.surfaceContainerHigh,
+                fg: cs.onSurface,
+                glyph: Padding(
+                  padding: const JournalInsets.all(4),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '$n',
+                      style: tt.titleLarge?.copyWith(color: cs.onSurface),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      slotRange(slot),
+                      style: tt.titleMedium?.copyWith(
+                        fontWeight: JournalType.heading,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      detail,
+                      style: tt.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SettingsBadge(icon: Icons.edit_outlined, size: 48),
+            ],
+          ),
         ),
       ),
     );
@@ -342,7 +524,12 @@ class _PairRow extends StatelessWidget {
 
 /// Шторка одной пары: начало, конец, перерыв внутри пары. Изменения применяются сразу.
 Future<void> showPairSheet(BuildContext context, String key, int n) =>
-    showAdaptiveSheet<void>(context, (_) => _PairSheet(bellKey: key, n: n));
+    showAdaptiveSheet<void>(
+      context,
+      (_) => SettingsDetailSheet(
+        child: _PairSheet(bellKey: key, n: n),
+      ),
+    );
 
 class _PairSheet extends StatelessWidget {
   const _PairSheet({required this.bellKey, required this.n});
@@ -351,47 +538,108 @@ class _PairSheet extends StatelessWidget {
 
   static const _defaultBreak = 5;
 
-  void _warn(BuildContext context, String text) => showNote(ScaffoldMessenger.of(context), text);
+  void _warn(BuildContext context, String text) =>
+      showNote(ScaffoldMessenger.of(context), text);
 
-  Future<void> _pickStart(BuildContext context, AppStore store, BellProfile p, BellSlot slot) async {
+  Future<void> _pickStart(
+    BuildContext context,
+    AppStore store,
+    BellProfile p,
+    BellSlot slot,
+  ) async {
     final m = await pickMinutes(context, slot.start, help: '$n пара · начало');
     if (m == null || !context.mounted) return;
-    if (m >= 24 * 60 - 1) return _warn(context, 'Слишком поздно для начала пары');
+    if (m >= 24 * 60 - 1)
+      return _warn(context, 'Слишком поздно для начала пары');
     Haptics.selection();
-    final end = slot.end > m ? slot.end : (m + slot.minutes).clamp(m + 1, 24 * 60 - 1).toInt();
-    var next = BellSlot(start: m, end: end, breakStart: slot.breakStart, breakEnd: slot.breakEnd);
+    final end = slot.end > m
+        ? slot.end
+        : (m + slot.minutes).clamp(m + 1, 24 * 60 - 1).toInt();
+    var next = BellSlot(
+      start: m,
+      end: end,
+      breakStart: slot.breakStart,
+      breakEnd: slot.breakEnd,
+    );
     if (!next.valid) next = next.withoutBreak();
     store.setBellProfile(bellKey, p.withSlot(n, next));
   }
 
-  Future<void> _pickEnd(BuildContext context, AppStore store, BellProfile p, BellSlot slot) async {
+  Future<void> _pickEnd(
+    BuildContext context,
+    AppStore store,
+    BellProfile p,
+    BellSlot slot,
+  ) async {
     final m = await pickMinutes(context, slot.end, help: '$n пара · конец');
     if (m == null || !context.mounted) return;
-    if (m <= slot.start) return _warn(context, 'Конец пары должен быть позже начала');
+    if (m <= slot.start)
+      return _warn(context, 'Конец пары должен быть позже начала');
     Haptics.selection();
-    var next = BellSlot(start: slot.start, end: m, breakStart: slot.breakStart, breakEnd: slot.breakEnd);
+    var next = BellSlot(
+      start: slot.start,
+      end: m,
+      breakStart: slot.breakStart,
+      breakEnd: slot.breakEnd,
+    );
     if (!next.valid) next = next.withoutBreak();
     store.setBellProfile(bellKey, p.withSlot(n, next));
   }
 
-  Future<void> _pickBreak(BuildContext context, AppStore store, BellProfile p, BellSlot slot, {required bool start}) async {
-    final m = await pickMinutes(context, start ? slot.breakStart! : slot.breakEnd!, help: '$n пара · перерыв ${start ? 'с' : 'до'}');
+  Future<void> _pickBreak(
+    BuildContext context,
+    AppStore store,
+    BellProfile p,
+    BellSlot slot, {
+    required bool start,
+  }) async {
+    final m = await pickMinutes(
+      context,
+      start ? slot.breakStart! : slot.breakEnd!,
+      help: '$n пара · перерыв ${start ? 'с' : 'до'}',
+    );
     if (m == null || !context.mounted) return;
-    final next = BellSlot(start: slot.start, end: slot.end, breakStart: start ? m : slot.breakStart, breakEnd: start ? slot.breakEnd : m);
-    if (!next.valid) return _warn(context, 'Перерыв должен быть внутри пары: ${slotRange(slot)}');
+    final next = BellSlot(
+      start: slot.start,
+      end: slot.end,
+      breakStart: start ? m : slot.breakStart,
+      breakEnd: start ? slot.breakEnd : m,
+    );
+    if (!next.valid)
+      return _warn(
+        context,
+        'Перерыв должен быть внутри пары: ${slotRange(slot)}',
+      );
     Haptics.selection();
     store.setBellProfile(bellKey, p.withSlot(n, next));
   }
 
-  void _toggleBreak(BuildContext context, AppStore store, BellProfile p, BellSlot slot) {
+  void _toggleBreak(
+    BuildContext context,
+    AppStore store,
+    BellProfile p,
+    BellSlot slot,
+  ) {
     Haptics.selection();
     if (slot.hasBreak) {
       store.setBellProfile(bellKey, p.withSlot(n, slot.withoutBreak()));
       return;
     }
-    if (slot.minutes < _defaultBreak + 4) return _warn(context, 'Пара слишком короткая для перерыва');
+    if (slot.minutes < _defaultBreak + 4)
+      return _warn(context, 'Пара слишком короткая для перерыва');
     final bs = slot.start + (slot.minutes - _defaultBreak) ~/ 2;
-    store.setBellProfile(bellKey, p.withSlot(n, BellSlot(start: slot.start, end: slot.end, breakStart: bs, breakEnd: bs + _defaultBreak)));
+    store.setBellProfile(
+      bellKey,
+      p.withSlot(
+        n,
+        BellSlot(
+          start: slot.start,
+          end: slot.end,
+          breakStart: bs,
+          breakEnd: bs + _defaultBreak,
+        ),
+      ),
+    );
   }
 
   void _delete(BuildContext context, AppStore store, BellProfile p) {
@@ -413,61 +661,100 @@ class _PairSheet extends StatelessWidget {
     if (s == null) {
       return SheetScaffold(
         title: '$n пара',
+        fill: true,
         subtitle: 'Пара удалена',
-        footer: SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Готово'))),
+        footer: FilledButton.icon(
+          onPressed: () => Navigator.of(context).pop(),
+          icon: const Icon(Icons.check_rounded),
+          label: const Text('Готово'),
+        ),
         children: const [SizedBox(height: 8)],
       );
     }
     return SheetScaffold(
       title: '$n пара',
+      fill: true,
       subtitle: '${bellTitle(bellKey)} · ${spanText(s.minutes)}',
-      leading: NumberBadge('$n', tone: neutralTone(context), size: 52, round: false),
+      leading: SettingsBadge(
+        icon: Icons.schedule_rounded,
+        size: 52,
+        tone: Tone(cs.primaryContainer, cs.onPrimaryContainer),
+      ),
       trailing: IconButton(
         tooltip: 'Удалить пару',
-        icon: Icon(Icons.delete_outline_rounded, color: iconTone(context.cs).fg),
+        icon: Icon(
+          Icons.delete_outline_rounded,
+          color: iconTone(context.cs).fg,
+        ),
         onPressed: () => _delete(context, store, p),
       ),
-      footer: SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Готово'))),
+      footer: FilledButton.icon(
+        onPressed: () => Navigator.of(context).pop(),
+        icon: const Icon(Icons.check_rounded),
+        label: const Text('Готово'),
+      ),
       children: [
         const SizedBox(height: 4),
-        FieldTile(
+        _PairField(
           label: 'Начало',
           icon: Icons.login_rounded,
-          valueLabel: fmtMin(s.start),
-          trailing: Icon(Icons.edit_outlined, color: cs.onSurfaceVariant),
+          value: fmtMin(s.start),
           onTap: () => _pickStart(context, store, p, s),
         ),
         const SizedBox(height: 8),
-        FieldTile(
+        _PairField(
           label: 'Конец',
           icon: Icons.logout_rounded,
-          valueLabel: fmtMin(s.end),
-          trailing: Icon(Icons.edit_outlined, color: cs.onSurfaceVariant),
+          value: fmtMin(s.end),
           onTap: () => _pickEnd(context, store, p, s),
         ),
         const SizedBox(height: 8),
         Material(
           color: cs.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(28),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => _toggleBreak(context, store, p, s),
             child: Padding(
               padding: const JournalInsets.fromLTRB(16, 12, 8, 12),
-              child: Row(children: [
-                Icon(s.lunchInside ? Icons.restaurant_rounded : Icons.coffee_rounded, color: s.hasBreak ? cs.tertiary : cs.onSurfaceVariant),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Перерыв внутри пары', style: tt.titleSmall?.copyWith(fontWeight: JournalType.emphasis)),
-                    Text(
-                      s.hasBreak ? (s.lunchInside ? 'Обед внутри пары: ${halvesText(s)}' : 'Две половины: ${halvesText(s)}') : 'Например, две половины по 45 минут',
-                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+              child: Row(
+                children: [
+                  Icon(
+                    s.lunchInside
+                        ? Icons.restaurant_outlined
+                        : Icons.coffee_outlined,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Перерыв внутри пары',
+                          style: tt.titleSmall?.copyWith(
+                            fontWeight: JournalType.emphasis,
+                          ),
+                        ),
+                        Text(
+                          s.hasBreak
+                              ? (s.lunchInside
+                                    ? 'Обед внутри пары: ${halvesText(s)}'
+                                    : 'Две половины: ${halvesText(s)}')
+                              : 'Например, две половины по 45 минут',
+                          style: tt.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                  ]),
-                ),
-                SettingsSwitch(value: s.hasBreak, onChanged: (_) => _toggleBreak(context, store, p, s)),
-              ]),
+                  ),
+                  SettingsSwitch(
+                    value: s.hasBreak,
+                    onChanged: (_) => _toggleBreak(context, store, p, s),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -475,24 +762,93 @@ class _PairSheet extends StatelessWidget {
           const SizedBox(height: 12),
           _HalvesBar(slot: s),
           const SizedBox(height: 12),
-          FieldTile(
+          _PairField(
             label: s.lunchInside ? 'Обед с' : 'Перерыв с',
             icon: Icons.pause_circle_outline_rounded,
-            valueLabel: fmtMin(s.breakStart!),
-            trailing: Icon(Icons.edit_outlined, color: cs.onSurfaceVariant),
+            value: fmtMin(s.breakStart!),
             onTap: () => _pickBreak(context, store, p, s, start: true),
           ),
           const SizedBox(height: 8),
-          FieldTile(
+          _PairField(
             label: s.lunchInside ? 'Обед до' : 'Перерыв до',
             icon: Icons.play_circle_outline_rounded,
-            valueLabel: fmtMin(s.breakEnd!),
-            trailing: Icon(Icons.edit_outlined, color: cs.onSurfaceVariant),
+            value: fmtMin(s.breakEnd!),
             onTap: () => _pickBreak(context, store, p, s, start: false),
           ),
         ],
         const SizedBox(height: 4),
       ],
+    );
+  }
+}
+
+/// Поле времени: вторичная подпись над крупным значением, выбор остаётся системным.
+class _PairField extends StatelessWidget {
+  const _PairField({
+    required this.label,
+    required this.icon,
+    required this.value,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    return Semantics(
+      button: true,
+      label: '$label: $value',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadius.circular(28),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const JournalInsets.symmetric(horizontal: 20, vertical: 8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: [
+                  Icon(icon, size: 24, color: cs.onSurfaceVariant),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          style: context.tt.labelMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          value,
+                          style: context.tt.titleLarge?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.edit_outlined,
+                    size: 20,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -515,41 +871,73 @@ class _HalvesBar extends StatelessWidget {
     final b = slot.secondHalf < 1 ? 1 : slot.secondHalf;
 
     Widget block(double w, Color bg, Widget child) => Container(
-          width: w,
-          height: _height,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-          child: child,
-        );
+      width: w,
+      height: _height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: child,
+    );
     Widget half(double w, int minutes) => block(
-          w,
-          cs.primaryContainer,
-          Text('$minutes', maxLines: 1, overflow: TextOverflow.clip, style: context.tt.labelLarge?.copyWith(color: cs.onPrimaryContainer, fontWeight: JournalType.heading)),
-        );
+      w,
+      cs.surfaceContainerHigh,
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          '$minutes',
+          maxLines: 1,
+          style: context.tt.titleMedium?.copyWith(color: cs.onSurface),
+        ),
+      ),
+    );
 
     return Padding(
       padding: const JournalInsets.only(left: 8),
-      child: LayoutBuilder(builder: (context, box) {
-        final free = (box.maxWidth - _space * 2).clamp(0.0, double.infinity).toDouble();
-        final gapW = (free * gap / (a + gap + b)).clamp(_minGap, free * 0.5 < _minGap ? _minGap : free * 0.5).toDouble();
-        final rest = (free - gapW).clamp(0.0, double.infinity).toDouble();
-        final wa = rest * a / (a + b);
-        final wb = rest - wa;
-        return TweenAnimationBuilder<double>(
-          key: ValueKey('${slot.firstHalf}-${slot.breakMinutes}-${slot.secondHalf}'),
-          tween: Tween<double>(begin: 0.85, end: 1),
-          duration: Motion.ms(380),
-          curve: Motion.spring,
-          builder: (context, v, child) => Transform.scale(scale: v, child: child),
-          child: Row(children: [
-            half(wa, slot.firstHalf),
-            const SizedBox(width: _space),
-            block(gapW, iconTone(cs).bg, Icon(slot.lunchInside ? Icons.restaurant_rounded : Icons.coffee_rounded, size: 16, color: iconTone(cs).fg)),
-            const SizedBox(width: _space),
-            half(wb, slot.secondHalf),
-          ]),
-        );
-      }),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final free = (box.maxWidth - _space * 2)
+              .clamp(0.0, double.infinity)
+              .toDouble();
+          final gapW = (free * gap / (a + gap + b))
+              .clamp(math.min(_minGap, free * .5), free * .5)
+              .toDouble();
+          final rest = (free - gapW).clamp(0.0, double.infinity).toDouble();
+          final wa = rest * a / (a + b);
+          final wb = rest - wa;
+          return TweenAnimationBuilder<double>(
+            key: ValueKey(
+              '${slot.firstHalf}-${slot.breakMinutes}-${slot.secondHalf}',
+            ),
+            tween: Tween<double>(begin: 0.85, end: 1),
+            duration: Motion.ms(380),
+            curve: Motion.spring,
+            builder: (context, v, child) =>
+                Transform.scale(scale: v, child: child),
+            child: Row(
+              children: [
+                half(wa, slot.firstHalf),
+                const SizedBox(width: _space),
+                SizedBox(
+                  width: gapW,
+                  child: Center(
+                    child: SettingsBadge(
+                      icon: slot.lunchInside
+                          ? Icons.restaurant_outlined
+                          : Icons.coffee_outlined,
+                      size: math.min(_height, gapW),
+                      tone: Tone(cs.primaryContainer, cs.onPrimaryContainer),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: _space),
+                half(wb, slot.secondHalf),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -574,20 +962,22 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
   int inner = 0;
 
   BellPlan get plan => BellPlan(
-        firstStart: first,
-        pairMinutes: pair,
-        breakMinutes: brk,
-        count: count,
-        lunchAfter: lunchAfter >= count ? 0 : lunchAfter,
-        lunchMinutes: lunch,
-        innerBreak: inner,
-      );
+    firstStart: first,
+    pairMinutes: pair,
+    breakMinutes: brk,
+    count: count,
+    lunchAfter: lunchAfter >= count ? 0 : lunchAfter,
+    lunchMinutes: lunch,
+    innerBreak: inner,
+  );
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
     final preview = generateBells(plan);
-    final last = preview.slots.isEmpty ? null : preview.slots[(preview.slots.keys.toList()..sort()).last];
+    final last = preview.slots.isEmpty
+        ? null
+        : preview.slots[(preview.slots.keys.toList()..sort()).last];
     final lunchOptions = [for (var n = 1; n < count; n++) n];
     return SheetScaffold(
       title: 'Автозаполнение',
@@ -614,20 +1004,56 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
           },
         ),
         const SizedBox(height: 8),
-        _Stepper(label: 'Пар в день', value: count, min: 1, max: kMaxPairs, step: 1, suffix: '', onChanged: (v) => setState(() => count = v)),
-        _Stepper(label: 'Длительность пары', value: pair, min: 30, max: 180, step: 5, suffix: ' мин', onChanged: (v) => setState(() => pair = v)),
-        _Stepper(label: 'Перерыв между парами', value: brk, min: 0, max: 60, step: 5, suffix: ' мин', onChanged: (v) => setState(() => brk = v)),
-        _Stepper(label: 'Перерыв внутри пары', zeroLabel: 'нет', value: inner, min: 0, max: 20, step: 5, suffix: ' мин', onChanged: (v) => setState(() => inner = v)),
+        _Stepper(
+          label: 'Пар в день',
+          value: count,
+          min: 1,
+          max: kMaxPairs,
+          step: 1,
+          suffix: '',
+          onChanged: (v) => setState(() => count = v),
+        ),
+        _Stepper(
+          label: 'Длительность пары',
+          value: pair,
+          min: 30,
+          max: 180,
+          step: 5,
+          suffix: ' мин',
+          onChanged: (v) => setState(() => pair = v),
+        ),
+        _Stepper(
+          label: 'Перерыв между парами',
+          value: brk,
+          min: 0,
+          max: 60,
+          step: 5,
+          suffix: ' мин',
+          onChanged: (v) => setState(() => brk = v),
+        ),
+        _Stepper(
+          label: 'Перерыв внутри пары',
+          zeroLabel: 'нет',
+          value: inner,
+          min: 0,
+          max: 20,
+          step: 5,
+          suffix: ' мин',
+          onChanged: (v) => setState(() => inner = v),
+        ),
         const SizedBox(height: 8),
         SelectField<int>(
           label: 'Обед',
           icon: Icons.restaurant_rounded,
           value: lunchAfter >= count ? 0 : lunchAfter,
-          valueLabel: (lunchAfter == 0 || lunchAfter >= count) ? 'Без обеда' : 'После $lunchAfter пары',
+          valueLabel: (lunchAfter == 0 || lunchAfter >= count)
+              ? 'Без обеда'
+              : 'После $lunchAfter пары',
           sheetTitle: 'Перерыв на обед',
           options: [
             const MenuOption(0, 'Без обеда', icon: Icons.block_rounded),
-            for (final n in lunchOptions) MenuOption(n, 'После $n пары', icon: Icons.restaurant_rounded),
+            for (final n in lunchOptions)
+              MenuOption(n, 'После $n пары', icon: Icons.restaurant_rounded),
           ],
           onSelected: (v) => setState(() => lunchAfter = v),
         ),
@@ -636,7 +1062,15 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
               ? Padding(
                   key: const ValueKey('lunch'),
                   padding: const JournalInsets.only(top: 8),
-                  child: _Stepper(label: 'Длительность обеда', value: lunch, min: 10, max: 120, step: 5, suffix: ' мин', onChanged: (v) => setState(() => lunch = v)),
+                  child: _Stepper(
+                    label: 'Длительность обеда',
+                    value: lunch,
+                    min: 10,
+                    max: 120,
+                    step: 5,
+                    suffix: ' мин',
+                    onChanged: (v) => setState(() => lunch = v),
+                  ),
                 )
               : const SizedBox.shrink(key: ValueKey('lunch-none')),
         ),
@@ -646,13 +1080,16 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
             last == null
                 ? 'Слишком поздно: пары не помещаются в сутки.'
                 : 'Получится: 1 пара в ${fmtMin(preview.slots[1]!.start)}, ${preview.slots.length}-я заканчивается в ${fmtMin(last.end)}.'
-                    '${preview.slots[1]!.hasBreak ? ' Пара: ${halvesText(preview.slots[1]!)}.' : ''}',
+                      '${preview.slots[1]!.hasBreak ? ' Пара: ${halvesText(preview.slots[1]!)}.' : ''}',
             style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
           ),
         ),
         Padding(
           padding: const JournalInsets.fromLTRB(4, 4, 4, 0),
-          child: Text('Дальше любое время можно поправить вручную.', style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          child: Text(
+            'Дальше любое время можно поправить вручную.',
+            style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
         ),
       ],
     );
@@ -661,7 +1098,16 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
 
 /// Строка со значением и кнопками «минус / плюс».
 class _Stepper extends StatelessWidget {
-  const _Stepper({required this.label, required this.value, required this.min, required this.max, required this.step, required this.suffix, required this.onChanged, this.zeroLabel});
+  const _Stepper({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.suffix,
+    required this.onChanged,
+    this.zeroLabel,
+  });
   final String label;
   final int value;
   final int min;
@@ -683,37 +1129,51 @@ class _Stepper extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         child: Padding(
           padding: const JournalInsets.fromLTRB(18, 4, 6, 4),
-          child: Row(children: [
-            Expanded(child: Text(label, style: context.tt.bodyLarge?.copyWith(fontWeight: FontWeight.w600))),
-            IconButton(
-              tooltip: 'Меньше',
-              icon: const Icon(Icons.remove_rounded),
-              onPressed: value <= min
-                  ? null
-                  : () {
-                      Haptics.selection();
-                      onChanged((value - step).clamp(min, max).toInt());
-                    },
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 64),
-              child: Text(
-                value == 0 && zeroLabel != null ? zeroLabel! : '$value$suffix',
-                textAlign: TextAlign.center,
-                style: context.tt.titleMedium?.copyWith(fontWeight: JournalType.heading, fontFeatures: const [FontFeature.tabularFigures()]),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.tt.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: 'Больше',
-              icon: const Icon(Icons.add_rounded),
-              onPressed: value >= max
-                  ? null
-                  : () {
-                      Haptics.selection();
-                      onChanged((value + step).clamp(min, max).toInt());
-                    },
-            ),
-          ]),
+              IconButton(
+                tooltip: 'Меньше',
+                icon: const Icon(Icons.remove_rounded),
+                onPressed: value <= min
+                    ? null
+                    : () {
+                        Haptics.selection();
+                        onChanged((value - step).clamp(min, max).toInt());
+                      },
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 64),
+                child: Text(
+                  value == 0 && zeroLabel != null
+                      ? zeroLabel!
+                      : '$value$suffix',
+                  textAlign: TextAlign.center,
+                  style: context.tt.titleMedium?.copyWith(
+                    fontWeight: JournalType.heading,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Больше',
+                icon: const Icon(Icons.add_rounded),
+                onPressed: value >= max
+                    ? null
+                    : () {
+                        Haptics.selection();
+                        onChanged((value + step).clamp(min, max).toInt());
+                      },
+              ),
+            ],
+          ),
         ),
       ),
     );

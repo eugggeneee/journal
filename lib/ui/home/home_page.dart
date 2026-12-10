@@ -16,11 +16,12 @@ import '../grades/grade_sheet.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/gesture_guide.dart';
+import '../kit/components/feedback.dart';
+import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
 import '../schedule/marks.dart';
-import '../schedule/rest_day_hero.dart';
 import '../settings/settings_button.dart';
 import '../settings/group_picker.dart';
 import '../tasks/task_sheet.dart';
@@ -29,10 +30,10 @@ import '../tasks/tasks_page.dart';
 import 'day_card.dart';
 import 'day_metrics.dart';
 import 'hero_surface.dart';
+import 'rest_hero.dart';
 
-/// Главная: один цельный экран. Сверху цветной блок на всю ширину с приветствием и состоянием дня (что идёт,
-/// сколько осталось, что дальше), ниже без карточек и рамок: показатели, завтра, неделя и последние отметки,
-/// разделённые тонкими линиями. Любой блок открывает нужный раздел одним нажатием.
+/// Главная: герой дня от верхней границы, быстрые действия и
+/// нейтральные группы, порядок и видимость которых определяет студент.
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.onTab, required this.onDay});
 
@@ -61,7 +62,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // Раз в полминуты обновляем карточку дня: оставшееся время и шкала идут сами.
     _tick = Timer.periodic(Motion.refreshTick, (_) {
       if (!mounted) return;
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
+        return;
       if (!sameDay(_day, today())) {
         setState(() {
           _day = today();
@@ -109,13 +111,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final gen = ++_gen;
     final date = _day;
     final cached = store.cachedSchedule(store.settings.group, date);
-    if (cached != null && _st == null) _st = DayState(DayStatus.ok, schedule: cached, fromCache: true);
+    if (cached != null && _st == null)
+      _st = DayState(DayStatus.ok, schedule: cached, fromCache: true);
     final st = await repo.load(date, force: force);
     if (!mounted || gen != _gen) return;
     setState(() => _st = st);
   }
 
-  Widget _header(BuildContext context, Color fg, DateTime now, {bool hasLessonActions = false}) {
+  Widget _header(
+    BuildContext context,
+    Color fg,
+    DateTime now, {
+    bool hasLessonActions = false,
+  }) {
     return Row(
       children: [
         Expanded(
@@ -128,8 +136,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    box.maxWidth < MediaQuery.textScalerOf(context).scale(140) ? date.replaceFirst(', ', ',\n') : date,
-                    style: context.tt.titleMedium?.copyWith(color: fg, fontWeight: JournalType.emphasis),
+                    box.maxWidth < MediaQuery.textScalerOf(context).scale(140)
+                        ? date.replaceFirst(', ', ',\n')
+                        : date,
+                    style: context.tt.titleMedium?.copyWith(
+                      color: fg,
+                      fontWeight: JournalType.emphasis,
+                    ),
                   ),
                 );
               },
@@ -138,11 +151,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         const SizedBox(width: 8),
         TextButton(
-          style: TextButton.styleFrom(foregroundColor: fg, backgroundColor: fg.withValues(alpha: .1)),
+          style: TextButton.styleFrom(
+            foregroundColor: fg,
+            backgroundColor: fg.withValues(alpha: .09),
+            padding: const JournalInsets.symmetric(horizontal: 8),
+            minimumSize: const Size(48, 40),
+          ),
           onPressed: () => openGroupPicker(context),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 76),
-            child: Text(StoreScope.of(context).settings.group, style: context.tt.labelLarge?.copyWith(color: fg)),
+            constraints: const BoxConstraints(maxWidth: 84),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.groups_outlined, size: 16),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      StoreScope.of(context).settings.group,
+                      style: context.tt.labelLarge?.copyWith(color: fg),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         if (!hasLessonActions)
@@ -152,7 +185,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             icon: const Icon(Icons.add_rounded),
             onPressed: () => showGradeSheet(context),
           ),
-        SettingsButton(color: fg),
+        const SizedBox(width: 4),
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            color: fg.withValues(alpha: .09),
+            shape: expressiveShape(JournalShape.sunny),
+          ),
+          child: SettingsButton(color: fg),
+        ),
       ],
     );
   }
@@ -164,22 +204,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final day = dateOnly(now);
     final slots = _st?.schedule?.slots ?? const <LessonSlot>[];
     final scheduleSnapshot = <String, DaySchedule>{
-      for (final schedule in store.schedulesFor(store.settings.group)) ymd(schedule.date): schedule,
+      for (final schedule in store.schedulesFor(store.settings.group))
+        ymd(schedule.date): schedule,
     };
 
-    // Блоки идут в порядке, который выбрал пользователь, скрытые пропускаются. Между блоками тонкая линия.
+    // Блоки идут в порядке, который выбрал пользователь, скрытые пропускаются.
     final shown = [
       for (final b in store.settings.homeOrder)
         if (b != kBlockMetrics && !store.settings.homeHidden.contains(b)) b,
     ];
     Widget block(String id) => switch (id) {
       kBlockTasks => _TasksBlock(store: store),
-      kBlockTomorrow => _Tomorrow(store: store, schedules: scheduleSnapshot, date: addDays(day, 1), onDay: widget.onDay),
+      kBlockTomorrow => _Tomorrow(
+        store: store,
+        schedules: scheduleSnapshot,
+        date: addDays(day, 1),
+        onDay: widget.onDay,
+      ),
       kBlockWeek => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SectionHeader('Эта неделя'),
-          _Week(store: store, schedules: scheduleSnapshot, today: day, onDay: widget.onDay),
+          _Week(
+            store: store,
+            schedules: scheduleSnapshot,
+            today: day,
+            onDay: widget.onDay,
+          ),
           const SizedBox(height: 8),
         ],
       ),
@@ -191,16 +242,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ? const SizedBox(key: ValueKey('tip-none'), width: double.infinity)
             : _GestureTip(key: const ValueKey('tip'), store: store),
       ),
-      MarksSection(date: day, store: store, slots: slots),
+      _HomeMarks(date: day, store: store, slots: slots),
       _LimitNote(store: store, onTab: widget.onTab),
-      for (var i = 0; i < shown.length; i++) ...[if (i > 0) const _Hairline(), block(shown[i])],
+      for (var i = 0; i < shown.length; i++) ...[
+        if (i > 0) const SizedBox(height: JournalLayout.sectionGap),
+        block(shown[i]),
+      ],
       if (shown.isEmpty && store.settings.homeHidden.contains(kBlockMetrics))
         Padding(
           padding: const JournalInsets.symmetric(vertical: 24),
           child: Text(
             'Все блоки скрыты. Вернуть их можно в настройках, раздел «Главная».',
             textAlign: TextAlign.center,
-            style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant),
+            style: context.tt.bodyMedium?.copyWith(
+              color: context.cs.onSurfaceVariant,
+            ),
           ),
         ),
     ];
@@ -223,26 +279,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             edgeOffset: MediaQuery.paddingOf(context).top,
             onRefresh: () => _load(force: true),
             child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(overscroll: false),
               child: CustomScrollView(
                 controller: _scroll,
-                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
                 slivers: [
                   SliverToBoxAdapter(
-                    child: ColoredBox(color: bodyColor, child: _hero(context, store, day, now, viewport.maxHeight)),
+                    child: ColoredBox(
+                      color: bodyColor,
+                      child: _hero(
+                        context,
+                        store,
+                        day,
+                        now,
+                        viewport.maxHeight,
+                      ),
+                    ),
                   ),
                   DecoratedSliver(
                     decoration: BoxDecoration(color: bodyColor),
                     sliver: SliverPadding(
-                      padding: const JournalInsets.fromLTRB(20, 12, 20, 24),
+                      padding: const JournalInsets.fromLTRB(16, 12, 16, 24),
                       sliver: SliverList(
                         delegate: SliverChildListDelegate([
-                          for (var i = 0; i < sections.length; i++) Appear(index: i + 1, child: sections[i]),
+                          for (var i = 0; i < sections.length; i++)
+                            Appear(index: i + 1, child: sections[i]),
                         ]),
                       ),
                     ),
                   ),
-                  SliverFillRemaining(hasScrollBody: false, fillOverscroll: true, child: ColoredBox(color: bodyColor)),
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    fillOverscroll: true,
+                    child: ColoredBox(color: bodyColor),
+                  ),
                 ],
               ),
             ),
@@ -252,13 +325,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _hero(BuildContext context, AppStore store, DateTime day, DateTime now, double viewportHeight) {
+  Widget _hero(
+    BuildContext context,
+    AppStore store,
+    DateTime day,
+    DateTime now,
+    double viewportHeight,
+  ) {
     final cs = context.cs;
     final tt = context.tt;
     Widget hdr(Color fg) => _header(context, fg, now);
     final calm = Tone(cs.primaryContainer, cs.onPrimaryContainer);
     final showMetrics = !store.settings.homeHidden.contains(kBlockMetrics);
-    Widget metrics(Tone tone, bool compact) => DayMetrics(store: store, onTab: widget.onTab, tone: tone, compact: compact);
+    Widget metrics(Tone tone, bool compact) => DayMetrics(
+      store: store,
+      onTab: widget.onTab,
+      tone: tone,
+      compact: compact,
+    );
     final st = _st;
     if (st == null) {
       return HeroSurface(
@@ -280,22 +364,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         slots: st.schedule!.slots,
         profile: store.bellProfileFor(day),
         store: store,
-        header: (fg, active) => _header(context, fg, now, hasLessonActions: active),
+        header: (fg, active) =>
+            _header(context, fg, now, hasLessonActions: active),
       );
     }
     if (st.status == DayStatus.dayOff) {
-      return RestDayHero(
+      return HomeRestHero(
         date: day,
         store: store,
-        onJump: widget.onDay,
+        openDay: widget.onDay,
         reason: st.reason,
         note: st.note,
         showNote: st.showNote,
         header: hdr,
-        footer: showMetrics ? metrics(calm, true) : null,
+        metrics: showMetrics ? metrics : null,
       );
     }
-    final (IconData icon, String title, String message, bool retry) = switch (st.status) {
+    final (
+      IconData icon,
+      String title,
+      String message,
+      bool retry,
+    ) = switch (st.status) {
       DayStatus.noGroup => (
         Icons.search_off_rounded,
         'Расписание не найдено',
@@ -327,7 +417,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         true,
       ),
     };
-    final canMark = st.status == DayStatus.dayOff || st.status == DayStatus.noGroup;
+    final canMark =
+        st.status == DayStatus.dayOff || st.status == DayStatus.noGroup;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -342,31 +433,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               Expanded(
                 child: Text(
                   title,
-                  style: tt.titleLarge?.copyWith(color: calm.fg, fontWeight: JournalType.heading),
+                  style: tt.titleLarge?.copyWith(
+                    color: calm.fg,
+                    fontWeight: JournalType.heading,
+                  ),
                 ),
               ),
             ],
           ),
         ),
         Padding(
-          padding: const JournalInsets.fromLTRB(20, 16, 20, 0),
+          padding: const JournalInsets.fromLTRB(16, 16, 16, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(message, style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+              Text(
+                message,
+                style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+              ),
               if (canMark)
                 Padding(
                   padding: const JournalInsets.only(top: 12),
                   child: FilledButton.tonalIcon(
                     onPressed: () => showRestDayMarkMenu(context, day),
                     icon: const Icon(Icons.bookmark_add_outlined),
-                    label: Text(store.markFor(day, 0) == null ? 'Добавить пометку' : 'Изменить пометку'),
+                    label: Text(
+                      store.markFor(day, 0) == null
+                          ? 'Добавить пометку'
+                          : 'Изменить пометку',
+                    ),
                   ),
                 ),
               if (retry)
                 Padding(
                   padding: const JournalInsets.only(top: 8),
-                  child: FilledButton.tonal(onPressed: () => _load(force: true), child: const Text('Повторить')),
+                  child: FilledButton.tonal(
+                    onPressed: () => _load(force: true),
+                    child: const Text('Повторить'),
+                  ),
                 ),
             ],
           ),
@@ -376,18 +480,87 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 }
 
-/// Тонкая разделительная линия между блоками главной.
-class _Hairline extends StatelessWidget {
-  const _Hairline();
+/// Пометки, которые не относятся к видимой паре; доступны правка и смахивание.
+class _HomeMarks extends StatelessWidget {
+  const _HomeMarks({
+    required this.date,
+    required this.store,
+    required this.slots,
+  });
+  final DateTime date;
+  final AppStore store;
+  final List<LessonSlot> slots;
 
   @override
-  Widget build(BuildContext context) =>
-      Padding(padding: const JournalInsets.only(top: 8, bottom: 4), child: Divider(height: 1, thickness: 1, color: context.cs.outlineVariant.withValues(alpha: 0.6)));
+  Widget build(BuildContext context) {
+    final visible = slots.map((slot) => slot.number).toSet();
+    final marks = [
+      for (final mark in store.marksOn(date))
+        if (mark.wholeDay || !visible.contains(mark.lesson)) mark,
+    ];
+    return Smooth(
+      child: marks.isEmpty
+          ? const SizedBox(key: ValueKey('marks-none'), width: double.infinity)
+          : Padding(
+              key: ValueKey(
+                'home-marks-${marks.map((mark) => mark.id).join('-')}',
+              ),
+              padding: const JournalInsets.only(bottom: 12),
+              child: Column(
+                children: [
+                  for (var i = 0; i < marks.length; i++)
+                    SegmentCard(
+                      index: i,
+                      count: marks.length,
+                      color: context.cs.surfaceContainer,
+                      dismissKey: ValueKey('home-note-${marks[i].id}'),
+                      onTap: () => showMarkSheet(context, date, edit: marks[i]),
+                      onDelete: () {
+                        final snapshot = store.snapshotMarks(date);
+                        store.deleteMark(marks[i].id);
+                        Haptics.medium();
+                        showUndo(
+                          ScaffoldMessenger.of(context),
+                          'Пометка удалена',
+                          () => store.restoreMarks(date, snapshot),
+                        );
+                      },
+                      child: JournalRow(
+                        padding: const JournalInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        leading: Icon(
+                          markIcon(marks[i].label),
+                          color: context.cs.primary,
+                        ),
+                        title: marks[i].label,
+                        subtitle: marks[i].wholeDay
+                            ? null
+                            : '${marks[i].lesson} пара',
+                        trailing: Text(
+                          'Изменить',
+                          style: context.tt.labelMedium?.copyWith(
+                            color: context.cs.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+    );
+  }
 }
 
 /// Завтра: сколько пар и когда начало. Берётся из сохранённых расписаний, без ожидания сети.
 class _Tomorrow extends StatelessWidget {
-  const _Tomorrow({required this.store, required this.schedules, required this.date, required this.onDay});
+  const _Tomorrow({
+    required this.store,
+    required this.schedules,
+    required this.date,
+    required this.onDay,
+  });
   final AppStore store;
   final Map<String, DaySchedule> schedules;
   final DateTime date;
@@ -398,34 +571,109 @@ class _Tomorrow extends StatelessWidget {
     final sched = schedules[ymd(date)];
     String title;
     String sub;
-    final reason = defaultRestReason(date, hasSlots: sched?.slots.isNotEmpty == true);
+    final reason = defaultRestReason(
+      date,
+      hasSlots: sched?.slots.isNotEmpty == true,
+    );
     if (reason == RestReason.sunday || reason == RestReason.saturdayNoLessons) {
-      title = 'Завтра выходной';
+      title = 'Выходной';
       sub = 'Пар нет, можно отдохнуть';
     } else if (sched == null || sched.slots.isEmpty) {
-      title = 'Завтра · ${weekdayName(date).toLowerCase()}';
+      title = 'Расписания пока нет';
       sub = 'Расписание ещё не загружено';
     } else {
       final profile = store.bellProfileFor(date);
-      final first = [...sched.slots]..sort((a, b) => a.number.compareTo(b.number));
+      final first = [...sched.slots]
+        ..sort((a, b) => a.number.compareTo(b.number));
       final bell = profile[first.first.number];
-      title = 'Завтра · ${pairsText(sched.slots.length)}';
+      title = pairsText(sched.slots.length);
       final name = first.first.subjects.join(' / ');
       sub = [if (bell != null) 'с ${fmtMin(bell.start)}', name].join(' · ');
     }
-    return JournalRow(
-      padding: const JournalInsets.symmetric(vertical: 10),
-      leading: IconBox(icon: Icons.event_rounded, tone: hueTone(context, kHueAmber)),
-      title: title,
-      subtitle: sub,
-      onTap: () => onDay(date),
+    final cs = context.cs;
+    final tt = context.tt;
+    return Material(
+      color: cs.surfaceContainer,
+      borderRadius: const BorderRadius.only(
+        topLeft: Radius.circular(28),
+        topRight: Radius.circular(28),
+        bottomRight: Radius.circular(28),
+        bottomLeft: Radius.circular(16),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          Positioned(
+            right: -40,
+            bottom: -40,
+            child: IgnorePointer(
+              child: Container(
+                height: 156,
+                width: 156,
+                decoration: ShapeDecoration(
+                  color: cs.primary.withValues(alpha: .08),
+                  shape: expressiveShape(JournalShape.softCookie),
+                ),
+              ),
+            ),
+          ),
+          InkWell(
+            onTap: () => onDay(date),
+            child: Padding(
+              padding: const JournalInsets.all(JournalLayout.cardPad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Завтра · ${weekdayName(date).toLowerCase()}',
+                          style: tt.labelMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          title,
+                          style: tt.headlineLarge?.copyWith(
+                            color: cs.onSurface,
+                          ),
+                        ),
+                        Text(
+                          sub,
+                          style: tt.bodyMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  CookieIcon(
+                    icon: Icons.chevron_right_rounded,
+                    size: 52,
+                    bg: cs.surfaceContainerHigh,
+                    fg: cs.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
 /// Неделя одним взглядом: шесть учебных дней, у каждого число пар. Сегодняшний день выделен.
 class _Week extends StatelessWidget {
-  const _Week({required this.store, required this.schedules, required this.today, required this.onDay});
+  const _Week({
+    required this.store,
+    required this.schedules,
+    required this.today,
+    required this.onDay,
+  });
   final AppStore store;
   final Map<String, DaySchedule> schedules;
   final DateTime today;
@@ -437,60 +685,93 @@ class _Week extends StatelessWidget {
     final tt = context.tt;
     final monday = addDays(today, -(today.weekday - 1));
     final absentDays = <String>{for (final a in store.absences) ymd(a.date)};
-    return Row(children: [
-      for (var i = 0; i < 6; i++) ...[
-        if (i > 0) const SizedBox(width: 6),
-        Expanded(
-          child: Builder(builder: (context) {
-            final d = addDays(monday, i);
-            final sel = sameDay(d, today);
-            final sched = schedules[ymd(d)];
-            final n = sched?.slots.length;
-            final bg = sel ? cs.primary : cs.surfaceContainerLow;
-            final fg = sel ? cs.onPrimary : cs.onSurface;
-            final muted = sel ? cs.onPrimary.withValues(alpha: 0.85) : cs.onSurfaceVariant;
-            return Semantics(
-              button: true,
-              label: '${weekdayName(d)}, ${n == null ? 'расписание не загружено' : pairsText(n)}',
-              excludeSemantics: true,
-              child: Material(
-                color: bg,
-                borderRadius: BorderRadius.circular(20),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () {
-                    Haptics.selection();
-                    onDay(d);
-                  },
-                  child: Padding(
-                    padding: const JournalInsets.symmetric(vertical: 10),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Text(weekdayShort(d), style: tt.labelMedium?.copyWith(color: muted, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 2),
-                        Text('${d.day}', style: tt.titleMedium?.copyWith(color: fg, fontWeight: JournalType.heading)),
-                        const SizedBox(height: 4),
-                        Text(n == null ? '–' : '$n', style: tt.labelLarge?.copyWith(color: sel ? cs.onPrimary : cs.primary, fontWeight: JournalType.heading)),
-                        const SizedBox(height: 4),
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: absentDays.contains(ymd(d)) ? (sel ? cs.onPrimary : absenceAccent(context, excused: false)) : const Color(0x00000000),
+    return Row(
+      children: [
+        for (var i = 0; i < 6; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final d = addDays(monday, i);
+                final sel = sameDay(d, today);
+                final sched = schedules[ymd(d)];
+                final n = sched?.slots.length;
+                final bg = sel ? cs.primary : cs.surfaceContainerLow;
+                final fg = sel ? cs.onPrimary : cs.onSurface;
+                final muted = sel ? cs.onPrimary : cs.onSurfaceVariant;
+                return Semantics(
+                  button: true,
+                  label:
+                      '${weekdayName(d)}, ${n == null ? 'расписание не загружено' : pairsText(n)}',
+                  excludeSemantics: true,
+                  child: Material(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(100),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
+                        Haptics.selection();
+                        onDay(d);
+                      },
+                      child: Padding(
+                        padding: const JournalInsets.symmetric(vertical: 10),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                weekdayShort(d),
+                                style: tt.labelMedium?.copyWith(
+                                  color: muted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${d.day}',
+                                style: tt.titleMedium?.copyWith(
+                                  color: fg,
+                                  fontWeight: JournalType.heading,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                n == null ? '–' : '$n',
+                                style: tt.labelLarge?.copyWith(
+                                  color: sel ? cs.onPrimary : cs.primary,
+                                  fontWeight: JournalType.heading,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: absentDays.contains(ymd(d))
+                                      ? (sel
+                                            ? cs.onPrimary
+                                            : absenceAccent(
+                                                context,
+                                                excused: false,
+                                              ))
+                                      : const Color(0x00000000),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ]),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            );
-          }),
-        ),
+                );
+              },
+            ),
+          ),
+        ],
       ],
-    ]);
+    );
   }
 }
 
@@ -503,33 +784,66 @@ class _Recent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (store.grades.isEmpty) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const SectionHeader('Отметки'),
-        JournalRow(
-      padding: const JournalInsets.symmetric(vertical: 10),
-          leading: IconBox(icon: Icons.add_rounded),
-          title: 'Добавьте первую отметку',
-          subtitle: 'Приложение посчитает средний балл по каждому предмету',
-          onTap: () => showGradeSheet(context),
-        ),
-      ]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader('Отметки'),
+          JournalRow(
+            padding: const JournalInsets.symmetric(vertical: 10),
+            leading: IconBox(icon: Icons.add_rounded),
+            title: 'Добавьте первую отметку',
+            subtitle: 'Приложение посчитает средний балл по каждому предмету',
+            onTap: () => showGradeSheet(context),
+          ),
+        ],
+      );
     }
-    final list = [...store.grades]..sort((a, b) {
+    final list = [...store.grades]
+      ..sort((a, b) {
         final c = b.date.compareTo(a.date);
         return c != 0 ? c : b.id.compareTo(a.id);
       });
     final shown = list.take(3).toList();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionHeader('Последние отметки', trailing: gradesText(store.grades.length)),
-      for (final g in shown)
-        JournalRow(
-      padding: const JournalInsets.symmetric(vertical: 10),
-          leading: NumberBadge('${g.value}', tone: gradeTone(context, g.value), size: 46, round: false),
-          title: g.subject,
-          subtitle: [longDate(g.date), if (g.kind.isNotEmpty) g.kind].join(' · '),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          'Последние отметки',
+          trailing: 'Все отметки',
           onTap: () => onTab(2),
         ),
-    ]);
+        for (var i = 0; i < shown.length; i++)
+          SegmentCard(
+            index: i,
+            count: shown.length,
+            onTap: () => onTab(2),
+            child: JournalRow(
+              padding: const JournalInsets.symmetric(
+                horizontal: 12,
+                vertical: 6,
+              ),
+              leading: NumberBadge(
+                '${shown[i].value}',
+                tone: neutralTone(context),
+                size: 42,
+                round: false,
+              ),
+              title: shown[i].subject,
+              subtitle: shown[i].kind.isEmpty
+                  ? longDate(shown[i].date)
+                  : shown[i].kind,
+              trailing: shown[i].kind.isEmpty
+                  ? null
+                  : Text(
+                      shortDate(shown[i].date),
+                      style: context.tt.labelMedium?.copyWith(
+                        color: context.cs.onSurfaceVariant,
+                      ),
+                    ),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -547,16 +861,29 @@ class _LimitNote extends StatelessWidget {
     final semester = store.semesterOn(now);
     final month = monthUnexcusedHours(store.absences, now);
     final sem = semesterUnexcusedHours(store.absences, semester);
-    final monthLevel = limitLevel(month, warnFrom: kMonthWarnFrom, limit: kMonthLimit);
-    final semLevel = limitLevel(sem, warnFrom: kSemesterWarnFrom, limit: kSemesterLimit);
+    final monthLevel = limitLevel(
+      month,
+      warnFrom: kMonthWarnFrom,
+      limit: kMonthLimit,
+    );
+    final semLevel = limitLevel(
+      sem,
+      warnFrom: kSemesterWarnFrom,
+      limit: kSemesterLimit,
+    );
 
     final lines = <String>[
-      if (monthLevel == LimitLevel.reached) 'Лимит месяца достигнут: $month из $kMonthLimit ч',
-      if (monthLevel == LimitLevel.near) 'До лимита месяца осталось ${hoursText(kMonthLimit - month)}',
-      if (semLevel == LimitLevel.reached) 'Лимит семестра достигнут: $sem из $kSemesterLimit ч',
-      if (semLevel == LimitLevel.near) 'До лимита семестра осталось ${hoursText(kSemesterLimit - sem)}',
+      if (monthLevel == LimitLevel.reached)
+        'Лимит месяца достигнут: $month из $kMonthLimit ч',
+      if (monthLevel == LimitLevel.near)
+        'До лимита месяца осталось ${hoursText(kMonthLimit - month)}',
+      if (semLevel == LimitLevel.reached)
+        'Лимит семестра достигнут: $sem из $kSemesterLimit ч',
+      if (semLevel == LimitLevel.near)
+        'До лимита семестра осталось ${hoursText(kSemesterLimit - sem)}',
     ];
-    final reached = monthLevel == LimitLevel.reached || semLevel == LimitLevel.reached;
+    final reached =
+        monthLevel == LimitLevel.reached || semLevel == LimitLevel.reached;
     final tone = reached ? hueTone(context, 4) : hueTone(context, kHueAmber);
 
     return Smooth(
@@ -567,7 +894,7 @@ class _LimitNote extends StatelessWidget {
               padding: const JournalInsets.only(bottom: 8),
               child: Material(
                 color: tone.bg,
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(100),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () {
@@ -576,17 +903,44 @@ class _LimitNote extends StatelessWidget {
                   },
                   child: Padding(
                     padding: const JournalInsets.fromLTRB(14, 12, 12, 12),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      IconBox(icon: reached ? Icons.error_rounded : Icons.warning_amber_rounded, size: 36, glyphSize: 24, plain: true, tone: tone),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          for (final l in lines) Text(l, style: tt.titleSmall?.copyWith(color: tone.fg, fontWeight: JournalType.emphasis, height: 1.3)),
-                          Text('Нажмите, чтобы открыть пропуски', style: tt.bodySmall?.copyWith(color: tone.fg.withValues(alpha: 0.85))),
-                        ]),
-                      ),
-                      Icon(Icons.chevron_right_rounded, color: tone.fg),
-                    ]),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        IconBox(
+                          icon: reached
+                              ? Icons.error_rounded
+                              : Icons.warning_amber_rounded,
+                          size: 36,
+                          glyphSize: 24,
+                          plain: true,
+                          tone: tone,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (final l in lines)
+                                Text(
+                                  l,
+                                  style: tt.titleSmall?.copyWith(
+                                    color: tone.fg,
+                                    fontWeight: JournalType.emphasis,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              Text(
+                                'Нажмите, чтобы открыть пропуски',
+                                style: tt.bodySmall?.copyWith(
+                                  color: tone.fg.withValues(alpha: 0.85),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: tone.fg),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -602,7 +956,8 @@ class _TasksBlock extends StatelessWidget {
 
   void _openAll(BuildContext context) {
     Haptics.selection();
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
   }
 
   @override
@@ -629,35 +984,56 @@ class _TasksBlock extends StatelessWidget {
     final Widget body;
     if (open.isEmpty) {
       body = JournalRow(
-      padding: const JournalInsets.symmetric(vertical: 10),
-        leading: IconBox(icon: store.tasks.isEmpty ? Icons.add_task_rounded : Icons.task_alt_rounded),
+        padding: const JournalInsets.symmetric(vertical: 10),
+        leading: IconBox(
+          icon: store.tasks.isEmpty
+              ? Icons.add_task_rounded
+              : Icons.task_alt_rounded,
+        ),
         title: store.tasks.isEmpty ? 'Добавьте первое задание' : 'Всё сделано',
-        subtitle: store.tasks.isEmpty ? 'Домашнее задание и заметки со сроком' : 'Невыполненных заданий нет',
-        onTap: () => store.tasks.isEmpty ? showTaskSheet(context) : _openAll(context),
+        subtitle: store.tasks.isEmpty
+            ? 'Домашнее задание и заметки со сроком'
+            : 'Невыполненных заданий нет',
+        onTap: () =>
+            store.tasks.isEmpty ? showTaskSheet(context) : _openAll(context),
       );
     } else {
       final shown = open.take(3).toList();
-      body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final task in shown)
-          InkWell(
-            key: ValueKey('home-task-${task.id}'),
-            borderRadius: BorderRadius.circular(20),
-            onTap: () => showTaskSheet(context, edit: task),
-            child: TaskSummary(task: task, store: store),
-          ),
-        if (open.length > 3)
-          Padding(
-            padding: const JournalInsets.only(top: 2, left: 4),
-            child: Text('и ещё ${open.length - 3}', style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-          ),
-      ]);
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < shown.length; i++)
+            SegmentCard(
+              key: ValueKey('home-task-${shown[i].id}'),
+              index: i,
+              count: shown.length,
+              onTap: () => showTaskSheet(context, edit: shown[i]),
+              child: TaskSummary(task: shown[i], store: store),
+            ),
+          if (open.length > 3)
+            Padding(
+              padding: const JournalInsets.only(top: 2, left: 4),
+              child: Text(
+                'и ещё ${open.length - 3}',
+                style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+              ),
+            ),
+        ],
+      );
     }
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SectionHeader('Задания', trailing: store.tasks.isEmpty ? null : trailing, trailingColor: trailingColor,
-        onTap: store.tasks.isEmpty ? null : () => _openAll(context)),
-      body,
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          'Задания',
+          trailing: store.tasks.isEmpty ? null : trailing,
+          trailingColor: trailingColor,
+          onTap: store.tasks.isEmpty ? null : () => _openAll(context),
+        ),
+        body,
+      ],
+    );
   }
 }
 
@@ -674,44 +1050,76 @@ class _GestureTip extends StatelessWidget {
       padding: const JournalInsets.only(bottom: 8),
       child: Container(
         padding: const JournalInsets.fromLTRB(14, 12, 8, 6),
-        decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(24)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.lightbulb_rounded, color: tone.fg),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Подсказка', style: tt.titleSmall?.copyWith(color: tone.fg, fontWeight: JournalType.heading)),
-                const SizedBox(height: 2),
-                Text(
-                  'Коротко удержите пару в расписании, чтобы отметить пропуск, а смахните запись влево, чтобы удалить её.',
-                  style: tt.bodyMedium?.copyWith(color: tone.fg.withValues(alpha: 0.9), height: 1.3),
+        decoration: BoxDecoration(
+          color: tone.bg,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lightbulb_rounded, color: tone.fg),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Подсказка',
+                        style: tt.titleSmall?.copyWith(
+                          color: tone.fg,
+                          fontWeight: JournalType.heading,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Коротко удержите пару в расписании, чтобы отметить пропуск, а смахните запись влево, чтобы удалить её.',
+                        style: tt.bodyMedium?.copyWith(
+                          color: tone.fg.withValues(alpha: 0.9),
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ]),
+              ],
             ),
-          ]),
-          Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: tone.fg),
-              onPressed: () {
-                Haptics.selection();
-                showAdaptiveSheet<void>(
-                  context,
-                  (_) => const SheetScaffold(title: 'Жесты', subtitle: 'Что делают нажатие, удержание и смахивание', children: [GestureGuide()]),
-                );
-              },
-              child: const Text('Все жесты'),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 4,
+              children: [
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: tone.fg),
+                  onPressed: () {
+                    Haptics.selection();
+                    showAdaptiveSheet<void>(
+                      context,
+                      (_) => const SheetScaffold(
+                        title: 'Жесты',
+                        subtitle: 'Что делают нажатие, удержание и смахивание',
+                        children: [GestureGuide()],
+                      ),
+                    );
+                  },
+                  child: const Text('Все жесты'),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: tone.fg),
+                  onPressed: () {
+                    Haptics.selection();
+                    store.setTipGestures(true);
+                  },
+                  child: const Text(
+                    'Понятно',
+                    style: TextStyle(fontWeight: JournalType.heading),
+                  ),
+                ),
+              ],
             ),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: tone.fg),
-              onPressed: () {
-                Haptics.selection();
-                store.setTipGestures(true);
-              },
-              child: const Text('Понятно', style: TextStyle(fontWeight: JournalType.heading)),
-            ),
-          ]),
-        ]),
+          ],
+        ),
       ),
     );
   }

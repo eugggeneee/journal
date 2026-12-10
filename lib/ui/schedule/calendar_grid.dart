@@ -23,8 +23,11 @@ Set<int> darkerLessons(Iterable<LessonSlot> slots) {
     final subjects =
         slot.subjects
             .map(
-              (s) =>
-                  (calendarSubjectAliases[s.trim()] ?? s).toLowerCase().replaceAll('ё', 'е').replaceAll(RegExp(r'\s+'), ' ').trim(),
+              (s) => (calendarSubjectAliases[s.trim()] ?? s)
+                  .toLowerCase()
+                  .replaceAll('ё', 'е')
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .trim(),
             )
             .toSet()
             .toList()
@@ -67,7 +70,8 @@ class CalendarBand extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final live = minute;
-    final showTime = live != null && todayColumn >= 0 && live >= start && live < end;
+    final showTime =
+        live != null && todayColumn >= 0 && live >= start && live < end;
     final text = context.tt.labelSmall?.copyWith(
       color: cs.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -88,7 +92,9 @@ class CalendarBand extends StatelessWidget {
                       top: 0,
                       bottom: 0,
                       width: 1,
-                      child: ColoredBox(color: cs.outlineVariant.withValues(alpha: .48)),
+                      child: ColoredBox(
+                        color: cs.outlineVariant.withValues(alpha: .48),
+                      ),
                     ),
                   for (var h = ((start + 59) ~/ 60) * 60; h < end; h += 60) ...[
                     Positioned(
@@ -96,9 +102,12 @@ class CalendarBand extends StatelessWidget {
                       right: 0,
                       top: (h - start) * box.maxHeight / (end - start),
                       height: 1,
-                      child: ColoredBox(color: cs.outlineVariant.withValues(alpha: .50)),
+                      child: ColoredBox(
+                        color: cs.outlineVariant.withValues(alpha: .50),
+                      ),
                     ),
-                    if (!showTime || (live - h).abs() * box.maxHeight / (end - start) > 22)
+                    if (!showTime ||
+                        (live - h).abs() * box.maxHeight / (end - start) > 22)
                       Positioned(
                         left: 0,
                         width: calendarGutter - 6,
@@ -118,7 +127,10 @@ class CalendarBand extends StatelessWidget {
         Padding(
           padding: const JournalInsets.only(left: calendarGutter),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: (end - start) * pixelsPerMinute, minWidth: double.infinity),
+            constraints: BoxConstraints(
+              minHeight: (end - start) * pixelsPerMinute,
+              minWidth: double.infinity,
+            ),
             child: child,
           ),
         ),
@@ -138,14 +150,20 @@ class CalendarBand extends StatelessWidget {
                         top: math.max(0, y - 9),
                         width: calendarGutter - 6,
                         child: DecoratedBox(
-                          decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(8)),
+                          decoration: BoxDecoration(
+                            color: cs.primary,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
                           child: Center(
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
                                 fmtMin(live),
                                 semanticsLabel: 'Сейчас ${fmtMin(live)}',
-                                style: text?.copyWith(color: cs.onPrimary, fontWeight: JournalType.heading),
+                                style: text?.copyWith(
+                                  color: cs.onPrimary,
+                                  fontWeight: JournalType.heading,
+                                ),
                               ),
                             ),
                           ),
@@ -164,7 +182,10 @@ class CalendarBand extends StatelessWidget {
                         width: 6,
                         height: 6,
                         child: DecoratedBox(
-                          decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
+                          decoration: BoxDecoration(
+                            color: cs.primary,
+                            shape: BoxShape.circle,
+                          ),
                         ),
                       ),
                     ],
@@ -179,9 +200,15 @@ class CalendarBand extends StatelessWidget {
 }
 
 /// Дата в ленте дней: вертикальная «пилюля» Material 3 Expressive. Выбранный день залит цветом primary,
-/// сегодняшний обведён кольцом, день с пропуском или пометкой отмечен точкой под числом.
+/// сегодня и день с записями отмечены точкой под числом.
 class CalendarDate extends StatelessWidget {
-  const CalendarDate({super.key, required this.date, required this.selected, required this.onTap, this.marked = false});
+  const CalendarDate({
+    super.key,
+    required this.date,
+    required this.selected,
+    required this.onTap,
+    this.marked = false,
+  });
   final DateTime date;
   final bool selected;
   final bool marked;
@@ -191,15 +218,15 @@ class CalendarDate extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final isToday = sameDay(date, today());
-    final weekend = date.weekday >= 6;
-    final dayColor = selected ? cs.onPrimary : (isToday ? cs.primary : cs.onSurface);
-    final nameColor = selected ? cs.onPrimary.withValues(alpha: 0.85) : (isToday ? cs.primary : (weekend ? cs.tertiary : cs.onSurfaceVariant));
+    final dayColor = selected ? cs.onPrimary : cs.onSurface;
+    final nameColor = selected ? cs.onPrimary : cs.onSurfaceVariant;
     final duration = context.motion(Motion.short);
     return Semantics(
       button: true,
       selected: selected,
       onTap: onTap,
-      label: '${isToday ? 'Сегодня, ' : ''}${longDate(date)}${marked ? ', есть записи' : ''}',
+      label:
+          '${isToday ? 'Сегодня, ' : ''}${longDate(date)}${marked ? ', есть записи' : ''}',
       excludeSemantics: true,
       child: Padding(
         padding: const JournalInsets.symmetric(horizontal: 2, vertical: 2),
@@ -207,14 +234,14 @@ class CalendarDate extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+            borderRadius: BorderRadius.circular(48),
             child: AnimatedContainer(
               duration: duration,
               curve: Motion.standard,
+              margin: JournalInsets.symmetric(vertical: selected ? 0 : 6),
               decoration: BoxDecoration(
-                color: selected ? cs.primary : const Color(0x00000000),
-                borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
-                border: isToday && !selected ? Border.all(color: cs.primary, width: 1.5) : Border.all(color: const Color(0x00000000), width: 1.5),
+                color: selected ? cs.primary : cs.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(48),
               ),
               child: Center(
                 child: FittedBox(
@@ -224,13 +251,16 @@ class CalendarDate extends StatelessWidget {
                     children: [
                       Text(
                         weekdayShort(date),
-                        style: context.tt.labelMedium?.copyWith(color: nameColor, fontWeight: JournalType.emphasis),
+                        style: context.tt.labelMedium?.copyWith(
+                          color: nameColor,
+                          fontWeight: JournalType.emphasis,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '${date.day}',
                         style: context.tt.titleMedium?.copyWith(
-                          fontWeight: selected || isToday ? JournalType.heading : FontWeight.w600,
+                          fontWeight: JournalType.emphasis,
                           color: dayColor,
                         ),
                       ),
@@ -239,9 +269,9 @@ class CalendarDate extends StatelessWidget {
                         duration: duration,
                         curve: Motion.standard,
                         height: 4,
-                        width: marked ? 12 : 0,
+                        width: marked || isToday ? 4 : 0,
                         decoration: BoxDecoration(
-                          color: selected ? cs.onPrimary : cs.tertiary,
+                          color: selected ? cs.onPrimary : cs.primary,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),

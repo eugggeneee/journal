@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/haptics.dart';
 import '../../app/scope.dart';
+import '../components/expressive.dart';
 import '../sheets/select_sheet.dart';
 import 'pickers.dart';
 
@@ -12,21 +12,28 @@ class ThemeSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    return SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<int>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: 0, icon: Icon(Icons.brightness_auto_rounded), label: Text('Авто')),
-          ButtonSegment(value: 1, icon: Icon(Icons.light_mode_rounded), label: Text('Светлая')),
-          ButtonSegment(value: 2, icon: Icon(Icons.dark_mode_rounded), label: Text('Тёмная')),
-        ],
-        selected: {store.settings.themeMode},
-        onSelectionChanged: (s) {
-          Haptics.selection();
-          store.setThemeMode(s.first);
-        },
-      ),
+    return ExpressiveSwitch<int>(
+      segments: const [
+        ButtonSegment(
+          value: 0,
+          icon: Icon(Icons.brightness_auto_rounded),
+          label: Text('Авто'),
+        ),
+        ButtonSegment(
+          value: 1,
+          icon: Icon(Icons.light_mode_rounded),
+          label: Text('Светлая'),
+        ),
+        ButtonSegment(
+          value: 2,
+          icon: Icon(Icons.dark_mode_rounded),
+          label: Text('Тёмная'),
+        ),
+      ],
+      value: store.settings.themeMode,
+      onChanged: (value) {
+        store.setThemeMode(value);
+      },
     );
   }
 }
@@ -38,21 +45,16 @@ class MotionSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    return SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<int>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: 0, label: Text('Полные')),
-          ButtonSegment(value: 1, label: Text('Спокойные')),
-          ButtonSegment(value: 2, label: Text('Нет')),
-        ],
-        selected: {store.settings.motion},
-        onSelectionChanged: (s) {
-          Haptics.selection();
-          store.setMotion(s.first);
-        },
-      ),
+    return ExpressiveSwitch<int>(
+      segments: const [
+        ButtonSegment(value: 0, label: Text('Полные')),
+        ButtonSegment(value: 1, label: Text('Спокойные')),
+        ButtonSegment(value: 2, label: Text('Нет')),
+      ],
+      value: store.settings.motion,
+      onChanged: (value) {
+        store.setMotion(value);
+      },
     );
   }
 }

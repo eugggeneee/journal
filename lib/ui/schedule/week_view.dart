@@ -9,6 +9,7 @@ import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
+import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart' show segmentRadius;
 import '../kit/animation/motion.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -45,7 +46,8 @@ class _WeekViewState extends State<WeekView> {
   void initState() {
     super.initState();
     _timer = Timer.periodic(Motion.weekTick, (_) {
-      if (dayDiff(today(), monday) >= 0 && dayDiff(today(), monday) < 7) setState(() {});
+      if (dayDiff(today(), monday) >= 0 && dayDiff(today(), monday) < 7)
+        setState(() {});
     });
   }
 
@@ -73,10 +75,19 @@ class _WeekViewState extends State<WeekView> {
     for (var i = 0; i < 7; i++) {
       final date = addDays(monday, i);
       final cache = store.cachedSchedule(store.settings.group, date);
-      if (cache != null) _states[date] = DayState(DayStatus.ok, schedule: cache, fromCache: true);
-      repo.load(date, force: force).catchError((_) => const DayState(DayStatus.error)).then((state) {
-        if (mounted && generation == _generation) setState(() => _states[date] = state);
-      });
+      if (cache != null)
+        _states[date] = DayState(
+          DayStatus.ok,
+          schedule: cache,
+          fromCache: true,
+        );
+      repo
+          .load(date, force: force)
+          .catchError((_) => const DayState(DayStatus.error))
+          .then((state) {
+            if (mounted && generation == _generation)
+              setState(() => _states[date] = state);
+          });
     }
   }
 
@@ -94,14 +105,36 @@ class _WeekViewState extends State<WeekView> {
     final days = List.generate(7, (i) => addDays(monday, i));
     final todayIndex = days.indexWhere((d) => sameDay(d, now));
     final minute = now.hour * 60 + now.minute;
-    final slots = [for (final d in days) _states[d]?.schedule?.slots ?? <LessonSlot>[]];
+    final slots = [
+      for (final d in days) _states[d]?.schedule?.slots ?? <LessonSlot>[],
+    ];
     final darker = [for (final day in slots) darkerLessons(day)];
     final bells = [
       for (var i = 0; i < days.length; i++)
         for (final s in slots[i]) ?store.bellFor(days[i], s.number),
     ];
-    final start = bells.isEmpty ? 8 * 60 : bells.map((b) => b.start).reduce(math.min) ~/ 60 * 60;
-    final end = bells.isEmpty ? 16 * 60 : ((bells.map((b) => b.end).reduce(math.max) + 59) ~/ 60) * 60;
+    final times = <int, (int, int)>{};
+    var mixedTime = false;
+    for (var i = 0; i < days.length; i++) {
+      for (final slot in slots[i]) {
+        final bell = store.bellFor(days[i], slot.number);
+        if (bell == null) continue;
+        final time = (bell.start, bell.end);
+        if (times.putIfAbsent(slot.number, () => time) != time)
+          mixedTime = true;
+      }
+    }
+    // В обычной неделе одна строка соответствует номеру пары, как в макете.
+    // При разных звонках одна строка могла бы скрыть сдвиг: сохраняем общую
+    // шкалу реального времени для смешанных профилей.
+    final pairGrid = !mixedTime;
+    final numbers = times.keys.toList()..sort();
+    final start = bells.isEmpty
+        ? 8 * 60
+        : bells.map((b) => b.start).reduce(math.min) ~/ 60 * 60;
+    final end = bells.isEmpty
+        ? 16 * 60
+        : ((bells.map((b) => b.end).reduce(math.max) + 59) ~/ 60) * 60;
     final scale = 1.35 * MediaQuery.textScalerOf(context).scale(12) / 12;
     final height = (end - start) * scale;
     Widget dayColumn(int i) => Expanded(
@@ -121,7 +154,10 @@ class _WeekViewState extends State<WeekView> {
                     slot: slot,
                     darker: darker[i].contains(slot.number),
                     store: store,
-                    live: i == todayIndex && minute >= bell.start && minute < bell.end,
+                    live:
+                        i == todayIndex &&
+                        minute >= bell.start &&
+                        minute < bell.end,
                   ),
                 ),
           ],
@@ -131,7 +167,11 @@ class _WeekViewState extends State<WeekView> {
     List<Widget> extras(int i) {
       final date = days[i];
       final state = _states[date];
-      final notes = store.marksOn(date).where((m) => m.wholeDay || !slots[i].any((s) => s.number == m.lesson));
+      final notes = store
+          .marksOn(date)
+          .where(
+            (m) => m.wholeDay || !slots[i].any((s) => s.number == m.lesson),
+          );
       final status = switch (state?.status) {
         null => 'Загрузка…',
         DayStatus.dayOff => 'Выходной',
@@ -140,37 +180,42 @@ class _WeekViewState extends State<WeekView> {
         DayStatus.archiveUnavailable => 'Архив недоступен',
         DayStatus.offline => 'Нет сети',
         DayStatus.error => 'Ошибка загрузки',
-        _ => null,
+        DayStatus.ok =>
+          state?.note?.startsWith('Нет сети') == true ? 'Нет сети · кэш' : null,
       };
-      Widget entry(String label, VoidCallback tap, {bool marked = false, Color? background}) => Padding(
-        padding: const JournalInsets.all(2),
-        child: Material(
-          color: background ?? (marked ? cs.tertiaryContainer : cs.surfaceContainer),
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            onTap: tap,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const JournalInsets.all(5),
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: context.tt.labelSmall?.copyWith(color: marked ? cs.onTertiaryContainer : cs.onSurfaceVariant),
+      Widget entry(String label, VoidCallback tap, {Color? background}) =>
+          Padding(
+            padding: const JournalInsets.all(2),
+            child: Material(
+              color: background ?? cs.surfaceContainer,
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(
+                onTap: tap,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const JournalInsets.all(5),
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.tt.labelMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      );
+          );
       return [
         if (status != null) entry(status, () => widget.onOpenDay(date)),
         for (final mark in notes)
           entry(
             mark.wholeDay ? mark.label : '${mark.lesson} · ${mark.label}',
             () => showMarkSheet(context, date, edit: mark),
-            marked: true,
           ),
-        for (final s in slots[i].where((s) => store.bellFor(date, s.number) == null))
+        for (final s in slots[i].where(
+          (s) => store.bellFor(date, s.number) == null,
+        ))
           entry(
             '${s.number} · ${s.subjects.join(' / ')}',
             () => showLessonSheet(context, date, s),
@@ -194,7 +239,9 @@ class _WeekViewState extends State<WeekView> {
                 child: Text(
                   '${shortDate(days.first)} – ${shortDate(days.last)}',
                   textAlign: TextAlign.center,
-                  style: context.tt.titleSmall?.copyWith(fontWeight: JournalType.emphasis),
+                  style: context.tt.titleSmall?.copyWith(
+                    fontWeight: JournalType.emphasis,
+                  ),
                 ),
               ),
               IconButton(
@@ -205,17 +252,23 @@ class _WeekViewState extends State<WeekView> {
             ],
           ),
           SizedBox(
-            height: 64,
+            height: pairGrid ? 52 : 64,
             child: Row(
               children: [
-                const SizedBox(width: calendarGutter),
+                if (!pairGrid) const SizedBox(width: calendarGutter),
                 for (final d in days)
                   Expanded(
-                    child: CalendarDate(
-                      date: d,
-                      selected: sameDay(d, widget.selected),
-                      onTap: () => widget.onOpenDay(d),
-                    ),
+                    child: pairGrid
+                        ? _WeekPill(
+                            date: d,
+                            selected: sameDay(d, widget.selected),
+                            onTap: () => widget.onOpenDay(d),
+                          )
+                        : CalendarDate(
+                            date: d,
+                            selected: sameDay(d, widget.selected),
+                            onTap: () => widget.onOpenDay(d),
+                          ),
                   ),
               ],
             ),
@@ -228,35 +281,255 @@ class _WeekViewState extends State<WeekView> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(
-                        width: calendarGutter,
-                        child: Padding(
-                          padding: const JournalInsets.only(top: 6),
-                          child: Text('День', style: context.tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+                      if (!pairGrid)
+                        SizedBox(
+                          width: calendarGutter,
+                          child: Padding(
+                            padding: const JournalInsets.only(top: 6),
+                            child: Text(
+                              'День',
+                              style: context.tt.labelSmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
                       for (var i = 0; i < 7; i++)
                         Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: extras(i)),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: extras(i),
+                          ),
                         ),
                     ],
                   ),
                   const SizedBox(height: 8),
-                  CalendarBand(
-                    start: start,
-                    end: end,
-                    columns: 7,
-                    minute: minute,
-                    todayColumn: todayIndex,
-                    pixelsPerMinute: scale,
-                    child: Row(children: [for (var i = 0; i < 7; i++) dayColumn(i)]),
-                  ),
+                  if (pairGrid)
+                    for (final number in numbers)
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < days.length; i++)
+                              Expanded(
+                                child: Builder(
+                                  builder: (context) {
+                                    final slot = slots[i]
+                                        .where((slot) => slot.number == number)
+                                        .firstOrNull;
+                                    final bell = slot == null
+                                        ? null
+                                        : store.bellFor(days[i], number);
+                                    if (slot == null || bell == null)
+                                      return const SizedBox.shrink();
+                                    final date = days[i];
+                                    return _WeekGridEvent(
+                                      date: date,
+                                      slot: slot,
+                                      start: bell.start,
+                                      live:
+                                          i == todayIndex &&
+                                          minute >= bell.start &&
+                                          minute < bell.end,
+                                      store: store,
+                                    );
+                                  },
+                                ),
+                              ),
+                          ],
+                        ),
+                      )
+                  else
+                    CalendarBand(
+                      start: start,
+                      end: end,
+                      columns: 7,
+                      minute: minute,
+                      todayColumn: todayIndex,
+                      pixelsPerMinute: scale,
+                      child: Row(
+                        children: [for (var i = 0; i < 7; i++) dayColumn(i)],
+                      ),
+                    ),
                   const SizedBox(height: 16),
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WeekPill extends StatelessWidget {
+  const _WeekPill({
+    required this.date,
+    required this.selected,
+    required this.onTap,
+  });
+  final DateTime date;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final isToday = sameDay(date, today());
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${isToday ? 'Сегодня, ' : ''}${longDate(date)}',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const JournalInsets.symmetric(horizontal: 2, vertical: 2),
+        child: Material(
+          color: selected ? cs.primary : cs.surfaceContainerLow,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Center(
+              child: Padding(
+                padding: const JournalInsets.symmetric(horizontal: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${weekdayShort(date)} ${date.day}',
+                    style: context.tt.labelLarge?.copyWith(
+                      color: selected ? cs.onPrimary : cs.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeekGridEvent extends StatelessWidget {
+  const _WeekGridEvent({
+    required this.date,
+    required this.slot,
+    required this.start,
+    required this.live,
+    required this.store,
+  });
+  final DateTime date;
+  final LessonSlot slot;
+  final int start;
+  final bool live;
+  final AppStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final name = slot.subjects.join(' / ');
+    final absence = store.absenceFor(date, slot.number);
+    final mark = store.markFor(date, slot.number);
+    final lessonLabel = [
+      longDate(date),
+      '${slot.number} пара',
+      name,
+      fmtMin(start),
+      if (live) 'Идёт сейчас',
+      if (absence != null)
+        absence.excused
+            ? 'Пропуск по уважительной'
+            : 'Пропуск без уважительной',
+      if (mark != null) mark.label,
+    ].join(', ');
+    return Semantics(
+      label: lessonLabel,
+      button: true,
+      onTap: () => showLessonSheet(context, date, slot),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const JournalInsets.symmetric(horizontal: 2, vertical: 4),
+        child: Material(
+          color: live ? cs.primaryContainer : cs.surfaceContainer,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => showLessonSheet(context, date, slot),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 88),
+              child: Padding(
+                padding: const JournalInsets.all(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 2,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          alignment: Alignment.center,
+                          decoration: ShapeDecoration(
+                            color: live ? cs.primary : cs.surfaceContainerHigh,
+                            shape: expressiveShape(
+                              live ? JournalShape.cookie : JournalShape.pill,
+                            ),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${slot.number}',
+                              style: context.tt.labelMedium?.copyWith(
+                                color: live ? cs.onPrimary : cs.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (absence != null)
+                          Icon(
+                            absence.excused
+                                ? Icons.verified_outlined
+                                : Icons.event_busy_outlined,
+                            color: absence.excused
+                                ? context.accents.mint.fg
+                                : cs.error,
+                            size: 16,
+                          ),
+                        if (mark != null)
+                          Icon(
+                            Icons.bookmark_border_rounded,
+                            color: cs.onSurfaceVariant,
+                            size: 16,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      name,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.tt.labelLarge?.copyWith(
+                        color: live ? cs.onPrimaryContainer : cs.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      fmtMin(start),
+                      style: context.tt.labelMedium?.copyWith(
+                        color: live
+                            ? cs.onPrimaryContainer
+                            : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -284,12 +557,18 @@ class _WeekEvent extends StatelessWidget {
     final tasks = store.tasksForLesson(date, slot.number);
     final name = slot.subjects.join(' / ');
     final time = shortRange(bell.start, bell.end);
-    final rooms = slot.entries.map((e) => LessonCard.roomText(e.room)).where((r) => r.isNotEmpty).toSet().join(' / ');
-    final bg = lessonSurface(context, darker);
-    final fg = context.cs.onSurface;
+    final rooms = slot.entries
+        .map((e) => LessonCard.roomText(e.room))
+        .where((r) => r.isNotEmpty)
+        .toSet()
+        .join(' / ');
+    final cs = context.cs;
+    final bg = live ? cs.primaryContainer : lessonSurface(context, darker);
+    final fg = live ? cs.onPrimaryContainer : cs.onSurface;
     final radius = segmentRadius(0, 1, outer: 20);
     final details = [
       time,
+      if (live) 'Идёт сейчас',
       if (rooms.isNotEmpty) rooms,
       if (mark != null) mark.label,
       if (absence != null) absence.excused ? 'По уважительной' : 'Пропуск',
@@ -305,43 +584,51 @@ class _WeekEvent extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => showLessonSheet(context, date, slot),
-          child: DecoratedBox(
-            decoration: BoxDecoration(borderRadius: radius, border: live ? Border.all(color: context.cs.outline, width: 2) : null),
-            child: Padding(
-              padding: const JournalInsets.fromLTRB(10, 7, 6, 6),
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final titleStyle = context.tt.bodySmall!.copyWith(
-                    color: fg,
-                    fontWeight: JournalType.heading,
-                    height: 1.25,
-                  );
-                  final lineHeight = MediaQuery.textScalerOf(context).scale(titleStyle.fontSize!) * 1.25;
-                  final lines = (box.maxHeight / lineHeight).floor();
-                  if (lines < 1) return const SizedBox.shrink();
-                  final titleLines = lines >= 3 ? math.min(3, lines - 1) : 1;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Flexible(
-                        flex: titleLines,
-                        fit: FlexFit.loose,
-                        child: Text(name, maxLines: titleLines, overflow: TextOverflow.ellipsis, style: titleStyle),
+          child: Padding(
+            padding: const JournalInsets.fromLTRB(10, 7, 6, 6),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final titleStyle = context.tt.bodySmall!.copyWith(
+                  color: fg,
+                  fontWeight: JournalType.heading,
+                  height: 1.25,
+                );
+                final lineHeight =
+                    MediaQuery.textScalerOf(context)
+                        .scale(titleStyle.fontSize!) *
+                    1.25;
+                final lines = (box.maxHeight / lineHeight).floor();
+                if (lines < 1) return const SizedBox.shrink();
+                final titleLines = lines >= 3 ? math.min(3, lines - 1) : 1;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Flexible(
+                      flex: titleLines,
+                      fit: FlexFit.loose,
+                      child: Text(
+                        name,
+                        maxLines: titleLines,
+                        overflow: TextOverflow.ellipsis,
+                        style: titleStyle,
                       ),
-                      if (lines > titleLines)
-                        Flexible(
-                          flex: lines - titleLines,
-                          child: Text(
-                            details.join(' · '),
-                            maxLines: lines - titleLines,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.tt.labelSmall?.copyWith(color: fg, height: 1.25),
+                    ),
+                    if (lines > titleLines)
+                      Flexible(
+                        flex: lines - titleLines,
+                        child: Text(
+                          details.join(' · '),
+                          maxLines: lines - titleLines,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.tt.labelSmall?.copyWith(
+                            color: fg,
+                            height: 1.25,
                           ),
                         ),
-                    ],
-                  );
-                },
-              ),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ),

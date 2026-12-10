@@ -29,7 +29,7 @@ Future<void> showMarkSheet(
 
 IconData markIcon(String label) => label == kShortDayMark ? Icons.timelapse_rounded : Icons.bookmark_rounded;
 
-Tone markTone(BuildContext context) => Tone(context.cs.tertiaryContainer, context.cs.onTertiaryContainer);
+Tone markTone(BuildContext context) => Tone(context.cs.surfaceContainerHigh, context.cs.onSurfaceVariant);
 
 /// Компактный сценарий для выходного/пустого дня: сначала показываем нижнее
 /// меню с частыми вариантами, а произвольный текст открываем в полном редакторе.

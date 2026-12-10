@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
+import '../kit/foundation/journal_theme.dart';
 import 'settings_home.dart';
 
 /// Кнопка «Настройки» в шапке вкладки: открывает экран настроек поверх вкладок.
@@ -12,12 +13,21 @@ class SettingsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: 'Настройки',
-        color: color,
-        icon: const Icon(Icons.settings_rounded),
-        onPressed: () {
-          Haptics.selection();
-          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsHomePage()));
-        },
-      );
+    tooltip: 'Настройки',
+    style: IconButton.styleFrom(
+      backgroundColor: color == null
+          ? context.cs.surfaceContainerHigh
+          : color!.withValues(alpha: .10),
+      foregroundColor: color ?? context.cs.onSurfaceVariant,
+      minimumSize: const Size.square(JournalLayout.touchTarget),
+      shape: MaterialShapeBorder(shape: MaterialShapes.cookie12Sided),
+    ),
+    icon: const Icon(Icons.settings_rounded),
+    onPressed: () {
+      Haptics.selection();
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const SettingsHomePage()));
+    },
+  );
 }

@@ -5,15 +5,21 @@ import '../../../core/haptics.dart';
 import '../../app/scope.dart';
 import '../animation/motion.dart';
 import '../animation/selection_mark.dart';
-import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
+import '../components/shapes.dart';
 import '../components/widgets.dart';
 import '../sheets/select_sheet.dart';
 import '../sheets/sheet.dart';
 
 /// Чип выбора (ChoiceChip Material 3) с вибрацией.
 class ChoiceTag extends StatelessWidget {
-  const ChoiceTag({super.key, required this.label, required this.selected, required this.onTap, this.icon});
+  const ChoiceTag({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -21,16 +27,36 @@ class ChoiceTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChoiceChip(
-        label: Text(label),
-        avatar: icon == null ? null : Icon(icon, size: 18),
-        selected: selected,
-        showCheckmark: false,
-        selectedColor: context.cs.secondaryContainer,
-        onSelected: (_) {
-          Haptics.selection();
-          onTap();
-        },
-      );
+    label: Text(label),
+    labelStyle: context.tt.labelMedium?.copyWith(
+      color: selected
+          ? context.cs.onPrimaryContainer
+          : context.cs.onSurfaceVariant,
+    ),
+    avatar: icon == null
+        ? null
+        : Icon(
+            icon,
+            size: 16,
+            color: selected
+                ? context.cs.onPrimaryContainer
+                : context.cs.onSurfaceVariant,
+          ),
+    selected: selected,
+    showCheckmark: false,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+    selectedColor: context.cs.primaryContainer,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+    ),
+    side: BorderSide(
+      color: selected ? const Color(0x00000000) : context.cs.outlineVariant,
+    ),
+    onSelected: (_) {
+      Haptics.selection();
+      onTap();
+    },
+  );
 }
 
 /// «Сегодня» / «Вчера» / выбор любой даты.
@@ -44,19 +70,35 @@ class DayChips extends StatelessWidget {
     final t = today();
     final y = addDays(t, -1);
     final custom = !sameDay(date, t) && !sameDay(date, y);
-    return Wrap(spacing: 8, runSpacing: 8, children: [
-      ChoiceTag(label: 'Сегодня', icon: Icons.today_rounded, selected: sameDay(date, t), onTap: () => onChanged(t)),
-      ChoiceTag(label: 'Вчера', icon: Icons.history_rounded, selected: sameDay(date, y), onTap: () => onChanged(y)),
-      ChoiceTag(
-        label: custom ? '${weekdayShort(date)}, ${shortDate(date)}' : 'Другая дата',
-        icon: Icons.calendar_month_rounded,
-        selected: custom,
-        onTap: () async {
-          final d = await pickDay(context, date);
-          if (d != null) onChanged(dateOnly(d));
-        },
-      ),
-    ]);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        ChoiceTag(
+          label: 'Сегодня',
+          icon: Icons.today_rounded,
+          selected: sameDay(date, t),
+          onTap: () => onChanged(t),
+        ),
+        ChoiceTag(
+          label: 'Вчера',
+          icon: Icons.history_rounded,
+          selected: sameDay(date, y),
+          onTap: () => onChanged(y),
+        ),
+        ChoiceTag(
+          label: custom
+              ? '${weekdayShort(date)}, ${shortDate(date)}'
+              : 'Выбрать дату',
+          icon: Icons.calendar_month_rounded,
+          selected: custom,
+          onTap: () async {
+            final d = await pickDay(context, date);
+            if (d != null) onChanged(dateOnly(d));
+          },
+        ),
+      ],
+    );
   }
 }
 
@@ -104,8 +146,8 @@ class FieldTile extends StatelessWidget {
       onTap: tap,
       excludeSemantics: true,
       child: Material(
-        color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: tap,
@@ -113,40 +155,58 @@ class FieldTile extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 72),
             child: Padding(
               padding: const JournalInsets.fromLTRB(14, 12, 12, 12),
-              child: Row(children: [
-                SizedBox(
-                  width: 46,
-                  height: 46,
-                  child: leading != null
-                      ? Center(child: leading)
-                      : DecoratedBox(
-                          decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(16)),
-                          child: Icon(icon, size: 24, color: cs.onSecondaryContainer),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: leading != null
+                        ? Center(child: leading)
+                        : DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: cs.surfaceContainer,
+                              shape: MaterialShapeBorder(
+                                shape: MaterialShapes.clover8Leaf,
+                              ),
+                            ),
+                            child: Icon(
+                              icon,
+                              size: 22,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          label,
+                          style: context.tt.titleMedium?.copyWith(
+                            color: cs.onSurface,
+                          ),
                         ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(label, style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(
-                      has ? valueLabel! : placeholder,
-                      style: context.tt.titleMedium?.copyWith(
-                        fontWeight: has ? JournalType.emphasis : FontWeight.w500,
-                        color: has ? cs.onSurface : cs.onSurfaceVariant,
+                        const SizedBox(height: 2),
+                        Text(
+                          has ? valueLabel! : placeholder,
+                          style: context.tt.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  trailing ??
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 24,
+                        color: cs.onSurfaceVariant,
                       ),
-                    ),
-                  ]),
-                ),
-                const SizedBox(width: 8),
-                trailing ??
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(color: cs.surfaceContainerHighest, shape: BoxShape.circle),
-                      child: Icon(Icons.keyboard_arrow_up_rounded, size: 24, color: cs.onSurfaceVariant),
-                    ),
-              ]),
+                ],
+              ),
             ),
           ),
         ),
@@ -184,26 +244,33 @@ class SelectField<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FieldTile(
-        label: label,
-        icon: icon,
-        valueLabel: valueLabel,
-        placeholder: placeholder,
-        onTap: () => showSelectSheet<T>(
-          context,
-          title: sheetTitle ?? label,
-          subtitle: sheetSubtitle,
-          options: options,
-          value: value,
-          actions: actions,
-          onSelected: onSelected,
-        ),
-      );
+    label: label,
+    icon: icon,
+    valueLabel: valueLabel,
+    placeholder: placeholder,
+    onTap: () => showSelectSheet<T>(
+      context,
+      title: sheetTitle ?? label,
+      subtitle: sheetSubtitle,
+      options: options,
+      value: value,
+      actions: actions,
+      onSelected: onSelected,
+    ),
+  );
 }
 
 /// Кнопка-фильтр над списком: показывает текущий выбор, по нажатию открывает шторку.
 /// Когда фильтр включён, подсвечивается и получает крестик сброса.
 class FilterButton extends StatelessWidget {
-  const FilterButton({super.key, required this.icon, required this.label, required this.onTap, this.active = false, this.onClear});
+  const FilterButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+    this.onClear,
+  });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -213,12 +280,17 @@ class FilterButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final fg = active ? cs.onSecondaryContainer : cs.onSurfaceVariant;
+    final fg = active ? cs.onPrimaryContainer : cs.onSurfaceVariant;
     final clearable = active && onClear != null;
     return Material(
       animationDuration: context.motion(Motion.short),
-      color: active ? cs.secondaryContainer : const Color(0x00000000),
-      shape: StadiumBorder(side: BorderSide(color: active ? const Color(0x00000000) : cs.outlineVariant)),
+      color: active ? cs.primaryContainer : const Color(0x00000000),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+        side: BorderSide(
+          color: active ? const Color(0x00000000) : cs.outlineVariant,
+        ),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
@@ -231,39 +303,48 @@ class FilterButton extends StatelessWidget {
           curve: Motion.standard,
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(
+              minHeight: JournalLayout.touchTarget,
+            ),
             child: Padding(
               padding: JournalInsets.fromLTRB(12, 0, clearable ? 0 : 8, 0),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 18, color: fg),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: context.tt.labelLarge?.copyWith(color: active ? cs.onSecondaryContainer : cs.onSurface, fontWeight: FontWeight.w600),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 18, color: fg),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: context.tt.labelLarge?.copyWith(
+                        color: active ? cs.onPrimaryContainer : cs.onSurface,
+                        fontWeight: JournalType.emphasis,
+                      ),
+                    ),
                   ),
-                ),
-                if (clearable)
-                  Semantics(
-                    button: true,
-                    label: 'Сбросить фильтр',
-                    excludeSemantics: true,
-                    onTap: () {
-                      Haptics.selection();
-                      onClear!();
-                    },
-                    child: InkResponse(
-                      radius: 20,
+                  if (clearable)
+                    Semantics(
+                      button: true,
+                      label: 'Сбросить фильтр',
+                      excludeSemantics: true,
                       onTap: () {
                         Haptics.selection();
                         onClear!();
                       },
-                      child: Padding(padding: const JournalInsets.all(11), child: Icon(Icons.close_rounded, size: 18, color: fg)),
+                      child: InkResponse(
+                        radius: 20,
+                        onTap: () {
+                          Haptics.selection();
+                          onClear!();
+                        },
+                        child: SizedBox.square(
+                          dimension: JournalLayout.touchTarget,
+                          child: Icon(Icons.close_rounded, size: 18, color: fg),
+                        ),
+                      ),
                     ),
-                  )
-                else
-                  Icon(Icons.arrow_drop_down_rounded, size: 24, color: fg),
-              ]),
+                ],
+              ),
             ),
           ),
         ),
@@ -297,7 +378,10 @@ class SubjectPicker extends StatelessWidget {
     for (final s in store.knownSubjects()) {
       if (!first.contains(s)) rest.add(s);
     }
-    if (selected.isNotEmpty && !first.contains(selected) && !rest.contains(selected)) rest.insert(0, selected);
+    if (selected.isNotEmpty &&
+        !first.contains(selected) &&
+        !rest.contains(selected))
+      rest.insert(0, selected);
 
     return SelectField<String>(
       label: label,
@@ -307,9 +391,20 @@ class SubjectPicker extends StatelessWidget {
       placeholder: 'Выберите предмет',
       sheetTitle: 'Выбор предмета',
       options: [
-        for (final s in first) MenuOption(s, s, icon: Icons.event_note_rounded, section: 'По расписанию'),
+        for (final s in first)
+          MenuOption(
+            s,
+            s,
+            icon: Icons.event_note_rounded,
+            section: 'По расписанию',
+          ),
         for (final s in rest)
-          MenuOption(s, s, icon: Icons.menu_book_outlined, section: first.isEmpty ? null : 'Все предметы'),
+          MenuOption(
+            s,
+            s,
+            icon: Icons.menu_book_outlined,
+            section: first.isEmpty ? null : 'Все предметы',
+          ),
       ],
       onSelected: onSelect,
       actions: [
@@ -317,7 +412,11 @@ class SubjectPicker extends StatelessWidget {
           icon: Icons.add_rounded,
           label: 'Новый предмет…',
           onTap: () async {
-            final v = await promptText(context, title: 'Новый предмет', hint: 'Название');
+            final v = await promptText(
+              context,
+              title: 'Новый предмет',
+              hint: 'Название',
+            );
             if (v == null || v.trim().isEmpty) return;
             store.addExtraSubject(v.trim());
             onSelect(v.trim());
@@ -330,7 +429,12 @@ class SubjectPicker extends StatelessWidget {
 
 /// Выбор типа работы нижней шторкой.
 class KindPicker extends StatelessWidget {
-  const KindPicker({super.key, required this.kind, required this.kinds, required this.onChanged});
+  const KindPicker({
+    super.key,
+    required this.kind,
+    required this.kinds,
+    required this.onChanged,
+  });
   final String kind;
   final List<String> kinds;
   final ValueChanged<String> onChanged;
@@ -347,7 +451,11 @@ class KindPicker extends StatelessWidget {
       valueLabel: kind,
       placeholder: 'Не указан',
       options: [
-        const MenuOption('', 'Не указан', icon: Icons.remove_circle_outline_rounded),
+        const MenuOption(
+          '',
+          'Не указан',
+          icon: Icons.remove_circle_outline_rounded,
+        ),
         for (final k in list) MenuOption(k, k, icon: Icons.assignment_outlined),
       ],
       onSelected: onChanged,
@@ -357,7 +465,7 @@ class KindPicker extends StatelessWidget {
 
 // ───────────────────────── кнопки-«квадраты» ─────────────────────────
 
-/// Круглая/квадратная кнопка с цифрой (отметка, номер пары): выбранная превращается из «квадрата» в круг.
+/// Номер пары или отметки: выбранная плитка принимает форму cookie9.
 class ChoiceSquare extends StatelessWidget {
   const ChoiceSquare({
     super.key,
@@ -381,116 +489,157 @@ class ChoiceSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onAccent = onColorFor(accent);
+    final cs = context.cs;
+    final shape = selected
+        ? expressiveShape(JournalShape.cookie)
+        : RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(JournalLayout.shapeL),
+          );
+    final fg = selected
+        ? (accent == cs.primary ? cs.onPrimary : onColorFor(accent))
+        : tone.fg;
+    final duration = context.motion(Motion.short);
     return Semantics(
       button: true,
       selected: selected,
       label: semantics ?? label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          Haptics.selection();
-          onTap();
-        },
-        child: AnimatedScale(
-          scale: selected ? 1.06 : 1,
-          duration: context.motion(Motion.short),
-          curve: Motion.spring,
-          child: Stack(clipBehavior: Clip.none, children: [
-            AnimatedContainer(
-              duration: context.motion(Motion.short),
-              curve: Motion.standard,
-              width: size,
-              height: size,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? accent : tone.bg,
-                borderRadius: BorderRadius.circular(selected ? size / 2 : size * 0.3),
-              ),
-              child: AnimatedDefaultTextStyle(
-                duration: context.motion(Motion.short),
-                curve: Motion.standard,
-                style: TextStyle(fontSize: size * 0.42, fontWeight: JournalType.heading, color: selected ? onAccent : tone.fg),
-                child: Text(label),
-              ),
-            ),
-            Positioned(
-              top: -2,
-              right: -2,
-              child: PopIn(
-                child: marked
-                    ? Container(
-                        width: 12,
-                        height: 12,
-                        decoration: BoxDecoration(
-                          color: absenceAccent(context, excused: false),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: context.cs.surfaceContainerLow, width: 2),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Material(
+            animationDuration: duration,
+            color: selected ? accent : tone.bg,
+            shape: shape,
+            child: InkWell(
+              customBorder: shape,
+              onTap: () {
+                Haptics.selection();
+                onTap();
+              },
+              child: SizedBox.square(
+                dimension: size
+                    .clamp(JournalLayout.touchTarget, double.infinity)
+                    .toDouble(),
+                child: Center(
+                  child: Padding(
+                    padding: const JournalInsets.all(8),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: ExcludeSemantics(
+                        child: Text(
+                          label,
+                          style: context.tt.titleLarge?.copyWith(color: fg),
                         ),
-                      )
-                    : null,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ]),
-        ),
+          ),
+          if (marked)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: absenceAccent(context, excused: false),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: cs.surfaceContainerLow, width: 2),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// Клавиатура отметок 1–10: две строки по пять, цвет каждой кнопки соответствует отметке.
+/// Клавиатура 1–10: однотонные кнопки, выбранная отметка выделена темой.
 class GradePad extends StatelessWidget {
   const GradePad({super.key, required this.value, required this.onChanged});
   final int? value;
   final ValueChanged<int> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, c) {
-      const gap = 12.0;
-      final size = ((c.maxWidth - gap * 4) / 5).clamp(44.0, 68.0).toDouble();
-      Widget row(int from) => Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (var v = from; v < from + 5; v++)
-                ChoiceSquare(
-                  label: '$v',
-                  semantics: 'Отметка $v',
-                  size: size,
-                  selected: value == v,
-                  tone: gradeTone(context, v),
-                  accent: gradeAccent(context, v),
-                  onTap: () => onChanged(v),
-                ),
-            ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 8.0;
+      final columns =
+          ((box.maxWidth + gap) ~/ (JournalLayout.touchTarget + gap)).clamp(
+            1,
+            5,
           );
-      return Column(children: [row(1), const SizedBox(height: gap), row(6)]);
-    });
-  }
+      final size = ((box.maxWidth - gap * (columns - 1)) / columns)
+          .clamp(JournalLayout.touchTarget, 68.0)
+          .toDouble();
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          for (var v = 1; v <= 10; v++)
+            ChoiceSquare(
+              label: '$v',
+              semantics: 'Отметка $v',
+              size: size,
+              selected: value == v,
+              tone: neutralTone(context),
+              accent: context.cs.primary,
+              onTap: () => onChanged(v),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 // ───────────────────────── причина пропуска ─────────────────────────
 
 /// В обеих колонках за высоту отвечает самый длинный текст.
 class ExcuseChoices extends StatelessWidget {
-  const ExcuseChoices({super.key, required this.onChoice, this.selected, this.enabled = true});
+  const ExcuseChoices({
+    super.key,
+    required this.onChoice,
+    this.selected,
+    this.enabled = true,
+  });
   final ValueChanged<bool> onChoice;
   final bool? selected;
   final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    Widget tile(bool excused) =>
-        ExcuseTile(excused: excused, selected: selected == excused, enabled: enabled, onTap: () => onChoice(excused));
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: tile(false)),
-          const SizedBox(width: 10),
-          Expanded(child: tile(true)),
-        ],
-      ),
+    Widget tile(bool excused) => ExcuseTile(
+      excused: excused,
+      selected: selected == excused,
+      enabled: enabled,
+      emphasis: selected == null || selected == excused,
+      onTap: () => onChoice(excused),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 272 ||
+            MediaQuery.textScalerOf(context).scale(16) > 24) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [tile(false), const SizedBox(height: 8), tile(true)],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: tile(false)),
+              const SizedBox(width: 8),
+              Expanded(child: tile(true)),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -498,15 +647,27 @@ class ExcuseChoices extends StatelessWidget {
 /// Большая плитка «без уважительной» / «по уважительной».
 /// В быстрой шторке нажатие сразу сохраняет; в форме правки плитка показывает выбранное состояние.
 class ExcuseTile extends StatelessWidget {
-  const ExcuseTile({super.key, required this.excused, required this.onTap, this.selected = false, this.enabled = true});
+  const ExcuseTile({
+    super.key,
+    required this.excused,
+    required this.onTap,
+    this.selected = false,
+    this.enabled = true,
+    this.emphasis = true,
+  });
   final bool excused;
   final VoidCallback onTap;
   final bool selected;
   final bool enabled;
+  final bool emphasis;
 
   @override
   Widget build(BuildContext context) {
-    final tone = absenceTone(context, excused: excused);
+    final cs = context.cs;
+    final accent = excused
+        ? absenceTone(context, excused: true)
+        : Tone(cs.errorContainer, cs.onErrorContainer);
+    final tone = emphasis ? accent : neutralTone(context);
     final title = excused ? 'По уважительной' : 'Без уважительной';
     final sub = excused ? 'Справка, болезнь' : 'Обычный пропуск';
     return Semantics(
@@ -520,8 +681,7 @@ class ExcuseTile extends StatelessWidget {
           animationDuration: context.motion(Motion.short),
           color: tone.bg,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
-            side: BorderSide(color: selected ? tone.fg : const Color(0x00000000), width: 2.5),
+            borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -532,19 +692,44 @@ class ExcuseTile extends StatelessWidget {
                   }
                 : null,
             child: Padding(
-              padding: const JournalInsets.fromLTRB(14, 14, 14, 14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
-                  IconBox(icon: excused ? Icons.verified_rounded : Icons.event_busy_rounded, size: 40, glyphSize: 22),
-                  const Spacer(),
-                  SelectionMark(selected: selected, color: tone.fg, size: 24),
-                ]),
-                const SizedBox(height: 12),
-                Text(title, style: context.tt.titleSmall?.copyWith(color: tone.fg, fontWeight: JournalType.heading)),
-                const Spacer(),
-                const SizedBox(height: 4),
-                Text(sub, style: context.tt.bodySmall?.copyWith(color: tone.fg.withValues(alpha: 0.8))),
-              ]),
+              padding: const JournalInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      CookieIcon(
+                        icon: excused
+                            ? Icons.verified_user_outlined
+                            : Icons.event_busy_rounded,
+                        bg: emphasis ? accent.fg : cs.surfaceContainerLow,
+                        fg: emphasis ? accent.bg : cs.onSurfaceVariant,
+                        size: 44,
+                      ),
+                      const Spacer(),
+                      SelectionMark(
+                        selected: selected,
+                        color: tone.fg,
+                        size: 24,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    style: context.tt.titleSmall?.copyWith(
+                      color: tone.fg,
+                      fontWeight: JournalType.heading,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    sub,
+                    style: context.tt.bodySmall?.copyWith(color: tone.fg),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

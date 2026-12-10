@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/haptics.dart';
 import '../animation/motion.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import '../inputs/pickers.dart';
+import 'shapes.dart';
 import 'widgets.dart';
 
 // Общий «скелет» страниц «Отметки» и «Пропуски»: итоговая карточка, переключатель режимов,
@@ -12,18 +12,50 @@ import 'widgets.dart';
 
 /// Итоговая карточка страницы: тональная поверхность с общей формой и внутренними отступами.
 class HeroCard extends StatelessWidget {
-  const HeroCard({super.key, required this.tone, required this.child, this.padding = const JournalInsets.all(20)});
+  const HeroCard({
+    super.key,
+    required this.tone,
+    required this.child,
+    this.padding = const JournalInsets.all(JournalLayout.cardPad),
+    this.expressive = true,
+  });
+
   final Tone tone;
   final Widget child;
   final JournalInsets padding;
+  final bool expressive;
 
   @override
   Widget build(BuildContext context) => Appear(
-    child: AnimatedContainer(
-      duration: Motion.long,
-      curve: Motion.standard,
-      decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(JournalLayout.heroRadius)),
-      child: Padding(padding: padding, child: child),
+    child: ClipRRect(
+      borderRadius: expressive
+          ? JournalLayout.heroShape
+          : BorderRadius.circular(JournalLayout.cardRadius),
+      child: AnimatedContainer(
+        duration: context.motion(Motion.long),
+        curve: Motion.effects,
+        color: tone.bg,
+        child: Stack(
+          children: [
+            if (expressive)
+              PositionedDirectional(
+                top: -64,
+                end: -44,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 224,
+                    height: 224,
+                    decoration: ShapeDecoration(
+                      color: tone.fg.withValues(alpha: .075),
+                      shape: expressiveShape(JournalShape.softCookie),
+                    ),
+                  ),
+                ),
+              ),
+            Padding(padding: padding, child: child),
+          ],
+        ),
+      ),
     ),
   );
 }
@@ -56,7 +88,8 @@ class HeroHeader extends StatelessWidget {
       spacing: 6,
       children: [
         value,
-        if (unit != null) Text(unit!, style: tt.titleMedium?.copyWith(color: fg)),
+        if (unit != null)
+          Text(unit!, style: tt.titleMedium?.copyWith(color: fg)),
       ],
     );
     return Column(
@@ -64,7 +97,10 @@ class HeroHeader extends StatelessWidget {
       children: [
         Text(
           caption,
-          style: tt.titleSmall?.copyWith(color: fg, fontWeight: JournalType.emphasis),
+          style: tt.titleSmall?.copyWith(
+            color: fg,
+            fontWeight: JournalType.emphasis,
+          ),
         ),
         const SizedBox(height: 6),
         SizedBox(
@@ -76,7 +112,11 @@ class HeroHeader extends StatelessWidget {
             runSpacing: 4,
             children: [
               metric,
-              if (aside.isNotEmpty) Text(aside.join(' · '), style: tt.labelLarge?.copyWith(color: fg)),
+              if (aside.isNotEmpty)
+                Text(
+                  aside.join(' · '),
+                  style: tt.labelLarge?.copyWith(color: fg),
+                ),
             ],
           ),
         ),
@@ -98,11 +138,17 @@ class ValuePill extends StatelessWidget {
     duration: Motion.short,
     curve: Motion.standard,
     padding: const JournalInsets.symmetric(horizontal: 14, vertical: 8),
-    decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(18)),
+    decoration: BoxDecoration(
+      color: tone.bg,
+      borderRadius: BorderRadius.circular(18),
+    ),
     child: AnimatedDefaultTextStyle(
       duration: Motion.short,
       curve: Motion.standard,
-      style: (context.tt.titleMedium ?? const TextStyle()).copyWith(color: tone.fg, fontWeight: JournalType.heading),
+      style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
+        color: tone.fg,
+        fontWeight: JournalType.heading,
+      ),
       child: child,
     ),
   );
@@ -143,9 +189,19 @@ class OverviewCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: context.tt.titleMedium?.copyWith(fontWeight: JournalType.emphasis)),
+                  Text(
+                    title,
+                    style: context.tt.titleMedium?.copyWith(
+                      fontWeight: JournalType.emphasis,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                  Text(
+                    subtitle,
+                    style: context.tt.bodyMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   bottom,
                 ],
@@ -204,34 +260,13 @@ class EntryTile extends StatelessWidget {
         leading: badge,
         title: title,
         subtitle: subtitle,
-        trailing: Text(trailing, style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
+        trailing: Text(
+          trailing,
+          style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+        ),
       ),
     );
   }
-}
-
-/// Переключатель «Предметы / Журнал» — одинаковый на страницах отметок и пропусков.
-class ModeSwitch extends StatelessWidget {
-  const ModeSwitch({super.key, required this.value, required this.onChanged});
-  final int value;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: SegmentedButton<int>(
-      showSelectedIcon: false,
-      segments: const [
-        ButtonSegment(value: 0, icon: Icon(Icons.menu_book_rounded), label: Text('Предметы')),
-        ButtonSegment(value: 1, icon: Icon(Icons.history_rounded), label: Text('Журнал')),
-      ],
-      selected: {value},
-      onSelectionChanged: (s) {
-        Haptics.selection();
-        onChanged(s.first);
-      },
-    ),
-  );
 }
 
 /// Содержимое режима: при смене режима (новый [key]) плавно проявляется, а карточки внутри
@@ -244,9 +279,15 @@ class FadeInSlivers extends StatefulWidget {
   State<FadeInSlivers> createState() => _FadeInSliversState();
 }
 
-class _FadeInSliversState extends State<FadeInSlivers> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: Motion.medium);
-  late final Animation<double> _fade = _c.drive(CurveTween(curve: Curves.easeOut));
+class _FadeInSliversState extends State<FadeInSlivers>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: Motion.medium,
+  );
+  late final Animation<double> _fade = _c.drive(
+    CurveTween(curve: Curves.easeOut),
+  );
 
   @override
   void initState() {
@@ -316,7 +357,9 @@ class SliverNote extends StatelessWidget {
         child: Text(
           text,
           textAlign: TextAlign.center,
-          style: context.tt.bodyLarge?.copyWith(color: context.cs.onSurfaceVariant),
+          style: context.tt.bodyLarge?.copyWith(
+            color: context.cs.onSurfaceVariant,
+          ),
         ),
       ),
     ),

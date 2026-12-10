@@ -8,8 +8,11 @@ import '../grades/grades_page.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/tab_switcher.dart';
 import '../kit/components/fab_scope.dart';
+import '../kit/components/feedback.dart';
 import '../home/home_page.dart';
 import '../schedule/schedule_page.dart';
+import '../settings/settings_button.dart';
+import '../kit/foundation/journal_theme.dart';
 import 'scope.dart';
 import 'release_link.dart';
 
@@ -48,14 +51,20 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (!mounted) return;
     final releases = StoreScope.of(context).releases;
     await releases.check();
-    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed || !releases.shouldNotify) return;
+    if (!mounted ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        !releases.shouldNotify)
+      return;
     final version = releases.available!;
     final page = releases.page(version);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('Доступен Journal $version. Файлы обновления доступны в GitHub Releases.'),
-      persist: false,
-      action: SnackBarAction(label: 'Открыть', onPressed: () => openRelease(context, page)),
-    ));
+    showFeedbackAction(
+      ScaffoldMessenger.of(context),
+      Text(
+        'Доступен Journal $version. Файлы обновления доступны в GitHub Releases.',
+      ),
+      label: 'Открыть',
+      action: () => openRelease(context, page),
+    );
     await releases.markShown(version);
   }
 
@@ -106,7 +115,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Widget _fab(BuildContext context) {
     switch (_tab) {
       case 2:
-        if (StoreScope.of(context).grades.isEmpty) return const SizedBox.shrink();
+        if (StoreScope.of(context).grades.isEmpty)
+          return const SizedBox.shrink();
         return FloatingActionButton.extended(
           key: const ValueKey('fab-grade'),
           heroTag: null,
@@ -137,8 +147,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= _wide;
     final body = FabScope(
-      hasFab: (_tab == 2 && StoreScope.of(context).grades.isNotEmpty) || _tab == 3,
-      child: TickerMode(enabled: _appActive, child: TabSwitcher(index: _tab, children: _pages)),
+      hasFab:
+          (_tab == 2 && StoreScope.of(context).grades.isNotEmpty) || _tab == 3,
+      child: TickerMode(
+        enabled: _appActive,
+        child: TabSwitcher(index: _tab, children: _pages),
+      ),
     );
 
     return PopScope(
@@ -147,24 +161,65 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         if (!didPop) setState(() => _tab = 0);
       },
       child: Scaffold(
-        body: wide
-            ? Row(
-                children: [
-                  SafeArea(
-                    child: NavigationRail(
-                      selectedIndex: _tab,
-                      onDestinationSelected: _select,
-                      labelType: NavigationRailLabelType.all,
-                      destinations: [
-                        for (final it in _items)
-                          NavigationRailDestination(icon: Icon(it.$1), selectedIcon: Icon(it.$2), label: Text(it.$3)),
+        body: Row(
+          children: [
+            if (wide)
+              ColoredBox(
+                color: context.cs.surfaceContainer,
+                child: SafeArea(
+                  right: false,
+                  child: SizedBox(
+                    width: 80,
+                    height: double.infinity,
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 16),
+                        Image.asset(
+                          'assets/icons/preview/brand-${context.isDark ? 'dark' : 'light'}.png',
+                          width: 48,
+                          height: 48,
+                          semanticLabel: 'Journal',
+                        ),
+                        const SizedBox(height: 12),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            child: SizedBox(
+                              height: 304,
+                              child: NavigationRail(
+                                minWidth: 80,
+                                selectedIndex: _tab,
+                                onDestinationSelected: _select,
+                                labelType: NavigationRailLabelType.all,
+                                destinations: [
+                                  for (final it in _items)
+                                    NavigationRailDestination(
+                                      icon: Icon(it.$1),
+                                      selectedIcon: Icon(it.$2),
+                                      label: SizedBox(
+                                        width: 64,
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(it.$3),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SettingsButton(),
+                        const SizedBox(height: 8),
                       ],
                     ),
                   ),
-                  Expanded(child: body),
-                ],
+                ),
               )
-            : body,
+            else
+              const SizedBox.shrink(),
+            Expanded(child: body),
+          ],
+        ),
         bottomNavigationBar: wide
             ? null
             : NavigationBar(
@@ -173,7 +228,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 onDestinationSelected: _select,
                 destinations: [
                   for (final it in _items)
-                    NavigationDestination(icon: Icon(it.$1), selectedIcon: Icon(it.$2), label: it.$3),
+                    NavigationDestination(
+                      icon: Icon(it.$1),
+                      selectedIcon: Icon(it.$2),
+                      label: it.$3,
+                    ),
                 ],
               ),
         floatingActionButton: AnimatedSwitcher(

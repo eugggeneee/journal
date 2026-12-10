@@ -21,7 +21,7 @@ class ContentFrame extends StatelessWidget {
 }
 
 /// Высота шапки страницы: у всех вкладок заголовок стоит на одном и том же месте — вверху.
-const double kHeaderHeight = 76;
+const double kHeaderHeight = 72;
 
 /// Заголовок страницы: крупное название и маленькая подпись под ним.
 class PageTitle extends StatelessWidget {
@@ -31,14 +31,18 @@ class PageTitle extends StatelessWidget {
   final int maxLines;
 
   /// Однострочный текст шапки при нехватке места уменьшается, а не обрезается.
-  static Widget _shrink(Widget text) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: text);
+  static Widget _shrink(Widget text) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerLeft,
+    child: text,
+  );
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     // Длинное название (например, предмета) занимает до двух строк и берёт шрифт помельче, поэтому читается целиком.
     final long = maxLines > 1 && title.length > 26;
-    final style = (long ? tt.headlineSmall : tt.headlineMedium)?.copyWith(
+    final style = (long ? tt.headlineMedium : tt.headlineLarge)?.copyWith(
       fontWeight: JournalType.heading,
       height: maxLines > 1 ? 1.1 : null,
     );
@@ -49,15 +53,24 @@ class PageTitle extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           maxLines > 1
-              ? Text(title, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: style)
-              : _shrink(Text(title, maxLines: 1, softWrap: false, style: style)),
+              ? Text(
+                  title,
+                  maxLines: maxLines,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                )
+              : _shrink(
+                  Text(title, maxLines: 1, softWrap: false, style: style),
+                ),
           if (subtitle != null)
             _shrink(
               Text(
                 subtitle!,
                 maxLines: 1,
                 softWrap: false,
-                style: tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant),
+                style: tt.bodyMedium?.copyWith(
+                  color: context.cs.onSurfaceVariant,
+                ),
               ),
             ),
         ],
@@ -105,10 +118,20 @@ class PageScroll extends StatelessWidget {
       slivers: [
         header,
         ...slivers,
-        SliverToBoxAdapter(child: SizedBox(height: bottomGap ?? (FabScope.of(context) ? kFabClearance : JournalLayout.sectionGap))),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height:
+                bottomGap ??
+                (FabScope.of(context)
+                    ? kFabClearance
+                    : JournalLayout.sectionGap),
+          ),
+        ),
       ],
     );
-    return onRefresh == null ? view : RefreshIndicator(onRefresh: onRefresh!, child: view);
+    return onRefresh == null
+        ? view
+        : RefreshIndicator(onRefresh: onRefresh!, child: view);
   }
 }
 
@@ -138,18 +161,16 @@ class LargePage extends StatelessWidget {
       bottomGap: bottomGap,
       onRefresh: onRefresh,
       header: SliverAppBar(
-          pinned: true,
-          toolbarHeight: kHeaderHeight,
-          titleSpacing: 20,
-          backgroundColor: cs.surface,
-          title: PageTitle(title, subtitle: subtitle),
-          actions: actions,
-        ),
+        pinned: true,
+        toolbarHeight: kHeaderHeight,
+        titleSpacing: JournalLayout.gutter,
+        backgroundColor: cs.surface,
+        title: PageTitle(title, subtitle: subtitle),
+        actions: actions,
+      ),
       slivers: slivers,
     );
-    return ContentFrame(
-      child: view,
-    );
+    return ContentFrame(child: view);
   }
 }
 
@@ -167,7 +188,14 @@ class Inset extends StatelessWidget {
 }
 
 class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.text, {super.key, this.trailing, this.top = 24, this.trailingColor, this.onTap});
+  const SectionHeader(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.top = 24,
+    this.trailingColor,
+    this.onTap,
+  });
   final String text;
   final String? trailing;
   final double top;
@@ -178,7 +206,10 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = Text(
       text,
-      style: context.tt.titleSmall?.copyWith(color: context.cs.primary, fontWeight: JournalType.emphasis),
+      style: context.tt.titleSmall?.copyWith(
+        color: context.cs.primary,
+        fontWeight: JournalType.emphasis,
+      ),
     );
     final row = Semantics(
       header: true,
@@ -194,12 +225,20 @@ class SectionHeader extends StatelessWidget {
             if (trailing != null)
               Text(
                 trailing!,
-                style: context.tt.labelLarge?.copyWith(color: trailingColor ?? context.cs.onSurfaceVariant),
+                style: context.tt.labelLarge?.copyWith(
+                  color: trailingColor ?? context.cs.onSurfaceVariant,
+                ),
               ),
           ],
         ),
       ),
     );
-    return onTap == null ? row : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(12), child: row);
+    return onTap == null
+        ? row
+        : InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(12),
+            child: row,
+          );
   }
 }

@@ -9,6 +9,7 @@ import '../../logic/stats.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
+import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
 import '../kit/components/widgets.dart';
@@ -27,8 +28,10 @@ class AbsencesPage extends StatefulWidget {
   State<AbsencesPage> createState() => _AbsencesPageState();
 }
 
-class _AbsencesPageState extends State<AbsencesPage> with WidgetsBindingObserver {
-  int _mode = 0; // 0 — предметы, 1 — журнал
+class _AbsencesPageState extends State<AbsencesPage>
+    with WidgetsBindingObserver {
+  int _mode = 0; // 0 — календарь, 1 — журнал
+  DateTime? _calendarMonth;
   int _filter = 0; // 0 все, 1 без уважительной, 2 по уважительной
   final FreshTracker _fresh = FreshTracker();
   final FreshTracker _freshSubjects = FreshTracker();
@@ -52,7 +55,10 @@ class _AbsencesPageState extends State<AbsencesPage> with WidgetsBindingObserver
   }
 
   void _openSemester(BuildContext context, Semester sem, int hours) {
-    showAdaptiveSheet<void>(context, (ctx) => _SemesterSheet(semester: sem, hours: hours));
+    showAdaptiveSheet<void>(
+      context,
+      (ctx) => _SemesterSheet(semester: sem, hours: hours),
+    );
   }
 
   @override
@@ -67,71 +73,111 @@ class _AbsencesPageState extends State<AbsencesPage> with WidgetsBindingObserver
     _fresh.sync(store.absences.map((a) => a.id));
     _freshSubjects.sync(stats.bySubjectHours.keys);
 
+    final switcher = ExpressiveSwitch<int>(
+      segments: const [
+        ButtonSegment(
+          value: 0,
+          icon: Icon(Icons.calendar_today_outlined),
+          label: Text('Календарь'),
+        ),
+        ButtonSegment(
+          value: 1,
+          icon: Icon(Icons.history_rounded),
+          label: Text('Журнал'),
+        ),
+      ],
+      value: _mode,
+      onChanged: (m) => setState(() => _mode = m),
+    );
+
     return LargePage(
       title: 'Пропуски',
       actions: const [SettingsButton(), SizedBox(width: 4)],
-      subtitle: empty ? 'Посещаемость' : '${hoursText(stats.totalHours)} пропущено',
+      subtitle: empty
+          ? 'Посещаемость'
+          : '${hoursText(stats.totalHours)} пропущено',
+      bottomGap: empty ? 0 : null,
       slivers: empty
           ? [
-              Inset(children: [
-                LimitCounters(
-                  monthHours: monthHours,
-                  semesterHours: semesterHours,
-                  semester: semester,
-                  onSemesterTap: () => _openSemester(context, semester, semesterHours),
-                ),
-              ]),
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: EmptyState(
-                  icon: Icons.event_available_rounded,
+                child: ExpressiveState(
+                  startAligned: true,
+                  highlighted: true,
+                  icon: Icons.verified_user_outlined,
+                  eyebrow: 'Запас часов не тронут',
                   title: 'Пропусков нет',
-                  message: 'Отмечайте пропуски прямо в расписании: нажмите на значок у пары — сразу выберете причину.',
+                  message: 'Так держать! Если пропустите пару — отметьте её, и здесь появится статистика.',
                   action: FilledButton.icon(
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Добавить пропуск'),
+                    label: const Text('Пропуск'),
                     onPressed: () => showAbsenceSheet(context),
                   ),
                 ),
               ),
+              Inset(
+                children: [
+                  TextButton.icon(
+                    onPressed: () =>
+                        _openSemester(context, semester, semesterHours),
+                    icon: const Icon(Icons.school_outlined),
+                    label: const Text('Подробнее о семестре'),
+                  ),
+                ],
+              ),
             ]
           : [
-              Inset(children: [
-                LimitCounters(
-                  monthHours: monthHours,
-                  semesterHours: semesterHours,
-                  semester: semester,
-                  onSemesterTap: () => _openSemester(context, semester, semesterHours),
+              Inset(children: [switcher, const SizedBox(height: 8)]),
+              if (_mode == 0) ...[
+                Inset(
+                  children: [
+                    LimitCounters(
+                      monthHours: monthHours,
+                      semesterHours: semesterHours,
+                      semester: semester,
+                      onSemesterTap: () =>
+                          _openSemester(context, semester, semesterHours),
+                    ),
+                    const SizedBox(height: 8),
+                    LimitBanners(
+                      monthHours: monthHours,
+                      semesterHours: semesterHours,
+                      semester: semester,
+                    ),
+                    AbsencesHero(stats: stats),
+                    const SizedBox(height: 4),
+                    AbsenceHeatmap(
+                      store: store,
+                      initialMonth: _calendarMonth,
+                      onMonthChanged: (month) => _calendarMonth = month,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                LimitBanners(monthHours: monthHours, semesterHours: semesterHours, semester: semester),
-                AbsencesHero(stats: stats),
-                const SizedBox(height: 12),
-                AbsenceHeatmap(store: store),
-                const SizedBox(height: 16),
-                ModeSwitch(value: _mode, onChanged: (m) => setState(() => _mode = m)),
-              ]),
-              FadeInSlivers(
-                key: ValueKey('absences-mode-$_mode'),
-                slivers: _mode == 0 ? _subjects(context, store, stats) : _journal(context, store),
-              ),
+                ..._subjects(context, stats),
+              ] else
+                ..._journal(context, store),
             ],
     );
   }
 
   List<Widget> _journal(BuildContext context, AppStore store) {
-    final sorted = store.absences.where((a) => _filter == 0 || (_filter == 1 ? !a.excused : a.excused)).toList()
-      ..sort((a, b) {
-        final c = b.date.compareTo(a.date);
-        return c != 0 ? c : a.lesson.compareTo(b.lesson);
-      });
-    final byDay = <String, List<Absence>>{};
-    for (final a in sorted) {
-      byDay.putIfAbsent(ymd(a.date), () => []).add(a);
-    }
+    final sorted =
+        store.absences
+            .where(
+              (a) => _filter == 0 || (_filter == 1 ? !a.excused : a.excused),
+            )
+            .toList()
+          ..sort((a, b) {
+            final c = b.date.compareTo(a.date);
+            return c != 0 ? c : a.lesson.compareTo(b.lesson);
+          });
     return [
       SliverFilterRow(
-        label: const ['Все пропуски', 'Без уважительной', 'По уважительной'][_filter],
+        label: const [
+          'Все пропуски',
+          'Без уважительной',
+          'По уважительной',
+        ][_filter],
         active: _filter != 0,
         onClear: () => setState(() => _filter = 0),
         onTap: () => showSelectSheet<int>(
@@ -146,25 +192,28 @@ class _AbsencesPageState extends State<AbsencesPage> with WidgetsBindingObserver
           onSelected: (v) => setState(() => _filter = v),
         ),
       ),
-      if (byDay.isEmpty) const SliverNote('Нет пропусков с таким фильтром'),
-      for (final e in byDay.entries)
-        Inset(key: ValueKey('day-${e.key}'), children: [
-          SectionHeader(
-            longDate(e.value.first.date),
-            trailing: hoursText(e.value.fold<int>(0, (s, a) => s + a.hours)),
-            top: 12,
-          ),
-          for (var i = 0; i < e.value.length; i++)
-            Reveal(
-              key: ValueKey('ab-${e.value[i].id}'),
-              animate: _fresh.isFresh(e.value[i].id),
-              child: _AbsenceTile(absence: e.value[i], store: store, index: i, count: e.value.length),
-            ),
-        ]),
+      if (sorted.isEmpty) const SliverNote('Нет пропусков с таким фильтром'),
+      if (sorted.isNotEmpty)
+        Inset(
+          top: 16,
+          children: [
+            for (var i = 0; i < sorted.length; i++)
+              Reveal(
+                key: ValueKey('ab-${sorted[i].id}'),
+                animate: _fresh.isFresh(sorted[i].id),
+                child: _AbsenceTile(
+                  absence: sorted[i],
+                  store: store,
+                  index: i,
+                  count: sorted.length,
+                ),
+              ),
+          ],
+        ),
     ];
   }
 
-  List<Widget> _subjects(BuildContext context, AppStore store, AbsenceStats stats) {
+  List<Widget> _subjects(BuildContext context, AbsenceStats stats) {
     final entries = stats.bySubjectHours.entries.toList()
       ..sort((a, b) {
         final c = b.value.compareTo(a.value);
@@ -172,23 +221,29 @@ class _AbsencesPageState extends State<AbsencesPage> with WidgetsBindingObserver
       });
     final maxV = entries.isEmpty ? 1 : entries.first.value;
     return [
-      Inset(top: 8, children: [
-        SectionHeader('Часы по предметам', trailing: subjectsText(entries.length)),
-        for (var i = 0; i < entries.length; i++)
-          Reveal(
-            key: ValueKey('subj-${entries[i].key}'),
-            animate: _freshSubjects.isFresh(entries[i].key),
-            child: _SubjectCard(
-              name: entries[i].key.isEmpty ? 'Без предмета' : entries[i].key,
-              hours: entries[i].value,
-              records: stats.bySubjectCount[entries[i].key] ?? 0,
-              last: stats.lastBySubject[entries[i].key],
-              share: entries[i].value / maxV,
-              index: i,
-              count: entries.length,
-            ),
+      Inset(
+        top: 8,
+        children: [
+          SectionHeader(
+            'Часы по предметам',
+            trailing: subjectsText(entries.length),
           ),
-      ]),
+          for (var i = 0; i < entries.length; i++)
+            Reveal(
+              key: ValueKey('subj-${entries[i].key}'),
+              animate: _freshSubjects.isFresh(entries[i].key),
+              child: _SubjectCard(
+                name: entries[i].key.isEmpty ? 'Без предмета' : entries[i].key,
+                hours: entries[i].value,
+                records: stats.bySubjectCount[entries[i].key] ?? 0,
+                last: stats.lastBySubject[entries[i].key],
+                share: entries[i].value / maxV,
+                index: i,
+                count: entries.length,
+              ),
+            ),
+        ],
+      ),
     ];
   }
 }
@@ -219,11 +274,16 @@ class _SubjectCard extends StatelessWidget {
       index: index,
       count: count,
       title: name,
-      subtitle: date == null ? absencesText(records) : '${absencesText(records)} · последний ${shortDate(date)}',
-      bottom: _AnimatedBar(value: share, color: absenceAccent(context, excused: false)),
+      subtitle: date == null
+          ? absencesText(records)
+          : '${absencesText(records)} · последний ${shortDate(date)}',
+      bottom: _AnimatedBar(value: share, color: context.cs.onSurfaceVariant),
       trailing: ValuePill(
-        tone: absenceTone(context, excused: false),
-        child: AnimatedNumber(value: hours.toDouble(), format: (v) => '${v.round()} ч'),
+        tone: neutralTone(context),
+        child: AnimatedNumber(
+          value: hours.toDouble(),
+          format: (v) => '${v.round()} ч',
+        ),
       ),
     );
   }
@@ -248,18 +308,52 @@ class AbsencesHero extends StatelessWidget {
     final exColor = absenceAccent(context, excused: true);
     return HeroCard(
       tone: tone,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('По причинам', style: context.tt.titleMedium?.copyWith(color: fg, fontWeight: JournalType.emphasis)),
-        Text('${hoursText(stats.totalHours)} за всё время · $pairs', style: context.tt.bodyMedium?.copyWith(color: fg)),
-        const SizedBox(height: 12),
-        _SplitBar(unexcused: unex, excused: ex, unexColor: unexColor, exColor: exColor, gapColor: tone.bg, emptyColor: fg.withValues(alpha: 0.2)),
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: _Legend(color: unexColor, label: 'Без уважительной', hours: unex, fg: fg)),
-          const SizedBox(width: 12),
-          Expanded(child: _Legend(color: exColor, label: 'По уважительной', hours: ex, fg: fg)),
-        ]),
-      ]),
+      expressive: false,
+      padding: const JournalInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'По причинам',
+            style: context.tt.titleMedium?.copyWith(
+              color: fg,
+              fontWeight: JournalType.emphasis,
+            ),
+          ),
+          Text(
+            '${hoursText(stats.totalHours)} за всё время · $pairs',
+            style: context.tt.bodyMedium?.copyWith(color: fg),
+          ),
+          const SizedBox(height: 8),
+          _SplitBar(
+            unexcused: unex,
+            excused: ex,
+            unexColor: unexColor,
+            exColor: exColor,
+            gapColor: tone.bg,
+            emptyColor: fg.withValues(alpha: 0.2),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              _Legend(
+                color: unexColor,
+                label: 'Без уважительной',
+                hours: unex,
+                fg: fg,
+              ),
+              _Legend(
+                color: exColor,
+                label: 'По уважительной',
+                hours: ex,
+                fg: fg,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -288,32 +382,45 @@ class _SplitBar extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
-        height: 12,
-        child: LayoutBuilder(builder: (context, box) {
-          return TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: share),
-            duration: Motion.long,
-            curve: Motion.standard,
-            builder: (context, v, _) {
-              final inner = v > 0.001 && v < 0.999;
-              return Stack(children: [
-                Positioned.fill(child: ColoredBox(color: total == 0 ? emptyColor : exColor)),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: box.maxWidth * v,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: unexColor,
-                      border: Border(right: BorderSide(color: gapColor, width: inner ? 3 : 0)),
+        height: 10,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            return TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: share),
+              duration: context.motion(Motion.long),
+              curve: Motion.standard,
+              builder: (context, v, _) {
+                final inner = v > 0.001 && v < 0.999;
+                return Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: total == 0 ? emptyColor : exColor,
+                      ),
                     ),
-                  ),
-                ),
-              ]);
-            },
-          );
-        }),
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: box.maxWidth * v,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: unexColor,
+                          border: Border(
+                            right: BorderSide(
+                              color: gapColor,
+                              width: inner ? 3 : 0,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -327,35 +434,52 @@ class _AnimatedBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: value.clamp(0.0, 1.0).toDouble()),
-        duration: Motion.long,
-        curve: Motion.standard,
-        builder: (context, v, _) => Bar(value: v, color: color),
-      );
+    tween: Tween<double>(end: value.clamp(0.0, 1.0).toDouble()),
+    duration: context.motion(Motion.long),
+    curve: Motion.standard,
+    builder: (context, v, _) => Bar(value: v, color: color),
+  );
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.label, required this.hours, required this.fg});
+  const _Legend({
+    required this.color,
+    required this.label,
+    required this.hours,
+    required this.fg,
+  });
   final Color color;
   final String label;
   final int hours;
   final Color fg;
 
   @override
-  Widget build(BuildContext context) => Row(children: [
-        Container(width: 10, height: 10, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('$hours ч', style: context.tt.titleMedium?.copyWith(color: fg, fontWeight: JournalType.heading)),
-            Text(label, style: context.tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.85))),
-          ]),
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(
+          '$hours ч · $label',
+          style: context.tt.labelMedium?.copyWith(color: fg),
         ),
-      ]);
+      ),
+    ],
+  );
 }
 
 class _AbsenceTile extends StatelessWidget {
-  const _AbsenceTile({required this.absence, required this.store, required this.index, required this.count});
+  const _AbsenceTile({
+    required this.absence,
+    required this.store,
+    required this.index,
+    required this.count,
+  });
   final Absence absence;
   final AppStore store;
   final int index;
@@ -365,22 +489,32 @@ class _AbsenceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = absence;
     final tone = absenceTone(context, excused: a.excused);
-    final sub = [
+    final cs = context.cs;
+    final description = [
+      a.subject.isEmpty ? 'Без предмета' : a.subject,
       if (a.lesson > 0) '${a.lesson} пара',
-      if (a.excused) 'уважительная',
       if (a.note.isNotEmpty) a.note,
     ].join(' · ');
-    return EntryTile(
+    final status = a.excused ? 'По уважительной' : 'Без уважительной';
+    return SegmentCard(
       index: index,
       count: count,
       dismissKey: ValueKey('a-${a.id}'),
-      swipeRightIcon: a.excused ? Icons.event_busy_rounded : Icons.verified_rounded,
+      swipeRightIcon: a.excused
+          ? Icons.event_busy_rounded
+          : Icons.verified_rounded,
       onSwipeRight: () {
         final m = ScaffoldMessenger.of(context);
         final before = store.snapshotDay(a.date);
         store.saveAbsence(a.copyWith(excused: !a.excused));
         Haptics.selection();
-        showUndo(m, a.excused ? 'Отмечено как неуважительная' : 'Отмечено как уважительная', () => store.restoreDay(a.date, before));
+        showUndo(
+          m,
+          a.excused
+              ? 'Отмечено как неуважительная'
+              : 'Отмечено как уважительная',
+          () => store.restoreDay(a.date, before),
+        );
       },
       onDelete: () {
         final m = ScaffoldMessenger.of(context);
@@ -390,10 +524,48 @@ class _AbsenceTile extends StatelessWidget {
         showUndo(m, 'Пропуск удалён', () => store.restoreDay(a.date, before));
       },
       onTap: () => showAbsenceSheet(context, edit: a),
-      badge: NumberBadge(a.lesson > 0 ? '${a.lesson}' : '–', tone: tone, size: 46, round: false),
-      title: a.subject.isEmpty ? 'Без предмета' : a.subject,
-      subtitle: sub,
-      trailing: '${a.hours} ч',
+      child: Padding(
+        padding: const JournalInsets.symmetric(vertical: 12, horizontal: 16),
+        child: Row(
+          children: [
+            CookieIcon(
+              size: 52,
+              bg: tone.bg,
+              glyph: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${a.hours} ч',
+                  style: context.tt.labelLarge?.copyWith(color: tone.fg),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(longDate(a.date), style: context.tt.titleLarge),
+                  Text(
+                    description,
+                    style: context.tt.bodyMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    status,
+                    style: context.tt.labelMedium?.copyWith(
+                      color: a.excused
+                          ? absenceAccent(context, excused: true)
+                          : cs.error,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -423,25 +595,39 @@ class _SemesterSheet extends StatelessWidget {
           onPressed: () {
             final nav = Navigator.of(context);
             nav.pop();
-            nav.push(MaterialPageRoute<void>(builder: (_) => const AbsenceSettingsPage()));
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AbsenceSettingsPage(),
+              ),
+            );
           },
         ),
       ),
       children: [
         _row(context, Icons.event_rounded, 'Период', period),
-        _row(context, Icons.event_busy_rounded, 'Без уважительной причины', '${hoursText(hours)} из $kSemesterLimit'),
+        _row(
+          context,
+          Icons.event_busy_rounded,
+          'Без уважительной причины',
+          '${hoursText(hours)} из $kSemesterLimit',
+        ),
         _row(
           context,
           Icons.hourglass_bottom_rounded,
           'Осталось до лимита',
-          left > 0 ? hoursText(left) : 'лимит ${left == 0 ? 'достигнут' : 'превышен'}',
+          left > 0
+              ? hoursText(left)
+              : 'лимит ${left == 0 ? 'достигнут' : 'превышен'}',
         ),
         Padding(
           padding: const JournalInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
             'Считаются только пропуски без уважительной причины. Первый семестр идёт с 1 сентября, пока вы не завершите его '
             'в настройках; сразу после этого начинается второй — до 1 августа.',
-            style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant, height: 1.4),
+            style: context.tt.bodySmall?.copyWith(
+              color: cs.onSurfaceVariant,
+              height: 1.4,
+            ),
           ),
         ),
       ],
@@ -452,22 +638,40 @@ class _SemesterSheet extends StatelessWidget {
     final cs = context.cs;
     return Padding(
       padding: const JournalInsets.only(bottom: 10),
-      child: Row(children: [
-        Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(14)),
-          child: Icon(icon, size: 22, color: cs.onSecondaryContainer),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
-            Text(value, style: context.tt.titleMedium?.copyWith(fontWeight: JournalType.emphasis)),
-          ]),
-        ),
-      ]),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: cs.secondaryContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, size: 22, color: cs.onSecondaryContainer),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: context.tt.labelLarge?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: context.tt.titleMedium?.copyWith(
+                    fontWeight: JournalType.emphasis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -11,7 +11,9 @@ class AppTheme {
   AppTheme._();
 
   /// Есть ли на устройстве динамические цвета (Material You). Обновляется при запуске.
-  static final ValueNotifier<bool> dynamicAvailable = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> dynamicAvailable = ValueNotifier<bool>(
+    false,
+  );
 
   static ColorScheme? _dynLight;
   static ColorScheme? _dynDark;
@@ -23,11 +25,14 @@ class AppTheme {
     _themeCache.clear();
     final has = light != null && dark != null;
     if (dynamicAvailable.value != has) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => dynamicAvailable.value = has);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => dynamicAvailable.value = has,
+      );
     }
   }
 
-  static ColorScheme? dynamicFor(Brightness b) => b == Brightness.dark ? _dynDark : _dynLight;
+  static ColorScheme? dynamicFor(Brightness b) =>
+      b == Brightness.dark ? _dynDark : _dynLight;
 
   /// Схема для выбранной темы и яркости.
   static ColorScheme schemeFor(String id, Brightness b) {
@@ -39,7 +44,8 @@ class AppTheme {
 
   /// Название выбранной темы для подписей.
   static String nameOf(String id, {required bool hasDynamic}) {
-    if (id == AppPalette.auto) return hasDynamic ? 'По обоям' : AppPalette.choices.first.name;
+    if (id == AppPalette.auto)
+      return hasDynamic ? 'По обоям' : AppPalette.choices.first.name;
     return AppPalette.byId(id).name;
   }
 
@@ -61,44 +67,57 @@ class AppTheme {
 
   /// Форма кнопки Material 3 Expressive: в покое капсула, при нажатии — мягкий прямоугольник.
   /// Material сам плавно перетекает между двумя формами.
-  static final WidgetStateProperty<OutlinedBorder> _morph = WidgetStateProperty.resolveWith<OutlinedBorder>(
-    (states) => states.contains(WidgetState.pressed)
-        ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.pressedRadius))
-        : const StadiumBorder(),
-  );
+  static final WidgetStateProperty<OutlinedBorder> _morph =
+      WidgetStateProperty.resolveWith<OutlinedBorder>(
+        (states) => states.contains(WidgetState.pressed)
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  JournalLayout.pressedRadius,
+                ),
+              )
+            : const StadiumBorder(),
+      );
 
   static ThemeData build(ColorScheme source) {
     final s = source;
     final accents = JournalAccents.fromScheme(s);
     final icons = accents.primary.tone;
-    final shape24 = RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.panelRadius));
+    final shape24 = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
+    );
     final base = ThemeData(colorScheme: s);
-    final type = base.textTheme.apply(fontFamily: 'RobotoFlex').copyWith(
-      displayLarge: base.textTheme.displayLarge?.copyWith(
-        fontFamily: 'RobotoFlex',
-        fontWeight: FontWeight.w800,
-        height: .95,
-        fontVariations: const [FontVariation('wght', 850), FontVariation('wdth', 85), FontVariation('opsz', 57)],
-      ),
-      headlineLarge: base.textTheme.headlineLarge?.copyWith(
-        fontFamily: 'RobotoFlex',
-        fontWeight: FontWeight.w800,
-        fontVariations: const [FontVariation('wght', 800), FontVariation('wdth', 100), FontVariation('opsz', 36)],
-      ),
-      titleLarge: base.textTheme.titleLarge?.copyWith(
-        fontFamily: 'RobotoFlex',
-        fontWeight: FontWeight.w700,
-        fontVariations: const [FontVariation('wght', 700), FontVariation('wdth', 100), FontVariation('opsz', 22)],
-      ),
-      bodyLarge: base.textTheme.bodyLarge?.copyWith(
-        fontFamily: 'RobotoFlex',
-        fontVariations: const [FontVariation('wght', 400), FontVariation('wdth', 100), FontVariation('opsz', 16)],
-      ),
-      labelLarge: base.textTheme.labelLarge?.copyWith(
-        fontFamily: 'RobotoFlex',
-        fontWeight: FontWeight.w600,
-        fontVariations: const [FontVariation('wght', 650), FontVariation('wdth', 100), FontVariation('opsz', 14)],
-      ),
+    TextStyle role(
+      double size,
+      double line,
+      FontWeight weight, [
+      double spacing = 0,
+    ]) => TextStyle(
+      fontFamily: 'RobotoFlex',
+      fontSize: size,
+      height: line / size,
+      fontWeight: weight,
+      letterSpacing: spacing,
+      color: s.onSurface,
+    );
+    const regular = FontWeight.w400;
+    const bold = FontWeight.w700;
+    const black = FontWeight.w900;
+    final type = base.textTheme.copyWith(
+      displayLarge: role(128, 128, black, -5),
+      displayMedium: role(72, 72, black, -2),
+      displaySmall: role(48, 53, black, -1),
+      headlineLarge: role(32, 40, black, -.5),
+      headlineMedium: role(24, 32, black, -.2),
+      headlineSmall: role(24, 32, black, -.2),
+      titleLarge: role(20, 26, black),
+      titleMedium: role(16, 24, bold),
+      titleSmall: role(14, 20, bold, .1),
+      bodyLarge: role(16, 24, regular),
+      bodyMedium: role(14, 20, regular),
+      bodySmall: role(12, 16, regular),
+      labelLarge: role(14, 20, bold, .1),
+      labelMedium: role(12, 16, bold, .4),
+      labelSmall: role(12, 16, bold, .4),
     );
     final actionLabel = type.labelLarge!;
     return base.copyWith(
@@ -106,14 +125,16 @@ class AppTheme {
       scaffoldBackgroundColor: s.surface,
       textTheme: type,
       // Экраны скользят по горизонтали: вперёд справа налево, назад обратно.
-      pageTransitionsTheme: const PageTransitionsTheme(builders: {
-        TargetPlatform.android: SlidePageTransitionsBuilder(),
-        TargetPlatform.iOS: SlidePageTransitionsBuilder(),
-        TargetPlatform.macOS: SlidePageTransitionsBuilder(),
-        TargetPlatform.windows: SlidePageTransitionsBuilder(),
-        TargetPlatform.linux: SlidePageTransitionsBuilder(),
-        TargetPlatform.fuchsia: SlidePageTransitionsBuilder(),
-      }),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: SlidePageTransitionsBuilder(),
+          TargetPlatform.iOS: SlidePageTransitionsBuilder(),
+          TargetPlatform.macOS: SlidePageTransitionsBuilder(),
+          TargetPlatform.windows: SlidePageTransitionsBuilder(),
+          TargetPlatform.linux: SlidePageTransitionsBuilder(),
+          TargetPlatform.fuchsia: SlidePageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: AppBarTheme(
         systemOverlayStyle: overlayForSurface(s.surface),
         backgroundColor: s.surface,
@@ -138,29 +159,43 @@ class AppTheme {
         surfaceTintColor: const Color(0x00000000),
         backgroundColor: s.surfaceContainer,
         indicatorColor: icons.bg,
-        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-              color: states.contains(WidgetState.selected) ? icons.fg : s.onSurfaceVariant,
-            )),
-        labelTextStyle: WidgetStateProperty.resolveWith((states) => base.textTheme.labelMedium!.copyWith(
-              fontWeight: states.contains(WidgetState.selected) ? JournalType.emphasis : FontWeight.w500,
-              height: 1.25,
-              letterSpacing: .1,
-              color: states.contains(WidgetState.selected) ? s.onSurface : s.onSurfaceVariant,
-            )),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? icons.fg
+                : s.onSurfaceVariant,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => type.labelMedium!.copyWith(
+            fontWeight: JournalType.emphasis,
+            height: 1.25,
+            letterSpacing: .1,
+            color: states.contains(WidgetState.selected)
+                ? s.onSurface
+                : s.onSurfaceVariant,
+          ),
+        ),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: s.surfaceContainer,
         indicatorColor: icons.bg,
         selectedIconTheme: IconThemeData(color: icons.fg),
-        selectedLabelTextStyle: type.labelMedium?.copyWith(color: s.onSurface, fontWeight: FontWeight.w500),
-        unselectedLabelTextStyle: type.labelMedium?.copyWith(color: s.onSurfaceVariant, fontWeight: FontWeight.w500),
+        selectedLabelTextStyle: type.labelMedium?.copyWith(
+          color: s.onSurface,
+          fontWeight: JournalType.emphasis,
+        ),
+        unselectedLabelTextStyle: type.labelMedium?.copyWith(
+          color: s.onSurfaceVariant,
+          fontWeight: JournalType.emphasis,
+        ),
         useIndicator: true,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(64, 56),
           padding: const JournalInsets.symmetric(horizontal: 24),
-          textStyle: actionLabel.copyWith(fontSize: 16, fontWeight: JournalType.emphasis),
+          textStyle: type.titleMedium,
         ).copyWith(shape: _morph),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -168,14 +203,14 @@ class AppTheme {
           minimumSize: const Size(64, 56),
           padding: const JournalInsets.symmetric(horizontal: 24),
           side: BorderSide(color: s.outlineVariant),
-          textStyle: actionLabel.copyWith(fontSize: 16, fontWeight: JournalType.emphasis),
+          textStyle: type.titleMedium,
         ).copyWith(shape: _morph),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(64, 48),
           padding: const JournalInsets.symmetric(horizontal: 16),
-          textStyle: actionLabel.copyWith(fontSize: 15, fontWeight: JournalType.emphasis),
+          textStyle: type.titleMedium,
         ).copyWith(shape: _morph),
       ),
       iconButtonTheme: IconButtonThemeData(style: ButtonStyle(shape: _morph)),
@@ -186,35 +221,61 @@ class AppTheme {
         focusElevation: 0,
         hoverElevation: 0,
         highlightElevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.panelRadius)),
-        extendedTextStyle: actionLabel.copyWith(fontSize: 15, fontWeight: JournalType.emphasis),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
+        ),
+        extendedTextStyle: type.titleMedium,
       ),
       chipTheme: ChipThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+        ),
         // Выбранный чип залит цветом, обводка у него прозрачная: размер при выборе не меняется.
         side: WidgetStateBorderSide.resolveWith(
-          (states) => BorderSide(color: states.contains(WidgetState.selected) ? const Color(0x00000000) : s.outlineVariant),
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? const Color(0x00000000)
+                : s.outlineVariant,
+          ),
         ),
-        labelStyle: WidgetStateTextStyle.resolveWith((states) => actionLabel.copyWith(
-              color: states.contains(WidgetState.selected) ? s.onSecondaryContainer : s.onSurface,
-            )),
+        labelStyle: WidgetStateTextStyle.resolveWith(
+          (states) => actionLabel.copyWith(
+            color: states.contains(WidgetState.selected)
+                ? s.onSecondaryContainer
+                : s.onSurface,
+          ),
+        ),
         showCheckmark: false,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: s.surfaceContainerHighest.withValues(alpha: 0.6),
-        contentPadding: const JournalInsets.symmetric(horizontal: 16, vertical: 16),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: s.primary, width: 2)),
+        contentPadding: const JournalInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: s.primary, width: 2),
+        ),
         // Значок в поле окрашивается вместе с рамкой, когда в поле ввода курсор.
         prefixIconColor: WidgetStateColor.resolveWith(
-          (states) => states.contains(WidgetState.focused) ? s.primary : s.onSurfaceVariant,
+          (states) => states.contains(WidgetState.focused)
+              ? s.primary
+              : s.onSurfaceVariant,
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         showDragHandle: true,
-        dragHandleSize: const Size(36, 4),
+        dragHandleSize: const Size(32, 4),
         dragHandleColor: s.onSurfaceVariant.withValues(alpha: 0.4),
         clipBehavior: Clip.antiAlias,
         backgroundColor: s.surfaceContainerLow,
@@ -222,20 +283,28 @@ class AppTheme {
         elevation: 0,
         modalElevation: 0,
         shadowColor: const Color(0x00000000),
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(JournalLayout.cardRadius))),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(JournalLayout.cardRadius),
+          ),
+        ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: s.surfaceContainerHigh,
         surfaceTintColor: const Color(0x00000000),
         elevation: 0,
         shadowColor: const Color(0x00000000),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.cardRadius)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         elevation: 0,
-        insetPadding: const JournalInsets.fromLTRB(12, 0, 12, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        insetPadding: const JournalInsets.fromLTRB(16, 0, 16, 12),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.shapeS),
+        ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: s.primary,
@@ -243,11 +312,17 @@ class AppTheme {
       ),
       listTileTheme: ListTileThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        contentPadding: const JournalInsets.symmetric(horizontal: 16, vertical: 2),
+        contentPadding: const JournalInsets.symmetric(
+          horizontal: 16,
+          vertical: 2,
+        ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
-          textStyle: actionLabel.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: actionLabel.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
@@ -261,11 +336,21 @@ class AppTheme {
       ),
       timePickerTheme: TimePickerThemeData(
         backgroundColor: s.surfaceContainerHigh,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.cardRadius)),
-        hourMinuteShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.tileRadius)),
-        dayPeriodShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(JournalLayout.tileRadius)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
+        ),
+        hourMinuteShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+        ),
+        dayPeriodShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+        ),
       ),
-      dividerTheme: DividerThemeData(color: s.outlineVariant.withValues(alpha: 0.6), space: 1, thickness: 1),
+      dividerTheme: DividerThemeData(
+        color: s.outlineVariant.withValues(alpha: 0.6),
+        space: 1,
+        thickness: 1,
+      ),
     );
   }
 }

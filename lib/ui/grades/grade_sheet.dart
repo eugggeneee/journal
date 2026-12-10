@@ -3,20 +3,36 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
-import '../../data/store.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/feedback.dart';
+import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/pickers.dart';
 import '../kit/sheets/sheet.dart';
 
-const _kinds = ['Ответ', 'Контрольная', 'Лабораторная', 'Практическая', 'Самостоятельная', 'Тест', 'Зачёт', 'Экзамен'];
+const _kinds = [
+  'Ответ',
+  'Контрольная',
+  'Лабораторная',
+  'Практическая',
+  'Самостоятельная',
+  'Тест',
+  'Зачёт',
+  'Экзамен',
+];
 
 /// Добавление и правка отметки.
-Future<void> showGradeSheet(BuildContext context, {Grade? edit, String? subject, DateTime? date}) =>
-    showAdaptiveSheet<void>(context, (_) => _GradeForm(edit: edit, subject: subject, date: date));
+Future<void> showGradeSheet(
+  BuildContext context, {
+  Grade? edit,
+  String? subject,
+  DateTime? date,
+}) => showAdaptiveSheet<void>(
+  context,
+  (_) => _GradeForm(edit: edit, subject: subject, date: date),
+);
 
 class _GradeForm extends StatefulWidget {
   const _GradeForm({this.edit, this.subject, this.date});
@@ -32,7 +48,9 @@ class _GradeFormState extends State<_GradeForm> {
   late int? value = widget.edit?.value;
   late DateTime date = widget.edit?.date ?? widget.date ?? today();
   late String kind = widget.edit?.kind ?? '';
-  late final TextEditingController note = TextEditingController(text: widget.edit?.note ?? '');
+  late final TextEditingController note = TextEditingController(
+    text: widget.edit?.note ?? '',
+  );
   int _added = 0;
   bool _seeded = false;
 
@@ -114,55 +132,76 @@ class _GradeFormState extends State<_GradeForm> {
     showUndo(messenger, 'Отметка удалена', () => store.saveGrade(g));
   }
 
-  /// Превью: большая отметка, предмет и дата — меняют цвет вместе с выбранной отметкой.
-  Widget _preview(BuildContext context, AppStore store) {
+  /// Превью отражает введённую отметку, предмет и дату.
+  Widget _preview(BuildContext context) {
     final cs = context.cs;
     final v = value;
-    final tone = v == null ? neutralTone(context) : gradeTone(context, v);
-    final accent = v == null ? cs.surfaceContainerLow : gradeAccent(context, v);
-    final onAccent = v == null ? cs.onSurfaceVariant : onColorFor(accent);
+    final tone = v == null ? neutralTone(context) : primaryTone(cs);
+    final accent = v == null ? cs.surfaceContainerLow : cs.primary;
+    final onAccent = v == null ? cs.onSurfaceVariant : cs.onPrimary;
     final details = [dayCaption(date), if (kind.isNotEmpty) kind].join(' · ');
     return AnimatedContainer(
-      duration: Motion.ms(260),
+      duration: context.motion(Motion.ms(260)),
       curve: Motion.standard,
-      padding: const JournalInsets.all(14),
-      decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(28)),
-      child: Row(children: [
-        AnimatedContainer(
-          duration: Motion.ms(260),
-          curve: Motion.standard,
-          width: 72,
-          height: 72,
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(
-            color: accent,
-            shape: const StarBorder(points: 10, innerRadiusRatio: 0.86, pointRounding: 0.55, valleyRounding: 0.4),
-          ),
-          child: AnimatedSwitcher(
-            duration: Motion.ms(200),
-            transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: FadeTransition(opacity: anim, child: child)),
-            child: Text(
-              v == null ? '–' : '$v',
-              key: ValueKey(v),
-              style: TextStyle(fontSize: v == 10 ? 26 : 30, fontWeight: JournalType.heading, color: onAccent, height: 1),
-            ),
-          ),
+      padding: const JournalInsets.all(16),
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(28),
+          topRight: Radius.circular(28),
+          bottomRight: Radius.circular(28),
+          bottomLeft: Radius.circular(12),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(
-              subject.isEmpty ? 'Предмет не выбран' : subject,
-              style: context.tt.titleMedium?.copyWith(color: tone.fg, fontWeight: JournalType.heading),
+      ),
+      child: Row(
+        children: [
+          AnimatedContainer(
+            duration: context.motion(Motion.ms(260)),
+            curve: Motion.standard,
+            width: 60,
+            height: 60,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: accent,
+              shape: expressiveShape(JournalShape.cookie),
             ),
-            const SizedBox(height: 2),
-            Text(
-              details,
-              style: context.tt.bodyMedium?.copyWith(color: tone.fg.withValues(alpha: 0.85)),
+            child: AnimatedSwitcher(
+              duration: context.motion(Motion.ms(200)),
+              transitionBuilder: (child, anim) =>
+                  FadeTransition(opacity: anim, child: child),
+              child: Padding(
+                key: ValueKey(v),
+                padding: const JournalInsets.all(8),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    v == null ? '–' : '$v',
+                    style: context.tt.headlineMedium?.copyWith(color: onAccent),
+                  ),
+                ),
+              ),
             ),
-          ]),
-        ),
-      ]),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  subject.isEmpty ? 'Предмет не выбран' : subject,
+                  style: context.tt.titleLarge?.copyWith(color: tone.fg),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  details,
+                  style: context.tt.bodyMedium?.copyWith(color: tone.fg),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -170,63 +209,104 @@ class _GradeFormState extends State<_GradeForm> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final sched = store.cachedSchedule(store.settings.group, date);
-    final suggested = <String>[if (sched != null) for (final s in sched.slots) ...s.subjects];
+    final suggested = <String>[
+      if (sched != null)
+        for (final s in sched.slots) ...s.subjects,
+    ];
     final editing = widget.edit != null;
-
 
     return SheetScaffold(
       title: editing ? 'Изменить отметку' : 'Новая отметка',
-      subtitle: _added > 0 ? 'Добавлено подряд: $_added' : (editing ? 'Редактирование' : 'Запись в журнал'),
-      leading: IconBox(icon: Icons.star_rounded, size: 52),
+      subtitle: _added > 0
+          ? 'Добавлено подряд: $_added'
+          : (editing ? 'Редактирование' : 'Запись в журнал'),
+      leading: CookieIcon(icon: Icons.star_outline_rounded, size: 56),
       trailing: editing
-          ? IconButton(
+          ? IconButton.filled(
               tooltip: 'Удалить отметку',
-              icon: Icon(Icons.delete_outline_rounded, color: iconTone(context.cs).fg),
+              style: IconButton.styleFrom(
+                backgroundColor: context.cs.errorContainer,
+                foregroundColor: context.cs.onErrorContainer,
+              ),
+              icon: const Icon(Icons.delete_outline_rounded),
               onPressed: _delete,
             )
           : null,
-      footer: Column(mainAxisSize: MainAxisSize.min, children: [
-        MotionSize(
-          duration: Motion.ms(200),
-          child: _canSave
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const JournalInsets.only(bottom: 10),
-                  child: Text(
-                    subject.isEmpty && value == null ? 'Выберите отметку и предмет' : (subject.isEmpty ? 'Выберите предмет' : 'Выберите отметку'),
-                    style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MotionSize(
+            duration: Motion.ms(200),
+            child: _canSave
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const JournalInsets.only(bottom: 10),
+                    child: Text(
+                      subject.isEmpty && value == null
+                          ? 'Выберите отметку и предмет'
+                          : (subject.isEmpty
+                                ? 'Выберите предмет'
+                                : 'Выберите отметку'),
+                      style: context.tt.bodySmall?.copyWith(
+                        color: context.cs.onSurfaceVariant,
+                      ),
+                    ),
                   ),
+          ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final save = FilledButton.icon(
+                icon: const Icon(Icons.check_rounded, size: 22),
+                onPressed: _canSave ? () => _commit(another: false) : null,
+                label: Text(
+                  editing ? 'Готово' : 'Сохранить',
+                  textAlign: TextAlign.center,
                 ),
-        ),
-        Row(children: [
-          if (!editing) ...[
-            Expanded(
-              child: OutlinedButton.icon(
+              );
+              if (editing) return SizedBox(width: double.infinity, child: save);
+              final another = OutlinedButton.icon(
                 icon: const Icon(Icons.library_add_rounded, size: 20),
                 onPressed: _canSave ? () => _commit(another: true) : null,
-                label: const Text('Ещё одну'),
-              ),
-            ),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            flex: editing ? 1 : 2,
-            child: FilledButton.icon(
-              icon: const Icon(Icons.check_rounded, size: 22),
-              onPressed: _canSave ? () => _commit(another: false) : null,
-              label: Text(editing ? 'Готово' : 'Сохранить'),
-            ),
+                label: const Text('Ещё одну', textAlign: TextAlign.center),
+              );
+              final effectiveWidth =
+                  box.maxWidth *
+                  16 /
+                  MediaQuery.textScalerOf(context).scale(16);
+              // Две кнопки не должны отнимать место у формы при крупных шрифтах.
+              if (effectiveWidth < 300) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [save, const SizedBox(height: 8), another],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: another),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 2, child: save),
+                ],
+              );
+            },
           ),
-        ]),
-      ]),
+        ],
+      ),
       children: [
-        _preview(context, store),
-        const FieldLabel('Отметка', top: 20),
+        _preview(context),
+        const FieldLabel('Отметка', top: 16),
         GradePad(value: value, onChanged: (v) => setState(() => value = v)),
-        const SizedBox(height: 20),
-        SubjectPicker(selected: subject, suggested: suggested, onSelect: (s) => setState(() => subject = s)),
-        const SizedBox(height: 12),
-        KindPicker(kind: kind, kinds: _kinds, onChanged: (k) => setState(() => kind = k)),
+        const SizedBox(height: 16),
+        SubjectPicker(
+          selected: subject,
+          suggested: suggested,
+          onSelect: (s) => setState(() => subject = s),
+        ),
+        const SizedBox(height: 4),
+        KindPicker(
+          kind: kind,
+          kinds: _kinds,
+          onChanged: (k) => setState(() => kind = k),
+        ),
         FieldLabel('Дата', trailing: dayCaption(date)),
         DayChips(date: date, onChanged: (d) => setState(() => date = d)),
         const SizedBox(height: 20),
