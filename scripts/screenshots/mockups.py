@@ -82,7 +82,7 @@ def headline(draw, origin, text, size, ink):
         baseline += round(.83 * size)
 
 
-def phone(canvas, pack, key, finish, center, height):
+def phone(canvas, pack, key, finish, center, height, rotation=0):
     screen = pack / 'ios' / key
     existing = screen.with_name(f'{screen.name}-framed-{finish}.webp')
     if existing.is_file():
@@ -92,6 +92,8 @@ def phone(canvas, pack, key, finish, center, height):
         with Image.open(screen.with_name(f'{screen.name}-raw.webp')) as raw:
             layer = framed(raw.convert('RGB'), finish)
     layer.thumbnail((canvas.width, height), Image.Resampling.LANCZOS)
+    if rotation:
+        layer = layer.rotate(rotation, resample=Image.Resampling.BICUBIC, expand=True)
     x, y = center[0] - layer.width // 2, center[1] - layer.height // 2
     shadow = Image.new('L', canvas.size)
     shadow.paste(layer.getchannel('A'), (x + 10, y + 18))
