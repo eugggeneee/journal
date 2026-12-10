@@ -341,7 +341,7 @@ void main() {
     }
   });
 
-  testWidgets('подпись минут белая без обводки, заливка темы сохранена', (tester) async {
+  testWidgets('цвет подписи минут совпадает с плашкой времени только в светлой теме', (tester) async {
     final time = DateTime(2026, 11, 18, 10, 19);
     double contrast(Color a, Color b) {
       final x = a.computeLuminance(), y = b.computeLuminance();
@@ -361,7 +361,15 @@ void main() {
             final colors = Theme.of(tester.element(badge)).colorScheme;
             expect(box.color, Color.alphaBlend(
               colors.onPrimaryContainer.withValues(alpha: .32), colors.primaryContainer));
-            expect(text.style!.color, Colors.white);
+            final timeBadge = tester
+                .element(find.byKey(const ValueKey('home-timer-end-time')))
+                .findAncestorWidgetOfExactType<DecoratedBox>()!;
+            expect(
+              text.style!.color,
+              brightness == Brightness.light
+                  ? (timeBadge.decoration as BoxDecoration).color
+                  : Colors.white,
+            );
             expect(text.style!.shadows ?? const [], isEmpty);
           } else {
             expect(contrast(box.color!, text.style!.color!), greaterThanOrEqualTo(4.5),

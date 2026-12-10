@@ -244,7 +244,14 @@ class DayCard extends StatelessWidget {
       ),
       child: Padding(
         padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Text('мин', style: labelStyle?.copyWith(color: journalWhiteInk)),
+        child: Text(
+          'мин',
+          style: labelStyle?.copyWith(
+            color: Theme.of(context).brightness == Brightness.light
+                ? fg
+                : journalWhiteInk,
+          ),
+        ),
       ),
     );
     final reasonText = Text(
