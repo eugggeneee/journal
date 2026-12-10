@@ -226,7 +226,7 @@ class DayCard extends StatelessWidget {
     }
 
     final noteFill = tint(.16);
-    final unitFill = tint(.32);
+    final unitTone = whiteInkTone(tint(.32));
     final labelStyle = tt.labelMedium?.copyWith(
       fontWeight: JournalType.emphasis,
       height: 1.12,
@@ -234,7 +234,7 @@ class DayCard extends StatelessWidget {
     final unit = DecoratedBox(
       key: const ValueKey('home-timer-minute-unit'),
       decoration: BoxDecoration(
-        color: unitFill,
+        color: unitTone.bg,
         borderRadius: const BorderRadiusDirectional.only(
           topStart: Radius.circular(14),
           topEnd: Radius.circular(8),
@@ -244,10 +244,7 @@ class DayCard extends StatelessWidget {
       ),
       child: Padding(
         padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Text(
-          'мин',
-          style: labelStyle?.copyWith(color: readableInk(unitFill, fg)),
-        ),
+        child: Text('мин', style: labelStyle?.copyWith(color: unitTone.fg)),
       ),
     );
     final reasonText = Text(

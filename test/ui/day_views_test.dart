@@ -359,6 +359,9 @@ void main() {
           final text = tester.widget<Text>(find.descendant(of: badge, matching: textFinder));
           expect(contrast(box.color!, text.style!.color!), greaterThanOrEqualTo(4.5),
               reason: '${palette.id}/${brightness.name}/$fillKey');
+          if (fillKey == 'home-timer-minute-unit') {
+            expect(text.style!.color, Colors.white);
+          }
         }
         final timeLabel = find.byKey(const ValueKey('home-timer-end-time'));
         expect(tester.widget<Text>(timeLabel).data, 'в 11:20');
