@@ -8,11 +8,11 @@ from PIL import Image, ImageColor, ImageDraw
 # Render the outer wings first, then the shoulders and centre. Each screen keeps
 # its own contrast and palette; no tinting or stretching of the captures.
 DEVICES = (
-    ('lavender', 'light', 'purple', (333, 852), 630, 17),
-    ('dark', 'dark', 'mono', (1738, 894), 640, -17),
-    ('sage', 'light', 'teal', (650, 735), 705, 9),
-    ('light', 'light', 'mono', (1434, 754), 714, -9),
-    ('mist-blue', 'light', 'lightBlue', (1036, 742), 832, 0),
+    ('lavender', 'light', 'purple', (355, 900), 630, 17),
+    ('dark', 'dark', 'mono', (1718, 942), 640, -17),
+    ('sage', 'light', 'teal', (667, 783), 705, 9),
+    ('light', 'light', 'mono', (1417, 802), 714, -9),
+    ('mist-blue', 'light', 'lightBlue', (1036, 790), 832, 0),
 )
 
 
@@ -59,17 +59,6 @@ def personalization(pack, logo, channel):
             (1432, 1276, 1566, 1253, 1678, 1168),
             (1844, 1042, 2040, 1168, 2104, 1132),
         ], [(2104, 1354)], sage)
-
-        # One off-axis four-petal mark carries the empty upper right corner.
-        star = mix(surface, accent, .69)
-        shape(draw, (1814, 103), [
-            (1832, 187, 1844, 210, 1927, 231),
-            (1848, 250, 1829, 270, 1814, 354),
-            (1793, 273, 1775, 250, 1699, 231),
-            (1774, 210, 1793, 182, 1814, 103),
-        ], [], star)
-        draw.ellipse((1934, 177, 1960, 203), fill=star)
-        draw.ellipse((1871, 347, 1886, 362), fill=star)
 
         for finish, source_mode, theme, center, height, angle in DEVICES:
             phone(canvas, pack, f'{source_mode}/home-{theme}', finish,
