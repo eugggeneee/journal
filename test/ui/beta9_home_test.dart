@@ -180,8 +180,8 @@ void main() {
           findsOneWidget,
         );
         expect(
-          tester.getRect(digits).right,
-          lessThan(tester.getRect(find.text('мин')).left),
+          tester.getRect(digits).top,
+          lessThan(tester.getRect(find.text('мин')).top),
         );
         expect(tester.takeException(), isNull);
       }
