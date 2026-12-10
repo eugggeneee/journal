@@ -60,17 +60,6 @@ def personalization(pack, logo, channel):
             (1844, 1042, 2040, 1168, 2104, 1132),
         ], [(2104, 1354)], sage)
 
-        # One off-axis four-petal mark carries the empty upper right corner.
-        star = mix(surface, accent, .69)
-        shape(draw, (1814, 103), [
-            (1832, 187, 1844, 210, 1927, 231),
-            (1848, 250, 1829, 270, 1814, 354),
-            (1793, 273, 1775, 250, 1699, 231),
-            (1774, 210, 1793, 182, 1814, 103),
-        ], [], star)
-        draw.ellipse((1934, 177, 1960, 203), fill=star)
-        draw.ellipse((1871, 347, 1886, 362), fill=star)
-
         for finish, source_mode, theme, center, height, angle in DEVICES:
             phone(canvas, pack, f'{source_mode}/home-{theme}', finish,
                   center, height, rotation=angle)
