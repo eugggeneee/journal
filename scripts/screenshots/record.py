@@ -44,6 +44,27 @@ def iphone():
 
 
 def capture(app, output):
+    # Capture-only correction for the immutable beta.8 release: the calendar
+    # shot scrolls the switch out of the lazy sliver before the journal shot.
+    # No app source or release artifacts are modified.
+    if os.environ.get('TAG') == 'v1.0.4-beta.8':
+        scenario = app / 'integration_test/journal_screens_test.dart'
+        source = scenario.read_text(encoding='utf-8')
+        original = "      await journal('$brightness/absence-journal');"
+        # Reset the enclosing vertical scrollable directly, rather than trying
+        # to locate the switch while it has no mounted element.
+        fixed = """      final calendarScroll = find.byWidgetPredicate(
+        (widget) => widget is Scrollable &&
+          (widget.axisDirection == AxisDirection.down ||
+            widget.axisDirection == AxisDirection.up),
+      ).first;
+      final position = tester.state<ScrollableState>(calendarScroll).position;
+      position.jumpTo(position.minScrollExtent);
+      await settle();
+""" + original
+        if source.count(original) != 1:
+            raise RuntimeError('Unexpected beta.8 capture scenario')
+        scenario.write_text(source.replace(original, fixed), encoding='utf-8')
     device, info = iphone()
     output.mkdir(parents=True, exist_ok=True)
     (output/'device.json').write_text(json.dumps(info, ensure_ascii=False), encoding='utf-8')
