@@ -193,10 +193,24 @@ class DayCard extends StatelessWidget {
         ),
       ],
     );
-    final endLabel = '$reason\nв ${fmtMin(minute + left)}';
+    final endTime = fmtMin(minute + left);
+    final endLabel = '$reason\nв $endTime';
+    final showHours = left > 60;
+    final hours = left ~/ 60;
+    final minutes = showHours ? left % 60 : left;
+    final minuteDigits = showHours
+        ? minutes.toString().padLeft(2, '0')
+        : '$minutes';
+    final durationLabel = showHours
+        ? '$hours ч $minuteDigits мин'
+        : '$minutes мин';
+    final spokenMinutes = plural(minutes, 'минута', 'минуты', 'минут');
+    final spokenDuration = showHours
+        ? '${hoursText(hours)} $minutes $spokenMinutes'
+        : '$minutes $spokenMinutes';
     final endStyle = tt.titleMedium?.copyWith(color: fg);
-    // Отдельное начертание только для минут. Пояснение, часы и число
-    // пар в остальных сценариях остаются в стандартном шрифте приложения.
+    // Rampart One используется только для цифр отсчёта; единицы и
+    // пояснение остаются в интерфейсном шрифте.
     final digits = TextStyle(
       color: fg,
       fontFamily: 'JournalTimerDigits',
@@ -205,12 +219,53 @@ class DayCard extends StatelessWidget {
       letterSpacing: -2,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final unitStyle = tt.headlineMedium?.copyWith(
+      color: fg,
+      fontWeight: JournalType.heading,
+      height: 1,
+    );
     final timer = LayoutBuilder(
       builder: (context, box) {
+        if (showHours) {
+          return Semantics(
+            label: '$spokenDuration $reason в $endTime',
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text.rich(
+                    TextSpan(
+                      style: unitStyle,
+                      children: [
+                        TextSpan(
+                          text: '$hours',
+                          style: digits.copyWith(fontSize: 106),
+                        ),
+                        const TextSpan(text: ' ч '),
+                        TextSpan(
+                          text: minuteDigits,
+                          style: digits.copyWith(fontSize: 106),
+                        ),
+                        const TextSpan(text: ' мин'),
+                      ],
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
+                    textScaler: compact ? TextScaler.noScaling : null,
+                  ),
+                ),
+                Text('$reason в $endTime', style: endStyle),
+              ],
+            ),
+          );
+        }
         final separateLabel =
             box.maxWidth < MediaQuery.textScalerOf(context).scale(250);
         return Semantics(
-          label: '$left мин $reason в ${fmtMin(minute + left)}',
+          label: '$spokenDuration $reason в $endTime',
           excludeSemantics: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -242,14 +297,7 @@ class DayCard extends StatelessWidget {
                         children: [
                           FittedBox(
                             fit: BoxFit.scaleDown,
-                            child: Text(
-                              'мин',
-                              style: tt.headlineMedium?.copyWith(
-                                color: fg,
-                                fontWeight: JournalType.heading,
-                                height: 1,
-                              ),
-                            ),
+                            child: Text('мин', style: unitStyle),
                           ),
                           if (!separateLabel) Text(endLabel, style: endStyle),
                         ],
@@ -258,8 +306,7 @@ class DayCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (separateLabel)
-                Text('$reason в ${fmtMin(minute + left)}', style: endStyle),
+              if (separateLabel) Text('$reason в $endTime', style: endStyle),
             ],
           ),
         );
@@ -323,9 +370,13 @@ class DayCard extends StatelessWidget {
                   horizontal: 12,
                   vertical: 6,
                 ),
-                child: Text(
-                  '$left мин $reason',
-                  style: tt.labelMedium?.copyWith(color: tone.bg),
+                child: Semantics(
+                  label: '$spokenDuration $reason в $endTime',
+                  excludeSemantics: true,
+                  child: Text(
+                    '$durationLabel $reason',
+                    style: tt.labelMedium?.copyWith(color: tone.bg),
+                  ),
                 ),
               ),
             ),
