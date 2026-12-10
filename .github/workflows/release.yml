@@ -256,7 +256,7 @@ jobs:
     needs: [meta, android, ios]
     runs-on: ubuntu-latest
     permissions:
-      actions: write         # запустить съёмку после стабильного выпуска
+      actions: write         # запустить галерею после публикации
       contents: write        # создать релиз и загрузить файлы
       id-token: write        # подпись-аттестация сборок
       attestations: write
@@ -347,6 +347,10 @@ jobs:
               "${FLAGS[@]}"
           fi
 
-      - name: Собрать галерею опубликованного стабильного релиза
-        if: ${{ !contains(needs.meta.outputs.tag, '-') }}
-        run: gh workflow run screenshots.yml --ref main -f channel=stable
+      - name: Собрать галерею опубликованного релиза или беты
+        if: ${{ !contains(needs.meta.outputs.tag, '-rc.') }}
+        run: |
+          set -euo pipefail
+          channel=stable
+          if [[ "$TAG" == *-beta.* ]]; then channel=beta; fi
+          gh workflow run screenshots.yml --ref main -f "channel=$channel"

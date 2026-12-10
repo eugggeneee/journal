@@ -6,23 +6,24 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-FRAMES = Path(__file__).parent / 'frames'
-FINISHES = ('light', 'dark')
-POSTERS = ('overview', 'day', 'schedule', 'journal', 'teacher')
+from frame_finishes import FINISH_TONES, FRAMES, shell
+
+MODES = ('light', 'dark')
+FINISHES = (*MODES, *FINISH_TONES)
+POSTERS = ('overview', 'day', 'schedule', 'journal', 'teacher', 'personalization')
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=len(FINISHES))
 def frame_layers(finish, width, height):
-    with Image.open(FRAMES / f'iphone-{finish}.png') as source:
-        shell = source.convert('RGBA')
-    openings = shell.getchannel('A').point(lambda a: 255 if a < 128 else 0)
-    ImageDraw.floodfill(openings, (shell.width // 2, shell.height // 2), 128)
+    housing = shell(finish)
+    openings = housing.getchannel('A').point(lambda a: 255 if a < 128 else 0)
+    ImageDraw.floodfill(openings, (housing.width // 2, housing.height // 2), 128)
     screen = openings.point(lambda value: 255 if value == 128 else 0)
     left, top, right, bottom = screen.getbbox()
     sx, sy = width / (right - left), height / (bottom - top)
-    size = (round(shell.width * sx), round(shell.height * sy))
+    size = (round(housing.width * sx), round(housing.height * sy))
     screen = screen.filter(ImageFilter.MaxFilter(5))
-    return (shell.resize(size, Image.Resampling.LANCZOS),
+    return (housing.resize(size, Image.Resampling.LANCZOS),
             screen.resize(size, Image.Resampling.LANCZOS),
             (round(left * sx), round(top * sy)))
 
@@ -82,8 +83,14 @@ def headline(draw, origin, text, size, ink):
 
 
 def phone(canvas, pack, key, finish, center, height):
-    with Image.open(pack / 'ios' / (key + '-framed-' + finish + '.webp')) as source:
-        layer = source.convert('RGBA')
+    screen = pack / 'ios' / key
+    existing = screen.with_name(f'{screen.name}-framed-{finish}.webp')
+    if existing.is_file():
+        with Image.open(existing) as source:
+            layer = source.convert('RGBA')
+    else:
+        with Image.open(screen.with_name(f'{screen.name}-raw.webp')) as raw:
+            layer = framed(raw.convert('RGB'), finish)
     layer.thumbnail((canvas.width, height), Image.Resampling.LANCZOS)
     x, y = center[0] - layer.width // 2, center[1] - layer.height // 2
     shadow = Image.new('L', canvas.size)
@@ -135,7 +142,7 @@ def posters(pack, logo, channel):
     }
     palettes = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
     standard = json.loads(palettes.read_text(encoding='utf-8'))['default']
-    for mode in FINISHES:
+    for mode in MODES:
         alternate = logo.with_name('logo-dark.png')
         with Image.open(alternate if mode == 'dark' and alternate.is_file() else logo) as source:
             icon = source.convert('RGBA')
@@ -191,3 +198,6 @@ def posters(pack, logo, channel):
             brand(canvas, icon, (origin[0], 64), scheme['onSurface'], field,
                   scheme['onPrimaryContainer'], channel == 'beta')
             canvas.save(pack / poster_path(name, mode), quality=94, method=4)
+
+    from personalization import personalization
+    personalization(pack, logo, channel)

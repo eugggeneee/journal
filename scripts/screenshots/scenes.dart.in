@@ -13,6 +13,7 @@ import 'package:journal/logic/schedule/schedule_parser.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/logic/schedule/day_rules.dart';
 import 'package:journal/ui/absences/absence_sheet.dart';
+import 'package:journal/ui/absences/absences_page.dart';
 import 'package:journal/ui/grades/grade_sheet.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
 import 'package:journal/ui/grades/subject_page.dart';
@@ -238,6 +239,18 @@ void main() {
       await shot('$brightness/absences');
       await scroll(-370);
       await shot('$brightness/absence-calendar');
+      // Outside the lazy viewport the tab switch may not have an element.
+      final absenceScroll = find.descendant(
+        of: find.byType(AbsencesPage),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Scrollable &&
+              (widget.axisDirection == AxisDirection.down ||
+                  widget.axisDirection == AxisDirection.up),
+        ),
+      ).first;
+      final position = tester.state<ScrollableState>(absenceScroll).position;
+      position.jumpTo(position.minScrollExtent);
+      await settle();
       await journal('$brightness/absence-journal');
       await sheet('$brightness/absence-form', () => showAbsenceForm(context(), edit: store.absences.firstWhere((row) => row.id == 'absence-0')));
       await page('$brightness/tasks', const TasksPage());

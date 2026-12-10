@@ -4,14 +4,14 @@ from tempfile import TemporaryDirectory
 import subprocess
 import hashlib
 import json
-import shutil
 import os
 import sys
 from pathlib import Path
 
 from PIL import Image
 
-from mockups import FINISHES, FRAMES, POSTERS, framed, poster_path, posters
+from frame_finishes import FRAMES, color_frames
+from mockups import FINISHES, MODES, POSTERS, framed, poster_path, posters
 
 SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-schedule-range teacher-schedule-picker rest-day-mark grade-journal absence-calendar absence-journal home-compact schedule lesson mark absence-quick whole-day grades subject grade-form '
           'absences absence-form tasks task-form settings appearance theme-picker layout schedule-settings '
@@ -44,8 +44,8 @@ def digest(path):
 def recipe_hashes(scenes):
     tool = Path(__file__).resolve().parent
     spec = hashlib.sha256()
-    for file in [tool / 'pack.py', tool / 'mockups.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
-                 *(FRAMES / f'iphone-{finish}.png' for finish in FINISHES)]:
+    for file in [tool / 'pack.py', tool / 'mockups.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
+                 *(FRAMES / f'iphone-{finish}.png' for finish in MODES)]:
         data = file.read_bytes()
         if file.suffix == '.py':
             data = data.replace(b'\r\n', b'\n')
@@ -60,11 +60,11 @@ def names(ids):
 
 
 def media_names(scenes):
-    kinds = ['raw', *(f'framed-{finish}' for finish in FINISHES)]
-    return ({f'ios/{mode}/{scene}-{kind}.webp' for mode in ('light', 'dark')
+    kinds = ['raw', *(f'framed-{finish}' for finish in MODES)]
+    return ({f'ios/{mode}/{scene}-{kind}.webp' for mode in MODES
              for scene in scenes for kind in kinds}
             | {f'frames/iphone-{finish}.png' for finish in FINISHES}
-            | {poster_path(name, mode) for name in POSTERS for mode in FINISHES})
+            | {poster_path(name, mode) for name in POSTERS for mode in MODES})
 
 
 def complete(root, tag, scenes, commit):
@@ -97,7 +97,7 @@ def make(source, output, app, tag, commit):
     if len(scenes) != 61 or len(set(scenes)) != 61:
         raise ValueError('gallery-v2 требует 61 различных сцен')
     size = None
-    for mode in ('light', 'dark'):
+    for mode in MODES:
         folder = source / mode
         if {p.stem for p in folder.glob('*.png')} != set(scenes):
             raise ValueError(f'Неполная съёмка iOS/{mode}')
@@ -110,11 +110,11 @@ def make(source, output, app, tag, commit):
             if raw.size != size or raw.size != (1206, 2622) or raw.getbbox() is None:
                 raise ValueError(f'Некорректный кадр {folder / name}')
             raw.save(dest / (name + '-raw.webp'), lossless=True, method=2)
-            for finish in FINISHES:
+            for finish in MODES:
                 framed(raw, finish).save(dest / f'{name}-framed-{finish}.webp', quality=94, method=3)
 
     device['width'], device['height'] = size
-    shutil.copytree(FRAMES, output / 'frames')
+    color_frames(output / 'frames')
     for finish in FINISHES:
         with Image.open(output / 'frames' / f'iphone-{finish}.png') as frame:
             if frame.mode != 'RGBA' or frame.getpixel((0, 0))[3] or frame.getchannel('A').getextrema() != (0, 255):
@@ -129,7 +129,9 @@ def make(source, output, app, tag, commit):
              'Группа 0000. Все записи и имена вымышлены.', '',
              '[Версия, номер сборки и дата пересборки](build.json)', '',
              '[Светлая тема](ios/light/) · [Тёмная тема](ios/dark/) · [Рамки PNG](frames/) · [Фирменные макеты](mockups/)', '',
-             'raw — исходный кадр. framed-light и framed-dark — светлый и тёмный корпус на прозрачном фоне.', '',
+             'raw — исходный кадр. framed-light и framed-dark — белый и чёрный корпуса на прозрачном фоне.',
+             'В папке frames пять отдельных рамок iPhone 17: White, Black, Lavender, Sage и Mist Blue.', '',
+             '[Персонализация: светлый постер](mockups/personalization.webp) · [Тёмный постер](mockups/personalization-dark.webp)', '',
              '![Journal — расписание, главная и отметки](mockups/overview.webp)', '']
     (output / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
     if not complete(output, tag, scenes, commit):
