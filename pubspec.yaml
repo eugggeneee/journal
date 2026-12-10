@@ -1,7 +1,7 @@
 name: journal
 description: "Journal — МГТЭК · Дневник: расписание, отметки и пропуски."
 publish_to: none
-version: 1.0.4-beta.7+33
+version: 1.0.4-beta.8+34
 
 environment:
   sdk: '>=3.13.0 <4.0.0'
