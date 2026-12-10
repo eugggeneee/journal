@@ -59,11 +59,17 @@ class DayMetrics extends StatelessWidget {
       JournalLayout.heroRadius - (compact ? 8 : 16),
     );
 
-    Widget line(String text, TextStyle? style, {Key? key}) => FittedBox(
+    final scaler = MediaQuery.textScalerOf(context);
+    Widget line(String text, TextStyle? style, {Key? key}) => SizedBox(
       key: key,
-      alignment: AlignmentDirectional.centerStart,
-      fit: BoxFit.scaleDown,
-      child: Text(text, style: style?.copyWith(height: 1.15), maxLines: 1),
+      // Reserve the same row height in every tile, even when one label
+      // needs to shrink to fit its width or the system swaps the fallback.
+      height: scaler.scale(style?.fontSize ?? 14) * 1.15,
+      child: FittedBox(
+        alignment: AlignmentDirectional.topStart,
+        fit: BoxFit.scaleDown,
+        child: Text(text, style: style?.copyWith(height: 1.15), maxLines: 1),
+      ),
     );
 
     final row = Row(
