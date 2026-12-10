@@ -8,11 +8,11 @@ from PIL import Image, ImageColor, ImageDraw
 # Render the outer wings first, then the shoulders and centre. Each screen keeps
 # its own contrast and palette; no tinting or stretching of the captures.
 DEVICES = (
-    ('lavender', 'light', 'purple', (333, 852), 630, 17),
-    ('dark', 'dark', 'mono', (1738, 894), 640, -17),
-    ('sage', 'light', 'teal', (650, 735), 705, 9),
-    ('light', 'light', 'mono', (1434, 754), 714, -9),
-    ('mist-blue', 'light', 'lightBlue', (1036, 742), 832, 0),
+    ('lavender', 'light', 'purple', (355, 900), 630, 17),
+    ('dark', 'dark', 'mono', (1718, 942), 640, -17),
+    ('sage', 'light', 'teal', (667, 783), 705, 9),
+    ('light', 'light', 'mono', (1417, 802), 714, -9),
+    ('mist-blue', 'light', 'lightBlue', (1036, 790), 832, 0),
 )
 
 
