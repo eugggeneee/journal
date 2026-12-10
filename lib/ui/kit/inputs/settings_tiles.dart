@@ -79,6 +79,7 @@ class BadgeRow extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.titleBadge,
     this.trailing,
     this.showChevron = true,
     this.plain = false,
@@ -87,6 +88,7 @@ class BadgeRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
+  final Widget? titleBadge;
   final Widget? trailing;
   final bool showChevron;
   final bool plain;
@@ -96,6 +98,7 @@ class BadgeRow extends StatelessWidget {
   Widget build(BuildContext context) => JournalRow(
     leading: SettingsBadge(icon: icon, tone: tone, plain: plain),
     title: title,
+    titleBadge: titleBadge,
     subtitle: subtitle,
     trailing:
         trailing ??

@@ -39,6 +39,24 @@ void main() {
     );
   }
 
+  test('полный публичный номер и признак беты относятся к одной версии', () {
+    for (final (raw, expected, isBeta) in [
+      (' v1.0.4-beta.9+49 ', '1.0.4-beta.9', true),
+      ('1.0.4', '1.0.4', false),
+      ('v1.0.4-rc.2', '1.0.4-rc.2', false),
+      ('1.0.4.a2+50', '1.0.4.a2', false),
+    ]) {
+      final result = updates(raw, 'v1.0.3');
+      expect(result.installed, expected);
+      expect(result.isBeta, isBeta);
+    }
+    expect(ReleaseUpdates.resolveInstalledVersion(''), isNotEmpty);
+    expect(
+      ReleaseUpdates.resolveInstalledVersion('некорректная версия'),
+      ReleaseUpdates.resolveInstalledVersion(''),
+    );
+  });
+
   test(
     'релиз после беты виден в настройках, сообщение появляется один раз',
     () async {

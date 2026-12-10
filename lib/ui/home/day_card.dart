@@ -195,6 +195,19 @@ class DayCard extends StatelessWidget {
     );
     final endLabel = '$reason\nв ${fmtMin(minute + left)}';
     final endStyle = tt.titleMedium?.copyWith(color: fg);
+    // Это отдельный акцент главной. Наклон задаётся родной осью Roboto Flex,
+    // табличные цифры сохраняют одинаковую ширину при смене минут.
+    final digits = JournalType.countdown.copyWith(
+      color: fg,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -2,
+      fontVariations: const [
+        FontVariation('wght', 850),
+        FontVariation('wdth', 108),
+        FontVariation('opsz', 96),
+        FontVariation('slnt', -8),
+      ],
+    );
     final timer = LayoutBuilder(
       builder: (context, box) {
         final separateLabel =
@@ -214,7 +227,7 @@ class DayCard extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         '$left',
-                        style: JournalType.countdown.copyWith(color: fg),
+                        style: digits,
                         textScaler: compact ? TextScaler.noScaling : null,
                       ),
                     ),
@@ -298,51 +311,35 @@ class DayCard extends StatelessWidget {
                 ],
               ),
             ),
-          if (folded && reason.isNotEmpty)
-            Row(
-              children: [
-                Flexible(
-                  flex: 2,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: fg,
-                      borderRadius: BorderRadius.circular(100),
-                    ),
-                    padding: const JournalInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    child: Text(
-                      '$left мин $reason',
-                      style: tt.labelMedium?.copyWith(color: tone.bg),
-                    ),
-                  ),
+          if (folded && reason.isNotEmpty) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: fg,
+                  borderRadius: BorderRadius.circular(100),
                 ),
-                const SizedBox(width: 4),
-                Expanded(
-                  flex: 3,
-                  child: DayBar(
-                    slots: slots,
-                    profile: profile,
-                    minute: minute,
-                    fg: fg,
-                    bg: tone.bg,
-                    compact: true,
-                    onOpen: (slot) => showLessonSheet(context, now, slot),
-                  ),
+                padding: const JournalInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
                 ),
-              ],
-            )
-          else
-            DayBar(
-              slots: slots,
-              profile: profile,
-              minute: minute,
-              fg: fg,
-              bg: tone.bg,
-              compact: compact,
-              onOpen: (slot) => showLessonSheet(context, now, slot),
+                child: Text(
+                  '$left мин $reason',
+                  style: tt.labelMedium?.copyWith(color: tone.bg),
+                ),
+              ),
             ),
+            const SizedBox(height: 4),
+          ],
+          DayBar(
+            slots: slots,
+            profile: profile,
+            minute: minute,
+            fg: fg,
+            bg: tone.bg,
+            compact: compact,
+            onOpen: (slot) => showLessonSheet(context, now, slot),
+          ),
         ],
         if (metrics != null && !folded) ...[
           SizedBox(height: compact ? 8 : 12),
@@ -372,7 +369,9 @@ class DayCard extends StatelessWidget {
                 ),
         ),
         Padding(
-          padding: const JournalInsets.symmetric(horizontal: 16),
+          padding: const JournalInsets.symmetric(
+            horizontal: JournalLayout.inset,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

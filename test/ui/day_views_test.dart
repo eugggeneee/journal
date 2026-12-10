@@ -240,9 +240,19 @@ void main() {
     SharedPreferences.setMockInitialValues({'release.latest': '99.0.0'});
     store = await AppStore.load();
     repo = _FixtureRepo(store);
-    await screen(tester, const SettingsHomePage(), scroll: false);
-    await tester.scrollUntilVisible(find.text('Версия ${ReleaseUpdates.buildVersion}'), 400);
-    expect(find.text('Доступно обновление до 99.0.0. Файлы обновления доступны в GitHub Releases.'), findsOneWidget);
+    for (final (width, scale, brightness) in [
+      (320.0, 2.0, Brightness.dark),
+      (450.0, 1.0, Brightness.light),
+    ]) {
+      await screen(tester, const SizedBox.shrink(), scroll: false);
+      await screen(tester, const SettingsHomePage(), width: width, scale: scale, brightness: brightness, scroll: false);
+      final version = find.text('Версия ${ReleaseUpdates.buildVersion}');
+      await tester.scrollUntilVisible(version, 400);
+      expect(version, findsOneWidget);
+      expect(find.text('Бета'), store.releases.isBeta ? findsOneWidget : findsNothing);
+      expect(find.text('Доступно обновление до 99.0.0. Файлы обновления доступны в GitHub Releases.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('отсчёт до внутреннего перерыва, во время перерыва и после занятий', (tester) async {

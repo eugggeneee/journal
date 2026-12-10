@@ -3,6 +3,7 @@
 
   python3 scripts/project/version.py show             текущая версия
   python3 scripts/project/version.py check            проверить pubspec.yaml, CHANGELOG и заметки релиза
+  python3 scripts/project/version.py sync             обновить встроенную версию из pubspec.yaml
   python3 scripts/project/version.py next             следующая версия по правилам (только вывод)
   python3 scripts/project/version.py bump patch       поднять версию (patch | minor | major)
   python3 scripts/project/version.py tag v1.0.0       проверить, что тег совпадает с pubspec.yaml
@@ -23,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PUBSPEC = ROOT / 'pubspec.yaml'
 CHANGELOG = ROOT / 'CHANGELOG.md'
+APP_VERSION = ROOT / 'lib' / 'core' / 'app_version.g.dart'
 RELEASES = ROOT / '.github' / 'releases'
 
 PATCH_MAX = 20
@@ -84,11 +86,24 @@ def next_version(version: str, kind: str = 'patch') -> str:
     return f'{major}.{minor}.{patch + 1}'
 
 
+def app_version_source(version: str) -> str:
+    return (
+        '// Generated from pubspec.yaml by scripts/project/version.py sync.\n'
+        f"const sourceAppVersion = '{base(version)}';\n"
+    )
+
+
+def sync_app_version(version: str) -> None:
+    APP_VERSION.write_text(app_version_source(version), encoding='utf-8')
+
+
 def check() -> list[str]:
     version = read_version()
     errors = validate(version)
     if errors:
         return errors
+    if not APP_VERSION.exists() or APP_VERSION.read_text(encoding='utf-8') != app_version_source(version):
+        errors.append('версия в приложении устарела: python3 scripts/project/version.py sync')
     pre = parse(version)[3]
     stable = base(version)
     if not pre:
@@ -105,6 +120,14 @@ def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else 'check'
     if cmd == 'show':
         print(read_version())
+        return 0
+    if cmd == 'sync':
+        current = read_version()
+        errors = validate(current)
+        if errors:
+            print('; '.join(errors))
+            return 1
+        sync_app_version(current)
         return 0
     if cmd == 'next':
         print(next_version(base(read_version())))
@@ -125,7 +148,12 @@ def main(argv: list[str]) -> int:
             print('; '.join(errors))
             return 1
         current = base(read_version())
-        if tag[1:] != current and numeric_base(tag[1:]) != numeric_base(current):
+        requested = tag[1:]
+        icon_revision = (
+            parse(requested)[6] is not None
+            and current == numeric_base(requested)
+        )
+        if requested != current and not icon_revision:
             print(f'тег {tag} не совпадает с версией в pubspec.yaml ({read_version()})')
             return 1
         return 0
@@ -144,6 +172,7 @@ def main(argv: list[str]) -> int:
         text = PUBSPEC.read_text(encoding='utf-8')
         text = re.sub(r'^version:\s*\S+\s*$', f'version: {new}+{build}', text, count=1, flags=re.M)
         PUBSPEC.write_text(text, encoding='utf-8')
+        sync_app_version(f'{new}+{build}')
         print(f'{current} -> {new}+{build}')
         print('Дальше: раздел в CHANGELOG.md и файл .github/releases/v' + new + '.md (docs/RELEASING.md).')
         return 0

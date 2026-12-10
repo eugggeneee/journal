@@ -285,6 +285,7 @@ class JournalRow extends StatelessWidget {
     required this.leading,
     required this.title,
     this.subtitle,
+    this.titleBadge,
     this.trailing,
     this.onTap,
     this.compact = false,
@@ -294,9 +295,18 @@ class JournalRow extends StatelessWidget {
   final Widget leading;
   final String title;
   final String? subtitle;
+  final Widget? titleBadge;
   final Widget? trailing;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry padding;
+
+  Widget _title(BuildContext context) => Text(
+    title,
+    style: (compact ? context.tt.titleSmall : context.tt.titleMedium)?.copyWith(
+      fontWeight: JournalType.emphasis,
+      height: 1.2,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -310,13 +320,15 @@ class JournalRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: (compact ? context.tt.titleSmall : context.tt.titleMedium)?.copyWith(
-                    fontWeight: JournalType.emphasis,
-                    height: 1.2,
-                  ),
-                ),
+                if (titleBadge case final badge?)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [_title(context), badge],
+                  )
+                else
+                  _title(context),
                 if (subtitle?.isNotEmpty == true)
                   Padding(
                     padding: const JournalInsets.only(top: 2),

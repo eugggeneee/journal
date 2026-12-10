@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show appBuildName;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/app_version.g.dart';
 import '../core/dates.dart';
 
 /// Public Journal versions. Native build names stay numeric, while the
@@ -60,17 +60,25 @@ class _PublicVersion implements Comparable<_PublicVersion> {
 }
 
 class ReleaseUpdates extends ChangeNotifier {
-  ReleaseUpdates(
-    this._prefs, {
-    this.installed = buildVersion,
-    http.Client? client,
-  }) : _get = client?.get ?? http.get;
+  ReleaseUpdates(this._prefs, {String? installed, http.Client? client})
+    : installed = resolveInstalledVersion(installed ?? _buildTag),
+      _get = client?.get ?? http.get;
 
-  // iOS хранит в Info.plist только числовую часть. CI передаёт полный тег отдельно.
-  static const buildVersion = String.fromEnvironment(
-    'JOURNAL_VERSION',
-    defaultValue: appBuildName ?? '',
+  // Публичный тег передаётся обеим платформам. Числовые нативные метаданные
+  // не содержат номера беты; локальные сборки используют версию из pubspec.
+  static const _buildTag = String.fromEnvironment('JOURNAL_VERSION');
+  static String get buildVersion => resolveInstalledVersion(_buildTag);
+
+  static String resolveInstalledVersion(String value) {
+    final trimmed = value.trim();
+    if (!_buildVersionPattern.hasMatch(trimmed)) return sourceAppVersion;
+    return trimmed.replaceFirst(RegExp(r'^v'), '').split('+').first;
+  }
+
+  static final _buildVersionPattern = RegExp(
+    r'^v?\d+\.\d+\.\d+(?:\.a[1-9]\d*)?(?:-(?:beta|rc)\.[1-9]\d*)?(?:\+\d+)?$',
   );
+  bool get isBeta => _PublicVersion.parse(installed).channel == 0;
   static final _endpoint = Uri.https(
     'api.github.com',
     '/repos/eugggeneee/journal/releases/latest',

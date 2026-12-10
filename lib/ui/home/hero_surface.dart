@@ -63,9 +63,9 @@ class HeroSurface extends StatelessWidget {
                 ),
               Padding(
                 padding: JournalInsets.fromLTRB(
-                  16,
+                  JournalLayout.inset,
                   MediaQuery.paddingOf(context).top + 4,
-                  16,
+                  JournalLayout.inset,
                   compact || tight ? 8 : 16,
                 ),
                 child: Column(
