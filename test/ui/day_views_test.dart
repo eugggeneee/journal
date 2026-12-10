@@ -341,7 +341,7 @@ void main() {
     }
   });
 
-  testWidgets('общая плашка минут и подписи контрастна во всех палитрах', (tester) async {
+  testWidgets('подпись минут белая без обводки, заливка темы сохранена', (tester) async {
     final time = DateTime(2026, 11, 18, 10, 19);
     double contrast(Color a, Color b) {
       final x = a.computeLuminance(), y = b.computeLuminance();
@@ -362,14 +362,7 @@ void main() {
             expect(box.color, Color.alphaBlend(
               colors.onPrimaryContainer.withValues(alpha: .32), colors.primaryContainer));
             expect(text.style!.color, Colors.white);
-            if (contrast(box.color!, Colors.white) < 4.5) {
-              expect(text.style!.shadows, isNotEmpty);
-              for (final shadow in text.style!.shadows!) {
-                expect(contrast(shadow.color, Colors.white), greaterThanOrEqualTo(4.5));
-              }
-            } else {
-              expect(text.style!.shadows, isEmpty);
-            }
+            expect(text.style!.shadows ?? const [], isEmpty);
           } else {
             expect(contrast(box.color!, text.style!.color!), greaterThanOrEqualTo(4.5),
                 reason: '${palette.id}/${brightness.name}/$fillKey');
