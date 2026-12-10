@@ -52,6 +52,40 @@ class ReleaseBadgesTest(unittest.TestCase):
                     self.assertEqual(node.attrib['height'], '34')
                     self.assertEqual(node.findall('{*}text')[-1].text, tag[1:])
 
+    def test_long_tags_keep_every_character_and_fit(self):
+        for channel, base, tail in [
+            ('beta', 'v9999999.123456789.20-beta.', '1234567890' * 23),
+            ('stable', 'v9999999.123456789.20.a', '1234567890' * 24),
+        ]:
+            tag = (base + tail)[:255]
+            self.assertEqual(len(tag), 255)
+            node = ElementTree.fromstring(badges.svg(channel, tag))
+            w, h = (int(node.attrib[key]) for key in ('width', 'height'))
+            self.assertLessEqual(w, badges.MAX_BADGE_WIDTH)
+            rows = node.findall('.//{*}tspan')
+            self.assertGreater(len(rows), 1)
+            self.assertTrue(all(0 < int(row.get('y')) < h for row in rows))
+            self.assertEqual(''.join(row.text for row in rows), tag[1:])
+            self.assertIn(tag[1:], node.find('{*}title').text)
+            tags = {'stable': 'v1.0.3', 'beta': 'v1.0.4-beta.13', channel: tag}
+            block = badges.readme_block('owner/repo', tags)
+            self.assertIn(tag[1:], block)
+            self.assertIn(f'/releases/tag/{tag}', block)
+            self.assertIn('<br>', block)
+
+    def test_compact_threshold_and_unbounded_numeric_order(self):
+        for channel in ('stable', 'beta'):
+            prefix = 'v1.0.' if channel == 'stable' else 'v1.0.4-beta.'
+            max_glyphs = (badges.MAX_BADGE_WIDTH - badges.compact_width(channel, '')) // badges.GLYPH_ADVANCE
+            tag = prefix + '9' * (max_glyphs - len(prefix) + 1)
+            compact = ElementTree.fromstring(badges.svg(channel, tag))
+            wrapped = ElementTree.fromstring(badges.svg(channel, tag + '0'))
+            self.assertEqual(compact.get('height'), '34')
+            self.assertGreater(int(wrapped.get('height')), 34)
+        a = 'v1.0.4-beta.' + '9' * 4500
+        b = 'v1.0.4-beta.1' + '0' * 4500
+        self.assertEqual(badges.beta_tag([release(b), release(a)]), b)
+
 
 if __name__ == '__main__':
     unittest.main()

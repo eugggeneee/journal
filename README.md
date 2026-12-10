@@ -33,6 +33,8 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 ## Установка
 
+Плашки вверху показывают полные номера актуальных опубликованных версий. Нажмите на плашку, чтобы открыть соответствующий релиз.
+
 Выберите [стабильный выпуск](https://github.com/eugggeneee/journal/releases/latest) или [бета-версию](https://github.com/eugggeneee/journal/releases?q=beta&expanded=true). Файлы находятся в **Assets** выбранного релиза.
 
 - **Android:** скачайте APK из Assets и установите его.

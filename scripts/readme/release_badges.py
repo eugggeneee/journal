@@ -11,8 +11,14 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[2]
 START = '<!-- release-badges:start -->'
 END = '<!-- release-badges:end -->'
-STABLE = re.compile(r'v\d+\.\d+\.\d+(?:\.a[1-9]\d*)?')
-BETA = re.compile(r'v(\d+)\.(\d+)\.(\d+)-beta\.([1-9]\d*)')
+STABLE = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+(?:\.a[1-9][0-9]*)?')
+BETA = re.compile(r'v([0-9]+)\.([0-9]+)\.([0-9]+)-beta\.([1-9][0-9]*)')
+MAX_BADGE_WIDTH = 250
+GLYPH_ADVANCE = 7
+CAPSULE_PADDING = 16
+SIDE_MARGIN = 10
+ROW_HEIGHT = 14
+CAPSULE_START = {'stable': 109, 'beta': 64}
 LABELS = {'stable': 'Стабильная', 'beta': 'Бета'}
 # surface, label, version background, version text, medallion, icon
 PALETTES = {
@@ -48,7 +54,9 @@ def beta_tag(releases) -> str:
         tag = release.get('tag_name', '')
         match = BETA.fullmatch(tag)
         if match and published(release, beta=True):
-            tags[tuple(map(int, match.groups()))] = tag
+            digits = [part.lstrip('0') or '0' for part in match.groups()]
+            key = tuple((len(part), part) for part in digits)
+            tags[key] = tag
     if not tags:
         raise ValueError('Не найдена опубликованная бета Journal')
     return tags[max(tags)]
@@ -86,13 +94,47 @@ def validated(tag: str, channel: str) -> str:
     return tag[1:]
 
 
+def compact_width(channel: str, version: str) -> int:
+    return CAPSULE_START[channel] + CAPSULE_PADDING + GLYPH_ADVANCE * len(version) + SIDE_MARGIN
+
+
+def chunks(version: str, capacity: int):
+    # Prefer a separator near the right edge. A longer numeric component
+    # still wraps at capacity, without dropping or inserting any character.
+    while len(version) > capacity:
+        head = version[:capacity]
+        split = max(head.rfind('.'), head.rfind('-')) + 1
+        if split <= capacity * 2 // 3:
+            split = capacity
+        yield version[:split]
+        version = version[split:]
+    yield version
+
+
 def svg(channel: str, tag: str) -> str:
     version = validated(tag, channel)
     label = LABELS[channel]
     # Each version glyph is at most 6.7 px at 11 px monospace. Round to integer bounds.
-    capsule_w = 16 + 7 * len(version)
-    capsule_x = 109 if channel == 'stable' else 64
-    w = capsule_x + capsule_w + 10
+    capsule_w = CAPSULE_PADDING + GLYPH_ADVANCE * len(version)
+    capsule_x = CAPSULE_START[channel]
+    w = compact_width(channel, version)
+    h = 34
+    wrapped = w > MAX_BADGE_WIDTH
+    if wrapped:
+        capacity = (MAX_BADGE_WIDTH - 2 * SIDE_MARGIN - CAPSULE_PADDING) // GLYPH_ADVANCE
+        rows = list(chunks(version, capacity))
+        capsule_x = SIDE_MARGIN
+        capsule_w = max(150, CAPSULE_PADDING + GLYPH_ADVANCE * max(map(len, rows)))
+        w = capsule_w + 2 * SIDE_MARGIN
+        h = 49 + ROW_HEIGHT * len(rows)
+        capsule = f'<rect class="capsule" x="{capsule_x}" y="33" width="{capsule_w}" height="{8 + ROW_HEIGHT * len(rows)}" rx="8"/>'
+        text_x = capsule_x + 8
+        spans = ''.join(f'<tspan x="{text_x}" y="{47 + ROW_HEIGHT * i}">{row}</tspan>'
+                        for i, row in enumerate(rows))
+        number = f'<text class="version">{spans}</text>'
+    else:
+        capsule = f'<rect class="capsule" x="{capsule_x}" y="7" width="{capsule_w}" height="20" rx="8"/>'
+        number = f'<text class="version" x="{capsule_x + capsule_w / 2:g}" y="21" text-anchor="middle">{version}</text>'
     xend = w - 1
     colors = ('surface', 'label', 'capsule', 'version', 'medallion', 'icon')
 
@@ -106,12 +148,14 @@ def svg(channel: str, tag: str) -> str:
         if channel == 'stable' else
         f'M15 1h{xend - 32}a16 16 0 0 1 0 32H15Q1 33 1 19v-4Q1 1 15 1Z'
     )
+    surface = (f'<rect class="surface" x="1" y="1" width="{w - 2}" height="{h - 2}" rx="15"/>'
+               if wrapped else f'<path class="surface" d="{shell}"/>')
     medallion = (
         'M13 6h7a8 8 0 0 1 8 8v6a8 8 0 0 1-8 8h-5a9 9 0 0 1-9-9v-6a7 7 0 0 1 7-7Z'
         if channel == 'stable' else
         'M17 6c3 0 4 2.5 6.1 3.8 2.8 1.6 5 2.9 5 6.4 0 3-2.3 4.1-3.7 6.4C23 25 22.2 28 18 28c-3.6 0-5.3-2.8-7.9-3.6-2.9-1-4.1-3-4.1-5.4 0-2.8 2-4.4 3-6.1C10.7 9.5 12.5 6 17 6Z'
     )
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="34" viewBox="0 0 {w} 34" role="img" aria-labelledby="badge-title">
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="badge-title">
   <title id="badge-title">{label}: {version}</title>
   <style>
     {css(PALETTES[channel][0])}
@@ -122,20 +166,24 @@ def svg(channel: str, tag: str) -> str:
       {css(PALETTES[channel][1])}
     }}
   </style>
-  <path class="surface" d="{shell}"/>
+  {surface}
   <path class="medallion" d="{medallion}"/>
   <path class="icon" transform="translate(17 17)" d="{ICONS[channel]}"/>
   <text class="label" x="35" y="21">{label}</text>
-  <rect class="capsule" x="{capsule_x}" y="7" width="{capsule_w}" height="20" rx="8"/>
-  <text class="version" x="{capsule_x + capsule_w / 2:g}" y="21" text-anchor="middle">{version}</text>
+  {capsule}
+  {number}
 </svg>
 '''
 
 
 def readme_block(repository: str, tags: dict[str, str]) -> str:
     lines = [START, '<p>']
-    for channel, tag in tags.items():
-        version = validated(tag, channel)
+    versions = {channel: validated(tag, channel) for channel, tag in tags.items()}
+    stack = any(compact_width(channel, version) > MAX_BADGE_WIDTH for channel, version in versions.items())
+    for i, (channel, tag) in enumerate(tags.items()):
+        if i and stack:
+            lines.append('  <br>')
+        version = versions[channel]
         name = 'Стабильная версия' if channel == 'stable' else 'Бета-версия'
         lines.append(f'  <a href="https://github.com/{repository}/releases/tag/{tag}"><img src="docs/readme/{channel}.svg" alt="{name} {version}"></a>')
     return '\n'.join([*lines, '</p>', END])
