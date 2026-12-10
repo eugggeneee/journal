@@ -333,38 +333,52 @@ class DayCard extends StatelessWidget {
       },
     );
 
-    final timer = Semantics(
-      label: '$spokenDuration $reason в $endTime',
-      excludeSemantics: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Flexible(
-            flex: 5,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: Transform.translate(
-                offset: const Offset(0, -8),
-                child: Text(
-                  showHours ? '$hours:$minuteDigits' : minuteDigits,
-                  key: const ValueKey('home-timer-clock'),
-                  style: digits,
-                  textScaler: compact ? TextScaler.noScaling : null,
-                ),
+    final constrainedVertically =
+        availableHeight < 520 && scale.scale(1) >= 1.5;
+    final timerRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Flexible(
+          flex: constrainedVertically ? 4 : 5,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Transform.translate(
+              offset: const Offset(0, -8),
+              child: Text(
+                showHours ? '$hours:$minuteDigits' : minuteDigits,
+                key: const ValueKey('home-timer-clock'),
+                style: digits,
+                textScaler: compact ? TextScaler.noScaling : null,
               ),
             ),
           ),
-          const SizedBox(width: 9),
-          Flexible(
-            flex: 3,
-            child: Padding(
-              padding: const JournalInsets.only(bottom: 9),
-              child: note,
-            ),
+        ),
+        const SizedBox(width: 9),
+        Flexible(
+          flex: constrainedVertically ? 4 : 3,
+          child: Padding(
+            padding: const JournalInsets.only(bottom: 9),
+            child: note,
           ),
-        ],
-      ),
+        ),
+      ],
+    );
+    final timer = Semantics(
+      label: '$spokenDuration $reason в $endTime',
+      excludeSemantics: true,
+      child: constrainedVertically
+          ? LayoutBuilder(
+              builder: (context, box) => ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 92),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox(width: box.maxWidth, child: timerRow),
+                ),
+              ),
+            )
+          : timerRow,
     );
     Widget heroContent() {
       if (folded || reason.isEmpty) return summary;
