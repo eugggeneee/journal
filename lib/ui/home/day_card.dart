@@ -194,7 +194,6 @@ class DayCard extends StatelessWidget {
       ],
     );
     final endTime = fmtMin(minute + left);
-    final endLabel = '$reason\nв $endTime';
     final showHours = left > 60;
     final hours = left ~/ 60;
     final minutes = showHours ? left % 60 : left;
@@ -208,9 +207,6 @@ class DayCard extends StatelessWidget {
     final spokenDuration = showHours
         ? '${hoursText(hours)} $minutes $spokenMinutes'
         : '$minutes $spokenMinutes';
-    final endStyle = tt.titleMedium?.copyWith(color: fg);
-    // Rampart One используется только для цифр отсчёта; единицы и
-    // пояснение остаются в интерфейсном шрифте.
     final digits = TextStyle(
       color: fg,
       fontFamily: 'JournalTimerDigits',
@@ -219,94 +215,184 @@ class DayCard extends StatelessWidget {
       letterSpacing: -2,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final unitStyle = tt.headlineMedium?.copyWith(
-      color: fg,
-      fontWeight: JournalType.heading,
-      height: 1,
+
+    Color tint(double amount) =>
+        Color.alphaBlend(fg.withValues(alpha: amount), tone.bg);
+    Color readableInk(Color background, Color preferred) {
+      final a = background.computeLuminance();
+      final b = preferred.computeLuminance();
+      final ratio = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+      return ratio >= 4.5 ? preferred : onColorFor(background);
+    }
+
+    Widget unit(String label, {required bool hour}) {
+      final fill = tint(hour ? .20 : .26);
+      return DecoratedBox(
+        key: ValueKey(hour ? 'home-timer-hour-unit' : 'home-timer-minute-unit'),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadiusDirectional.only(
+            topStart: Radius.circular(hour ? 6 : 18),
+            topEnd: const Radius.circular(18),
+            bottomStart: const Radius.circular(18),
+            bottomEnd: Radius.circular(hour ? 18 : 6),
+          ),
+        ),
+        child: Padding(
+          padding: JournalInsets.symmetric(
+            horizontal: hour ? 10 : 12,
+            vertical: 6,
+          ),
+          child: Text(
+            label,
+            style: tt.titleMedium?.copyWith(
+              color: readableInk(fill, fg),
+              fontWeight: JournalType.heading,
+              height: 1.05,
+            ),
+            textScaler: compact ? TextScaler.noScaling : null,
+          ),
+        ),
+      );
+    }
+
+    Widget note() => Wrap(
+      key: const ValueKey('home-timer-note'),
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 3,
+      runSpacing: 4,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: tint(.12),
+            borderRadius: const BorderRadiusDirectional.only(
+              topStart: Radius.circular(16),
+              topEnd: Radius.circular(5),
+              bottomStart: Radius.circular(16),
+              bottomEnd: Radius.circular(5),
+            ),
+          ),
+          child: Padding(
+            padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(
+              reason,
+              style: tt.labelMedium?.copyWith(
+                color: readableInk(tint(.12), fg),
+                fontWeight: JournalType.emphasis,
+                height: 1.05,
+              ),
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: fg,
+            borderRadius: const BorderRadiusDirectional.only(
+              topStart: Radius.circular(5),
+              topEnd: Radius.circular(16),
+              bottomStart: Radius.circular(5),
+              bottomEnd: Radius.circular(16),
+            ),
+          ),
+          child: Padding(
+            padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(
+              'в $endTime',
+              key: const ValueKey('home-timer-end-time'),
+              style: tt.labelMedium?.copyWith(
+                color: readableInk(fg, tone.bg),
+                height: 1.05,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
+
+    Widget pair(String number, {required bool hour}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(
+          number,
+          key: ValueKey(hour ? 'home-timer-hours' : 'home-timer-minutes'),
+          style: digits.copyWith(fontSize: 106),
+          textScaler: compact ? TextScaler.noScaling : null,
+        ),
+        const SizedBox(width: 4),
+        Padding(
+          padding: const JournalInsets.only(bottom: 9),
+          child: unit(hour ? 'ч' : 'мин', hour: hour),
+        ),
+      ],
+    );
+
     final timer = LayoutBuilder(
       builder: (context, box) {
-        if (showHours) {
-          return Semantics(
-            label: '$spokenDuration $reason в $endTime',
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text.rich(
-                    TextSpan(
-                      style: unitStyle,
-                      children: [
-                        TextSpan(
-                          text: '$hours',
-                          style: digits.copyWith(fontSize: 106),
-                        ),
-                        const TextSpan(text: ' ч '),
-                        TextSpan(
-                          text: minuteDigits,
-                          style: digits.copyWith(fontSize: 106),
-                        ),
-                        const TextSpan(text: ' мин'),
-                      ],
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
-                    textScaler: compact ? TextScaler.noScaling : null,
-                  ),
-                ),
-                Text('$reason в $endTime', style: endStyle),
-              ],
-            ),
-          );
-        }
-        final separateLabel =
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(250);
+        final stackNote =
+            showHours ||
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(296);
         return Semantics(
           label: '$spokenDuration $reason в $endTime',
           excludeSemantics: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Flexible(
-                    flex: 3,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Transform.translate(
-                        offset: const Offset(0, -8),
-                        child: Text(
-                          '$left',
-                          style: digits,
-                          textScaler: compact ? TextScaler.noScaling : null,
+              if (showHours)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      pair('$hours', hour: true),
+                      const SizedBox(width: 10),
+                      pair(minuteDigits, hour: false),
+                    ],
+                  ),
+                )
+              else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      flex: 3,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Transform.translate(
+                          offset: const Offset(0, -8),
+                          child: Text(
+                            '$left',
+                            key: const ValueKey('home-timer-minutes'),
+                            style: digits,
+                            textScaler: compact ? TextScaler.noScaling : null,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    flex: 2,
-                    child: Padding(
-                      padding: const JournalInsets.only(bottom: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text('мин', style: unitStyle),
-                          ),
-                          if (!separateLabel) Text(endLabel, style: endStyle),
-                        ],
+                    const SizedBox(width: 10),
+                    Flexible(
+                      flex: 2,
+                      child: Padding(
+                        padding: const JournalInsets.only(bottom: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: unit('мин', hour: false),
+                            ),
+                            if (!stackNote) ...[
+                              const SizedBox(height: 6),
+                              note(),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              if (separateLabel) Text('$reason в $endTime', style: endStyle),
+                  ],
+                ),
+              if (stackNote) note(),
             ],
           ),
         );

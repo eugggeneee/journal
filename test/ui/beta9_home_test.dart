@@ -173,7 +173,8 @@ void main() {
           style.fontFeatures,
           contains(const FontFeature.tabularFigures()),
         );
-        expect(find.text('до начала в 22:00'), findsOneWidget);
+        expect(find.text('до начала'), findsOneWidget);
+        expect(find.text('в 22:00'), findsOneWidget);
         expect(
           find.bySemanticsLabel('$remaining минут до начала в 22:00'),
           findsOneWidget,
