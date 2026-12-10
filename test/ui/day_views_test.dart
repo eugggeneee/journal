@@ -300,7 +300,7 @@ void main() {
         lessThanOrEqualTo(height - bottom),
         reason: '${width}×$height, масштаб $scale',
       );
-      expect(tester.widget<Text>(find.text('34')).style!.fontSize, 128);
+      expect(tester.widget<Text>(find.text('34')).style!.fontSize, 134);
       final surface = find.byType(HeroSurface);
       expect(find.descendant(of: surface, matching: find.byType(DayMetrics)), findsOneWidget);
       expect(find.descendant(of: surface, matching: find.byType(DayBar)), findsOneWidget);

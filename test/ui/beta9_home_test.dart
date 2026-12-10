@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
@@ -36,6 +37,7 @@ Future<void> _screen(
   required Brightness brightness,
   required AppStore store,
   required DateTime now,
+  BellProfile bells = _bells,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 874);
@@ -62,7 +64,7 @@ Future<void> _screen(
             ),
             now: now,
             slots: _lessons,
-            profile: _bells,
+            profile: bells,
             store: store,
             header: (_, _) => const Text('Среда, 18 ноября'),
             onOpenDay: () {},
@@ -119,28 +121,67 @@ void main() {
   testWidgets(
     'новый цифронабор остаётся крупным и сохраняет читаемое пояснение',
     (tester) async {
+      await tester.runAsync(() async {
+        final loader = FontLoader('JournalTimerDigits')
+          ..addFont(
+            rootBundle.load('assets/fonts/JournalTimerDigits-Regular.ttf'),
+          );
+        await loader.load();
+      });
       SharedPreferences.setMockInitialValues({});
       final store = await AppStore.load();
       addTearDown(store.dispose);
-      for (final remaining in [100, 99, 10, 9]) {
+      const lateBells = BellProfile(
+        slots: {
+          1: BellSlot(start: 1320, end: 1340),
+          2: BellSlot(start: 1350, end: 1370),
+          3: BellSlot(start: 1380, end: 1400),
+        },
+      );
+      for (final remaining in [1320, 100, 99, 10, 9]) {
         await _screen(
           tester,
           width: 320,
           textScale: 2,
           brightness: Brightness.light,
           store: store,
-          now: DateTime(2026, 11, 18, 8).subtract(Duration(minutes: remaining)),
+          now: DateTime(
+            2026,
+            11,
+            18,
+            22,
+          ).subtract(Duration(minutes: remaining)),
+          bells: lateBells,
         );
         final digits = find.text('$remaining');
         final style = tester.widget<Text>(digits).style!;
-        expect(style.fontSize, 128);
-        expect(style.fontFamily, 'RobotoFlex');
-        expect(style.fontVariations, contains(const FontVariation('slnt', -8)));
+        expect(style.fontSize, 134);
+        expect(style.fontFamily, 'JournalTimerDigits');
+        final translation = tester
+            .widget<Transform>(
+              find.ancestor(
+                of: digits,
+                matching: find.byWidgetPredicate(
+                  (widget) => widget is Transform && widget.child is Text,
+                ),
+              ),
+            )
+            .transform
+            .getTranslation();
+        expect((translation.x, translation.y), (0, -8));
         expect(
           style.fontFeatures,
           contains(const FontFeature.tabularFigures()),
         );
-        expect(find.text('до начала в 08:00'), findsOneWidget);
+        expect(find.text('до начала в 22:00'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('$remaining мин до начала в 22:00'),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(digits).right,
+          lessThan(tester.getRect(find.text('мин')).left),
+        );
         expect(tester.takeException(), isNull);
       }
     },
