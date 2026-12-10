@@ -1,6 +1,6 @@
 {
-  "commit": "2f1f2cc0c5100ccd90b64e599f849a8c7d59cd79",
-  "date": "2026-12-10T17:09:36+01:00",
+  "commit": "d6ff3080491ae5dc8123b46614cfd74d7c11082c",
+  "date": "2026-12-10T18:29:20+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -494,10 +494,10 @@
     "docs/design/icon-variants/palette/red.png": "bb16e026f08f8fb4ee8ff991db6b8c5045159881",
     "docs/design/icon-variants/palette/teal.png": "8ba879033ecb44d9074d97d3d0a620bd9974209c",
     "docs/design/icon-variants/palette/yellow.png": "b956037b1d12ffef5fcdd9f5768045d13f4f4111",
-    "docs/designs/README.md": "fd2d1383128c1f3de546ff2e3c696502f7cf1f50",
-    "docs/designs/penpot/Journal-beta.6-atlas.penpot": "74255c56f8ef706769a7791cd21ce7cdf86491d8",
-    "docs/designs/penpot/README.md": "a598a162c3ff1f5cc3f8b452fd28178caefa5a67",
-    "docs/designs/penpot/beta.7.md": "d53f9753c82c11cbe9a6b2d12243ada48dd2f85d",
+    "docs/designs/README.md": "b12c31e51f3f353411fa27df364ebdb2ecac822d",
+    "docs/designs/penpot/Journal-beta.10-atlas.penpot": "7ba4282231ca234d5b508e9e68b58efd70d6e465",
+    "docs/designs/penpot/README.md": "4ad74184ab6e4bd80cbc03c1c13909db5f714eae",
+    "docs/designs/penpot/beta.7.md": "f217427f824bbd30090d377db328e5d5b8ba4e94",
     "docs/logo-dark.png": "f665020bfb118efd6ff10a7fe62d3f5d7555c34e",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
     "docs/readme/beta.svg": "91b3f5d05e1e42464d682129f8126971e11cc8dc",
@@ -655,6 +655,6 @@
     "test/ui/teacher_period_pill_test.dart": "da006f14db73523055891a162eac11bf04642333",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "a6c8a5952e64aab077ef813018f4d28a8d03b9e2fed4ede3893b18daf80d6ffa",
-  "graphSHA256": "a76726c00f88fe97359745fc03f4572aa296c02d7248c93fb239889714560e43"
+  "treeSHA256": "69110ed4e460b25891614defa5d34e83b3adb88948efa3820b125050ea6a02ce",
+  "graphSHA256": "e2aed0656511cf16a47f31980e7c836ec4a6b7d2fb8d4193b3159e4d853a6c57"
 }

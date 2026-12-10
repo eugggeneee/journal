@@ -1,6 +1,6 @@
 # Journal beta.7 · Expressive
 
-Эталон для этой версии: исправленный архив `Journal-beta.7-expressive.zip`, внутри которого `GUIDE.md`, `CHANGES.md`, Penpot и превью. Атлас beta.6 остаётся в каталоге как исторический снимок, а не текущий макет. Эталонные PNG не используются в качестве интерфейса приложения.
+Эталон для этой версии: исправленный архив `Journal-beta.7-expressive.zip`, внутри которого `GUIDE.md`, `CHANGES.md`, Penpot и превью. Исторический атлас beta.6 [сохранён в истории репозитория](https://github.com/eugggeneee/journal/blob/fd42240043331adbe3385065bca57292fb09409f/docs/designs/penpot/Journal-beta.6-atlas.penpot). Эталонные PNG не используются в качестве интерфейса приложения.
 
 ## Что проверять при изменениях
 
