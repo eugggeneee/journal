@@ -138,7 +138,7 @@ void main() {
           3: BellSlot(start: 1380, end: 1400),
         },
       );
-      for (final remaining in [1320, 100, 99, 10, 9]) {
+      for (final remaining in [60, 59, 10, 9]) {
         await _screen(
           tester,
           width: 320,
@@ -175,7 +175,7 @@ void main() {
         );
         expect(find.text('до начала в 22:00'), findsOneWidget);
         expect(
-          find.bySemanticsLabel('$remaining мин до начала в 22:00'),
+          find.bySemanticsLabel('$remaining минут до начала в 22:00'),
           findsOneWidget,
         );
         expect(

@@ -269,13 +269,75 @@ void main() {
     expect(find.text('Без времени звонков'), findsOneWidget);
   });
 
-  testWidgets('отсчёт при переходах 100 → 99 и 10 → 9 читается на узком экране', (tester) async {
-    for (final left in [100, 99, 10, 9]) {
-      final time = DateTime(2026, 11, 18, 11, 20).subtract(Duration(minutes: left));
-      await screen(tester, hero(time), width: 320, scale: 2);
-      expect(find.text('$left'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'до начала\s+в 11:20')), findsOneWidget);
-      expect(tester.takeException(), isNull);
+  testWidgets('отсчёт переключает формат только после 60 минут', (
+    tester,
+  ) async {
+    for (final (left, visual, spoken) in [
+      (121, '2 ч 01 мин', '2 часа 1 минута'),
+      (120, '2 ч 00 мин', '2 часа 0 минут'),
+      (119, '1 ч 59 мин', '1 час 59 минут'),
+      (61, '1 ч 01 мин', '1 час 1 минута'),
+      (60, '60', '60 минут'),
+      (59, '59', '59 минут'),
+      (10, '10', '10 минут'),
+      (9, '9', '9 минут'),
+    ]) {
+      final time = DateTime(
+        2026,
+        11,
+        18,
+        11,
+        20,
+      ).subtract(Duration(minutes: left));
+      for (final (width, scale, brightness) in [
+        (320.0, 2.0, Brightness.dark),
+        (402.0, 1.0, Brightness.light),
+        (820.0, 1.5, Brightness.dark),
+      ]) {
+        store.setDayCardFolded(false);
+        await screen(
+          tester,
+          hero(time),
+          width: width,
+          scale: scale,
+          brightness: brightness,
+        );
+        final countdown = find.text(visual);
+        expect(countdown, findsOneWidget);
+        expect(
+          find.textContaining(RegExp(r'до начала\s+в 11:20')),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('$spoken до начала в 11:20'),
+          findsOneWidget,
+        );
+        if (left > 60) {
+          expect(tester.getRect(countdown).right, lessThanOrEqualTo(width));
+          final spans = (tester.widget<Text>(countdown).textSpan! as TextSpan)
+              .children!
+              .whereType<TextSpan>()
+              .toList();
+          expect(spans[0].style!.fontFamily, 'JournalTimerDigits');
+          expect(spans[2].style!.fontFamily, 'JournalTimerDigits');
+        }
+        await tester.tap(find.byTooltip('Свернуть карточку'));
+        expect(store.settings.dayCardFolded, isTrue);
+        await screen(
+          tester,
+          hero(time),
+          width: width,
+          scale: scale,
+          brightness: brightness,
+        );
+        final folded = left > 60 ? visual : '$left мин';
+        expect(find.text('$folded до начала'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('$spoken до начала в 11:20'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      }
     }
   });
 
