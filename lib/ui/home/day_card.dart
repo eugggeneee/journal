@@ -274,7 +274,7 @@ class DayCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (end != null) ...[
-          if (!folded) const SizedBox(height: 12),
+          if (!folded) SizedBox(height: compact ? 8 : 12),
           if (!compact)
             Padding(
               padding: const JournalInsets.only(bottom: 8),
@@ -345,7 +345,7 @@ class DayCard extends StatelessWidget {
             ),
         ],
         if (metrics != null && !folded) ...[
-          const SizedBox(height: 12),
+          SizedBox(height: compact ? 8 : 12),
           metrics!(tone, compact),
         ],
       ],
@@ -356,6 +356,7 @@ class DayCard extends StatelessWidget {
         HeroSurface(
           tone: tone,
           compact: folded,
+          tight: compact,
           header: (fg) => header(fg, inLesson && current != null),
           child: sideBySide && detailsBelow
               ? Row(

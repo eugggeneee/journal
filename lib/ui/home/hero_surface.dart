@@ -14,9 +14,10 @@ class HeroSurface extends StatelessWidget {
     this.header,
     this.footer,
     this.compact = false,
+    this.tight = false,
   });
   final Widget? footer;
-  final bool compact;
+  final bool compact, tight;
   final Tone tone;
   final Widget child;
 
@@ -65,7 +66,7 @@ class HeroSurface extends StatelessWidget {
                   16,
                   MediaQuery.paddingOf(context).top + 4,
                   16,
-                  compact ? 8 : 16,
+                  compact || tight ? 8 : 16,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
