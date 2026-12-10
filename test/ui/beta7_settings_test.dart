@@ -1,0 +1,184 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:journal/core/palette.dart';
+import 'package:journal/data/models.dart';
+import 'package:journal/data/store.dart';
+import 'package:journal/logic/bells.dart';
+import 'package:journal/logic/schedule/schedule_service.dart';
+import 'package:journal/ui/app/scope.dart';
+import 'package:journal/ui/kit/animation/motion.dart';
+import 'package:journal/ui/settings/settings_button.dart';
+import 'package:journal/ui/theme/app_theme.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<AppStore> _mount(
+  WidgetTester tester, {
+  Size size = const Size(393, 852),
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+  final motion = Motion.level;
+  Motion.level = 2;
+  addTearDown(() => Motion.level = motion);
+  SharedPreferences.setMockInitialValues({});
+  final store = await AppStore.load();
+  store.setGroup('6312');
+  final repo = ScheduleRepo(
+    store,
+    service: ScheduleService(
+      client: MockClient(
+        (req) async => throw http.ClientException('test offline', req.url),
+      ),
+    ),
+  );
+  await tester.pumpWidget(
+    StoreScope(
+      store: store,
+      repo: repo,
+      child: ListenableBuilder(
+        listenable: store,
+        builder: (context, child) => MaterialApp(
+          theme: AppTheme.themeFor(
+            store.settings.themeColor,
+            switch (store.settings.themeMode) {
+              1 => Brightness.light,
+              2 => Brightness.dark,
+              _ => brightness,
+            },
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: const Scaffold(body: Center(child: SettingsButton())),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.byTooltip('Настройки'));
+  await tester.pumpAndSettle();
+  return store;
+}
+
+Future<void> _reveal(WidgetTester tester, Finder target) async {
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 120);
+    await tester.pumpAndSettle();
+  }
+  await Scrollable.ensureVisible(tester.element(target), alignment: .45);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets(
+    'цвет и режим выбираются в оформлении, каталог сохраняет все прежние палитры',
+    (tester) async {
+      final store = await _mount(tester);
+      await tester.tap(find.text('Оформление'));
+      await tester.pumpAndSettle();
+      expect(find.text('Математика'), findsOneWidget);
+      await tester.tap(find.byTooltip('Красная'));
+      await tester.pumpAndSettle();
+      expect(store.settings.themeColor, 'red');
+      await tester.tap(find.text('Тёмная'));
+      await tester.pumpAndSettle();
+      expect(store.settings.themeMode, 2);
+      await tester.tap(find.text('Цвет темы'));
+      await tester.pumpAndSettle();
+      const last = 'Серо-синяя';
+      await tester.ensureVisible(find.text(last));
+      await tester.tap(find.text(last));
+      await tester.pumpAndSettle();
+      expect(store.settings.themeColor, AppPalette.choices.last.id);
+      await tester.tap(find.text('Готово'));
+      await tester.pumpAndSettle();
+      expect(find.text('Оформление'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'в профиле звонков доступны шаблоны, редактирование и переключение вида дня',
+    (tester) async {
+      final store = await _mount(tester);
+      await _reveal(tester, find.text('Звонки'));
+      await tester.tap(find.text('Звонки'));
+      await tester.pumpAndSettle();
+      final preset = kBellPresets.firstWhere((p) => p.key == kBellWeek);
+      await tester.tap(find.text(preset.title));
+      await tester.pumpAndSettle();
+      expect(store.settings.bell(kBellWeek).sameAs(preset.profile), isTrue);
+      final firstRow = find.byKey(const ValueKey('pair-$kBellWeek-1'));
+      await tester.ensureVisible(firstRow);
+      await tester.tap(firstRow);
+      await tester.pumpAndSettle();
+      expect(find.text('Начало'), findsOneWidget);
+      expect(find.text('Конец'), findsOneWidget);
+      final hasBreak = store.settings.bell(kBellWeek)[1]!.hasBreak;
+      await tester.tap(find.text('Перерыв внутри пары'));
+      await tester.pumpAndSettle();
+      expect(store.settings.bell(kBellWeek)[1]!.hasBreak, !hasBreak);
+      await tester.tap(find.text('Готово'));
+      await tester.pumpAndSettle();
+      tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Суббота'));
+      await tester.pumpAndSettle();
+      expect(find.text('Суббота без обеда'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('без сети номер группы можно сохранить вручную', (tester) async {
+    final store = await _mount(tester);
+    await tester.tap(find.text('Группа 6312'));
+    await tester.pumpAndSettle();
+    expect(find.text('Нет сети'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '4321');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Использовать группу 4321'));
+    await tester.pumpAndSettle();
+    expect(store.settings.group, '4321');
+    expect(find.text('Группа 4321'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'на узком экране с текстом 200% перестановка и видимость блоков доступны',
+    (tester) async {
+      final store = await _mount(
+        tester,
+        size: const Size(320, 740),
+        brightness: Brightness.dark,
+        textScale: 2,
+      );
+      await _reveal(tester, find.text('Главная'));
+      await tester.tap(find.text('Главная'));
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('layout-$kBlockTomorrow'));
+      final switchFinder = find.descendant(
+        of: row,
+        matching: find.byType(Switch),
+      );
+      await _reveal(tester, switchFinder);
+      await tester.tap(switchFinder);
+      await tester.pumpAndSettle();
+      expect(store.settings.homeHidden, contains(kBlockTomorrow));
+      final arrow = find.descendant(of: row, matching: find.byTooltip('Выше'));
+      await _reveal(tester, arrow);
+      await tester.tap(arrow);
+      await tester.pumpAndSettle();
+      expect(
+        store.settings.homeOrder.indexOf(kBlockTomorrow),
+        lessThan(store.settings.homeOrder.indexOf(kBlockTasks)),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

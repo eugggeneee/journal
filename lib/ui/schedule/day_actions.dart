@@ -17,15 +17,35 @@ void toggleShortDay(BuildContext context, AppStore store, DateTime date) {
   Haptics.selection();
   if (existing != null && existing.label == kShortDayMark) {
     store.deleteMark(existing.id);
-    showUndo(messenger, 'Сокращённый день снят', () => store.restoreMarks(date, before));
+    showUndo(
+      messenger,
+      'Сокращённый день снят',
+      () => store.restoreMarks(date, before),
+    );
   } else {
-    store.saveMark(DayMark(id: existing?.id ?? newId(), date: date, lesson: 0, label: kShortDayMark));
-    showUndo(messenger, 'Сокращённый день: звонки изменены', () => store.restoreMarks(date, before));
+    store.saveMark(
+      DayMark(
+        id: existing?.id ?? newId(),
+        date: date,
+        lesson: 0,
+        label: kShortDayMark,
+      ),
+    );
+    showUndo(
+      messenger,
+      'Сокращённый день: звонки изменены',
+      () => store.restoreMarks(date, before),
+    );
   }
 }
 
 class DayToolbar extends StatelessWidget {
-  const DayToolbar({super.key, required this.date, required this.slots, required this.store});
+  const DayToolbar({
+    super.key,
+    required this.date,
+    required this.slots,
+    required this.store,
+  });
   final DateTime date;
   final List<LessonSlot> slots;
   final AppStore store;
@@ -35,7 +55,9 @@ class DayToolbar extends StatelessWidget {
     final cs = context.cs;
     final tt = context.tt;
     final profile = store.bellProfileFor(date);
-    final bells = [for (final s in slots) profile[s.number]].whereType<BellSlot>().toList();
+    final bells = [for (final s in slots) profile[s.number]]
+        .whereType<BellSlot>()
+        .toList();
     String? range;
     if (bells.isNotEmpty) {
       final from = bells.map((b) => b.start).reduce((a, b) => a < b ? a : b);
@@ -46,7 +68,10 @@ class DayToolbar extends StatelessWidget {
       for (final s in slots)
         if (store.absenceFor(date, s.number) != null) s,
     ];
-    final hours = marked.fold<int>(0, (a, s) => a + (store.absenceFor(date, s.number)?.hours ?? 0));
+    final hours = marked.fold<int>(
+      0,
+      (a, s) => a + (store.absenceFor(date, s.number)?.hours ?? 0),
+    );
     final shortDay = store.markFor(date, 0)?.label == kShortDayMark;
     final sorted = [...bells]..sort((a, b) => a.start.compareTo(b.start));
     var breaks = bells.fold<int>(0, (sum, b) => sum + b.breakMinutes);
@@ -62,13 +87,19 @@ class DayToolbar extends StatelessWidget {
       if (shortDay) kShortDayMark,
     ];
     return Padding(
-      padding: const JournalInsets.fromLTRB(4, 8, 4, 16),
+      padding: const JournalInsets.fromLTRB(0, 8, 0, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(longDate(date), style: tt.titleLarge?.copyWith(fontWeight: JournalType.heading)),
+          Text(
+            longDate(date),
+            style: tt.headlineMedium?.copyWith(fontWeight: JournalType.heading),
+          ),
           const SizedBox(height: 4),
-          Text(details.join(' · '), style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          Text(
+            details.join(' · '),
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
         ],
       ),
     );

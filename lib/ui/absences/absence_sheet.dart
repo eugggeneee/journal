@@ -7,6 +7,7 @@ import '../../data/store.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
+import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -15,28 +16,61 @@ import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart';
 
 /// Кнопка «Пропуск»: правка существующего — полная форма, новый — быстрая шторка.
-Future<void> showAbsenceSheet(BuildContext context, {Absence? edit, DateTime? date, int? lesson}) {
+Future<void> showAbsenceSheet(
+  BuildContext context, {
+  Absence? edit,
+  DateTime? date,
+  int? lesson,
+}) {
   if (edit != null) return showAbsenceForm(context, edit: edit);
-  return showAdaptiveSheet<void>(context, (_) => _QuickAbsence(date: date ?? today(), lesson: lesson));
+  return showAdaptiveSheet<void>(
+    context,
+    (_) => _QuickAbsence(date: date ?? today(), lesson: lesson),
+  );
 }
 
 /// Быстрая шторка для одной пары из расписания.
-Future<void> showLessonAbsence(BuildContext context, DateTime date, LessonSlot slot) =>
-    showAdaptiveSheet<void>(context, (_) => _QuickAbsence(date: date, fixedSlots: [slot]));
+Future<void> showLessonAbsence(
+  BuildContext context,
+  DateTime date,
+  LessonSlot slot,
+) => showAdaptiveSheet<void>(
+  context,
+  (_) => _QuickAbsence(date: date, fixedSlots: [slot]),
+);
 
 /// Быстрая шторка для всего дня.
-Future<void> showWholeDayAbsence(BuildContext context, DateTime date, List<LessonSlot> slots) =>
-    showAdaptiveSheet<void>(context, (_) => _QuickAbsence(date: date, fixedSlots: slots, wholeDay: true));
+Future<void> showWholeDayAbsence(
+  BuildContext context,
+  DateTime date,
+  List<LessonSlot> slots,
+) => showAdaptiveSheet<void>(
+  context,
+  (_) => _QuickAbsence(date: date, fixedSlots: slots, wholeDay: true),
+);
 
 /// Полная форма: дата, пара, предмет, часы, причина и заметка.
-Future<void> showAbsenceForm(BuildContext context, {Absence? edit, DateTime? date, int? lesson, String? subject}) =>
-    showAdaptiveSheet<void>(context, (_) => _AbsenceForm(edit: edit, date: date, lesson: lesson, subject: subject));
+Future<void> showAbsenceForm(
+  BuildContext context, {
+  Absence? edit,
+  DateTime? date,
+  int? lesson,
+  String? subject,
+}) => showAdaptiveSheet<void>(
+  context,
+  (_) => _AbsenceForm(edit: edit, date: date, lesson: lesson, subject: subject),
+);
 
 // ═════════════════════════ быстрая шторка ═════════════════════════
 
 /// Маленькая шторка: выбрали «без уважительной» или «по уважительной» — пропуск сразу сохранён.
 class _QuickAbsence extends StatefulWidget {
-  const _QuickAbsence({required this.date, this.fixedSlots, this.wholeDay = false, this.lesson});
+  const _QuickAbsence({
+    required this.date,
+    this.fixedSlots,
+    this.wholeDay = false,
+    this.lesson,
+  });
   final DateTime date;
 
   /// Если задано — пары уже известны (нажали на пару или «Весь день»), выбор пар скрыт.
@@ -79,15 +113,23 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
     if (_locked) return widget.fixedSlots;
     if (sched == null) return null;
     if (whole) return sched.slots;
-    return [for (final s in sched.slots) if (picked.contains(s.number)) s];
+    return [
+      for (final s in sched.slots)
+        if (picked.contains(s.number)) s,
+    ];
   }
 
-  bool _canSave(List<LessonSlot>? slots) => slots != null ? slots.isNotEmpty : manualSubject.isNotEmpty;
+  bool _canSave(List<LessonSlot>? slots) =>
+      slots != null ? slots.isNotEmpty : manualSubject.isNotEmpty;
 
   String _subjectFor(LessonSlot s) {
     final pick = subjectPick;
     final fixed = widget.fixedSlots;
-    if (pick != null && fixed != null && fixed.length == 1 && s.subjects.contains(pick)) return pick;
+    if (pick != null &&
+        fixed != null &&
+        fixed.length == 1 &&
+        s.subjects.contains(pick))
+      return pick;
     return s.subject;
   }
 
@@ -102,18 +144,29 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
     if (slots != null) {
       for (final s in slots) {
         final old = store.absenceFor(date, s.number);
-        items.add(Absence(
-          id: old?.id ?? newId(),
-          date: date,
-          lesson: s.number,
-          subject: _subjectFor(s),
-          hours: hours,
-          excused: excused,
-          note: old?.note ?? '',
-        ));
+        items.add(
+          Absence(
+            id: old?.id ?? newId(),
+            date: date,
+            lesson: s.number,
+            subject: _subjectFor(s),
+            hours: hours,
+            excused: excused,
+            note: old?.note ?? '',
+          ),
+        );
       }
     } else {
-      items.add(Absence(id: newId(), date: date, lesson: 0, subject: manualSubject, hours: hours, excused: excused));
+      items.add(
+        Absence(
+          id: newId(),
+          date: date,
+          lesson: 0,
+          subject: manualSubject,
+          hours: hours,
+          excused: excused,
+        ),
+      );
     }
 
     store.saveAbsences(items);
@@ -167,12 +220,20 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
       subtitle = 'Выберите причину — пропуск сохранится сразу';
     }
 
-    final already = slots == null ? 0 : slots.where((s) => store.absenceFor(date, s.number) != null).length;
+    final already = slots == null
+        ? 0
+        : slots.where((s) => store.absenceFor(date, s.number) != null).length;
     final totalHours = (slots?.length ?? 1) * hours;
 
-    final choices = ExcuseChoices(enabled: canSave, onChoice: (value) => _commit(value, sched));
-    final available = MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom;
-    final pinChoices = available >= 540 && MediaQuery.textScalerOf(context).scale(16) < 26;
+    final choices = ExcuseChoices(
+      enabled: canSave,
+      onChoice: (value) => _commit(value, sched),
+    );
+    final available =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom;
+    final pinChoices =
+        available >= 540 && MediaQuery.textScalerOf(context).scale(16) < 26;
     return SheetScaffold(
       title: title,
       subtitle: subtitle,
@@ -199,12 +260,17 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 16),
-                    SubjectPicker(selected: manualSubject, onSelect: (s) => setState(() => manualSubject = s)),
+                    SubjectPicker(
+                      selected: manualSubject,
+                      onSelect: (s) => setState(() => manualSubject = s),
+                    ),
                     Padding(
                       padding: const JournalInsets.fromLTRB(4, 8, 4, 0),
                       child: Text(
                         'На эту дату расписания нет — укажите предмет.',
-                        style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant),
+                        style: context.tt.bodySmall?.copyWith(
+                          color: context.cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -219,37 +285,48 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
             onChanged: (s) => setState(() => subjectPick = s),
           ),
         ],
-        FieldLabel('Сколько часов', trailing: (slots != null && slots.length > 1) ? 'всего ${hoursText(totalHours)}' : null, top: _locked && !(single != null && single.subjects.length > 1) ? 8 : 20),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<int>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: 1, label: Text('1 час')),
-              ButtonSegment(value: 2, label: Text('2 часа (пара)')),
-            ],
-            selected: {hours},
-            onSelectionChanged: (s) {
-              Haptics.selection();
-              setState(() => hours = s.first);
-            },
-          ),
+        FieldLabel(
+          'Сколько часов',
+          trailing: (slots != null && slots.length > 1)
+              ? 'всего ${hoursText(totalHours)}'
+              : null,
+          top: _locked && !(single != null && single.subjects.length > 1)
+              ? 8
+              : 20,
+        ),
+        ExpressiveSwitch<int>(
+          segments: const [
+            ButtonSegment(value: 1, label: Text('1 час')),
+            ButtonSegment(value: 2, label: Text('2 часа (пара)')),
+          ],
+          value: hours,
+          onChanged: (value) => setState(() => hours = value),
         ),
         Smooth(
           child: already > 0
               ? Padding(
                   key: ValueKey('already-$already'),
                   padding: const JournalInsets.fromLTRB(4, 10, 4, 0),
-                  child: Row(children: [
-                    Icon(Icons.info_outline_rounded, size: 18, color: context.cs.onSurfaceVariant),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        already == 1 ? 'Одна из пар уже отмечена — отметка заменится.' : 'Часть пар уже отмечена — их отметки заменятся.',
-                        style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 18,
+                        color: context.cs.onSurfaceVariant,
                       ),
-                    ),
-                  ]),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          already == 1
+                              ? 'Одна из пар уже отмечена — отметка заменится.'
+                              : 'Часть пар уже отмечена — их отметки заменятся.',
+                          style: context.tt.bodySmall?.copyWith(
+                            color: context.cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 )
               : const SizedBox.shrink(key: ValueKey('already-none')),
         ),
@@ -278,49 +355,62 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
     ].join(', ');
     return [
       const FieldLabel('Что пропустили'),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        ChoiceTag(
-          label: 'Весь день · ${pairsText(sched.slots.length)}',
-          icon: Icons.today_rounded,
-          selected: whole,
-          onTap: () => setState(() {
-            whole = true;
-            picked.clear();
-          }),
-        ),
-      ]),
-      const SizedBox(height: 14),
-      Wrap(spacing: 12, runSpacing: 12, children: [
-        for (final s in sched.slots)
-          ChoiceSquare(
-            label: '${s.number}',
-            semantics: '${s.number} пара',
-            size: 52,
-            selected: !whole && picked.contains(s.number),
-            marked: store.absenceFor(date, s.number) != null,
-            tone: Tone(cs.secondaryContainer, cs.onSecondaryContainer),
-            accent: cs.primary,
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          ChoiceTag(
+            label: 'Весь день · ${pairsText(sched.slots.length)}',
+            icon: Icons.today_rounded,
+            selected: whole,
             onTap: () => setState(() {
-              if (whole) {
-                whole = false;
-                picked
-                  ..clear()
-                  ..add(s.number);
-              } else if (picked.contains(s.number)) {
-                picked.remove(s.number);
-                if (picked.isEmpty) whole = true;
-              } else {
-                picked.add(s.number);
-              }
+              whole = true;
+              picked.clear();
             }),
           ),
-      ]),
+        ],
+      ),
+      const SizedBox(height: 14),
+      Wrap(
+        spacing: 12,
+        runSpacing: 12,
+        children: [
+          for (final s in sched.slots)
+            ChoiceSquare(
+              label: '${s.number}',
+              semantics: '${s.number} пара',
+              size: 52,
+              selected: !whole && picked.contains(s.number),
+              marked: store.absenceFor(date, s.number) != null,
+              tone: neutralTone(context),
+              accent: cs.primary,
+              onTap: () => setState(() {
+                if (whole) {
+                  whole = false;
+                  picked
+                    ..clear()
+                    ..add(s.number);
+                } else if (picked.contains(s.number)) {
+                  picked.remove(s.number);
+                  if (picked.isEmpty) whole = true;
+                } else {
+                  picked.add(s.number);
+                }
+              }),
+            ),
+        ],
+      ),
       Smooth(
         child: (!whole && names.isNotEmpty)
             ? Padding(
                 key: const ValueKey('names'),
                 padding: const JournalInsets.fromLTRB(4, 10, 4, 0),
-                child: Text(names, style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+                child: Text(
+                  names,
+                  style: context.tt.bodyMedium?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
               )
             : const SizedBox.shrink(key: ValueKey('names-none')),
       ),
@@ -342,9 +432,12 @@ class _AbsenceForm extends StatefulWidget {
 
 class _AbsenceFormState extends State<_AbsenceForm> {
   late DateTime date = widget.edit?.date ?? widget.date ?? today();
-  late int hours = widget.edit?.hours ?? StoreScope.of(context).settings.absenceHours;
+  late int hours =
+      widget.edit?.hours ?? StoreScope.of(context).settings.absenceHours;
   late bool excused = widget.edit?.excused ?? false;
-  late final TextEditingController note = TextEditingController(text: widget.edit?.note ?? '');
+  late final TextEditingController note = TextEditingController(
+    text: widget.edit?.note ?? '',
+  );
   late int lesson = widget.edit?.lesson ?? widget.lesson ?? 0;
   late String subject = widget.edit?.subject ?? widget.subject ?? '';
 
@@ -368,23 +461,33 @@ class _AbsenceFormState extends State<_AbsenceForm> {
     final messenger = ScaffoldMessenger.of(context);
     final edit = widget.edit;
     final beforeNew = store.snapshotDay(date);
-    final beforeOld = (edit != null && !sameDay(edit.date, date)) ? store.snapshotDay(edit.date) : null;
+    final beforeOld = (edit != null && !sameDay(edit.date, date))
+        ? store.snapshotDay(edit.date)
+        : null;
 
-    store.saveAbsence(Absence(
-      id: edit?.id ?? newId(),
-      date: date,
-      lesson: lesson,
-      subject: subject,
-      hours: hours,
-      excused: excused,
-      note: note.text.trim(),
-    ));
+    store.saveAbsence(
+      Absence(
+        id: edit?.id ?? newId(),
+        date: date,
+        lesson: lesson,
+        subject: subject,
+        hours: hours,
+        excused: excused,
+        note: note.text.trim(),
+      ),
+    );
     Haptics.medium();
     Navigator.of(context).pop();
-    showUndo(messenger, edit == null ? 'Пропуск добавлен · ${hoursText(hours)}' : 'Пропуск изменён', () {
-      store.restoreDay(date, beforeNew);
-      if (beforeOld != null) store.restoreDay(edit!.date, beforeOld);
-    });
+    showUndo(
+      messenger,
+      edit == null
+          ? 'Пропуск добавлен · ${hoursText(hours)}'
+          : 'Пропуск изменён',
+      () {
+        store.restoreDay(date, beforeNew);
+        if (beforeOld != null) store.restoreDay(edit!.date, beforeOld);
+      },
+    );
   }
 
   void _delete() {
@@ -395,7 +498,11 @@ class _AbsenceFormState extends State<_AbsenceForm> {
     store.deleteAbsence(a.id);
     Haptics.medium();
     Navigator.of(context).pop();
-    showUndo(messenger, 'Пропуск удалён', () => store.restoreDay(a.date, before));
+    showUndo(
+      messenger,
+      'Пропуск удалён',
+      () => store.restoreDay(a.date, before),
+    );
   }
 
   @override
@@ -403,79 +510,118 @@ class _AbsenceFormState extends State<_AbsenceForm> {
     final cs = context.cs;
     final sched = _schedule();
     final editing = widget.edit != null;
-    final suggested = <String>[if (sched != null) for (final s in sched.slots) ...s.subjects];
+    final suggested = <String>[
+      if (sched != null)
+        for (final s in sched.slots) ...s.subjects,
+    ];
 
     return SheetScaffold(
       title: editing ? 'Изменить пропуск' : 'Новый пропуск',
       subtitle: 'Подробная форма',
-      leading: IconBox(icon: excused ? Icons.verified_rounded : Icons.event_busy_rounded, size: 52),
+      leading: CookieIcon(
+        icon: excused ? Icons.verified_rounded : Icons.event_busy_rounded,
+        size: 56,
+      ),
       trailing: editing
-          ? IconButton(
+          ? IconButton.filled(
               tooltip: 'Удалить пропуск',
-              icon: Icon(Icons.delete_outline_rounded, color: iconTone(context.cs).fg),
+              style: IconButton.styleFrom(
+                backgroundColor: cs.errorContainer,
+                foregroundColor: cs.onErrorContainer,
+              ),
+              icon: const Icon(Icons.delete_outline_rounded),
               onPressed: _delete,
             )
           : null,
-      footer: Column(mainAxisSize: MainAxisSize.min, children: [
-        MotionSize(
-          duration: Motion.ms(200),
-          child: _canSave
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const JournalInsets.only(bottom: 10),
-                  child: Text('Выберите предмет', style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                ),
-        ),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            icon: const Icon(Icons.check_rounded, size: 22),
-            onPressed: _canSave ? _save : null,
-            label: Text(editing ? 'Готово' : 'Сохранить'),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MotionSize(
+            duration: Motion.ms(200),
+            child: _canSave
+                ? const SizedBox(width: double.infinity)
+                : Padding(
+                    padding: const JournalInsets.only(bottom: 10),
+                    child: Text(
+                      'Выберите предмет',
+                      style: context.tt.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
           ),
-        ),
-      ]),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              icon: const Icon(Icons.check_rounded, size: 22),
+              onPressed: _canSave ? _save : null,
+              label: Text(editing ? 'Готово' : 'Сохранить'),
+            ),
+          ),
+        ],
+      ),
       children: [
         FieldLabel('Дата', trailing: dayCaption(date), top: 8),
         DayChips(date: date, onChanged: (d) => setState(() => date = d)),
         const FieldLabel('Пара'),
-        Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          ChoiceTag(label: 'Не указана', selected: lesson == 0, onTap: () => setState(() => lesson = 0)),
-          for (var n = 1; n <= 8; n++)
-            ChoiceSquare(
-              label: '$n',
-              semantics: '$n пара',
-              size: 44,
-              selected: lesson == n,
-              tone: Tone(cs.secondaryContainer, cs.onSecondaryContainer),
-              accent: cs.primary,
-              onTap: () => setState(() {
-                lesson = n;
-                final hit = sched?.slots.where((s) => s.number == n);
-                if (hit != null && hit.isNotEmpty) subject = hit.first.subject;
-              }),
-            ),
-        ]),
-        const SizedBox(height: 20),
-        SubjectPicker(selected: subject, suggested: suggested, onSelect: (s) => setState(() => subject = s)),
-        const FieldLabel('Сколько часов'),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<int>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: 1, label: Text('1 час')),
-              ButtonSegment(value: 2, label: Text('2 часа (пара)')),
-            ],
-            selected: {hours},
-            onSelectionChanged: (s) {
-              Haptics.selection();
-              setState(() => hours = s.first);
-            },
+        LayoutBuilder(
+          builder: (context, box) {
+            const gap = 4.0;
+            final columns = box.maxWidth >= 8 * 48 + 7 * gap ? 8 : 4;
+            final size = ((box.maxWidth - (columns - 1) * gap) / columns)
+                .clamp(48.0, 64.0)
+                .toDouble();
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (var n = 1; n <= 8; n++)
+                  ChoiceSquare(
+                    label: '$n',
+                    semantics: '$n пара',
+                    size: size,
+                    selected: lesson == n,
+                    tone: neutralTone(context),
+                    accent: cs.primary,
+                    onTap: () => setState(() {
+                      lesson = n;
+                      final hit = sched?.slots.where((s) => s.number == n);
+                      if (hit != null && hit.isNotEmpty)
+                        subject = hit.first.subject;
+                    }),
+                  ),
+              ],
+            );
+          },
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ChoiceTag(
+            label: 'Не указана',
+            selected: lesson == 0,
+            onTap: () => setState(() => lesson = 0),
           ),
         ),
+        const SizedBox(height: 20),
+        SubjectPicker(
+          selected: subject,
+          suggested: suggested,
+          onSelect: (s) => setState(() => subject = s),
+        ),
+        const FieldLabel('Сколько часов'),
+        ExpressiveSwitch<int>(
+          segments: const [
+            ButtonSegment(value: 1, label: Text('1 час')),
+            ButtonSegment(value: 2, label: Text('2 часа (пара)')),
+          ],
+          value: hours,
+          onChanged: (value) => setState(() => hours = value),
+        ),
         const FieldLabel('Причина'),
-        ExcuseChoices(selected: excused, onChoice: (value) => setState(() => excused = value)),
+        ExcuseChoices(
+          selected: excused,
+          onChoice: (value) => setState(() => excused = value),
+        ),
         const SizedBox(height: 20),
         TextField(
           controller: note,

@@ -6,6 +6,7 @@ import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/components/expressive.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
@@ -14,7 +15,6 @@ import '../settings/group_picker.dart';
 import '../../data/models.dart';
 import '../absences/absence_actions.dart';
 import '../grades/grade_sheet.dart';
-import '../kit/sheets/select_sheet.dart';
 import 'calendar_grid.dart';
 import 'day_actions.dart';
 import 'marks.dart';
@@ -62,19 +62,25 @@ class SchedulePage extends StatefulWidget {
   State<SchedulePage> createState() => _SchedulePageState();
 }
 
-class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver {
+class _SchedulePageState extends State<SchedulePage>
+    with WidgetsBindingObserver {
   static final _first = DateTime(2020);
   static final _last = DateTime(2100);
   int get _back => dayDiff(_base, _first);
   int get _total => dayDiff(_last, _first) + 1;
   int _refresh = 0;
   Timer? _midnight;
+  bool _wasWide = false;
   bool _wasWeek = false;
+  double _wideDrag = 0;
   int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
 
   late DateTime _base = today();
   late PageController _pc = PageController(keepPage: false, initialPage: _back);
-  late final _strip = PageController(keepPage: false, initialPage: _weekIndex(_back));
+  late final _strip = PageController(
+    keepPage: false,
+    initialPage: _weekIndex(_back),
+  );
   late DateTime _selected = _base;
 
   DateTime _dateAt(int i) => addDays(_first, i);
@@ -127,8 +133,8 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
     if (followedToday) _jumpTo(current);
   }
 
-  /// Неделя включена и экран достаточно широк (от 720 dp), иначе всегда один день.
-  bool get _weekMode => mounted && MediaQuery.sizeOf(context).width >= 720 && StoreScope.of(context).settings.weekView;
+  /// Ровно та же граница используется в build для переключателя «День / Неделя».
+  bool get _wideLayout => MediaQuery.sizeOf(context).width >= 720;
 
   /// После возврата к одному дню страница и лента дат снова ставятся на выбранный день.
   void _restoreDayPage() {
@@ -142,7 +148,9 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
 
   void _shiftWeek(int weeks) {
     Haptics.selection();
-    setState(() => _selected = _dateAt(_indexOf(addDays(_selected, 7 * weeks))));
+    setState(
+      () => _selected = _dateAt(_indexOf(addDays(_selected, 7 * weeks))),
+    );
     widget.controller.setSelected(_selected);
   }
 
@@ -153,12 +161,21 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
   }
 
   void _jumpTo(DateTime d) {
-    if (_weekMode) {
-      setState(() => _selected = dateOnly(d));
-      widget.controller.setSelected(_selected);
+    if (_wideLayout) {
+      final index = _indexOf(d);
+      if (!sameDay(_selected, _dateAt(index))) {
+        setState(() => _selected = _dateAt(index));
+        widget.controller.setSelected(_selected);
+        _centerStrip(index);
+      }
       return;
     }
-    if (!_pc.hasClients) return;
+    if (!_pc.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pc.hasClients) _jumpTo(d);
+      });
+      return;
+    }
     final idx = _indexOf(d);
     final cur = (_pc.page ?? idx.toDouble()).round();
     if (idx == cur) return;
@@ -171,60 +188,118 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
 
   void _centerStrip(int index) {
     final week = _weekIndex(index);
-    if (_strip.hasClients && _strip.page?.round() != week) _strip.jumpToPage(week);
+    if (_strip.hasClients && _strip.page?.round() != week)
+      _strip.jumpToPage(week);
   }
 
-  void _menu(bool week) {
+  Widget _menu() {
     final store = StoreScope.of(context);
     final date = _selected;
-    final slots = store.cachedSchedule(store.settings.group, date)?.slots ?? const <LessonSlot>[];
+    final slots =
+        store.cachedSchedule(store.settings.group, date)?.slots ??
+        const <LessonSlot>[];
     final mark = store.markFor(date, 0);
-    final allAbsent = slots.isNotEmpty && slots.every((s) => store.absenceFor(date, s.number) != null);
+    final allAbsent =
+        slots.isNotEmpty &&
+        slots.every((s) => store.absenceFor(date, s.number) != null);
     final options = <(String, IconData, String, VoidCallback)>[
-      if (!week) ...[
-        ('Добавить отметку', Icons.star_outline_rounded, 'На выбранную дату', () => showGradeSheet(context, date: date)),
+      if (!sameDay(date, today()))
+        ('Сегодня', Icons.today_rounded, 'Переход', () => _jumpTo(today())),
+      (
+        'Добавить отметку',
+        Icons.star_outline_rounded,
+        'На выбранную дату',
+        () => showGradeSheet(context, date: date),
+      ),
+      (
+        'Пометка на день',
+        Icons.bookmark_add_outlined,
+        'На выбранную дату',
+        () => showMarkSheet(context, date, edit: mark),
+      ),
+      if (slots.isNotEmpty)
         (
-          'Пометка на день',
-          Icons.bookmark_add_outlined,
+          allAbsent ? 'Снять пропуски за день' : 'Отметить пропуск всего дня',
+          Icons.event_busy_outlined,
           'На выбранную дату',
-          () => showMarkSheet(context, date, edit: mark),
+          () => toggleWholeDay(context, store, date, slots),
         ),
-        if (slots.isNotEmpty)
-          (
-            allAbsent ? 'Снять пропуски за день' : 'Отметить пропуск всего дня',
-            Icons.event_busy_outlined,
-            'На выбранную дату',
-            () => toggleWholeDay(context, store, date, slots),
-          ),
-        (
-          mark?.label == kShortDayMark ? 'Вернуть обычные звонки' : 'Сокращённый день',
-          Icons.timelapse_rounded,
-          'На выбранную дату',
-          () => toggleShortDay(context, store, date),
-        ),
-        (
-          'Звонки на этот день',
-          Icons.notifications_none_rounded,
-          'На выбранную дату',
-          () => showBellsSheet(context, date),
-        ),
-      ],
-      ('Обновить расписание', Icons.refresh_rounded, 'Расписание', () => setState(() => _refresh++)),
-      ('Расписание преподавателя', Icons.person_search_rounded, 'Расписание', () {
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TeacherSchedulePage()));
-      }),
-      ('Сменить группу', Icons.groups_outlined, 'Расписание', () => openGroupPicker(context)),
+      (
+        mark?.label == kShortDayMark
+            ? 'Вернуть обычные звонки'
+            : 'Сокращённый день',
+        Icons.timelapse_rounded,
+        'На выбранную дату',
+        () => toggleShortDay(context, store, date),
+      ),
+      (
+        'Звонки на этот день',
+        Icons.notifications_none_rounded,
+        'На выбранную дату',
+        () => showBellsSheet(context, date),
+      ),
+      (
+        'Обновить расписание',
+        Icons.refresh_rounded,
+        'Расписание',
+        () => setState(() => _refresh++),
+      ),
+      (
+        'Расписание преподавателя',
+        Icons.person_search_rounded,
+        'Расписание',
+        () {
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const TeacherSchedulePage()),
+          );
+        },
+      ),
+      (
+        'Сменить группу',
+        Icons.groups_outlined,
+        'Расписание',
+        () => openGroupPicker(context),
+      ),
     ];
-    showSelectSheet<int>(
-      context,
-      title: week ? 'Неделя' : longDate(date),
-      subtitle: 'Группа ${store.settings.group}',
-      options: [
-        for (var i = 0; i < options.length; i++)
-          MenuOption(i, options[i].$1, icon: options[i].$2, section: options[i].$3),
-      ],
+    return PopupMenuButton<int>(
+      tooltip: 'Ещё',
+      position: PopupMenuPosition.under,
+      color: context.cs.surfaceContainerHigh,
+      surfaceTintColor: const Color(0x00000000),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      icon: const CookieIcon(icon: Icons.more_vert_rounded, size: 44),
       onSelected: (i) => options[i].$4(),
+      itemBuilder: (context) => [
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0 && options[i].$3 != options[i - 1].$3)
+            const PopupMenuDivider(),
+          PopupMenuItem(
+            value: i,
+            child: Row(
+              children: [
+                Icon(
+                  options[i].$2,
+                  size: 20,
+                  color: context.cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(options[i].$1, style: context.tt.labelLarge),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
+  }
+
+  String get _weekTitle {
+    final monday = addDays(_selected, 1 - _selected.weekday);
+    final sunday = addDays(monday, 6);
+    return monday.month == sunday.month
+        ? 'Неделя ${monday.day}–${shortDate(sunday)}'
+        : 'Неделя ${shortDate(monday)} – ${shortDate(sunday)}';
   }
 
   Future<void> _pickDate() async {
@@ -238,9 +313,10 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
     final marked = <String>{for (final a in store.absences) ymd(a.date)};
     final noted = <String>{for (final m in store.marks) ymd(m.date)};
     final isToday = sameDay(_selected, today());
-    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final wide = _wideLayout;
     final week = wide && store.settings.weekView;
-    if (_wasWeek && !week) _restoreDayPage();
+    if ((_wasWide && !wide) || (_wasWeek && !week)) _restoreDayPage();
+    _wasWide = wide;
     _wasWeek = week;
     final cs = context.cs;
     final header = SafeArea(
@@ -256,13 +332,18 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
                   onTap: _pickDate,
                   borderRadius: BorderRadius.circular(16),
                   child: Padding(
-                    padding: const JournalInsets.symmetric(vertical: 4, horizontal: 4),
+                    padding: const JournalInsets.symmetric(
+                      vertical: 4,
+                      horizontal: 4,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Расписание · ${store.settings.group}',
-                          style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+                          style: context.tt.labelMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
                         Row(
                           children: [
@@ -270,15 +351,18 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
                                 child: Text(
-                                  monthYear(_selected),
-                                  style: context.tt.headlineMedium?.copyWith(
+                                  week ? _weekTitle : monthYear(_selected),
+                                  style: context.tt.headlineLarge?.copyWith(
                                     fontWeight: JournalType.heading,
-                                    letterSpacing: -1,
                                   ),
                                 ),
                               ),
                             ),
-                            const Icon(Icons.keyboard_arrow_down_rounded, size: 22),
+                            if (!week)
+                              const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 22,
+                              ),
                           ],
                         ),
                       ],
@@ -287,22 +371,55 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
                 ),
               ),
             ),
-            if (!isToday)
-              IconButton(tooltip: 'Сегодня', icon: const Icon(Icons.today_rounded), onPressed: () => _jumpTo(today())),
-            if (wide)
+            if (!isToday && wide)
               IconButton(
-                tooltip: week ? 'Показать день' : 'Показать неделю',
-                icon: Icon(week ? Icons.view_day_outlined : Icons.view_week_outlined),
-                onPressed: () => store.setWeekView(!week),
+                tooltip: 'Сегодня',
+                icon: const Icon(Icons.today_rounded),
+                onPressed: () => _jumpTo(today()),
               ),
-            IconButton(tooltip: 'Ещё', icon: const Icon(Icons.more_horiz_rounded), onPressed: () => _menu(week)),
+            if (wide)
+              SizedBox(
+                width: 176,
+                child: ExpressiveSwitch<bool>(
+                  segments: const [
+                    ButtonSegment(
+                      value: false,
+                      label: Tooltip(
+                        message: 'Показать день',
+                        child: Text('День'),
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      label: Tooltip(
+                        message: 'Показать неделю',
+                        child: Text('Неделя'),
+                      ),
+                    ),
+                  ],
+                  value: week,
+                  onChanged: store.setWeekView,
+                ),
+              )
+            else
+              IconButton(
+                tooltip: 'Календарь',
+                onPressed: _pickDate,
+                icon: CookieIcon(
+                  icon: Icons.calendar_month_outlined,
+                  size: 44,
+                  bg: cs.primaryContainer,
+                  fg: cs.onPrimaryContainer,
+                ),
+              ),
+            _menu(),
           ],
         ),
       ),
     );
 
     final strip = SizedBox(
-      height: 64,
+      height: 76,
       child: PageView.builder(
         controller: _strip,
         itemCount: _weekIndex(_total - 1) + 1,
@@ -312,7 +429,7 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
           _jumpTo(_dateAt(index.clamp(0, _total - 1)));
         },
         itemBuilder: (context, w) => Padding(
-          padding: const JournalInsets.symmetric(horizontal: 8),
+          padding: const JournalInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
               for (var i = 0; i < 7; i++)
@@ -320,12 +437,14 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
                   child: Builder(
                     builder: (context) {
                       final index = w * 7 + i - (_first.weekday - 1);
-                      if (index < 0 || index >= _total) return const SizedBox.shrink();
+                      if (index < 0 || index >= _total)
+                        return const SizedBox.shrink();
                       final d = _dateAt(index);
                       return CalendarDate(
                         date: d,
                         selected: sameDay(d, _selected),
-                        marked: marked.contains(ymd(d)) || noted.contains(ymd(d)),
+                        marked:
+                            marked.contains(ymd(d)) || noted.contains(ymd(d)),
                         onTap: () => _jumpTo(d),
                       );
                     },
@@ -348,24 +467,73 @@ class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver
       },
       itemBuilder: (context, i) {
         final d = _dateAt(i);
-        return DayView(key: ValueKey('${ymd(d)}|${store.settings.group}'), date: d, refresh: _refresh, onJump: _jumpTo);
+        return DayView(
+          key: ValueKey('${ymd(d)}|${store.settings.group}'),
+          date: d,
+          refresh: _refresh,
+          onJump: _jumpTo,
+        );
       },
     );
 
     return ContentFrame(
-      maxWidth: week ? 1440 : 840,
+      maxWidth: wide ? 1440 : 840,
       child: Column(
         children: [
           header,
           if (week)
             Expanded(
-              child: WeekView(refresh: _refresh, selected: _selected, onShift: _shiftWeek, onOpenDay: _openFromWeek),
+              child: WeekView(
+                refresh: _refresh,
+                selected: _selected,
+                onShift: _shiftWeek,
+                onOpenDay: _openFromWeek,
+              ),
             )
           else ...[
             // Лента дат всегда на виду: прокрутка дня её не трогает.
-            strip,
+            if (wide)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: strip,
+                ),
+              )
+            else
+              strip,
             const CalendarDateDivider(),
-            Expanded(child: pages),
+            Expanded(
+              child: wide
+                  // A wide day has two independently scrollable columns.
+                  // A horizontal Scrollable surrounding both would consume
+                  // focus's ensureVisible and open the next date.
+                  ? GestureDetector(
+                      onHorizontalDragStart: (_) => _wideDrag = 0,
+                      onHorizontalDragUpdate: (details) =>
+                          _wideDrag += details.primaryDelta ?? 0,
+                      onHorizontalDragEnd: (details) {
+                        final velocity = details.primaryVelocity ?? 0;
+                        final drag = _wideDrag.abs() >= 42
+                            ? _wideDrag
+                            : velocity.abs() >= 350
+                            ? velocity
+                            : 0;
+                        if (drag == 0) return;
+                        Haptics.selection();
+                        _jumpTo(addDays(_selected, drag < 0 ? 1 : -1));
+                      },
+                      child: DayView(
+                        key: ValueKey(
+                          '${ymd(_selected)}|${store.settings.group}',
+                        ),
+                        date: _selected,
+                        refresh: _refresh,
+                        onJump: _jumpTo,
+                      ),
+                    )
+                  : pages,
+            ),
           ],
         ],
       ),

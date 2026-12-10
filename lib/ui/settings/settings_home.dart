@@ -15,7 +15,7 @@ import 'settings_pages.dart';
 import '../theme/app_theme.dart';
 import 'theme_page.dart';
 
-/// Настройки: сверху группа, ниже разделы в том же стиле, что и пары в расписании. У каждого раздела свой цвет.
+/// Настройки: сверху группа, ниже разделы в том же стиле, что и пары в расписании. Цветом выделяется только карточка группы или доступное действие.
 /// Открываются кнопкой с шестерёнкой в шапке любой вкладки.
 class SettingsHomePage extends StatelessWidget {
   const SettingsHomePage({super.key});
@@ -25,21 +25,20 @@ class SettingsHomePage extends StatelessWidget {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
-  /// Группа разделов: у каждого раздела свой пастельный цвет подложки значка.
+  /// Группированный список на нейтральной поверхности.
   List<Widget> _group(BuildContext context, List<_Section> rows) => [
-        for (var i = 0; i < rows.length; i++)
-          SegmentCard(
-            index: i,
-            count: rows.length,
-            onTap: () => _open(context, rows[i].page),
-            child: BadgeRow(
-              icon: rows[i].icon,
-              title: rows[i].title,
-              subtitle: rows[i].subtitle,
-              tone: hueTone(context, rows[i].hue),
-            ),
-          ),
-      ];
+    for (var i = 0; i < rows.length; i++)
+      SegmentCard(
+        index: i,
+        count: rows.length,
+        onTap: () => _open(context, rows[i].page),
+        child: BadgeRow(
+          icon: rows[i].icon,
+          title: rows[i].title,
+          subtitle: rows[i].subtitle,
+        ),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -53,17 +52,16 @@ class SettingsHomePage extends StatelessWidget {
       _Section(
         icon: Icons.palette_rounded,
         title: 'Оформление',
-        subtitle: '${AppTheme.nameOf(s.themeColor, hasDynamic: AppTheme.dynamicAvailable.value)} · ${modeNames[s.themeMode]}',
-
-        hue: kHueViolet,
+        subtitle:
+            '${AppTheme.nameOf(s.themeColor, hasDynamic: AppTheme.dynamicAvailable.value)} · ${modeNames[s.themeMode]}',
         page: const ThemePage(),
       ),
       _Section(
         icon: Icons.dashboard_customize_rounded,
         title: 'Главная',
-        subtitle: s.homeHidden.isEmpty ? 'Все блоки показаны' : 'Скрыто блоков: ${s.homeHidden.length}',
-
-        hue: kHueBlue,
+        subtitle: s.homeHidden.isEmpty
+            ? 'Все блоки показаны'
+            : 'Скрыто блоков: ${s.homeHidden.length}',
         page: const HomeLayoutPage(),
       ),
     ];
@@ -71,25 +69,23 @@ class SettingsHomePage extends StatelessWidget {
       _Section(
         icon: Icons.calendar_month_rounded,
         title: 'Расписание',
-        subtitle: s.autoRefresh ? 'Группа и автообновление' : 'Автообновление выключено',
-
-        hue: kHueGreen,
+        subtitle: s.autoRefresh
+            ? 'Группа и автообновление'
+            : 'Автообновление выключено',
         page: const ScheduleSettingsPage(),
       ),
       _Section(
         icon: Icons.notifications_active_rounded,
         title: 'Звонки',
         subtitle: bellsSummary(s),
-
-        hue: kHueAmber,
         page: const BellsPage(),
       ),
       _Section(
         icon: Icons.event_busy_rounded,
         title: 'Пропуски',
-        subtitle: sem.upcoming ? 'Каникулы · лимит $kMonthLimit ч в месяц' : '${sem.title} · лимиты $kMonthLimit ч и $kSemesterLimit ч',
-
-        hue: kHueRose,
+        subtitle: sem.upcoming
+            ? 'Каникулы · лимит $kMonthLimit ч в месяц'
+            : '${sem.title} · лимиты $kMonthLimit ч и $kSemesterLimit ч',
         page: const AbsenceSettingsPage(),
       ),
     ];
@@ -97,17 +93,14 @@ class SettingsHomePage extends StatelessWidget {
       _Section(
         icon: Icons.tune_rounded,
         title: 'Поведение',
-        subtitle: '${s.haptics ? 'Вибро включено' : 'Вибро выключено'} · ${const ['анимации полные', 'анимации спокойные', 'без анимаций'][s.motion]}',
-
-        hue: kHueTeal,
+        subtitle:
+            '${s.haptics ? 'Вибро включено' : 'Вибро выключено'} · ${const ['анимации полные', 'анимации спокойные', 'без анимаций'][s.motion]}',
         page: const BehaviorSettingsPage(),
       ),
       _Section(
         icon: Icons.cloud_sync_rounded,
         title: 'Данные',
-        subtitle: 'Копия и восстановление',
-
-        hue: kHueBlue,
+        subtitle: 'Копия, восстановление, буфер обмена',
         page: const DataSettingsPage(),
       ),
     ];
@@ -118,72 +111,108 @@ class SettingsHomePage extends StatelessWidget {
         child: CustomScrollView(
           slivers: [
             SubHeader('Настройки', subtitle: 'Группа ${s.group} · МГТЭК'),
-            Inset(children: [
-              Appear(
-                child: PressScale(
-                  scale: 0.99,
-                  child: Material(
-                    color: cs.primaryContainer,
-                    borderRadius: BorderRadius.circular(JournalLayout.heroRadius),
-                    clipBehavior: Clip.antiAlias,
-                    child: ArtCircles(
-                      color: cs.primary,
-                      radius: 32,
-                      child: InkWell(
-                        onTap: () {
-                          Haptics.selection();
-                          openGroupPicker(context);
-                        },
-                        child: Padding(
-                          padding: const JournalInsets.fromLTRB(24, 22, 20, 22),
-                          child: Row(children: [
-                            const IconBox(icon: Icons.school_outlined, size: 64, glyphSize: 38),
-                            const SizedBox(width: 18),
-                            Expanded(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text('Группа ${s.group}', style: context.tt.headlineSmall?.copyWith(color: cs.onPrimaryContainer, fontWeight: JournalType.heading)),
-                                const SizedBox(height: 2),
-                                Text('МГТЭК · нажмите, чтобы сменить', style: context.tt.bodyMedium?.copyWith(color: cs.onPrimaryContainer.withValues(alpha: 0.85))),
-                              ]),
+            Inset(
+              children: [
+                Appear(
+                  child: PressScale(
+                    scale: 0.99,
+                    child: Material(
+                      color: cs.primaryContainer,
+                      borderRadius: SettingsHeroArtwork.radius,
+                      clipBehavior: Clip.antiAlias,
+                      child: SettingsHeroArtwork(
+                        color: cs.primary,
+                        child: InkWell(
+                          onTap: () {
+                            Haptics.selection();
+                            openGroupPicker(context);
+                          },
+                          child: Padding(
+                            padding: const JournalInsets.all(20),
+                            child: Row(
+                              children: [
+                                SettingsBadge(
+                                  icon: Icons.school_outlined,
+                                  size: 64,
+                                  tone: Tone(cs.primary, cs.onPrimary),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Группа ${s.group}',
+                                        style: context.tt.headlineMedium
+                                            ?.copyWith(
+                                              color: cs.onPrimaryContainer,
+                                              fontWeight: JournalType.heading,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'МГТЭК · нажмите, чтобы сменить',
+                                        style: context.tt.bodyMedium?.copyWith(
+                                          color: cs.onPrimaryContainer,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: cs.onPrimaryContainer,
+                                ),
+                              ],
                             ),
-                            Icon(Icons.chevron_right_rounded, color: cs.onPrimaryContainer),
-                          ]),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
+                const SectionHeader('Внешний вид'),
+                ..._group(context, appearance),
+                const SectionHeader('Учёба'),
+                ..._group(context, study),
+                const SectionHeader('Приложение'),
+                ..._group(context, app),
+                const SizedBox(height: 16),
+                ListenableBuilder(
+                  listenable: store.releases,
+                  builder: (context, _) {
+                    final releases = store.releases;
+                    final next = releases.available;
+                    return SegmentCard(
+                      index: 0,
+                      count: 1,
+                      // Доступное обновление — значимое действие, а не декоративный акцент.
+                      color: next == null ? null : cs.primaryContainer,
+                      onTap: next == null
+                          ? null
+                          : () => openRelease(context, releases.page(next)),
+                      child: BadgeRow(
+                        plain: true,
+                        icon: next == null
+                            ? Icons.info_outline_rounded
+                            : Icons.system_update_rounded,
+                        title: 'Версия ${releases.installed}',
+                        subtitle: next == null
+                            ? null
+                            : 'Доступно обновление до $next. Файлы обновления доступны в GitHub Releases.',
+                        showChevron: next != null,
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 24 + MediaQuery.paddingOf(context).bottom,
               ),
-              const SectionHeader('Внешний вид'),
-              ..._group(context, appearance),
-              const SectionHeader('Учёба'),
-              ..._group(context, study),
-              const SectionHeader('Приложение'),
-              ..._group(context, app),
-              const SizedBox(height: 16),
-              ListenableBuilder(
-                listenable: store.releases,
-                builder: (context, _) {
-                  final releases = store.releases;
-                  final next = releases.available;
-                  return SegmentCard(
-                    index: 0,
-                    count: 1,
-                    // Доступное обновление выделено третичным пастельным цветом: это единственное, что требует внимания.
-                    color: next == null ? null : cs.tertiaryContainer,
-                    onTap: next == null ? null : () => openRelease(context, releases.page(next)),
-                    child: BadgeRow(
-                      plain: true,
-                      icon: next == null ? Icons.info_outline_rounded : Icons.system_update_rounded,
-                      title: 'Версия ${releases.installed}',
-                      subtitle: next == null ? null : 'Доступно обновление до $next. Файлы обновления доступны в GitHub Releases.',
-                      showChevron: next != null,
-                    ),
-                  );
-                },
-              ),
-            ]),
-            SliverToBoxAdapter(child: SizedBox(height: 24 + MediaQuery.paddingOf(context).bottom)),
+            ),
           ],
         ),
       ),
@@ -192,8 +221,12 @@ class SettingsHomePage extends StatelessWidget {
 }
 
 class _Section {
-  const _Section({required this.icon, required this.title, required this.subtitle, required this.page, required this.hue});
-  final double hue;
+  const _Section({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.page,
+  });
   final IconData icon;
   final String title;
   final String subtitle;

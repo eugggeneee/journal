@@ -18,14 +18,25 @@ Future<void> showTaskSheet(
   int lesson = 0,
   String? subject,
   bool homework = true,
-}) =>
-    showAdaptiveSheet<void>(
-      context,
-      (_) => _TaskForm(edit: edit, lessonDate: lessonDate, lesson: lesson, subject: subject, homework: homework),
-    );
+}) => showAdaptiveSheet<void>(
+  context,
+  (_) => _TaskForm(
+    edit: edit,
+    lessonDate: lessonDate,
+    lesson: lesson,
+    subject: subject,
+    homework: homework,
+  ),
+);
 
 class _TaskForm extends StatefulWidget {
-  const _TaskForm({this.edit, this.lessonDate, this.lesson = 0, this.subject, this.homework = true});
+  const _TaskForm({
+    this.edit,
+    this.lessonDate,
+    this.lesson = 0,
+    this.subject,
+    this.homework = true,
+  });
   final Task? edit;
   final DateTime? lessonDate;
   final int lesson;
@@ -36,7 +47,9 @@ class _TaskForm extends StatefulWidget {
 }
 
 class _TaskFormState extends State<_TaskForm> {
-  late final TextEditingController text = TextEditingController(text: widget.edit?.text ?? '');
+  late final TextEditingController text = TextEditingController(
+    text: widget.edit?.text ?? '',
+  );
   late String subject = widget.edit?.subject ?? widget.subject ?? '';
   late bool homework = widget.edit?.homework ?? widget.homework;
   late DateTime due = widget.edit?.due ?? _defaultDue();
@@ -44,7 +57,9 @@ class _TaskFormState extends State<_TaskForm> {
   DateTime _defaultDue() {
     final base = widget.lessonDate ?? today();
     // Домашнее задание обычно сдают к следующему дню, заметка («принести тетрадь») нужна к самой паре.
-    return widget.homework ? addDays(base.isBefore(today()) ? today() : base, 1) : (base.isBefore(today()) ? today() : base);
+    return widget.homework
+        ? addDays(base.isBefore(today()) ? today() : base, 1)
+        : (base.isBefore(today()) ? today() : base);
   }
 
   bool get _canSave => text.text.trim().isNotEmpty;
@@ -103,17 +118,40 @@ class _TaskFormState extends State<_TaskForm> {
     final editing = widget.edit != null;
     final lessonDate = widget.edit?.date ?? widget.lessonDate;
     final lesson = widget.edit?.lesson ?? widget.lesson;
-    final sched = lessonDate == null ? null : store.cachedSchedule(store.settings.group, lessonDate);
-    final suggested = <String>[if (sched != null) for (final s in sched.slots) ...s.subjects];
+    final sched = lessonDate == null
+        ? null
+        : store.cachedSchedule(store.settings.group, lessonDate);
+    final suggested = <String>[
+      if (sched != null)
+        for (final s in sched.slots) ...s.subjects,
+    ];
     final t = today();
-    final custom = !sameDay(due, t) && !sameDay(due, addDays(t, 1)) && !sameDay(due, addDays(t, 7));
+    final custom =
+        !sameDay(due, t) &&
+        !sameDay(due, addDays(t, 1)) &&
+        !sameDay(due, addDays(t, 7));
 
     return SheetScaffold(
       title: editing ? 'Изменить задание' : 'Новое задание',
-      subtitle: lesson > 0 && lessonDate != null ? '$lesson пара · ${shortDate(lessonDate)}' : 'Со сроком и напоминанием на главной',
-      leading: IconBox(icon: homework ? Icons.menu_book_rounded : Icons.sticky_note_2_rounded, size: 52),
+      subtitle: lesson > 0 && lessonDate != null
+          ? '$lesson пара · ${shortDate(lessonDate)}'
+          : 'Со сроком и напоминанием на главной',
+      leading: CookieIcon(
+        icon: homework
+            ? Icons.menu_book_outlined
+            : Icons.sticky_note_2_outlined,
+        size: 56,
+      ),
       trailing: editing
-          ? IconButton(tooltip: 'Удалить задание', icon: Icon(Icons.delete_outline_rounded, color: iconTone(cs).fg), onPressed: _delete)
+          ? IconButton.filled(
+              tooltip: 'Удалить задание',
+              style: IconButton.styleFrom(
+                backgroundColor: cs.errorContainer,
+                foregroundColor: cs.onErrorContainer,
+              ),
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: _delete,
+            )
           : null,
       footer: SizedBox(
         width: double.infinity,
@@ -129,35 +167,89 @@ class _TaskFormState extends State<_TaskForm> {
           autofocus: !editing,
           minLines: 1,
           maxLines: 4,
+          style: context.tt.titleMedium,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
             labelText: homework ? 'Что задано' : 'Что запомнить',
-            hintText: homework ? 'Например, «параграф 5, задачи 3–7»' : 'Например, «принести тетрадь»',
-            prefixIcon: const Icon(Icons.edit_note_rounded),
+            hintText: homework
+                ? 'Например, «параграф 5, задачи 3–7»'
+                : 'Например, «принести тетрадь»',
+            filled: true,
+            fillColor: cs.surfaceContainer,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            contentPadding: const JournalInsets.all(20),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(28),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(28),
+              borderSide: BorderSide.none,
+            ),
           ),
         ),
         const SizedBox(height: 16),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          ChoiceTag(label: 'Домашнее задание', icon: Icons.menu_book_rounded, selected: homework, onTap: () => setState(() => homework = true)),
-          ChoiceTag(label: 'Заметка', icon: Icons.sticky_note_2_rounded, selected: !homework, onTap: () => setState(() => homework = false)),
-        ]),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceTag(
+              label: 'Домашнее задание',
+              icon: Icons.menu_book_rounded,
+              selected: homework,
+              onTap: () => setState(() => homework = true),
+            ),
+            ChoiceTag(
+              label: 'Заметка',
+              icon: Icons.sticky_note_2_rounded,
+              selected: !homework,
+              onTap: () => setState(() => homework = false),
+            ),
+          ],
+        ),
         FieldLabel('Срок', trailing: dueLabel(due)),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          ChoiceTag(label: 'Сегодня', icon: Icons.today_rounded, selected: sameDay(due, t), onTap: () => setState(() => due = t)),
-          ChoiceTag(label: 'Завтра', icon: Icons.event_rounded, selected: sameDay(due, addDays(t, 1)), onTap: () => setState(() => due = addDays(t, 1))),
-          ChoiceTag(label: 'Через неделю', icon: Icons.date_range_rounded, selected: sameDay(due, addDays(t, 7)), onTap: () => setState(() => due = addDays(t, 7))),
-          ChoiceTag(
-            label: custom ? '${weekdayShort(due)}, ${shortDate(due)}' : 'Другая дата',
-            icon: Icons.calendar_month_rounded,
-            selected: custom,
-            onTap: () async {
-              final d = await pickDay(context, due);
-              if (d != null) setState(() => due = dateOnly(d));
-            },
-          ),
-        ]),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceTag(
+              label: 'Сегодня',
+              icon: Icons.today_rounded,
+              selected: sameDay(due, t),
+              onTap: () => setState(() => due = t),
+            ),
+            ChoiceTag(
+              label: 'Завтра',
+              icon: Icons.event_rounded,
+              selected: sameDay(due, addDays(t, 1)),
+              onTap: () => setState(() => due = addDays(t, 1)),
+            ),
+            ChoiceTag(
+              label: 'Через неделю',
+              icon: Icons.date_range_rounded,
+              selected: sameDay(due, addDays(t, 7)),
+              onTap: () => setState(() => due = addDays(t, 7)),
+            ),
+            ChoiceTag(
+              label: custom
+                  ? '${weekdayShort(due)}, ${shortDate(due)}'
+                  : 'Выбрать дату',
+              icon: Icons.calendar_month_rounded,
+              selected: custom,
+              onTap: () async {
+                final d = await pickDay(context, due);
+                if (mounted && d != null) setState(() => due = dateOnly(d));
+              },
+            ),
+          ],
+        ),
         const SizedBox(height: 20),
-        SubjectPicker(selected: subject, suggested: suggested, label: 'Предмет (необязательно)', onSelect: (s) => setState(() => subject = s)),
+        SubjectPicker(
+          selected: subject,
+          suggested: suggested,
+          label: 'Предмет (необязательно)',
+          onSelect: (s) => setState(() => subject = s),
+        ),
       ],
     );
   }

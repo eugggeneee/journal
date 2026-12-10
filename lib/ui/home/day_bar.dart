@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../kit/animation/motion.dart';
-import '../kit/components/widgets.dart';
+import '../kit/components/shapes.dart';
+import '../kit/foundation/journal_theme.dart';
 
-/// Номера пар, перерывы и метка часов используют одну шкалу в минутах.
+/// Шкала дня: усиленный узел текущей пары, волна пройденного времени и
+/// прямой участок оставшегося времени. Все позиции вычисляются в минутах.
 class DayBar extends StatelessWidget {
   const DayBar({
     super.key,
@@ -29,170 +31,291 @@ class DayBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final numbers = slots.map((s) => s.number).where((n) => profile[n] != null).toList()
-      ..sort((a, b) => profile[a]!.start.compareTo(profile[b]!.start));
-    if (numbers.isEmpty) return const SizedBox.shrink();
-    final start = profile[numbers.first]!.start;
-    final end = numbers.map((n) => profile[n]!.end).reduce(math.max);
-    final active = minute >= start && minute < end;
-    final height = compact ? 48.0 : 50.0;
-    final top = !compact && active ? 28.0 : 0.0;
+    final timed = [
+      for (final slot in slots)
+        if (profile[slot.number] case final bell?) (slot, bell),
+    ]..sort((a, b) => a.$2.start.compareTo(b.$2.start));
+    if (timed.isEmpty) return const SizedBox.shrink();
+    final start = timed.first.$2.start;
+    final end = timed.map((x) => x.$2.end).reduce(math.max);
+    if (end <= start) return const SizedBox.shrink();
+    final markerVisible = minute >= start && minute < end && !compact;
+    final active = timed.indexWhere(
+      (x) => minute >= x.$2.start && minute < x.$2.end,
+    );
+    final trackY = compact
+        ? 24.0
+        : markerVisible
+        ? 48.0
+        : 28.0;
+    final height = compact ? 48.0 : trackY + 44;
+    final cs = context.cs;
+    final tt = context.tt;
+    final duration = context.reduceMotion || Motion.level != 0
+        ? Duration.zero
+        : Motion.medium;
+
     return Semantics(
-      label: 'Ход дня, с ${fmtMin(start)} до ${fmtMin(end)}${active ? ', сейчас ${fmtMin(minute)}' : ''}',
+      label:
+          'Ход дня, с ${fmtMin(start)} до ${fmtMin(end)}${markerVisible ? ', сейчас ${fmtMin(minute)}' : ''}',
       container: true,
       child: LayoutBuilder(
         builder: (context, box) {
-          double x(int m) => (m - start) / (end - start) * box.maxWidth;
-          final badgeWidth = math.min(54.0, box.maxWidth);
-          final markerX = x(minute).clamp(0.0, box.maxWidth).toDouble();
-          final children = <Widget>[];
-          for (var i = 0; i < numbers.length; i++) {
-            final n = numbers[i];
-            final b = profile[n]!;
-            final slot = slots.firstWhere((s) => s.number == n);
-            final left = x(b.start);
-            final width = math.max(1.0, x(b.end) - left - 1);
-            final done = ((minute - b.start) / b.minutes).clamp(0.0, 1.0).toDouble();
-            children.add(
-              Positioned(
-                left: left,
-                width: width,
-                top: top,
-                height: height,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.horizontal(
-                    left: Radius.circular(i == 0 ? 16 : 7),
-                    right: Radius.circular(i == numbers.length - 1 ? 16 : 7),
+          final width = box.maxWidth;
+          if (width <= 0) return const SizedBox.shrink();
+          final target = math.min(48.0, width / timed.length);
+          final pad = target / 2;
+          double x(int value) =>
+              pad + (value - start) / (end - start) * (width - target);
+          final progress = x(minute).clamp(pad, width - pad).toDouble();
+          // Сохраняем порядок даже при очень коротких звонках; соседние
+          // интерактивные узлы не должны перекрывать друг друга.
+          final nodes = <double>[];
+          for (var i = 0; i < timed.length; i++) {
+            final lower = i == 0 ? pad : nodes.last + target;
+            final upper = width - pad - (timed.length - i - 1) * target;
+            nodes.add(
+              x(timed[i].$2.start)
+                  .clamp(math.min(lower, upper), upper)
+                  .toDouble(),
+            );
+          }
+
+          return SizedBox(
+            height: height,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (!compact)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: progress),
+                        duration: duration,
+                        curve: Motion.standard,
+                        builder: (context, done, _) => CustomPaint(
+                          painter: _TimelineWave(
+                            from: nodes.first,
+                            to: nodes.last,
+                            done: done,
+                            y: trackY,
+                            line: fg,
+                            showProgress: minute > start,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(color: fg.withValues(alpha: .12)),
-                      AnimatedPositioned(
-                          duration: context.motion(Motion.medium),
-                          curve: Motion.standard,
-                          left: 0,
-                          bottom: 0,
-                          width: width * done,
-                          height: compact ? 3 : 4,
-                          child: active && minute >= b.start && minute < b.end
-                              ? WaveProgress(color: fg, height: compact ? 3 : 4)
-                              : ColoredBox(color: fg),
-                        ),
-                      if (b.hasBreak && !compact && done < 1)
-                        Positioned(
-                          left: (b.breakStart! - b.start) / b.minutes * width,
-                          width: math.max(2.0, b.breakMinutes / b.minutes * width),
-                          height: 4,
-                          bottom: 0,
-                          child: ColoredBox(color: fg.withValues(alpha: .35)),
-                        ),
-                      if (width >= 16)
-                        Center(
+                if (markerVisible)
+                  AnimatedPositioned(
+                    key: const ValueKey('home-current-time'),
+                    duration: duration,
+                    curve: Motion.standard,
+                    left: ((active < 0 ? progress : nodes[active]) - 25)
+                        .clamp(0, math.max(0, width - 50))
+                        .toDouble(),
+                    top: 0,
+                    height: 24,
+                    width: math.min(width, 50.0),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: cs.inverseSurface,
+                        borderRadius: BorderRadius.circular(100),
+                      ),
+                      child: Padding(
+                        padding: const JournalInsets.symmetric(horizontal: 4),
+                        child: Center(
                           child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '$n',
-                                  style: TextStyle(color: fg, fontWeight: FontWeight.w800, fontSize: 18, height: 1),
-                                ),
-                                if (!compact && width >= 32) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    fmtMin(b.start),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontFeatures: const [FontFeature.tabularFigures()],
-                                      fontWeight: FontWeight.w600,
-                                      color: fg,
-                                    ),
-                                  ),
+                            child: Text(
+                              fmtMin(minute),
+                              style: tt.labelMedium?.copyWith(
+                                color: cs.onInverseSurface,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      Positioned.fill(
-                        child: Semantics(
-                          button: true,
-                          label: '${slot.number} пара, ${slot.subjects.join(' / ')}, ${fmtMin(b.start)}',
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: InkWell(onTap: () => onOpen(slot)),
+                      ),
+                    ),
+                  ),
+                for (var i = 0; i < timed.length; i++) ...[
+                  Positioned(
+                    key: ValueKey('home-day-node-${timed[i].$1.number}'),
+                    left: nodes[i] - pad,
+                    top: trackY - 24,
+                    width: target,
+                    height: 48,
+                    child: _DayNode(
+                      slot: timed[i].$1,
+                      bell: timed[i].$2,
+                      active: i == active,
+                      passed: minute >= timed[i].$2.end,
+                      foreground: fg,
+                      background: bg,
+                      target: target,
+                      compact: compact,
+                      onOpen: onOpen,
+                    ),
+                  ),
+                  if (!compact)
+                    Positioned(
+                      left: (nodes[i] - 25)
+                          .clamp(0, math.max(0, width - 50))
+                          .toDouble(),
+                      top: trackY + 28,
+                      width: math.min(50.0, width / timed.length),
+                      height: 16,
+                      child: ExcludeSemantics(
+                        child: Center(
+                          child: FittedBox(
+                            child: Text(
+                              fmtMin(timed[i].$2.start),
+                              style: tt.labelMedium?.copyWith(color: fg),
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-            if (!compact && i + 1 < numbers.length) {
-              final next = profile[numbers[i + 1]]!;
-              final gap = x(next.start) - x(b.end);
-              if (gap >= 4)
-                children.add(
-                  Positioned(
-                    left: x(b.end),
-                    width: gap,
-                    top: top,
-                    height: height,
-                    child: Center(
-                      child: Icon(
-                        profile.isLunchAfter(n) ? Icons.circle_outlined : Icons.circle,
-                        size: math.min(gap, profile.isLunchAfter(n) ? 9.0 : 4.0),
-                        color: fg,
-                      ),
                     ),
-                  ),
-                );
-            }
-          }
-          if (active && !compact) {
-            children.add(
-              AnimatedPositioned(
-                key: const ValueKey('time-line'),
-                duration: context.motion(Motion.medium),
-                curve: Motion.standard,
-                left: markerX.clamp(0.0, math.max(0.0, box.maxWidth - 2)),
-                top: 18,
-                height: 12,
-                width: 2,
-                child: ColoredBox(color: fg),
-              ),
-            );
-            children.add(
-              AnimatedPositioned(
-                key: const ValueKey('time-badge'),
-                duration: context.motion(Motion.medium),
-                curve: Motion.standard,
-                left: (markerX - badgeWidth / 2).clamp(0.0, box.maxWidth - badgeWidth),
-                top: 0,
-                width: badgeWidth,
-                height: 22,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: fg, borderRadius: BorderRadius.circular(12)),
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        fmtMin(minute),
-                        style: TextStyle(color: bg, fontSize: 13, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }
-          return SizedBox(
-            height: top + height,
-            child: Stack(children: children),
+                ],
+              ],
+            ),
           );
         },
       ),
     );
   }
+}
+
+class _DayNode extends StatelessWidget {
+  const _DayNode({
+    required this.slot,
+    required this.bell,
+    required this.active,
+    required this.passed,
+    required this.foreground,
+    required this.background,
+    required this.onOpen,
+    required this.target,
+    required this.compact,
+  });
+
+  final LessonSlot slot;
+  final BellSlot bell;
+  final bool active;
+  final bool passed;
+  final Color foreground;
+  final Color background;
+  final ValueChanged<LessonSlot> onOpen;
+  final double target;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = math.min(
+      target,
+      active ? (compact ? 32.0 : 48.0) : (compact ? 24.0 : 36.0),
+    );
+    final color = active || passed
+        ? foreground
+        : Color.alphaBlend(foreground.withValues(alpha: .13), background);
+    final onColor = active || passed ? background : foreground;
+    final status = active
+        ? ', идёт сейчас'
+        : passed
+        ? ', завершена'
+        : '';
+    void open() => onOpen(slot);
+
+    return Semantics(
+      button: true,
+      selected: active,
+      label:
+          '${slot.number} пара, ${slot.subjects.join(' / ')}, ${fmtMin(bell.start)}$status',
+      onTap: open,
+      excludeSemantics: true,
+      child: InkResponse(
+        containedInkWell: true,
+        radius: 24,
+        onTap: open,
+        child: Center(
+          child: AnimatedContainer(
+            duration: Motion.level == 0
+                ? context.motion(Motion.shape)
+                : Duration.zero,
+            curve: Motion.standard,
+            width: size,
+            height: size,
+            decoration: ShapeDecoration(
+              color: color,
+              shape: active || passed
+                  ? expressiveShape(JournalShape.cookie)
+                  : const CircleBorder(),
+            ),
+            alignment: Alignment.center,
+            child: FittedBox(
+              child: passed
+                  ? Icon(Icons.check_rounded, color: onColor, size: 14)
+                  : Text(
+                      '${slot.number}',
+                      style: context.tt.labelLarge?.copyWith(color: onColor),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TimelineWave extends CustomPainter {
+  const _TimelineWave({
+    required this.from,
+    required this.to,
+    required this.done,
+    required this.y,
+    required this.line,
+    required this.showProgress,
+  });
+  final double from;
+  final double to;
+  final double done;
+  final double y;
+  final Color line;
+  final bool showProgress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final track = Paint()
+      ..color = line.withValues(alpha: .35)
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(from, y), Offset(to, y), track);
+    if (!showProgress || to <= from) return;
+    final path = Path()..moveTo(from, y);
+    final end = done.clamp(from, to);
+    for (double x = from; x < end; x += 2) {
+      path.lineTo(x, y + 3.2 * math.sin((x - from) * math.pi / 10));
+    }
+    path.lineTo(end.toDouble(), y);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = line
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TimelineWave old) =>
+      from != old.from ||
+      to != old.to ||
+      done != old.done ||
+      y != old.y ||
+      line != old.line ||
+      showProgress != old.showProgress;
 }

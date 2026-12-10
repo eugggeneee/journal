@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_icons.dart';
@@ -10,50 +8,51 @@ import '../kit/animation/motion.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
-import '../kit/inputs/pickers.dart';
 import '../kit/inputs/settings_tiles.dart';
 import '../kit/sheets/sheet.dart';
 import '../theme/app_theme.dart';
 
-/// Образец темы. В светлом режиме показывает заливку карточки и два близких тона.
-class _SchemePainter extends CustomPainter {
-  _SchemePainter(this.scheme);
+/// Образец выбора: контур и галочка дополняют цвет.
+class PaletteSwatch extends StatelessWidget {
+  const PaletteSwatch({
+    super.key,
+    required this.scheme,
+    required this.selected,
+  });
   final ColorScheme scheme;
+  final bool selected;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final paint = Paint()..isAntiAlias = true;
-    final light = scheme.brightness == Brightness.light;
-    final fill = scheme.primaryContainer;
-    paint.color = light ? fill : scheme.primary;
-    canvas.drawArc(rect, math.pi, math.pi, true, paint); // верхняя половина
-    paint.color = light ? Color.lerp(fill, scheme.primary, .28)! : scheme.tertiary;
-    canvas.drawArc(rect, math.pi / 2, math.pi / 2, true, paint); // нижняя левая четверть
-    paint.color = light ? Color.lerp(fill, scheme.surface, .5)! : scheme.secondary;
-    canvas.drawArc(rect, 0, math.pi / 2, true, paint); // нижняя правая четверть
+  Widget build(BuildContext context) {
+    final color = scheme.primary;
+    final shape = MaterialShapeBorder(shape: MaterialShapes.cookie9Sided);
+    return AnimatedContainer(
+      duration: Motion.short,
+      curve: Motion.standard,
+      decoration: ShapeDecoration(
+        color: color,
+        shape: selected
+            ? MaterialShapeBorder(
+                shape: MaterialShapes.cookie9Sided,
+                side: BorderSide(color: scheme.onSurface, width: 2),
+              )
+            : shape,
+      ),
+      alignment: Alignment.center,
+      child: selected
+          ? Icon(Icons.check_rounded, color: scheme.onPrimary, size: 22)
+          : null,
+    );
   }
-
-  @override
-  bool shouldRepaint(_SchemePainter old) => !identical(old.scheme, scheme);
-}
-
-/// Маленький образец текущей темы (для строки в профиле).
-class SchemeDot extends StatelessWidget {
-  const SchemeDot({super.key, required this.scheme, this.size = 28});
-  final ColorScheme scheme;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: size,
-        height: size,
-        child: ClipOval(child: CustomPaint(size: Size.square(size), painter: _SchemePainter(scheme))),
-      );
 }
 
 class _ChoiceItem {
-  const _ChoiceItem({required this.label, required this.visual, required this.selected, required this.onTap});
+  const _ChoiceItem({
+    required this.label,
+    required this.visual,
+    required this.selected,
+    required this.onTap,
+  });
   final String label;
   final Widget visual;
   final bool selected;
@@ -67,24 +66,34 @@ class _ChoiceGrid extends StatelessWidget {
   final bool round;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final cols = box.maxWidth >= 520 ? 6 : 4;
-        final w = box.maxWidth / cols;
-        return Wrap(
-          runSpacing: 6,
-          children: [
-            for (final it in items) SizedBox(width: w.floorToDouble(), child: _ChoiceTile(item: it, round: round)),
-          ],
-        );
-      });
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final effectiveWidth =
+          box.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+      final cols = effectiveWidth >= 520
+          ? 6
+          : effectiveWidth < 220
+          ? 3
+          : 4;
+      final w = box.maxWidth / cols;
+      return Wrap(
+        runSpacing: 6,
+        children: [
+          for (final it in items)
+            SizedBox(
+              width: w.floorToDouble(),
+              child: _ChoiceTile(item: it, round: round),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 class _ChoiceTile extends StatelessWidget {
   const _ChoiceTile({required this.item, required this.round});
   final _ChoiceItem item;
   final bool round;
-
-  static const double _size = 56;
 
   @override
   Widget build(BuildContext context) {
@@ -94,70 +103,71 @@ class _ChoiceTile extends StatelessWidget {
       button: true,
       selected: sel,
       label: item.label,
+      excludeSemantics: true,
+      onTap: item.onTap,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         onTap: () {
           Haptics.selection();
           item.onTap();
         },
         child: Padding(
-          padding: const JournalInsets.symmetric(vertical: 6),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(
-              width: _size + 10,
-              height: _size + 10,
-              child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-                AnimatedContainer(
-                  duration: Motion.ms(280),
-                  curve: Motion.standard,
-                  width: _size + 10,
-                  height: _size + 10,
-                  decoration: BoxDecoration(
-                    shape: round ? BoxShape.circle : BoxShape.rectangle,
-                    borderRadius: round ? null : BorderRadius.circular(22),
-                    border: Border.all(color: sel ? cs.primary : const Color(0x00000000), width: 3),
+          padding: const JournalInsets.symmetric(vertical: 8, horizontal: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 56),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    clipBehavior: Clip.none,
+                    fit: StackFit.expand,
+                    children: [
+                      item.visual,
+                      if (!round && sel)
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: cs.primary, width: 2),
+                          ),
+                        ),
+                      if (!round && sel)
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: cs.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: cs.surface, width: 2),
+                            ),
+                            child: Icon(
+                              Icons.check_rounded,
+                              color: cs.onPrimary,
+                              size: 16,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-                AnimatedScale(
-                  scale: sel ? 0.88 : 1.0,
-                  duration: Motion.ms(280),
-                  curve: Motion.standard,
-                  child: SizedBox(width: _size, height: _size, child: item.visual),
-                ),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: AnimatedScale(
-                    scale: sel ? 1.0 : 0.0,
-                    duration: Motion.ms(280),
-                    curve: Motion.spring,
-                    child: Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        color: cs.primary,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: cs.surfaceContainerLow, width: 2),
-                      ),
-                      child: Icon(Icons.check_rounded, size: 14, color: cs.onPrimary),
-                    ),
-                  ),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 4),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 34),
-              child: Text(
-                item.label,
-                textAlign: TextAlign.center,
-                style: context.tt.labelSmall?.copyWith(
-                  fontWeight: sel ? JournalType.emphasis : FontWeight.w500,
-                  color: sel ? cs.onSurface : cs.onSurfaceVariant,
                 ),
               ),
-            ),
-          ]),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 32),
+                child: Text(
+                  item.label,
+                  textAlign: TextAlign.center,
+                  style: (sel ? context.tt.labelMedium : context.tt.bodySmall)
+                      ?.copyWith(
+                        color: sel ? cs.onSurface : cs.onSurfaceVariant,
+                      ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -167,7 +177,8 @@ class _ChoiceTile extends StatelessWidget {
 /// Яркость, которую выбрал пользователь: «светлая» и «тёмная» заданы жёстко, «как в системе» следует за телефоном.
 /// Образцы цветов рисуются именно в ней, поэтому при выборе тёмной темы кружки тёмные, при светлой светлые,
 /// и не ждут, пока тема доанимируется.
-Brightness chosenBrightness(BuildContext context, int themeMode) => switch (themeMode) {
+Brightness chosenBrightness(BuildContext context, int themeMode) =>
+    switch (themeMode) {
       1 => Brightness.light,
       2 => Brightness.dark,
       _ => MediaQuery.platformBrightnessOf(context),
@@ -186,7 +197,9 @@ class ThemeColorGrid extends StatelessWidget {
       valueListenable: AppTheme.dynamicAvailable,
       builder: (context, hasDynamic, _) {
         // Без динамических цветов (iPhone, старый Android) «по обоям» совпадает со стандартной темой.
-        final effective = (current == AppPalette.auto && !hasDynamic) ? AppPalette.standardId : current;
+        final effective = (current == AppPalette.auto && !hasDynamic)
+            ? AppPalette.standardId
+            : current;
         final dyn = AppTheme.dynamicFor(brightness);
         return _ChoiceGrid(
           round: true,
@@ -194,14 +207,20 @@ class ThemeColorGrid extends StatelessWidget {
             if (hasDynamic && dyn != null)
               _ChoiceItem(
                 label: 'По обоям',
-                visual: SchemeDot(scheme: dyn, size: 56),
+                visual: PaletteSwatch(
+                  scheme: dyn,
+                  selected: effective == AppPalette.auto,
+                ),
                 selected: effective == AppPalette.auto,
                 onTap: () => store.setThemeColor(AppPalette.auto),
               ),
             for (final c in AppPalette.choices)
               _ChoiceItem(
                 label: c.name,
-                visual: SchemeDot(scheme: AppPalette.scheme(c, brightness), size: 56),
+                visual: PaletteSwatch(
+                  scheme: AppPalette.scheme(c, brightness),
+                  selected: effective == c.id,
+                ),
                 selected: effective == c.id,
                 onTap: () => store.setThemeColor(c.id),
               ),
@@ -221,27 +240,116 @@ class ThemeColorField extends StatelessWidget {
     final store = StoreScope.of(context);
     return ValueListenableBuilder<bool>(
       valueListenable: AppTheme.dynamicAvailable,
-      builder: (context, hasDynamic, _) => FieldTile(
-        label: 'Цвет темы',
-        leading: SchemeDot(scheme: Theme.of(context).colorScheme, size: 28),
-        valueLabel: AppTheme.nameOf(store.settings.themeColor, hasDynamic: hasDynamic),
+      builder: (context, hasDynamic, _) => SegmentCard(
+        index: 0,
+        count: 1,
         onTap: () => showThemeColorSheet(context),
+        child: BadgeRow(
+          icon: Icons.palette_outlined,
+          title: 'Цвет темы',
+          subtitle: AppTheme.nameOf(
+            store.settings.themeColor,
+            hasDynamic: hasDynamic,
+          ),
+          trailing: Icon(
+            Icons.expand_more_rounded,
+            color: context.cs.onSurfaceVariant,
+          ),
+        ),
       ),
     );
   }
 }
 
+/// Быстрые образцы. Полный каталог и «По обоям» доступны в шторке выше.
+class ThemeQuickColors extends StatelessWidget {
+  const ThemeQuickColors({super.key});
+
+  static const _ids = ['default', 'mono', 'red', 'pink', 'purple', 'teal'];
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    final brightness = chosenBrightness(context, store.settings.themeMode);
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppTheme.dynamicAvailable,
+      builder: (context, hasDynamic, _) {
+        final selected =
+            store.settings.themeColor == AppPalette.auto && !hasDynamic
+            ? AppPalette.standardId
+            : store.settings.themeColor;
+        return LayoutBuilder(
+          builder: (context, box) {
+            final canDistribute =
+                box.maxWidth >= _ids.length * JournalLayout.touchTarget;
+            final width = canDistribute
+                ? box.maxWidth / _ids.length
+                : JournalLayout.touchTarget;
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final id in _ids)
+                    Semantics(
+                      button: true,
+                      selected: id == selected,
+                      child: SizedBox(
+                        width: width,
+                        height: 56,
+                        child: Tooltip(
+                          message: AppPalette.byId(id).name,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              Haptics.selection();
+                              store.setThemeColor(id);
+                            },
+                            child: Center(
+                              child: SizedBox.square(
+                                dimension: 48,
+                                child: PaletteSwatch(
+                                  scheme: AppPalette.scheme(
+                                    AppPalette.byId(id),
+                                    brightness,
+                                  ),
+                                  selected: id == selected,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
 /// Шторка выбора цвета: тема применяется сразу, шторка остаётся открытой, чтобы видеть результат.
-Future<void> showThemeColorSheet(BuildContext context) => showAdaptiveSheet<void>(
+Future<void> showThemeColorSheet(BuildContext context) =>
+    showAdaptiveSheet<void>(
       context,
-      (ctx) => SheetScaffold(
-        title: 'Цвет темы',
-        subtitle: 'Применяется сразу ко всему приложению',
-        footer: SizedBox(
-          width: double.infinity,
-          child: FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Готово')),
+      (ctx) => SettingsDetailSheet(
+        child: SheetScaffold(
+          title: 'Цвет темы',
+          subtitle: 'Применяется сразу ко всему приложению',
+          leading: SettingsBadge(
+            icon: Icons.palette_outlined,
+            tone: Tone(ctx.cs.primaryContainer, ctx.cs.onPrimaryContainer),
+          ),
+          fill: true,
+          footer: FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Готово'),
+          ),
+          children: const [ThemeColorGrid()],
         ),
-        children: const [Padding(padding: JournalInsets.only(top: 4), child: ThemeColorGrid())],
       ),
     );
 
@@ -252,60 +360,75 @@ class ThemePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final tt = context.tt;
-    Widget navIcon(IconData icon, {bool selected = false}) => AnimatedContainer(
-          duration: Motion.ms(280),
-          width: 44,
-          height: 28,
-          decoration: BoxDecoration(
-            color: selected ? iconTone(cs).bg : const Color(0x00000000),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Icon(icon, size: 18, color: selected ? iconTone(cs).fg : cs.onSurfaceVariant),
-        );
-
     return ExcludeSemantics(
-      child: Container(
-        padding: const JournalInsets.all(16),
-        decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(JournalLayout.heroRadius)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Expanded(child: Text('Расписание', style: tt.titleLarge?.copyWith(fontWeight: JournalType.heading))),
-            Pill('Группа 6312', tone: Tone(cs.secondaryContainer, cs.onSecondaryContainer), icon: Icons.groups_rounded),
-          ]),
-          const SizedBox(height: 14),
-          Container(
-            padding: const JournalInsets.all(12),
-            decoration: BoxDecoration(color: cs.surfaceContainer, borderRadius: BorderRadius.circular(JournalLayout.panelRadius)),
-            child: JournalRow(padding: JournalInsets.zero, title: 'Математика', subtitle: 'ауд. 214 · Иванова И. И.',
-              leading: SizedBox(
-                width: 46,
-                height: 46,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  NumberBadge('2', tone: Tone(cs.primaryContainer, cs.onPrimaryContainer), size: 46, round: false),
-                  Positioned(
-                    top: -7,
-                    right: -7,
-                    child: AbsenceBadge(hours: 2, excused: false, ringColor: cs.surfaceContainer),
-                  ),
-                ]),
-              )),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: cs.primaryContainer,
+          borderRadius: SettingsHeroArtwork.radius,
+        ),
+        child: SettingsHeroArtwork(
+          color: cs.primary,
+          child: Padding(
+            padding: const JournalInsets.all(20),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 188),
+                padding: const JournalInsets.fromLTRB(12, 12, 12, 20),
+                decoration: BoxDecoration(
+                  color: cs.surface,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Material(
+                      shape: const StadiumBorder(),
+                      color: cs.primary,
+                      child: Padding(
+                        padding: const JournalInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          'Математика',
+                          style: context.tt.labelMedium?.copyWith(
+                            color: cs.onPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _PreviewLine(color: cs.surfaceContainerHigh),
+                    const SizedBox(height: 8),
+                    FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: .74,
+                      child: _PreviewLine(color: cs.surfaceContainerHigh),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const JournalInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(color: cs.surfaceContainer, borderRadius: BorderRadius.circular(JournalLayout.panelRadius)),
-            child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              navIcon(Icons.home_rounded, selected: true),
-              navIcon(Icons.calendar_month_outlined),
-              navIcon(Icons.star_outline_rounded),
-              navIcon(Icons.event_busy_outlined),
-            ]),
-          ),
-        ]),
+        ),
       ),
     );
   }
+}
+
+class _PreviewLine extends StatelessWidget {
+  const _PreviewLine({required this.color});
+  final Color color;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    height: 8,
+    child: DecoratedBox(
+      decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+    ),
+  );
 }
 
 /// Выбор значка приложения: у каждой темы свой значок. Строка открывает шторку со значками.
@@ -365,54 +488,70 @@ class _AppIconSectionState extends State<AppIconSection> {
   Widget build(BuildContext context) {
     if (!AppIcons.platformOk) return const SizedBox.shrink();
     final store = StoreScope.of(context);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SegmentCard(
-        index: 0,
-        count: 1,
-        onTap: () {
-          Haptics.selection();
-          store.setFollowThemeIcon(!store.settings.followThemeIcon);
-        },
-        child: SettingsTile(
-          plain: true,
-          icon: Icons.palette_outlined,
-          title: 'Значок в цвет темы',
-          subtitle: 'Значок приложения меняется вместе с цветом',
-          trailing: SettingsSwitch(value: store.settings.followThemeIcon, onChanged: store.setFollowThemeIcon),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentCard(
+          index: 0,
+          count: 2,
+          onTap: () {
+            Haptics.selection();
+            store.setFollowThemeIcon(!store.settings.followThemeIcon);
+          },
+          child: SettingsTile(
+            icon: Icons.palette_outlined,
+            title: 'Значок в цвет темы',
+            subtitle: 'Значок приложения меняется вместе с цветом',
+            trailing: SettingsSwitch(
+              value: store.settings.followThemeIcon,
+              onChanged: store.setFollowThemeIcon,
+            ),
+          ),
         ),
-      ),
-      const SizedBox(height: 8),
-      ValueListenableBuilder<String?>(
-      valueListenable: _current,
-      builder: (context, current, _) {
-        final known = current != null && AppPalette.has(current);
-        final String value;
-        if (!_loaded) {
-          value = '';
-        } else if (current == null) {
-          value = 'Недоступно в этой сборке';
-        } else {
-          value = known ? AppPalette.byId(current).name : 'Стандартный';
-        }
-        return FieldTile(
-          label: 'Значок приложения',
-          valueLabel: value,
-          placeholder: 'Загрузка…',
-          leading: known
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.asset('assets/icons/preview/$current.png', width: 28, height: 28, fit: BoxFit.cover),
-                )
-              : Icon(Icons.apps_rounded, color: context.cs.onSurfaceVariant),
-          onTap: !store.settings.followThemeIcon && _loaded && current != null ? _open : null,
-        );
-      },
-    )]);
+        ValueListenableBuilder<String?>(
+          valueListenable: _current,
+          builder: (context, current, _) {
+            final known = current != null && AppPalette.has(current);
+            final String value;
+            if (!_loaded) {
+              value = '';
+            } else if (current == null) {
+              value = 'Недоступно в этой сборке';
+            } else {
+              value = known ? AppPalette.byId(current).name : 'Стандартный';
+            }
+            final enabled =
+                !store.settings.followThemeIcon && _loaded && current != null;
+            return SegmentCard(
+              index: 1,
+              count: 2,
+              onTap: enabled ? _open : null,
+              child: BadgeRow(
+                title: 'Значок приложения',
+                subtitle: value.isEmpty ? 'Загрузка…' : value,
+                icon: Icons.apps_rounded,
+                showChevron: enabled,
+                trailing: enabled
+                    ? Icon(
+                        Icons.expand_more_rounded,
+                        color: context.cs.onSurfaceVariant,
+                      )
+                    : null,
+              ),
+            );
+          },
+        ),
+      ],
+    );
   }
 }
 
 class _AppIconSheet extends StatelessWidget {
-  const _AppIconSheet({required this.current, required this.busy, required this.onPick});
+  const _AppIconSheet({
+    required this.current,
+    required this.busy,
+    required this.onPick,
+  });
   final ValueNotifier<String?> current;
   final ValueNotifier<bool> busy;
   final Future<void> Function(String id) onPick;
@@ -423,30 +562,48 @@ class _AppIconSheet extends StatelessWidget {
       valueListenable: current,
       builder: (context, cur, _) => ValueListenableBuilder<bool>(
         valueListenable: busy,
-        builder: (context, isBusy, _) => SheetScaffold(
-          title: 'Значок приложения',
-          subtitle: 'У каждой темы свой значок',
-          footer: FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Готово')),
-          children: [
-            Padding(
-              padding: const JournalInsets.only(top: 4),
-              child: _ChoiceGrid(
-                round: false,
-                items: [
-                  for (final c in AppPalette.choices)
-                    _ChoiceItem(
-                      label: c.name,
-                      selected: cur == c.id,
-                      onTap: () => onPick(c.id),
-                      visual: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: Image.asset('assets/icons/preview/${c.id}.png', fit: BoxFit.cover, filterQuality: FilterQuality.medium),
-                      ),
-                    ),
-                ],
+        builder: (context, isBusy, _) => SettingsDetailSheet(
+          child: SheetScaffold(
+            title: 'Значок приложения',
+            subtitle: 'У каждой темы свой значок',
+            leading: SettingsBadge(
+              icon: Icons.palette_outlined,
+              tone: Tone(
+                context.cs.primaryContainer,
+                context.cs.onPrimaryContainer,
               ),
             ),
-          ],
+            fill: true,
+            footer: FilledButton.icon(
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.check_rounded),
+              label: const Text('Готово'),
+            ),
+            children: [
+              IgnorePointer(
+                ignoring: isBusy,
+                child: _ChoiceGrid(
+                  round: false,
+                  items: [
+                    for (final c in AppPalette.choices)
+                      _ChoiceItem(
+                        label: c.name,
+                        selected: cur == c.id,
+                        onTap: () => onPick(c.id),
+                        visual: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Image.asset(
+                            'assets/icons/preview/${c.id}.png',
+                            fit: BoxFit.cover,
+                            filterQuality: FilterQuality.medium,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -41,20 +41,26 @@ class DayCard extends StatelessWidget {
   String _place(LessonSlot slot) {
     final rooms = <String, Set<String>>{};
     for (final entry in slot.entries) {
-      final teachers = rooms.putIfAbsent(LessonCard.roomText(entry.room), () => <String>{});
+      final teachers = rooms.putIfAbsent(
+        LessonCard.roomText(entry.room),
+        () => <String>{},
+      );
       if (entry.teacher.isNotEmpty) teachers.add(entry.teacher);
     }
     return rooms.entries
         .map(
-          (entry) =>
-              [if (entry.key.isNotEmpty) entry.key, if (entry.value.isNotEmpty) entry.value.join(', ')].join(' · '),
+          (entry) => [
+            if (entry.key.isNotEmpty) entry.key,
+            if (entry.value.isNotEmpty) entry.value.join(', '),
+          ].join(' · '),
         )
         .where((text) => text.isNotEmpty)
         .join(' / ');
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) => _day(context, box.maxWidth));
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _day(context, box.maxWidth));
 
   Widget _day(BuildContext context, double width) {
     final cs = context.cs;
@@ -68,16 +74,25 @@ class DayCard extends StatelessWidget {
     final current = slots.where((s) => s.number == clock.pair).firstOrNull;
     final following = slots.where((s) => s.number > (clock.pair ?? 0)).toList()
       ..sort((a, b) => a.number.compareTo(b.number));
-    final next = clock.next == null ? following.firstOrNull : slots.where((s) => s.number == clock.next).firstOrNull;
-    final inLesson = clock.phase == DayPhase.lesson || clock.phase == DayPhase.innerBreak;
+    final next = clock.next == null
+        ? following.firstOrNull
+        : slots.where((s) => s.number == clock.next).firstOrNull;
+    final inLesson =
+        clock.phase == DayPhase.lesson || clock.phase == DayPhase.innerBreak;
     final focus = inLesson ? current : next;
     final bell = current == null ? null : profile[current.number];
-    final beforeBreak = clock.phase == DayPhase.lesson && bell != null && bell.hasBreak && minute < bell.breakStart!;
+    final beforeBreak =
+        clock.phase == DayPhase.lesson &&
+        bell != null &&
+        bell.hasBreak &&
+        minute < bell.breakStart!;
     final left = beforeBreak ? bell.breakStart! - minute : clock.left;
     final reason = switch (clock.phase) {
-      DayPhase.lesson when beforeBreak => bell.lunchInside ? 'до обеда' : 'до перерыва',
+      DayPhase.lesson when beforeBreak =>
+        bell.lunchInside ? 'до обеда' : 'до перерыва',
       DayPhase.lesson when next == null => 'до конца занятий',
-      DayPhase.lesson => profile.isLunchAfter(current!.number) ? 'до обеда' : 'до конца пары',
+      DayPhase.lesson =>
+        profile.isLunchAfter(current!.number) ? 'до обеда' : 'до конца пары',
       DayPhase.innerBreak => 'до продолжения',
       DayPhase.gap => 'до пары',
       DayPhase.before => 'до начала',
@@ -85,10 +100,13 @@ class DayCard extends StatelessWidget {
     };
     final caption = switch (clock.phase) {
       DayPhase.lesson => 'Идёт сейчас',
-      DayPhase.innerBreak => bell!.lunchInside ? 'Обед внутри пары' : 'Перерыв внутри пары',
-      DayPhase.gap => gapBetween(profile, current!.number, next!.number) ?? 'Перерыв',
+      DayPhase.innerBreak =>
+        bell!.lunchInside ? 'Обед внутри пары' : 'Перерыв внутри пары',
+      DayPhase.gap =>
+        gapBetween(profile, current!.number, next!.number) ?? 'Перерыв',
       DayPhase.before => 'Первая пара',
-      DayPhase.after => completeTimes ? pairsText(slots.length) : 'Без времени звонков',
+      DayPhase.after =>
+        completeTimes ? pairsText(slots.length) : 'Без времени звонков',
       DayPhase.none => 'Сегодня',
     };
     final title = clock.phase == DayPhase.after && completeTimes
@@ -98,47 +116,61 @@ class DayCard extends StatelessWidget {
         : pairsText(slots.length);
     final bells = numbers.map((n) => profile[n]).whereType<BellSlot>().toList();
     final remaining = bells.where((b) => minute < b.end).length;
-    final end = bells.isEmpty ? null : bells.map((b) => b.end).reduce((a, b) => a > b ? a : b);
+    final end = bells.isEmpty
+        ? null
+        : bells.map((b) => b.end).reduce((a, b) => a > b ? a : b);
     final folded = store.settings.dayCardFolded;
 
     final scale = MediaQuery.textScalerOf(context);
     final availableHeight = viewportHeight - MediaQuery.paddingOf(context).top;
     final sideBySide = width >= 560 && viewportHeight < 500;
-    final titleStyle = tt.headlineSmall!.copyWith(height: 1.1, fontWeight: JournalType.heading);
+    final titleStyle = tt.headlineMedium!.copyWith(
+      height: 1.1,
+      fontWeight: JournalType.heading,
+    );
     final place = focus != null ? _place(focus) : '';
     // Высоту больше не измеряем в build: LayoutBuilder/Flexible ниже сами
     // ужимают длинные названия, поэтому DayCard не запускает TextPainter на
     // каждом кадре таймера.
     final compact = folded || availableHeight < scale.scale(560);
-    final detailsBelow = !folded && reason.isNotEmpty && availableHeight < scale.scale(440);
+    final detailsBelow =
+        !folded && reason.isNotEmpty && availableHeight < scale.scale(440);
     final summaryFg = detailsBelow ? cs.onSurface : fg;
     final summaryBg = detailsBelow ? cs.surface : tone.bg;
     final summary = Row(
       children: [
         if (focus != null) ...[
           CookieIcon(
-            size: 54,
+            size: compact ? 48 : 56,
             bg: summaryFg,
             glyph: Text(
               '${focus.number}',
-              style: tt.headlineSmall?.copyWith(color: summaryBg, fontWeight: FontWeight.w900),
+              style: tt.headlineSmall?.copyWith(
+                color: summaryBg,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
           const SizedBox(width: 12),
         ],
         Expanded(
           child: InkWell(
-            onTap: focus == null ? onOpenDay : () => showLessonSheet(context, now, focus),
+            onTap: focus == null
+                ? onOpenDay
+                : () => showLessonSheet(context, now, focus),
             borderRadius: BorderRadius.circular(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(caption, style: tt.labelLarge?.copyWith(color: summaryFg)),
-                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: titleStyle.copyWith(color: summaryFg)),
-                if (!folded && place.isNotEmpty)
-                  Text(place, style: tt.bodyMedium?.copyWith(color: summaryFg.withValues(alpha: .85))),
-                if (folded && reason.isNotEmpty)
-                  Text('$left мин $reason', style: tt.bodyMedium?.copyWith(color: summaryFg)),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: titleStyle.copyWith(color: summaryFg),
+                ),
+                if (place.isNotEmpty)
+                  Text(place, style: tt.bodyMedium?.copyWith(color: summaryFg)),
               ],
             ),
           ),
@@ -146,7 +178,14 @@ class DayCard extends StatelessWidget {
         IconButton(
           tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
           color: summaryFg,
-          icon: Icon(folded ? Icons.unfold_more_rounded : Icons.unfold_less_rounded),
+          style: IconButton.styleFrom(
+            backgroundColor: summaryFg.withValues(alpha: .09),
+          ),
+          icon: Icon(
+            folded
+                ? Icons.keyboard_double_arrow_down_rounded
+                : Icons.keyboard_double_arrow_up_rounded,
+          ),
           onPressed: () {
             Haptics.selection();
             store.setDayCardFolded(!folded);
@@ -155,10 +194,11 @@ class DayCard extends StatelessWidget {
       ],
     );
     final endLabel = '$reason\nв ${fmtMin(minute + left)}';
-    final endStyle = tt.bodyMedium?.copyWith(color: fg, fontWeight: FontWeight.w600);
+    final endStyle = tt.titleMedium?.copyWith(color: fg);
     final timer = LayoutBuilder(
       builder: (context, box) {
-        final separateLabel = box.maxWidth < MediaQuery.textScalerOf(context).scale(250);
+        final separateLabel =
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(250);
         return Semantics(
           label: '$left мин $reason в ${fmtMin(minute + left)}',
           excludeSemantics: true,
@@ -175,6 +215,7 @@ class DayCard extends StatelessWidget {
                       child: Text(
                         '$left',
                         style: JournalType.countdown.copyWith(color: fg),
+                        textScaler: compact ? TextScaler.noScaling : null,
                       ),
                     ),
                   ),
@@ -190,7 +231,11 @@ class DayCard extends StatelessWidget {
                             fit: BoxFit.scaleDown,
                             child: Text(
                               'мин',
-                              style: tt.headlineMedium?.copyWith(color: fg, fontWeight: JournalType.heading, height: 1),
+                              style: tt.headlineMedium?.copyWith(
+                                color: fg,
+                                fontWeight: JournalType.heading,
+                                height: 1,
+                              ),
                             ),
                           ),
                           if (!separateLabel) Text(endLabel, style: endStyle),
@@ -200,7 +245,8 @@ class DayCard extends StatelessWidget {
                   ),
                 ],
               ),
-              if (separateLabel) Text('$reason в ${fmtMin(minute + left)}', style: endStyle),
+              if (separateLabel)
+                Text('$reason в ${fmtMin(minute + left)}', style: endStyle),
             ],
           ),
         );
@@ -218,14 +264,17 @@ class DayCard extends StatelessWidget {
           ],
         );
       }
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [summary, timer]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [summary, timer],
+      );
     }
 
     final overview = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (end != null) ...[
-          const SizedBox(height: 8),
+          if (!folded) const SizedBox(height: 12),
           if (!compact)
             Padding(
               padding: const JournalInsets.only(bottom: 8),
@@ -235,7 +284,10 @@ class DayCard extends StatelessWidget {
                 children: [
                   Text(
                     'Ход дня',
-                    style: tt.labelLarge?.copyWith(color: fg, fontWeight: JournalType.emphasis),
+                    style: tt.labelLarge?.copyWith(
+                      color: fg,
+                      fontWeight: JournalType.emphasis,
+                    ),
                   ),
                   Text(
                     remaining > 0
@@ -246,17 +298,56 @@ class DayCard extends StatelessWidget {
                 ],
               ),
             ),
-          DayBar(
-            slots: slots,
-            profile: profile,
-            minute: minute,
-            fg: fg,
-            bg: tone.bg,
-            compact: compact,
-            onOpen: (slot) => showLessonSheet(context, now, slot),
-          ),
+          if (folded && reason.isNotEmpty)
+            Row(
+              children: [
+                Flexible(
+                  flex: 2,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: fg,
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                    padding: const JournalInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      '$left мин $reason',
+                      style: tt.labelMedium?.copyWith(color: tone.bg),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  flex: 3,
+                  child: DayBar(
+                    slots: slots,
+                    profile: profile,
+                    minute: minute,
+                    fg: fg,
+                    bg: tone.bg,
+                    compact: true,
+                    onOpen: (slot) => showLessonSheet(context, now, slot),
+                  ),
+                ),
+              ],
+            )
+          else
+            DayBar(
+              slots: slots,
+              profile: profile,
+              minute: minute,
+              fg: fg,
+              bg: tone.bg,
+              compact: compact,
+              onOpen: (slot) => showLessonSheet(context, now, slot),
+            ),
         ],
-        if (metrics != null) ...[const SizedBox(height: 8), metrics!(tone, compact)],
+        if (metrics != null && !folded) ...[
+          const SizedBox(height: 12),
+          metrics!(tone, compact),
+        ],
       ],
     );
     return Column(
@@ -264,6 +355,7 @@ class DayCard extends StatelessWidget {
       children: [
         HeroSurface(
           tone: tone,
+          compact: folded,
           header: (fg) => header(fg, inLesson && current != null),
           child: sideBySide && detailsBelow
               ? Row(
@@ -273,20 +365,34 @@ class DayCard extends StatelessWidget {
                     Expanded(child: overview),
                   ],
                 )
-              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [heroContent(), overview]),
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [heroContent(), overview],
+                ),
         ),
         Padding(
-          padding: const JournalInsets.symmetric(horizontal: 20),
+          padding: const JournalInsets.symmetric(horizontal: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (inLesson && current != null) ...[
+              if (folded && metrics != null) ...[
                 const SizedBox(height: 12),
-                _LessonActions(date: now, slot: current, store: store, fg: cs.onSurface),
+                metrics!(tone, false),
+              ],
+              if (inLesson && current != null) ...[
+                const SizedBox(height: 16),
+                _LessonActions(date: now, slot: current, store: store),
                 if (store.markFor(now, current.number) case final mark?)
                   Padding(
                     padding: const JournalInsets.only(top: 8),
-                    child: Align(alignment: Alignment.centerLeft, child: MarkPill(mark)),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Pill(
+                        mark.label,
+                        tone: neutralTone(context),
+                        icon: markIcon(mark.label),
+                      ),
+                    ),
                   ),
               ],
               if (detailsBelow) ...[const SizedBox(height: 12), summary],
@@ -295,23 +401,34 @@ class DayCard extends StatelessWidget {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      style: TextButton.styleFrom(foregroundColor: cs.onSurface),
+                      style: TextButton.styleFrom(
+                        foregroundColor: cs.onSurface,
+                      ),
                       icon: const Icon(Icons.schedule_rounded),
-                      onPressed: () => Navigator.of(context)
-                          .push(MaterialPageRoute<void>(builder: (_) => BellsPage(initialKey: store.bellKeyOn(now)))),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              BellsPage(initialKey: store.bellKeyOn(now)),
+                        ),
+                      ),
                       label: const Text('Выбрать звонки'),
                     ),
                   ),
                 if (inLesson && next != null) ...[
                   const SizedBox(height: 16),
                   Material(
-                    color: cs.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(24),
+                    color: cs.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(
+                      JournalLayout.cardRadius,
+                    ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
                       onTap: () => showLessonSheet(context, now, next),
                       child: Padding(
-                        padding: const JournalInsets.symmetric(horizontal: 16, vertical: 12),
+                        padding: const JournalInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         child: Row(
                           children: [
                             Expanded(
@@ -321,22 +438,38 @@ class DayCard extends StatelessWidget {
                                   Text(
                                     [
                                       'Следующая пара',
-                                      if (profile[next.number] case final upcoming?) fmtMin(upcoming.start),
+                                      if (profile[next.number]
+                                          case final upcoming?)
+                                        fmtMin(upcoming.start),
                                     ].join(' · '),
-                                    style: tt.labelMedium?.copyWith(color: cs.onSurface),
+                                    style: tt.labelMedium?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     _title(next),
-                                    style: tt.titleMedium?.copyWith(color: cs.onSurface, fontWeight: JournalType.emphasis),
+                                    style: tt.titleLarge?.copyWith(
+                                      color: cs.onSurface,
+                                    ),
                                   ),
                                   if (_place(next).isNotEmpty)
-                                    Text(_place(next), style: tt.bodySmall?.copyWith(color: cs.onSurface)),
+                                    Text(
+                                      _place(next),
+                                      style: tt.bodySmall?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Icon(Icons.chevron_right_rounded, color: cs.onSurface),
+                            CookieIcon(
+                              icon: Icons.chevron_right_rounded,
+                              size: 40,
+                              bg: cs.surfaceContainerHigh,
+                              fg: cs.onSurfaceVariant,
+                            ),
                           ],
                         ),
                       ),
@@ -353,22 +486,29 @@ class DayCard extends StatelessWidget {
 }
 
 class _LessonActions extends StatelessWidget {
-  const _LessonActions({required this.date, required this.slot, required this.store, required this.fg});
+  const _LessonActions({
+    required this.date,
+    required this.slot,
+    required this.store,
+  });
   final DateTime date;
   final LessonSlot slot;
   final AppStore store;
-  final Color fg;
 
   @override
   Widget build(BuildContext context) {
+    final cs = context.cs;
     final absent = store.absenceFor(date, slot.number) != null;
     final mark = store.markFor(date, slot.number);
     final actions = <(IconData, String, VoidCallback)>[
       (
         Icons.star_outline_rounded,
         'Отметка',
-        () =>
-            showGradeSheet(context, date: date, subject: store.absenceFor(date, slot.number)?.subject ?? slot.subject),
+        () => showGradeSheet(
+          context,
+          date: date,
+          subject: store.absenceFor(date, slot.number)?.subject ?? slot.subject,
+        ),
       ),
       (
         absent ? Icons.event_available_rounded : Icons.event_busy_outlined,
@@ -378,7 +518,13 @@ class _LessonActions extends StatelessWidget {
       (
         Icons.edit_outlined,
         'Пометка',
-        () => showMarkSheet(context, date, lesson: slot.number, edit: mark, customEntry: true),
+        () => showMarkSheet(
+          context,
+          date,
+          lesson: slot.number,
+          edit: mark,
+          customEntry: true,
+        ),
       ),
     ];
     return IntrinsicHeight(
@@ -386,24 +532,33 @@ class _LessonActions extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < actions.length; i++) ...[
-            if (i != 0) const SizedBox(width: 4),
+            if (i != 0) const SizedBox(width: JournalLayout.groupGap),
             Expanded(
               child: GroupTile(
                 index: i,
                 count: actions.length,
-                color: fg.withValues(alpha: .1),
+                color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
                 onTap: actions[i].$3,
                 child: Padding(
-                  padding: const JournalInsets.symmetric(horizontal: 4, vertical: 8),
+                  padding: const JournalInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 12,
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(actions[i].$1, color: fg, size: 20),
+                      Icon(
+                        actions[i].$1,
+                        color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
+                        size: 22,
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         actions[i].$2,
                         textAlign: TextAlign.center,
-                        style: context.tt.labelMedium?.copyWith(color: fg, fontWeight: JournalType.emphasis),
+                        style: context.tt.labelMedium?.copyWith(
+                          color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
+                        ),
                       ),
                     ],
                   ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/haptics.dart';
 import '../foundation/journal_theme.dart';
 import '../components/widgets.dart';
+import '../components/shapes.dart';
 
 /// Строка настроек в стиле Material: значок слева, заголовок, пояснение и действие справа.
 class SettingsTile extends StatelessWidget {
@@ -13,6 +14,7 @@ class SettingsTile extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
+    this.showChevron = false,
     this.plain = false,
     this.tone,
   });
@@ -21,6 +23,7 @@ class SettingsTile extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final bool showChevron;
 
   /// Значок без подложки (переключатели и справочные строки).
   final bool plain;
@@ -35,7 +38,7 @@ class SettingsTile extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       trailing: trailing,
-      showChevron: false,
+      showChevron: showChevron,
       plain: plain,
       tone: tone,
     );
@@ -45,24 +48,30 @@ class SettingsTile extends StatelessWidget {
 
 /// Переключатель Material 3 с галочкой на включённом положении.
 class SettingsSwitch extends StatelessWidget {
-  const SettingsSwitch({super.key, required this.value, required this.onChanged});
+  const SettingsSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) => Switch(
-        value: value,
-        onChanged: (v) {
-          Haptics.selection();
-          onChanged(v);
-        },
-        thumbIcon: WidgetStateProperty.resolveWith<Icon?>(
-          (states) => states.contains(WidgetState.selected) ? const Icon(Icons.check_rounded) : null,
-        ),
-      );
+    value: value,
+    onChanged: (v) {
+      Haptics.selection();
+      onChanged(v);
+    },
+    thumbIcon: WidgetStateProperty.resolveWith<Icon?>(
+      (states) => states.contains(WidgetState.selected)
+          ? const Icon(Icons.check_rounded)
+          : null,
+    ),
+  );
 }
 
-/// Строка в стиле карточек расписания: значок в скруглённом квадрате, заголовок, пояснение и стрелка.
+/// Строка настроек с нейтральной выразительной подложкой значка.
 /// Кладётся внутрь [SegmentCard].
 class BadgeRow extends StatelessWidget {
   const BadgeRow({
@@ -85,7 +94,104 @@ class BadgeRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => JournalRow(
-    leading: IconBox(icon: icon, plain: plain, tone: tone), title: title, subtitle: subtitle,
-    trailing: trailing ?? (showChevron ? Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant) : null),
+    leading: SettingsBadge(icon: icon, tone: tone, plain: plain),
+    title: title,
+    subtitle: subtitle,
+    trailing:
+        trailing ??
+        (showChevron
+            ? Icon(
+                Icons.chevron_right_rounded,
+                color: context.cs.onSurfaceVariant,
+              )
+            : null),
+  );
+}
+
+/// Нейтральная по умолчанию форма ведущего значка в настройках.
+class SettingsBadge extends StatelessWidget {
+  const SettingsBadge({
+    super.key,
+    required this.icon,
+    this.tone,
+    this.size = 48,
+    this.plain = false,
+  });
+  final IconData icon;
+  final Tone? tone;
+  final double size;
+  final bool plain;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final colors = tone ?? Tone(cs.surfaceContainerHigh, cs.onSurfaceVariant);
+    return SizedBox.square(
+      dimension: size,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: expressiveShape(JournalShape.cookie),
+          color: plain ? const Color(0x00000000) : colors.bg,
+        ),
+        child: Center(
+          child: Icon(icon, size: size * .5, color: colors.fg),
+        ),
+      ),
+    );
+  }
+}
+
+/// Цветной акцент настроек с фоновыми формами, не перехватывающими нажатия.
+class SettingsHeroArtwork extends StatelessWidget {
+  const SettingsHeroArtwork({
+    super.key,
+    required this.child,
+    required this.color,
+  });
+  final Color color;
+  final Widget child;
+
+  static const radius = BorderRadius.only(
+    topLeft: Radius.circular(48),
+    topRight: Radius.circular(48),
+    bottomRight: Radius.circular(48),
+    bottomLeft: Radius.circular(16),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    Widget shape(double size, double alpha) => IgnorePointer(
+      child: SizedBox.square(
+        dimension: size,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: color.withValues(alpha: alpha),
+            shape: MaterialShapeBorder(shape: MaterialShapes.cookie6Sided),
+          ),
+        ),
+      ),
+    );
+    return ClipRRect(
+      borderRadius: radius,
+      child: Stack(
+        children: [
+          Positioned(right: -16, top: -64, child: shape(144, .12)),
+          Positioned(right: -28, bottom: -64, child: shape(144, .09)),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// Полноразмерный лист настроек: общая высота для палитры, справки и редакторов.
+class SettingsDetailSheet extends StatelessWidget {
+  const SettingsDetailSheet({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: (context.screen.height * .88).clamp(0.0, 760.0).toDouble(),
+    child: child,
   );
 }

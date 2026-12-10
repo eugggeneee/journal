@@ -29,6 +29,7 @@ import 'package:journal/ui/schedule/week_view.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_card.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
+import 'package:journal/ui/kit/components/expressive.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
 import 'package:journal/ui/tasks/tasks_page.dart';
 import 'package:journal/ui/theme/app_theme.dart';
@@ -123,36 +124,40 @@ void main() {
     onOpenDay: () {},
   );
 
-  testWidgets('сегодня сохраняет цифру при выборе другого дня', (tester) async {
+  testWidgets('сегодня выделен точкой и сохраняет контраст при выборе даты', (tester) async {
     for (final brightness in Brightness.values) {
       for (final selected in [false, true]) {
         final date = today();
         await screen(tester, CalendarDate(date: date, selected: selected, onTap: () {}), brightness: brightness);
         final digit = find.text('${date.day}');
         final cs = Theme.of(tester.element(digit)).colorScheme;
-        // Первая AnimatedContainer внутри CalendarDate — «пилюля» дня, вторая — точка под числом.
-        final pill = tester.widgetList<AnimatedContainer>(find.descendant(of: find.byType(CalendarDate), matching: find.byType(AnimatedContainer)))
-            .first.decoration! as BoxDecoration;
-        expect(pill.color, selected ? cs.primary : Colors.transparent);
-        // Кольцо видно только у сегодняшнего дня, который не выбран.
-        expect(pill.border!.top.color, selected ? Colors.transparent : cs.primary);
-        expect(tester.widget<Text>(digit).style!.color, selected ? cs.onPrimary : cs.primary);
+        final containers = tester.widgetList<AnimatedContainer>(find.descendant(
+          of: find.byType(CalendarDate),
+          matching: find.byType(AnimatedContainer),
+        )).toList();
+        expect((containers.first.decoration! as BoxDecoration).color, selected ? cs.primary : cs.surfaceContainerLow);
+        expect((containers.last.decoration! as BoxDecoration).color, selected ? cs.onPrimary : cs.primary);
+        expect(tester.getSize(find.byWidget(containers.last)).width, 4);
+        expect(tester.widget<Text>(digit).style!.color, selected ? cs.onPrimary : cs.onSurface);
         expect(find.bySemanticsLabel('Сегодня, ${longDate(date)}'), findsOneWidget);
       }
     }
   });
 
-  testWidgets('в обоих размерах края хода дня одинаковы', (tester) async {
+  testWidgets('ход дня сохраняет доступ к парам в полной и свёрнутой карточке', (tester) async {
     for (final count in [1, 2]) {
       for (final compact in [true, false]) {
-        await screen(tester, DayBar(slots: slots.take(count).toList(), profile: profile,
-          minute: 720, fg: Colors.white, bg: Colors.black, compact: compact, onOpen: (_) {}));
-        final clips = tester.widgetList<ClipRRect>(find.descendant(of: find.byType(DayBar), matching: find.byType(ClipRRect)));
-        expect(clips.map((c) => c.borderRadius), [
-          for (var i = 0; i < count; i++) BorderRadius.horizontal(
-            left: Radius.circular(i == 0 ? 16 : 7),
-            right: Radius.circular(i == count - 1 ? 16 : 7)),
-        ]);
+        LessonSlot? opened;
+        final timed = slots.take(count).toList();
+        await screen(tester, DayBar(slots: timed, profile: profile,
+          minute: 740, fg: Colors.white, bg: Colors.black, compact: compact, onOpen: (slot) => opened = slot));
+        for (final slot in timed) {
+          final node = find.byKey(ValueKey('home-day-node-${slot.number}'));
+          expect(node, findsOneWidget);
+          expect(tester.getSize(node).height, 48);
+          await tester.tap(node);
+          expect(opened, slot);
+        }
       }
     }
   });
@@ -169,6 +174,9 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
     await tester.tap(find.widgetWithText(FilledButton, 'Продолжить'));
     await tester.pumpAndSettle();
+    expect(find.text('Всё под\nрукой'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('Подробнее: расписание, отметки и пропуски')));
+    await tester.pumpAndSettle();
     expect(find.text('Отметки'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -178,16 +186,53 @@ void main() {
     FilledButton next() => tester.widget(find.widgetWithText(FilledButton, 'Продолжить'));
     expect(next().onPressed, isNull);
     await tester.ensureVisible(find.text('Время пар'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Время пар'));
     await tester.pumpAndSettle();
     expect(find.byType(BellsPage), findsOneWidget);
-    expect(tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>)).direction, Axis.vertical);
+    final bellModes = find.byType(ExpressiveSwitch<String>);
+    expect(bellModes, findsOneWidget);
+    final weekday = find.descendant(of: bellModes, matching: find.text('Будни'));
+    final saturday = find.descendant(of: bellModes, matching: find.text('Суббота'));
+    expect(tester.getTopLeft(weekday).dy, lessThan(tester.getTopLeft(saturday).dy));
     for (final label in ['Будни', 'Суббота', 'Сокращённый день']) {
       await tester.tap(find.text('Подтвердить · $label'));
       await tester.pumpAndSettle();
     }
     expect(find.byType(BellsPage), findsNothing);
     expect(next().onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('пятый шаг сохраняет режим, виброотклик и автообновление', (tester) async {
+    store.settings.onboarded = true;
+    await screen(tester, const OnboardingFlow(), brightness: Brightness.light, scroll: false);
+    await tester.tap(find.widgetWithText(FilledButton, 'Продолжить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Под себя'), findsOneWidget);
+    await tester.ensureVisible(find.text('Тёмная'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Тёмная'));
+    expect(store.settings.themeMode, 2);
+    final settings = find.text('Цвет и поведение');
+    await tester.ensureVisible(settings);
+    await tester.pumpAndSettle();
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    for (final (label, read) in <(String, bool Function())>[
+      ('Виброотклик', () => store.settings.haptics),
+      ('Автообновление', () => store.settings.autoRefresh),
+    ]) {
+      final original = read();
+      final tile = find.ancestor(of: find.text(label), matching: find.byType(SettingsTile));
+      final toggle = find.descendant(of: tile, matching: find.byType(Switch));
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(read(), !original);
+      expect(tester.widget<Switch>(toggle).value, !original);
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -245,7 +290,7 @@ void main() {
         lessThanOrEqualTo(height - bottom),
         reason: '${width}×$height, масштаб $scale',
       );
-      expect(tester.widget<Text>(find.text('34')).style!.fontSize, 148);
+      expect(tester.widget<Text>(find.text('34')).style!.fontSize, 128);
       final surface = find.byType(HeroSurface);
       expect(find.descendant(of: surface, matching: find.byType(DayMetrics)), findsOneWidget);
       expect(find.descendant(of: surface, matching: find.byType(DayBar)), findsOneWidget);
@@ -281,7 +326,7 @@ void main() {
     expect(store.markFor(now, 0), isNull);
     await screen(tester, hero(DateTime(2026, 11, 18, 18)));
     expect(find.text('Пометка'), findsNothing);
-    final tile = find.descendant(of: find.byType(DayBar), matching: find.byType(InkWell)).last;
+    final tile = find.byKey(const ValueKey('home-day-node-3'));
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.text('История'), findsWidgets);
@@ -306,7 +351,14 @@ void main() {
     await tester.ensureVisible(tiles.last);
     final a = tester.getRect(tiles.first);
     final b = tester.getRect(tiles.last);
-    expect((a.top, a.bottom, a.width), (b.top, b.bottom, b.width));
+    expect(a.width, b.width);
+    expect(a.overlaps(b), isFalse);
+    expect(a.height, greaterThanOrEqualTo(48));
+    expect(b.height, greaterThanOrEqualTo(48));
+    await tester.ensureVisible(tiles.first);
+    expect(tiles.first.hitTestable(), findsOneWidget);
+    await tester.ensureVisible(tiles.last);
+    expect(tiles.last.hitTestable(), findsOneWidget);
     await tester.tap(tiles.last);
     await tester.pumpAndSettle();
     expect(store.absenceFor(now, slots.last.number)?.excused, isTrue);
@@ -478,6 +530,8 @@ void main() {
     const early = BellProfile(slots: {2: BellSlot(start: 0, end: 60)});
     store.setBellProfile(store.bellKeyOn(today()), early);
     await screen(tester, const GradesPage(), width: 320, scale: 2, scroll: false);
+    await tester.ensureVisible(find.text('Добавить отметку'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Добавить отметку'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('9').last);
@@ -487,7 +541,7 @@ void main() {
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
     expect(store.grades.single.value, 9);
-    expect(find.text('Распределение отметок'), findsOneWidget);
+    expect(find.bySemanticsLabel('Распределение отметок'), findsOneWidget);
     expect(find.bySemanticsLabel('Отметка 9, 1 отметка'), findsOneWidget);
   });
 
@@ -504,7 +558,7 @@ void main() {
       slot(5, ['АнглЯз']),
     ];
     expect(darkerLessons(day.reversed), {3, 4});
-    await screen(tester, DayTimeline(date: now, slots: day, store: store, now: now));
+    await screen(tester, DayTimeline(date: now, slots: day, store: store, now: addDays(now, 1)));
     expect(find.text('АнглЯз'), findsNWidgets(2));
     expect(find.text('Английский язык'), findsOneWidget);
     final fills = {
@@ -677,7 +731,8 @@ void main() {
 
   testWidgets('добавить задание, завершить и отменить прямо из списка', (tester) async {
     await screen(tester, const TasksPage(), scroll: false);
-    await tester.tap(find.text('Добавить задание'));
+    await tester.ensureVisible(find.text('Задание'));
+    await tester.tap(find.text('Задание'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Решить задачу');
     await tester.pumpAndSettle();

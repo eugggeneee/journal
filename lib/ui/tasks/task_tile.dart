@@ -20,21 +20,27 @@ String dueText(DateTime due) {
   return d < 7 ? weekdayName(due) : shortDate(due);
 }
 
-/// Цвет срока: просроченное красным, сегодняшнее янтарным, остальное спокойно.
-Tone dueTone(BuildContext context, Task t) {
+/// Срок просрочки красный; ближайшее невыполненное задание выделяется темой.
+Tone dueTone(BuildContext context, Task t, {bool highlighted = false}) {
   final cs = context.cs;
-  if (t.done) return Tone(cs.surfaceContainerHighest, cs.onSurfaceVariant);
-  final d = dayDiff(t.due, today());
-  if (d < 0) return hueTone(context, 4);
-  if (d == 0) return hueTone(context, kHueAmber);
-  return Tone(cs.secondaryContainer, cs.onSecondaryContainer);
+  if (t.done) return neutralTone(context);
+  if (dayDiff(t.due, today()) < 0)
+    return Tone(cs.errorContainer, cs.onErrorContainer);
+  if (highlighted) return primaryTone(cs);
+  return Tone(cs.surfaceContainerHigh, cs.onSurfaceVariant);
 }
 
 /// Круглая отметка «сделано»: нажатие переключает, сама зона нажатия 48 на 48.
 class TaskCheck extends StatelessWidget {
-  const TaskCheck({super.key, required this.task, required this.store});
+  const TaskCheck({
+    super.key,
+    required this.task,
+    required this.store,
+    this.highlighted = false,
+  });
   final Task task;
   final AppStore store;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -72,10 +78,17 @@ class TaskCheck extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: done ? cs.primary : const Color(0x00000000),
-                border: Border.all(color: done ? cs.primary : cs.outline, width: 2),
+                border: Border.all(
+                  color: done || highlighted ? cs.primary : cs.outline,
+                  width: 2,
+                ),
               ),
               alignment: Alignment.center,
-              child: SelectionMark(selected: done, color: cs.onPrimary, size: 18),
+              child: SelectionMark(
+                selected: done,
+                color: cs.onPrimary,
+                size: 18,
+              ),
             ),
           ),
         ),
@@ -86,11 +99,19 @@ class TaskCheck extends StatelessWidget {
 
 /// Строка задания: отметка слева, текст целиком, под ним вид, предмет и срок. Смахивание влево удаляет с отменой.
 class TaskTile extends StatelessWidget {
-  const TaskTile({super.key, required this.task, required this.store, required this.index, required this.count});
+  const TaskTile({
+    super.key,
+    required this.task,
+    required this.store,
+    required this.index,
+    required this.count,
+    this.highlighted = false,
+  });
   final Task task;
   final AppStore store;
   final int index;
   final int count;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +119,7 @@ class TaskTile extends StatelessWidget {
     return SegmentCard(
       index: index,
       count: count,
+      color: t.done ? context.cs.surfaceContainer : null,
       dismissKey: ValueKey('task-${t.id}'),
       onDelete: () {
         final messenger = ScaffoldMessenger.of(context);
@@ -106,27 +128,40 @@ class TaskTile extends StatelessWidget {
         showUndo(messenger, 'Задание удалено', () => store.saveTask(t));
       },
       onTap: () => showTaskSheet(context, edit: t),
-      child: TaskSummary(task: t, store: store, showKind: true),
+      child: TaskSummary(
+        task: t,
+        store: store,
+        showKind: !t.homework,
+        highlighted: highlighted,
+      ),
     );
   }
 }
 
 /// Содержимое задания на главной, в журнале и в расписании.
 class TaskSummary extends StatelessWidget {
-  const TaskSummary({super.key, required this.task, required this.store, this.showKind = false});
+  const TaskSummary({
+    super.key,
+    required this.task,
+    required this.store,
+    this.showKind = false,
+    this.highlighted = false,
+  });
   final Task task;
   final AppStore store;
   final bool showKind;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
     return Padding(
-      padding: const JournalInsets.fromLTRB(4, 4, 12, 4),
+      padding: const JournalInsets.fromLTRB(8, 8, 16, 8),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          TaskCheck(task: task, store: store),
+          TaskCheck(task: task, store: store, highlighted: highlighted),
+          const SizedBox(width: 8),
           Expanded(
             child: Padding(
               padding: const JournalInsets.symmetric(vertical: 8),
@@ -135,11 +170,8 @@ class TaskSummary extends StatelessWidget {
                 children: [
                   Text(
                     task.text,
-                    style: context.tt.titleSmall?.copyWith(
-                      fontWeight: JournalType.emphasis,
-                      height: 1.25,
+                    style: context.tt.titleMedium?.copyWith(
                       color: task.done ? cs.onSurfaceVariant : cs.onSurface,
-                      decoration: task.done ? TextDecoration.lineThrough : null,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -148,12 +180,18 @@ class TaskSummary extends StatelessWidget {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Pill(dueText(task.due), tone: dueTone(context, task), icon: Icons.event_rounded),
-                      if (showKind) Text(task.homework ? 'Домашнее задание' : 'Заметка', style: context.tt.labelMedium),
+                      _DueTag(task: task, highlighted: highlighted),
+                      if (showKind)
+                        Text(
+                          task.homework ? 'Домашнее задание' : 'Заметка',
+                          style: context.tt.labelMedium,
+                        ),
                       if (task.subject.isNotEmpty)
                         Text(
                           task.subject,
-                          style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                          style: context.tt.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
                     ],
                   ),
@@ -162,6 +200,41 @@ class TaskSummary extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DueTag extends StatelessWidget {
+  const _DueTag({required this.task, required this.highlighted});
+  final Task task;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = dueTone(context, task, highlighted: highlighted);
+    final outlined = !highlighted && (task.done || !task.due.isBefore(today()));
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: outlined ? const Color(0x00000000) : tone.bg,
+        borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+        border: outlined ? Border.all(color: context.cs.outlineVariant) : null,
+      ),
+      child: Padding(
+        padding: const JournalInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.calendar_today_outlined, size: 14, color: tone.fg),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                dueText(task.due),
+                style: context.tt.labelMedium?.copyWith(color: tone.fg),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

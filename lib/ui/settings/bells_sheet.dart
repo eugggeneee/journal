@@ -7,6 +7,7 @@ import '../app/scope.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
+import '../kit/inputs/settings_tiles.dart';
 import 'bells_page.dart';
 
 /// Звонки на выбранный день: время каждой пары, перерыв внутри пары, перерывы между парами и обед.
@@ -26,7 +27,11 @@ class _BellsSheet extends StatelessWidget {
     return SheetScaffold(
       title: 'Звонки',
       subtitle: '${bellTitle(key)} · ${dayCaption(date)}',
-      leading: IconBox(icon: Icons.notifications_active_rounded, size: 52),
+      leading: SettingsBadge(
+        icon: Icons.notifications_outlined,
+        size: 52,
+        tone: Tone(cs.primaryContainer, cs.onPrimaryContainer),
+      ),
       footer: SizedBox(
         width: double.infinity,
         child: FilledButton.tonalIcon(
@@ -35,7 +40,11 @@ class _BellsSheet extends StatelessWidget {
           onPressed: () {
             final nav = Navigator.of(context);
             nav.pop();
-            nav.push(MaterialPageRoute<void>(builder: (_) => BellsPage(initialKey: key)));
+            nav.push(
+              MaterialPageRoute<void>(
+                builder: (_) => BellsPage(initialKey: key),
+              ),
+            );
           },
         ),
       ),
@@ -46,7 +55,10 @@ class _BellsSheet extends StatelessWidget {
             child: Text(
               'Время пар для этого вида дня ещё не задано. Его можно ввести вручную или заполнить автоматически.',
               textAlign: TextAlign.center,
-              style: context.tt.bodyLarge?.copyWith(color: cs.onSurfaceVariant, height: 1.4),
+              style: context.tt.bodyLarge?.copyWith(
+                color: cs.onSurfaceVariant,
+                height: 1.4,
+              ),
             ),
           )
         else
@@ -68,45 +80,83 @@ class BellTimeline extends StatelessWidget {
     final rows = <Widget>[];
     for (final n in nums) {
       final slot = profile.slots[n]!;
-      rows.add(Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        NumberBadge('$n', tone: Tone(cs.primaryContainer, cs.onPrimaryContainer), size: 44, round: false),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(slotRange(slot), style: context.tt.titleMedium?.copyWith(fontWeight: JournalType.heading)),
-            if (slot.hasBreak)
-              Row(children: [
-                Icon(slot.lunchInside ? Icons.restaurant_rounded : Icons.coffee_rounded, size: 14, color: cs.primary),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    '${fmtMin(slot.start)}–${fmtMin(slot.breakStart!)} · ${innerBreakWord(slot)} ${minText(slot.breakMinutes)} · ${fmtMin(slot.breakEnd!)}–${fmtMin(slot.end)}',
-                    style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            NumberBadge(
+              '$n',
+              tone: Tone(cs.primaryContainer, cs.onPrimaryContainer),
+              size: 44,
+              round: false,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    slotRange(slot),
+                    style: context.tt.titleMedium?.copyWith(
+                      fontWeight: JournalType.heading,
+                    ),
                   ),
-                ),
-              ]),
-          ]),
+                  if (slot.hasBreak)
+                    Row(
+                      children: [
+                        Icon(
+                          slot.lunchInside
+                              ? Icons.restaurant_rounded
+                              : Icons.coffee_rounded,
+                          size: 14,
+                          color: cs.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            '${fmtMin(slot.start)}–${fmtMin(slot.breakStart!)} · ${innerBreakWord(slot)} ${minText(slot.breakMinutes)} · ${fmtMin(slot.breakEnd!)}–${fmtMin(slot.end)}',
+                            style: context.tt.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            Text(
+              halvesText(slot),
+              style: context.tt.labelLarge?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
-        Text(halvesText(slot), style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
-      ]));
+      );
       final gap = gapLabel(profile, n);
       if (gap != null) {
         final lunch = profile.isLunchAfter(n);
-        rows.add(Padding(
-          padding: const JournalInsets.fromLTRB(58, 8, 0, 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Pill(
-              gap,
-              tone: lunch ? Tone(cs.tertiaryContainer, cs.onTertiaryContainer) : Tone(cs.surfaceContainerHighest, cs.onSurfaceVariant),
-              icon: lunch ? Icons.restaurant_rounded : Icons.timer_outlined,
+        rows.add(
+          Padding(
+            padding: const JournalInsets.fromLTRB(58, 8, 0, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Pill(
+                gap,
+                tone: Tone(cs.surfaceContainerHigh, cs.onSurfaceVariant),
+                icon: lunch ? Icons.restaurant_rounded : Icons.timer_outlined,
+              ),
             ),
           ),
-        ));
+        );
       } else if (n != nums.last) {
         rows.add(const SizedBox(height: 12));
       }
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
   }
 }

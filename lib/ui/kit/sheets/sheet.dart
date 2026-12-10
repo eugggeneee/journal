@@ -13,10 +13,14 @@ const double _wideBreakpoint = 700;
 /// На телефоне — модальная шторка снизу, на планшете и ПК — диалог по центру.
 Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
   final size = MediaQuery.sizeOf(context);
-  final timing = context.reduceMotion ? AnimationStyle.noAnimation : AnimationStyle(
-    duration: Motion.page, reverseDuration: Motion.short,
-    curve: Motion.decelerate, reverseCurve: Motion.accelerate,
-  );
+  final timing = context.reduceMotion
+      ? AnimationStyle.noAnimation
+      : AnimationStyle(
+          duration: Motion.page,
+          reverseDuration: Motion.short,
+          curve: Motion.decelerate,
+          reverseCurve: Motion.accelerate,
+        );
   if (size.width >= _wideBreakpoint) {
     return showDialog<T>(
       animationStyle: timing,
@@ -26,7 +30,10 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
         clipBehavior: Clip.antiAlias,
         insetPadding: const JournalInsets.all(24),
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 560, maxHeight: size.height * 0.9),
+          constraints: BoxConstraints(
+            maxWidth: 560,
+            maxHeight: size.height * 0.9,
+          ),
           child: builder(ctx),
         ),
       ),
@@ -95,12 +102,17 @@ class SheetScaffold extends StatelessWidget {
                     children: [
                       Semantics(
                         header: true,
-                        child: Text(title, style: context.tt.headlineSmall?.copyWith(fontWeight: JournalType.heading, height: 1.15)),
+                        child: Text(title, style: context.tt.headlineMedium),
                       ),
                       if (subtitle != null)
                         Padding(
                           padding: const JournalInsets.only(top: 4),
-                          child: Text(subtitle!, style: context.tt.bodyMedium?.copyWith(color: context.cs.onSurfaceVariant)),
+                          child: Text(
+                            subtitle!,
+                            style: context.tt.bodyMedium?.copyWith(
+                              color: context.cs.onSurfaceVariant,
+                            ),
+                          ),
                         ),
                     ],
                   ),
@@ -109,14 +121,27 @@ class SheetScaffold extends StatelessWidget {
               ],
             ),
           ),
-          if (pinned != null) Padding(padding: const JournalInsets.fromLTRB(24, 4, 24, 8), child: pinned),
+          if (pinned != null)
+            Padding(
+              padding: const JournalInsets.fromLTRB(24, 4, 24, 8),
+              child: pinned,
+            ),
           Flexible(
             fit: fill ? FlexFit.tight : FlexFit.loose,
             child: EdgeFade(
               child: SingleChildScrollView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: JournalInsets.fromLTRB(24, 12, 24, hasFooter ? 16 : 16 + tail),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: JournalInsets.fromLTRB(
+                  24,
+                  12,
+                  24,
+                  hasFooter ? 16 : 16 + tail,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
               ),
             ),
           ),
@@ -124,7 +149,13 @@ class SheetScaffold extends StatelessWidget {
             Container(
               width: double.infinity,
               padding: JournalInsets.fromLTRB(24, 12, 24, 16 + tail),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: context.cs.outlineVariant.withValues(alpha: 0.5)))),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: context.cs.outlineVariant.withValues(alpha: 0.5),
+                  ),
+                ),
+              ),
               child: footer,
             ),
         ],
@@ -142,18 +173,25 @@ class EdgeFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (rect) {
-          final f = rect.height <= 0 ? 0.0 : (extent / rect.height).clamp(0.0, 0.5).toDouble();
-          return LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: const [const Color(0x00000000), const Color(0xFF000000), const Color(0xFF000000), const Color(0x00000000)],
-            stops: [0, f, 1 - f, 1],
-          ).createShader(rect);
-        },
-        child: child,
-      );
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (rect) {
+      final f = rect.height <= 0
+          ? 0.0
+          : (extent / rect.height).clamp(0.0, 0.5).toDouble();
+      return LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: const [
+          const Color(0x00000000),
+          const Color(0xFF000000),
+          const Color(0xFF000000),
+          const Color(0x00000000),
+        ],
+        stops: [0, f, 1 - f, 1],
+      ).createShader(rect);
+    },
+    child: child,
+  );
 }
 
 /// Задаёт шторке со списком и поиском постоянную высоту: список меняется при вводе,
@@ -168,7 +206,10 @@ class SheetHeight extends StatelessWidget {
     final wide = size.width >= _wideBreakpoint;
     final keyboard = wide ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
     final base = (size.height * 0.74).clamp(380.0, 680.0).toDouble();
-    return SizedBox(height: math.min(base + keyboard, size.height - 80), child: child);
+    return SizedBox(
+      height: math.min(base + keyboard, size.height - 80),
+      child: child,
+    );
   }
 }
 
@@ -180,7 +221,8 @@ class FieldLabel extends StatelessWidget {
   final double top;
 
   @override
-  Widget build(BuildContext context) => SectionHeader(text, trailing: trailing, top: top);
+  Widget build(BuildContext context) =>
+      SectionHeader(text, trailing: trailing, top: top);
 }
 
 Future<bool> confirmDialog(
@@ -196,7 +238,10 @@ Future<bool> confirmDialog(
       title: Text(title),
       content: message == null ? null : Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Отмена')),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: const Text('Отмена'),
+        ),
         FilledButton(
           style: FilledButton.styleFrom(
             minimumSize: const Size(64, 48),
@@ -212,20 +257,33 @@ Future<bool> confirmDialog(
   return r ?? false;
 }
 
-Future<void> infoDialog(BuildContext context, String title, String message) => showDialog<void>(
+Future<void> infoDialog(BuildContext context, String title, String message) =>
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Text(message),
-        actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Понятно'))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Понятно'),
+          ),
+        ],
       ),
     );
 
 /// Выбор одной даты в шторке Journal (календарь Material 3 Expressive).
-Future<DateTime?> pickDay(BuildContext context, DateTime initial) => showDayPicker(context, initial);
+Future<DateTime?> pickDay(BuildContext context, DateTime initial) =>
+    showDayPicker(context, initial);
 
-Future<String?> promptText(BuildContext context, {required String title, String hint = ''}) =>
-    showDialog<String>(context: context, builder: (ctx) => _PromptDialog(title: title, hint: hint));
+Future<String?> promptText(
+  BuildContext context, {
+  required String title,
+  String hint = '',
+}) => showDialog<String>(
+  context: context,
+  builder: (ctx) => _PromptDialog(title: title, hint: hint),
+);
 
 class _PromptDialog extends StatefulWidget {
   const _PromptDialog({required this.title, required this.hint});
@@ -252,25 +310,28 @@ class _PromptDialogState extends State<_PromptDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(widget.title),
-        content: TextField(
-          controller: _c,
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(hintText: widget.hint),
-          textInputAction: TextInputAction.done,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _submit(),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Отмена')),
-          FilledButton(
-            style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
-            onPressed: _c.text.trim().isEmpty ? null : _submit,
-            child: const Text('Добавить'),
-          ),
-        ],
-      );
+    title: Text(widget.title),
+    content: TextField(
+      controller: _c,
+      autofocus: true,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(hintText: widget.hint),
+      textInputAction: TextInputAction.done,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => _submit(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+        onPressed: _c.text.trim().isEmpty ? null : _submit,
+        child: const Text('Добавить'),
+      ),
+    ],
+  );
 }
 
 /// Подпись выбранной даты: «Сегодня, 31 октября» / «Среда, 28 октября».

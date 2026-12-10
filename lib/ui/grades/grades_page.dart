@@ -8,8 +8,10 @@ import '../../logic/stats.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
+import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
+import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/settings_button.dart';
@@ -40,27 +42,65 @@ class _GradesPageState extends State<GradesPage> {
     return LargePage(
       title: 'Отметки',
       actions: const [SettingsButton(), SizedBox(width: 4)],
+      bottomGap: empty ? 0 : null,
       slivers: empty
           ? [
-              Inset(children: [GradesHero(stats: stats)]),
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: ExpressiveState(
+                  startAligned: true,
+                  highlighted: true,
+                  icon: Icons.star_outline_rounded,
+                  eyebrow: 'Средний балл',
+                  shape: JournalShape.cookie,
+                  title: 'Отметок пока нет',
+                  message: 'Добавляйте оценки по 10-балльной шкале — средний балл и динамика появятся здесь.',
+                  action: FilledButton.icon(
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Добавить отметку'),
+                    onPressed: () => showGradeSheet(context),
+                  ),
+                ),
+              ),
             ]
           : [
               Inset(
                 children: [
                   GradesHero(stats: stats),
                   const SizedBox(height: 16),
-                  ModeSwitch(value: _mode, onChanged: (m) => setState(() => _mode = m)),
+                  ExpressiveSwitch<int>(
+                    segments: const [
+                      ButtonSegment(
+                        value: 0,
+                        icon: Icon(Icons.menu_book_outlined),
+                        label: Text('Предметы'),
+                      ),
+                      ButtonSegment(
+                        value: 1,
+                        icon: Icon(Icons.history_rounded),
+                        label: Text('Журнал'),
+                      ),
+                    ],
+                    value: _mode,
+                    onChanged: (m) => setState(() => _mode = m),
+                  ),
                 ],
               ),
               FadeInSlivers(
                 key: ValueKey('grades-mode-$_mode'),
-                slivers: _mode == 0 ? _subjects(context, store, stats) : _journal(context, store, stats),
+                slivers: _mode == 0
+                    ? _subjects(context, store, stats)
+                    : _journal(context, store, stats),
               ),
             ],
     );
   }
 
-  List<Widget> _subjects(BuildContext context, AppStore store, GradeStats stats) {
+  List<Widget> _subjects(
+    BuildContext context,
+    AppStore store,
+    GradeStats stats,
+  ) {
     final list = [...stats.subjects]
       ..sort((a, b) => a.subject.compareTo(b.subject));
     return [
@@ -72,22 +112,30 @@ class _GradesPageState extends State<GradesPage> {
             Reveal(
               key: ValueKey('sub-${list[i].subject}'),
               animate: _freshSubjects.isFresh(list[i].subject),
-              child: _SubjectCard(stat: list[i], index: i, count: list.length, store: store),
+              child: _SubjectCard(stat: list[i], index: i, count: list.length),
             ),
         ],
       ),
     ];
   }
 
-  List<Widget> _journal(BuildContext context, AppStore store, GradeStats stats) {
-    final subjects = [...stats.subjects.map((s) => s.subject)]
-      ..sort();
-    final filter = (_filter != null && subjects.contains(_filter)) ? _filter : null;
-    final sorted = store.grades.where((g) => filter == null || g.subject == filter).toList()
-      ..sort((a, b) {
-        final c = b.date.compareTo(a.date);
-        return c != 0 ? c : b.id.compareTo(a.id);
-      });
+  List<Widget> _journal(
+    BuildContext context,
+    AppStore store,
+    GradeStats stats,
+  ) {
+    final subjects = [...stats.subjects.map((s) => s.subject)]..sort();
+    final filter = (_filter != null && subjects.contains(_filter))
+        ? _filter
+        : null;
+    final sorted =
+        store.grades
+            .where((g) => filter == null || g.subject == filter)
+            .toList()
+          ..sort((a, b) {
+            final c = b.date.compareTo(a.date);
+            return c != 0 ? c : b.id.compareTo(a.id);
+          });
     final byMonth = <String, List<Grade>>{};
     for (final g in sorted) {
       byMonth.putIfAbsent(monthYear(g.date), () => []).add(g);
@@ -104,7 +152,8 @@ class _GradesPageState extends State<GradesPage> {
           value: filter ?? '',
           options: [
             const MenuOption('', 'Все предметы', icon: Icons.apps_rounded),
-            for (final s in subjects) MenuOption(s, s, icon: Icons.menu_book_outlined),
+            for (final s in subjects)
+              MenuOption(s, s, icon: Icons.menu_book_outlined),
           ],
           onSelected: (v) => setState(() => _filter = v.isEmpty ? null : v),
         ),
@@ -118,7 +167,12 @@ class _GradesPageState extends State<GradesPage> {
               Reveal(
                 key: ValueKey('gr-${e.value[i].id}'),
                 animate: _freshGrades.isFresh(e.value[i].id),
-                child: GradeTile(grade: e.value[i], store: store, index: i, count: e.value.length),
+                child: GradeTile(
+                  grade: e.value[i],
+                  store: store,
+                  index: i,
+                  count: e.value.length,
+                ),
               ),
           ],
         ),
@@ -126,97 +180,63 @@ class _GradesPageState extends State<GradesPage> {
   }
 }
 
-/// Итоговая карточка: средний балл и распределение отметок.
+/// Итоговая карточка: средний балл и распределение по 10-балльной шкале.
 class GradesHero extends StatelessWidget {
-  const GradesHero({super.key, required this.stats});
+  const GradesHero({super.key, required this.stats, this.details});
   final GradeStats stats;
+  final List<String>? details;
 
   @override
   Widget build(BuildContext context) {
-    final avg = stats.average ?? 0;
-    final tone = Tone(context.cs.primaryContainer, context.cs.onPrimaryContainer);
-    if (stats.count == 0) {
-      return HeroCard(
-        tone: tone,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Отметок пока нет',
-              style: context.tt.headlineSmall?.copyWith(color: tone.fg, fontWeight: JournalType.emphasis),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Добавить отметку'),
-              onPressed: () => showGradeSheet(context),
-            ),
-          ],
-        ),
-      );
-    }
-    final maxC = stats.distribution.reduce((a, b) => a > b ? a : b);
+    final cs = context.cs;
+    final tt = context.tt;
+    final fg = cs.onPrimaryContainer;
+    final highest = stats.distribution.fold<int>(0, (a, b) => a > b ? a : b);
     return HeroCard(
-      tone: tone,
+      tone: primaryTone(cs),
+      expressive: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          HeroHeader(
-            caption: 'Средний балл',
-            fg: tone.fg,
-            value: AnimatedNumber(
-              value: avg,
-              format: fmtAvg,
-              style: context.tt.displayMedium?.copyWith(color: tone.fg, fontWeight: JournalType.heading, height: 1.05),
-            ),
-            aside: [gradesText(stats.count), subjectsText(stats.subjects.length)],
-          ),
-          const SizedBox(height: 16),
-          Text('Распределение отметок', style: context.tt.labelLarge?.copyWith(color: tone.fg)),
+          Text('Средний балл', style: tt.labelMedium?.copyWith(color: fg)),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 64 + MediaQuery.textScalerOf(context).scale(16),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: AnimatedNumber(
+              value: stats.average ?? 0,
+              format: fmtAvg,
+              style: tt.displayMedium?.copyWith(
+                color: fg,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            (details ??
+                    [
+                      gradesText(stats.count),
+                      subjectsText(stats.subjects.length),
+                    ])
+                .join(' · '),
+            style: tt.labelLarge?.copyWith(color: fg),
+          ),
+          const SizedBox(height: 12),
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: 'Распределение отметок',
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                for (var i = 0; i < 10; i++)
+                for (var i = 0; i < stats.distribution.length; i++)
                   Expanded(
-                    child: Semantics(
-                      container: true,
-                      label: 'Отметка ${i + 1}, ${gradesText(stats.distribution[i])}',
-                      excludeSemantics: true,
-                      child: Padding(
-                        padding: const JournalInsets.symmetric(horizontal: 2),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            AnimatedContainer(
-                              duration: Motion.long,
-                              curve: Motion.standard,
-                              height: stats.distribution[i] == 0 || maxC == 0
-                                  ? 4
-                                  : 10 + 46 * stats.distribution[i] / maxC,
-                              decoration: BoxDecoration(
-                                color: stats.distribution[i] == 0
-                                    ? tone.fg.withValues(alpha: 0.2)
-                                    : gradeChartFill(context, i + 1),
-                                border: stats.distribution[i] == 0
-                                    ? null
-                                    : Border.all(color: tone.fg.withValues(alpha: .55)),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '${i + 1}',
-                                style: context.tt.labelSmall?.copyWith(color: tone.fg, fontWeight: JournalType.emphasis),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    child: _DistributionBar(
+                      grade: i + 1,
+                      count: stats.distribution[i],
+                      highest: highest,
+                      color: fg,
                     ),
                   ),
               ],
@@ -228,24 +248,75 @@ class GradesHero extends StatelessWidget {
   }
 }
 
+class _DistributionBar extends StatelessWidget {
+  const _DistributionBar({
+    required this.grade,
+    required this.count,
+    required this.highest,
+    required this.color,
+  });
+  final int grade, count, highest;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: 'Отметка $grade, ${gradesText(count)}',
+    excludeSemantics: true,
+    child: Padding(
+      padding: const JournalInsets.symmetric(horizontal: 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: context.motion(Motion.medium),
+            curve: Motion.standard,
+            width: double.infinity,
+            height: count == 0 ? 4 : 8 + 30 * count / highest,
+            decoration: BoxDecoration(
+              color: color.withValues(
+                alpha: count == 0 ? .24 : .45 + .48 * count / highest,
+              ),
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$grade',
+              style: context.tt.labelMedium?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _SubjectCard extends StatelessWidget {
-  const _SubjectCard({required this.stat, required this.index, required this.count, required this.store});
+  const _SubjectCard({
+    required this.stat,
+    required this.index,
+    required this.count,
+  });
   final SubjectStat stat;
   final int index;
   final int count;
-  final AppStore store;
 
   @override
   Widget build(BuildContext context) {
-    final tone = gradeTone(context, stat.average);
+    final tone = neutralTone(context);
     final impact = stat.lastImpact;
-    final last = stat.grades.length > 12 ? stat.grades.sublist(stat.grades.length - 12) : stat.grades;
+    final last = stat.grades.length > 12
+        ? stat.grades.sublist(stat.grades.length - 12)
+        : stat.grades;
     return OverviewCard(
       index: index,
       count: count,
       title: stat.subject,
       subtitle: '${gradesText(stat.count)} · последняя ${stat.last.value}',
-      bottom: Spark(grades: last),
+      bottom: Spark(grades: last, height: 20, barWidth: 5),
       trailing: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -257,22 +328,35 @@ class _SubjectCard extends StatelessWidget {
             Padding(
               padding: const JournalInsets.only(top: 6),
               child: Icon(
-                impact > 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                impact > 0
+                    ? Icons.trending_up_rounded
+                    : Icons.trending_down_rounded,
                 size: 20,
-                color: impact > 0 ? gradeAccent(context, 9) : gradeAccent(context, 2),
+                color: context.cs.onSurfaceVariant,
+                semanticLabel: impact > 0
+                    ? 'Средний балл вырос'
+                    : 'Средний балл снизился',
               ),
             ),
         ],
       ),
-      onTap: () =>
-          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SubjectPage(subject: stat.subject))),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SubjectPage(subject: stat.subject),
+        ),
+      ),
     );
   }
 }
 
 /// Мини-график отметок по порядку.
 class Spark extends StatelessWidget {
-  const Spark({super.key, required this.grades, this.height = 28, this.barWidth = 8});
+  const Spark({
+    super.key,
+    required this.grades,
+    this.height = 28,
+    this.barWidth = 8,
+  });
   final List<Grade> grades;
   final double height;
   final double barWidth;
@@ -280,23 +364,35 @@ class Spark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: height,
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (final g in grades)
-          AnimatedContainer(
-            duration: Motion.long,
-            curve: Motion.standard,
-            width: barWidth,
-            height: 4 + (height - 4) * g.value / 10,
-            margin: const JournalInsets.only(right: 3),
-            decoration: BoxDecoration(
-                color: gradeChartFill(context, g.value),
-              borderRadius: BorderRadius.circular(3),
-              border: Border.all(color: context.cs.onSurface.withValues(alpha: .45)),
-            ),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        if (grades.isEmpty) return const SizedBox.shrink();
+        final step = (box.maxWidth / grades.length)
+            .clamp(0.0, barWidth + 3)
+            .toDouble();
+        final gap = step > 4 ? 3.0 : step * .25;
+        return Semantics(
+          label: 'Отметки по порядку: ${grades.map((g) => g.value).join(', ')}',
+          excludeSemantics: true,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final g in grades)
+                AnimatedContainer(
+                  duration: context.motion(Motion.medium),
+                  curve: Motion.standard,
+                  width: step - gap,
+                  height: 4 + (height - 4) * g.value / 10,
+                  margin: JournalInsets.only(right: gap),
+                  decoration: BoxDecoration(
+                    color: context.cs.onPrimaryContainer.withValues(alpha: .48),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+            ],
           ),
-      ],
+        );
+      },
     ),
   );
 }
@@ -318,12 +414,14 @@ class GradeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = gradeTone(context, grade.value);
+    final tone = neutralTone(context);
     final sub = [
       if (showSubject && grade.kind.isNotEmpty) grade.kind,
       if (grade.note.isNotEmpty) grade.note,
     ].join(' · ');
-    final title = showSubject ? grade.subject : (grade.kind.isEmpty ? 'Без пометки' : grade.kind);
+    final title = showSubject
+        ? grade.subject
+        : (grade.kind.isEmpty ? 'Без пометки' : grade.kind);
     final subtitle = showSubject ? sub : grade.note;
     return EntryTile(
       index: index,
@@ -336,7 +434,14 @@ class GradeTile extends StatelessWidget {
         showUndo(m, 'Отметка удалена', () => store.saveGrade(grade));
       },
       onTap: () => showGradeSheet(context, edit: grade),
-      badge: NumberBadge('${grade.value}', tone: tone, size: 46, round: false),
+      badge: CookieIcon(
+        size: 40,
+        bg: tone.bg,
+        glyph: Text(
+          '${grade.value}',
+          style: context.tt.titleMedium?.copyWith(color: tone.fg),
+        ),
+      ),
       title: title,
       subtitle: subtitle,
       trailing: shortDate(grade.date),

@@ -5,12 +5,13 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../absences/absence_actions.dart';
+import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../tasks/task_tile.dart';
 import 'calendar_grid.dart';
 import 'lesson_sheet.dart';
 import 'marks.dart';
-import '../tasks/task_tile.dart';
 
 /// Содержимое растёт вместе с подгруппами, пометками и системным шрифтом.
 class LessonCard extends StatelessWidget {
@@ -22,15 +23,21 @@ class LessonCard extends StatelessWidget {
     this.minute,
     this.next = false,
     this.darker = false,
+    this.selected = false,
+    this.onOpen,
   });
+
   final LessonSlot slot;
   final DateTime date;
   final AppStore store;
   final int? minute;
   final bool next;
   final bool darker;
+  final bool selected;
+  final VoidCallback? onOpen;
 
-  static String roomText(String r) => r.isEmpty ? '' : (RegExp(r'^\d').hasMatch(r) ? 'ауд. $r' : r);
+  static String roomText(String r) =>
+      r.isEmpty ? '' : (RegExp(r'^\d').hasMatch(r) ? 'ауд. $r' : r);
 
   @override
   Widget build(BuildContext context) {
@@ -38,14 +45,16 @@ class LessonCard extends StatelessWidget {
     final bell = store.bellFor(date, slot.number);
     final m = minute;
     final live = m != null && bell != null && m >= bell.start && m < bell.end;
-    final inner = live && bell.hasBreak && m >= bell.breakStart! && m < bell.breakEnd!;
+    final past = m != null && bell != null && m >= bell.end;
+    final inner =
+        live && bell.hasBreak && m >= bell.breakStart! && m < bell.breakEnd!;
+    final highlighted = selected || (onOpen == null && live);
     final cs = context.cs;
     final absence = store.absenceFor(date, slot.number);
     final mark = store.markFor(date, slot.number);
     final tasks = store.tasksForLesson(date, slot.number);
-    final fg = cs.onSurface;
-    final muted = cs.onSurfaceVariant;
-    final info = [if (bell != null) shortRange(bell.start, bell.end), '${slot.number} пара'].join(' · ');
+    final fg = highlighted ? cs.onPrimaryContainer : cs.onSurface;
+    final muted = highlighted ? cs.onPrimaryContainer : cs.onSurfaceVariant;
     final state = inner
         ? 'Сейчас ${innerBreakWord(bell)}'
         : live
@@ -54,100 +63,171 @@ class LessonCard extends StatelessWidget {
         ? 'Через ${spanText(bell.start - m)}'
         : null;
 
-    return SegmentCard(
-      index: 0,
-      count: 1,
-      appear: false,
-      color: lessonSurface(context, darker),
-      onTap: () => showLessonSheet(context, date, slot),
-      onLongPress: () => toggleLessonAbsence(context, store, date, slot),
-      child: Container(
-        foregroundDecoration: live
-            ? BoxDecoration(
-                borderRadius: segmentRadius(0, 1),
-                border: Border.all(color: cs.outline, width: 2),
-              )
-            : null,
-        padding: const JournalInsets.fromLTRB(16, 2, 8, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 2,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        info,
-                        style: tt.labelLarge?.copyWith(color: muted, fontWeight: JournalType.emphasis),
-                      ),
-                      if (state != null)
-                        Text(
-                          state,
-                          style: tt.labelMedium?.copyWith(color: cs.onSurface, fontWeight: FontWeight.w600),
-                        ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: absence == null ? 'Отметить пропуск' : 'Снять пропуск',
-                  color: muted,
-                  icon: Icon(absence == null ? Icons.event_busy_outlined : Icons.event_available_rounded, size: 20),
-                  onPressed: () => toggleLessonAbsence(context, store, date, slot),
-                ),
-              ],
-            ),
-            for (final subject in slot.subjects) ...[
-              Text(
-                subject,
-                style: tt.titleMedium?.copyWith(color: fg, fontWeight: JournalType.heading, height: 1.12),
-              ),
-              for (final entry in slot.entries.where((e) => e.subject == subject))
-                if (entry.room.isNotEmpty || entry.teacher.isNotEmpty)
-                  Padding(
-                    padding: const JournalInsets.only(top: 4, bottom: 2),
-                    child: Text(
-                      [roomText(entry.room), entry.teacher].where((x) => x.isNotEmpty).join(' · '),
-                      style: tt.bodyMedium?.copyWith(color: muted),
-                    ),
-                  ),
-            ],
-            if (mark != null || absence != null)
+    return Semantics(
+      selected: selected ? true : null,
+      child: SegmentCard(
+        index: 0,
+        count: 1,
+        appear: false,
+        color: highlighted
+            ? cs.primaryContainer
+            : lessonSurface(context, darker),
+        onTap: onOpen ?? () => showLessonSheet(context, date, slot),
+        onLongPress: () => toggleLessonAbsence(context, store, date, slot),
+        child: Padding(
+          padding: const JournalInsets.fromLTRB(12, 12, 4, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Padding(
-                padding: const JournalInsets.only(top: 10),
-                child: Wrap(
-                  spacing: 4,
-                  runSpacing: 4,
-                  children: [
-                    if (mark != null) MarkPill(mark),
-                    if (absence != null)
-                      Pill(
-                        '${absence.hours} ч · ${absence.excused ? 'по уважительной' : 'без уважительной'}',
-                        tone: absenceTone(context, excused: absence.excused),
-                        icon: Icons.event_busy_outlined,
+                padding: const JournalInsets.only(top: 6),
+                child: Semantics(
+                  label: past
+                      ? '${slot.number} пара, закончилась'
+                      : '${slot.number} пара',
+                  excludeSemantics: true,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: highlighted ? cs.primary : cs.surfaceContainer,
+                      shape: expressiveShape(
+                        past && !highlighted && absence == null
+                            ? JournalShape.pill
+                            : JournalShape.cookie,
                       ),
+                    ),
+                    child: past && !highlighted && absence == null
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 20,
+                            color: cs.onSurfaceVariant,
+                          )
+                        : Text(
+                            '${slot.number}',
+                            style: tt.titleMedium?.copyWith(
+                              color: highlighted ? cs.onPrimary : cs.onSurface,
+                              fontWeight: JournalType.heading,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (bell != null || state != null)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (bell != null)
+                            Text(
+                              shortRange(bell.start, bell.end),
+                              style: tt.labelMedium?.copyWith(color: muted),
+                            ),
+                          if (state != null)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: highlighted
+                                    ? cs.primary
+                                    : cs.surfaceContainer,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Padding(
+                                padding: const JournalInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                child: Text(
+                                  state,
+                                  style: tt.labelMedium?.copyWith(
+                                    color: highlighted ? cs.onPrimary : muted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    for (final subject in slot.subjects) ...[
+                      Text(
+                        subject,
+                        style: tt.titleLarge?.copyWith(
+                          color: fg,
+                          fontWeight: JournalType.heading,
+                        ),
+                      ),
+                      for (final entry in slot.entries.where(
+                        (e) => e.subject == subject,
+                      ))
+                        if (entry.room.isNotEmpty || entry.teacher.isNotEmpty)
+                          Text(
+                            [
+                              roomText(entry.room),
+                              entry.teacher,
+                            ].where((x) => x.isNotEmpty).join(' · '),
+                            style: tt.bodyMedium?.copyWith(color: muted),
+                          ),
+                    ],
+                    if (mark != null || absence != null)
+                      Padding(
+                        padding: const JournalInsets.only(top: 8),
+                        child: Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            if (mark != null) MarkPill(mark),
+                            if (absence != null)
+                              Pill(
+                                '${absence.hours} ч · ${absence.excused ? 'по уважительной' : 'без уважительной'}',
+                                tone: absenceTone(
+                                  context,
+                                  excused: absence.excused,
+                                ),
+                                icon: Icons.event_busy_outlined,
+                              ),
+                          ],
+                        ),
+                      ),
+                    if (absence != null && absence.note.isNotEmpty)
+                      Padding(
+                        padding: const JournalInsets.only(top: 4),
+                        child: Text(
+                          absence.note,
+                          style: tt.bodyMedium?.copyWith(color: fg),
+                        ),
+                      ),
+                    if (bell != null && bell.hasBreak)
+                      Padding(
+                        padding: const JournalInsets.only(top: 4),
+                        child: Text(
+                          '${bell.lunchInside ? 'Обед' : 'Перерыв'} · ${shortRange(bell.breakStart!, bell.breakEnd!)}',
+                          style: tt.labelMedium?.copyWith(color: muted),
+                        ),
+                      ),
+                    for (final task in tasks)
+                      TaskSummary(task: task, store: store, showKind: true),
                   ],
                 ),
               ),
-            if (absence != null && absence.note.isNotEmpty)
-              Padding(
-                padding: const JournalInsets.only(top: 6),
-                child: Text(absence.note, style: tt.bodyMedium?.copyWith(color: fg)),
-              ),
-            if (bell != null && bell.hasBreak)
-              Padding(
-                padding: const JournalInsets.only(top: 8),
-                child: Text(
-                  '${bell.lunchInside ? 'Обед' : 'Перерыв'} · ${shortRange(bell.breakStart!, bell.breakEnd!)}',
-                  style: tt.labelMedium?.copyWith(color: muted),
+              IconButton(
+                tooltip: absence == null ? 'Отметить пропуск' : 'Снять пропуск',
+                color: muted,
+                icon: Icon(
+                  absence == null
+                      ? Icons.event_busy_outlined
+                      : Icons.event_available_rounded,
+                  size: 20,
                 ),
+                onPressed: () =>
+                    toggleLessonAbsence(context, store, date, slot),
               ),
-            for (final task in tasks)
-              TaskSummary(task: task, store: store, showKind: true),
-          ],
+            ],
+          ),
         ),
       ),
     );

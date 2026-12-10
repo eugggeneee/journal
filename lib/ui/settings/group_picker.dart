@@ -6,6 +6,7 @@ import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
+import '../kit/inputs/settings_tiles.dart';
 
 /// Открывает нижнюю шторку выбора группы (из профиля и меню расписания).
 Future<void> openGroupPicker(BuildContext context) {
@@ -27,17 +28,16 @@ Future<void> showGroupSheet(
   BuildContext context, {
   required String selected,
   required ValueChanged<String> onSelected,
-}) =>
-    showAdaptiveSheet<void>(
-      context,
-      (ctx) => GroupSheet(
-        selected: selected,
-        onSelected: (g) {
-          Navigator.of(ctx).pop();
-          onSelected(g);
-        },
-      ),
-    );
+}) => showAdaptiveSheet<void>(
+  context,
+  (ctx) => GroupSheet(
+    selected: selected,
+    onSelected: (g) {
+      Navigator.of(ctx).pop();
+      onSelected(g);
+    },
+  ),
+);
 
 class GroupSheet extends StatefulWidget {
   const GroupSheet({super.key, required this.onSelected, this.selected = ''});
@@ -85,17 +85,23 @@ class _GroupSheetState extends State<GroupSheet> {
     final cs = context.cs;
     final query = _q.text.trim();
     final filtered = _groups.where((g) => g.contains(query)).toList();
-    final manualOk = RegExp(r'^\d{3,5}$').hasMatch(query) && !_groups.contains(query);
+    final manualOk =
+        RegExp(r'^\d{3,5}$').hasMatch(query) && !_groups.contains(query);
 
     final Widget body;
     final String stateKey;
     if (_loading) {
       stateKey = 'loading';
-      body = const Padding(padding: JournalInsets.symmetric(vertical: 56), child: Center(child: CircularProgressIndicator()));
+      body = const Padding(
+        padding: JournalInsets.symmetric(vertical: 56),
+        child: Center(child: CircularProgressIndicator()),
+      );
     } else if (_offline) {
       stateKey = 'offline';
       body = _Notice(
         icon: Icons.wifi_off_rounded,
+        title: 'Нет сети',
+        error: true,
         text: 'Нет подключения. Подключитесь к интернету, чтобы увидеть список групп, или введите номер вручную.',
         onRetry: _load,
       );
@@ -103,39 +109,54 @@ class _GroupSheetState extends State<GroupSheet> {
       stateKey = 'empty';
       body = _Notice(
         icon: Icons.error_outline_rounded,
+        title: 'Нет списка групп',
         text: 'Список групп сейчас недоступен — расписание на сайте не опубликовано. Введите номер вручную.',
         onRetry: _load,
       );
     } else if (filtered.isEmpty) {
       stateKey = 'nomatch';
-      body = Padding(
-        padding: const JournalInsets.symmetric(vertical: 28),
-        child: Center(
-          child: Text(
-            manualOk ? 'Такой группы нет в списке — можно ввести номер вручную' : 'Такой группы нет в списке',
-            textAlign: TextAlign.center,
-            style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-          ),
-        ),
+      body = _Notice(
+        icon: Icons.search_rounded,
+        title: 'Ничего не найдено',
+        text: manualOk
+            ? 'Такой группы нет в списке. Можно сохранить её номер вручную.'
+            : 'Проверьте номер группы или введите его вручную.',
       );
     } else {
       stateKey = 'grid';
-      body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const JournalInsets.fromLTRB(8, 4, 8, 10),
-          child: Text(
-            query.isEmpty ? 'Группы на сайте · ${_groups.length}' : 'Найдено: ${filtered.length}',
-            style: context.tt.labelLarge?.copyWith(color: cs.primary, fontWeight: JournalType.emphasis),
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const JournalInsets.fromLTRB(8, 4, 8, 10),
+            child: Text(
+              query.isEmpty
+                  ? 'Группы на сайте · ${_groups.length}'
+                  : 'Найдено: ${filtered.length}',
+              style: context.tt.labelLarge?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
           ),
-        ),
-        _GroupGrid(groups: filtered, selected: widget.selected, onTap: widget.onSelected),
-      ]);
+          _GroupGrid(
+            groups: filtered,
+            selected: widget.selected,
+            onTap: widget.onSelected,
+          ),
+        ],
+      );
     }
 
     return SheetHeight(
       child: SheetScaffold(
         title: 'Выбор группы',
-        subtitle: widget.selected.isEmpty ? 'Выберите из списка или введите номер' : 'Сейчас: ${widget.selected}',
+        leading: SettingsBadge(
+          icon: Icons.groups_outlined,
+          tone: Tone(cs.primaryContainer, cs.onPrimaryContainer),
+        ),
+        subtitle: widget.selected.isEmpty
+            ? 'Выберите из списка или введите номер'
+            : 'Сейчас: ${widget.selected}',
         fill: true,
         pinned: TextField(
           controller: _q,
@@ -170,7 +191,11 @@ class _GroupSheetState extends State<GroupSheet> {
                 child: Text('Использовать группу $query'),
               )
             : null,
-        children: [Smooth(child: KeyedSubtree(key: ValueKey(stateKey), child: body))],
+        children: [
+          Smooth(
+            child: KeyedSubtree(key: ValueKey(stateKey), child: body),
+          ),
+        ],
       ),
     );
   }
@@ -178,28 +203,47 @@ class _GroupSheetState extends State<GroupSheet> {
 
 /// Сетка групп: плитки одинакового размера, число столбцов подстраивается под ширину — ничего не обрезается.
 class _GroupGrid extends StatelessWidget {
-  const _GroupGrid({required this.groups, required this.selected, required this.onTap});
+  const _GroupGrid({
+    required this.groups,
+    required this.selected,
+    required this.onTap,
+  });
   final List<String> groups;
   final String selected;
   final ValueChanged<String> onTap;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        const gap = 10.0;
-        final cols = ((c.maxWidth + gap) / (92 + gap)).floor().clamp(3, 6);
-        final w = (c.maxWidth - gap * (cols - 1)) / cols;
-        return Wrap(spacing: gap, runSpacing: gap, children: [
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      const gap = 8.0;
+      final minWidth = 56 * MediaQuery.textScalerOf(context).scale(1);
+      final cols = ((c.maxWidth + gap) / (minWidth + gap)).floor().clamp(2, 8);
+      final w = (c.maxWidth - gap * (cols - 1)) / cols;
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
           for (final g in groups)
             SizedBox(
               width: w,
-              child: _GroupTile(label: g, selected: g == selected, onTap: () => onTap(g)),
+              child: _GroupTile(
+                label: g,
+                selected: g == selected,
+                onTap: () => onTap(g),
+              ),
             ),
-        ]);
-      });
+        ],
+      );
+    },
+  );
 }
 
 class _GroupTile extends StatelessWidget {
-  const _GroupTile({required this.label, required this.selected, required this.onTap});
+  const _GroupTile({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -220,8 +264,8 @@ class _GroupTile extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         animationDuration: context.motion(Motion.short),
-        color: selected ? cs.primary : cs.surfaceContainerHighest.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(selected ? 26 : 16),
+        color: selected ? cs.primaryContainer : cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(8),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: tap,
@@ -234,9 +278,9 @@ class _GroupTile extends StatelessWidget {
                 maxLines: 1,
                 style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
                   fontWeight: JournalType.heading,
-                  color: selected ? cs.onPrimary : cs.onSurface,
+                  color: selected ? cs.onPrimaryContainer : cs.onSurface,
                 ),
-                child: Text(label),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
               ),
             ),
           ),
@@ -247,22 +291,66 @@ class _GroupTile extends StatelessWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.text, required this.onRetry});
+  const _Notice({
+    required this.icon,
+    required this.title,
+    required this.text,
+    this.onRetry,
+    this.error = false,
+  });
   final IconData icon;
+  final String title;
   final String text;
-  final VoidCallback onRetry;
+  final VoidCallback? onRetry;
+  final bool error;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const JournalInsets.only(top: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: context.cs.onSurfaceVariant),
-            const SizedBox(width: 14),
-            Expanded(child: Text(text, style: context.tt.bodyMedium?.copyWith(height: 1.4, color: context.cs.onSurfaceVariant))),
-          ]),
-          const SizedBox(height: 12),
-          FilledButton.tonal(onPressed: onRetry, child: const Text('Повторить')),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final foreground = error ? cs.onErrorContainer : cs.onSurfaceVariant;
+    return Padding(
+      padding: const JournalInsets.only(top: 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: error ? cs.errorContainer : cs.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Padding(
+          padding: const JournalInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: foreground),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: context.tt.titleMedium?.copyWith(
+                        color: foreground,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      text,
+                      style: context.tt.bodySmall?.copyWith(color: foreground),
+                    ),
+                    if (onRetry != null) ...[
+                      const SizedBox(height: 4),
+                      TextButton(
+                        onPressed: onRetry,
+                        child: const Text('Повторить'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

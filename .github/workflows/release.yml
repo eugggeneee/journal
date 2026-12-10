@@ -3,7 +3,7 @@ name: Release
 # Релиз запускается тегом vMAJOR.MINOR.PATCH или vMAJOR.MINOR.PATCH.aN
 # (пред-релиз: v1.1.0-beta.1, v1.1.0-rc.1).
 # Тег обязан совпадать с версией в pubspec.yaml и подчиняться docs/VERSIONING.md.
-# Либо вручную: Actions, Release, Run workflow (указать тег).
+# Либо вручную: существующий тег или новая бета с main после успешных сборок.
 # Итог: Journal-<тег>-android.apk и Journal-<тег>-ios.ipa во вкладке Releases
 # вместе с SHA256SUMS.txt и подписью-аттестацией GitHub.
 on:
@@ -15,6 +15,11 @@ on:
         description: 'Тег релиза, например v1.0.0 или v1.1.0-beta.1'
         required: true
         type: string
+      create_beta:
+        description: 'Создать отсутствующий beta-тег с main только после успешных сборок'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -36,19 +41,34 @@ jobs:
       sha: ${{ steps.v.outputs.sha }}
       tag: ${{ steps.v.outputs.tag }}
       version: ${{ steps.v.outputs.version }}
+      create_beta: ${{ steps.v.outputs.create_beta }}
       android_version: ${{ steps.v.outputs.android_version }}
       ios_version: ${{ steps.v.outputs.ios_version }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+          ref: ${{ (inputs.create_beta && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
       - id: v
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
+          CREATE_BETA: ${{ inputs.create_beta || false }}
         run: |
+          set -euo pipefail
           TAG="${INPUT_TAG:-$REF_NAME}"
           python3 scripts/project/version.py tag "$TAG"
+          if [[ "$CREATE_BETA" == true ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || {
+              echo 'Новый beta-тег можно создать только с main.' >&2; exit 1;
+            }
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG"; then
+              echo 'Тег уже существует. Выключите создание тега.' >&2; exit 1
+            else
+              status=$?
+              [[ "$status" == 2 ]] || exit "$status"
+            fi
+          fi
+          echo "create_beta=$CREATE_BETA" >> "$GITHUB_OUTPUT"
           python3 scripts/project/check.py
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -157,6 +177,10 @@ jobs:
             echo "::warning::Секреты ANDROID_KEYSTORE_* не заданы, APK подписан отладочным ключом. См. docs/RELEASING.md"
             cp "$SRC" "$OUT"
             echo "debug-key" > dist/android-signing.txt
+          fi
+          if [[ "${{ needs.meta.outputs.create_beta }}" == true && "$(cat dist/android-signing.txt)" != release-key ]]; then
+            echo 'Для публикации новой беты требуется ранее настроенный релизный ключ Android.' >&2
+            exit 1
           fi
           ls -lh dist
 
@@ -289,12 +313,25 @@ jobs:
       - name: Создать релиз и приложить файлы
         env:
           GH_REPO: ${{ github.repository }}
+          CREATE_BETA: ${{ needs.meta.outputs.create_beta }}
+          RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: |
           set -euo pipefail
           FILES=(dist/Journal-*.apk dist/Journal-*.ipa dist/SHA256SUMS.txt)
           FLAGS=()
           if [[ "$TAG" == *-* ]]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if [[ "$CREATE_BETA" == true ]]; then
+            # Не изменяем тег, если его успели поставить во время сборки.
+            if git ls-remote --exit-code --tags origin "refs/tags/$TAG"; then
+              echo 'Во время сборки появился тег; публикация остановлена.' >&2
+              exit 1
+            else
+              status=$?
+              [[ "$status" == 2 ]] || exit "$status"
+            fi
+            gh release create "$TAG" "${FILES[@]}" \
+              --target "$RELEASE_SHA" --title "Journal $TAG" --notes-file notes.md --prerelease
+          elif gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "Journal $TAG" --notes-file notes.md
             gh release upload "$TAG" "${FILES[@]}" --clobber
           else

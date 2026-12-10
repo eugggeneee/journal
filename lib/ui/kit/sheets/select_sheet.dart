@@ -17,7 +17,11 @@ class MenuOption<T> {
 
 /// Действие в конце списка (например, «Новый предмет…»).
 class MenuAction {
-  const MenuAction({required this.icon, required this.label, required this.onTap});
+  const MenuAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -32,7 +36,7 @@ class OptionTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.icon,
-    this.card = false,
+    this.card = true,
   });
   final String label;
   final bool selected;
@@ -45,7 +49,7 @@ class OptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final fg = selected ? cs.onSecondaryContainer : cs.onSurface;
+    final fg = selected ? cs.onPrimaryContainer : cs.onSurface;
     return Padding(
       padding: const JournalInsets.only(bottom: 4),
       child: Semantics(
@@ -54,9 +58,11 @@ class OptionTile extends StatelessWidget {
         child: Material(
           animationDuration: context.motion(Motion.short),
           color: selected
-              ? cs.secondaryContainer
-              : (card ? cs.surfaceContainerHighest.withValues(alpha: 0.6) : const Color(0x00000000)),
-          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+              ? cs.primaryContainer
+              : (card ? cs.surfaceContainerHigh : const Color(0x00000000)),
+          borderRadius: BorderRadius.circular(
+            selected ? 999 : JournalLayout.shapeS,
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () {
@@ -64,26 +70,37 @@ class OptionTile extends StatelessWidget {
               onTap();
             },
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: JournalLayout.touchTarget),
+              constraints: const BoxConstraints(
+                minHeight: JournalLayout.touchTarget + 8,
+              ),
               child: Padding(
-                padding: const JournalInsets.symmetric(horizontal: 12, vertical: 9),
+                padding: const JournalInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
                 child: Row(
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: 22, color: selected ? cs.onSecondaryContainer : cs.onSurfaceVariant),
+                      Icon(
+                        icon,
+                        size: 22,
+                        color: selected
+                            ? cs.onPrimaryContainer
+                            : cs.onSurfaceVariant,
+                      ),
                       const SizedBox(width: 14),
                     ],
                     Expanded(
                       child: Text(
                         label,
-                        style: context.tt.bodyLarge?.copyWith(
-                          fontWeight: selected ? JournalType.emphasis : FontWeight.w500,
-                          color: fg,
-                        ),
+                        style: context.tt.titleMedium?.copyWith(color: fg),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    SelectionMark(selected: selected, color: cs.onSecondaryContainer),
+                    SelectionMark(
+                      selected: selected,
+                      color: cs.onPrimaryContainer,
+                    ),
                   ],
                 ),
               ),
@@ -97,7 +114,12 @@ class OptionTile extends StatelessWidget {
 
 /// Список вариантов в форме: каждый вариант — своя строка во всю ширину (подходит для 2–4 вариантов).
 class ChoiceList<T> extends StatelessWidget {
-  const ChoiceList({super.key, required this.options, required this.value, required this.onChanged});
+  const ChoiceList({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
   final List<MenuOption<T>> options;
   final T? value;
   final ValueChanged<T> onChanged;
@@ -128,6 +150,8 @@ Future<void> showSelectSheet<T>(
   T? value,
   String? subtitle,
   List<MenuAction> actions = const [],
+  MenuAction? footerAction,
+  Widget? leading,
 }) => showAdaptiveSheet<void>(
   context,
   (ctx) => _SelectSheet<T>(
@@ -136,6 +160,8 @@ Future<void> showSelectSheet<T>(
     options: options,
     value: value,
     actions: actions,
+    footerAction: footerAction,
+    leading: leading,
     onSelected: (v) {
       Navigator.of(ctx).pop();
       onSelected(v);
@@ -154,6 +180,8 @@ class _SelectSheet<T> extends StatefulWidget {
     required this.options,
     required this.value,
     required this.actions,
+    this.footerAction,
+    this.leading,
     required this.onSelected,
     required this.onAction,
   });
@@ -162,6 +190,8 @@ class _SelectSheet<T> extends StatefulWidget {
   final List<MenuOption<T>> options;
   final T? value;
   final List<MenuAction> actions;
+  final MenuAction? footerAction;
+  final Widget? leading;
   final ValueChanged<T> onSelected;
   final ValueChanged<MenuAction> onAction;
 
@@ -183,11 +213,17 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final searchable = widget.options.length > _searchFrom;
-    String normalized(String text) => text.trim().toLowerCase().replaceAll('ё', 'е');
+    String normalized(String text) =>
+        text.trim().toLowerCase().replaceAll('ё', 'е');
     final query = normalized(_q.text);
     final visible = query.isEmpty
         ? widget.options
-        : widget.options.where((o) => normalized([?o.section, o.label].join(' ')).contains(query)).toList();
+        : widget.options
+              .where(
+                (o) =>
+                    normalized([?o.section, o.label].join(' ')).contains(query),
+              )
+              .toList();
 
     final children = <Widget>[];
     String? lastSection;
@@ -198,7 +234,10 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
             padding: JournalInsets.fromLTRB(8, children.isEmpty ? 4 : 16, 8, 6),
             child: Text(
               o.section!,
-              style: context.tt.labelLarge?.copyWith(color: cs.primary, fontWeight: JournalType.emphasis),
+              style: context.tt.labelLarge?.copyWith(
+                color: cs.primary,
+                fontWeight: JournalType.emphasis,
+              ),
             ),
           ),
         );
@@ -218,7 +257,12 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
         Padding(
           padding: const JournalInsets.symmetric(vertical: 28),
           child: Center(
-            child: Text('Ничего не найдено', style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant)),
+            child: Text(
+              'Ничего не найдено',
+              style: context.tt.bodyMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
           ),
         ),
       );
@@ -231,21 +275,45 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
         ),
       );
       for (final a in widget.actions) {
-        children.add(OptionTile(label: a.label, icon: a.icon, selected: false, onTap: () => widget.onAction(a)));
+        children.add(
+          OptionTile(
+            label: a.label,
+            icon: a.icon,
+            selected: false,
+            onTap: () => widget.onAction(a),
+          ),
+        );
       }
     }
 
+    final footerAction = widget.footerAction;
+    final fill = searchable || footerAction != null;
     final sheet = SheetScaffold(
       title: widget.title,
       subtitle: widget.subtitle,
-      fill: searchable,
+      leading: widget.leading,
+      fill: fill,
+      footer: footerAction == null
+          ? null
+          : SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                icon: Icon(footerAction.icon),
+                label: Text(footerAction.label),
+                onPressed: () {
+                  Haptics.selection();
+                  widget.onAction(footerAction);
+                },
+              ),
+            ),
       pinned: searchable
           ? TextField(
               controller: _q,
               onChanged: (_) => setState(() {}),
               textInputAction: TextInputAction.search,
               onSubmitted: (_) {
-                if (visible.length == 1) widget.onSelected(visible.single.value);
+                if (visible.length == 1)
+                  widget.onSelected(visible.single.value);
               },
               decoration: InputDecoration(
                 hintText: 'Поиск',
@@ -262,6 +330,6 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
           : null,
       children: children,
     );
-    return searchable ? SheetHeight(child: sheet) : sheet;
+    return fill ? SheetHeight(child: sheet) : sheet;
   }
 }

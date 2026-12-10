@@ -7,14 +7,21 @@ class DataSettingsPage extends StatelessWidget {
     final store = StoreScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final d = journalNow();
-    final name = 'journal-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}.json';
+    final name =
+        'journal-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}.json';
     final box = context.findRenderObject()! as RenderBox;
     final viewport = Offset.zero & MediaQuery.sizeOf(context);
-    final origin = (box.localToGlobal(Offset.zero) & box.size).intersect(viewport);
+    final origin = (box.localToGlobal(Offset.zero) & box.size).intersect(
+      viewport,
+    );
     final ok = await FileIo.shareText(name, store.exportJson(), origin: origin);
     if (!context.mounted) return;
     Haptics.medium();
-    if (!ok) showNote(messenger, 'Не удалось открыть меню отправки. Скопируйте копию в буфер обмена.');
+    if (!ok)
+      showNote(
+        messenger,
+        'Не удалось открыть меню отправки. Скопируйте копию в буфер обмена.',
+      );
   }
 
   Future<void> _exportClipboard(BuildContext context) async {
@@ -29,7 +36,11 @@ class DataSettingsPage extends StatelessWidget {
     final text = await FileIo.pickText();
     if (!context.mounted) return;
     if (text == null || text.trim().isEmpty) {
-      await infoDialog(context, 'Файл не выбран', 'Выберите файл копии с расширением .json.');
+      await infoDialog(
+        context,
+        'Файл не выбран',
+        'Выберите файл копии с расширением .json.',
+      );
       return;
     }
     await _restore(context, text);
@@ -40,7 +51,11 @@ class DataSettingsPage extends StatelessWidget {
     final text = data?.text ?? '';
     if (!context.mounted) return;
     if (text.trim().isEmpty) {
-      await infoDialog(context, 'Буфер обмена пуст', 'Сначала скопируйте текст резервной копии.');
+      await infoDialog(
+        context,
+        'Буфер обмена пуст',
+        'Сначала скопируйте текст резервной копии.',
+      );
       return;
     }
     await _restore(context, text);
@@ -49,17 +64,34 @@ class DataSettingsPage extends StatelessWidget {
   Future<void> _restore(BuildContext context, String text) async {
     final store = StoreScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await confirmDialog(
+    final ok = await _confirmSettingsAction(
       context,
+      icon: Icons.file_download_outlined,
       title: 'Восстановить данные?',
       message: 'Текущие отметки, пропуски, пометки, задания и звонки будут заменены данными из копии.',
       confirmLabel: 'Восстановить',
-      destructive: true,
     );
     if (!ok || !context.mounted) return;
     final err = store.importJson(text);
     if (err != null) {
-      await infoDialog(context, 'Ошибка', err);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded, size: 20),
+                const SizedBox(width: 12),
+                Expanded(child: Text('Не удалось прочитать копию. $err')),
+              ],
+            ),
+            action: SnackBarAction(
+              label: 'Закрыть',
+              onPressed: messenger.hideCurrentSnackBar,
+            ),
+            persist: false,
+          ),
+        );
     } else {
       showNote(messenger, 'Данные восстановлены');
     }
@@ -68,26 +100,59 @@ class DataSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = <(IconData, String, String, ValueChanged<BuildContext>)>[
-      (Icons.ios_share_rounded, 'Сохранить в файл', 'Файл .json: отметки, пропуски, пометки, задания и звонки', _exportFile),
-      (Icons.folder_open_rounded, 'Восстановить из файла', 'Выбрать файл .json с копией', _importFile),
-      (Icons.content_copy_rounded, 'Скопировать в буфер обмена', 'Копия текстом, если файл не подходит', _exportClipboard),
-      (Icons.content_paste_rounded, 'Вставить из буфера обмена', 'Восстановить из скопированного текста', _importClipboard),
+      (
+        Icons.ios_share_rounded,
+        'Сохранить в файл',
+        'Файл .json: отметки, пропуски, пометки, задания и звонки',
+        _exportFile,
+      ),
+      (
+        Icons.file_download_outlined,
+        'Восстановить из файла',
+        'Выбрать файл .json с копией',
+        _importFile,
+      ),
+      (
+        Icons.content_copy_rounded,
+        'Скопировать в буфер обмена',
+        'Копия текстом, если файл не подходит',
+        _exportClipboard,
+      ),
+      (
+        Icons.folder_outlined,
+        'Вставить из буфера обмена',
+        'Восстановить из скопированного текста',
+        _importClipboard,
+      ),
     ];
-    return SettingsScaffold(title: 'Данные', children: [
+    return SettingsScaffold(
+      title: 'Данные',
+      children: [
         for (var i = 0; i < tiles.length; i++)
-          Builder(builder: (rowContext) => SegmentCard(
-            index: i,
-            count: tiles.length,
-            onTap: () => tiles[i].$4(rowContext),
-            child: SettingsTile(icon: tiles[i].$1, title: tiles[i].$2, subtitle: tiles[i].$3),
-          )),
+          Builder(
+            builder: (rowContext) => SegmentCard(
+              index: i,
+              count: tiles.length,
+              onTap: () => tiles[i].$4(rowContext),
+              child: SettingsTile(
+                icon: tiles[i].$1,
+                title: tiles[i].$2,
+                subtitle: tiles[i].$3,
+                showChevron: true,
+              ),
+            ),
+          ),
         Padding(
           padding: const JournalInsets.fromLTRB(12, 16, 12, 0),
           child: Text(
             'Отметки, пропуски и пометки хранятся только на этом устройстве. Расписание берётся с сайта bseumtc.by.',
-            style: context.tt.bodySmall?.copyWith(color: context.cs.onSurfaceVariant, height: 1.4),
+            style: context.tt.bodySmall?.copyWith(
+              color: context.cs.onSurfaceVariant,
+              height: 1.4,
+            ),
           ),
         ),
-      ]);
+      ],
+    );
   }
 }

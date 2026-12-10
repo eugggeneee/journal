@@ -25,67 +25,86 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
     final store = StoreScope.of(context);
     final s = store.settings;
     final cached = store.schedulesFor(s.group).length;
-    return SettingsScaffold(title: 'Расписание', children: [
-      SegmentCard(
-        index: 0,
-        count: 1,
-        onTap: () => openGroupPicker(context),
-        child: SettingsTile(
-          tone: hueTone(context, kHueGreen),
-          icon: Icons.groups_rounded,
-          title: 'Группа ${s.group}',
-          subtitle: 'Нажмите, чтобы сменить',
-          trailing: Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant),
+    return SettingsScaffold(
+      title: 'Расписание',
+      children: [
+        SegmentCard(
+          index: 0,
+          count: 1,
+          onTap: () => openGroupPicker(context),
+          child: SettingsTile(
+            icon: Icons.groups_rounded,
+            title: 'Группа ${s.group}',
+            subtitle: 'Нажмите, чтобы сменить',
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: context.cs.onSurfaceVariant,
+            ),
+          ),
         ),
-      ),
-      const SectionHeader('Загрузка'),
-      SegmentCard(
-        index: 0,
-        count: 2,
-        onTap: _refreshing ? null : _refresh,
-        child: SettingsTile(
-          plain: true,
-          icon: Icons.refresh_rounded,
-          title: _refreshing ? 'Обновляю…' : 'Обновить расписание',
-          subtitle: 'Сохранено: ${daysText(cached)} на устройстве',
-          trailing: _refreshing ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 3)) : null,
+        const SectionHeader('Загрузка'),
+        SegmentCard(
+          index: 0,
+          count: 2,
+          onTap: _refreshing ? null : _refresh,
+          child: SettingsTile(
+            icon: Icons.refresh_rounded,
+            title: _refreshing ? 'Обновляю…' : 'Обновить расписание',
+            subtitle: 'Сохранено: ${daysText(cached)} на устройстве',
+            showChevron: !_refreshing,
+            trailing: _refreshing
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 3),
+                  )
+                : null,
+          ),
         ),
-      ),
-      SegmentCard(
-        index: 1,
-        count: 2,
-        onTap: () {
-          Haptics.selection();
-          store.setAutoRefresh(!s.autoRefresh);
-        },
-        child: SettingsTile(
-          plain: true,
-          icon: Icons.sync_rounded,
-          title: 'Автообновление',
-          subtitle: 'Подгружать расписание при запуске',
-          trailing: SettingsSwitch(value: s.autoRefresh, onChanged: store.setAutoRefresh),
+        SegmentCard(
+          index: 1,
+          count: 2,
+          onTap: () {
+            Haptics.selection();
+            store.setAutoRefresh(!s.autoRefresh);
+          },
+          child: SettingsTile(
+            icon: Icons.sync_rounded,
+            title: 'Автообновление',
+            subtitle: 'Подгружать расписание при запуске',
+            trailing: SettingsSwitch(
+              value: s.autoRefresh,
+              onChanged: store.setAutoRefresh,
+            ),
+          ),
         ),
-      ),
-      const SectionHeader('Время пар'),
-      SegmentCard(
-        index: 0,
-        count: 1,
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BellsPage())),
-        child: SettingsTile(
-          tone: hueTone(context, kHueAmber),
-          icon: Icons.notifications_active_rounded,
-          title: 'Звонки',
-          subtitle: bellsSummary(store.settings),
-          trailing: Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant),
+        const SectionHeader('Время пар'),
+        SegmentCard(
+          index: 0,
+          count: 1,
+          onTap: () => Navigator.of(context)
+              .push(MaterialPageRoute<void>(builder: (_) => const BellsPage())),
+          child: SettingsTile(
+            icon: Icons.notifications_active_rounded,
+            title: 'Звонки',
+            subtitle: bellsSummary(store.settings),
+            trailing: Icon(
+              Icons.chevron_right_rounded,
+              color: context.cs.onSurfaceVariant,
+            ),
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
 /// Короткое описание заданных звонков для списка настроек.
 String bellsSummary(Settings s) {
-  final done = [for (final k in kBellKeys) if (!s.bell(k).isEmpty) k];
+  final done = [
+    for (final k in kBellKeys)
+      if (!s.bell(k).isEmpty) k,
+  ];
   if (done.isEmpty) return 'Время пар не задано';
   final week = s.bell(kBellWeek);
   final parts = <String>[

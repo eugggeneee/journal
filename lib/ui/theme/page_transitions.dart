@@ -13,8 +13,14 @@ class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
 
   @override
   Duration get reverseTransitionDuration => Motion.medium;
-  static final Tween<Offset> _enter = Tween<Offset>(begin: const Offset(0.1, 0), end: Offset.zero);
-  static final Tween<Offset> _leave = Tween<Offset>(begin: Offset.zero, end: const Offset(-0.06, 0));
+  static final Tween<Offset> _enter = Tween<Offset>(
+    begin: const Offset(0.1, 0),
+    end: Offset.zero,
+  );
+  static final Tween<Offset> _leave = Tween<Offset>(
+    begin: Offset.zero,
+    end: const Offset(-0.06, 0),
+  );
   // Входящий экран чуть «вырастает», уходящий — чуть отступает: возникает ощущение глубины.
   static final Tween<double> _grow = Tween<double>(begin: 0.965, end: 1);
   static final Tween<double> _recede = Tween<double>(begin: 1, end: 0.975);
@@ -29,8 +35,13 @@ class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
   ) {
     if (context.reduceMotion) return child;
     final over = animation.drive(CurveTween(curve: Motion.decelerate));
-    final under = secondaryAnimation.drive(CurveTween(curve: Motion.decelerate));
-    final fade = animation.drive(CurveTween(curve: const Interval(0, 0.6, curve: Curves.easeOut)));
+    final under = secondaryAnimation.drive(
+      CurveTween(curve: Motion.decelerate),
+    );
+    final fade = animation.drive(
+      CurveTween(curve: const Interval(0, 0.6, curve: Curves.easeOut)),
+    );
+    if (Motion.level == 1) return FadeTransition(opacity: fade, child: child);
     return SlideTransition(
       position: under.drive(_leave),
       child: ScaleTransition(
