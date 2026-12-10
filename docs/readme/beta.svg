@@ -1,17 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="181" height="34" viewBox="0 0 181 34" role="img" aria-labelledby="badge-title">
   <title id="badge-title">Бета: 1.0.4-beta.12</title>
   <style>
-    .surface { fill: #E4E8FA; } .label { fill: #29375F; } .capsule { fill: #CFD7F7; } .version { fill: #25335D; } .medallion { fill: #CED7FA; } .icon { stroke: #263761; } .echo { stroke: #4E5B91; }
+    .surface { fill: #E4E8FA; } .label { fill: #29375F; } .capsule { fill: #CFD7F7; } .version { fill: #25335D; } .medallion { fill: #CED7FA; } .icon { stroke: #263761; }
     .label { font: 700 11px Arial, 'Liberation Sans', sans-serif; }
     .version { font: 700 11px 'DejaVu Sans Mono', 'Liberation Mono', monospace; }
-    .icon, .echo { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-    .icon { stroke-width: 1.5; } .echo { stroke-width: 1; opacity: .25; }
+    .icon { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
     @media (prefers-color-scheme: dark) {
-      .surface { fill: #30395E; } .label { fill: #EEF0FF; } .capsule { fill: #48557F; } .version { fill: #FFFFFF; } .medallion { fill: #515E93; } .icon { stroke: #FFFFFF; } .echo { stroke: #C7CFFF; }
+      .surface { fill: #30395E; } .label { fill: #EEF0FF; } .capsule { fill: #48557F; } .version { fill: #FFFFFF; } .medallion { fill: #515E93; } .icon { stroke: #FFFFFF; }
     }
   </style>
   <path class="surface" d="M15 1h148a16 16 0 0 1 0 32H15Q1 33 1 19v-4Q1 1 15 1Z"/>
-  <path class="echo" d="M170 7c7 5 7 15 0 20"/>
   <path class="medallion" d="M17 6c3 0 4 2.5 6.1 3.8 2.8 1.6 5 2.9 5 6.4 0 3-2.3 4.1-3.7 6.4C23 25 22.2 28 18 28c-3.6 0-5.3-2.8-7.9-3.6-2.9-1-4.1-3-4.1-5.4 0-2.8 2-4.4 3-6.1C10.7 9.5 12.5 6 17 6Z"/>
   <path class="icon" transform="translate(17 17)" d="M-2-5h4M-1.25-5v3L-4.4 3.8A.9.9 0 0 0-3.6 5h7.2a.9.9 0 0 0 .8-1.2L1.25-2v-3M-2.55 1.65h5.1"/>
   <text class="label" x="35" y="21">Бета</text>

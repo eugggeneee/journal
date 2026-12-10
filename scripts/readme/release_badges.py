@@ -14,15 +14,15 @@ END = '<!-- release-badges:end -->'
 STABLE = re.compile(r'v\d+\.\d+\.\d+(?:\.a[1-9]\d*)?')
 BETA = re.compile(r'v(\d+)\.(\d+)\.(\d+)-beta\.([1-9]\d*)')
 LABELS = {'stable': 'Стабильная', 'beta': 'Бета'}
-# surface, label, version background, version text, medallion, icon, echo
+# surface, label, version background, version text, medallion, icon
 PALETTES = {
     'stable': (
-        ('#46558F', '#FFFFFF', '#D6DEFF', '#1E2D63', '#D6DEFF', '#26366C', '#EFF1FF'),
-        ('#B8C3FF', '#1D2A60', '#DDE3FF', '#212E68', '#35437D', '#F3F4FF', '#394688'),
+        ('#46558F', '#FFFFFF', '#D6DEFF', '#1E2D63', '#D6DEFF', '#26366C'),
+        ('#B8C3FF', '#1D2A60', '#DDE3FF', '#212E68', '#35437D', '#F3F4FF'),
     ),
     'beta': (
-        ('#E4E8FA', '#29375F', '#CFD7F7', '#25335D', '#CED7FA', '#263761', '#4E5B91'),
-        ('#30395E', '#EEF0FF', '#48557F', '#FFFFFF', '#515E93', '#FFFFFF', '#C7CFFF'),
+        ('#E4E8FA', '#29375F', '#CFD7F7', '#25335D', '#CED7FA', '#263761'),
+        ('#30395E', '#EEF0FF', '#48557F', '#FFFFFF', '#515E93', '#FFFFFF'),
     ),
 }
 ICONS = {
@@ -94,10 +94,10 @@ def svg(channel: str, tag: str) -> str:
     capsule_x = 109 if channel == 'stable' else 64
     w = capsule_x + capsule_w + 10
     xend = w - 1
-    colors = ('surface', 'label', 'capsule', 'version', 'medallion', 'icon', 'echo')
+    colors = ('surface', 'label', 'capsule', 'version', 'medallion', 'icon')
 
     def css(palette):
-        return ' '.join(f'.{name} {{ fill: {value}; }}' if name not in {'icon', 'echo'}
+        return ' '.join(f'.{name} {{ fill: {value}; }}' if name != 'icon'
                         else f'.{name} {{ stroke: {value}; }}'
                         for name, value in zip(colors, palette))
 
@@ -117,14 +117,12 @@ def svg(channel: str, tag: str) -> str:
     {css(PALETTES[channel][0])}
     .label {{ font: 700 11px Arial, 'Liberation Sans', sans-serif; }}
     .version {{ font: 700 11px 'DejaVu Sans Mono', 'Liberation Mono', monospace; }}
-    .icon, .echo {{ fill: none; stroke-linecap: round; stroke-linejoin: round; }}
-    .icon {{ stroke-width: 1.5; }} .echo {{ stroke-width: 1; opacity: .25; }}
+    .icon {{ fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }}
     @media (prefers-color-scheme: dark) {{
       {css(PALETTES[channel][1])}
     }}
   </style>
   <path class="surface" d="{shell}"/>
-  <path class="echo" d="M{w - 11} 7c7 5 7 15 0 20"/>
   <path class="medallion" d="{medallion}"/>
   <path class="icon" transform="translate(17 17)" d="{ICONS[channel]}"/>
   <text class="label" x="35" y="21">{label}</text>
