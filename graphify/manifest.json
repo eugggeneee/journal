@@ -1,6 +1,6 @@
 {
-  "commit": "157416d3e934bcfe93553b6d1faebe82260dcb69",
-  "date": "2026-12-10T19:46:13+01:00",
+  "commit": "b30f3920e7c5217deef78719dad11979ebeac105",
+  "date": "2026-12-10T19:52:25+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -44,6 +44,7 @@
     ".github/releases/v1.0.4-beta.10.md": "86071f0fd0139f9d04ddd862db95a9fa0a36bc96",
     ".github/releases/v1.0.4-beta.11.md": "ad651910467e21b1891b37ce8a9e69406e9d0a0d",
     ".github/releases/v1.0.4-beta.12.md": "f5cf2479c3d6cc58690ae14571ede03d79171a31",
+    ".github/releases/v1.0.4-beta.13.md": "a0c9809300b763f549ab340a96ed57e025ad29d9",
     ".github/releases/v1.0.4-beta.2.md": "7350bfaa1dc2dd26cf893e857f35ee3690cedca2",
     ".github/releases/v1.0.4-beta.3.md": "b784ecc9be4a89ca0b25dee8c07f9c8558c49f57",
     ".github/releases/v1.0.4-beta.4.md": "fb67bf17cf43179c35557bd2a69c05bb033a4bcc",
@@ -508,7 +509,7 @@
     "graphify/README.md": "8e57dea09dab98ff650843f3e8f46f9cfeb96e1e",
     "graphify/index.html": "d98e4569d127c35dd3ce76223d4136643f47ff81",
     "lib/core/app_icons.dart": "b23aa98d7ba46f489595024e2231cc8e21adf23e",
-    "lib/core/app_version.g.dart": "42127e3027c121cf587f7a0f05ee08bc58b24170",
+    "lib/core/app_version.g.dart": "74fc1835feab66822357a5d2a1f6d84f14aeeff2",
     "lib/core/dates.dart": "2cbad4bcca5093f9ef8faacdcc5a79ae6798c2ff",
     "lib/core/file_io.dart": "e5df6b764277023cea4386e1f9e48f29c2c3bebf",
     "lib/core/haptics.dart": "35c053ec9671f3941fa0d438d93d704fdfbf9fff",
@@ -542,7 +543,7 @@
     "lib/ui/grades/grades_page.dart": "7080da27d624c7acd72e1e08e3a6e4f7733dee35",
     "lib/ui/grades/subject_page.dart": "38ae2f326df0e27ea0a5a293c8b9a28f7a8a8355",
     "lib/ui/home/day_bar.dart": "ed05f542a28603164a4a56d003f1d3ee419d57ea",
-    "lib/ui/home/day_card.dart": "7f87ac77ba1417357c6bb6c9b57dcb87b2480a32",
+    "lib/ui/home/day_card.dart": "b09af9eacde68dfdc178f9f3007fddbebac33002",
     "lib/ui/home/day_metrics.dart": "99920d50984141af12d03b55ea35f4b2bf435682",
     "lib/ui/home/hero_surface.dart": "e41b302f27e99844c3c601825ca9ecfb0941b9ee",
     "lib/ui/home/home_page.dart": "c31df9f8f91a0406884a2841cb148f31ba661d18",
@@ -598,7 +599,7 @@
     "lib/ui/tasks/tasks_page.dart": "131487c20446905289c07bfd2f897ebfbe93a940",
     "lib/ui/theme/app_theme.dart": "94e30d2d7439b16509a7c261617597aba166b43b",
     "lib/ui/theme/page_transitions.dart": "61c5e6f64338365fb3eb4585683b7ca240b04e44",
-    "pubspec.yaml": "cf213c375b1d074b61216a93aa0fff0096ad391b",
+    "pubspec.yaml": "672262fe415ad7c7b15ac1ffdb8501b98d7812f2",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
     "scripts/icons/check_iphone.sh": "53379e288b9fda0a7250c75db41be88a1898b7dd",
     "scripts/icons/check_launcher.sh": "2456dd4098e72958e1698b3e6c1a211bb5022134",
@@ -652,11 +653,11 @@
     "test/ui/calendar_test.dart": "3b30bb88c47ab8e361e1663c85bd9efc5888b850",
     "test/ui/colors_test.dart": "41acd0f80082d59f29958cdb360c3c2d07ff73cd",
     "test/ui/day_metrics_test.dart": "21c6909fb288221642e71346edd8d8810238d8ee",
-    "test/ui/day_views_test.dart": "41a7d0fcf8fc55c5210634d8954abdf79292401d",
+    "test/ui/day_views_test.dart": "d8641bb7f81637f2a40915ee043b24d70b9c84ce",
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/teacher_period_pill_test.dart": "da006f14db73523055891a162eac11bf04642333",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
-  "treeSHA256": "e837dab5a4fb30505f5c78ad0d904cb037fc89debcaac489f8caecd262540895",
-  "graphSHA256": "7f13c1a7c6aab58261d9ec170f0de87d4e7b2d990163c17178a7f349caa61885"
+  "treeSHA256": "33880359112542b46f92fca8639ba00c37e9fcdd38239a2fff4ebad24da22689",
+  "graphSHA256": "0ec7181ddd17694887275596f93abe12ba2dfc8d1dd5b821c335656c12a1305e"
 }
