@@ -1,4 +1,4 @@
-# Journal v1.0.4-beta.8 · iOS
+# Journal v1.0.4-beta.10 · iOS
 
 iPhone 17 · iOS Simulator · iOS 26.2 · 1206 × 2622 px.
 Группа 0000. Все записи и имена вымышлены.
@@ -7,6 +7,9 @@ iPhone 17 · iOS Simulator · iOS 26.2 · 1206 × 2622 px.
 
 [Светлая тема](ios/light/) · [Тёмная тема](ios/dark/) · [Рамки PNG](frames/) · [Фирменные макеты](mockups/)
 
-raw — исходный кадр. framed-light и framed-dark — светлый и тёмный корпус на прозрачном фоне.
+raw — исходный кадр. framed-light и framed-dark — белый и чёрный корпуса на прозрачном фоне.
+В папке frames пять отдельных рамок iPhone 17: White, Black, Lavender, Sage и Mist Blue.
+
+[Персонализация: светлый постер](mockups/personalization.webp) · [Тёмный постер](mockups/personalization-dark.webp)
 
 ![Journal — расписание, главная и отметки](mockups/overview.webp)
