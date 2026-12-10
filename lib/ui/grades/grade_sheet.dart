@@ -253,27 +253,41 @@ class _GradeFormState extends State<_GradeForm> {
                     ),
                   ),
           ),
-          Row(
-            children: [
-              if (!editing) ...[
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.library_add_rounded, size: 20),
-                    onPressed: _canSave ? () => _commit(another: true) : null,
-                    label: const Text('Ещё одну'),
-                  ),
+          LayoutBuilder(
+            builder: (context, box) {
+              final save = FilledButton.icon(
+                icon: const Icon(Icons.check_rounded, size: 22),
+                onPressed: _canSave ? () => _commit(another: false) : null,
+                label: Text(
+                  editing ? 'Готово' : 'Сохранить',
+                  textAlign: TextAlign.center,
                 ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                flex: editing ? 1 : 2,
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.check_rounded, size: 22),
-                  onPressed: _canSave ? () => _commit(another: false) : null,
-                  label: Text(editing ? 'Готово' : 'Сохранить'),
-                ),
-              ),
-            ],
+              );
+              if (editing) return SizedBox(width: double.infinity, child: save);
+              final another = OutlinedButton.icon(
+                icon: const Icon(Icons.library_add_rounded, size: 20),
+                onPressed: _canSave ? () => _commit(another: true) : null,
+                label: const Text('Ещё одну', textAlign: TextAlign.center),
+              );
+              final effectiveWidth =
+                  box.maxWidth *
+                  16 /
+                  MediaQuery.textScalerOf(context).scale(16);
+              // Две кнопки не должны отнимать место у формы при крупных шрифтах.
+              if (effectiveWidth < 300) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [save, const SizedBox(height: 8), another],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: another),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 2, child: save),
+                ],
+              );
+            },
           ),
         ],
       ),
