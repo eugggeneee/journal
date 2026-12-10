@@ -1,6 +1,6 @@
 {
-  "commit": "d6ff3080491ae5dc8123b46614cfd74d7c11082c",
-  "date": "2026-12-10T18:29:20+01:00",
+  "commit": "a23d813b369cb78b30e88e034929cea45ffbf945",
+  "date": "2026-12-10T18:44:31+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -656,5 +656,5 @@
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8"
   },
   "treeSHA256": "69110ed4e460b25891614defa5d34e83b3adb88948efa3820b125050ea6a02ce",
-  "graphSHA256": "e2aed0656511cf16a47f31980e7c836ec4a6b7d2fb8d4193b3159e4d853a6c57"
+  "graphSHA256": "868e1737a217a8bfcf304b512a93f2baf96b710e1caca91bac0918060b43baa6"
 }
