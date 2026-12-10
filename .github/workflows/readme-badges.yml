@@ -1,0 +1,50 @@
+name: Версии в README
+
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  schedule:
+    - cron: '21 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/readme-badges.yml'
+      - 'scripts/readme/release_badges.py'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: journal-readme-versions
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Обновить плашки опубликованных версий
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2 3; do
+            git fetch --no-tags origin refs/heads/main
+            git reset --hard FETCH_HEAD
+            python3 scripts/readme/release_badges.py
+            git add README.md docs/readme/stable.svg docs/readme/beta.svg
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m 'docs: обновить версии в README'
+            if git push origin HEAD:main; then exit 0; fi
+            sleep "$((attempt * 2))"
+          done
+          exit 1
