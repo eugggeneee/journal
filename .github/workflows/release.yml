@@ -3,7 +3,7 @@ name: Release
 # Релиз запускается тегом vMAJOR.MINOR.PATCH или vMAJOR.MINOR.PATCH.aN
 # (пред-релиз: v1.1.0-beta.1, v1.1.0-rc.1).
 # Тег обязан совпадать с версией в pubspec.yaml и подчиняться docs/VERSIONING.md.
-# Либо вручную: существующий тег или новая бета с main после успешных сборок.
+# Либо вручную: существующий тег или новый выпуск с main после успешных сборок.
 # Итог: Journal-<тег>-android.apk и Journal-<тег>-ios.ipa во вкладке Releases
 # вместе с SHA256SUMS.txt и подписью-аттестацией GitHub.
 on:
@@ -17,6 +17,11 @@ on:
         type: string
       create_beta:
         description: 'Создать отсутствующий beta-тег с main только после успешных сборок'
+        required: false
+        default: false
+        type: boolean
+      create_stable:
+        description: 'Создать отсутствующий стабильный тег с main только после успешных сборок'
         required: false
         default: false
         type: boolean
@@ -54,25 +59,26 @@ jobs:
       sha: ${{ steps.v.outputs.sha }}
       tag: ${{ steps.v.outputs.tag }}
       version: ${{ steps.v.outputs.version }}
-      create_beta: ${{ steps.v.outputs.create_beta }}
+      create_tag: ${{ steps.v.outputs.create_tag }}
       android_version: ${{ steps.v.outputs.android_version }}
       ios_version: ${{ steps.v.outputs.ios_version }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ ((inputs.create_beta || inputs.ios_preflight) && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+          ref: ${{ ((inputs.create_beta || inputs.create_stable || inputs.ios_preflight) && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
       - id: v
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
           CREATE_BETA: ${{ inputs.create_beta || false }}
+          CREATE_STABLE: ${{ inputs.create_stable || false }}
           IOS_PREFLIGHT: ${{ inputs.ios_preflight || false }}
         run: |
           set -euo pipefail
           TAG="${INPUT_TAG:-$REF_NAME}"
           python3 scripts/project/version.py tag "$TAG"
           if [[ "$IOS_PREFLIGHT" == true ]]; then
-            [[ "$CREATE_BETA" != true && "$GITHUB_REF" == refs/heads/* ]] || {
+            [[ "$CREATE_BETA" != true && "$CREATE_STABLE" != true && "$GITHUB_REF" == refs/heads/* ]] || {
               echo 'Для проверки iOS выберите ветку и не включайте создание тега.' >&2; exit 1;
             }
             CURRENT_VERSION="$(python3 scripts/project/version.py show)"
@@ -80,13 +86,24 @@ jobs:
               echo 'Тег проверки iOS должен совпадать с версией приложения.' >&2; exit 1;
             }
           fi
-          if [[ "$CREATE_BETA" == true ]]; then
-            [[ "$GITHUB_REF" == refs/heads/main && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || {
-              echo 'Новый beta-тег можно создать только с main.' >&2; exit 1;
+          CREATE_TAG=false
+          if [[ "$CREATE_BETA" == true || "$CREATE_STABLE" == true ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$CREATE_BETA" != "$CREATE_STABLE" ]] || {
+              echo 'Новый тег можно создать только с main, выбрав один тип выпуска.' >&2; exit 1;
             }
+            if [[ "$CREATE_BETA" == true ]]; then
+              [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || {
+                echo 'Ожидается beta-тег.' >&2; exit 1;
+              }
+            else
+              [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+                echo 'Ожидается стабильный тег без суффикса.' >&2; exit 1;
+              }
+            fi
+            CREATE_TAG=true
             CURRENT_VERSION="$(python3 scripts/project/version.py show)"
             [[ "${TAG#v}" == "${CURRENT_VERSION%%+*}" ]] || {
-              echo 'Новый beta-тег должен точно совпадать с версией приложения.' >&2; exit 1;
+              echo 'Новый тег должен точно совпадать с версией приложения.' >&2; exit 1;
             }
             if git ls-remote --exit-code --tags origin "refs/tags/$TAG"; then
               echo 'Тег уже существует. Выключите создание тега.' >&2; exit 1
@@ -95,7 +112,7 @@ jobs:
               [[ "$status" == 2 ]] || exit "$status"
             fi
           fi
-          echo "create_beta=$CREATE_BETA" >> "$GITHUB_OUTPUT"
+          echo "create_tag=$CREATE_TAG" >> "$GITHUB_OUTPUT"
           python3 scripts/project/check.py
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -353,7 +370,7 @@ jobs:
       - name: Создать релиз и приложить файлы
         env:
           GH_REPO: ${{ github.repository }}
-          CREATE_BETA: ${{ needs.meta.outputs.create_beta }}
+          CREATE_TAG: ${{ needs.meta.outputs.create_tag }}
           RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: |
           set -euo pipefail
@@ -379,7 +396,7 @@ jobs:
               return 1
             }
           }
-          if [[ "$CREATE_BETA" == true ]]; then
+          if [[ "$CREATE_TAG" == true ]]; then
             if remote_tag_sha >/dev/null; then
               echo 'Во время сборки появился тег; публикация остановлена.' >&2
               exit 1
@@ -389,7 +406,7 @@ jobs:
             fi
             # Не создавать тег заранее: GitHub создаёт его для собранного SHA при публикации.
             gh release create "$TAG" "${FILES[@]}" \
-              --target "$RELEASE_SHA" --title "Journal $TAG" --notes-file notes.md --prerelease
+              --target "$RELEASE_SHA" --title "Journal $TAG" --notes-file notes.md "${FLAGS[@]}"
             require_release_sha
           else
             require_release_sha
