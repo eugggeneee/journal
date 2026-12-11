@@ -62,21 +62,26 @@ void main() {
       await tester.tap(find.text('Открыть список'));
       await tester.pumpAndSettle();
 
-      for (final (number, selected, shape) in [
-        ('101', false, MaterialShapes.bun),
-        ('32311', true, MaterialShapes.cookie9Sided),
+      for (final (number, selected, leadingRadius) in [
+        ('101', false, 26.0),
+        ('32311', true, 17.0),
       ]) {
         final tile = find.bySemanticsLabel('Группа $number');
         expect(tile.hitTestable(), findsOneWidget);
         expect(tester.widget<Semantics>(tile).properties.selected, selected);
         final ink = find.descendant(of: tile, matching: find.byType(InkWell));
         final outline =
-            tester.widget<InkWell>(ink).customBorder! as MaterialShapeBorder;
-        expect(outline.shape, shape);
+            tester.widget<InkWell>(ink).customBorder! as RoundedRectangleBorder;
+        final radius = outline.borderRadius.resolve(TextDirection.ltr);
+        expect(radius.topLeft.x, leadingRadius);
+        expect(radius.topRight.x, 26);
         final size = tester.getSize(ink);
         expect(size.height, greaterThanOrEqualTo(48));
         expect(size.width, greaterThanOrEqualTo(48));
-        final path = outline.getOuterPath(Offset.zero & size);
+        final path = outline.getOuterPath(
+          Offset.zero & size,
+          textDirection: TextDirection.ltr,
+        );
         expect(path.contains(Offset.zero), isFalse);
         expect(path.contains(size.center(Offset.zero)), isTrue);
         expect(

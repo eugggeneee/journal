@@ -252,11 +252,16 @@ class _GroupTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    // Форма у всех вариантов одинакова до выбора; выбранный меняет и
-    // тон, и силуэт. Контур движется, но сам размер точки касания нет.
-    final shape = MaterialShapeBorder(
-      shape: selected ? MaterialShapes.cookie9Sided : MaterialShapes.bun,
-      squash: 1,
+    // Одинаковая геометрия касания; выбранная капсула компактнее слева.
+    final shape = RoundedRectangleBorder(
+      borderRadius: selected
+          ? const BorderRadiusDirectional.only(
+              topStart: Radius.circular(17),
+              bottomStart: Radius.circular(17),
+              topEnd: Radius.circular(26),
+              bottomEnd: Radius.circular(26),
+            )
+          : BorderRadius.circular(26),
     );
     void tap() {
       Haptics.selection();
