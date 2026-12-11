@@ -98,7 +98,7 @@ jobs:
           flutter-version-file: .fvmrc
           channel: stable
           cache: true
-      - run: flutter create --no-pub --platforms=android,ios --org "$APP_ORG" --project-name "$APP_PROJECT" .
+      - run: python3 scripts/project/create_native.py
       - run: rm -f test/widget_test.dart
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
@@ -123,7 +123,7 @@ jobs:
           cache: true
 
       - name: Платформенные папки (генерируются в CI)
-        run: flutter create --no-pub --platforms=android,ios --org "$APP_ORG" --project-name "$APP_PROJECT" .
+        run: python3 scripts/project/create_native.py
 
       - name: Манифест Android (интернет, название Journal)
         run: |
@@ -217,7 +217,7 @@ jobs:
           cache: true
 
       - name: Платформенные папки (генерируются в CI)
-        run: flutter create --no-pub --platforms=android,ios --org "$APP_ORG" --project-name "$APP_PROJECT" .
+        run: python3 scripts/project/create_native.py
 
       - name: Название Journal на iOS
         run: |

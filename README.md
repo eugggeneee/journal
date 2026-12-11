@@ -103,10 +103,10 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 Для работы с исходниками на [Dart](https://dart.dev) нужны [Flutter](https://flutter.dev) из [`.fvmrc`](.fvmrc) и Python 3.10 или новее. [Результаты проверок CI](https://github.com/eugggeneee/journal/actions/workflows/ci.yml).
 
 ```bash
-flutter create --no-pub --platforms=android,ios --org eugggeneee --project-name journal .
+python3 scripts/project/create_native.py
 ```
 
-Если `flutter create` создал демонстрационный `test/widget_test.dart`, удалите только этот файл, убедившись, что он не отслеживается (`git ls-files -- test/widget_test.dart` ничего не выводит). Собственные тесты проекта остаются в `test/`.
+Если подготовка платформ создала демонстрационный `test/widget_test.dart`, удалите только этот файл, убедившись, что он не отслеживается (`git ls-files -- test/widget_test.dart` ничего не выводит). Собственные тесты проекта остаются в `test/`.
 
 ```bash
 flutter pub get --enforce-lockfile
@@ -116,7 +116,7 @@ python3 scripts/project/check.py
 flutter run
 ```
 
-Папки `android/` и `ios/` не хранятся в репозитории: их создаёт `flutter create`. Идентификатор приложения: `eugggeneee.journal`. Перед коммитом выполните `python3 scripts/project/check.py`.
+Папки `android/` и `ios/` создаются локально. Скрипт подготовки сохраняет корневой `pubspec.lock`, который обычный `flutter create` перезаписывает. Идентификатор приложения: `eugggeneee.journal`. Перед коммитом выполните `python3 scripts/project/check.py`.
 
 | Документ | Содержание |
 |---|---|

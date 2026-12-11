@@ -38,7 +38,7 @@ jobs:
           channel: stable
           cache: true
       - name: Платформенные папки (генерируются в CI)
-        run: flutter create --no-pub --platforms=android,ios --org "$APP_ORG" --project-name "$APP_PROJECT" .
+        run: python3 scripts/project/create_native.py
       - run: rm -f test/widget_test.dart
       - run: flutter --version
       - run: flutter pub get --enforce-lockfile

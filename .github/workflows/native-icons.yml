@@ -42,9 +42,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          flutter create --platforms=ios --org eugggeneee --project-name journal .
+          python3 scripts/project/create_native.py --platforms=ios
           python3 scripts/icons/setup_ios.py
-          flutter build ios --simulator --debug --target scripts/icons/launcher_probe.dart
+          flutter pub get --enforce-lockfile
+          flutter build ios --simulator --no-pub --debug --target scripts/icons/launcher_probe.dart
           app=build/ios/iphonesimulator/Runner.app
           python3 - "$app" <<'PY'
           import json, pathlib, plistlib, sys
@@ -80,9 +81,10 @@ jobs:
           cache: true
       - name: Собрать приложение
         run: |
-          flutter create --platforms=android --org eugggeneee --project-name journal .
+          python3 scripts/project/create_native.py --platforms=android
           python3 scripts/icons/setup_android.py
-          flutter build apk --debug --target scripts/icons/launcher_probe.dart
+          flutter pub get --enforce-lockfile
+          flutter build apk --no-pub --debug --target scripts/icons/launcher_probe.dart
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
