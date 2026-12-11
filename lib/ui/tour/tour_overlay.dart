@@ -250,6 +250,7 @@ class TourOverlay extends StatelessWidget {
                                 child: instruction,
                               ),
                             ),
+                            close,
                             if (ph) ...[
                               const SizedBox(width: 4),
                               SizedBox(
@@ -257,7 +258,6 @@ class TourOverlay extends StatelessWidget {
                                 child: actions,
                               ),
                             ],
-                            close,
                           ],
                         ),
                         if (!ph)
@@ -270,9 +270,13 @@ class TourOverlay extends StatelessWidget {
                                 ),
                                 child: progress,
                               ),
-                              const Spacer(),
                               const SizedBox(width: 6),
-                              Flexible(flex: 4, child: actions),
+                              Expanded(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: actions,
+                                ),
+                              ),
                             ],
                           ),
                       ],

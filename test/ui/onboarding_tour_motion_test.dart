@@ -107,6 +107,12 @@ void main() {
     final panel = find.byType(TourOverlay);
     final first = tester.getRect(panel);
     final footer = tester.getBottomLeft(button).dy;
+    double rightInset() =>
+        tester.getTopRight(panel).dx - tester.getTopRight(button).dx;
+    expect(rightInset(), closeTo(14, .5));
+    controller.report(TourTarget.dayCard);
+    await tester.pumpAndSettle();
+    expect(rightInset(), closeTo(14, .5));
     expect(first.bottom, 850);
     expect(button.hitTestable(), findsOneWidget);
     await controller.next();
@@ -117,6 +123,7 @@ void main() {
     tester.view.physicalSize = const Size(710, 320);
     await tester.pumpAndSettle();
     expect(tester.getRect(panel).bottom, 320);
+    expect(rightInset(), closeTo(14, .5));
     expect(button.hitTestable(), findsOneWidget);
     expect(tester.hasRunningAnimations, isFalse);
     expect(tester.takeException(), isNull);
