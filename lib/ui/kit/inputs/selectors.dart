@@ -2,32 +2,41 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/scope.dart';
 import '../components/expressive.dart';
+import '../foundation/journal_theme.dart';
 import '../sheets/select_sheet.dart';
 import 'pickers.dart';
 
 /// Режим оформления: как в системе / светлая / тёмная (цвета выбираются отдельно).
 class ThemeSelector extends StatelessWidget {
-  const ThemeSelector({super.key});
+  const ThemeSelector({
+    super.key,
+    this.showIcons = true,
+    this.minimumHeight = JournalLayout.touchTarget,
+  });
+
+  final bool showIcons;
+  final double minimumHeight;
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     return ExpressiveSwitch<int>(
-      segments: const [
+      minimumHeight: minimumHeight,
+      segments: [
         ButtonSegment(
           value: 0,
-          icon: Icon(Icons.brightness_auto_rounded),
-          label: Text('Авто'),
+          icon: showIcons ? const Icon(Icons.brightness_auto_rounded) : null,
+          label: const Text('Авто'),
         ),
         ButtonSegment(
           value: 1,
-          icon: Icon(Icons.light_mode_rounded),
-          label: Text('Светлая'),
+          icon: showIcons ? const Icon(Icons.light_mode_rounded) : null,
+          label: const Text('Светлая'),
         ),
         ButtonSegment(
           value: 2,
-          icon: Icon(Icons.dark_mode_rounded),
-          label: Text('Тёмная'),
+          icon: showIcons ? const Icon(Icons.dark_mode_rounded) : null,
+          label: const Text('Тёмная'),
         ),
       ],
       value: store.settings.themeMode,

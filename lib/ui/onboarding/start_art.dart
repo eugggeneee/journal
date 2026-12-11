@@ -1,0 +1,735 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/haptics.dart';
+import '../kit/animation/motion.dart';
+import '../kit/foundation/journal_theme.dart';
+
+enum StartScene { welcome, features, group, appearance, offer }
+
+/// Фигуры разложены по одной сетке 400 × 400. Масштабируется вся композиция,
+/// чтобы центр и взаимное положение фигур не менялись с размером окна.
+class StartArt extends StatefulWidget {
+  const StartArt({
+    super.key,
+    required this.scene,
+    required this.active,
+    this.onOpenPalette,
+  });
+
+  final StartScene scene;
+  final bool active;
+  final VoidCallback? onOpenPalette;
+
+  @override
+  State<StartArt> createState() => _StartArtState();
+}
+
+class _StartArtState extends State<StartArt> with TickerProviderStateMixin {
+  static const _cycleMs = 6000;
+  static const _side = 400.0;
+
+  // Иллюстративные краски из спецификации, не роли интерфейса. В обеих темах
+  // сохраняем тот же чистый пастельный цвет; контуры и превью берут роли темы.
+  static const _blue = Color(0xFFCCD4F6);
+  static const _pink = Color(0xFFFFD7F3);
+  static const _mint = Color(0xFF9EF2E4);
+  static const _sun = Color(0xFFFFDF9E);
+  static const _rose = Color(0xFFFFDAD5);
+  static const _lilac = Color(0xFFE1DEFF);
+  static const _sky = Color(0xFFC9E6FF);
+  static const _peach = Color(0xFFFFDCC2);
+  static const _ink = Color(0xFF1A2245);
+  static const _night = Color(0xFF3F4A8A);
+  static const _moon = Color(0xFFF2EEFF);
+  static const _center = Offset(200, 200);
+
+  late final _entry = AnimationController(vsync: this, value: 1);
+  late final _breath = AnimationController(vsync: this);
+  late final _motion = Listenable.merge([_entry, _breath]);
+
+  bool get _animate => widget.active && !context.reduceMotion && !Motion.off;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMotion();
+  }
+
+  @override
+  void didUpdateWidget(covariant StartArt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncMotion();
+  }
+
+  void _syncMotion() {
+    if (!_animate) {
+      _entry.value = 1;
+      _breath.reset();
+    } else if (!_breath.isAnimating) {
+      _entry.duration = Motion.long + Motion.stagger * 7;
+      _entry.forward(from: 0);
+      _breath.repeat(period: Motion.ms(_cycleMs));
+    }
+  }
+
+  @override
+  void dispose() {
+    _entry.dispose();
+    _breath.dispose();
+    super.dispose();
+  }
+
+  ShapeBorder get _cookie4 =>
+      MaterialShapeBorder(shape: MaterialShapes.cookie4Sided);
+  ShapeBorder get _cookie6 =>
+      MaterialShapeBorder(shape: MaterialShapes.cookie6Sided);
+  ShapeBorder get _cookie7 =>
+      MaterialShapeBorder(shape: MaterialShapes.cookie7Sided);
+  ShapeBorder get _cookie9 =>
+      MaterialShapeBorder(shape: MaterialShapes.cookie9Sided);
+  ShapeBorder get _cookie12 =>
+      MaterialShapeBorder(shape: MaterialShapes.cookie12Sided);
+  ShapeBorder get _flower => MaterialShapeBorder(shape: MaterialShapes.flower);
+  ShapeBorder get _clover =>
+      MaterialShapeBorder(shape: MaterialShapes.clover4Leaf);
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.contain,
+    child: RepaintBoundary(
+      child: SizedBox.square(
+        dimension: _side,
+        child: Stack(
+          children: switch (widget.scene) {
+            StartScene.welcome => _welcome(),
+            StartScene.features => _features(),
+            StartScene.group => _group(),
+            StartScene.appearance => _appearance(),
+            StartScene.offer => _offer(),
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget _place({
+    required Offset center,
+    required double size,
+    int order = 0,
+    bool floats = false,
+    required Widget child,
+  }) => Positioned(
+    left: center.dx - size / 2,
+    top: center.dy - size / 2,
+    width: size,
+    height: size,
+    child: AnimatedBuilder(
+      animation: _motion,
+      child: child,
+      builder: (context, staticChild) {
+        if (!_animate) return staticChild!;
+        final duration = _entry.duration!.inMicroseconds;
+        final offset = order * Motion.stagger.inMicroseconds;
+        final t =
+            ((_entry.value * duration - offset) / Motion.long.inMicroseconds)
+                .clamp(0.0, 1.0);
+        final scale = .86 + .14 * Motion.spatial.transform(t);
+        final phase = math.pi * 2 * _breath.value + order * .52;
+        final drift = floats
+            ? Offset(3 * math.cos(phase) * t, 4 * math.sin(phase) * t)
+            : Offset.zero;
+        return Transform.translate(
+          offset: drift,
+          child: Transform.scale(scale: scale, child: staticChild),
+        );
+      },
+    ),
+  );
+
+  Widget _badge({
+    required Offset at,
+    required double diameter,
+    required ShapeBorder shape,
+    required Color color,
+    int order = 0,
+    double border = 0,
+    bool floats = true,
+    IconData? icon,
+    double? iconSize,
+    Widget? child,
+  }) => _place(
+    center: at,
+    size: diameter,
+    order: order,
+    floats: floats,
+    child: CustomPaint(
+      painter: _FormPaint(
+        shape,
+        fill: color,
+        edge: context.cs.surface,
+        edgeWidth: border,
+      ),
+      child: Center(
+        child:
+            child ??
+            (icon == null ? null : Icon(icon, size: iconSize, color: _ink)),
+      ),
+    ),
+  );
+
+  Widget _outline(
+    Offset at,
+    double diameter,
+    ShapeBorder shape,
+    double alpha,
+  ) => _place(
+    center: at,
+    size: diameter,
+    child: CustomPaint(
+      painter: _FormPaint(
+        shape,
+        edge: context.cs.primary.withValues(alpha: alpha),
+        edgeWidth: 2,
+      ),
+    ),
+  );
+
+  Offset _orbit(double radius, double degrees) {
+    final a = degrees * math.pi / 180;
+    return _center + Offset(radius * math.cos(a), radius * math.sin(a));
+  }
+
+  Widget _spark(Offset at, double size, Color color, {int order = 3}) => _place(
+    center: at,
+    size: size,
+    order: order,
+    floats: true,
+    child: CustomPaint(painter: _SparkPaint(color)),
+  );
+
+  List<Widget> _welcome() => [
+    _outline(_center, 374, _cookie9, .20),
+    _outline(_center, 338, _cookie9, .34),
+    _badge(
+      at: _center,
+      diameter: 296,
+      shape: _cookie9,
+      color: _blue,
+      floats: false,
+      child: _BrandBell(active: widget.active, color: _ink, detail: _night),
+    ),
+    _badge(
+      at: const Offset(65, 91),
+      diameter: 57,
+      shape: _clover,
+      color: _pink,
+      order: 1,
+    ),
+    _badge(
+      at: const Offset(334, 98),
+      diameter: 42,
+      shape: _cookie6,
+      color: _sun,
+      order: 2,
+    ),
+    _outline(const Offset(67, 321), 42, _cookie4, .50),
+    _badge(
+      at: const Offset(340, 316),
+      diameter: 32,
+      shape: _cookie7,
+      color: _mint,
+      order: 3,
+    ),
+    _spark(const Offset(302, 266), 25, _night),
+    _spark(const Offset(109, 172), 13, _night, order: 4),
+  ];
+
+  List<Widget> _features() {
+    const left = Offset(161, 190);
+    return [
+      _outline(left, 220, _cookie12, .34),
+      _badge(
+        at: left,
+        diameter: 196,
+        shape: _cookie12,
+        color: _blue,
+        border: 6,
+        icon: Icons.calendar_today_outlined,
+        iconSize: 78,
+        floats: false,
+      ),
+      _badge(
+        at: const Offset(294, 106),
+        diameter: 122,
+        shape: _flower,
+        color: _pink,
+        border: 6,
+        icon: Icons.star_outline_rounded,
+        iconSize: 58,
+        order: 1,
+      ),
+      _badge(
+        at: const Offset(284, 266),
+        diameter: 122,
+        shape: _clover,
+        color: _mint,
+        border: 6,
+        icon: Icons.event_busy_outlined,
+        iconSize: 54,
+        order: 2,
+      ),
+      _spark(const Offset(82, 89), 21, _sun),
+      _spark(const Offset(364, 197), 16, _sun),
+      _outline(const Offset(73, 276), 31, _cookie6, .45),
+      _badge(
+        at: const Offset(122, 328),
+        diameter: 16,
+        shape: const CircleBorder(),
+        color: _pink,
+        order: 4,
+      ),
+    ];
+  }
+
+  List<Widget> _group() => [
+    _outline(_center, 300, const CircleBorder(), .24),
+    _outline(_center, 217, _cookie9, .44),
+    _badge(
+      at: _center,
+      diameter: 190,
+      shape: _cookie9,
+      color: _blue,
+      icon: Icons.groups_outlined,
+      iconSize: 96,
+      floats: false,
+    ),
+    _badge(
+      at: _orbit(150, 201),
+      diameter: 54,
+      shape: _flower,
+      color: _pink,
+      order: 1,
+    ),
+    _badge(
+      at: _orbit(150, 269),
+      diameter: 47,
+      shape: _cookie6,
+      color: _mint,
+      order: 2,
+    ),
+    _badge(
+      at: _orbit(150, 331),
+      diameter: 52,
+      shape: _clover,
+      color: _sun,
+      order: 3,
+    ),
+    _badge(
+      at: _orbit(150, 103),
+      diameter: 45,
+      shape: _cookie4,
+      color: _rose,
+      order: 4,
+    ),
+    _badge(
+      at: _orbit(150, 155),
+      diameter: 37,
+      shape: _cookie7,
+      color: _sky,
+      order: 5,
+    ),
+    _badge(
+      at: _orbit(150, 38),
+      diameter: 74,
+      shape: _cookie12,
+      color: _sun,
+      border: 6,
+      icon: Icons.notifications_none_rounded,
+      iconSize: 34,
+      order: 6,
+    ),
+  ];
+
+  List<Widget> _appearance() {
+    final colors = [_lilac, _peach, _blue, _pink, _mint, _sun, _rose, _sky];
+    final shapes = [
+      _cookie6,
+      _flower,
+      _cookie9,
+      _clover,
+      _cookie7,
+      _cookie4,
+      _cookie12,
+      _flower,
+    ];
+    return [
+      _outline(_center, 272, const CircleBorder(), .28),
+      for (var i = 0; i < colors.length; i++)
+        _badge(
+          at: _orbit(136, -90 + 45.0 * i),
+          diameter: i.isEven ? 51 : 43,
+          shape: shapes[i],
+          color: colors[i],
+          border: 6,
+          order: i + 1,
+        ),
+      _place(
+        center: _center,
+        size: 200,
+        child: Semantics(
+          button: true,
+          label: 'Выбрать цвет темы',
+          excludeSemantics: true,
+          onTap: widget.onOpenPalette,
+          child: GestureDetector(
+            onTap: widget.onOpenPalette,
+            excludeFromSemantics: true,
+            child: const _ThemeArtwork(),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _offer() => [
+    _outline(_center, 292, const CircleBorder(), .24),
+    _outline(_center, 229, _cookie12, .21),
+    _outline(_center, 202, _cookie12, .36),
+    _badge(
+      at: _center,
+      diameter: 176,
+      shape: _cookie12,
+      color: _blue,
+      icon: Icons.explore_outlined,
+      iconSize: 92,
+      floats: false,
+    ),
+    _badge(
+      at: _orbit(146, 190),
+      diameter: 58,
+      shape: _flower,
+      color: _pink,
+      border: 6,
+      icon: Icons.calendar_today_outlined,
+      iconSize: 27,
+      order: 1,
+    ),
+    _badge(
+      at: _orbit(146, 318),
+      diameter: 62,
+      shape: _cookie6,
+      color: _mint,
+      border: 6,
+      icon: Icons.star_outline_rounded,
+      iconSize: 31,
+      order: 2,
+    ),
+    _badge(
+      at: _orbit(146, 16),
+      diameter: 60,
+      shape: _clover,
+      color: _sun,
+      border: 6,
+      icon: Icons.event_busy_outlined,
+      iconSize: 28,
+      order: 3,
+    ),
+    _spark(_orbit(146, 245), 15, _pink),
+    _spark(_orbit(146, 107), 20, _sun, order: 4),
+  ];
+}
+
+class _FormPaint extends CustomPainter {
+  const _FormPaint(
+    this.shape, {
+    this.fill,
+    required this.edge,
+    required this.edgeWidth,
+  });
+  final ShapeBorder shape;
+  final Color? fill;
+  final Color edge;
+  final double edgeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = shape.getOuterPath(Offset.zero & size);
+    if (edgeWidth > 0) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = fill == null ? edgeWidth : edgeWidth * 2
+          ..color = edge,
+      );
+    }
+    if (fill case final color?) canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_FormPaint oldDelegate) =>
+      oldDelegate.shape != shape ||
+      oldDelegate.fill != fill ||
+      oldDelegate.edge != edge ||
+      oldDelegate.edgeWidth != edgeWidth;
+}
+
+class _SparkPaint extends CustomPainter {
+  const _SparkPaint(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2;
+    final s = r * .28;
+    final path = Path()
+      ..moveTo(r, 0)
+      ..quadraticBezierTo(r + s, r - s, 2 * r, r)
+      ..quadraticBezierTo(r + s, r + s, r, 2 * r)
+      ..quadraticBezierTo(r - s, r + s, 0, r)
+      ..quadraticBezierTo(r - s, r - s, r, 0)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SparkPaint oldDelegate) => oldDelegate.color != color;
+}
+
+/// Половинки повторяют язык карточек приложения: шапка, карточка дня,
+/// шкала, плитки и таб. Выбранные цвета переносятся на превью сразу.
+class _ThemeArtwork extends StatelessWidget {
+  const _ThemeArtwork();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final dark = cs.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: cs.surface, width: 6),
+      ),
+      child: Padding(
+        padding: const JournalInsets.all(6),
+        child: ClipOval(
+          child: Row(
+            children: [
+              Expanded(
+                child: _preview(context, darkSide: false, selected: !dark),
+              ),
+              Expanded(
+                child: _preview(context, darkSide: true, selected: dark),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _preview(
+    BuildContext context, {
+    required bool selected,
+    required bool darkSide,
+  }) {
+    final cs = context.cs;
+    final bg = darkSide ? _StartArtState._night : _StartArtState._sun;
+    final fg = darkSide ? _StartArtState._moon : _StartArtState._ink;
+    final headline = selected ? cs.primary : fg;
+    final hero = selected
+        ? cs.primaryContainer
+        : Color.alphaBlend(fg.withValues(alpha: .18), bg);
+    Widget line(double width, Color color, {double height = 4}) => Container(
+      width: width,
+      height: height,
+      decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+    );
+    return AnimatedContainer(
+      duration: context.motion(Motion.shapeMorph),
+      curve: Motion.effects,
+      color: bg,
+      child: Padding(
+        padding: const JournalInsets.symmetric(horizontal: 10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              darkSide ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+              size: 24,
+              color: fg,
+            ),
+            const SizedBox(height: 9),
+            Container(
+              width: double.infinity,
+              height: 49,
+              padding: const JournalInsets.all(8),
+              decoration: BoxDecoration(
+                color: hero,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  line(21, headline, height: 7),
+                  const Spacer(),
+                  line(45, headline.withValues(alpha: .65)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 5),
+            for (var i = 0; i < 2; i++) ...[
+              Container(
+                width: double.infinity,
+                height: 16,
+                padding: const JournalInsets.symmetric(horizontal: 7),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? cs.surfaceContainer
+                      : Color.alphaBlend(fg.withValues(alpha: .11), bg),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  children: [
+                    line(6, headline, height: 6),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: line(
+                        i == 0 ? 29 : 23,
+                        headline.withValues(alpha: .58),
+                        height: 3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 3),
+            ],
+            const SizedBox(height: 3),
+            Center(child: line(selected ? 22 : 9, fg, height: 4)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Фирменный колокольчик Journal, без плитки лаунчера. Вектор рисуется
+/// в первом кадре без ожидания загрузки растра и чёток при любом масштабе.
+class _BrandBell extends StatefulWidget {
+  const _BrandBell({
+    required this.active,
+    required this.color,
+    required this.detail,
+  });
+  final bool active;
+  final Color color;
+  final Color detail;
+
+  @override
+  State<_BrandBell> createState() => _BrandBellState();
+}
+
+class _BrandBellState extends State<_BrandBell>
+    with SingleTickerProviderStateMixin {
+  late final _swing = AnimationController(vsync: this);
+
+  void _ring() {
+    if (!widget.active) return;
+    Haptics.selection();
+    if (context.reduceMotion || Motion.off) return;
+    _swing.duration = Motion.ms(850);
+    _swing.forward(from: 0);
+  }
+
+  @override
+  void didUpdateWidget(covariant _BrandBell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.active) _swing.reset();
+  }
+
+  @override
+  void dispose() {
+    _swing.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 156,
+    child: Semantics(
+      button: true,
+      label: 'Позвонить в колокольчик',
+      onTap: _ring,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: _ring,
+        child: AnimatedBuilder(
+          animation: _swing,
+          builder: (_, child) {
+            final t = _swing.value;
+            return Transform.rotate(
+              angle: .16 * math.sin(t * math.pi * 6) * (1 - t),
+              child: child,
+            );
+          },
+          child: CustomPaint(painter: _BellPaint(widget.color, widget.detail)),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Три оригинальных контура из assets/icons/bell.svg; размер и цвета
+/// выбирает иллюстрация, исходник значка приложения остаётся неизменным.
+class _BellPaint extends CustomPainter {
+  const _BellPaint(this.body, this.detail);
+  final Color body;
+  final Color detail;
+
+  static final _dome = Path()
+    ..moveTo(469, 249)
+    ..cubicTo(473, 191, 550, 191, 555, 249)
+    ..cubicTo(647, 269, 700, 341, 702, 433)
+    ..cubicTo(706, 536, 720, 590, 763, 640)
+    ..quadraticBezierTo(786, 676, 748, 700)
+    ..quadraticBezierTo(516, 643, 276, 700)
+    ..quadraticBezierTo(238, 676, 261, 640)
+    ..cubicTo(305, 584, 320, 528, 322, 433)
+    ..cubicTo(324, 342, 377, 269, 469, 249)
+    ..close();
+  static final _lip = Path()
+    ..moveTo(253, 655)
+    ..cubicTo(375, 593, 641, 590, 771, 655)
+    ..cubicTo(773, 683, 758, 711, 730, 710)
+    ..cubicTo(592, 681, 427, 681, 294, 710)
+    ..cubicTo(269, 710, 251, 684, 253, 655)
+    ..close();
+  static final _clapper = Path()
+    ..moveTo(448, 738)
+    ..quadraticBezierTo(512, 730, 576, 738)
+    ..cubicTo(573, 827, 451, 827, 448, 738)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(size.shortestSide / 636);
+    canvas.translate(-512, -505);
+    final paint = Paint()..color = body;
+    canvas.drawPath(_dome, paint);
+    paint.color = detail;
+    canvas.drawPath(_lip, paint);
+    canvas.drawPath(_clapper, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_BellPaint oldDelegate) =>
+      oldDelegate.body != body || oldDelegate.detail != detail;
+}

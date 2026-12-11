@@ -14,11 +14,13 @@ class ExpressiveSwitch<T> extends StatelessWidget {
     required this.segments,
     required this.value,
     required this.onChanged,
+    this.minimumHeight = JournalLayout.touchTarget,
   });
 
   final List<ButtonSegment<T>> segments;
   final T value;
   final ValueChanged<T> onChanged;
+  final double minimumHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -89,9 +91,7 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                           : null,
                       borderRadius: radius,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: JournalLayout.touchTarget,
-                        ),
+                        constraints: BoxConstraints(minHeight: minimumHeight),
                         child: Padding(
                           padding: const JournalInsets.symmetric(
                             horizontal: 6,
