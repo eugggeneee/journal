@@ -154,7 +154,7 @@ class TourOverlay extends StatelessWidget {
           key: const ValueKey('tour-step-mark'),
           decoration: ShapeDecoration(
             color: markColor,
-            shape: const CircleBorder(),
+            shape: MaterialShapeBorder(shape: MaterialShapes.cookie6Sided),
           ),
           child: Center(
             child: TweenAnimationBuilder<double>(

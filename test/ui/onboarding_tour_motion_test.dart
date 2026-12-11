@@ -109,34 +109,37 @@ void main() {
     final footer = tester.getBottomLeft(button).dy;
     double rightInset() =>
         tester.getTopRight(panel).dx - tester.getTopRight(button).dx;
-    void checkRoundMark() {
+    void checkExpressiveMark() {
       final badge = find.byKey(const ValueKey('tour-step-mark'));
       final decoration = tester.widget<DecoratedBox>(badge).decoration;
-      expect((decoration as ShapeDecoration).shape, isA<CircleBorder>());
+      expect(
+        ((decoration as ShapeDecoration).shape as MaterialShapeBorder).shape,
+        MaterialShapes.cookie6Sided,
+      );
       expect(tester.getSize(badge), const Size.square(43));
     }
 
-    checkRoundMark();
+    checkExpressiveMark();
     final action = tester.widget<FilledButton>(button);
     final border = action.style!.shape!.resolve({})! as RoundedRectangleBorder;
     expect((border.borderRadius as BorderRadiusDirectional).bottomEnd.x, 25);
     expect(rightInset(), closeTo(14, .5));
     controller.report(TourTarget.dayCard);
     await tester.pumpAndSettle();
-    checkRoundMark();
+    checkExpressiveMark();
     expect(rightInset(), closeTo(14, .5));
     expect(first.bottom, 850);
     expect(button.hitTestable(), findsOneWidget);
     await controller.next();
     await tester.pumpAndSettle();
-    checkRoundMark();
+    checkExpressiveMark();
     expect(tester.getRect(panel).bottom, first.bottom);
     expect(tester.getBottomLeft(button).dy, footer);
     expect(tester.hasRunningAnimations, isFalse);
     tester.view.physicalSize = const Size(710, 320);
     await tester.pumpAndSettle();
     expect(tester.getRect(panel).bottom, 320);
-    checkRoundMark();
+    checkExpressiveMark();
     expect(rightInset(), closeTo(14, .5));
     expect(button.hitTestable(), findsOneWidget);
     expect(tester.hasRunningAnimations, isFalse);
