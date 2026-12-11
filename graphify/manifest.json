@@ -1,6 +1,6 @@
 {
-  "commit": "3fa4c983c5d669419424bb76c1d9c6f07855777e",
-  "date": "2026-12-11T19:47:59+01:00",
+  "commit": "140356207be92e9d7783d6e81970b26ebfb0feb7",
+  "date": "2026-12-11T20:27:05+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -66,14 +66,14 @@
     ".github/workflows/native-icons.yml": "524967e0a92d898fe86de8d1b1a77b5ad25d7978",
     ".github/workflows/readme-badges.yml": "a2bde4072de759e2df22d8162eb7671b70300e8e",
     ".github/workflows/release.yml": "3fdeddb1c18c9d43ea5f4ed2b6383a1f185636c9",
-    ".github/workflows/screenshots.yml": "f4a854270051272572e0b6b1ee54ded1ff433256",
+    ".github/workflows/screenshots.yml": "e1db54f33247eafe3af1c3e43ddb89e5ca2a62e5",
     ".github/workflows/upgrade.yml": "45a3f86872fc553e14b7bef5bcd78ffa407c5444",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
     "AGENTS.md": "fd1422607b63d6d4f65982f9759376056d72abe5",
     "CHANGELOG.md": "b81d9949d9d3327b88a8057af2737990c8b4ed14",
     "CONTRIBUTING.md": "002cf6f9aa90a7b80e983c72160449918d36792c",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
-    "README.md": "48453fd071a4175d11236b7fbb2483f313684d50",
+    "README.md": "b4d13bd9d699848db976b8746e36699f89630501",
     "SECURITY.md": "238d571f4133fb196aa7580fc0eca5bed6c5f283",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/fonts/JournalTimerDigits-Regular.ttf": "0a37aa9d6dd2df291ac83db50f763d1895f244b0",
@@ -515,7 +515,7 @@
     "docs/logo-dark.png": "f665020bfb118efd6ff10a7fe62d3f5d7555c34e",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
     "docs/readme/beta.svg": "77de28d905f155eafe6f7cff679b26a5b94ba6f8",
-    "docs/readme/stable.svg": "edea9db2c1e1ee01ea16514d02a77e754a16266c",
+    "docs/readme/stable.svg": "1006f09457993a1a9d59f9704a462ac45684db4a",
     "docs/readme/website.svg": "b36dd0f5c71cc17d1b21c1ffcbe3b1f6753e3c84",
     "docs/screenshots/README.md": "b7f8e222d7ecdecd978b4e6e3a679c9224c42004",
     "graphify/README.md": "8e57dea09dab98ff650843f3e8f46f9cfeb96e1e",
@@ -750,6 +750,6 @@
     "website/scripts/check_site.py": "79270b596dd433fad892c9d4afa2965585bbbfe8",
     "website/scripts/refresh_release.py": "a2e1815fb866b9e4bd40747093f501b714c09f84"
   },
-  "treeSHA256": "ec7c2397719dbbd08f1817fd14013d71629a11745e329e624bb19dace5bd1364",
-  "graphSHA256": "d13d18cb1c7e49374eb492bd6d68463c583b90e74cb140f381801993170c1013"
+  "treeSHA256": "c8c84268f292fa7dc79449d8952ca196d713b4ea88393b8322bfc6b5014a7486",
+  "graphSHA256": "0122aaf993560550e943bee584cbf1f2b6ea33dba5908c68bdee780381d941f1"
 }
