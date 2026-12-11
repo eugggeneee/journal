@@ -25,6 +25,8 @@ import '../settings/group_picker.dart';
 import '../tasks/task_sheet.dart';
 import '../tasks/task_tile.dart';
 import '../tasks/tasks_page.dart';
+import '../tour/tour_anchor.dart';
+import '../tour/tour_steps.dart';
 import 'day_card.dart';
 import 'day_metrics.dart';
 import 'hero_surface.dart';
@@ -189,7 +191,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             color: fg.withValues(alpha: .09),
             shape: expressiveShape(JournalShape.sunny),
           ),
-          child: SettingsButton(color: fg),
+          child: TourAnchor(
+            target: TourTarget.settings,
+            enabled: MediaQuery.sizeOf(context).width < 640,
+            child: SettingsButton(color: fg),
+          ),
         ),
       ],
     );
@@ -276,6 +282,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   .copyWith(overscroll: false),
               child: CustomScrollView(
                 controller: _scroll,
+                scrollCacheExtent: TourScope.maybeOf(context)?.active == true
+                    ? const ScrollCacheExtent.pixels(5000)
+                    : null,
                 physics: const BouncingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),
                 ),
@@ -721,7 +730,9 @@ class _Week extends StatelessWidget {
                               Text(
                                 weekdayShort(d),
                                 style: tt.labelMedium?.copyWith(
-                                  color: muted,
+                                  color: isWeekend(d) && !sel
+                                      ? cs.error
+                                      : muted,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -1006,7 +1017,11 @@ class _TasksBlock extends StatelessWidget {
               index: i,
               count: shown.length,
               onTap: () => showTaskSheet(context, edit: shown[i]),
-              child: TaskSummary(task: shown[i], store: store),
+              child: TourAnchor(
+                target: TourTarget.taskSwipe,
+                enabled: i == 0,
+                child: TaskSummary(task: shown[i], store: store),
+              ),
             ),
           if (open.length > 3)
             Padding(

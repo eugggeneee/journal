@@ -13,6 +13,8 @@ import '../schedule/lesson_sheet.dart';
 import '../grades/grade_sheet.dart';
 import '../schedule/marks.dart';
 import '../settings/bells_page.dart';
+import '../tour/tour_anchor.dart';
+import '../tour/tour_steps.dart';
 import 'day_bar.dart';
 import 'hero_surface.dart';
 
@@ -479,16 +481,25 @@ class DayCard extends StatelessWidget {
           tight: compact,
           header: (fg) => header(fg, inLesson && current != null),
           child: sideBySide && detailsBelow
-              ? Row(
-                  children: [
-                    Expanded(child: timer),
-                    const SizedBox(width: 16),
-                    Expanded(child: overview),
-                  ],
+              ? TourAnchor(
+                  target: TourTarget.dayCard,
+                  child: Row(
+                    children: [
+                      Expanded(child: timer),
+                      const SizedBox(width: 16),
+                      Expanded(child: overview),
+                    ],
+                  ),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [heroContent(), overview],
+                  children: [
+                    TourAnchor(
+                      target: TourTarget.dayCard,
+                      child: heroContent(),
+                    ),
+                    overview,
+                  ],
                 ),
         ),
         Padding(
@@ -504,7 +515,10 @@ class DayCard extends StatelessWidget {
               ],
               if (inLesson && current != null) ...[
                 const SizedBox(height: 16),
-                _LessonActions(date: now, slot: current, store: store),
+                TourAnchor(
+                  target: TourTarget.quickActions,
+                  child: _LessonActions(date: now, slot: current, store: store),
+                ),
                 if (store.markFor(now, current.number) case final mark?)
                   Padding(
                     padding: const JournalInsets.only(top: 8),

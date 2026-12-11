@@ -5,6 +5,8 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../tour/tour_anchor.dart';
+import '../tour/tour_steps.dart';
 import 'lesson_card.dart';
 import 'calendar_grid.dart';
 
@@ -18,6 +20,7 @@ class DayTimeline extends StatelessWidget {
     this.selectedLesson,
     this.onOpenLesson,
     this.cachedWarning = false,
+    this.tourAnchorsEnabled = true,
   });
   final DateTime date;
   final List<LessonSlot> slots;
@@ -26,6 +29,7 @@ class DayTimeline extends StatelessWidget {
   final int? selectedLesson;
   final ValueChanged<LessonSlot>? onOpenLesson;
   final bool cachedWarning;
+  final bool tourAnchorsEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +48,16 @@ class DayTimeline extends StatelessWidget {
         .firstOrNull;
     final darker = darkerLessons(slots);
     final rows = <Widget>[];
+    var lessonIndex = 0;
+    Widget anchor(Widget card) {
+      final i = lessonIndex++;
+      if (i >= 2 || !tourAnchorsEnabled) return card;
+      return TourAnchor(
+        target: i == 0 ? TourTarget.lessonOpen : TourTarget.lessonHold,
+        child: card,
+      );
+    }
+
     for (var i = 0; i < timed.length; i++) {
       final slot = timed[i];
       final bell = profile[slot.number]!;
@@ -69,15 +83,17 @@ class DayTimeline extends StatelessWidget {
           rows.add(label);
         }
       }
-      final card = LessonCard(
-        slot: slot,
-        date: date,
-        store: store,
-        darker: darker.contains(slot.number),
-        minute: minute,
-        next: slot == next,
-        selected: selectedLesson == slot.number,
-        onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
+      final card = anchor(
+        LessonCard(
+          slot: slot,
+          date: date,
+          store: store,
+          darker: darker.contains(slot.number),
+          minute: minute,
+          next: slot == next,
+          selected: selectedLesson == slot.number,
+          onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
+        ),
       );
       rows.add(
         compact
@@ -110,13 +126,15 @@ class DayTimeline extends StatelessWidget {
       rows.add(
         Padding(
           padding: const JournalInsets.symmetric(vertical: 3),
-          child: LessonCard(
-            slot: slot,
-            date: date,
-            store: store,
-            darker: darker.contains(slot.number),
-            selected: selectedLesson == slot.number,
-            onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
+          child: anchor(
+            LessonCard(
+              slot: slot,
+              date: date,
+              store: store,
+              darker: darker.contains(slot.number),
+              selected: selectedLesson == slot.number,
+              onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
+            ),
           ),
         ),
       );
