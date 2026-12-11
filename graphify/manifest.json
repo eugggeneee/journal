@@ -1,6 +1,6 @@
 {
-  "commit": "140356207be92e9d7783d6e81970b26ebfb0feb7",
-  "date": "2026-12-11T20:27:05+01:00",
+  "commit": "7621d466780a433b1f595f754f6428e937a1613c",
+  "date": "2026-12-11T21:28:25+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -66,7 +66,7 @@
     ".github/workflows/native-icons.yml": "524967e0a92d898fe86de8d1b1a77b5ad25d7978",
     ".github/workflows/readme-badges.yml": "a2bde4072de759e2df22d8162eb7671b70300e8e",
     ".github/workflows/release.yml": "3fdeddb1c18c9d43ea5f4ed2b6383a1f185636c9",
-    ".github/workflows/screenshots.yml": "e1db54f33247eafe3af1c3e43ddb89e5ca2a62e5",
+    ".github/workflows/screenshots.yml": "b87f909bf6a99c394cbb860565675801739393da",
     ".github/workflows/upgrade.yml": "45a3f86872fc553e14b7bef5bcd78ffa407c5444",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
     "AGENTS.md": "fd1422607b63d6d4f65982f9759376056d72abe5",
@@ -649,7 +649,7 @@
     "scripts/screenshots/pack.py": "7ba06051bd092df384771bb8fcea1660a00d4c58",
     "scripts/screenshots/personalization.py": "c953df23eb8828255e95b4c72a19c4122d10d74a",
     "scripts/screenshots/prepare.py": "8c0433517149316c92e28350b465eadc49c0c6e8",
-    "scripts/screenshots/record.py": "56dcaf87e14846959c38327d9cbf268a745e91fe",
+    "scripts/screenshots/record.py": "1f9d73dd718a7850f2373fea398315c8a01e24ce",
     "scripts/screenshots/requirements.txt": "c9a490a4b74bdbd26c1f180ff940bc58357e8e22",
     "scripts/screenshots/scenes.dart.in": "97852227106f953bf0fb0c5497dedcb09924961a",
     "scripts/screenshots/startup-layout.txt": "906de5ac676b91e0689587bb1c4dc2bf7fcde46c",
@@ -750,6 +750,6 @@
     "website/scripts/check_site.py": "79270b596dd433fad892c9d4afa2965585bbbfe8",
     "website/scripts/refresh_release.py": "a2e1815fb866b9e4bd40747093f501b714c09f84"
   },
-  "treeSHA256": "c8c84268f292fa7dc79449d8952ca196d713b4ea88393b8322bfc6b5014a7486",
-  "graphSHA256": "0122aaf993560550e943bee584cbf1f2b6ea33dba5908c68bdee780381d941f1"
+  "treeSHA256": "9f7cdd97383e9e3b31d387dae0181da9ac1bd06786f685fcdb1a12bac6566e46",
+  "graphSHA256": "bd2806aa99e10dc3db071937df666a6561b2b87fe9a5d803201adef287c917f4"
 }
