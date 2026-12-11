@@ -444,6 +444,24 @@ class AppStore extends ChangeNotifier {
     _changed();
   }
 
+  void setTourDone(bool value) {
+    if (value == settings.tourDone) return;
+    settings.tourDone = value;
+    _changed();
+  }
+
+  // Одноразовый переход между онбордингом/настройками и оболочкой.
+  bool _tourRequested = false;
+  bool get tourRequested => _tourRequested;
+
+  void requestTour() {
+    if (_tourRequested) return;
+    _tourRequested = true;
+    notifyListeners();
+  }
+
+  void consumeTourRequest() => _tourRequested = false;
+
   /// Цель по предмету (1…10); null снимает цель.
   void setGoal(String subject, int? goal) {
     if (goal == null || goal < 1 || goal > 10) {
