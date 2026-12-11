@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw
 
-JOURNEYS = ('first-run', 'interactive-tour')
+from gallery_spec import JOURNEYS
 SOURCES = {
     'first-run': ('welcome-1', 'welcome-2', 'welcome-3', 'welcome-3-ready',
                   'welcome-4', 'welcome-5'),

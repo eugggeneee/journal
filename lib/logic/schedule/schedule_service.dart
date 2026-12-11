@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
+import '../bounded_http.dart';
 import 'cp1251.dart';
 import 'day_rules.dart';
 import 'schedule_parser.dart';
@@ -16,11 +17,18 @@ import 'schedule_parser.dart';
 enum FetchStatus { ok, notPublished, noGroup, offline, error }
 
 class FetchResult {
-  const FetchResult(this.status, {this.slots, this.page, this.message});
+  const FetchResult(
+    this.status, {
+    this.slots,
+    this.page,
+    this.message,
+    this.dateVerified = true,
+  });
   final FetchStatus status;
   final List<LessonSlot>? slots;
   final ParsedPage? page;
   final String? message;
+  final bool dateVerified;
 }
 
 class _PageRequest {
@@ -39,12 +47,15 @@ class ScheduleService {
     http.Client? client,
     Duration requestTimeout = const Duration(seconds: 15),
     Duration freshPageFor = const Duration(seconds: 30),
+    int maxResponseBytes = 512 * 1024,
   }) : _client = client ?? http.Client(),
        _timeout = requestTimeout,
-       _freshPageFor = freshPageFor;
+       _freshPageFor = freshPageFor,
+       _maxResponseBytes = maxResponseBytes;
 
   final http.Client _client;
   final Duration _timeout, _freshPageFor;
+  final int _maxResponseBytes;
   final _clock = Stopwatch()..start();
   final _requests = <String, _PageRequest>{};
   final _waiting = Queue<_PageRequest>();
@@ -128,7 +139,9 @@ class ScheduleService {
     final result = await _download(request.date);
     _requests.remove(key);
     _running--;
-    if (result.status == FetchStatus.ok && _freshPageFor > Duration.zero) {
+    if (result.status == FetchStatus.ok &&
+        result.dateVerified &&
+        _freshPageFor > Duration.zero) {
       _recent[key] = (_clock.elapsed, result);
       if (_recent.length > _maxRecent) _recent.remove(_recent.keys.first);
     }
@@ -137,20 +150,18 @@ class ScheduleService {
   }
 
   Future<FetchResult> _download(DateTime date) async {
-    final abort = Completer<void>();
-    final http.Response res;
+    final ({int statusCode, Uint8List bytes}) res;
     try {
-      final request = http.AbortableRequest(
-        'GET',
+      res = await boundedGet(
+        _client,
         urlFor(date),
-        abortTrigger: abort.future,
-      )..headers['Accept'] = 'text/html';
-      res = await _client
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(_timeout);
+        timeout: _timeout,
+        maxBytes: _maxResponseBytes,
+        accept: 'text/html',
+      );
+    } on RejectedResponse catch (error) {
+      return FetchResult(FetchStatus.error, message: error.message);
     } on TimeoutException {
-      abort.complete();
       return const FetchResult(
         FetchStatus.offline,
         message: 'Сайт не отвечает',
@@ -161,7 +172,7 @@ class ScheduleService {
         message: 'Нет подключения к интернету',
       );
     }
-    if (res.statusCode == 404 || res.statusCode == 403) {
+    if (res.statusCode == 404) {
       return const FetchResult(FetchStatus.notPublished);
     }
     if (res.statusCode != 200) {
@@ -170,18 +181,17 @@ class ScheduleService {
         message: 'Ошибка сайта (${res.statusCode})',
       );
     }
-    if (res.bodyBytes.isEmpty)
-      return const FetchResult(FetchStatus.notPublished);
+    if (res.bytes.isEmpty) return const FetchResult(FetchStatus.notPublished);
 
     final ParsedPage page;
     try {
-      page = res.bodyBytes.length >= _largePage
+      page = res.bytes.length >= _largePage
           ? await compute(
               _parseScheduleBytes,
-              res.bodyBytes,
+              res.bytes,
               debugLabel: 'journal_schedule_parse',
             )
-          : _parseScheduleBytes(res.bodyBytes);
+          : _parseScheduleBytes(res.bytes);
     } catch (_) {
       return const FetchResult(
         FetchStatus.error,
@@ -192,7 +202,11 @@ class ScheduleService {
       return const FetchResult(FetchStatus.notPublished);
     if (!pageMatchesDate(page, date))
       return const FetchResult(FetchStatus.notPublished);
-    return FetchResult(FetchStatus.ok, page: page);
+    return FetchResult(
+      FetchStatus.ok,
+      page: page,
+      dateVerified: page.headerDates.length == 1,
+    );
   }
 
   Future<FetchResult> fetch(DateTime date, String group) async {
@@ -202,7 +216,11 @@ class ScheduleService {
     if (r.status != FetchStatus.ok) return r;
     final slots = ScheduleParser.slotsFor(r.page!, group);
     if (slots.isEmpty) return const FetchResult(FetchStatus.noGroup);
-    return FetchResult(FetchStatus.ok, slots: slots);
+    return FetchResult(
+      FetchStatus.ok,
+      slots: slots,
+      dateVerified: r.dateVerified,
+    );
   }
 
   /// Список групп, которые сейчас есть на сайте (берётся ближайший опубликованный день).
@@ -267,6 +285,8 @@ class DayState {
   final bool showNote;
 }
 
+typedef ScheduleRefresh = ({int refreshed, int failed});
+
 /// Репозиторий: кэш + сеть.
 class ScheduleRepo {
   ScheduleRepo(this.store, {ScheduleService? service})
@@ -279,7 +299,7 @@ class ScheduleRepo {
   static final _prefetchCache = Object();
   int _warmGeneration = 0;
   (String, DateTime, int, bool)? _warmKey;
-  Future<void>? _warmPending;
+  Future<ScheduleRefresh>? _warmPending;
 
   Future<DayState> load(DateTime date, {bool force = false}) {
     final day = dateOnly(date);
@@ -317,41 +337,63 @@ class ScheduleRepo {
     int days = 4,
     bool force = false,
     bool respectSetting = true,
+  }) => _warm(days: days, force: force, respectSetting: respectSetting);
+
+  Future<ScheduleRefresh> refreshNearby() =>
+      _warm(days: 4, force: true, respectSetting: false);
+
+  Future<ScheduleRefresh> _warm({
+    required int days,
+    required bool force,
+    required bool respectSetting,
   }) {
+    const empty = (refreshed: 0, failed: 0);
     if (!store.hasGroup ||
         (respectSetting && !force && !store.settings.autoRefresh)) {
-      return Future.value();
+      return Future.value(empty);
     }
     final key = (store.settings.group, today(), days, force);
     if (days < 0 || (days == 0 && key.$2.weekday == DateTime.sunday)) {
-      return Future.value();
+      return Future.value(empty);
     }
     final pending = _warmPending;
     if (_warmKey == key && pending != null) return pending;
     final generation = ++_warmGeneration;
     _warmKey = key;
     final warming = () async {
+      var refreshed = 0;
+      var failed = 0;
       try {
         for (var i = 0; i <= days; i++) {
           if (generation != _warmGeneration || store.settings.group != key.$1)
-            return;
-          if (respectSetting && !force && !store.settings.autoRefresh) return;
+            break;
+          if (respectSetting && !force && !store.settings.autoRefresh) break;
           final date = addDays(key.$2, i);
           if (date.weekday == DateTime.sunday) continue;
           try {
-            if (i == 0) {
-              await load(date, force: force);
-            } else {
-              // Preserve the override of load used by injected repositories.
-              await runZoned(
-                () => load(date, force: force),
-                zoneValues: {_prefetchCache: true},
-              );
+            final status = i == 0
+                ? await load(date, force: force)
+                : await runZoned(
+                    () => load(date, force: force),
+                    zoneValues: {_prefetchCache: true},
+                  );
+            if (generation != _warmGeneration || store.settings.group != key.$1)
+              break;
+            if (status.status == DayStatus.ok &&
+                !status.fromCache &&
+                status.note == null) {
+              refreshed++;
+            } else if (status.status == DayStatus.error ||
+                status.status == DayStatus.offline ||
+                (status.status == DayStatus.ok && status.note != null) ||
+                status.showNote) {
+              failed++;
             }
           } catch (_) {
-            // A single day cannot stop warming subsequent days.
+            failed++;
           }
         }
+        return (refreshed: refreshed, failed: failed);
       } finally {
         if (generation == _warmGeneration) _warmPending = null;
       }
@@ -388,6 +430,14 @@ class ScheduleRepo {
           slots: res.slots!,
           fetchedAt: journalNow(),
         );
+        if (!res.dateVerified) {
+          return DayState(
+            DayStatus.ok,
+            schedule: cached ?? loaded,
+            fromCache: cached != null,
+            note: 'Сайт не подтвердил дату расписания',
+          );
+        }
         if (store.settings.group == group) {
           store.putSchedule(loaded, deferCacheWrite: background);
         }

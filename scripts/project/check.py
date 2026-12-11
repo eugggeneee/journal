@@ -36,7 +36,7 @@ def files() -> list[Path]:
 
 
 def is_text(p: Path) -> bool:
-    return p.suffix in TEXT_SUFFIXES or p.name in {'.gitignore', '.gitattributes', '.editorconfig', 'LICENSE'}
+    return p.suffix in TEXT_SUFFIXES or p.name in {'.gitignore', '.gitattributes', '.editorconfig', '.fvmrc', 'pubspec.lock', 'LICENSE'}
 
 
 def check_dart() -> list[str]:
@@ -51,7 +51,7 @@ def check_hygiene() -> list[str]:
     out = []
     for p in files():
         rel = p.relative_to(ROOT).as_posix()
-        if p.name in JUNK_NAMES or p.name.endswith(JUNK_SUFFIXES):
+        if (p.name in JUNK_NAMES and rel != 'pubspec.lock') or p.name.endswith(JUNK_SUFFIXES):
             out.append(f'мусорный файл: {rel}')
             continue
         if not is_text(p):

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_version.g.dart';
 import '../core/dates.dart';
+import 'bounded_http.dart';
 
 /// Public Journal versions. Native build names stay numeric, while the
 /// release tag may carry an icon-only `.aN` revision or a prerelease.
@@ -60,9 +61,14 @@ class _PublicVersion implements Comparable<_PublicVersion> {
 }
 
 class ReleaseUpdates extends ChangeNotifier {
-  ReleaseUpdates(this._prefs, {String? installed, http.Client? client})
-    : installed = resolveInstalledVersion(installed ?? _buildTag),
-      _get = client?.get ?? http.get;
+  ReleaseUpdates(
+    this._prefs, {
+    String? installed,
+    http.Client? client,
+    int maxResponseBytes = 1024 * 1024,
+  }) : installed = resolveInstalledVersion(installed ?? _buildTag),
+       _client = client,
+       _maxResponseBytes = maxResponseBytes;
 
   // Публичный тег передаётся обеим платформам. Числовые нативные метаданные
   // не содержат номера беты; локальные сборки используют версию из pubspec.
@@ -88,8 +94,8 @@ class ReleaseUpdates extends ChangeNotifier {
   static const _checked = 'release.checked';
   static const _shown = 'release.shown';
   final SharedPreferences _prefs;
-  final Future<http.Response> Function(Uri, {Map<String, String>? headers})
-  _get;
+  final http.Client? _client;
+  final int _maxResponseBytes;
   final String installed;
   Future<void>? _checking;
   DateTime? _attempt;
@@ -137,16 +143,20 @@ class ReleaseUpdates extends ChangeNotifier {
         (_attempt != null && recent(_attempt!, const Duration(minutes: 5))))
       return;
     _attempt = now;
+    final client = _client ?? http.Client();
     try {
-      final response = await _get(
+      final response = await boundedGet(
+        client,
         _endpoint,
-        headers: {'Accept': 'application/vnd.github+json'},
-      ).timeout(const Duration(seconds: 8));
+        timeout: const Duration(seconds: 8),
+        maxBytes: _maxResponseBytes,
+        accept: 'application/vnd.github+json',
+      );
       if (response.statusCode == 404) {
         await _prefs.remove(_latest);
       } else {
         if (response.statusCode != 200) return;
-        final data = jsonDecode(response.body);
+        final data = jsonDecode(utf8.decode(response.bytes));
         if (data is! Map ||
             data['draft'] != false ||
             data['prerelease'] != false)
@@ -159,6 +169,8 @@ class ReleaseUpdates extends ChangeNotifier {
       notifyListeners();
     } on Exception {
       // Офлайн и при ограничении API сохраняем результат последней успешной проверки.
+    } finally {
+      if (_client == null) client.close();
     }
   }
 }

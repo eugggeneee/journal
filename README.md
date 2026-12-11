@@ -64,7 +64,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 ## Конфиденциальность
 
-- Отметки, пропуски и настройки хранятся только на устройстве.
+- Приложение хранит отметки, пропуски и настройки локально и не отправляет их на сервер. Экспортируемая копия содержит читаемые данные: храните её в защищённом месте.
 - Расписание загружается с сайта колледжа. Для проверки обновлений приложение запрашивает последний стабильный релиз на GitHub. Номер установленной версии виден в настройках.
 - Нет аккаунтов, рекламы и аналитики.
 
@@ -100,11 +100,16 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 ## Разработка
 
-Для работы с исходниками на [Dart](https://dart.dev) нужны [Flutter](https://flutter.dev) 3.47 или новее и Python 3.10 или новее. [Результаты проверок CI](https://github.com/eugggeneee/journal/actions/workflows/ci.yml).
+Для работы с исходниками на [Dart](https://dart.dev) нужны [Flutter](https://flutter.dev) из [`.fvmrc`](.fvmrc) и Python 3.10 или новее. [Результаты проверок CI](https://github.com/eugggeneee/journal/actions/workflows/ci.yml).
 
 ```bash
-flutter create --platforms=android,ios --org eugggeneee --project-name journal .
-flutter pub get
+flutter create --no-pub --platforms=android,ios --org eugggeneee --project-name journal .
+```
+
+Если `flutter create` создал демонстрационный `test/widget_test.dart`, удалите только этот файл, убедившись, что он не отслеживается (`git ls-files -- test/widget_test.dart` ничего не выводит). Собственные тесты проекта остаются в `test/`.
+
+```bash
+flutter pub get --enforce-lockfile
 flutter analyze
 flutter test
 python3 scripts/project/check.py

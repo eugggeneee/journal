@@ -110,7 +110,7 @@ class _GroupSheetState extends State<GroupSheet> {
       body = _Notice(
         icon: Icons.error_outline_rounded,
         title: 'Нет списка групп',
-        text: 'Список групп сейчас недоступен — расписание на сайте не опубликовано. Введите номер вручную.',
+        text: 'Не удалось получить список групп с сайта. Введите номер вручную или повторите загрузку.',
         onRetry: _load,
       );
     } else if (filtered.isEmpty) {

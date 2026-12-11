@@ -6,7 +6,6 @@ node_modules/
 graphify-out/
 .flutter-plugins
 .flutter-plugins-dependencies
-pubspec.lock
 .metadata
 
 # Платформенные папки создаёт flutter create (локально и в CI)

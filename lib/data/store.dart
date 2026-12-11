@@ -20,6 +20,19 @@ class AppStore extends ChangeNotifier {
   static const _kSched = 'sched_v1';
   static const _kBackupId = 'journal';
   static const maxCached = 400;
+  static const maxBackupInputBytes = 8 * 1024 * 1024;
+
+  /// Порог в байтах одинаков для файла и скопированного текста. Не создаём
+  /// вторую полную копию строки только для подсчёта её размера в UTF-8.
+  static bool exceedsBackupInputLimit(String text) {
+    if (text.length > maxBackupInputBytes) return true;
+    var bytes = 0;
+    for (final rune in text.runes) {
+      bytes += rune <= 0x7f ? 1 : rune <= 0x7ff ? 2 : rune <= 0xffff ? 3 : 4;
+      if (bytes > maxBackupInputBytes) return true;
+    }
+    return false;
+  }
 
   Settings settings = Settings();
   List<Grade> grades = [];
@@ -72,12 +85,34 @@ class AppStore extends ChangeNotifier {
     final restoredAbsences = records('absences', Absence.tryFromJson);
     final restoredMarks = records('marks', DayMark.tryFromJson);
     final restoredTasks = records('tasks', Task.tryFromJson);
+    if (strict) {
+      _uniqueBackupKeys(restoredGrades.map((record) => record.id));
+      _uniqueBackupKeys(restoredAbsences.map((record) => record.id));
+      _uniqueBackupKeys(restoredMarks.map((record) => record.id));
+      _uniqueBackupKeys(restoredTasks.map((record) => record.id));
+      // У пропусков без номера пары допустимы несколько записей за день.
+      _uniqueBackupKeys(
+        restoredAbsences.where((record) => record.lesson > 0).map(
+          (record) => (dateOnly(record.date), record.lesson),
+        ),
+      );
+      _uniqueBackupKeys(
+        restoredMarks.map((record) => (dateOnly(record.date), record.lesson)),
+      );
+    }
     settings = restoredSettings;
     grades = restoredGrades;
     absences = restoredAbsences;
     _absenceVersion = absences.isEmpty ? 0 : 1;
     marks = restoredMarks;
     tasks = restoredTasks;
+  }
+
+  static void _uniqueBackupKeys<T>(Iterable<T> keys) {
+    final seen = <T>{};
+    for (final key in keys) {
+      if (!seen.add(key)) throw const _DuplicateBackupRecords();
+    }
   }
 
   void _readCache() {
@@ -576,8 +611,10 @@ class AppStore extends ChangeNotifier {
 
   String exportJson() => const JsonEncoder.withIndent('  ').convert(exportMap());
 
-  /// Возвращает текст ошибки или null, если всё прошло успешно.
+  /// Возвращает ошибку либо null, когда копия применена в памяти.
+  /// Запись через SharedPreferences остаётся асинхронной.
   String? importJson(String text) {
+    if (exceedsBackupInputLimit(text)) return 'Копия больше 8 МиБ.';
     try {
       final decoded = jsonDecode(text.trim());
       if (decoded is! Map || (decoded['app'] != _kBackupId)) {
@@ -592,8 +629,14 @@ class AppStore extends ChangeNotifier {
       _applyBackup(decoded, strict: true);
       _changed();
       return null;
+    } on _DuplicateBackupRecords {
+      return 'В копии есть повторяющиеся записи. Текущие данные не изменены.';
     } catch (_) {
       return 'Не удалось прочитать данные. Проверьте, что скопирован весь текст.';
     }
   }
+}
+
+class _DuplicateBackupRecords implements Exception {
+  const _DuplicateBackupRecords();
 }

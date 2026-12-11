@@ -43,7 +43,9 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
   // только из него, поэтому последовательность A → B → A восстанавливается.
   List<_TeacherLesson> _allLessons = const [];
   List<_TeacherLesson> _lessons = const [];
+  static const _maxDays = 90;
   List<DateTime> _loadedDates = const [];
+  final _byLoadedDay = <DateTime, List<_TeacherLesson>>{};
   String? _error;
   bool _loading = false;
   int _generation = 0;
@@ -60,29 +62,36 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     if (_loading && force) return;
     final service = StoreScope.repoOf(context).service;
     final store = StoreScope.of(context);
+    final length = dayDiff(_to, _from) + 1;
+    if (length < 1 || length > _maxDays) return;
     final generation = ++_generation;
-    final dates = <DateTime>[];
-    for (var d = dateOnly(_from); !d.isAfter(_to); d = addDays(d, 1)) {
-      dates.add(d);
-    }
+    final dates = [for (var i = 0; i < length; i++) addDays(_from, i)];
+    final samePeriod =
+        _loadedDates.length == dates.length &&
+        _loadedDates.firstOrNull == dates.first;
+    final previous = samePeriod
+        ? Map<DateTime, List<_TeacherLesson>>.of(_byLoadedDay)
+        : <DateTime, List<_TeacherLesson>>{};
     setState(() {
       _loading = true;
       _error = null;
-      _allLessons = const [];
-      _lessons = const [];
+      if (!samePeriod) {
+        _allLessons = const [];
+        _lessons = const [];
+        _byLoadedDay.clear();
+      }
       _loadedDates = dates;
     });
 
-    final teachers = <String, Set<String>>{};
-    final all = <_TeacherLesson>[];
-    var failed = 0;
     final current = today();
     final work = <DateTime>[
       if (dates.contains(current)) current,
       for (final date in dates)
         if (!sameDay(date, current)) date,
     ];
-    final downloaded = <DateTime, FetchResult>{};
+    final next = <DateTime, List<_TeacherLesson>>{};
+    var failed = 0;
+    var retained = 0;
     var cursor = 0;
 
     Future<void> downloadWorker() async {
@@ -94,40 +103,48 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
           result = await service.download(date);
         } catch (_) {
           if (!mounted || generation != _generation) return;
-          downloaded[date] = const FetchResult(FetchStatus.error);
+          failed++;
+          if (previous[date] case final old? when old.isNotEmpty) {
+            next[date] = old;
+            retained++;
+          }
           continue;
         }
         if (!mounted || generation != _generation) return;
-        downloaded[date] = result;
+        if (result.status == FetchStatus.offline ||
+            result.status == FetchStatus.error ||
+            (result.status == FetchStatus.ok && !result.dateVerified)) {
+          failed++;
+          if (previous[date] case final old? when old.isNotEmpty) {
+            next[date] = old;
+            retained++;
+            continue;
+          }
+        }
+        final page = result.page;
+        if (result.status != FetchStatus.ok || page == null) continue;
+        // Project lessons now; do not retain full downloaded/parsed responses.
+        next[date] = [
+          for (final row in page.rows)
+            if (row.entry.teacher.trim().isNotEmpty)
+              _TeacherLesson(
+                date: date,
+                group: row.group,
+                lesson: row.lesson,
+                entry: row.entry,
+              ),
+        ];
       }
     }
 
-    // Only two workers claim dates, and a superseded period stops queueing.
-    // Assemble lessons in calendar order regardless of response order.
     await Future.wait([downloadWorker(), downloadWorker()]);
     if (!mounted || generation != _generation) return;
-    for (final date in dates) {
-      final result = downloaded[date]!;
-      if (result.status != FetchStatus.ok || result.page == null) {
-        if (result.status == FetchStatus.offline ||
-            result.status == FetchStatus.error) {
-          failed++;
-        }
-        continue;
-      }
-      for (final row in result.page!.rows) {
-        final teacher = row.entry.teacher.trim();
-        if (teacher.isEmpty) continue;
-        teachers.putIfAbsent(teacher, () => <String>{}).add(row.group);
-        all.add(
-          _TeacherLesson(
-            date: date,
-            group: row.group,
-            lesson: row.lesson,
-            entry: row.entry,
-          ),
-        );
-      }
+    final all = [for (final date in dates) ...?next[date]];
+    final teachers = <String, Set<String>>{};
+    for (final lesson in all) {
+      teachers
+          .putIfAbsent(lesson.entry.teacher.trim(), () => <String>{})
+          .add(lesson.group);
     }
 
     final currentGroup = store.settings.group;
@@ -147,11 +164,16 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       _teachers = names;
       _teacher = selected;
       _allLessons = all;
+      _byLoadedDay
+        ..clear()
+        ..addAll(next);
       _lessons = filtered;
       _loading = false;
-      _error = failed > 0
-          ? 'Часть дней не загрузилась ($failed). Потяните вниз, чтобы повторить.'
-          : null;
+      _error = failed == 0
+          ? null
+          : retained > 0
+          ? 'Не удалось подтвердить дни: $failed. Сохранены предыдущие данные за $retained дн. Потяните вниз, чтобы повторить.'
+          : 'Не удалось подтвердить дни: $failed. Потяните вниз, чтобы повторить.';
     });
   }
 
@@ -186,27 +208,23 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     );
     if (!mounted || picked == null) return;
     final length = dayDiff(picked.end, picked.start) + 1;
-    if (length > 90) {
-      final proceed = await showDialog<bool>(
+    if (length > _maxDays) {
+      await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Большой диапазон'),
-          content: Text(
-            'Будет проверено $length дней. Загрузка может занять время и использует сайт колледжа. Продолжить?',
+          content: const Text(
+            'Можно проверить не более 90 дней за раз. Сократите период или проверьте его по частям.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Продолжить'),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Понятно'),
             ),
           ],
         ),
       );
-      if (proceed != true || !mounted) return;
+      return;
     }
     setState(() {
       _from = dateOnly(picked.start);

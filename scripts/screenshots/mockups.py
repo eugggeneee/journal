@@ -6,12 +6,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from frame_finishes import FINISH_TONES, FRAMES, shell
-from journeys import JOURNEYS, journeys
-
-MODES = ('light', 'dark')
-FINISHES = (*MODES, *FINISH_TONES)
-POSTERS = ('overview', 'day', 'schedule', 'journal', 'teacher', 'personalization', *JOURNEYS)
+from frame_finishes import shell
+from gallery_spec import FINISHES, FRAMES, MODES, POSTERS, poster_path
+from journeys import journeys
 
 
 @lru_cache(maxsize=len(FINISHES))
@@ -102,12 +99,6 @@ def phone(canvas, pack, key, finish, center, height, rotation=0):
     canvas.paste((18, 20, 35), (0, 0, *canvas.size), shadow)
     canvas.paste(layer, (x, y), layer)
 
-
-def poster_path(name, mode):
-    # Keep the established public filename for the original appearance of each poster.
-    original = 'dark' if name == 'schedule' else 'light'
-    suffix = '' if mode == original else '-' + mode
-    return f'mockups/{name}{suffix}.webp'
 
 
 def shape(draw, start, curves, corners, fill):

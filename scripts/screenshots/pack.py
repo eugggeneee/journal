@@ -5,13 +5,12 @@ import subprocess
 import hashlib
 import json
 import os
+import re
+import stat
 import sys
 from pathlib import Path
 
-from PIL import Image
-
-from frame_finishes import FRAMES, color_frames
-from mockups import FINISHES, MODES, POSTERS, framed, poster_path, posters
+from gallery_spec import FINISHES, FRAMES, MODES, POSTERS, poster_path
 
 SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-schedule-range teacher-schedule-picker rest-day-mark grade-journal absence-calendar absence-journal home-compact schedule lesson mark absence-quick whole-day grades subject grade-form '
           'absences absence-form tasks task-form settings appearance theme-picker layout schedule-settings '
@@ -20,11 +19,10 @@ SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-sched
 SCENES += [f'tour-{i}' for i in range(1, 10)]
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
-from ipa_info import verified_info
-
-
 def record_build(output, tag, commit):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
+    from ipa_info import verified_info
+
     repo = 'eugggeneee/journal'
     release = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/releases/tags/{tag}']))
     filename = f'Journal-{tag}-ios.ipa'
@@ -46,7 +44,7 @@ def digest(path):
 def recipe_hashes(scenes):
     tool = Path(__file__).resolve().parent
     spec = hashlib.sha256()
-    for file in [tool / 'pack.py', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
+    for file in [tool / 'pack.py', tool / 'gallery_spec.py', tool / 'requirements.txt', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
                  *(FRAMES / f'iphone-{finish}.png' for finish in MODES)]:
         data = file.read_bytes()
         if file.suffix == '.py':
@@ -92,7 +90,75 @@ def complete(root, tag, scenes, commit):
         return False
 
 
+def readme(tag, device):
+    size = device['width'], device['height']
+    return '\n'.join([f'# Journal {tag} · iOS', '',
+             f"{device['model']} · {device['environment']} · iOS {device['os']} · {size[0]} × {size[1]} px.",
+             'Группа 0000. Все записи и имена вымышлены.', '',
+             '[Версия, номер сборки и дата пересборки](build.json)', '',
+             '[Светлая тема](ios/light/) · [Тёмная тема](ios/dark/) · [Рамки PNG](frames/) · [Фирменные макеты](mockups/)', '',
+             'raw — исходный кадр. framed-light и framed-dark — белый и чёрный корпуса на прозрачном фоне.',
+             'В папке frames пять отдельных рамок iPhone 17: White, Black, Lavender, Sage и Mist Blue.', '',
+             '[Персонализация: светлый постер](mockups/personalization.webp) · [Тёмный постер](mockups/personalization-dark.webp)', '',
+             '[Первый запуск: светлый постер](mockups/first-run.webp) · [Тёмный постер](mockups/first-run-dark.webp)', '',
+             '[Интерактивный тур: светлый постер](mockups/interactive-tour.webp) · [Тёмный постер](mockups/interactive-tour-dark.webp)', '',
+             '![Journal — расписание, главная и отметки](mockups/overview.webp)', ''])
+
+def validate_publication(root, tag, ids, commit):
+    # Never decode images on the write-enabled runner. Check layout before hashing.
+    if not isinstance(ids, list) or not all(isinstance(i, str) and re.fullmatch(r'[A-Za-z0-9-]+', i) for i in ids):
+        return False
+    scenes = names(ids)
+    if len(scenes) != 73 or len(set(scenes)) != 73:
+        return False
+    if not re.fullmatch(r'[0-9a-f]{40}', commit):
+        return False
+    if os.environ.get('CHANNEL') not in ('stable', 'beta'):
+        return False
+    expected = media_names(scenes) | {'manifest.json', 'build.json', 'README.md'}
+    dirs = {str(parent) for rel in expected for parent in Path(rel).parents} - {'.'}
+    try:
+        # lstat rejects links without following them, including the bundle root.
+        if not stat.S_ISDIR(root.lstat().st_mode):
+            return False
+        actual = set()
+        for directory, subdirs, files in os.walk(root, followlinks=False):
+            folder = Path(directory)
+            for name in subdirs:
+                child = folder / name
+                if child.relative_to(root).as_posix() not in dirs or not stat.S_ISDIR(child.lstat().st_mode):
+                    return False
+            for name in files:
+                child = folder / name
+                rel = child.relative_to(root).as_posix()
+                info = child.lstat()
+                if rel not in expected or not stat.S_ISREG(info.st_mode):
+                    return False
+                # Reject empty/inordinately large files before reading.
+                ceiling = 128 * 1024 if rel in {'manifest.json', 'build.json', 'README.md'} else 64 * 1024 * 1024
+                if not 0 < info.st_size <= ceiling:
+                    return False
+                actual.add(rel)
+        if actual != expected or not complete(root, tag, scenes, commit):
+            return False
+        manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
+        build = json.loads((root / 'build.json').read_text(encoding='utf-8'))
+        return (
+            set(manifest) == {'specSHA256', 'fixtureSHA256', 'buildSHA256', 'spec', 'fixture', 'channel',
+                              'tag', 'commit', 'group', 'scenes', 'devices', 'files'}
+            and set(build) == {'version', 'buildNumber', 'commit', 'rebuiltAt'}
+            and (root / 'README.md').read_text(encoding='utf-8') == readme(tag, manifest['devices']['ios'])
+        )
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
+
+
 def make(source, output, app, tag, commit):
+    from PIL import Image
+
+    from frame_finishes import color_frames
+    from mockups import framed, posters
+
     ids = json.loads((app / 'assets/icons/icons.json').read_text(encoding='utf-8'))
     scenes = names(ids)
     device = json.loads((source / 'device.json').read_text(encoding='utf-8'))
@@ -126,18 +192,7 @@ def make(source, output, app, tag, commit):
     manifest = {**recipe_hashes(scenes), 'buildSHA256': record_build(output, tag, commit), 'spec': 'gallery-v3', 'fixture': 'trade-0000-v1', 'channel': os.environ['CHANNEL'], 'tag': tag, 'commit': commit, 'group': '0000', 'scenes': scenes,
                 'devices': {'ios': device}, 'files': files}
     (output / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    lines = [f'# Journal {tag} · iOS', '',
-             f"{device['model']} · {device['environment']} · iOS {device['os']} · {size[0]} × {size[1]} px.",
-             'Группа 0000. Все записи и имена вымышлены.', '',
-             '[Версия, номер сборки и дата пересборки](build.json)', '',
-             '[Светлая тема](ios/light/) · [Тёмная тема](ios/dark/) · [Рамки PNG](frames/) · [Фирменные макеты](mockups/)', '',
-             'raw — исходный кадр. framed-light и framed-dark — белый и чёрный корпуса на прозрачном фоне.',
-             'В папке frames пять отдельных рамок iPhone 17: White, Black, Lavender, Sage и Mist Blue.', '',
-             '[Персонализация: светлый постер](mockups/personalization.webp) · [Тёмный постер](mockups/personalization-dark.webp)', '',
-             '[Первый запуск: светлый постер](mockups/first-run.webp) · [Тёмный постер](mockups/first-run-dark.webp)', '',
-             '[Интерактивный тур: светлый постер](mockups/interactive-tour.webp) · [Тёмный постер](mockups/interactive-tour-dark.webp)', '',
-             '![Journal — расписание, главная и отметки](mockups/overview.webp)', '']
-    (output / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
+    (output / 'README.md').write_text(readme(tag, device), encoding='utf-8')
     if not complete(output, tag, scenes, commit):
         raise ValueError('Не удалось подтвердить целостность галереи')
 
@@ -146,5 +201,10 @@ if __name__ == '__main__':
     if sys.argv[1] == 'check':
         ids = json.loads(Path(sys.argv[4]).read_text(encoding='utf-8'))
         print('true' if complete(Path(sys.argv[2]), sys.argv[3], names(ids), sys.argv[5]) else 'false')
+    elif sys.argv[1] == 'verify-publication':
+        root, tag, palette, commit = sys.argv[2:6]
+        ids = json.loads(Path(palette).read_text(encoding='utf-8'))
+        if not validate_publication(Path(root), tag, ids, commit):
+            raise SystemExit('Пак галереи не прошёл проверку публикации.')
     else:
         make(*(Path(s) for s in sys.argv[2:5]), *sys.argv[5:7])

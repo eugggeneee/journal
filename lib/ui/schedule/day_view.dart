@@ -230,7 +230,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     final cachedWarning = st.fromCache && st.note != null;
     final status = st.fromCache
         ? 'Сохранено на устройстве'
-        : 'Обновлено в ${hhmm(schedule.fetchedAt)}';
+        : st.note ?? 'Обновлено в ${hhmm(schedule.fetchedAt)}';
 
     return RefreshIndicator(
       onRefresh: _refreshFromPull,
