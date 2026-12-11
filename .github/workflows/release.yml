@@ -188,8 +188,15 @@ jobs:
             --key-pass env:KEY_PASSWORD \
             --out "$OUT" "$SIGN_DIR/aligned.apk"
           unset KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS
-          CERT="$(LC_ALL=C "$BT/apksigner" verify --print-certs "$OUT")"
-          CERT_SHA256="$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' <<< "$CERT")"
+          CERT="$(LC_ALL=C "$BT/apksigner" verify --verbose --print-certs "$OUT")"
+          if ! grep -Fxq 'Number of signers: 1' <<< "$CERT" \
+            || ! grep -Fxq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$CERT" \
+            || ! grep -Fxq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$CERT"; then
+            echo 'В APK должен быть один подписант; проверки схем v2 и v3 обязательны.' >&2
+            exit 1
+          fi
+          # В разных Build Tools вывод начинается с «Signer #1» или «V3.0 Signer:».
+          CERT_SHA256="$(awk '/^(Signer #[0-9]+|V[0-9]+[.][0-9]+ Signer:) certificate SHA-256 digest:/ {print tolower($NF)}' <<< "$CERT" | sort -u)"
           if [[ "$CERT_SHA256" != "$EXPECTED_CERT" ]]; then
             echo 'APK подписан не сертификатом существующей линии обновления Journal.' >&2
             exit 1
