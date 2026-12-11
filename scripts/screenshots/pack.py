@@ -15,7 +15,9 @@ from mockups import FINISHES, MODES, POSTERS, framed, poster_path, posters
 
 SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-schedule-range teacher-schedule-picker rest-day-mark grade-journal absence-calendar absence-journal home-compact schedule lesson mark absence-quick whole-day grades subject grade-form '
           'absences absence-form tasks task-form settings appearance theme-picker layout schedule-settings '
-          'group bells-week bells-sat bells-short bell-editor absence-settings behavior data').split()
+          'group bells-week bells-sat bells-short bell-editor absence-settings behavior data '
+          'welcome-3-ready weekend-strip weekend-strip-selected').split()
+SCENES += [f'tour-{i}' for i in range(1, 10)]
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'release'))
@@ -44,7 +46,7 @@ def digest(path):
 def recipe_hashes(scenes):
     tool = Path(__file__).resolve().parent
     spec = hashlib.sha256()
-    for file in [tool / 'pack.py', tool / 'mockups.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
+    for file in [tool / 'pack.py', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
                  *(FRAMES / f'iphone-{finish}.png' for finish in MODES)]:
         data = file.read_bytes()
         if file.suffix == '.py':
@@ -79,7 +81,7 @@ def complete(root, tag, scenes, commit):
                 and build['buildNumber'].isdigit() and datetime.fromisoformat(build['rebuiltAt']).tzinfo is not None
                 and manifest.get('channel') == os.environ['CHANNEL']
                 and all(manifest.get(k) == v for k, v in recipe_hashes(scenes).items())
-                and manifest.get('spec') == 'gallery-v2' and manifest.get('fixture') == 'trade-0000-v1' and set(manifest['devices']) == {'ios'}
+                and manifest.get('spec') == 'gallery-v3' and manifest.get('fixture') == 'trade-0000-v1' and set(manifest['devices']) == {'ios'}
                 and manifest['devices']['ios'] == {'model': 'iPhone 17', 'environment': 'iOS Simulator',
                     'os': '26.2', 'width': 1206, 'height': 2622}
                 and manifest.get('group') == '0000' and manifest['scenes'] == scenes and set(files) == expected
@@ -94,8 +96,8 @@ def make(source, output, app, tag, commit):
     ids = json.loads((app / 'assets/icons/icons.json').read_text(encoding='utf-8'))
     scenes = names(ids)
     device = json.loads((source / 'device.json').read_text(encoding='utf-8'))
-    if len(scenes) != 61 or len(set(scenes)) != 61:
-        raise ValueError('gallery-v2 требует 61 различных сцен')
+    if len(scenes) != 73 or len(set(scenes)) != 73:
+        raise ValueError('gallery-v3 требует 73 различных сцен')
     size = None
     for mode in MODES:
         folder = source / mode
@@ -121,7 +123,7 @@ def make(source, output, app, tag, commit):
                 raise ValueError(f'Рамка {finish} должна иметь прозрачные поля')
     posters(output, app / 'docs/logo.png', os.environ['CHANNEL'])
     files = {key: digest(output / key) for key in sorted(media_names(scenes))}
-    manifest = {**recipe_hashes(scenes), 'buildSHA256': record_build(output, tag, commit), 'spec': 'gallery-v2', 'fixture': 'trade-0000-v1', 'channel': os.environ['CHANNEL'], 'tag': tag, 'commit': commit, 'group': '0000', 'scenes': scenes,
+    manifest = {**recipe_hashes(scenes), 'buildSHA256': record_build(output, tag, commit), 'spec': 'gallery-v3', 'fixture': 'trade-0000-v1', 'channel': os.environ['CHANNEL'], 'tag': tag, 'commit': commit, 'group': '0000', 'scenes': scenes,
                 'devices': {'ios': device}, 'files': files}
     (output / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     lines = [f'# Journal {tag} · iOS', '',
@@ -132,6 +134,8 @@ def make(source, output, app, tag, commit):
              'raw — исходный кадр. framed-light и framed-dark — белый и чёрный корпуса на прозрачном фоне.',
              'В папке frames пять отдельных рамок iPhone 17: White, Black, Lavender, Sage и Mist Blue.', '',
              '[Персонализация: светлый постер](mockups/personalization.webp) · [Тёмный постер](mockups/personalization-dark.webp)', '',
+             '[Первый запуск: светлый постер](mockups/first-run.webp) · [Тёмный постер](mockups/first-run-dark.webp)', '',
+             '[Интерактивный тур: светлый постер](mockups/interactive-tour.webp) · [Тёмный постер](mockups/interactive-tour-dark.webp)', '',
              '![Journal — расписание, главная и отметки](mockups/overview.webp)', '']
     (output / 'README.md').write_text('\n'.join(lines), encoding='utf-8')
     if not complete(output, tag, scenes, commit):

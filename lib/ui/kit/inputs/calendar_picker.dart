@@ -50,7 +50,7 @@ class CalendarWeekdays extends StatelessWidget {
                 child: Text(
                   _names[c],
                   style: context.tt.labelMedium?.copyWith(
-                    color: c >= 5 ? cs.tertiary : cs.onSurfaceVariant,
+                    color: c >= 5 ? cs.error : cs.onSurfaceVariant,
                     fontWeight: JournalType.emphasis,
                   ),
                 ),

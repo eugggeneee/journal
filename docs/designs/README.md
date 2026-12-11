@@ -4,7 +4,7 @@
 
 Агентам: [работа в Penpot](../../.agents/skills/journal-penpot/SKILL.md) · [проверка полноты макетов](../../.agents/skills/journal-design-qa/SKILL.md) · [гайдлайны Journal](../STYLE.md).
 
-[Журнал сверки beta.7 Expressive](penpot/beta.7.md) · [актуальный атлас beta.12](penpot/README.md).
+[Журнал сверки beta.7 Expressive](penpot/beta.7.md) · [актуальный атлас beta.14](penpot/README.md).
 
 ## Правило полноты
 

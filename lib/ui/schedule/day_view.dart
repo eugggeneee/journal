@@ -14,6 +14,8 @@ import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/group_picker.dart';
+import '../tour/tour_anchor.dart';
+import '../tour/tour_steps.dart';
 import 'lesson_sheet.dart';
 import 'day_actions.dart';
 import 'day_timeline.dart';
@@ -27,9 +29,11 @@ class DayView extends StatefulWidget {
     required this.date,
     this.refresh = 0,
     required this.onJump,
+    this.tourAnchorsEnabled = true,
   });
   final DateTime date;
   final int refresh;
+  final bool tourAnchorsEnabled;
 
   /// Открыть другой день (например, ближайший учебный из карточки выходного).
   final ValueChanged<DateTime> onJump;
@@ -164,11 +168,15 @@ class _DayViewState extends State<DayView> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const JournalInsets.fromLTRB(16, 8, 16, 0),
-              child: _Heading(
-                widget.date,
-                detail: st?.status == DayStatus.dayOff
-                    ? 'Занятий нет'
-                    : 'Данные расписания дня',
+              child: TourAnchor(
+                target: TourTarget.pullRefresh,
+                enabled: widget.tourAnchorsEnabled,
+                child: _Heading(
+                  widget.date,
+                  detail: st?.status == DayStatus.dayOff
+                      ? 'Занятий нет'
+                      : 'Данные расписания дня',
+                ),
               ),
             ),
           ),
@@ -217,10 +225,17 @@ class _DayViewState extends State<DayView> {
     return RefreshIndicator(
       onRefresh: () => _load(force: true),
       child: ListView(
+        scrollCacheExtent: TourScope.maybeOf(context)?.active == true
+            ? const ScrollCacheExtent.pixels(5000)
+            : null,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const JournalInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          DayToolbar(date: date, slots: slots, store: store),
+          TourAnchor(
+            target: TourTarget.pullRefresh,
+            enabled: widget.tourAnchorsEnabled,
+            child: DayToolbar(date: date, slots: slots, store: store),
+          ),
           if (cachedWarning)
             _CacheBanner(offline: st.note!.startsWith('Нет сети')),
           MarksSection(date: date, store: store, slots: slots),
@@ -232,6 +247,7 @@ class _DayViewState extends State<DayView> {
             selectedLesson: selectedLesson,
             onOpenLesson: onOpenLesson,
             cachedWarning: cachedWarning,
+            tourAnchorsEnabled: widget.tourAnchorsEnabled,
           ),
           Padding(
             padding: const JournalInsets.only(top: 12),

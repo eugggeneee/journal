@@ -1,0 +1,98 @@
+import 'package:material_ui/material_ui.dart';
+
+enum TourCue { none, swipeH, tap, hold, swipeL, pull }
+
+enum TourTarget {
+  dayCard('day-card', 0),
+  quickActions('quick-actions', 0),
+  dayStrip('day-strip', 1),
+  lessonOpen('lesson-open', 1),
+  lessonHold('lesson-hold', 1),
+  taskSwipe('task-swipe', 0),
+  pullRefresh('pull-refresh', 1),
+  tabs('tabs', 2),
+  settings('settings', 0),
+  tabsEnd('tabs-end', 2);
+
+  const TourTarget(this.id, this.tab);
+  final String id;
+  final int tab;
+}
+
+class TourStep {
+  const TourStep(
+    this.target,
+    this.title,
+    this.body,
+    this.icon, [
+    this.cue = TourCue.none,
+  ]);
+
+  final TourTarget target;
+  final String title;
+  final String body;
+  final IconData icon;
+  final TourCue cue;
+
+  static const all = [
+    TourStep(
+      TourTarget.dayCard,
+      'Ход дня',
+      'Текущая пара, минуты до её конца и весь день по звонкам. Стрелка в углу сворачивает карточку в тонкую полоску.',
+      Icons.schedule_rounded,
+    ),
+    TourStep(
+      TourTarget.quickActions,
+      'Быстрые действия',
+      'Отметка, снятие пропуска и пометка — без захода в расписание.',
+      Icons.bolt_outlined,
+    ),
+    TourStep(
+      TourTarget.dayStrip,
+      'Лента дней',
+      'Листайте ленту или само расписание влево и вправо — откроется соседний день. Сб и Вс отмечены красным.',
+      Icons.calendar_today_outlined,
+      TourCue.swipeH,
+    ),
+    TourStep(
+      TourTarget.lessonOpen,
+      'Откройте пару',
+      'Нажмите на пару: подробности, пропуск, отметка и пометка — в одной шторке.',
+      Icons.touch_app_outlined,
+      TourCue.tap,
+    ),
+    TourStep(
+      TourTarget.lessonHold,
+      'Удержите пару',
+      'Короткое удержание отмечает пропуск или снимает его — без лишних шагов.',
+      Icons.pan_tool_alt_outlined,
+      TourCue.hold,
+    ),
+    TourStep(
+      TourTarget.taskSwipe,
+      'Смахните запись',
+      'Смахните запись влево в журнале или списке заданий, чтобы удалить. Отменить можно в сообщении внизу.',
+      Icons.swipe_left_outlined,
+      TourCue.swipeL,
+    ),
+    TourStep(
+      TourTarget.pullRefresh,
+      'Потяните вниз',
+      'Потяните список вниз — расписание обновится с сайта колледжа.',
+      Icons.refresh_rounded,
+      TourCue.pull,
+    ),
+    TourStep(
+      TourTarget.tabs,
+      'Отметки и пропуски',
+      'Средний балл по предметам и учёт пропусков — в двух последних вкладках.',
+      Icons.star_outline_rounded,
+    ),
+    TourStep(
+      TourTarget.settings,
+      'Настройки',
+      'Тема, звонки, копии данных и этот тур. Пройти его снова можно в разделе «Поведение».',
+      Icons.settings_outlined,
+    ),
+  ];
+}

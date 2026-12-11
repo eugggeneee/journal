@@ -15,18 +15,18 @@ import '../app/scope.dart';
 import '../grades/grade_sheet.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
-import '../kit/components/gesture_guide.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
-import '../kit/sheets/sheet.dart';
 import '../schedule/marks.dart';
 import '../settings/settings_button.dart';
 import '../settings/group_picker.dart';
 import '../tasks/task_sheet.dart';
 import '../tasks/task_tile.dart';
 import '../tasks/tasks_page.dart';
+import '../tour/tour_anchor.dart';
+import '../tour/tour_steps.dart';
 import 'day_card.dart';
 import 'day_metrics.dart';
 import 'hero_surface.dart';
@@ -186,12 +186,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             onPressed: () => showGradeSheet(context),
           ),
         const SizedBox(width: 4),
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            color: fg.withValues(alpha: .09),
-            shape: expressiveShape(JournalShape.sunny),
+        TourAnchor(
+          target: TourTarget.settings,
+          enabled: MediaQuery.sizeOf(context).width < 640,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: fg.withValues(alpha: .09),
+              shape: expressiveShape(JournalShape.sunny),
+            ),
+            child: SettingsButton(color: fg),
           ),
-          child: SettingsButton(color: fg),
         ),
       ],
     );
@@ -237,11 +241,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _ => _Recent(store: store, onTab: widget.onTab),
     };
     final sections = <Widget>[
-      Smooth(
-        child: store.settings.tipGestures
-            ? const SizedBox(key: ValueKey('tip-none'), width: double.infinity)
-            : _GestureTip(key: const ValueKey('tip'), store: store),
-      ),
       _HomeMarks(date: day, store: store, slots: slots),
       _LimitNote(store: store, onTab: widget.onTab),
       for (var i = 0; i < shown.length; i++) ...[
@@ -283,6 +282,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   .copyWith(overscroll: false),
               child: CustomScrollView(
                 controller: _scroll,
+                scrollCacheExtent: TourScope.maybeOf(context)?.active == true
+                    ? const ScrollCacheExtent.pixels(5000)
+                    : null,
                 physics: const BouncingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),
                 ),
@@ -728,7 +730,9 @@ class _Week extends StatelessWidget {
                               Text(
                                 weekdayShort(d),
                                 style: tt.labelMedium?.copyWith(
-                                  color: muted,
+                                  color: isWeekend(d) && !sel
+                                      ? cs.error
+                                      : muted,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -1008,12 +1012,17 @@ class _TasksBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < shown.length; i++)
-            SegmentCard(
-              key: ValueKey('home-task-${shown[i].id}'),
-              index: i,
-              count: shown.length,
-              onTap: () => showTaskSheet(context, edit: shown[i]),
-              child: TaskSummary(task: shown[i], store: store),
+            TourAnchor(
+              key: ValueKey('home-task-anchor-${shown[i].id}'),
+              target: TourTarget.taskSwipe,
+              enabled: i == 0,
+              child: SegmentCard(
+                key: ValueKey('home-task-${shown[i].id}'),
+                index: i,
+                count: shown.length,
+                onTap: () => showTaskSheet(context, edit: shown[i]),
+                child: TaskSummary(task: shown[i], store: store),
+              ),
             ),
           if (open.length > 3)
             Padding(
@@ -1038,94 +1047,6 @@ class _TasksBlock extends StatelessWidget {
         ),
         body,
       ],
-    );
-  }
-}
-
-/// Подсказка при первом запуске: одна строка про главный жест и ссылка на все жесты. Закрывается навсегда.
-class _GestureTip extends StatelessWidget {
-  const _GestureTip({super.key, required this.store});
-  final AppStore store;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    final tone = iconTone(context.cs);
-    return Padding(
-      padding: const JournalInsets.only(bottom: 8),
-      child: Container(
-        padding: const JournalInsets.fromLTRB(14, 12, 8, 6),
-        decoration: BoxDecoration(
-          color: tone.bg,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.lightbulb_rounded, color: tone.fg),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Подсказка',
-                        style: tt.titleSmall?.copyWith(
-                          color: tone.fg,
-                          fontWeight: JournalType.heading,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Коротко удержите пару в расписании, чтобы отметить пропуск, а смахните запись влево, чтобы удалить её.',
-                        style: tt.bodyMedium?.copyWith(
-                          color: tone.fg.withValues(alpha: 0.9),
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 4,
-              children: [
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: tone.fg),
-                  onPressed: () {
-                    Haptics.selection();
-                    showAdaptiveSheet<void>(
-                      context,
-                      (_) => const SheetScaffold(
-                        title: 'Жесты',
-                        subtitle: 'Что делают нажатие, удержание и смахивание',
-                        children: [GestureGuide()],
-                      ),
-                    );
-                  },
-                  child: const Text('Все жесты'),
-                ),
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: tone.fg),
-                  onPressed: () {
-                    Haptics.selection();
-                    store.setTipGestures(true);
-                  },
-                  child: const Text(
-                    'Понятно',
-                    style: TextStyle(fontWeight: JournalType.heading),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

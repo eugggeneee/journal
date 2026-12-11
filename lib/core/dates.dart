@@ -49,6 +49,9 @@ DateTime? parseYmd(String s) {
 String weekdayName(DateTime d) => _weekdays[d.weekday - 1];
 String weekdayShort(DateTime d) => _weekdaysShort[d.weekday - 1];
 
+/// Суббота и воскресенье.
+bool isWeekend(DateTime d) => d.weekday >= DateTime.saturday;
+
 String longDate(DateTime d) => '${_weekdays[d.weekday - 1]}, ${d.day} ${_monthsGen[d.month - 1]}';
 String shortDate(DateTime d) => '${d.day} ${_monthsGen[d.month - 1]}';
 String fullDate(DateTime d) => '${d.day} ${_monthsGen[d.month - 1]} ${d.year}';

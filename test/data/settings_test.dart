@@ -164,13 +164,12 @@ void main() {
     }
   });
 
-  test('цели, порядок блоков главной и подсказка сохраняются и читаются', () {
+  test('цели и порядок блоков главной сохраняются и читаются', () {
     final s = Settings(
       goals: {'Математика': 9, 'Физика': 8},
       homeOrder: [kBlockRecent, kBlockMetrics],
       homeHidden: [kBlockWeek],
       weekView: true,
-      tipGestures: true,
     );
     final back = Settings.fromJson(s.toJson());
     expect(back.goals, {'Математика': 9, 'Физика': 8});
@@ -178,7 +177,6 @@ void main() {
     expect(back.homeOrder, [kBlockRecent, kBlockMetrics, kBlockTasks, kBlockTomorrow, kBlockWeek]);
     expect(back.homeHidden, [kBlockWeek]);
     expect(back.weekView, isTrue);
-    expect(back.tipGestures, isTrue);
   });
 
   test('мусор в целях и блоках игнорируется', () {
@@ -200,7 +198,28 @@ void main() {
     expect(s.homeHidden, isEmpty);
     expect(s.goals, isEmpty);
     expect(s.weekView, isFalse);
-    expect(s.tipGestures, isFalse);
+    expect(s.tourDone, isFalse);
+  });
+
+  test('тур сохраняет решение и учитывает завершённый старый профиль', () {
+    for (final value in [false, true]) {
+      final saved = Settings(onboarded: true, tourDone: value).toJson();
+      expect(saved['tr'], value);
+      expect(Settings.fromJson(saved).tourDone, value);
+      const retiredKey = 'tg';
+      final legacy = Settings.fromJson({
+        'group': '6312',
+        'onb': true,
+        retiredKey: value,
+        'goal': {'Физика': 8},
+      });
+      expect(legacy.tourDone, isTrue);
+      expect(legacy.group, '6312');
+      expect(legacy.goals, {'Физика': 8});
+      expect(legacy.toJson().containsKey(retiredKey), isFalse);
+    }
+    expect(Settings.fromJson({'onb': false}).tourDone, isFalse);
+    expect(Settings.fromJson({'group': '6312'}).tourDone, isTrue);
   });
 
   test('задание: сохранение, чтение и повреждённые записи', () {

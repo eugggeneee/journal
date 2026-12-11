@@ -524,7 +524,7 @@ class Settings {
     this.dayCardFolded = false,
     this.autoRefresh = true,
     this.weekView = false,
-    this.tipGestures = false,
+    this.tourDone = false,
     Map<String, int>? goals,
     List<String>? homeOrder,
     List<String>? homeHidden,
@@ -556,7 +556,7 @@ class Settings {
   bool dayCardFolded; // карточка дня на главной свёрнута в тонкую полоску
   bool autoRefresh; // подгружать расписание при запуске и возвращении в приложение
   bool weekView; // расписание показано неделей (на широких экранах)
-  bool tipGestures; // подсказка о жестах при первом запуске уже закрыта
+  bool tourDone; // тур пройден или отклонён
 
   /// Цели по предметам: ключ предмета → целевой средний балл (1…10).
   final Map<String, int> goals;
@@ -591,7 +591,7 @@ class Settings {
         'dc': dayCardFolded,
         'auto': autoRefresh,
         'wv': weekView,
-        'tg': tipGestures,
+        'tr': tourDone,
         'goal': goals,
         'ho': homeOrder,
         'hh': homeHidden,
@@ -608,11 +608,12 @@ class Settings {
       final color = _str(j['tc']).trim();
       final hours = _int(j['ah'], 2);
       final motion = _int(j['mot'], 0);
+      final onboarded = j['onb'] is bool ? j['onb'] as bool : group.isNotEmpty;
       return Settings(
         group: group,
         extraSubjects: ((j['extra'] as List?) ?? const []).map(_str).toList(),
         // если группа уже выбрана — приветствие не показываем
-        onboarded: j['onb'] is bool ? j['onb'] as bool : group.isNotEmpty,
+        onboarded: onboarded,
         confirmedBells: (j['confirmedBells'] as List? ?? []).whereType<String>(),
         followThemeIcon: j['followThemeIcon'] == true,
         themeMode: theme >= 0 && theme <= 2 ? theme : 0,
@@ -623,7 +624,7 @@ class Settings {
         dayCardFolded: j['dc'] is bool ? j['dc'] as bool : false,
         autoRefresh: j['auto'] is bool ? j['auto'] as bool : true,
         weekView: j['wv'] is bool ? j['wv'] as bool : false,
-        tipGestures: j['tg'] is bool ? j['tg'] as bool : false,
+        tourDone: j['tr'] is bool ? j['tr'] as bool : onboarded,
         goals: {
           for (final e in Map<String, dynamic>.from((j['goal'] as Map?) ?? const {}).entries)
             if (e.key.isNotEmpty && _int(e.value, 0) >= 1 && _int(e.value, 0) <= 10) e.key: _int(e.value, 0),

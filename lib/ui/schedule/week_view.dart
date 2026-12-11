@@ -395,8 +395,18 @@ class _WeekPill extends StatelessWidget {
                 padding: const JournalInsets.symmetric(horizontal: 4),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${weekdayShort(date)} ${date.day}',
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: weekdayShort(date),
+                          style: !selected && isWeekend(date)
+                              ? TextStyle(color: cs.error)
+                              : null,
+                        ),
+                        TextSpan(text: ' ${date.day}'),
+                      ],
+                    ),
                     style: context.tt.labelLarge?.copyWith(
                       color: selected ? cs.onPrimary : cs.onSurface,
                     ),

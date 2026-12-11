@@ -8,9 +8,6 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
-import '../kit/components/expressive.dart';
-import '../kit/components/gesture_guide.dart';
-import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/selectors.dart';
@@ -19,8 +16,10 @@ import '../kit/sheets/sheet.dart';
 import '../settings/bells_page.dart';
 import '../settings/group_picker.dart';
 import '../settings/theme_widgets.dart';
+import 'start_art.dart';
+import 'start_progress.dart';
 
-/// Пять шагов: знакомство, возможности, жесты, группа и стартовые настройки.
+/// Знакомство, возможности, группа, оформление и предложение тура.
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key});
 
@@ -30,11 +29,14 @@ class OnboardingFlow extends StatefulWidget {
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
   static const _count = 5;
-  static const _groupPage = 3;
+  static const _groupPage = 2;
+  static const _lookPage = 3;
+  static const _offerPage = 4;
 
   PageController _controller = PageController();
   int _page = 0;
   bool _initialized = false;
+  bool _finishing = false;
 
   @override
   void didChangeDependencies() {
@@ -70,18 +72,40 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   void _next() {
+    if (_page >= _offerPage) return;
     Haptics.selection();
-    if (_page == _count - 1) {
-      unawaited(StoreScope.repoOf(context).prefetch(respectSetting: false));
-      StoreScope.of(context).finishOnboarding();
+    _go(_page + 1);
+  }
+
+  void _finish({required bool startTour}) {
+    if (_finishing) return;
+    _finishing = true;
+    Haptics.selection();
+    final store = StoreScope.of(context);
+    unawaited(StoreScope.repoOf(context).prefetch(respectSetting: false));
+    if (startTour) {
+      store.requestTour();
     } else {
-      _go(_page + 1);
+      store.setTourDone(true);
     }
+    store.finishOnboarding();
   }
 
   void _prev() {
     if (_page > 0) _go(_page - 1);
   }
+
+  Widget _back(BuildContext context, {double size = 56}) =>
+      IconButton.filledTonal(
+        tooltip: 'Назад',
+        onPressed: _prev,
+        style: IconButton.styleFrom(
+          minimumSize: Size.square(size),
+          backgroundColor: context.cs.surfaceContainerHigh,
+          foregroundColor: context.cs.onSurface,
+        ),
+        icon: const Icon(Icons.arrow_back_rounded),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +114,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     final canNext =
         _page < _groupPage ||
         (store.hasGroup && (store.onboarded || store.bellsReady));
+    final offer = _page == _offerPage;
+    final footerButton = FilledButton.styleFrom(minimumSize: const Size(0, 56));
     return PopScope(
       canPop: _page == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -111,48 +137,59 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       children: [
                         _welcome(context),
                         _features(context),
-                        _gestures(context),
                         _group(context, store),
-                        _settings(context, store),
+                        _look(context, store),
+                        _offer(context),
                       ],
                     ),
                   ),
                   Padding(
                     padding: const JournalInsets.fromLTRB(16, 8, 16, 16),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _StepWave(index: _page, count: _count),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            if (_page > 0) ...[
-                              IconButton.filledTonal(
-                                tooltip: 'Назад',
-                                onPressed: _prev,
-                                style: IconButton.styleFrom(
-                                  minimumSize: const Size.square(56),
-                                  backgroundColor: cs.surfaceContainerHigh,
-                                  foregroundColor: cs.onSurface,
-                                ),
-                                icon: const Icon(Icons.arrow_back_rounded),
-                              ),
-                              const SizedBox(width: 12),
-                            ],
-                            Expanded(
-                              child: FilledButton(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 56),
-                                ),
-                                onPressed: canNext ? _next : null,
-                                child: Text(
-                                  _page == _count - 1 ? 'Начать' : 'Продолжить',
-                                ),
-                              ),
+                        if (_page == 0) ...[
+                          _privacyNotice(context),
+                          const SizedBox(height: 12),
+                        ],
+                        StartProgress(index: _page, count: _count),
+                        SizedBox(height: offer ? 20 : 16),
+                        if (offer) ...[
+                          FilledButton.tonal(
+                            style: footerButton,
+                            onPressed: () => _finish(startTour: false),
+                            child: const Text(
+                              'Сразу в приложение',
+                              textAlign: TextAlign.center,
                             ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            style: footerButton,
+                            onPressed: () => _finish(startTour: true),
+                            icon: const Icon(Icons.explore_outlined),
+                            label: const Text(
+                              'Показать приложение',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ] else
+                          Row(
+                            children: [
+                              if (_page > 0) ...[
+                                _back(context),
+                                const SizedBox(width: 12),
+                              ],
+                              Expanded(
+                                child: FilledButton(
+                                  style: footerButton,
+                                  onPressed: canNext ? _next : null,
+                                  child: const Text('Продолжить'),
+                                ),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                   ),
@@ -170,30 +207,52 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     required String title,
     required String description,
     bool intro = false,
+    bool offer = false,
+    bool interactiveArtwork = false,
+    String? eyebrow,
     List<Widget> children = const [],
   }) => LayoutBuilder(
     builder: (context, box) {
       final cs = context.cs;
       // Preserve room for controls on smaller screens and at large text scales.
       final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
-      final height = (box.maxHeight * (largeText ? .36 : .58))
-          .clamp(0, math.min(390.0, box.maxWidth))
-          .toDouble();
+      final available = box.maxHeight * (largeText ? .36 : .58);
+      final maxArt = intro ? 390.0 : (offer ? 320.0 : 344.0);
+      final minArt = interactiveArtwork ? 148.0 : (offer ? 64.0 : 0.0);
+      final height = math.max(minArt, math.min(available, maxArt));
+      final titleWidget = Text(
+        title,
+        style: (intro ? context.tt.displayLarge : context.tt.displaySmall)
+            ?.copyWith(
+              color: cs.onSurface,
+              fontSize: intro
+                  ? math.min(84.0, box.maxWidth * .21)
+                  : (offer
+                        ? ((box.maxWidth - 48) / 8).clamp(24.0, 44.0)
+                        : null),
+              fontWeight: intro ? FontWeight.w900 : FontWeight.w800,
+              height: 1.02,
+            ),
+      );
       return ListView(
         padding: const JournalInsets.only(bottom: 12),
         children: [
           SizedBox(
             height: height,
-            child: LayoutBuilder(
-              builder: (context, artBox) => ClipRect(
-                child: Center(
-                  child: SizedBox(
-                    width: math.min(artBox.maxWidth, artBox.maxHeight),
-                    height: artBox.maxHeight,
-                    child: artwork,
-                  ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Padding(
+                  padding: const JournalInsets.symmetric(horizontal: 16),
+                  child: Center(child: artwork),
                 ),
-              ),
+                if (offer)
+                  PositionedDirectional(
+                    top: 8,
+                    start: 16,
+                    child: _back(context, size: 48),
+                  ),
+              ],
             ),
           ),
           Padding(
@@ -201,23 +260,22 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (intro) ...[
+                if (eyebrow != null) ...[
                   Text(
-                    'Дневник студента МГТЭК',
+                    eyebrow,
                     style: context.tt.labelLarge?.copyWith(color: cs.primary),
                   ),
                   const SizedBox(height: 8),
                 ],
                 Semantics(
                   header: true,
-                  child: Text(
-                    title,
-                    style:
-                        (intro
-                                ? context.tt.displayMedium
-                                : context.tt.displaySmall)
-                            ?.copyWith(color: cs.onSurface),
-                  ),
+                  child: intro
+                      ? FittedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          fit: BoxFit.scaleDown,
+                          child: titleWidget,
+                        )
+                      : titleWidget,
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -239,169 +297,76 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   );
 
   Widget _welcome(BuildContext context) => _screen(
-    artwork: _EchoArtwork(
-      form: JournalShape.softCookie,
-      child: _BrandBell(active: _page == 0),
-    ),
+    artwork: StartArt(scene: StartScene.welcome, active: _page == 0),
+    eyebrow: 'Дневник студента МГТЭК',
     intro: true,
+    interactiveArtwork: true,
     title: 'Journal',
-    description: 'Расписание группы, отметки и пропуски — просто и красиво.',
-    children: [
-      const SizedBox(height: 32),
-      Row(
-        children: [
-          Icon(
-            Icons.verified_user_outlined,
-            size: 16,
-            color: context.cs.onSurfaceVariant,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Данные хранятся только на вашем устройстве',
-              style: context.tt.bodySmall?.copyWith(
-                color: context.cs.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ],
+    description: 'Расписание, отметки и пропуски — в одном месте.',
   );
 
-  static const _featureItems = [
-    (
-      Icons.calendar_today_rounded,
-      'Расписание',
-      'Расписание группы на любую дату. Загруженные дни доступны без интернета.',
+  Widget _privacyNotice(BuildContext context) => Padding(
+    padding: const JournalInsets.symmetric(horizontal: 8),
+    child: Row(
+      children: [
+        Icon(
+          Icons.verified_user_outlined,
+          size: 16,
+          color: context.cs.onSurfaceVariant,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Данные остаются на вашем устройстве',
+            style: context.tt.bodySmall?.copyWith(
+              color: context.cs.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
     ),
-    (
-      Icons.star_outline_rounded,
-      'Отметки',
-      'Отметки по 10-балльной шкале и средний балл по каждому предмету.',
-    ),
-    (
-      Icons.event_busy_outlined,
-      'Пропуски',
-      'Пропуск одним нажатием на пару или сразу на весь день.',
-    ),
-  ];
+  );
 
-  Widget _features(BuildContext context) {
-    final cs = context.cs;
-    void showFeatures() => showAdaptiveSheet<void>(
-      context,
-      (_) => const SheetScaffold(
-        title: 'Всё под рукой',
-        children: [GuideRows(_featureItems, plain: true)],
-      ),
-    );
-    return _screen(
-      title: 'Всё под\nрукой',
-      description: 'Расписание, отметки и пропуски — в одном месте, загруженные дни доступны без интернета.',
-      artwork: _ArtworkAction(
-        label: 'Подробнее: расписание, отметки и пропуски',
-        onTap: showFeatures,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final size = box.maxWidth;
-            return Stack(
-              clipBehavior: Clip.none,
+  Widget _features(BuildContext context) => _screen(
+    title: 'Всё для\nучёбы',
+    description:
+        'Расписание на любой день, отметки со средним баллом и учёт пропусков.',
+    artwork: StartArt(scene: StartScene.features, active: _page == 1),
+    children: [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: context.cs.secondaryContainer,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(JournalLayout.shapeL),
+            ),
+          ),
+          child: Padding(
+            padding: const JournalInsets.fromLTRB(12, 8, 12, 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Positioned(
-                  left: size * .02,
-                  top: size * .18,
-                  child: _ArtShape(
-                    size: size * .62,
-                    color: cs.primaryContainer,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(size * .15),
-                    ),
-                    child: Icon(
-                      _featureItems[0].$1,
-                      color: cs.onPrimaryContainer,
-                      size: size * .12,
-                    ),
-                  ),
+                Icon(
+                  Icons.offline_bolt_outlined,
+                  size: 18,
+                  color: context.cs.onSecondaryContainer,
                 ),
-                Positioned(
-                  right: size * .02,
-                  top: size * .07,
-                  child: _ArtShape(
-                    size: size * .51,
-                    color: cs.primary,
-                    shape: MaterialShapeBorder(
-                      shape: MaterialShapes.cookie4Sided,
-                    ),
-                    child: Icon(
-                      _featureItems[1].$1,
-                      color: cs.onPrimary,
-                      size: size * .12,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: size * .08,
-                  bottom: size * .03,
-                  child: _ArtShape(
-                    size: size * .50,
-                    color: cs.tertiaryContainer,
-                    shape: MaterialShapeBorder(
-                      shape: MaterialShapes.clover4Leaf,
-                    ),
-                    child: Icon(
-                      _featureItems[2].$1,
-                      color: cs.onTertiaryContainer,
-                      size: size * .12,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Открывайте загруженные дни без интернета',
+                    style: context.tt.labelMedium?.copyWith(
+                      color: context.cs.onSecondaryContainer,
                     ),
                   ),
                 ),
               ],
-            );
-          },
+            ),
+          ),
         ),
       ),
-    );
-  }
-
-  Widget _gestures(BuildContext context) => _screen(
-    title: 'Жесты',
-    description: 'Нажмите на пару, удержите, смахните влево или потяните вниз — приложение устроено под пальцы.',
-    artwork: _ArtworkAction(
-      label: 'Все жесты',
-      onTap: () => showAdaptiveSheet<void>(
-        context,
-        (_) => const SheetScaffold(title: 'Жесты', children: [GestureGuide()]),
-      ),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final size = box.maxWidth;
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              for (final ratio in [.40, .60, .80, 1.0])
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: context.cs.primary, width: 2),
-                  ),
-                  child: SizedBox.square(dimension: size * ratio),
-                ),
-              _ArtShape(
-                size: size * .33,
-                color: context.cs.primary,
-                shape: expressiveShape(JournalShape.cookie),
-                child: Icon(
-                  Icons.pan_tool_alt_outlined,
-                  color: context.cs.onPrimary,
-                  size: size * .115,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ),
+    ],
   );
 
   Widget _group(BuildContext context, AppStore store) {
@@ -411,42 +376,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     return _screen(
       title: 'Ваша\nгруппа',
       description:
-          'Выберите группу из списка на сайте колледжа или введите её номер.',
-      artwork: _EchoArtwork(
-        form: JournalShape.softCookie,
-        child: FractionallySizedBox(
-          widthFactor: .77,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    hasGroup ? group : '0000',
-                    style: JournalType.countdown.copyWith(color: cs.primary),
-                  ),
-                ),
-              ),
-              FractionallySizedBox(
-                widthFactor: .80,
-                child: ExpressiveProgress(
-                  value: 1,
-                  color: cs.primary,
-                  height: 14,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+          'Выберите группу из списка колледжа, затем подтвердите время пар.',
+      artwork: StartArt(scene: StartScene.group, active: _page == _groupPage),
       children: [
         _SetupTile(
           icon: Icons.groups_outlined,
           title: hasGroup ? 'Группа $group' : 'Выбрать группу',
-          subtitle: hasGroup
-              ? 'Нажмите, чтобы сменить'
-              : 'Нажмите, чтобы открыть список',
+          subtitle: hasGroup ? 'Изменить' : 'Откроется список',
           onTap: () {
             Haptics.selection();
             showGroupSheet(
@@ -490,67 +426,24 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     );
   }
 
-  Widget _settings(BuildContext context, AppStore store) {
-    final cs = context.cs;
+  Widget _look(BuildContext context, AppStore store) {
     return _screen(
-      title: 'Под себя',
-      description: 'Тема, цвет и поведение — потом всё меняется в настройках.',
-      artwork: _ArtworkAction(
-        label: 'Выбрать цвет темы',
-        onTap: () => showThemeColorSheet(context),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final size = box.maxWidth;
-            Widget shape(
-              double ratio,
-              Color color,
-              Alignment alignment, {
-              Widget? child,
-            }) => Align(
-              alignment: alignment,
-              child: _ArtShape(
-                size: size * ratio,
-                color: color,
-                shape: expressiveShape(JournalShape.softCookie),
-                child: child,
-              ),
-            );
-            return Stack(
-              children: [
-                shape(.26, cs.secondary, const Alignment(-.98, .36)),
-                shape(.31, cs.tertiary, const Alignment(-.53, -.21)),
-                shape(
-                  .32,
-                  context.accents.mint.strong ?? context.accents.mint.fg,
-                  const Alignment(.58, -.21),
-                ),
-                shape(
-                  .27,
-                  context.accents.sun.strong ?? context.accents.sun.fg,
-                  const Alignment(.96, .33),
-                ),
-                shape(
-                  .50,
-                  cs.primary,
-                  Alignment.center,
-                  child: Icon(
-                    Icons.check_rounded,
-                    color: cs.onPrimary,
-                    size: size * .15,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
+      title: 'Оформление',
+      interactiveArtwork: true,
+      description:
+          'Выберите тему и цвет. Всё можно изменить позже в настройках.',
+      artwork: StartArt(
+        scene: StartScene.appearance,
+        active: _page == _lookPage,
+        onOpenPalette: () => showThemeColorSheet(context),
       ),
       children: [
-        const ThemeSelector(),
+        const ThemeSelector(showIcons: false, minimumHeight: 52),
         const SizedBox(height: 8),
         _SetupTile(
           icon: Icons.tune_rounded,
           title: 'Цвет и поведение',
-          subtitle: 'Палитра, виброотклик и автообновление',
+          subtitle: 'Палитра, вибрация, автообновление',
           onTap: () => showAdaptiveSheet<void>(context, (sheetContext) {
             final settings = StoreScope.of(sheetContext).settings;
             return SheetScaffold(
@@ -583,6 +476,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       ],
     );
   }
+
+  Widget _offer(BuildContext context) => _screen(
+    title: 'Короткий тур\nпо приложению',
+    description:
+        'Покажем главное прямо на экранах: ход дня и расписание. Около минуты.',
+    eyebrow: 'Всё готово',
+    artwork: StartArt(scene: StartScene.offer, active: _page == _offerPage),
+    offer: true,
+  );
 }
 
 class _SetupTile extends StatelessWidget {
@@ -610,198 +512,6 @@ class _SetupTile extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
-    ),
-  );
-}
-
-class _ArtworkAction extends StatelessWidget {
-  const _ArtworkAction({
-    required this.label,
-    required this.onTap,
-    required this.child,
-  });
-  final String label;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    key: ValueKey(label),
-    button: true,
-    label: label,
-    child: Tooltip(
-      message: label,
-      excludeFromSemantics: true,
-      child: InkWell(onTap: onTap, child: child),
-    ),
-  );
-}
-
-class _EchoArtwork extends StatelessWidget {
-  const _EchoArtwork({required this.form, required this.child});
-  final JournalShape form;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final cs = context.cs;
-      final size = box.biggest.shortestSide;
-      return Stack(
-        alignment: Alignment.center,
-        children: [
-          _ArtShape(
-            size: size * .98,
-            color: cs.primaryContainer,
-            shape: expressiveShape(form),
-          ),
-          _ArtShape(
-            size: size * .80,
-            color: Color.alphaBlend(
-              cs.primary.withValues(alpha: .10),
-              cs.primaryContainer,
-            ),
-            shape: expressiveShape(form),
-          ),
-          _ArtShape(
-            size: size * .64,
-            color: Color.alphaBlend(
-              cs.primary.withValues(alpha: .13),
-              cs.primaryContainer,
-            ),
-            shape: expressiveShape(form),
-          ),
-          child,
-        ],
-      );
-    },
-  );
-}
-
-class _ArtShape extends StatelessWidget {
-  const _ArtShape({
-    required this.size,
-    required this.color,
-    required this.shape,
-    this.child,
-  });
-  final double size;
-  final Color color;
-  final ShapeBorder shape;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: ShapeDecoration(color: color, shape: shape),
-    child: child,
-  );
-}
-
-class _StepWave extends StatelessWidget {
-  const _StepWave({required this.index, required this.count});
-  final int index;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Шаг ${index + 1} из $count',
-    excludeSemantics: true,
-    child: Padding(
-      padding: const JournalInsets.only(left: 8),
-      child: Row(
-        children: [
-          for (var i = 0; i < count; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            if (i == index)
-              SizedBox(
-                width: 40,
-                child: ExpressiveProgress(
-                  value: 1,
-                  color: context.cs.primary,
-                  height: 12,
-                ),
-              )
-            else
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.cs.outlineVariant,
-                  shape: BoxShape.circle,
-                ),
-                child: const SizedBox.square(dimension: 8),
-              ),
-          ],
-        ],
-      ),
-    ),
-  );
-}
-
-/// Сохраняет интерактивный колокольчик, используя оригинальный логотип из Penpot.
-class _BrandBell extends StatefulWidget {
-  const _BrandBell({required this.active});
-  final bool active;
-
-  @override
-  State<_BrandBell> createState() => _BrandBellState();
-}
-
-class _BrandBellState extends State<_BrandBell>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _swing = AnimationController(vsync: this);
-
-  void _play() {
-    Haptics.selection();
-    if (!widget.active || context.reduceMotion || Motion.level != 0) return;
-    _swing.duration = Motion.ms(850);
-    _swing.forward(from: 0);
-  }
-
-  @override
-  void didUpdateWidget(_BrandBell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!widget.active) _swing.reset();
-  }
-
-  @override
-  void dispose() {
-    _swing.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FractionallySizedBox(
-    widthFactor: .49,
-    child: AspectRatio(
-      aspectRatio: 1,
-      child: Semantics(
-        button: true,
-        label: 'Позвонить в колокольчик',
-        onTap: _play,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: _play,
-          child: AnimatedBuilder(
-            animation: _swing,
-            builder: (_, child) {
-              final t = _swing.value;
-              return Transform.rotate(
-                angle: .14 * math.sin(t * math.pi * 6) * (1 - t),
-                child: child,
-              );
-            },
-            child: Image.asset(
-              'assets/icons/preview/brand-${context.isDark ? 'dark' : 'light'}.png',
-              fit: BoxFit.contain,
-              cacheWidth: 512,
-              excludeFromSemantics: true,
-            ),
-          ),
-        ),
-      ),
     ),
   );
 }
