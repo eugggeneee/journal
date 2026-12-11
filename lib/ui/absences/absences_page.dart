@@ -12,6 +12,7 @@ import '../kit/animation/reveal.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
+import '../kit/components/record_list.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/settings_button.dart';
@@ -35,6 +36,8 @@ class _AbsencesPageState extends State<AbsencesPage>
   int _filter = 0; // 0 все, 1 без уважительной, 2 по уважительной
   final FreshTracker _fresh = FreshTracker();
   final FreshTracker _freshSubjects = FreshTracker();
+  final _projection = RecordProjection<Absence, _AbsenceRecords>();
+  _AbsenceRecords? _tracked;
 
   @override
   void initState() {
@@ -64,14 +67,17 @@ class _AbsencesPageState extends State<AbsencesPage>
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final empty = store.absences.isEmpty;
-    final stats = AbsenceStats.of(store.absences);
+    final records = _projection.read(store.absences, _AbsenceRecords.new);
+    final empty = records.source.isEmpty;
+    final stats = records.stats;
     final now = journalNow();
     final semester = store.semesterOn(now);
-    final monthHours = monthUnexcusedHours(store.absences, now);
-    final semesterHours = semesterUnexcusedHours(store.absences, semester);
-    _fresh.sync(store.absences.map((a) => a.id));
-    _freshSubjects.sync(stats.bySubjectHours.keys);
+    final (monthHours, semesterHours) = records.limits(now, semester);
+    if (!identical(_tracked, records)) {
+      _tracked = records;
+      _fresh.sync(records.source.map((a) => a.id));
+      _freshSubjects.sync(stats.bySubjectHours.keys);
+    }
 
     final switcher = ExpressiveSwitch<int>(
       segments: const [
@@ -148,29 +154,25 @@ class _AbsencesPageState extends State<AbsencesPage>
                     const SizedBox(height: 4),
                     AbsenceHeatmap(
                       store: store,
+                      recordsToken: records,
                       initialMonth: _calendarMonth,
                       onMonthChanged: (month) => _calendarMonth = month,
                     ),
                   ],
                 ),
-                ..._subjects(context, stats),
+                ..._subjects(records),
               ] else
-                ..._journal(context, store),
+                ..._journal(context, store, records),
             ],
     );
   }
 
-  List<Widget> _journal(BuildContext context, AppStore store) {
-    final sorted =
-        store.absences
-            .where(
-              (a) => _filter == 0 || (_filter == 1 ? !a.excused : a.excused),
-            )
-            .toList()
-          ..sort((a, b) {
-            final c = b.date.compareTo(a.date);
-            return c != 0 ? c : a.lesson.compareTo(b.lesson);
-          });
+  List<Widget> _journal(
+    BuildContext context,
+    AppStore store,
+    _AbsenceRecords records,
+  ) {
+    final rows = records.journal(_filter);
     return [
       SliverFilterRow(
         label: const [
@@ -192,64 +194,98 @@ class _AbsencesPageState extends State<AbsencesPage>
           onSelected: (v) => setState(() => _filter = v),
         ),
       ),
-      if (sorted.isEmpty)
+      if (rows.entries.isEmpty)
         const FadeInSlivers(
           key: ValueKey('absence-filter-empty'),
           slivers: [SliverNote('Нет пропусков с таким фильтром')],
         ),
-      if (sorted.isNotEmpty)
-        Inset(
+      if (rows.entries.isNotEmpty)
+        RecordSliver<Absence>(
           top: 16,
-          children: [
-            for (var i = 0; i < sorted.length; i++)
-              Reveal(
-                key: ValueKey('ab-${sorted[i].id}'),
-                animate: _fresh.isFresh(sorted[i].id),
-                child: _AbsenceTile(
-                  absence: sorted[i],
-                  store: store,
-                  index: i,
-                  count: sorted.length,
-                ),
-              ),
-          ],
+          rows: rows,
+          itemBuilder: (_, i, absence, key) => Reveal(
+            key: key,
+            animate: _fresh.isFresh(absence.id),
+            child: _AbsenceTile(
+              absence: absence,
+              store: store,
+              index: i,
+              count: rows.entries.length,
+            ),
+          ),
         ),
     ];
   }
 
-  List<Widget> _subjects(BuildContext context, AbsenceStats stats) {
-    final entries = stats.bySubjectHours.entries.toList()
-      ..sort((a, b) {
-        final c = b.value.compareTo(a.value);
-        return c != 0 ? c : a.key.compareTo(b.key);
-      });
-    final maxV = entries.isEmpty ? 1 : entries.first.value;
+  List<Widget> _subjects(_AbsenceRecords records) {
+    final stats = records.stats;
+    final rows = records.subjects;
+    final maxV = rows.entries.isEmpty ? 1 : rows.entries.first.value;
     return [
-      Inset(
+      RecordSliver<MapEntry<String, int>>(
         top: 8,
-        children: [
-          SectionHeader(
-            'Часы по предметам',
-            trailing: subjectsText(entries.length),
+        rows: rows,
+        header: SectionHeader(
+          'Часы по предметам',
+          trailing: subjectsText(rows.entries.length),
+        ),
+        itemBuilder: (_, i, entry, key) => Reveal(
+          key: key,
+          animate: _freshSubjects.isFresh(entry.key),
+          child: _SubjectCard(
+            name: entry.key.isEmpty ? 'Без предмета' : entry.key,
+            hours: entry.value,
+            records: stats.bySubjectCount[entry.key] ?? 0,
+            last: stats.lastBySubject[entry.key],
+            share: entry.value / maxV,
+            index: i,
+            count: rows.entries.length,
           ),
-          for (var i = 0; i < entries.length; i++)
-            Reveal(
-              key: ValueKey('subj-${entries[i].key}'),
-              animate: _freshSubjects.isFresh(entries[i].key),
-              child: _SubjectCard(
-                name: entries[i].key.isEmpty ? 'Без предмета' : entries[i].key,
-                hours: entries[i].value,
-                records: stats.bySubjectCount[entries[i].key] ?? 0,
-                last: stats.lastBySubject[entries[i].key],
-                share: entries[i].value / maxV,
-                index: i,
-                count: entries.length,
-              ),
-            ),
-        ],
+        ),
       ),
     ];
   }
+}
+
+class _AbsenceRecords {
+  _AbsenceRecords(this.source);
+
+  final List<Absence> source;
+  late final AbsenceStats stats = AbsenceStats.of(source);
+  late final subjects = RecordRows<MapEntry<String, int>>(
+    stats.bySubjectHours.entries.toList()..sort((a, b) {
+      final c = b.value.compareTo(a.value);
+      return c != 0 ? c : a.key.compareTo(b.key);
+    }),
+    (subject) => 'subj-${subject.key}',
+  );
+  final _journals = <int, RecordRows<Absence>>{};
+  (int, int, DateTime, DateTime)? _limitsKey;
+  (int, int)? _limits;
+
+  (int, int) limits(DateTime now, Semester semester) {
+    final key = (now.year, now.month, semester.start, semester.end);
+    if (key == _limitsKey) return _limits!;
+    _limitsKey = key;
+    return _limits = (
+      monthUnexcusedHours(source, now),
+      semesterUnexcusedHours(source, semester),
+    );
+  }
+
+  RecordRows<Absence> journal(int filter) => _journals.putIfAbsent(
+    filter,
+    () => RecordRows<Absence>(
+      source
+          .where((a) => filter == 0 || (filter == 1 ? !a.excused : a.excused))
+          .toList()
+        ..sort((a, b) {
+          final c = b.date.compareTo(a.date);
+          return c != 0 ? c : a.lesson.compareTo(b.lesson);
+        }),
+      (absence) => 'ab-${absence.id}',
+    ),
+  );
 }
 
 /// Карточка предмета в обзоре пропусков: устроена так же, как карточка предмета в отметках.

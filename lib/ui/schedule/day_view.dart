@@ -9,6 +9,7 @@ import '../../logic/schedule/day_rules.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/visible_clock.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
@@ -30,10 +31,12 @@ class DayView extends StatefulWidget {
     this.refresh = 0,
     required this.onJump,
     this.tourAnchorsEnabled = true,
+    this.visible = true,
   });
   final DateTime date;
   final int refresh;
   final bool tourAnchorsEnabled;
+  final bool visible;
 
   /// Открыть другой день (например, ближайший учебный из карточки выходного).
   final ValueChanged<DateTime> onJump;
@@ -42,33 +45,26 @@ class DayView extends StatefulWidget {
   State<DayView> createState() => _DayViewState();
 }
 
-class _DayViewState extends State<DayView> {
+class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   DayState? _st;
   bool _started = false;
   int _gen = 0;
-  Timer? _tick;
-  late int _sampledMinute;
+  late DateTime _sampled = journalNow();
   int? _selectedLesson;
 
-  int _minuteOf(DateTime now) => now.hour * 60 + now.minute;
+  @override
+  bool get clockContentVisible => widget.visible;
 
   @override
-  void initState() {
-    super.initState();
-    _sampledMinute = _minuteOf(journalNow());
-    // Сегодня: раз в полминуты обновляем карточку «Сейчас» и шкалу дня.
-    if (sameDay(widget.date, today())) {
-      _tick = Timer.periodic(Motion.refreshTick, (_) {
-        if (!mounted ||
-            WidgetsBinding.instance.lifecycleState !=
-                AppLifecycleState.resumed) {
-          return;
-        }
-        final minute = _minuteOf(journalNow());
-        if (minute != _sampledMinute) {
-          setState(() => _sampledMinute = minute);
-        }
-      });
+  Duration? nextClockTick(DateTime now) =>
+      sameDay(widget.date, now) ? Motion.refreshTick : null;
+
+  @override
+  void onVisibleClock(DateTime now, {required bool resumed}) {
+    if (!sameDay(_sampled, now) ||
+        _sampled.hour != now.hour ||
+        _sampled.minute != now.minute) {
+      setState(() => _sampled = now);
     }
   }
 
@@ -76,12 +72,6 @@ class _DayViewState extends State<DayView> {
   void didUpdateWidget(DayView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.refresh != oldWidget.refresh) _load(force: true);
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
   }
 
   @override
@@ -106,7 +96,8 @@ class _DayViewState extends State<DayView> {
         .load(widget.date, force: force)
         .catchError((_) => const DayState(DayStatus.error));
     if (!mounted || gen != _gen) return;
-    setState(() => _st = st);
+    _st = st;
+    if (visibleClockActive) setState(() {});
   }
 
   Future<void> _refreshFromPull() {
@@ -127,7 +118,7 @@ class _DayViewState extends State<DayView> {
           // безопасных областей, а не только по ширине окна.
           if (box.maxWidth < 720 || slots.isEmpty)
             return _dayList(store, st!, schedule);
-          final now = journalNow();
+          final now = _sampled;
           final mins = now.hour * 60 + now.minute;
           final active = sameDay(widget.date, now)
               ? slots.where((slot) {
@@ -264,7 +255,7 @@ class _DayViewState extends State<DayView> {
             date: date,
             slots: slots,
             store: store,
-            now: journalNow(),
+            now: _sampled,
             selectedLesson: selectedLesson,
             onOpenLesson: onOpenLesson,
             cachedWarning: cachedWarning,

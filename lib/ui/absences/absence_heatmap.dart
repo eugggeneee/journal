@@ -20,10 +20,12 @@ class AbsenceHeatmap extends StatefulWidget {
   const AbsenceHeatmap({
     super.key,
     required this.store,
+    this.recordsToken,
     this.initialMonth,
     this.onMonthChanged,
   });
   final AppStore store;
+  final Object? recordsToken;
   final DateTime? initialMonth;
   final ValueChanged<DateTime>? onMonthChanged;
 
@@ -35,6 +37,8 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
   late DateTime _month =
       widget.initialMonth ?? DateTime(journalNow().year, journalNow().month);
   int _cacheVersion = -1;
+  AppStore? _cacheStore;
+  Object? _cacheToken;
   final Map<String, MonthAbsences> _months = {};
 
   /// Куда листали в последний раз: 1 — вперёд, -1 — назад (задаёт сторону въезда нового месяца).
@@ -117,7 +121,11 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final tt = context.tt;
-    if (_cacheVersion != widget.store.absencesVersion) {
+    if (!identical(_cacheStore, widget.store) ||
+        !identical(_cacheToken, widget.recordsToken) ||
+        _cacheVersion != widget.store.absencesVersion) {
+      _cacheStore = widget.store;
+      _cacheToken = widget.recordsToken;
       _cacheVersion = widget.store.absencesVersion;
       _months.clear();
     }

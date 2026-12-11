@@ -11,6 +11,7 @@ import '../kit/animation/reveal.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
+import '../kit/components/record_list.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -30,14 +31,20 @@ class _GradesPageState extends State<GradesPage> {
   String? _filter; // предмет в журнале
   final FreshTracker _freshGrades = FreshTracker();
   final FreshTracker _freshSubjects = FreshTracker();
+  final _projection = RecordProjection<Grade, _GradeRecords>();
+  _GradeRecords? _tracked;
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final stats = GradeStats.of(store.grades);
-    final empty = store.grades.isEmpty;
-    _freshGrades.sync(store.grades.map((g) => g.id));
-    _freshSubjects.sync(stats.subjects.map((s) => s.subject));
+    final records = _projection.read(store.grades, _GradeRecords.new);
+    final stats = records.stats;
+    final empty = records.source.isEmpty;
+    if (!identical(_tracked, records)) {
+      _tracked = records;
+      _freshGrades.sync(records.source.map((g) => g.id));
+      _freshSubjects.sync(stats.subjects.map((s) => s.subject));
+    }
 
     return LargePage(
       title: 'Отметки',
@@ -89,32 +96,32 @@ class _GradesPageState extends State<GradesPage> {
               FadeInSlivers(
                 key: ValueKey('grades-mode-$_mode'),
                 slivers: _mode == 0
-                    ? _subjects(context, store, stats)
-                    : _journal(context, store, stats),
+                    ? _subjects(records)
+                    : _journal(context, store, records),
               ),
             ],
     );
   }
 
-  List<Widget> _subjects(
-    BuildContext context,
-    AppStore store,
-    GradeStats stats,
-  ) {
-    final list = [...stats.subjects]
-      ..sort((a, b) => a.subject.compareTo(b.subject));
+  List<Widget> _subjects(_GradeRecords records) {
+    final rows = records.subjects;
     return [
-      Inset(
+      RecordSliver<SubjectStat>(
         top: 8,
-        children: [
-          SectionHeader('Предметы', trailing: subjectsText(list.length)),
-          for (var i = 0; i < list.length; i++)
-            Reveal(
-              key: ValueKey('sub-${list[i].subject}'),
-              animate: _freshSubjects.isFresh(list[i].subject),
-              child: _SubjectCard(stat: list[i], index: i, count: list.length),
-            ),
-        ],
+        rows: rows,
+        header: SectionHeader(
+          'Предметы',
+          trailing: subjectsText(rows.entries.length),
+        ),
+        itemBuilder: (_, i, subject, key) => Reveal(
+          key: key,
+          animate: _freshSubjects.isFresh(subject.subject),
+          child: _SubjectCard(
+            stat: subject,
+            index: i,
+            count: rows.entries.length,
+          ),
+        ),
       ),
     ];
   }
@@ -122,24 +129,11 @@ class _GradesPageState extends State<GradesPage> {
   List<Widget> _journal(
     BuildContext context,
     AppStore store,
-    GradeStats stats,
+    _GradeRecords records,
   ) {
-    final subjects = [...stats.subjects.map((s) => s.subject)]..sort();
-    final filter = (_filter != null && subjects.contains(_filter))
-        ? _filter
-        : null;
-    final sorted =
-        store.grades
-            .where((g) => filter == null || g.subject == filter)
-            .toList()
-          ..sort((a, b) {
-            final c = b.date.compareTo(a.date);
-            return c != 0 ? c : b.id.compareTo(a.id);
-          });
-    final byMonth = <String, List<Grade>>{};
-    for (final g in sorted) {
-      byMonth.putIfAbsent(monthYear(g.date), () => []).add(g);
-    }
+    final subjects = records.subjectNames;
+    final filter = subjects.contains(_filter) ? _filter : null;
+    final rows = records.journal(filter);
     return [
       SliverFilterRow(
         label: filter == null ? 'Все предметы' : filter,
@@ -158,26 +152,86 @@ class _GradesPageState extends State<GradesPage> {
           onSelected: (v) => setState(() => _filter = v.isEmpty ? null : v),
         ),
       ),
-      for (final e in byMonth.entries)
-        Inset(
-          key: ValueKey('month-${e.key}'),
-          children: [
-            SectionHeader(e.key, trailing: gradesText(e.value.length), top: 12),
-            for (var i = 0; i < e.value.length; i++)
-              Reveal(
-                key: ValueKey('gr-${e.value[i].id}'),
-                animate: _freshGrades.isFresh(e.value[i].id),
-                child: GradeTile(
-                  grade: e.value[i],
-                  store: store,
-                  index: i,
-                  count: e.value.length,
-                ),
-              ),
-          ],
-        ),
+      RecordSliver<_GradeJournalEntry>(
+        rows: rows,
+        itemBuilder: (_, __, entry, key) => switch (entry) {
+          _GradeMonth(:final label, :final count) => SectionHeader(
+            label,
+            key: key,
+            trailing: gradesText(count),
+            top: 12,
+          ),
+          _GradeRow(:final grade, :final index, :final count) => Reveal(
+            key: key,
+            animate: _freshGrades.isFresh(grade.id),
+            child: GradeTile(
+              grade: grade,
+              store: store,
+              index: index,
+              count: count,
+            ),
+          ),
+        },
+      ),
     ];
   }
+}
+
+class _GradeRecords {
+  _GradeRecords(this.source);
+
+  final List<Grade> source;
+  late final GradeStats stats = GradeStats.of(source);
+  late final subjects = RecordRows<SubjectStat>(
+    [...stats.subjects]..sort((a, b) => a.subject.compareTo(b.subject)),
+    (subject) => 'sub-${subject.subject}',
+  );
+  late final List<String> subjectNames = [
+    for (final s in subjects.entries) s.subject,
+  ];
+  final _journals = <String?, RecordRows<_GradeJournalEntry>>{};
+
+  RecordRows<_GradeJournalEntry> journal(String? filter) =>
+      _journals.putIfAbsent(filter, () {
+        final sorted =
+            source.where((g) => filter == null || g.subject == filter).toList()
+              ..sort((a, b) {
+                final c = b.date.compareTo(a.date);
+                return c != 0 ? c : b.id.compareTo(a.id);
+              });
+        final byMonth = <String, List<Grade>>{};
+        for (final g in sorted) {
+          byMonth.putIfAbsent(monthYear(g.date), () => []).add(g);
+        }
+        return RecordRows<_GradeJournalEntry>([
+          for (final entry in byMonth.entries) ...[
+            _GradeMonth(entry.key, entry.value.length),
+            for (var i = 0; i < entry.value.length; i++)
+              _GradeRow(entry.value[i], i, entry.value.length),
+          ],
+        ], (row) => row.key);
+      });
+}
+
+sealed class _GradeJournalEntry {
+  const _GradeJournalEntry();
+  String get key;
+}
+
+class _GradeMonth extends _GradeJournalEntry {
+  const _GradeMonth(this.label, this.count);
+  final String label;
+  final int count;
+  @override
+  String get key => 'month-$label';
+}
+
+class _GradeRow extends _GradeJournalEntry {
+  const _GradeRow(this.grade, this.index, this.count);
+  final Grade grade;
+  final int index, count;
+  @override
+  String get key => 'gr-${grade.id}';
 }
 
 /// Итоговая карточка: средний балл и распределение по 10-балльной шкале.

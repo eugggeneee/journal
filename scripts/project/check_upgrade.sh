@@ -25,10 +25,25 @@ prefs_hash() { adb shell sha256sum "$file" | cut -d' ' -f1; }
 active_icon() { adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"; }
 active_icon | grep -F 'Icon_teal'
 before=$(prefs_hash)
+version_code() {
+  local package_dump
+  package_dump=$(adb shell dumpsys package "$pkg")
+  awk '/^[[:space:]]*versionCode=[0-9]+/ {split($1, parts, "="); print parts[2]; exit}' <<< "$package_dump"
+}
+old_code=$(version_code)
 adb install -r "$RUNNER_TEMP/$TARGET/Journal-$TARGET-android.apk"
+new_code=$(version_code)
+[[ "$old_code" =~ ^[0-9]+$ && "$new_code" =~ ^[0-9]+$ && "$new_code" -gt "$old_code" ]]
 active_icon | grep -F 'Icon_teal'
 [[ $(prefs_hash) == "$before" ]]
 adb shell am start -W -n "$pkg/.Icon_teal"
 sleep 5
 adb shell pidof "$pkg"
-adb shell dumpsys package "$pkg" | grep -F "versionName=${TARGET#v}"
+# Публичная бета-метка передаётся приложению через JOURNAL_VERSION.
+# package.versionName хранит числовую версию, а обновление подтверждает versionCode.
+native_version=${TARGET#v}
+native_version=${native_version%%-*}
+native_version=${native_version%%.a*}
+package_dump=$(adb shell dumpsys package "$pkg")
+installed_name=$(awk '/^[[:space:]]*versionName=/ {sub(/^[[:space:]]*versionName=/, ""); sub(/\r$/, ""); print; exit}' <<< "$package_dump")
+[[ "$installed_name" == "$native_version" ]]

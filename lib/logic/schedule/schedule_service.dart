@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:collection';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show compute;
 
 import 'package:http/http.dart' as http;
 
@@ -19,15 +23,44 @@ class FetchResult {
   final String? message;
 }
 
+class _PageRequest {
+  _PageRequest(this.date);
+  final DateTime date;
+  final result = Completer<FetchResult>();
+  bool prioritized = false;
+}
+
+ParsedPage _parseScheduleBytes(Uint8List bytes) =>
+    ScheduleParser.parse(decodeHtmlBytes(bytes));
+
 /// Сетевой слой: строит URL, скачивает страницу и разбирает её.
 class ScheduleService {
-  ScheduleService({http.Client? client}) : _client = client ?? http.Client();
+  ScheduleService({
+    http.Client? client,
+    Duration requestTimeout = const Duration(seconds: 15),
+    Duration freshPageFor = const Duration(seconds: 30),
+  }) : _client = client ?? http.Client(),
+       _timeout = requestTimeout,
+       _freshPageFor = freshPageFor;
+
   final http.Client _client;
+  final Duration _timeout, _freshPageFor;
+  final _clock = Stopwatch()..start();
+  final _requests = <String, _PageRequest>{};
+  final _waiting = Queue<_PageRequest>();
+  final _recent = <String, (Duration, FetchResult)>{};
+  int _running = 0;
+  static const _parallel = 4;
+  static const _maxWaiting = 48;
+  static const _maxRecent = 12;
+  // Typical college pages are ~5 KB; avoid isolate startup/copying for them.
+  static const _largePage = 64 * 1024;
 
   static const base = 'https://bseumtc.by/schedule/public/rasp/';
 
   /// https://bseumtc.by/schedule/public/rasp/PODNAM%2030_10.htm
-  static Uri urlFor(DateTime d) => Uri.parse('${base}PODNAM%20${two(d.day)}_${two(d.month)}.htm');
+  static Uri urlFor(DateTime d) =>
+      Uri.parse('${base}PODNAM%20${two(d.day)}_${two(d.month)}.htm');
 
   /// Страница должна относиться именно к запрошенной дате (в URL нет года).
   static bool pageMatchesDate(ParsedPage page, DateTime d) {
@@ -36,39 +69,136 @@ class ScheduleService {
     return page.headerDates.contains(expected);
   }
 
-  /// Скачивает и разбирает страницу дня целиком (все группы).
-  Future<FetchResult> download(DateTime date) async {
+  /// Whole page shared by group, teacher and group discovery. The pathname
+  /// has no year, but validation and sharing must use the full calendar day.
+  Future<FetchResult> download(DateTime date) {
+    final day = dateOnly(date);
+    final key = ymd(day);
+    final existing = _requests[key];
+    if (existing != null) return existing.result.future;
+
+    final now = _clock.elapsed;
+    _recent.removeWhere((_, entry) => now - entry.$1 >= _freshPageFor);
+    final fresh = _recent[key];
+    if (fresh != null) return Future.value(fresh.$2);
+
+    if (_waiting.length >= _maxWaiting) {
+      // Preserve the most recent request instead of piling up date changes.
+      final dropped = _waiting.firstWhere(
+        (request) => !request.prioritized,
+        orElse: () => _waiting.last,
+      );
+      _waiting.remove(dropped);
+      _requests.remove(ymd(dropped.date));
+      dropped.result.complete(
+        const FetchResult(
+          FetchStatus.error,
+          message: 'Слишком много запросов расписания',
+        ),
+      );
+    }
+    final request = _PageRequest(day);
+    _requests[key] = request;
+    _waiting.addLast(request);
+    _drain();
+    return request.result.future;
+  }
+
+  /// A manual refresh must never reuse a completed page; a running network
+  /// request can still be joined instead of sent again.
+  void invalidateDownload(DateTime date) => _recent.remove(ymd(date));
+
+  void prioritize(DateTime date) {
+    final request = _requests[ymd(date)];
+    if (request != null && _waiting.remove(request)) {
+      request.prioritized = true;
+      _waiting.addFirst(request);
+    }
+  }
+
+  void _drain() {
+    while (_running < _parallel && _waiting.isNotEmpty) {
+      _running++;
+      unawaited(_perform(_waiting.removeFirst()));
+    }
+  }
+
+  Future<void> _perform(_PageRequest request) async {
+    final key = ymd(request.date);
+    final result = await _download(request.date);
+    _requests.remove(key);
+    _running--;
+    if (result.status == FetchStatus.ok && _freshPageFor > Duration.zero) {
+      _recent[key] = (_clock.elapsed, result);
+      if (_recent.length > _maxRecent) _recent.remove(_recent.keys.first);
+    }
+    request.result.complete(result);
+    _drain();
+  }
+
+  Future<FetchResult> _download(DateTime date) async {
+    final abort = Completer<void>();
     final http.Response res;
     try {
+      final request = http.AbortableRequest(
+        'GET',
+        urlFor(date),
+        abortTrigger: abort.future,
+      )..headers['Accept'] = 'text/html';
       res = await _client
-          .get(urlFor(date), headers: const {'Accept': 'text/html'})
-          .timeout(const Duration(seconds: 15));
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(_timeout);
     } on TimeoutException {
-      return const FetchResult(FetchStatus.offline, message: 'Сайт не отвечает');
+      abort.complete();
+      return const FetchResult(
+        FetchStatus.offline,
+        message: 'Сайт не отвечает',
+      );
     } catch (_) {
-      return const FetchResult(FetchStatus.offline, message: 'Нет подключения к интернету');
+      return const FetchResult(
+        FetchStatus.offline,
+        message: 'Нет подключения к интернету',
+      );
     }
     if (res.statusCode == 404 || res.statusCode == 403) {
       return const FetchResult(FetchStatus.notPublished);
     }
     if (res.statusCode != 200) {
-      return FetchResult(FetchStatus.error, message: 'Ошибка сайта (${res.statusCode})');
+      return FetchResult(
+        FetchStatus.error,
+        message: 'Ошибка сайта (${res.statusCode})',
+      );
     }
-    if (res.bodyBytes.isEmpty) return const FetchResult(FetchStatus.notPublished);
+    if (res.bodyBytes.isEmpty)
+      return const FetchResult(FetchStatus.notPublished);
 
     final ParsedPage page;
     try {
-      page = ScheduleParser.parse(decodeHtmlBytes(res.bodyBytes));
+      page = res.bodyBytes.length >= _largePage
+          ? await compute(
+              _parseScheduleBytes,
+              res.bodyBytes,
+              debugLabel: 'journal_schedule_parse',
+            )
+          : _parseScheduleBytes(res.bodyBytes);
     } catch (_) {
-      return const FetchResult(FetchStatus.error, message: 'Не удалось разобрать страницу');
+      return const FetchResult(
+        FetchStatus.error,
+        message: 'Не удалось разобрать страницу',
+      );
     }
-    if (!page.hasText || page.rows.isEmpty) return const FetchResult(FetchStatus.notPublished);
-    if (!pageMatchesDate(page, date)) return const FetchResult(FetchStatus.notPublished);
+    if (!page.hasText || page.rows.isEmpty)
+      return const FetchResult(FetchStatus.notPublished);
+    if (!pageMatchesDate(page, date))
+      return const FetchResult(FetchStatus.notPublished);
     return FetchResult(FetchStatus.ok, page: page);
   }
 
   Future<FetchResult> fetch(DateTime date, String group) async {
-    final r = await download(date);
+    final waiting = download(date);
+    prioritize(date);
+    final r = await waiting;
     if (r.status != FetchStatus.ok) return r;
     final slots = ScheduleParser.slotsFor(r.page!, group);
     if (slots.isEmpty) return const FetchResult(FetchStatus.noGroup);
@@ -81,7 +211,8 @@ class ScheduleService {
     const offsets = [0, 1, 2, 3, 4, 5, -1, -2, -3, -4, -5, -6];
     for (final o in offsets) {
       final r = await download(addDays(t, o));
-      if (r.status == FetchStatus.offline) return (groups: const <String>[], offline: true);
+      if (r.status == FetchStatus.offline)
+        return (groups: const <String>[], offline: true);
       if (r.status == FetchStatus.ok) {
         final set = {for (final row in r.page!.rows) row.group};
         final list = set.toList()
@@ -97,7 +228,15 @@ class ScheduleService {
   }
 }
 
-enum DayStatus { ok, notPublished, noGroup, dayOff, archiveUnavailable, offline, error }
+enum DayStatus {
+  ok,
+  notPublished,
+  noGroup,
+  dayOff,
+  archiveUnavailable,
+  offline,
+  error,
+}
 
 /// До 16:00 в день расписания отсутствие страницы означает только «расписание
 /// ещё не опубликовано». После дедлайна приложение показывает выходной по умолчанию,
@@ -112,7 +251,14 @@ bool isAfterPublicationDeadline(DateTime date, {DateTime? now}) =>
 
 /// Итог для экрана одного дня.
 class DayState {
-  const DayState(this.status, {this.schedule, this.fromCache = false, this.note, this.reason, this.showNote = false});
+  const DayState(
+    this.status, {
+    this.schedule,
+    this.fromCache = false,
+    this.note,
+    this.reason,
+    this.showNote = false,
+  });
   final DayStatus status;
   final DaySchedule? schedule;
   final bool fromCache;
@@ -123,61 +269,128 @@ class DayState {
 
 /// Репозиторий: кэш + сеть.
 class ScheduleRepo {
-  ScheduleRepo(this.store, {ScheduleService? service}) : service = service ?? ScheduleService();
+  ScheduleRepo(this.store, {ScheduleService? service})
+    : service = service ?? ScheduleService();
   final AppStore store;
   final ScheduleService service;
   final Map<String, Future<DayState>> _inflight = {};
 
   static const _freshFor = Duration(minutes: 20);
+  static final _prefetchCache = Object();
+  int _warmGeneration = 0;
+  (String, DateTime, int, bool)? _warmKey;
+  Future<void>? _warmPending;
 
   Future<DayState> load(DateTime date, {bool force = false}) {
+    final day = dateOnly(date);
     final group = store.settings.group;
-    // Принудительное обновление не должно создавать второй запрос той же даты.
-    final key = '$group|${ymd(date)}';
+    final key = '$group|${ymd(day)}';
+    final background = Zone.current[_prefetchCache] == true;
+    final existing = _inflight[key];
+    if (existing != null) {
+      if (!background) service.prioritize(day);
+      return existing;
+    }
+
+    // A cached result cannot absorb a simultaneous force refresh.
+    final cached = store.cachedSchedule(group, day);
+    if (!force &&
+        cached != null &&
+        (day.isBefore(today()) ||
+            journalNow().difference(cached.fetchedAt) < _freshFor)) {
+      return Future.value(
+        DayState(DayStatus.ok, schedule: cached, fromCache: true),
+      );
+    }
     return _inflight.putIfAbsent(key, () async {
       try {
-        return await _load(dateOnly(date), group, force);
+        return await _load(day, group, force, cached, background);
       } finally {
         _inflight.remove(key);
       }
     });
   }
 
-  /// Тихая подгрузка ближайших дней в кэш.
-  ///
-  /// [respectSetting] — учитывать переключатель «Автообновление». Ручные действия
-  /// (смена группы, кнопка «Обновить») передают false или force.
-  Future<void> prefetch({int days = 4, bool force = false, bool respectSetting = true}) async {
-    if (!store.hasGroup) return;
-    if (respectSetting && !force && !store.settings.autoRefresh) return;
-    final t = today();
-    final dates = [
-      for (var i = 0; i <= days; i++)
-        if (addDays(t, i).weekday != DateTime.sunday) addDays(t, i),
-    ];
-    await Future.wait([
-      for (final date in dates) load(date, force: force).catchError((_) => const DayState(DayStatus.error)),
-    ]);
+  /// Сегодня запрашивается первым; остаётся не больше одной фоновой загрузки
+  /// на передний план. Повторный запуск того же прогрева делит его Future.
+  Future<void> prefetch({
+    int days = 4,
+    bool force = false,
+    bool respectSetting = true,
+  }) {
+    if (!store.hasGroup ||
+        (respectSetting && !force && !store.settings.autoRefresh)) {
+      return Future.value();
+    }
+    final key = (store.settings.group, today(), days, force);
+    if (days < 0 || (days == 0 && key.$2.weekday == DateTime.sunday)) {
+      return Future.value();
+    }
+    final pending = _warmPending;
+    if (_warmKey == key && pending != null) return pending;
+    final generation = ++_warmGeneration;
+    _warmKey = key;
+    final warming = () async {
+      try {
+        for (var i = 0; i <= days; i++) {
+          if (generation != _warmGeneration || store.settings.group != key.$1)
+            return;
+          if (respectSetting && !force && !store.settings.autoRefresh) return;
+          final date = addDays(key.$2, i);
+          if (date.weekday == DateTime.sunday) continue;
+          try {
+            if (i == 0) {
+              await load(date, force: force);
+            } else {
+              // Preserve the override of load used by injected repositories.
+              await runZoned(
+                () => load(date, force: force),
+                zoneValues: {_prefetchCache: true},
+              );
+            }
+          } catch (_) {
+            // A single day cannot stop warming subsequent days.
+          }
+        }
+      } finally {
+        if (generation == _warmGeneration) _warmPending = null;
+      }
+    }();
+    _warmPending = warming;
+    return warming;
   }
 
-  Future<DayState> _load(DateTime date, String group, bool force) async {
+  Future<DayState> _load(
+    DateTime date,
+    String group,
+    bool force,
+    DaySchedule? cached,
+    bool background,
+  ) async {
     if (group.isEmpty) return const DayState(DayStatus.noGroup);
-
-    final cached = store.cachedSchedule(group, date);
-    final isPast = date.isBefore(today());
-    final rest = defaultRestReason(date, hasSlots: cached?.slots.isNotEmpty == true);
-    final isFresh = cached != null && (isPast || journalNow().difference(cached.fetchedAt) < _freshFor);
-    if (!force && isFresh) return DayState(DayStatus.ok, schedule: cached, fromCache: true);
+    final rest = defaultRestReason(
+      date,
+      hasSlots: cached?.slots.isNotEmpty == true,
+    );
 
     // Воскресенье не требует сети. Суббота после дедлайна всё ещё проверяется:
     // опубликованные позже пары должны заменить выходной.
-    if (rest == RestReason.sunday) return DayState(DayStatus.dayOff, reason: rest);
+    if (rest == RestReason.sunday)
+      return DayState(DayStatus.dayOff, reason: rest);
 
+    if (force) service.invalidateDownload(date);
     final res = await service.fetch(date, group);
     switch (res.status) {
       case FetchStatus.ok:
-        final loaded = DaySchedule(date: date, group: group, slots: res.slots!, fetchedAt: journalNow());
-        store.putSchedule(loaded);
+        final loaded = DaySchedule(
+          date: date,
+          group: group,
+          slots: res.slots!,
+          fetchedAt: journalNow(),
+        );
+        if (store.settings.group == group) {
+          store.putSchedule(loaded, deferCacheWrite: background);
+        }
         return DayState(DayStatus.ok, schedule: loaded);
       case FetchStatus.noGroup:
         if (cached != null) {
@@ -190,10 +403,15 @@ class ScheduleRepo {
         }
         return const DayState(DayStatus.noGroup);
       case FetchStatus.notPublished:
-        if (cached != null) return DayState(DayStatus.ok, schedule: cached, fromCache: true);
+        if (cached != null)
+          return DayState(DayStatus.ok, schedule: cached, fromCache: true);
         if (rest != null) return DayState(DayStatus.dayOff, reason: rest);
-        if (date.isBefore(today())) return const DayState(DayStatus.archiveUnavailable);
-        return DayState(DayStatus.notPublished, note: 'До дедлайна публикации расписание ещё может появиться.');
+        if (date.isBefore(today()))
+          return const DayState(DayStatus.archiveUnavailable);
+        return DayState(
+          DayStatus.notPublished,
+          note: 'До дедлайна публикации расписание ещё может появиться.',
+        );
       case FetchStatus.offline:
       case FetchStatus.error:
         if (cached != null) {
@@ -201,7 +419,9 @@ class ScheduleRepo {
             DayStatus.ok,
             schedule: cached,
             fromCache: true,
-            note: res.status == FetchStatus.offline ? 'Нет сети — показано сохранённое расписание' : 'Показано сохранённое расписание',
+            note: res.status == FetchStatus.offline
+                ? 'Нет сети — показано сохранённое расписание'
+                : 'Показано сохранённое расписание',
           );
         }
         if (rest != null) {
@@ -214,8 +434,12 @@ class ScheduleRepo {
                 : '${res.message}. День показан как выходной по умолчанию — обновите позже для проверки.',
           );
         }
-        return DayState(res.status == FetchStatus.offline ? DayStatus.offline : DayStatus.error, note: res.message);
+        return DayState(
+          res.status == FetchStatus.offline
+              ? DayStatus.offline
+              : DayStatus.error,
+          note: res.message,
+        );
     }
   }
-
 }

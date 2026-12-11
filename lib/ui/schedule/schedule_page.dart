@@ -560,6 +560,7 @@ class _SchedulePageState extends State<SchedulePage>
             refresh: _refresh,
             onJump: _jumpTo,
             tourAnchorsEnabled: sameDay(d, _selected),
+            visible: sameDay(d, _selected),
           );
         },
       ),

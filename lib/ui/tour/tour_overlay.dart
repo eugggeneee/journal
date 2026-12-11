@@ -8,9 +8,9 @@ import 'tour_anchor.dart';
 import 'tour_controller.dart';
 import 'tour_steps.dart';
 
-const _guideTrailingInset = 6.0;
-const _guideTopEnd = 17.0;
-const _guideBottomEnd = 31.0;
+const _guideTrailingInset = 7.0;
+const _guideTopEnd = 26.0;
+const _guideBottomEnd = 37.0;
 
 /// Панель тура занимает своё место над навигацией, не перекрывая экран.
 class TourOverlay extends StatelessWidget {
@@ -51,7 +51,7 @@ class TourOverlay extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: tt.titleMedium?.copyWith(
+                style: tt.titleLarge?.copyWith(
                   color: ink,
                   fontWeight: JournalType.heading,
                   height: 1.08,
@@ -68,7 +68,10 @@ class TourOverlay extends StatelessWidget {
     final close = IconButton(
       key: const ValueKey('tour-close'),
       tooltip: 'Закрыть тур',
-      color: ink,
+      style: IconButton.styleFrom(
+        foregroundColor: ink,
+        backgroundColor: ink.withValues(alpha: .07),
+      ),
       onPressed: controller.close,
       icon: const Icon(Icons.close_rounded, size: 19),
     );
@@ -105,7 +108,7 @@ class TourOverlay extends StatelessWidget {
                 horizontal: 14,
                 vertical: 8,
               ),
-              minimumSize: const Size(48, 40),
+              minimumSize: const Size(48, 48),
               shape: const RoundedRectangleBorder(
                 borderRadius: BorderRadiusDirectional.only(
                   topStart: Radius.circular(8),
@@ -132,8 +135,8 @@ class TourOverlay extends StatelessWidget {
       ],
     );
 
-    final markColor = cs.tertiaryContainer;
-    final markInk = cs.onTertiaryContainer;
+    final markColor = cs.tertiary;
+    final markInk = cs.onTertiary;
     final icon = switch (step?.target) {
       TourTarget.dayCard => Icons.schedule_rounded,
       TourTarget.quickActions => Icons.star_outline_rounded,
@@ -149,12 +152,12 @@ class TourOverlay extends StatelessWidget {
     };
     final badge = ExcludeSemantics(
       child: SizedBox.square(
-        dimension: 43,
+        dimension: 57,
         child: DecoratedBox(
           key: const ValueKey('tour-step-mark'),
           decoration: ShapeDecoration(
             color: markColor,
-            shape: MaterialShapeBorder(shape: MaterialShapes.cookie6Sided),
+            shape: MaterialShapeBorder(shape: MaterialShapes.puffy),
           ),
           child: Center(
             child: TweenAnimationBuilder<double>(
@@ -168,7 +171,7 @@ class TourOverlay extends StatelessWidget {
               ),
               child: Icon(
                 done ? Icons.done_rounded : icon,
-                size: 21,
+                size: 23,
                 color: markInk,
               ),
             ),
@@ -208,14 +211,13 @@ class TourOverlay extends StatelessWidget {
       ),
     );
 
-    final shape = RoundedRectangleBorder(
-      borderRadius: const BorderRadiusDirectional.only(
-        topStart: Radius.circular(28),
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadiusDirectional.only(
+        topStart: Radius.circular(53),
         topEnd: Radius.circular(_guideTopEnd),
-        bottomStart: Radius.circular(17),
+        bottomStart: Radius.circular(25),
         bottomEnd: Radius.circular(_guideBottomEnd),
       ),
-      side: BorderSide(color: ink.withValues(alpha: .16)),
     );
     return SafeArea(
       top: false,
@@ -226,76 +228,82 @@ class TourOverlay extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: Padding(
-            padding: const JournalInsets.fromLTRB(8, 2, 8, 3),
+            padding: const JournalInsets.fromLTRB(8, 4, 8, 5),
             child: Material(
+              key: const ValueKey('tour-petal-tile'),
               color: cs.primaryContainer,
-              surfaceTintColor: cs.primaryContainer.withValues(alpha: 0),
-              shadowColor: cs.shadow.withValues(alpha: .28),
-              elevation: 3,
               shape: shape,
               clipBehavior: Clip.antiAlias,
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final ph = compact && box.maxWidth >= 470;
-                  final largeText =
-                      MediaQuery.textScalerOf(context).scale(16) >= 24;
-                  return Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(
-                      10,
-                      5,
-                      _guideTrailingInset,
-                      3,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const JournalInsets.only(top: 3),
-                              child: badge,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Padding(
-                                padding: const JournalInsets.only(top: 6),
-                                child: instruction,
-                              ),
-                            ),
-                            close,
-                            if (ph) ...[
-                              const SizedBox(width: 4),
-                              SizedBox(
-                                width: box.maxWidth * .38,
-                                child: actions,
-                              ),
-                            ],
-                          ],
-                        ),
-                        if (!ph)
+              child: CustomPaint(
+                painter: _TourPetalPainter(
+                  petal: cs.tertiaryContainer,
+                  rtl: Directionality.of(context) == TextDirection.rtl,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final ph = compact && box.maxWidth >= 470;
+                    final largeText =
+                        MediaQuery.textScalerOf(context).scale(16) >= 24;
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        15,
+                        8,
+                        _guideTrailingInset,
+                        _guideTrailingInset,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              SizedBox(
-                                width: math.min(
-                                  largeText ? 64.0 : 150.0,
-                                  box.maxWidth * .31,
-                                ),
-                                child: progress,
+                              Padding(
+                                padding: const JournalInsets.only(top: 3),
+                                child: badge,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 10),
                               Expanded(
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerEnd,
+                                child: Padding(
+                                  padding: const JournalInsets.only(top: 6),
+                                  child: instruction,
+                                ),
+                              ),
+                              close,
+                              if (ph) ...[
+                                const SizedBox(width: 4),
+                                SizedBox(
+                                  width: box.maxWidth * .38,
                                   child: actions,
                                 ),
-                              ),
+                              ],
                             ],
                           ),
-                      ],
-                    ),
-                  );
-                },
+                          if (!ph) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                SizedBox(
+                                  width: math.min(
+                                    largeText ? 64.0 : 150.0,
+                                    box.maxWidth * .31,
+                                  ),
+                                  child: progress,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: actions,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -303,6 +311,48 @@ class TourOverlay extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Внутренние цветовые пятна под лежащим поверх содержимым. Обводки,
+/// тени и отдельной поверхности за плиткой нет.
+class _TourPetalPainter extends CustomPainter {
+  const _TourPetalPainter({required this.petal, required this.rtl});
+
+  final Color petal;
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    if (rtl) {
+      canvas.save();
+      canvas.translate(w, 0);
+      canvas.scale(-1, 1);
+    }
+    final main = Path()
+      ..moveTo(0, 0)
+      ..lineTo(w * .25, 0)
+      ..cubicTo(w * .34, h * .09, w * .355, h * .24, w * .25, h * .41)
+      ..cubicTo(w * .18, h * .52, w * .205, h * .66, w * .19, h * .77)
+      ..cubicTo(w * .175, h * .90, w * .139, h * .96, w * .09, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(main, Paint()..color = petal);
+
+    final accent = Path()
+      ..moveTo(w, h * .66)
+      ..cubicTo(w * .92, h * .645, w * .85, h * .71, w * .835, h * .84)
+      ..cubicTo(w * .82, h * .93, w * .85, h * .97, w * .86, h)
+      ..lineTo(w, h)
+      ..close();
+    canvas.drawPath(accent, Paint()..color = petal.withValues(alpha: .45));
+    if (rtl) canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TourPetalPainter oldDelegate) =>
+      oldDelegate.petal != petal || oldDelegate.rtl != rtl;
 }
 
 /// Цвет и ширина капсул передают шаг, не сдвигая инструкцию и кнопки.
