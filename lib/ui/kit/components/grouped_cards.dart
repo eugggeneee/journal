@@ -312,42 +312,69 @@ class JournalRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final row = Padding(
       padding: padding,
-      child: Row(
-        children: [
-          leading,
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (titleBadge case final badge?)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [_title(context), badge],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          // На узком месте дата/число часов переносится целиком в колонку
+          // записи, чтобы длинная подпись не вытеснила её заголовок.
+          final stacked = trailing is Text && box.maxWidth / scale < 275;
+          return Row(
+            children: [
+              leading,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (titleBadge case final badge?)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [_title(context), badge],
+                      )
+                    else
+                      _title(context),
+                    if (subtitle?.isNotEmpty == true)
+                      Padding(
+                        padding: const JournalInsets.only(top: 2),
+                        child: Text(
+                          subtitle!,
+                          style:
+                              (compact
+                                      ? context.tt.bodySmall
+                                      : context.tt.bodyMedium)
+                                  ?.copyWith(
+                                    color: context.cs.onSurfaceVariant,
+                                    height: 1.25,
+                                  ),
+                        ),
+                      ),
+                    if (stacked)
+                      Padding(
+                        padding: const JournalInsets.only(top: 4),
+                        child: trailing!,
+                      ),
+                  ],
+                ),
+              ),
+              if (!stacked && (trailing != null || onTap != null)) ...[
+                const SizedBox(width: 8),
+                if (trailing is Text)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * .42),
+                    child: trailing!,
                   )
                 else
-                  _title(context),
-                if (subtitle?.isNotEmpty == true)
-                  Padding(
-                    padding: const JournalInsets.only(top: 2),
-                    child: Text(
-                      subtitle!,
-                      style: (compact ? context.tt.bodySmall : context.tt.bodyMedium)?.copyWith(
+                  trailing ??
+                      Icon(
+                        Icons.chevron_right_rounded,
                         color: context.cs.onSurfaceVariant,
-                        height: 1.25,
                       ),
-                    ),
-                  ),
               ],
-            ),
-          ),
-          if (trailing != null || onTap != null) ...[
-            const SizedBox(width: 8),
-            trailing ?? Icon(Icons.chevron_right_rounded, color: context.cs.onSurfaceVariant),
-          ],
-        ],
+            ],
+          );
+        },
       ),
     );
     if (onTap == null) return row;

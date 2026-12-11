@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/screenshots'))
-from pack import digest, media_names, names, readme, recipe_hashes, validate_publication
+from pack import FIXTURE, SCHEMA, check_legacy, digest, media_names, names, readme, recipe_hashes, validate_publication
 
 
 class GalleryPublicationTest(unittest.TestCase):
@@ -35,7 +35,7 @@ class GalleryPublicationTest(unittest.TestCase):
         self.put_json('build.json', {'version': self.tag[1:], 'buildNumber': '1',
                                     'commit': self.commit, 'rebuiltAt': '2026-01-01T00:00:00+00:00'})
         self.put_json('manifest.json', {**recipe_hashes(self.scenes), 'buildSHA256': digest(self.root/'build.json'),
-                                       'spec': 'gallery-v3', 'fixture': 'trade-0000-v1', 'channel': 'beta',
+                                       'spec': SCHEMA, 'fixture': FIXTURE, 'channel': 'beta',
                                        'tag': self.tag, 'commit': self.commit, 'group': '0000',
                                        'scenes': self.scenes, 'devices': {'ios': device}, 'files': files})
         (self.root/'README.md').write_text(readme(self.tag, device), encoding='utf-8')
@@ -47,7 +47,7 @@ class GalleryPublicationTest(unittest.TestCase):
         return validate_publication(self.root, self.tag, self.ids, self.commit)
 
     def test_exact_inventory_without_renderer(self):
-        self.assertEqual(len(media_names(self.scenes)),459)
+        self.assertEqual(len(media_names(self.scenes)), 409)
         self.assertTrue(self.valid())
 
     def test_wrong_commit_or_channel(self):
@@ -74,3 +74,18 @@ class GalleryPublicationTest(unittest.TestCase):
         sample.unlink()
         sample.symlink_to(other)
         self.assertFalse(self.valid())
+
+
+    def test_historical_pack_verifies_without_a_new_layout(self):
+        manifest_path = self.root / 'manifest.json'
+        manifest = json.loads(manifest_path.read_text())
+        manifest['spec'] = 'gallery-v3'
+        self.put_json('manifest.json', manifest)
+        self.assertTrue(check_legacy(self.root, self.tag, self.commit))
+        self.assertFalse(check_legacy(self.root, self.tag, 'b' * 40))
+        sample = next(iter(manifest['files']))
+        (self.root / sample).write_bytes(b'changed bytes')
+        self.assertFalse(check_legacy(self.root, self.tag, self.commit))
+        manifest['files']['../outside.png'] = manifest['files'][sample]
+        self.put_json('manifest.json', manifest)
+        self.assertFalse(check_legacy(self.root, self.tag, self.commit))

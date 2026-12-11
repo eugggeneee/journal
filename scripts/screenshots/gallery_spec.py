@@ -10,7 +10,7 @@ FINISH_TONES = {
     'lavender': ((126, 112, 156), (208, 192, 230)),
 }
 FINISHES = (*MODES, *FINISH_TONES)
-JOURNEYS = ('first-run', 'interactive-tour')
+JOURNEYS = ('first-run',)
 POSTERS = ('overview', 'day', 'schedule', 'journal', 'teacher', 'personalization', *JOURNEYS)
 
 

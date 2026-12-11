@@ -49,7 +49,11 @@ Future<AppStore> _mount(
       home: const OnboardingFlow(),
     ),
   );
-  await tester.pumpAndSettle();
+  if (reduceMotion) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump(const Duration(milliseconds: 500));
+  }
   return store;
 }
 
@@ -106,10 +110,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 260));
     expect(controller.page, inExclusiveRange(.5, 1));
     await tester.tap(next);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(controller.page, 1);
     await tester.tap(next);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(controller.page, 2);
     expect(tester.takeException(), isNull);
   });
@@ -132,7 +137,7 @@ void main() {
     ) async {
       await _mount(tester, size: size, safe: safe, group: '');
       final next = find.widgetWithText(FilledButton, 'Продолжить');
-      for (var page = 0; page < 2; page++) {
+      for (var page = 0; page < 4; page++) {
         await tester.tap(next);
         await tester.pumpAndSettle();
       }
@@ -156,10 +161,10 @@ void main() {
     const safe = FakeViewPadding(top: 34, bottom: 24);
     final store = await _mount(tester, size: size, safe: safe, group: '');
     final next = find.widgetWithText(FilledButton, 'Продолжить');
-    await tester.tap(next);
-    await tester.pumpAndSettle();
-    await tester.tap(next);
-    await tester.pumpAndSettle();
+    for (var page = 0; page < 4; page++) {
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+    }
     _visibleActions(tester, size: size, safe: safe);
     await tester.tap(find.byKey(_bellsKey));
     await tester.pumpAndSettle();

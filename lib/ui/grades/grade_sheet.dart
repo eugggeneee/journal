@@ -111,7 +111,7 @@ class _GradeFormState extends State<_GradeForm> {
         note.clear();
         _added++;
       });
-      showNote(messenger, 'Добавлено: $what');
+      showSuccess(messenger, 'Добавлено: $what');
       return;
     }
     Navigator.of(context).pop();
@@ -136,9 +136,9 @@ class _GradeFormState extends State<_GradeForm> {
   Widget _preview(BuildContext context) {
     final cs = context.cs;
     final v = value;
-    final tone = v == null ? neutralTone(context) : primaryTone(cs);
-    final accent = v == null ? cs.surfaceContainerLow : cs.primary;
-    final onAccent = v == null ? cs.onSurfaceVariant : cs.onPrimary;
+    final tone = v == null ? neutralTone(context) : gradeTone(context, v);
+    final accent = v == null ? cs.surfaceContainerLow : gradeAccent(context, v);
+    final onAccent = v == null ? cs.onSurfaceVariant : onColorFor(accent);
     final details = [dayCaption(date), if (kind.isNotEmpty) kind].join(' · ');
     return AnimatedContainer(
       duration: context.motion(Motion.ms(260)),
@@ -225,8 +225,46 @@ class _GradeFormState extends State<_GradeForm> {
     ];
     final editing = widget.edit != null;
 
+    final media = MediaQuery.of(context);
+    final viewport =
+        media.size.height - media.viewInsets.bottom - media.padding.vertical;
+    final scale = media.textScaler.scale(16) / 16;
+    // В совсем коротком окне действия остаются доступны в той же прокрутке.
+    // На обычной высоте они закреплены, а клавиатура не прячет форму.
+    final compactFooter = viewport < 210 + (scale - 1) * 55;
+    final actions = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MotionSize(
+          duration: Motion.ms(200),
+          child: _canSave
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const JournalInsets.only(bottom: 10),
+                  child: Text(
+                    subject.isEmpty && value == null
+                        ? 'Выберите отметку и предмет'
+                        : (subject.isEmpty
+                              ? 'Выберите предмет'
+                              : 'Выберите отметку'),
+                    style: context.tt.bodySmall?.copyWith(
+                      color: context.cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+        ),
+        _GradeActions(
+          editing: editing,
+          onSave: _canSave ? () => _commit(another: false) : null,
+          onAnother: _canSave ? () => _commit(another: true) : null,
+        ),
+      ],
+    );
+
     return SheetScaffold(
       title: editing ? 'Изменить отметку' : 'Новая отметка',
+      scrollHeader:
+          viewport < 380 + 65 * scale || media.size.width / scale < 250,
       subtitle: _added > 0
           ? 'Добавлено подряд: $_added'
           : (editing ? 'Редактирование' : 'Запись в журнал'),
@@ -242,65 +280,7 @@ class _GradeFormState extends State<_GradeForm> {
               onPressed: _delete,
             )
           : null,
-      footer: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MotionSize(
-            duration: Motion.ms(200),
-            child: _canSave
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const JournalInsets.only(bottom: 10),
-                    child: Text(
-                      subject.isEmpty && value == null
-                          ? 'Выберите отметку и предмет'
-                          : (subject.isEmpty
-                                ? 'Выберите предмет'
-                                : 'Выберите отметку'),
-                      style: context.tt.bodySmall?.copyWith(
-                        color: context.cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-          ),
-          LayoutBuilder(
-            builder: (context, box) {
-              final save = FilledButton.icon(
-                icon: const Icon(Icons.check_rounded, size: 22),
-                onPressed: _canSave ? () => _commit(another: false) : null,
-                label: Text(
-                  editing ? 'Готово' : 'Сохранить',
-                  textAlign: TextAlign.center,
-                ),
-              );
-              if (editing) return SizedBox(width: double.infinity, child: save);
-              final another = OutlinedButton.icon(
-                icon: const Icon(Icons.library_add_rounded, size: 20),
-                onPressed: _canSave ? () => _commit(another: true) : null,
-                label: const Text('Ещё одну', textAlign: TextAlign.center),
-              );
-              final effectiveWidth =
-                  box.maxWidth *
-                  16 /
-                  MediaQuery.textScalerOf(context).scale(16);
-              // Две кнопки не должны отнимать место у формы при крупных шрифтах.
-              if (effectiveWidth < 300) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [save, const SizedBox(height: 8), another],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: another),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 2, child: save),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
+      footer: compactFooter ? null : actions,
       children: [
         _preview(context),
         const FieldLabel('Отметка', top: 16),
@@ -332,7 +312,90 @@ class _GradeFormState extends State<_GradeForm> {
             prefixIcon: Icon(Icons.notes_rounded),
           ),
         ),
+        if (compactFooter) ...[const SizedBox(height: 16), actions],
       ],
     );
   }
+}
+
+/// Размер ряда определяется по целым надписям, а не по процентам ширины:
+/// длинная подпись никогда не разбивается на отдельные буквы.
+class _GradeActions extends StatelessWidget {
+  const _GradeActions({
+    required this.editing,
+    required this.onSave,
+    required this.onAnother,
+  });
+
+  final bool editing;
+  final VoidCallback? onSave;
+  final VoidCallback? onAnother;
+
+  static const _padding = 16.0;
+  static const _gap = 12.0;
+  static const _anotherLabel = 'Ещё одну';
+  static const _anotherIcon = 20.0;
+  static const _saveIcon = 22.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final labelStyle = context.tt.titleMedium;
+      double measure(String text, double icon) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: labelStyle),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final width = painter.width.ceilToDouble() + icon + _padding * 2 + 12;
+        painter.dispose();
+        return width;
+      }
+
+      Widget label(String text) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(text, maxLines: 1, softWrap: false),
+      );
+      const padding = JournalInsets.symmetric(horizontal: _padding);
+      final saveLabel = editing ? 'Готово' : 'Сохранить';
+      final save = FilledButton.icon(
+        style: FilledButton.styleFrom(padding: padding, textStyle: labelStyle),
+        icon: const Icon(Icons.check_rounded, size: _saveIcon),
+        onPressed: onSave,
+        label: label(saveLabel),
+      );
+      if (editing) return SizedBox(width: double.infinity, child: save);
+
+      final another = OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          padding: padding,
+          textStyle: labelStyle,
+        ),
+        icon: const Icon(Icons.library_add_rounded, size: _anotherIcon),
+        onPressed: onAnother,
+        label: label(_anotherLabel),
+      );
+      final anotherWidth = measure(_anotherLabel, _anotherIcon);
+      final saveWidth = measure(saveLabel, _saveIcon);
+      if (anotherWidth + saveWidth + _gap > box.maxWidth) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [save, const SizedBox(height: 8), another],
+        );
+      }
+      return Row(
+        children: [
+          SizedBox(
+            width:
+                anotherWidth +
+                (.4 * (box.maxWidth - _gap - anotherWidth - saveWidth)),
+            child: another,
+          ),
+          const SizedBox(width: _gap),
+          Expanded(child: save),
+        ],
+      );
+    },
+  );
 }

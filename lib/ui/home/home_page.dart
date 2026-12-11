@@ -26,8 +26,6 @@ import '../settings/group_picker.dart';
 import '../tasks/task_sheet.dart';
 import '../tasks/task_tile.dart';
 import '../tasks/tasks_page.dart';
-import '../tour/tour_anchor.dart';
-import '../tour/tour_steps.dart';
 import 'day_card.dart';
 import 'day_metrics.dart';
 import 'hero_surface.dart';
@@ -182,16 +180,12 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
             onPressed: () => showGradeSheet(context),
           ),
         const SizedBox(width: 4),
-        TourAnchor(
-          target: TourTarget.settings,
-          enabled: MediaQuery.sizeOf(context).width < 640,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: fg.withValues(alpha: .09),
-              shape: expressiveShape(JournalShape.sunny),
-            ),
-            child: SettingsButton(color: fg),
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            color: fg.withValues(alpha: .09),
+            shape: expressiveShape(JournalShape.sunny),
           ),
+          child: SettingsButton(color: fg),
         ),
       ],
     );
@@ -277,9 +271,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                   .copyWith(overscroll: false),
               child: CustomScrollView(
                 controller: _scroll,
-                scrollCacheExtent: TourScope.maybeOf(context)?.active == true
-                    ? const ScrollCacheExtent.pixels(5000)
-                    : null,
+
                 physics: const BouncingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),
                 ),
@@ -1016,20 +1008,14 @@ class _TasksBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < shown.length; i++)
-            TourAnchor(
-              key: ValueKey('home-task-anchor-${shown[i].id}'),
-              target: TourTarget.taskOpen,
-              enabled: i == 0,
-              child: SegmentCard(
-                key: ValueKey('home-task-${shown[i].id}'),
-                index: i,
-                count: shown.length,
-                onTap: () {
-                  showTaskSheet(context, edit: shown[i]);
-                  if (i == 0) TourScope.report(context, TourTarget.taskOpen);
-                },
-                child: TaskSummary(task: shown[i], store: store),
-              ),
+            SegmentCard(
+              key: ValueKey('home-task-${shown[i].id}'),
+              index: i,
+              count: shown.length,
+              onTap: () {
+                showTaskSheet(context, edit: shown[i]);
+              },
+              child: TaskSummary(task: shown[i], store: store),
             ),
           if (open.length > 3)
             Padding(

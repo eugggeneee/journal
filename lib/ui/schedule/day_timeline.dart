@@ -5,8 +5,6 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../kit/foundation/journal_theme.dart';
-import '../tour/tour_anchor.dart';
-import '../tour/tour_steps.dart';
 import 'lesson_card.dart';
 import 'calendar_grid.dart';
 
@@ -20,7 +18,6 @@ class DayTimeline extends StatelessWidget {
     this.selectedLesson,
     this.onOpenLesson,
     this.cachedWarning = false,
-    this.tourAnchorsEnabled = true,
   });
   final DateTime date;
   final List<LessonSlot> slots;
@@ -29,7 +26,6 @@ class DayTimeline extends StatelessWidget {
   final int? selectedLesson;
   final ValueChanged<LessonSlot>? onOpenLesson;
   final bool cachedWarning;
-  final bool tourAnchorsEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -48,31 +44,6 @@ class DayTimeline extends StatelessWidget {
         .firstOrNull;
     final darker = darkerLessons(slots);
     final rows = <Widget>[];
-    final displayOrder = [
-      ...timed,
-      for (final slot in numbered)
-        if (profile[slot.number] == null) slot,
-    ];
-    // Для упражнения на удержание берём пару без пропуска. Так обычное
-    // удержание откроет выбор причины, а не снимет существующую запись.
-    final first = displayOrder.firstOrNull;
-    final hold = displayOrder
-        .skip(1)
-        .where((slot) => store.absenceFor(date, slot.number) == null)
-        .firstOrNull;
-    TourTarget? practice(LessonSlot slot) => !tourAnchorsEnabled
-        ? null
-        : identical(slot, first)
-        ? TourTarget.lessonOpen
-        : identical(slot, hold)
-        ? TourTarget.lessonHold
-        : null;
-
-    Widget anchor(LessonSlot slot, Widget card) {
-      final target = practice(slot);
-      return target == null ? card : TourAnchor(target: target, child: card);
-    }
-
     for (var i = 0; i < timed.length; i++) {
       final slot = timed[i];
       final bell = profile[slot.number]!;
@@ -98,19 +69,15 @@ class DayTimeline extends StatelessWidget {
           rows.add(label);
         }
       }
-      final card = anchor(
-        slot,
-        LessonCard(
-          tourTarget: practice(slot),
-          slot: slot,
-          date: date,
-          store: store,
-          darker: darker.contains(slot.number),
-          minute: minute,
-          next: slot == next,
-          selected: selectedLesson == slot.number,
-          onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
-        ),
+      final card = LessonCard(
+        slot: slot,
+        date: date,
+        store: store,
+        darker: darker.contains(slot.number),
+        minute: minute,
+        next: slot == next,
+        selected: selectedLesson == slot.number,
+        onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
       );
       rows.add(
         compact
@@ -143,17 +110,13 @@ class DayTimeline extends StatelessWidget {
       rows.add(
         Padding(
           padding: const JournalInsets.symmetric(vertical: 3),
-          child: anchor(
-            slot,
-            LessonCard(
-              tourTarget: practice(slot),
-              slot: slot,
-              date: date,
-              store: store,
-              darker: darker.contains(slot.number),
-              selected: selectedLesson == slot.number,
-              onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
-            ),
+          child: LessonCard(
+            slot: slot,
+            date: date,
+            store: store,
+            darker: darker.contains(slot.number),
+            selected: selectedLesson == slot.number,
+            onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
           ),
         ),
       );

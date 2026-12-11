@@ -134,8 +134,11 @@ class _Banner extends StatelessWidget {
   Widget build(BuildContext context) {
     final reached = kind == _BannerKind.reached;
     final tone = reached
-        ? Tone(context.cs.errorContainer, context.cs.onErrorContainer)
-        : warnTone(context);
+        ? absenceTone(context, excused: false)
+        : gradeTone(context, 4);
+    final accent = reached
+        ? absenceAccent(context, excused: false)
+        : gradeAccent(context, 4);
     final bg = tone.bg;
     final fg = tone.fg;
     return Padding(
@@ -163,10 +166,8 @@ class _Banner extends StatelessWidget {
                       ? Icons.warning_amber_rounded
                       : Icons.hourglass_bottom_rounded,
                   size: 48,
-                  bg: reached ? context.cs.error : warnAccent(context),
-                  fg: reached
-                      ? context.cs.onError
-                      : onColorFor(warnAccent(context)),
+                  bg: accent,
+                  fg: onColorFor(accent),
                 ),
               ),
               const SizedBox(width: 14),
@@ -375,8 +376,8 @@ class _LimitTrack extends StatelessWidget {
     final muted = ink.withValues(alpha: .82);
     final level = limitLevel(hours, warnFrom: warnFrom, limit: limit);
     final fill = switch (level) {
-      LimitLevel.reached => cs.error,
-      LimitLevel.near => warnAccent(context),
+      LimitLevel.reached => absenceAccent(context, excused: false),
+      LimitLevel.near => gradeAccent(context, 4),
       LimitLevel.ok => accent,
     };
     final remaining = math.max(0, limit - hours);
@@ -468,7 +469,9 @@ class _LimitTrack extends StatelessWidget {
           Text(
             status,
             style: captionStyle?.copyWith(
-              color: level == LimitLevel.reached ? cs.error : muted,
+              color: level == LimitLevel.reached
+                  ? absenceAccent(context, excused: false)
+                  : muted,
             ),
           ),
         ],

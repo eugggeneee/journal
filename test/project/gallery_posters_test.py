@@ -21,17 +21,17 @@ class GalleryPostersTest(unittest.TestCase):
 
     def test_new_posters_keep_all_scenes_and_theme_pairs(self):
         self.assertEqual(len(self.scenes), len(set(self.scenes)))
-        self.assertEqual(len(self.scenes), 73)
-        self.assertEqual(SOURCES['first-run'], ('welcome-1', 'welcome-2', 'welcome-3',
-                                               'welcome-3-ready', 'welcome-4', 'welcome-5'))
-        self.assertEqual(SOURCES['interactive-tour'], tuple(f'tour-{i}' for i in range(1, 10)))
+        self.assertEqual(len(self.scenes), 65)
+        self.assertEqual(SOURCES['first-run'], ('welcome-1', 'welcome-2', 'intro-schedule',
+                                               'intro-records', 'welcome-3', 'welcome-3-ready',
+                                               'welcome-4'))
         expected_media = media_names(self.scenes)
         for poster, scenes in SOURCES.items():
             self.assertIn(f'mockups/{poster}.webp', expected_media)
             self.assertIn(f'mockups/{poster}-dark.webp', expected_media)
             for mode in MODES:
                 self.assertTrue(all(f'ios/{mode}/{scene}-raw.webp' in expected_media for scene in scenes))
-        self.assertEqual(len(expected_media), 459)
+        self.assertEqual(len(expected_media), 409)
 
     def test_recipe_changes_with_inventory(self):
         hashes = recipe_hashes(self.scenes)

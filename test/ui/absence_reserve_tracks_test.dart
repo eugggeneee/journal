@@ -35,7 +35,6 @@ void main() {
       store.settings
         ..group = '6312'
         ..onboarded = true
-        ..tourDone = true
         ..followThemeIcon = false
         ..autoRefresh = false
         ..haptics = false

@@ -146,7 +146,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
       final k = data.intensity(day);
       final recorded = k > 0;
       final isToday = _isCurrent && day == now.day;
-      final absence = context.accents.rose;
+      final absence = absenceTone(context, excused: false);
       final bg = Color.lerp(
         cs.surfaceContainerLow,
         absence.bg,
@@ -173,7 +173,9 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                   shape: MaterialShapes.cookie9Sided,
                   side: isToday
                       ? BorderSide(
-                          color: recorded ? cs.error : cs.primary,
+                          color: recorded
+                              ? absenceAccent(context, excused: false)
+                              : cs.primary,
                           width: 1.5,
                         )
                       : BorderSide.none,
@@ -346,7 +348,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                           ? cs.surfaceContainerHigh
                           : Color.lerp(
                               cs.surfaceContainerLow,
-                              context.accents.rose.bg,
+                              absenceTone(context, excused: false).bg,
                               .52 + .48 * k,
                             )!,
                       shape: expressiveShape(JournalShape.cookie),

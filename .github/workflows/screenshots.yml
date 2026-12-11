@@ -15,7 +15,8 @@ on:
         default: false
 
 env:
-  CHANNEL: ${{ inputs.channel || 'stable' }}
+  # Do not export CHANNEL to Flutter's installer; it uses that name for the SDK channel.
+  GALLERY_CHANNEL: ${{ inputs.channel || 'stable' }}
 
 permissions:
   contents: read
@@ -30,6 +31,7 @@ jobs:
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       ready: ${{ steps.release.outputs.ready }}
+      compatible: ${{ steps.release.outputs.compatible }}
       sha: ${{ steps.release.outputs.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -38,23 +40,42 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=$(python3 scripts/screenshots/latest.py "$CHANNEL")
+          tag=$(python3 scripts/screenshots/latest.py "$GALLERY_CHANNEL")
           git fetch --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse "$tag^{commit}")" >> "$GITHUB_OUTPUT"
+          sha=$(git rev-parse "$tag^{commit}")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Never re-label an older release with the current onboarding recipe.
+          layout=$(git show "$tag:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
+          if [[ "$layout" != overview-v2 ]]; then
+            echo "compatible=false" >> "$GITHUB_OUTPUT"
+            ready=false
+            if git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
+              git clone --quiet --depth 1 --branch screenshots "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/previous"
+              ready=$(CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py check-legacy "$RUNNER_TEMP/previous/pack/$GALLERY_CHANNEL" "$tag" "$sha")
+            fi
+            echo "ready=$ready" >> "$GITHUB_OUTPUT"
+            if [[ "$ready" == true ]]; then
+              echo "Для $tag проверена и сохранена историческая галерея." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "Версия $tag использует предыдущий формат. Существующая галерея не изменена; для пересъёмки нужен прежний workflow." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+          echo "compatible=true" >> "$GITHUB_OUTPUT"
           ready=false
           if [[ "${{ inputs.force_rebuild }}" != true ]] && git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
             git clone --quiet --depth 1 --branch screenshots "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/previous"
             git show "$tag:assets/icons/icons.json" > "$RUNNER_TEMP/palette.json"
-            ready=$(python3 scripts/screenshots/pack.py check "$RUNNER_TEMP/previous/pack/$CHANNEL" "$tag" "$RUNNER_TEMP/palette.json" "$(git rev-parse "$tag^{commit}")")
+            ready=$(CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py check "$RUNNER_TEMP/previous/pack/$GALLERY_CHANNEL" "$tag" "$RUNNER_TEMP/palette.json" "$sha")
           fi
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           if [[ "$ready" == true ]]; then
-            echo "Для $tag всё готово. Галерея канала $CHANNEL уже проверена." >> "$GITHUB_STEP_SUMMARY"
+            echo "Для $tag всё готово. Галерея канала $GALLERY_CHANNEL уже проверена." >> "$GITHUB_STEP_SUMMARY"
           fi
   capture:
     needs: plan
-    if: needs.plan.outputs.ready == 'false'
+    if: needs.plan.outputs.compatible == 'true' && needs.plan.outputs.ready == 'false'
     runs-on: macos-15
     timeout-minutes: 55
     env:
@@ -118,8 +139,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
-          JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
-          python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
+          CHANNEL="$GALLERY_CHANNEL" JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
+          CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: normalized-gallery
@@ -151,13 +172,13 @@ jobs:
           name: normalized-gallery
           path: ${{ runner.temp }}/new-pack
       - name: Проверить манифест и точный состав пака без декодирования изображений
-        run: python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
+        run: CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
       - name: Заменить предыдущий полный пак
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$(python3 scripts/screenshots/latest.py "$CHANNEL")" == "$TAG" ]]
+          [[ "$(python3 scripts/screenshots/latest.py "$GALLERY_CHANNEL")" == "$TAG" ]]
           repo="$RUNNER_TEMP/gallery"
           git init --quiet -b screenshots "$repo"
           cd "$repo"
@@ -168,17 +189,17 @@ jobs:
             git reset --hard FETCH_HEAD
             if [[ -f pack/manifest.json ]]; then
               legacy=(pack/{ios,frames,mockups,README.md,manifest.json})
-              if [[ "$CHANNEL" == stable ]]; then
+              if [[ "$GALLERY_CHANNEL" == stable ]]; then
                 git rm -rq -- "${legacy[@]}"
               else
                 mkdir -p pack/stable
                 git mv "${legacy[@]}" pack/stable/
               fi
             fi
-            git rm -rq --ignore-unmatch -- "pack/$CHANNEL"
+            git rm -rq --ignore-unmatch -- "pack/$GALLERY_CHANNEL"
           fi
           mkdir -p pack
-          cp -R "$RUNNER_TEMP/new-pack" "pack/$CHANNEL"
+          cp -R "$RUNNER_TEMP/new-pack" "pack/$GALLERY_CHANNEL"
           echo '# Галереи Journal для iPhone' > pack/README.md
           for channel in stable beta; do
             if [[ -f pack/$channel/manifest.json ]]; then
@@ -192,6 +213,6 @@ jobs:
             exit 0
           fi
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "docs(screenshots): обновить галерею $TAG"
-          [[ "$(python3 "$GITHUB_WORKSPACE/scripts/screenshots/latest.py" "$CHANNEL")" == "$TAG" ]]
+          [[ "$(python3 "$GITHUB_WORKSPACE/scripts/screenshots/latest.py" "$GALLERY_CHANNEL")" == "$TAG" ]]
           git push origin HEAD:refs/heads/screenshots
           echo "[Готовый пак $TAG](https://github.com/$GITHUB_REPOSITORY/tree/screenshots/pack)" >> "$GITHUB_STEP_SUMMARY"

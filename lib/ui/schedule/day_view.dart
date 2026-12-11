@@ -10,18 +10,15 @@ import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
-import '../kit/components/expressive.dart';
-import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/group_picker.dart';
-import '../tour/tour_anchor.dart';
-import '../tour/tour_steps.dart';
 import 'lesson_sheet.dart';
 import 'day_actions.dart';
 import 'day_timeline.dart';
 import 'marks.dart';
 import 'rest_day.dart';
+import 'schedule_state_panel.dart';
 
 /// Один день расписания: панель дня, лента пар и состояния без пар.
 class DayView extends StatefulWidget {
@@ -30,12 +27,10 @@ class DayView extends StatefulWidget {
     required this.date,
     this.refresh = 0,
     required this.onJump,
-    this.tourAnchorsEnabled = true,
     this.visible = true,
   });
   final DateTime date;
   final int refresh;
-  final bool tourAnchorsEnabled;
   final bool visible;
 
   /// Открыть другой день (например, ближайший учебный из карточки выходного).
@@ -101,7 +96,6 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   }
 
   Future<void> _refreshFromPull() {
-    TourScope.report(context, TourTarget.pullRefresh);
     return _load(force: true);
   }
 
@@ -110,14 +104,15 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     final store = StoreScope.of(context);
     final st = _st;
     final schedule = st?.schedule;
-    if (st?.status == DayStatus.ok && schedule != null) {
+    if (st?.status == DayStatus.ok &&
+        schedule != null &&
+        schedule.slots.isNotEmpty) {
       final slots = schedule.slots;
       return LayoutBuilder(
         builder: (context, box) {
           // Размер колонки определяется после вычета боковой навигации и
           // безопасных областей, а не только по ширине окна.
-          if (box.maxWidth < 720 || slots.isEmpty)
-            return _dayList(store, st!, schedule);
+          if (box.maxWidth < 720) return _dayList(store, st!, schedule);
           final now = _sampled;
           final mins = now.hour * 60 + now.minute;
           final active = sameDay(widget.date, now)
@@ -173,46 +168,22 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     return RefreshIndicator(
       onRefresh: _refreshFromPull,
       child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        key: const ValueKey('fixed-schedule-viewport'),
+        primary: false,
+        // The one sliver is always exactly one viewport tall. Allow a pull
+        // signal to trigger RefreshIndicator, but never move the day card.
+        physics: const ClampingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const JournalInsets.fromLTRB(16, 8, 16, 0),
-              child: TourAnchor(
-                target: TourTarget.pullRefresh,
-                enabled: widget.tourAnchorsEnabled,
-                child: _Heading(
-                  widget.date,
-                  detail: st?.status == DayStatus.dayOff
-                      ? 'Занятий нет'
-                      : 'Данные расписания дня',
-                ),
-              ),
-            ),
-          ),
-          if (st?.status != DayStatus.dayOff && st?.status != DayStatus.noGroup)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const JournalInsets.symmetric(horizontal: 16),
-                child: MarksSection(
-                  date: widget.date,
-                  store: store,
-                  slots: const [],
-                ),
-              ),
-            ),
-          if (st == null)
-            const SliverToBoxAdapter(
-              child: _DayLoading(key: ValueKey('day-loading')),
-            )
-          else
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: KeyedSubtree(
-                key: ValueKey('day-${st.status.name}'),
+          SliverFillViewport(
+            delegate: SliverChildListDelegate.fixed([
+              KeyedSubtree(
+                key: ValueKey('day-${st?.status.name ?? 'loading'}'),
                 child: _DayArrival(child: _statusPanel(context, store, st)),
               ),
-            ),
+            ]),
+          ),
         ],
       ),
     );
@@ -235,18 +206,11 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     return RefreshIndicator(
       onRefresh: _refreshFromPull,
       child: ListView(
-        scrollCacheExtent: TourScope.maybeOf(context)?.active == true
-            ? const ScrollCacheExtent.pixels(5000)
-            : null,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const JournalInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          TourAnchor(
-            target: TourTarget.pullRefresh,
-            enabled: widget.tourAnchorsEnabled,
-            child: _DayArrival(
-              child: DayToolbar(date: date, slots: slots, store: store),
-            ),
+          _DayArrival(
+            child: DayToolbar(date: date, slots: slots, store: store),
           ),
           if (cachedWarning)
             _CacheBanner(offline: st.note!.startsWith('Нет сети')),
@@ -259,7 +223,6 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             selectedLesson: selectedLesson,
             onOpenLesson: onOpenLesson,
             cachedWarning: cachedWarning,
-            tourAnchorsEnabled: widget.tourAnchorsEnabled,
           ),
           Padding(
             padding: const JournalInsets.only(top: 12),
@@ -276,33 +239,51 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     );
   }
 
-  Widget _statusPanel(BuildContext context, AppStore store, DayState st) {
+  Widget _statusPanel(BuildContext context, AppStore store, DayState? st) {
+    final date = widget.date;
+    final marks = [
+      if (store.marksOn(date).isNotEmpty)
+        MarksSection(date: date, store: store, slots: const []),
+    ];
+    if (st == null) {
+      return ScheduleStatePanel(
+        date: date,
+        icon: Icons.schedule_rounded,
+        title: 'Загружаем расписание дня…',
+        message: 'На это может уйти несколько секунд.',
+        loading: true,
+        details: marks,
+      );
+    }
     switch (st.status) {
       case DayStatus.ok:
-        return const SizedBox.shrink();
+        return RestDay(
+          date: date,
+          store: store,
+          onJump: widget.onJump,
+          icon: Icons.event_available_outlined,
+          title: 'Занятий нет',
+          message: 'В расписании на этот день нет пар.',
+        );
       case DayStatus.dayOff:
         final inferred = st.reason == RestReason.deadline;
         return RestDay(
-          date: widget.date,
+          date: date,
           store: store,
           onJump: widget.onJump,
           icon: Icons.light_mode_outlined,
           title: 'Выходной',
-          eyebrow: inferred
-              ? 'Расписание не опубликовано'
-              : '${weekdayName(widget.date)} · пар нет',
+          eyebrow: inferred ? 'Расписание не опубликовано' : weekdayName(date),
           message: st.showNote && st.note != null
               ? st.note!
               : inferred
-              ? 'Расписание на день не опубликовано. День показан как выходной до следующей проверки.'
-              : store.markFor(widget.date, 0) != null
-              ? 'К дню сохранена пометка. Она видна только на этом устройстве.'
+              ? 'День показан как выходной до следующей проверки.'
               : 'Занятий нет. Можно отдохнуть или подготовиться к неделе.',
           recap: true,
         );
       case DayStatus.noGroup:
         return RestDay(
-          date: widget.date,
+          date: date,
           store: store,
           onJump: widget.onJump,
           icon: Icons.groups_outlined,
@@ -313,31 +294,32 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           onChooseGroup: () => openGroupPicker(context),
         );
       case DayStatus.notPublished:
-        return ExpressiveState(
+        return ScheduleStatePanel(
+          date: date,
           icon: Icons.hourglass_empty_rounded,
-          shape: JournalShape.softCookie,
-          startAligned: true,
           highlighted: true,
           eyebrow: 'Расписание не опубликовано',
           title: 'Ещё не готово',
           message: st.note ?? 'Колледж пока не выложил пары на этот день. Загляните позже или обновите расписание.',
-          action: FilledButton.tonalIcon(
-            onPressed: () => _load(force: true),
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Проверить снова'),
+          action: (
+            icon: Icons.refresh_rounded,
+            label: 'Проверить снова',
+            run: () => _load(force: true),
           ),
+          details: marks,
         );
       case DayStatus.archiveUnavailable:
-        return const ExpressiveState(
+        return ScheduleStatePanel(
+          date: date,
           icon: Icons.history_toggle_off_rounded,
-          startAligned: true,
           title: 'Архив недоступен',
           message: 'Старое расписание не сохранено на устройстве, а сайт его больше не публикует.',
+          details: marks,
         );
       case DayStatus.offline:
       case DayStatus.error:
-        return ExpressiveState(
-          startAligned: true,
+        return ScheduleStatePanel(
+          date: date,
           icon: st.status == DayStatus.offline
               ? Icons.wifi_off_rounded
               : Icons.error_outline_rounded,
@@ -346,10 +328,12 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
               : 'Ошибка загрузки',
           title: 'Не удалось загрузить',
           message: st.note ?? 'Проверьте подключение и попробуйте ещё раз.',
-          action: FilledButton.tonal(
-            onPressed: () => _load(force: true),
-            child: const Text('Повторить'),
+          action: (
+            icon: Icons.refresh_rounded,
+            label: 'Повторить',
+            run: () => _load(force: true),
           ),
+          details: marks,
         );
     }
   }
@@ -373,33 +357,6 @@ class _DayArrival extends StatelessWidget {
       child: child,
     );
   }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.date, {required this.detail});
-  final DateTime date;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const JournalInsets.only(bottom: 20),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(longDate(date), style: context.tt.headlineMedium),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          detail,
-          style: context.tt.bodySmall?.copyWith(
-            color: context.cs.onSurfaceVariant,
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _CacheBanner extends StatelessWidget {
@@ -452,144 +409,6 @@ class _CacheBanner extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DayLoading extends StatelessWidget {
-  const _DayLoading({super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const JournalInsets.fromLTRB(16, 0, 16, 24),
-    child: Column(
-      children: [
-        for (var i = 0; i < 3; i++) ...[
-          ExcludeSemantics(
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: context.cs.surfaceContainer,
-                borderRadius: BorderRadius.circular(28),
-              ),
-              padding: const JournalInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final (width, height) in [
-                    (0.23, 8.0),
-                    (0.62, 12.0),
-                    (0.42, 8.0),
-                  ]) ...[
-                    if (width != .23) const SizedBox(height: 8),
-                    FractionallySizedBox(
-                      widthFactor: width,
-                      child: Container(
-                        height: height,
-                        decoration: BoxDecoration(
-                          color: context.cs.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-        ],
-        const SizedBox(height: 16),
-        const _LoadingMotif(),
-        const SizedBox(height: 12),
-        Semantics(
-          liveRegion: true,
-          child: const Text('Загружаем расписание дня…'),
-        ),
-      ],
-    ),
-  );
-}
-
-class _LoadingMotif extends StatefulWidget {
-  const _LoadingMotif();
-
-  @override
-  State<_LoadingMotif> createState() => _LoadingMotifState();
-}
-
-class _LoadingMotifState extends State<_LoadingMotif>
-    with SingleTickerProviderStateMixin {
-  late final _phase = AnimationController(vsync: this);
-  late final _rotation = _phase.drive(
-    Tween(begin: -.065, end: 0.0).chain(CurveTween(curve: Motion.standard)),
-  );
-  bool _appeared = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled) {
-      _phase.value = 1;
-      _appeared = true;
-    } else if (!_appeared) {
-      // Небольшой поворот при появлении, затем статичная форма. Медленная
-      // сеть не должна удерживать кадры и не мешает переключать дату.
-      _appeared = true;
-      _phase.duration = Motion.shapeMorph;
-      _phase.forward();
-    }
-  }
-
-  @override
-  void dispose() {
-    _phase.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = context.cs;
-    return ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: 72,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            RotationTransition(
-              turns: _rotation,
-              child: AnimatedBuilder(
-                animation: _phase,
-                builder: (context, child) {
-                  final phase = _phase.value;
-                  final from = expressiveShape(JournalShape.softCookie);
-                  final to = expressiveShape(JournalShape.cookie);
-                  final progress = (phase <= .5 ? phase : 1 - phase) * 2;
-                  return DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: cs.primaryContainer,
-                      shape: ShapeBorder.lerp(
-                        from,
-                        to,
-                        Curves.easeInOut.transform(progress),
-                      )!,
-                    ),
-                    child: child,
-                  );
-                },
-                child: const SizedBox.square(dimension: 72),
-              ),
-            ),
-            DecoratedBox(
-              decoration: ShapeDecoration(
-                color: cs.primary,
-                shape: expressiveShape(JournalShape.cookie),
-              ),
-              child: const SizedBox.square(dimension: 40),
-            ),
-          ],
         ),
       ),
     );

@@ -18,7 +18,7 @@ class DataSettingsPage extends StatelessWidget {
     if (!context.mounted) return;
     Haptics.medium();
     if (!ok)
-      showNote(
+      showProblem(
         messenger,
         'Не удалось открыть меню отправки. Скопируйте копию в буфер обмена.',
       );
@@ -30,12 +30,13 @@ class DataSettingsPage extends StatelessWidget {
     try {
       await Clipboard.setData(ClipboardData(text: store.exportJson()));
     } catch (_) {
-      if (context.mounted) showNote(messenger, 'Не удалось скопировать копию');
+      if (context.mounted)
+        showProblem(messenger, 'Не удалось скопировать копию');
       return;
     }
     if (!context.mounted) return;
     Haptics.medium();
-    showNote(messenger, 'Копия в буфере обмена');
+    showSuccess(messenger, 'Копия в буфере обмена');
   }
 
   Future<void> _importFile(BuildContext context) async {
@@ -72,6 +73,7 @@ class DataSettingsPage extends StatelessWidget {
           context,
           'Не удалось прочитать буфер обмена',
           'Попробуйте восстановить копию из файла.',
+          problem: true,
         );
       }
       return;
@@ -86,6 +88,7 @@ class DataSettingsPage extends StatelessWidget {
         context,
         'Буфер обмена пуст',
         'Сначала скопируйте текст резервной копии.',
+        problem: true,
       );
       return;
     }
@@ -96,12 +99,14 @@ class DataSettingsPage extends StatelessWidget {
     context,
     'Копия слишком большая',
     'Поддерживаются резервные копии до 8 МиБ. Текущие данные не изменены.',
+    problem: true,
   );
 
   Future<void> _showUnreadableBackup(BuildContext context) => infoDialog(
     context,
     'Не удалось прочитать файл',
     'Выберите непустой файл .json с резервной копией Journal.',
+    problem: true,
   );
 
   Future<void> _restore(BuildContext context, String text) async {
@@ -119,18 +124,13 @@ class DataSettingsPage extends StatelessWidget {
     if (err != null) {
       showFeedbackAction(
         messenger,
-        Row(
-          children: [
-            const Icon(Icons.warning_amber_rounded, size: 20),
-            const SizedBox(width: 12),
-            Expanded(child: Text('Не удалось прочитать копию. $err')),
-          ],
-        ),
+        Text('Не удалось прочитать копию. $err'),
+        tone: FeedbackTone.problem,
         label: 'Закрыть',
         action: () {},
       );
     } else {
-      showNote(messenger, 'Данные копии загружены в журнал');
+      showSuccess(messenger, 'Данные копии загружены в журнал');
     }
   }
 

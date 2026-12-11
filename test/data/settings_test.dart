@@ -198,28 +198,21 @@ void main() {
     expect(s.homeHidden, isEmpty);
     expect(s.goals, isEmpty);
     expect(s.weekView, isFalse);
-    expect(s.tourDone, isFalse);
   });
 
-  test('тур сохраняет решение и учитывает завершённый старый профиль', () {
-    for (final value in [false, true]) {
-      final saved = Settings(onboarded: true, tourDone: value).toJson();
-      expect(saved['tr'], value);
-      expect(Settings.fromJson(saved).tourDone, value);
-      const retiredKey = 'tg';
-      final legacy = Settings.fromJson({
-        'group': '6312',
-        'onb': true,
-        retiredKey: value,
-        'goal': {'Физика': 8},
-      });
-      expect(legacy.tourDone, isTrue);
-      expect(legacy.group, '6312');
-      expect(legacy.goals, {'Физика': 8});
-      expect(legacy.toJson().containsKey(retiredKey), isFalse);
-    }
-    expect(Settings.fromJson({'onb': false}).tourDone, isFalse);
-    expect(Settings.fromJson({'group': '6312'}).tourDone, isTrue);
+  test('устаревшие поля не мешают загрузке профиля и уходят при записи', () {
+    final legacy = Settings.fromJson({
+      'group': '6312',
+      'onb': true,
+      'tg': true,
+      'tr': false,
+      'goal': {'Физика': 8},
+    });
+    expect(legacy.onboarded, isTrue);
+    expect(legacy.group, '6312');
+    expect(legacy.goals, {'Физика': 8});
+    expect(legacy.toJson().containsKey('tg'), isFalse);
+    expect(legacy.toJson().containsKey('tr'), isFalse);
   });
 
   test('задание: сохранение, чтение и повреждённые записи', () {

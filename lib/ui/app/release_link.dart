@@ -10,5 +10,9 @@ Future<void> openRelease(BuildContext context, Uri page) async {
   } on PlatformException {
     // Например, устройство не разрешает запуск браузера.
   }
-  if (context.mounted) showNote(ScaffoldMessenger.of(context), 'Не удалось открыть страницу релиза');
+  if (context.mounted)
+    showProblem(
+      ScaffoldMessenger.of(context),
+      'Не удалось открыть страницу релиза',
+    );
 }

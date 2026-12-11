@@ -10,6 +10,7 @@ import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/calendar_picker.dart';
 import '../kit/sheets/select_sheet.dart';
+import '../kit/sheets/sheet.dart' show infoDialog;
 
 /// Расписание одного преподавателя, собранное из тех же строк, что и расписание
 /// группы. Важно: группировка выполняется после загрузки страницы целиком, поэтому
@@ -209,20 +210,11 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     if (!mounted || picked == null) return;
     final length = dayDiff(picked.end, picked.start) + 1;
     if (length > _maxDays) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Большой диапазон'),
-          content: const Text(
-            'Можно проверить не более 90 дней за раз. Сократите период или проверьте его по частям.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Понятно'),
-            ),
-          ],
-        ),
+      await infoDialog(
+        context,
+        'Большой диапазон',
+        'Можно проверить не более 90 дней за раз. Сократите период или проверьте его по частям.',
+        problem: true,
       );
       return;
     }

@@ -16,7 +16,10 @@ SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-sched
           'absences absence-form tasks task-form settings appearance theme-picker layout schedule-settings '
           'group bells-week bells-sat bells-short bell-editor absence-settings behavior data '
           'welcome-3-ready weekend-strip weekend-strip-selected').split()
-SCENES += [f'tour-{i}' for i in range(1, 10)]
+SCENES += ['intro-schedule', 'intro-records']
+SCENE_COUNT = 65
+SCHEMA = 'gallery-v4'
+FIXTURE = 'trade-0000-v2'
 
 
 def record_build(output, tag, commit):
@@ -44,7 +47,7 @@ def digest(path):
 def recipe_hashes(scenes):
     tool = Path(__file__).resolve().parent
     spec = hashlib.sha256()
-    for file in [tool / 'pack.py', tool / 'gallery_spec.py', tool / 'requirements.txt', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
+    for file in [tool / 'pack.py', tool / 'gallery_spec.py', tool / 'requirements.txt', tool / 'startup-layout.txt', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
                  *(FRAMES / f'iphone-{finish}.png' for finish in MODES)]:
         data = file.read_bytes()
         if file.suffix == '.py':
@@ -56,7 +59,7 @@ def recipe_hashes(scenes):
 
 
 def names(ids):
-    return sorted(SCENES + [f'home-{key}' for key in ids] + [f'welcome-{i}' for i in range(1, 6)])
+    return sorted(SCENES + [f'home-{key}' for key in ids] + [f'welcome-{i}' for i in range(1, 5)])
 
 
 def media_names(scenes):
@@ -79,7 +82,7 @@ def complete(root, tag, scenes, commit):
                 and build['buildNumber'].isdigit() and datetime.fromisoformat(build['rebuiltAt']).tzinfo is not None
                 and manifest.get('channel') == os.environ['CHANNEL']
                 and all(manifest.get(k) == v for k, v in recipe_hashes(scenes).items())
-                and manifest.get('spec') == 'gallery-v3' and manifest.get('fixture') == 'trade-0000-v1' and set(manifest['devices']) == {'ios'}
+                and manifest.get('spec') == SCHEMA and manifest.get('fixture') == FIXTURE and set(manifest['devices']) == {'ios'}
                 and manifest['devices']['ios'] == {'model': 'iPhone 17', 'environment': 'iOS Simulator',
                     'os': '26.2', 'width': 1206, 'height': 2622}
                 and manifest.get('group') == '0000' and manifest['scenes'] == scenes and set(files) == expected
@@ -101,7 +104,6 @@ def readme(tag, device):
              'В папке frames пять отдельных рамок iPhone 17: White, Black, Lavender, Sage и Mist Blue.', '',
              '[Персонализация: светлый постер](mockups/personalization.webp) · [Тёмный постер](mockups/personalization-dark.webp)', '',
              '[Первый запуск: светлый постер](mockups/first-run.webp) · [Тёмный постер](mockups/first-run-dark.webp)', '',
-             '[Интерактивный тур: светлый постер](mockups/interactive-tour.webp) · [Тёмный постер](mockups/interactive-tour-dark.webp)', '',
              '![Journal — расписание, главная и отметки](mockups/overview.webp)', ''])
 
 def validate_publication(root, tag, ids, commit):
@@ -109,7 +111,7 @@ def validate_publication(root, tag, ids, commit):
     if not isinstance(ids, list) or not all(isinstance(i, str) and re.fullmatch(r'[A-Za-z0-9-]+', i) for i in ids):
         return False
     scenes = names(ids)
-    if len(scenes) != 73 or len(set(scenes)) != 73:
+    if len(scenes) != SCENE_COUNT or len(set(scenes)) != SCENE_COUNT:
         return False
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
         return False
@@ -153,6 +155,58 @@ def validate_publication(root, tag, ids, commit):
         return False
 
 
+def check_legacy(root, tag, commit):
+    """Read-only integrity check of a previously published historical gallery."""
+    def regular(path, ceiling):
+        info = path.lstat()
+        return stat.S_ISREG(info.st_mode) and 0 < info.st_size <= ceiling
+
+    metadata = {'manifest.json', 'build.json', 'README.md'}
+    try:
+        if not stat.S_ISDIR(root.lstat().st_mode):
+            return False
+        if not all(regular(root / name, 128 * 1024) for name in metadata):
+            return False
+        manifest = json.loads((root / 'manifest.json').read_text(encoding='utf-8'))
+        build = json.loads((root / 'build.json').read_text(encoding='utf-8'))
+        files = manifest.get('files')
+        if (
+            manifest.get('spec') not in ('gallery-v2', 'gallery-v3')
+            or manifest.get('channel') != os.environ.get('CHANNEL')
+            or manifest.get('tag') != tag or manifest.get('commit') != commit
+            or build.get('version') != tag[1:] or build.get('commit') != commit
+            or manifest.get('buildSHA256') != digest(root / 'build.json')
+            or not isinstance(files, dict) or not 1 <= len(files) <= 1000
+        ):
+            return False
+        if not all(
+            re.fullmatch(r'(?:ios/(?:light|dark)/[A-Za-z0-9_-]+[.]webp|frames/[A-Za-z0-9_-]+[.]png|mockups/[A-Za-z0-9_-]+[.]webp)', name)
+            and isinstance(value, str) and re.fullmatch(r'[0-9a-f]{64}', value)
+            for name, value in files.items()
+        ):
+            return False
+        expected = set(files) | metadata
+        dirs = {parent.as_posix() for name in files for parent in Path(name).parents} - {'.'}
+        seen = set()
+        for directory, subdirs, entries in os.walk(root, followlinks=False):
+            folder = Path(directory)
+            if any(
+                (folder / name).relative_to(root).as_posix() not in dirs
+                or not stat.S_ISDIR((folder / name).lstat().st_mode)
+                for name in subdirs
+            ):
+                return False
+            for name in entries:
+                path = folder / name
+                rel = path.relative_to(root).as_posix()
+                if rel not in expected or not regular(path, 64 * 1024 * 1024):
+                    return False
+                seen.add(rel)
+        return seen == expected and all(digest(root / name) == value for name, value in files.items())
+    except (OSError, KeyError, TypeError, ValueError):
+        return False
+
+
 def make(source, output, app, tag, commit):
     from PIL import Image
 
@@ -162,8 +216,8 @@ def make(source, output, app, tag, commit):
     ids = json.loads((app / 'assets/icons/icons.json').read_text(encoding='utf-8'))
     scenes = names(ids)
     device = json.loads((source / 'device.json').read_text(encoding='utf-8'))
-    if len(scenes) != 73 or len(set(scenes)) != 73:
-        raise ValueError('gallery-v3 требует 73 различных сцен')
+    if len(scenes) != SCENE_COUNT or len(set(scenes)) != SCENE_COUNT:
+        raise ValueError(f'{SCHEMA} требует {SCENE_COUNT} различных сцен')
     size = None
     for mode in MODES:
         folder = source / mode
@@ -189,7 +243,7 @@ def make(source, output, app, tag, commit):
                 raise ValueError(f'Рамка {finish} должна иметь прозрачные поля')
     posters(output, app / 'docs/logo.png', os.environ['CHANNEL'])
     files = {key: digest(output / key) for key in sorted(media_names(scenes))}
-    manifest = {**recipe_hashes(scenes), 'buildSHA256': record_build(output, tag, commit), 'spec': 'gallery-v3', 'fixture': 'trade-0000-v1', 'channel': os.environ['CHANNEL'], 'tag': tag, 'commit': commit, 'group': '0000', 'scenes': scenes,
+    manifest = {**recipe_hashes(scenes), 'buildSHA256': record_build(output, tag, commit), 'spec': SCHEMA, 'fixture': FIXTURE, 'channel': os.environ['CHANNEL'], 'tag': tag, 'commit': commit, 'group': '0000', 'scenes': scenes,
                 'devices': {'ios': device}, 'files': files}
     (output / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (output / 'README.md').write_text(readme(tag, device), encoding='utf-8')
@@ -201,6 +255,8 @@ if __name__ == '__main__':
     if sys.argv[1] == 'check':
         ids = json.loads(Path(sys.argv[4]).read_text(encoding='utf-8'))
         print('true' if complete(Path(sys.argv[2]), sys.argv[3], names(ids), sys.argv[5]) else 'false')
+    elif sys.argv[1] == 'check-legacy':
+        print('true' if check_legacy(Path(sys.argv[2]), sys.argv[3], sys.argv[4]) else 'false')
     elif sys.argv[1] == 'verify-publication':
         root, tag, palette, commit = sys.argv[2:6]
         ids = json.loads(Path(palette).read_text(encoding='utf-8'))

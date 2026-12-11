@@ -49,26 +49,6 @@ void main() {
     expect(partial.confirmedBells, {kBellShort});
   });
 
-  test('запрос тура одноразовый, завершение переживает перезапуск', () async {
-    expect(store.tourRequested, isFalse);
-    var notifications = 0;
-    store.addListener(() => notifications++);
-    store.requestTour();
-    store.requestTour();
-    expect(store.tourRequested, isTrue);
-    expect(notifications, 1);
-    expect((await AppStore.load()).tourRequested, isFalse);
-
-    store.consumeTourRequest();
-    expect(store.tourRequested, isFalse);
-    store.setTourDone(true);
-    store.setTourDone(true);
-    expect(notifications, 2);
-    final restarted = await AppStore.load();
-    expect(restarted.settings.tourDone, isTrue);
-    expect(restarted.tourRequested, isFalse);
-  });
-
   test('повторный пропуск той же пары заменяет прежний', () {
     store.saveAbsence(abs(1));
     store.saveAbsence(abs(1, hours: 1));

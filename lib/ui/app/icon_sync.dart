@@ -38,9 +38,16 @@ class _IconSyncState extends State<IconSync> {
     if (id == null || !AppIcons.platformOk) return;
     _timer = Timer(Motion.iconSync, () async {
       final ok = await AppIcons.select(id);
-      if (mounted && widget.desired == id && !ok && AppIcons.actual.value != null) {
+      if (mounted &&
+          widget.desired == id &&
+          !ok &&
+          AppIcons.actual.value != null) {
         final messenger = ScaffoldMessenger.maybeOf(context);
-        if (messenger != null) showNote(messenger, 'Значок не изменился. Выключите и снова включите «Значок в цвет темы».');
+        if (messenger != null)
+          showProblem(
+            messenger,
+            'Значок не изменился. Выключите и снова включите «Значок в цвет темы».',
+          );
       }
     });
   }
