@@ -8,6 +8,17 @@ AnimationStyle _feedbackTiming(BuildContext context) => context.reduceMotion
     ? AnimationStyle.noAnimation
     : AnimationStyle(duration: Motion.short, reverseDuration: Motion.press);
 
+/// Для короткой области над клавиатурой плавающая плашка может уйти за край
+/// (особенно вместе с нижней навигацией, FAB и крупным доступным шрифтом).
+SnackBarBehavior? _feedbackBehavior(BuildContext context) {
+  final media = MediaQuery.maybeOf(context);
+  if (media == null) return null;
+  final available =
+      media.size.height - media.viewInsets.bottom - media.padding.vertical;
+  final textScale = media.textScaler.scale(16) / 16;
+  return available < 256 + textScale * 76 ? SnackBarBehavior.fixed : null;
+}
+
 /// Сообщение с кнопкой «Отменить». Возвращает управление, пока действие обратимо.
 void showUndo(ScaffoldMessengerState m, String message, VoidCallback onUndo) =>
     showFeedbackAction(
@@ -33,6 +44,7 @@ void showFeedbackAction(
   m.clearSnackBars();
   m.showSnackBar(
     SnackBar(
+      behavior: _feedbackBehavior(m.context),
       padding: const JournalInsets.symmetric(horizontal: 16, vertical: 4),
       content: LayoutBuilder(
         builder: (context, box) {
@@ -88,7 +100,12 @@ void showFeedbackAction(
 void showNote(ScaffoldMessengerState m, String message) {
   m.clearSnackBars();
   m.showSnackBar(
-    SnackBar(content: Text(message), persist: false, duration: Motion.note),
+    SnackBar(
+      behavior: _feedbackBehavior(m.context),
+      content: Text(message),
+      persist: false,
+      duration: Motion.note,
+    ),
     snackBarAnimationStyle: _feedbackTiming(m.context),
   );
 }

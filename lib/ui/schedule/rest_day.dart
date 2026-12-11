@@ -4,12 +4,12 @@ import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/bells.dart';
-import '../kit/components/expressive.dart';
-import '../kit/components/shapes.dart';
+import '../app/scope.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
 import 'marks.dart';
+import 'schedule_state_panel.dart';
 
 /// Состояние дня без пар (выходной, нет занятий): что делать дальше и, по желанию, итоги недели.
 /// Показывает ближайший учебный день из сохранённых расписаний; нажатие открывает его.
@@ -106,65 +106,76 @@ class RestDay extends StatelessWidget {
     }
 
     final existing = store.markFor(date, 0);
-    final actions = <Widget>[
-      if (onChooseGroup != null)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton.icon(
-            onPressed: onChooseGroup,
-            icon: const Icon(Icons.groups_outlined),
-            label: const Text('Выбрать группу'),
-          ),
-        ),
-      MarksSection(date: date, store: store, slots: const []),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: existing == null && onChooseGroup == null
-            ? FilledButton.icon(
-                onPressed: () => showRestDayMarkMenu(context, date),
-                icon: const Icon(Icons.bookmark_add_outlined),
-                label: const Text('Добавить пометку'),
-              )
-            : FilledButton.tonalIcon(
-                onPressed: () => showRestDayMarkMenu(context, date),
-                icon: Icon(
-                  existing == null
-                      ? Icons.bookmark_add_outlined
-                      : Icons.edit_outlined,
-                ),
-                label: Text(
-                  existing == null ? 'Добавить пометку' : 'Изменить пометку',
-                ),
-              ),
-      ),
-      if (rows.isNotEmpty) const SizedBox(height: 16),
-      for (var i = 0; i < rows.length; i++)
-        SegmentCard(
-          index: i,
-          count: rows.length,
-          onTap: rows[i].onTap,
-          child: BadgeRow(
-            icon: rows[i].icon,
-            title: rows[i].title,
-            subtitle: rows[i].subtitle,
-            tone: rows[i].tone,
-            showChevron: rows[i].onTap != null,
-          ),
-        ),
-    ];
-    return ExpressiveState(
+    final markAction = (
+      run: () => showRestDayMarkMenu(context, date),
+      label: existing == null ? 'Добавить пометку' : 'Изменить пометку',
+      icon: existing == null
+          ? Icons.bookmark_add_outlined
+          : Icons.edit_outlined,
+    );
+    return ScheduleStatePanel(
+      date: date,
       icon: icon,
       title: title,
       message: message,
       eyebrow: eyebrow,
-      startAligned: true,
       highlighted: onChooseGroup == null,
-      shape: onChooseGroup == null ? JournalShape.clover : JournalShape.cookie,
-      tonalBackground: onChooseGroup != null,
-      action: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: actions,
-      ),
+      tonal: onChooseGroup != null,
+      action: onChooseGroup == null
+          ? markAction
+          : (
+              icon: Icons.groups_outlined,
+              label: 'Выбрать группу',
+              run: onChooseGroup!,
+            ),
+      next: next == null
+          ? null
+          : (
+              icon: Icons.arrow_forward_rounded,
+              label: rows.first.title,
+              run: () => onJump(next.date),
+            ),
+      details: [
+        if (store.marksOn(date).isNotEmpty)
+          Builder(
+            builder: (context) => MarksSection(
+              date: date,
+              store: StoreScope.of(context),
+              slots: const [],
+            ),
+          ),
+        if (onChooseGroup != null)
+          Builder(
+            builder: (context) => OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop();
+                markAction.run();
+              },
+              icon: Icon(markAction.icon),
+              label: Text(markAction.label),
+            ),
+          ),
+        for (var i = 0; i < rows.length; i++)
+          Builder(
+            builder: (context) => SegmentCard(
+              index: i,
+              count: rows.length,
+              onTap: rows[i].onTap == null
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      rows[i].onTap!();
+                    },
+              child: BadgeRow(
+                icon: rows[i].icon,
+                title: rows[i].title,
+                subtitle: rows[i].subtitle,
+                tone: rows[i].tone,
+                showChevron: rows[i].onTap != null,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

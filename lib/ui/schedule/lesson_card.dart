@@ -9,8 +9,6 @@ import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../tasks/task_tile.dart';
-import '../tour/tour_anchor.dart';
-import '../tour/tour_steps.dart';
 import 'calendar_grid.dart';
 import 'lesson_sheet.dart';
 import 'marks.dart';
@@ -27,7 +25,6 @@ class LessonCard extends StatelessWidget {
     this.darker = false,
     this.selected = false,
     this.onOpen,
-    this.tourTarget,
   });
 
   final LessonSlot slot;
@@ -38,7 +35,6 @@ class LessonCard extends StatelessWidget {
   final bool darker;
   final bool selected;
   final VoidCallback? onOpen;
-  final TourTarget? tourTarget;
 
   static String roomText(String r) =>
       r.isEmpty ? '' : (RegExp(r'^\d').hasMatch(r) ? 'ауд. $r' : r);
@@ -82,15 +78,9 @@ class LessonCard extends StatelessWidget {
           } else {
             showLessonSheet(context, date, slot);
           }
-          if (tourTarget == TourTarget.lessonOpen) {
-            TourScope.report(context, TourTarget.lessonOpen);
-          }
         },
         onLongPress: () {
           toggleLessonAbsence(context, store, date, slot);
-          if (tourTarget == TourTarget.lessonHold && absence == null) {
-            TourScope.report(context, TourTarget.lessonHold);
-          }
         },
         child: Padding(
           padding: const JournalInsets.fromLTRB(12, 12, 4, 12),

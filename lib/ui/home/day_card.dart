@@ -14,8 +14,6 @@ import '../schedule/lesson_sheet.dart';
 import '../grades/grade_sheet.dart';
 import '../schedule/marks.dart';
 import '../settings/bells_page.dart';
-import '../tour/tour_anchor.dart';
-import '../tour/tour_steps.dart';
 import 'day_bar.dart';
 import 'hero_surface.dart';
 
@@ -178,25 +176,21 @@ class DayCard extends StatelessWidget {
             ),
           ),
         ),
-        TourAnchor(
-          target: TourTarget.dayCard,
-          child: IconButton(
-            tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
-            color: summaryFg,
-            style: IconButton.styleFrom(
-              backgroundColor: summaryFg.withValues(alpha: .09),
-            ),
-            icon: Icon(
-              folded
-                  ? Icons.keyboard_double_arrow_down_rounded
-                  : Icons.keyboard_double_arrow_up_rounded,
-            ),
-            onPressed: () {
-              Haptics.selection();
-              store.setDayCardFolded(!folded);
-              TourScope.report(context, TourTarget.dayCard);
-            },
+        IconButton(
+          tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
+          color: summaryFg,
+          style: IconButton.styleFrom(
+            backgroundColor: summaryFg.withValues(alpha: .09),
           ),
+          icon: Icon(
+            folded
+                ? Icons.keyboard_double_arrow_down_rounded
+                : Icons.keyboard_double_arrow_up_rounded,
+          ),
+          onPressed: () {
+            Haptics.selection();
+            store.setDayCardFolded(!folded);
+          },
         ),
       ],
     );
@@ -761,7 +755,6 @@ class _LessonActions extends StatelessWidget {
             subject:
                 store.absenceFor(date, slot.number)?.subject ?? slot.subject,
           );
-          TourScope.report(context, TourTarget.quickActions);
         },
       ),
       (
@@ -788,39 +781,33 @@ class _LessonActions extends StatelessWidget {
           for (var i = 0; i < actions.length; i++) ...[
             if (i != 0) const SizedBox(width: JournalLayout.groupGap),
             Expanded(
-              child: TourAnchor(
-                target: TourTarget.quickActions,
-                enabled: i == 0,
-                child: GroupTile(
-                  index: i,
-                  count: actions.length,
-                  color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
-                  onTap: actions[i].$3,
-                  child: Padding(
-                    padding: const JournalInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 12,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          actions[i].$1,
+              child: GroupTile(
+                index: i,
+                count: actions.length,
+                color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
+                onTap: actions[i].$3,
+                child: Padding(
+                  padding: const JournalInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 12,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        actions[i].$1,
+                        color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
+                        size: 22,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        actions[i].$2,
+                        textAlign: TextAlign.center,
+                        style: context.tt.labelMedium?.copyWith(
                           color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
-                          size: 22,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          actions[i].$2,
-                          textAlign: TextAlign.center,
-                          style: context.tt.labelMedium?.copyWith(
-                            color: i == 0
-                                ? cs.onPrimaryContainer
-                                : cs.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),

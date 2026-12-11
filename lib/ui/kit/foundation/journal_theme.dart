@@ -259,15 +259,24 @@ class JournalAccents extends ThemeExtension<JournalAccents> {
 Tone iconTone(ColorScheme scheme) =>
     JournalAccents.fromScheme(scheme).primary.tone;
 
+// Один семантический цвет на каждое значение. Они не зависят от seed темы:
+// 1 и 10 также обозначают обычный и уважительный пропуск соответственно.
+// Поверхности светлые/глубокие, а выделение сохраняет мягкий контраст.
+const _gradeHues = <double>[347, 11, 28, 42, 57, 91, 131, 203, 259, 163];
+
+final _gradeLight = [for (final hue in _gradeHues) _gradePastel(hue, false)];
+final _gradeDark = [for (final hue in _gradeHues) _gradePastel(hue, true)];
+
+Accent _gradePastel(double hue, bool dark) {
+  Color at(double saturation, double lightness) =>
+      HSLColor.fromAHSL(1, hue, saturation, lightness).toColor();
+  return dark
+      ? Accent(at(.39, .25), at(.64, .88), at(.53, .74))
+      : Accent(at(.65, .90), at(.56, .24), at(.38, .36));
+}
+
 Accent _gradeFamily(BuildContext context, num grade) =>
-    switch (grade.round().clamp(1, 10)) {
-      <= 2 => context.accents.rose,
-      <= 4 => context.accents.sun,
-      5 => context.accents.secondary,
-      6 => context.accents.primary,
-      <= 8 => context.accents.tertiary,
-      _ => context.accents.mint,
-    };
+    (context.isDark ? _gradeDark : _gradeLight)[grade.round().clamp(1, 10) - 1];
 
 Accent _hueFamily(BuildContext context, double hue) => switch (hue % 360) {
   < 10 || >= 350 => context.accents.rose,
@@ -279,28 +288,30 @@ Accent _hueFamily(BuildContext context, double hue) => switch (hue % 360) {
 };
 
 Tone gradeTone(BuildContext context, num v) => _gradeFamily(context, v).tone;
-Color gradeAccent(BuildContext context, num v) {
-  final family = _gradeFamily(context, v);
-  final strong = family.strong;
-  if (strong != null) {
-    final levels = [strong.computeLuminance(), family.bg.computeLuminance()]
-      ..sort();
-    if ((levels.last + .05) / (levels.first + .05) >= 3) return strong;
+Color gradeAccent(BuildContext context, num v) =>
+    _gradeFamily(context, v).strong!;
+
+/// График сохраняет оттенок отметки и не сливается с любым фоном темы.
+Color gradeChartFill(BuildContext context, num v, {Color? background}) {
+  final base = background ?? context.cs.primaryContainer;
+  final ink = onColorFor(base);
+  final accent = gradeAccent(context, v);
+  final level = base.computeLuminance();
+  for (var step = 0; step < 8; step++) {
+    final color = Color.lerp(accent, ink, step / 8)!;
+    final luminance = color.computeLuminance();
+    final contrast = luminance > level
+        ? (luminance + .05) / (level + .05)
+        : (level + .05) / (luminance + .05);
+    if (contrast >= 3) return color;
   }
-  final fg = family.fg;
-  final levels = [fg.computeLuminance(), family.bg.computeLuminance()]..sort();
-  return (levels.last + .05) / (levels.first + .05) >= 3
-      ? fg
-      : onColorFor(family.bg);
+  return ink;
 }
 
-Color gradeChartFill(BuildContext context, num v) =>
-    _gradeFamily(context, v).bg;
 Tone absenceTone(BuildContext context, {required bool excused}) =>
-    (excused ? context.accents.mint : context.accents.rose).tone;
+    gradeTone(context, excused ? 10 : 1);
 Color absenceAccent(BuildContext context, {required bool excused}) =>
-    (excused ? context.accents.mint : context.accents.rose).strong ??
-    (excused ? context.accents.mint : context.accents.rose).fg;
+    gradeAccent(context, excused ? 10 : 1);
 Tone warnTone(BuildContext context) => context.accents.sun.tone;
 Color warnAccent(BuildContext context) =>
     context.accents.sun.strong ?? context.accents.sun.fg;
@@ -311,7 +322,7 @@ Color warnAccent(BuildContext context) =>
 Color absenceDayFill(BuildContext context, double intensity) {
   final t = intensity.clamp(0.0, 1.0).toDouble();
   if (t <= 0) return context.cs.surfaceContainerHigh;
-  final rose = context.accents.rose;
+  final rose = _gradeFamily(context, 1);
   final steps = [
     Color.lerp(rose.bg, context.cs.surfaceContainerHigh, .55)!,
     Color.lerp(rose.bg, context.cs.surfaceContainerHigh, .25)!,

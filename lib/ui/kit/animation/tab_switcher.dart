@@ -24,13 +24,11 @@ class TabSwitcher extends StatefulWidget {
     required this.index,
     required this.children,
     this.enabled = true,
-    this.animateSwitch = true,
   }) : assert(index >= 0 && index < children.length);
 
   final int index;
   final List<Widget> children;
   final bool enabled;
-  final bool animateSwitch;
 
   @override
   State<TabSwitcher> createState() => _TabSwitcherState();
@@ -47,8 +45,7 @@ class _TabSwitcherState extends State<TabSwitcher>
   double _fromOpacity = 1;
   double _handoff = 0;
 
-  bool get _canAnimate =>
-      widget.enabled && widget.animateSwitch && !context.reduceMotion;
+  bool get _canAnimate => widget.enabled && !context.reduceMotion;
 
   ({int index, double opacity}) _sample(int target) {
     final t = _controller.value;

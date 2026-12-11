@@ -6,6 +6,7 @@ import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/schedule/day_view.dart';
+import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_card.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
@@ -81,6 +82,7 @@ void main() {
     Size size = const Size(390, 844),
     Brightness brightness = Brightness.light,
     double scale = 1,
+    Widget? bottomNavigationBar,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -95,7 +97,7 @@ void main() {
           ),
           child: StoreScope(store: store, repo: repo, child: navigator!),
         ),
-        home: Scaffold(body: body),
+        home: Scaffold(body: body, bottomNavigationBar: bottomNavigationBar),
       ),
     );
     await tester.pumpAndSettle();
@@ -146,6 +148,138 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets(
+    'состояния дня занимают весь участок между лентой и навигацией, без скролла',
+    (tester) async {
+      const viewport = ValueKey('fixed-schedule-viewport');
+      const card = ValueKey('fixed-schedule-panel');
+      const nav = ValueKey('test-bottom-nav');
+      final controller = ScheduleController();
+      for (final (size, scale, brightness) in [
+        (const Size(390, 844), 1.0, Brightness.dark),
+        (const Size(320, 480), 2.0, Brightness.light),
+        (const Size(480, 320), 2.0, Brightness.dark),
+      ]) {
+        for (final (status, action) in [
+          (DayStatus.dayOff, 'Добавить пометку'),
+          (DayStatus.noGroup, 'Выбрать группу'),
+          (DayStatus.notPublished, 'Проверить снова'),
+          (DayStatus.archiveUnavailable, 'Подробности дня'),
+          (DayStatus.offline, 'Повторить'),
+          (DayStatus.error, 'Повторить'),
+        ]) {
+          repo.status = status;
+          await screen(
+            tester,
+            SchedulePage(key: ValueKey((status, size)), controller: controller),
+            size: size,
+            scale: scale,
+            brightness: brightness,
+            bottomNavigationBar: const SizedBox(key: nav, height: 56),
+          );
+          final view = find.byKey(viewport);
+          final panel = find.byKey(card);
+          expect(view, findsOneWidget);
+          expect(panel, findsOneWidget);
+          expect(
+            tester.getTopLeft(panel).dy,
+            tester.getBottomLeft(find.byType(CalendarDateDivider)).dy,
+          );
+          expect(
+            tester.getBottomLeft(panel).dy,
+            tester.getTopLeft(find.byKey(nav)).dy,
+          );
+          final fixedPosition = tester
+              .state<ScrollableState>(
+                find.descendant(of: view, matching: find.byType(Scrollable)),
+              )
+              .position;
+          expect(fixedPosition.maxScrollExtent, 0);
+          await tester.drag(panel, const Offset(0, -180));
+          await tester.pumpAndSettle();
+          expect(fixedPosition.pixels, 0);
+          final expected = status == DayStatus.archiveUnavailable && scale == 1
+              ? 'Старое расписание не сохранено на устройстве, а сайт его больше не публикует.'
+              : action;
+          expect(
+            find.text(expected).hitTestable().evaluate().isNotEmpty ||
+                find.byTooltip(expected).hitTestable().evaluate().isNotEmpty,
+            isTrue,
+            reason: '$status at $size and text ×$scale',
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
+
+  testWidgets(
+    'выходной не дублирует заголовок; пометка и следующий день доступны без скролла',
+    (tester) async {
+      repo.status = DayStatus.dayOff;
+      final nextDate = date.add(const Duration(days: 1));
+      store.putSchedule(
+        DaySchedule(
+          date: nextDate,
+          group: store.settings.group,
+          slots: _slots,
+          fetchedAt: date,
+        ),
+      );
+      store.saveMark(
+        DayMark(
+          id: 'day-note',
+          date: date,
+          lesson: 0,
+          label: 'Не забыть конспект',
+        ),
+      );
+      DateTime? opened;
+      await screen(
+        tester,
+        DayView(date: date, onJump: (d) => opened = d),
+        size: const Size(320, 480),
+        scale: 2,
+        brightness: Brightness.dark,
+      );
+      expect(find.text('Выходной').hitTestable(), findsOneWidget);
+      expect(find.text('Данные расписания дня'), findsNothing);
+      final details = find.byTooltip('Подробности дня');
+      expect(details.hitTestable(), findsOneWidget);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(find.text('Не забыть конспект'), findsOneWidget);
+      final later = find.textContaining('Дальше:');
+      await tester.ensureVisible(later);
+      await tester.tap(later);
+      await tester.pumpAndSettle();
+      expect(opened, nextDate);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'потянуть для обновления и листать даты можно на закреплённой карточке',
+    (tester) async {
+      repo.status = DayStatus.dayOff;
+      final controller = ScheduleController();
+      await screen(tester, SchedulePage(controller: controller));
+      final before = controller.selected;
+      final panel = find.byKey(const ValueKey('fixed-schedule-panel'));
+      await tester.drag(panel, const Offset(0, 325));
+      await tester.pumpAndSettle();
+      expect(repo.refreshed, contains(before));
+      await tester.drag(panel, const Offset(-290, 0));
+      await tester.pumpAndSettle();
+      expect(controller.selected, before.add(const Duration(days: 1)));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
 
   testWidgets('загрузка не выдаёт ожидание за отсутствие пар', (tester) async {
     final gate = repo.wait = Completer<void>();

@@ -19,7 +19,7 @@ import '../settings/theme_widgets.dart';
 import 'start_art.dart';
 import 'start_progress.dart';
 
-/// Знакомство, возможности, группа, оформление и предложение тура.
+/// Знакомство, работа с расписанием и записями, группа и оформление.
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key});
 
@@ -28,10 +28,9 @@ class OnboardingFlow extends StatefulWidget {
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  static const _count = 5;
-  static const _groupPage = 2;
-  static const _lookPage = 3;
-  static const _offerPage = 4;
+  static const _groupPage = 4;
+  static const _lookPage = 5;
+  static const _count = _lookPage + 1;
 
   PageController _controller = PageController();
   int _page = 0;
@@ -103,22 +102,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   void _next() {
-    if (_page >= _offerPage || _destination != null) return;
+    if (_destination != null) return;
+    if (_page == _lookPage) {
+      _finish();
+      return;
+    }
     Haptics.selection();
     _go(_page + 1);
   }
 
-  void _finish({required bool startTour}) {
+  void _finish() {
     if (_finishing) return;
     _finishing = true;
     Haptics.selection();
     final store = StoreScope.of(context);
     unawaited(StoreScope.repoOf(context).prefetch(respectSetting: false));
-    if (startTour) {
-      store.requestTour();
-    } else {
-      store.setTourDone(true);
-    }
     store.finishOnboarding();
   }
 
@@ -129,17 +127,16 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (previous >= 0) _go(previous);
   }
 
-  Widget _back(BuildContext context, {double size = 56}) =>
-      IconButton.filledTonal(
-        tooltip: 'Назад',
-        onPressed: _prev,
-        style: IconButton.styleFrom(
-          minimumSize: Size.square(size),
-          backgroundColor: context.cs.surfaceContainerHigh,
-          foregroundColor: context.cs.onSurface,
-        ),
-        icon: const Icon(Icons.arrow_back_rounded),
-      );
+  Widget _back(BuildContext context) => IconButton.filledTonal(
+    tooltip: 'Назад',
+    onPressed: _prev,
+    style: IconButton.styleFrom(
+      minimumSize: const Size.square(56),
+      backgroundColor: context.cs.surfaceContainerHigh,
+      foregroundColor: context.cs.onSurface,
+    ),
+    icon: const Icon(Icons.arrow_back_rounded),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +145,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     final canNext =
         _page < _groupPage ||
         (store.hasGroup && (store.onboarded || store.bellsReady));
-    final offer = _page == _offerPage;
     final footerButton = FilledButton.styleFrom(minimumSize: const Size(0, 56));
     return PopScope(
       canPop: _page == 0,
@@ -174,9 +170,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       children: [
                         _welcome(context),
                         _features(context),
+                        _scheduleIntro(),
+                        _recordsIntro(),
                         _group(context, store),
                         _look(context, store),
-                        _offer(context),
                       ],
                     ),
                   ),
@@ -191,42 +188,27 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                           const SizedBox(height: 12),
                         ],
                         StartProgress(index: _page, count: _count),
-                        SizedBox(height: offer ? 20 : 16),
-                        if (offer) ...[
-                          FilledButton.tonal(
-                            style: footerButton,
-                            onPressed: () => _finish(startTour: false),
-                            child: const Text(
-                              'Сразу в приложение',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                            style: footerButton,
-                            onPressed: () => _finish(startTour: true),
-                            icon: const Icon(Icons.explore_outlined),
-                            label: const Text(
-                              'Показать приложение',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        ] else
-                          Row(
-                            children: [
-                              if (_page > 0) ...[
-                                _back(context),
-                                const SizedBox(width: 12),
-                              ],
-                              Expanded(
-                                child: FilledButton(
-                                  style: footerButton,
-                                  onPressed: canNext ? _next : null,
-                                  child: const Text('Продолжить'),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            if (_page > 0) ...[
+                              _back(context),
+                              const SizedBox(width: 12),
+                            ],
+                            Expanded(
+                              child: FilledButton(
+                                style: footerButton,
+                                onPressed: canNext ? _next : null,
+                                child: Text(
+                                  _page == _lookPage
+                                      ? 'Открыть Journal'
+                                      : 'Продолжить',
+                                  textAlign: TextAlign.center,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -244,8 +226,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     required String title,
     required String description,
     bool intro = false,
-    bool offer = false,
     bool interactiveArtwork = false,
+    bool compactArt = false,
     String? eyebrow,
     List<Widget> children = const [],
   }) => LayoutBuilder(
@@ -253,20 +235,18 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       final cs = context.cs;
       // Preserve room for controls on smaller screens and at large text scales.
       final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
-      final available = box.maxHeight * (largeText ? .36 : .58);
-      final maxArt = intro ? 390.0 : (offer ? 320.0 : 344.0);
-      final minArt = interactiveArtwork ? 148.0 : (offer ? 64.0 : 0.0);
+      final available =
+          box.maxHeight *
+          (compactArt ? (largeText ? .28 : .40) : (largeText ? .36 : .58));
+      final maxArt = intro ? 390.0 : (compactArt ? 294.0 : 344.0);
+      final minArt = interactiveArtwork ? 148.0 : 0.0;
       final height = math.max(minArt, math.min(available, maxArt));
       final titleWidget = Text(
         title,
         style: (intro ? context.tt.displayLarge : context.tt.displaySmall)
             ?.copyWith(
               color: cs.onSurface,
-              fontSize: intro
-                  ? math.min(84.0, box.maxWidth * .21)
-                  : (offer
-                        ? ((box.maxWidth - 48) / 8).clamp(24.0, 44.0)
-                        : null),
+              fontSize: intro ? math.min(84.0, box.maxWidth * .21) : null,
               fontWeight: intro ? FontWeight.w900 : FontWeight.w800,
               height: 1.02,
             ),
@@ -276,20 +256,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         children: [
           SizedBox(
             height: height,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Padding(
-                  padding: const JournalInsets.symmetric(horizontal: 16),
-                  child: Center(child: artwork),
-                ),
-                if (offer)
-                  PositionedDirectional(
-                    top: 8,
-                    start: 16,
-                    child: _back(context, size: 48),
-                  ),
-              ],
+            child: Padding(
+              padding: const JournalInsets.symmetric(horizontal: 16),
+              child: Center(child: artwork),
             ),
           ),
           Padding(
@@ -402,6 +371,51 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             ),
           ),
         ),
+      ),
+    ],
+  );
+
+  Widget _scheduleIntro() => _screen(
+    eyebrow: 'Расписание',
+    title: 'День под рукой',
+    description: 'На главной видно текущую пару и время до следующего события.',
+    compactArt: true,
+    artwork: StartArt(scene: StartScene.schedule, active: _page == 2),
+    children: const [
+      _StartTip(
+        icon: Icons.date_range_rounded,
+        title: 'Листайте дни',
+        body: 'Выбирайте дату в ленте или свайпайте по расписанию.',
+      ),
+      SizedBox(height: 8),
+      _StartTip(
+        icon: Icons.touch_app_outlined,
+        title: 'Открывайте пары',
+        body: 'Нажмите на пару для деталей. Потяните список вниз, чтобы обновить его.',
+        accent: true,
+      ),
+    ],
+  );
+
+  Widget _recordsIntro() => _screen(
+    eyebrow: 'Личный журнал',
+    title: 'Ведите свои записи',
+    description:
+        'Добавляйте отметки и пропуски во вкладках или прямо из расписания.',
+    compactArt: true,
+    artwork: StartArt(scene: StartScene.records, active: _page == 3),
+    children: const [
+      _StartTip(
+        icon: Icons.star_outline_rounded,
+        title: 'Отметки и пропуски',
+        body: 'Смотрите средний балл по предметам и количество пропущенных часов.',
+      ),
+      SizedBox(height: 8),
+      _StartTip(
+        icon: Icons.task_alt_rounded,
+        title: 'Задания и пометки',
+        body: 'На главной добавляйте задания со сроками, а в расписании — пометки к дню или паре.',
+        accent: true,
       ),
     ],
   );
@@ -554,19 +568,83 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       ],
     );
   }
-
-  Widget _offer(BuildContext context) => _screen(
-    title: 'Короткий тур\nпо приложению',
-    description:
-        'Покажем главное прямо на экранах: ход дня и расписание. Около минуты.',
-    eyebrow: 'Всё готово',
-    artwork: StartArt(scene: StartScene.offer, active: _page == _offerPage),
-    offer: true,
-  );
 }
 
 /// Действия получают место первыми. Только заголовок и иллюстрация
 /// приспосабливаются к остатку, поэтому кнопки не уходят под прокрутку.
+/// Два самостоятельных пункта без оверлеев, имитации кнопок или касаний.
+class _StartTip extends StatelessWidget {
+  const _StartTip({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.accent = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final fill = accent ? cs.tertiaryContainer : cs.secondaryContainer;
+    final ink = accent ? cs.onTertiaryContainer : cs.onSecondaryContainer;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: cs.surfaceContainer,
+        borderRadius: BorderRadiusDirectional.only(
+          topStart: const Radius.circular(24),
+          topEnd: Radius.circular(accent ? 24 : 12),
+          bottomStart: Radius.circular(accent ? 12 : 24),
+          bottomEnd: const Radius.circular(24),
+        ),
+      ),
+      child: Padding(
+        padding: const JournalInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: SizedBox.square(
+                dimension: 40,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: fill,
+                    shape: MaterialShapeBorder(
+                      shape: accent
+                          ? MaterialShapes.clover4Leaf
+                          : MaterialShapes.cookie7Sided,
+                    ),
+                  ),
+                  child: Icon(icon, size: 22, color: ink),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: context.tt.titleSmall),
+                  const SizedBox(height: 4),
+                  Text(
+                    body,
+                    style: context.tt.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _GroupIntroduction extends StatelessWidget {
   const _GroupIntroduction({required this.active});
 

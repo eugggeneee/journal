@@ -1,15 +1,13 @@
-"""Два фирменных постера Journal из экранов первого запуска и тура."""
+"""Фирменный постер Journal из экранов первого запуска."""
 import json
 import math
 from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw
 
-from gallery_spec import JOURNEYS
 SOURCES = {
-    'first-run': ('welcome-1', 'welcome-2', 'welcome-3', 'welcome-3-ready',
-                  'welcome-4', 'welcome-5'),
-    'interactive-tour': tuple(f'tour-{i}' for i in range(1, 10)),
+    'first-run': ('welcome-1', 'welcome-2', 'intro-schedule', 'intro-records',
+                  'welcome-3', 'welcome-3-ready', 'welcome-4'),
 }
 
 
@@ -74,63 +72,13 @@ def first_run(pack, mode, surface, field, accent, tones):
         ((1100, 639), 638, 8),
         ((1484, 583), 621, 1),
         ((1904, 613), 626, -7),
-        ((1253, 1304), 592, 4),
-        ((1784, 1294), 650, -5),
+        ((1030, 1304), 592, 4),
+        ((1498, 1294), 628, -5),
+        ((1940, 1294), 600, 4),
     )
     for scene, (center, height, angle) in zip(SOURCES['first-run'], devices, strict=True):
         phone(canvas, pack, f'{mode}/{scene}', mode, center, height, rotation=angle)
     return canvas, 'Первый запуск', (100, 191), 157
-
-
-def interactive_tour(pack, mode, surface, field, accent, tones):
-    from mockups import font, phone, shape
-    canvas = Image.new('RGB', (2456, 2256), surface)
-    draw = ImageDraw.Draw(canvas)
-    lilac, mint, gold = tones
-    # One descending, folded route; each stop is intact and directly numbered.
-    shape(draw, (-24, 404), [
-        (378, 648, 402, 319, 822, 362),
-        (1036, 381, 1088, 570, 1328, 541),
-        (1800, 479, 1984, 168, 2480, 380),
-    ], [(2480, 870), (-24, 946)], tone_mix(surface, field, .85))
-    shape(draw, (2480, 1014), [
-        (2050, 1261, 1946, 1092, 1504, 1023),
-        (1080, 966, 816, 913, 558, 1164),
-        (318, 1387, 62, 1190, -24, 1235),
-    ], [(-24, 1640), (2480, 1520)], tone_mix(field, mint, .45))
-    shape(draw, (-24, 1918), [
-        (293, 1616, 620, 1639, 1002, 1855),
-        (1336, 2032, 1727, 1755, 1982, 1737),
-        (2173, 1722, 2338, 1822, 2480, 1760),
-    ], [(2480, 2280), (-24, 2280)], field)
-    shape(draw, (1490, 2280), [
-        (1660, 2159, 1824, 2095, 2020, 2141),
-        (2250, 2190, 2335, 2080, 2480, 2020),
-    ], [(2480, 2280)], accent)
-
-    # Expressive numbered stations give direction even when the poster is small.
-    rosette(draw, (412, 654), 304, 4, .11, outline=tone_mix(accent, surface, .43), width=6)
-    rosette(draw, (1116, 1242), 277, 7, .065, outline=tone_mix(accent, surface, .47), width=6)
-    rosette(draw, (2120, 1854), 315, 6, .075, outline=tone_mix(accent, surface, .55), width=6)
-    sparkle(draw, (2285, 256), 75, gold)
-    sparkle(draw, (1314, 962), 39, field)
-    sparkle(draw, (98, 1694), 66, lilac)
-
-    devices = (
-        ((330, 611), 560, 7), ((901, 657), 618, -5), ((1736, 568), 583, 7),
-        ((682, 1260), 585, -7), ((1240, 1217), 617, 5), ((2070, 1206), 583, -6),
-        ((345, 1895), 615, 7), ((1124, 1912), 580, -5), ((1845, 1857), 653, 5),
-    )
-    marker_tones = (lilac, mint, gold)
-    for i, (scene, ((x, y), height, angle)) in enumerate(
-            zip(SOURCES['interactive-tour'], devices, strict=True), start=1):
-        bx, by = x + 201, y - height // 2 + 57
-        tone = marker_tones[(i - 1) % 3]
-        marker_ink = "#1B234A" if mode == "light" else "#FCFBFF"
-        rosette(draw, (bx, by), 65, 7, .07, fill=tone)
-        draw.text((bx, by - 2), str(i), font=font(64, 'black'), fill=marker_ink, anchor='mm')
-        phone(canvas, pack, f'{mode}/{scene}', mode, (x, y), height, rotation=angle)
-    return canvas, 'Интерактивный тур', (100, 191), 158
 
 
 def journeys(pack, logo, channel):
@@ -147,10 +95,9 @@ def journeys(pack, logo, channel):
         alternate = logo.with_name('logo-dark.png')
         with Image.open(alternate if mode == 'dark' and alternate.is_file() else logo) as image:
             icon = image.convert('RGBA')
-        for key, make in zip(JOURNEYS, (first_run, interactive_tour), strict=True):
-            canvas, title, origin, size = make(pack, mode, surface, field, accent, tones)
-            draw = ImageDraw.Draw(canvas)
-            headline(draw, origin, title, size, ink)
-            brand(canvas, icon, (origin[0], 64), ink, field,
-                  ui['onPrimaryContainer'], channel == 'beta')
-            canvas.save(pack / poster_path(key, mode), quality=94, method=4)
+        canvas, title, origin, size = first_run(pack, mode, surface, field, accent, tones)
+        draw = ImageDraw.Draw(canvas)
+        headline(draw, origin, title, size, ink)
+        brand(canvas, icon, (origin[0], 64), ink, field,
+              ui['onPrimaryContainer'], channel == 'beta')
+        canvas.save(pack / poster_path('first-run', mode), quality=94, method=4)

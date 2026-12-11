@@ -6,7 +6,7 @@ import '../../core/haptics.dart';
 import '../kit/animation/motion.dart';
 import '../kit/foundation/journal_theme.dart';
 
-enum StartScene { welcome, features, group, appearance, offer }
+enum StartScene { welcome, features, schedule, records, group, appearance }
 
 /// Фигуры разложены по одной сетке 400 × 400. Масштабируется вся композиция,
 /// чтобы центр и взаимное положение фигур не менялись с размером окна.
@@ -114,7 +114,8 @@ class _StartArtState extends State<StartArt>
             StartScene.features => _features(),
             StartScene.group => _group(),
             StartScene.appearance => _appearance(),
-            StartScene.offer => _offer(),
+            StartScene.schedule => _schedule(),
+            StartScene.records => _records(),
           },
         ),
       ),
@@ -405,52 +406,164 @@ class _StartArtState extends State<StartArt>
     ];
   }
 
-  List<Widget> _offer() => [
-    _outline(_center, 292, const CircleBorder(), .24),
-    _outline(_center, 229, _cookie12, .21),
-    _outline(_center, 202, _cookie12, .36),
+  List<Widget> _schedule() => [
+    _outline(const Offset(184, 190), 300, _cookie12, .29),
     _badge(
-      at: _center,
-      diameter: 176,
+      at: const Offset(168, 186),
+      diameter: 244,
       shape: _cookie12,
       color: _blue,
-      icon: Icons.explore_outlined,
-      iconSize: 92,
       floats: false,
+      child: const _StartCalendar(),
     ),
     _badge(
-      at: _orbit(146, 190),
-      diameter: 58,
-      shape: _flower,
-      color: _pink,
-      border: 6,
-      icon: Icons.calendar_today_outlined,
-      iconSize: 27,
+      at: const Offset(300, 240),
+      diameter: 132,
+      shape: _clover,
+      color: _mint,
+      border: 8,
+      icon: Icons.schedule_rounded,
+      iconSize: 64,
       order: 1,
     ),
     _badge(
-      at: _orbit(146, 318),
+      at: const Offset(305, 96),
       diameter: 62,
-      shape: _cookie6,
-      color: _mint,
-      border: 6,
-      icon: Icons.star_outline_rounded,
-      iconSize: 31,
+      shape: _cookie7,
+      color: _sun,
+      icon: Icons.swipe_rounded,
+      iconSize: 32,
       order: 2,
     ),
-    _badge(
-      at: _orbit(146, 16),
-      diameter: 60,
-      shape: _clover,
-      color: _sun,
-      border: 6,
-      icon: Icons.event_busy_outlined,
-      iconSize: 28,
-      order: 3,
-    ),
-    _spark(_orbit(146, 245), 15, _pink),
-    _spark(_orbit(146, 107), 20, _sun, order: 4),
+    _spark(const Offset(52, 282), 42, _pink),
+    _spark(const Offset(222, 332), 23, _sun),
   ];
+
+  List<Widget> _records() => [
+    _outline(const Offset(214, 199), 294, _flower, .29),
+    _badge(
+      at: const Offset(223, 195),
+      diameter: 248,
+      shape: _flower,
+      color: _pink,
+      floats: false,
+      child: const _StartRecord(),
+    ),
+    _badge(
+      at: const Offset(101, 260),
+      diameter: 129,
+      shape: _cookie7,
+      color: _blue,
+      border: 8,
+      icon: Icons.star_outline_rounded,
+      iconSize: 59,
+      order: 1,
+    ),
+    _badge(
+      at: const Offset(321, 291),
+      diameter: 79,
+      shape: _clover,
+      color: _mint,
+      border: 6,
+      icon: Icons.bookmark_add_outlined,
+      iconSize: 36,
+      order: 2,
+    ),
+    _spark(const Offset(107, 92), 41, _sun),
+    _spark(const Offset(338, 126), 26, _blue),
+  ];
+}
+
+/// Абстрактный фрагмент ленты дат и пары, а не макет кнопок.
+class _StartCalendar extends StatelessWidget {
+  const _StartCalendar();
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = _StartArtState._ink;
+    return SizedBox(
+      width: 140,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.calendar_today_outlined, size: 33, color: ink),
+          const SizedBox(height: 15),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < 5; i++)
+                _ArtworkLine(
+                  22,
+                  i == 2 ? 40 : 32,
+                  ink.withValues(alpha: i == 2 ? .82 : .19),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _ArtworkLine(144, 16, ink.withValues(alpha: .50)),
+          const SizedBox(height: 8),
+          _ArtworkLine(96, 8, ink.withValues(alpha: .34)),
+        ],
+      ),
+    );
+  }
+}
+
+class _StartRecord extends StatelessWidget {
+  const _StartRecord();
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = _StartArtState._ink;
+    return SizedBox(
+      width: 132,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.edit_note_rounded, size: 51, color: ink),
+          const SizedBox(height: 8),
+          for (var i = 0; i < 3; i++)
+            Padding(
+              padding: const JournalInsets.symmetric(vertical: 5),
+              child: Row(
+                children: [
+                  Icon(
+                    i == 1
+                        ? Icons.radio_button_unchecked_rounded
+                        : Icons.check_circle_outline_rounded,
+                    size: 22,
+                    color: ink,
+                  ),
+                  const SizedBox(width: 8),
+                  _ArtworkLine(
+                    88 - 9.0 * i,
+                    9,
+                    ink.withValues(alpha: .55 - .12 * i),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArtworkLine extends StatelessWidget {
+  const _ArtworkLine(this.width, this.height, this.color);
+  final double width;
+  final double height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    height: height,
+    child: DecoratedBox(
+      decoration: ShapeDecoration(shape: const StadiumBorder(), color: color),
+    ),
+  );
 }
 
 class _FormPaint extends CustomPainter {

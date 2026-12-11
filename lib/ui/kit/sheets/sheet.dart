@@ -63,6 +63,7 @@ class SheetScaffold extends StatelessWidget {
     this.pinned,
     this.fill = false,
     this.adaptiveChrome = false,
+    this.scrollHeader = false,
   });
   final String title;
   final String? subtitle;
@@ -80,6 +81,9 @@ class SheetScaffold extends StatelessWidget {
   /// Для поиска на маленьком экране отдаёт место полю и нижнему действию,
   /// уменьшая необязательную шапку, а не прокручивая весь лист.
   final bool adaptiveChrome;
+
+  /// На коротких экранах длинный заголовок прокручивается вместе с формой.
+  final bool scrollHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -138,14 +142,28 @@ class SheetScaffold extends StatelessWidget {
           : const JournalInsets.fromLTRB(24, 4, 24, 8),
       child: pinned,
     );
+    final fields = Padding(
+      padding: JournalInsets.fromLTRB(24, 12, 24, hasFooter ? 16 : 16 + tail),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+    final inlineHeading = scrollHeader && !adaptiveChrome;
     final result = EdgeFade(
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: JournalInsets.fromLTRB(24, 12, 24, hasFooter ? 16 : 16 + tail),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
+        child: inlineHeading
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 8),
+                  heading(),
+                  if (pinned != null) search(),
+                  fields,
+                ],
+              )
+            : fields,
       ),
     );
     Widget bottom({bool compact = false}) => Container(
@@ -211,8 +229,8 @@ class SheetScaffold extends StatelessWidget {
           : Column(
               mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
               children: [
-                heading(),
-                if (pinned != null) search(),
+                if (!inlineHeading) heading(),
+                if (!inlineHeading && pinned != null) search(),
                 Flexible(
                   fit: fill ? FlexFit.tight : FlexFit.loose,
                   child: result,

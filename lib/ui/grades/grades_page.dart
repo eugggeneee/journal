@@ -328,9 +328,9 @@ class _DistributionBar extends StatelessWidget {
             width: double.infinity,
             height: count == 0 ? 4 : 8 + 30 * count / highest,
             decoration: BoxDecoration(
-              color: color.withValues(
-                alpha: count == 0 ? .24 : .45 + .48 * count / highest,
-              ),
+              color: count == 0
+                  ? color.withValues(alpha: .24)
+                  : gradeChartFill(context, grade),
               borderRadius: BorderRadius.circular(8),
             ),
           ),
@@ -440,7 +440,11 @@ class Spark extends StatelessWidget {
                   height: 4 + (height - 4) * g.value / 10,
                   margin: JournalInsets.only(right: gap),
                   decoration: BoxDecoration(
-                    color: context.cs.onPrimaryContainer.withValues(alpha: .48),
+                    color: gradeChartFill(
+                      context,
+                      g.value,
+                      background: context.cs.surfaceContainerLow,
+                    ),
                     borderRadius: BorderRadius.circular(4),
                   ),
                 ),
@@ -469,7 +473,7 @@ class GradeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = neutralTone(context);
+    final tone = gradeTone(context, grade.value);
     final sub = [
       if (showSubject && grade.kind.isNotEmpty) grade.kind,
       if (grade.note.isNotEmpty) grade.note,
@@ -492,9 +496,21 @@ class GradeTile extends StatelessWidget {
       badge: CookieIcon(
         size: 40,
         bg: tone.bg,
-        glyph: Text(
-          '${grade.value}',
-          style: context.tt.titleMedium?.copyWith(color: tone.fg),
+        glyph: Semantics(
+          label: 'Отметка ${grade.value}',
+          excludeSemantics: true,
+          child: Padding(
+            padding: const JournalInsets.all(6),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${grade.value}',
+                maxLines: 1,
+                softWrap: false,
+                style: context.tt.titleMedium?.copyWith(color: tone.fg),
+              ),
+            ),
+          ),
         ),
       ),
       title: title,

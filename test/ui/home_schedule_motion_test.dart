@@ -219,13 +219,21 @@ void main() {
   ) async {
     repo.delayAll = true;
     await mount(tester, DayView(date: _midweek, onJump: (_) {}));
-    final motif = find.descendant(
-      of: find.byKey(const ValueKey('day-loading')),
-      matching: find.byType(RotationTransition),
-    );
-    expect(tester.widget<RotationTransition>(motif).turns.value, 0);
+    final panel = find.byKey(const ValueKey('fixed-schedule-panel'));
+    final loading = find.byKey(const ValueKey('day-loading'));
+    expect(panel, findsOneWidget);
+    expect(loading, findsOneWidget);
+    final frame = tester.getRect(panel);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.getRect(panel), frame);
     expect(tester.hasRunningAnimations, isFalse);
-    expect(find.text('Загружаем расписание дня…'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.text('Загружаем расписание дня…'),
+      ),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 

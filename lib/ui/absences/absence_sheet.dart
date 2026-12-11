@@ -56,9 +56,16 @@ Future<void> showAbsenceForm(
   DateTime? date,
   int? lesson,
   String? subject,
+  int? hours,
 }) => showAdaptiveSheet<void>(
   context,
-  (_) => _AbsenceForm(edit: edit, date: date, lesson: lesson, subject: subject),
+  (_) => _AbsenceForm(
+    edit: edit,
+    date: date,
+    lesson: lesson,
+    subject: subject,
+    hours: hours,
+  ),
 );
 
 // ═════════════════════════ быстрая шторка ═════════════════════════
@@ -192,9 +199,19 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
       subject = _subjectFor(fixed.first);
     } else if (!_locked && !whole && picked.length == 1) {
       lesson = picked.first;
+      final slots = _slots(_schedule());
+      if (slots?.length == 1) subject = slots!.single.subject;
+    } else if (!_locked && _schedule() == null && manualSubject.isNotEmpty) {
+      subject = manualSubject;
     }
     Navigator.of(context).pop();
-    showAbsenceForm(host, date: d, lesson: lesson, subject: subject);
+    showAbsenceForm(
+      host,
+      date: d,
+      lesson: lesson,
+      subject: subject,
+      hours: hours,
+    );
   }
 
   @override
@@ -217,7 +234,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
       subtitle = '${dayCaption(date)} · ${pairsText(fixed!.length)}';
     } else {
       title = 'Новый пропуск';
-      subtitle = 'Выберите причину — пропуск сохранится сразу';
+      subtitle = 'Выберите причину, чтобы сохранить';
     }
 
     final already = slots == null
@@ -229,15 +246,14 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
       enabled: canSave,
       onChoice: (value) => _commit(value, sched),
     );
-    final available =
-        MediaQuery.sizeOf(context).height -
-        MediaQuery.viewInsetsOf(context).bottom;
-    final pinChoices =
-        available >= 540 && MediaQuery.textScalerOf(context).scale(16) < 26;
+    final compact = _compactAbsenceChrome(context);
+    final pinChoices = !compact;
+    final scrollHeading = compact || title.length > 56;
     return SheetScaffold(
       title: title,
       subtitle: subtitle,
       leading: IconBox(icon: Icons.event_busy_rounded, size: 52),
+      scrollHeader: scrollHeading,
       footer: pinChoices ? choices : null,
       children: [
         if (!_locked) ...[
@@ -294,12 +310,8 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
               ? 8
               : 20,
         ),
-        ExpressiveSwitch<int>(
-          segments: const [
-            ButtonSegment(value: 1, label: Text('1 час')),
-            ButtonSegment(value: 2, label: Text('2 часа (пара)')),
-          ],
-          value: hours,
+        _AbsenceHours(
+          hours: hours,
           onChanged: (value) => setState(() => hours = value),
         ),
         Smooth(
@@ -338,7 +350,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
               child: TextButton.icon(
                 onPressed: _openDetails,
                 icon: const Icon(Icons.tune_rounded, size: 20),
-                label: const Text('Подробнее: пара, предмет, заметка'),
+                label: const Text('Подробнее'),
               ),
             ),
           ),
@@ -421,11 +433,18 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
 // ═════════════════════════ полная форма ═════════════════════════
 
 class _AbsenceForm extends StatefulWidget {
-  const _AbsenceForm({this.edit, this.date, this.lesson, this.subject});
+  const _AbsenceForm({
+    this.edit,
+    this.date,
+    this.lesson,
+    this.subject,
+    this.hours,
+  });
   final Absence? edit;
   final DateTime? date;
   final int? lesson;
   final String? subject;
+  final int? hours;
   @override
   State<_AbsenceForm> createState() => _AbsenceFormState();
 }
@@ -433,7 +452,9 @@ class _AbsenceForm extends StatefulWidget {
 class _AbsenceFormState extends State<_AbsenceForm> {
   late DateTime date = widget.edit?.date ?? widget.date ?? today();
   late int hours =
-      widget.edit?.hours ?? StoreScope.of(context).settings.absenceHours;
+      widget.edit?.hours ??
+      widget.hours ??
+      StoreScope.of(context).settings.absenceHours;
   late bool excused = widget.edit?.excused ?? false;
   late final TextEditingController note = TextEditingController(
     text: widget.edit?.note ?? '',
@@ -515,51 +536,58 @@ class _AbsenceFormState extends State<_AbsenceForm> {
         for (final s in sched.slots) ...s.subjects,
     ];
 
+    final compact = _compactAbsenceChrome(context);
+    final reasonTone = absenceTone(context, excused: excused);
+    final removeTone = absenceTone(context, excused: false);
+    final actions = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MotionSize(
+          duration: Motion.ms(200),
+          child: _canSave
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const JournalInsets.only(bottom: 10),
+                  child: Text(
+                    'Выберите предмет',
+                    style: context.tt.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            icon: const Icon(Icons.check_rounded, size: 22),
+            onPressed: _canSave ? _save : null,
+            label: Text(editing ? 'Готово' : 'Сохранить'),
+          ),
+        ),
+      ],
+    );
     return SheetScaffold(
       title: editing ? 'Изменить пропуск' : 'Новый пропуск',
       subtitle: 'Подробная форма',
       leading: CookieIcon(
         icon: excused ? Icons.verified_rounded : Icons.event_busy_rounded,
-        size: 56,
+        size: 52,
+        bg: reasonTone.bg,
+        fg: reasonTone.fg,
       ),
       trailing: editing
           ? IconButton.filled(
               tooltip: 'Удалить пропуск',
               style: IconButton.styleFrom(
-                backgroundColor: cs.errorContainer,
-                foregroundColor: cs.onErrorContainer,
+                backgroundColor: removeTone.bg,
+                foregroundColor: removeTone.fg,
               ),
               icon: const Icon(Icons.delete_outline_rounded),
               onPressed: _delete,
             )
           : null,
-      footer: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MotionSize(
-            duration: Motion.ms(200),
-            child: _canSave
-                ? const SizedBox(width: double.infinity)
-                : Padding(
-                    padding: const JournalInsets.only(bottom: 10),
-                    child: Text(
-                      'Выберите предмет',
-                      style: context.tt.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-          ),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              icon: const Icon(Icons.check_rounded, size: 22),
-              onPressed: _canSave ? _save : null,
-              label: Text(editing ? 'Готово' : 'Сохранить'),
-            ),
-          ),
-        ],
-      ),
+      scrollHeader: compact,
+      footer: compact ? null : actions,
       children: [
         FieldLabel('Дата', trailing: dayCaption(date), top: 8),
         DayChips(date: date, onChanged: (d) => setState(() => date = d)),
@@ -609,12 +637,8 @@ class _AbsenceFormState extends State<_AbsenceForm> {
           onSelect: (s) => setState(() => subject = s),
         ),
         const FieldLabel('Сколько часов'),
-        ExpressiveSwitch<int>(
-          segments: const [
-            ButtonSegment(value: 1, label: Text('1 час')),
-            ButtonSegment(value: 2, label: Text('2 часа (пара)')),
-          ],
-          value: hours,
+        _AbsenceHours(
+          hours: hours,
           onChanged: (value) => setState(() => hours = value),
         ),
         const FieldLabel('Причина'),
@@ -635,7 +659,34 @@ class _AbsenceFormState extends State<_AbsenceForm> {
             prefixIcon: Icon(Icons.notes_rounded),
           ),
         ),
+        if (compact) ...[const SizedBox(height: 16), actions],
       ],
     );
   }
+}
+
+bool _compactAbsenceChrome(BuildContext context) {
+  final media = MediaQuery.of(context);
+  final viewHeight =
+      media.size.height - media.viewInsets.bottom - media.padding.vertical;
+  return viewHeight < 540 ||
+      media.textScaler.scale(16) >= 24 ||
+      media.size.width < 340;
+}
+
+class _AbsenceHours extends StatelessWidget {
+  const _AbsenceHours({required this.hours, required this.onChanged});
+
+  final int hours;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ExpressiveSwitch<int>(
+    segments: const [
+      ButtonSegment(value: 1, label: Text('1 час')),
+      ButtonSegment(value: 2, label: Text('2 часа')),
+    ],
+    value: hours,
+    onChanged: onChanged,
+  );
 }

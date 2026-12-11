@@ -15,8 +15,6 @@ import '../settings/group_picker.dart';
 import '../../data/models.dart';
 import '../absences/absence_actions.dart';
 import '../grades/grade_sheet.dart';
-import '../tour/tour_anchor.dart';
-import '../tour/tour_steps.dart';
 import 'calendar_grid.dart';
 import 'day_actions.dart';
 import 'marks.dart';
@@ -224,12 +222,6 @@ class _SchedulePageState extends State<SchedulePage>
     }
   }
 
-  void _chooseTourDay(DateTime d) {
-    final changed = !sameDay(_selected, d);
-    _jumpTo(d);
-    if (changed) TourScope.report(context, TourTarget.dayStrip);
-  }
-
   void _selectDate(int i) {
     final date = _dateAt(i);
     if (!sameDay(_selected, date)) {
@@ -387,8 +379,7 @@ class _SchedulePageState extends State<SchedulePage>
     final noted = <String>{for (final m in store.marks) ymd(m.date)};
     final isToday = sameDay(_selected, today());
     final wide = _wideLayout;
-    final tour = TourScope.maybeOf(context)?.active ?? false;
-    final week = wide && store.settings.weekView && !tour;
+    final week = wide && store.settings.weekView;
     if ((_wasWide && !wide) || (_wasWeek && !week)) _restoreDayPage();
     _wasWide = wide;
     _wasWeek = week;
@@ -501,42 +492,39 @@ class _SchedulePageState extends State<SchedulePage>
       ),
     );
 
-    final strip = TourAnchor(
-      target: TourTarget.dayStrip,
-      child: SizedBox(
-        height: 76,
-        child: PageView.builder(
-          controller: _strip,
-          itemCount: _weekIndex(_total - 1) + 1,
-          onPageChanged: (w) {
-            if (w == _weekIndex(_indexOf(_selected))) return;
-            final index = w * 7 - (_first.weekday - 1) + _selected.weekday - 1;
-            _chooseTourDay(_dateAt(index.clamp(0, _total - 1)));
-          },
-          itemBuilder: (context, w) => Padding(
-            padding: const JournalInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        final index = w * 7 + i - (_first.weekday - 1);
-                        if (index < 0 || index >= _total)
-                          return const SizedBox.shrink();
-                        final d = _dateAt(index);
-                        return CalendarDate(
-                          date: d,
-                          selected: sameDay(d, _selected),
-                          marked:
-                              marked.contains(ymd(d)) || noted.contains(ymd(d)),
-                          onTap: () => _chooseTourDay(d),
-                        );
-                      },
-                    ),
+    final strip = SizedBox(
+      height: 76,
+      child: PageView.builder(
+        controller: _strip,
+        itemCount: _weekIndex(_total - 1) + 1,
+        onPageChanged: (w) {
+          if (w == _weekIndex(_indexOf(_selected))) return;
+          final index = w * 7 - (_first.weekday - 1) + _selected.weekday - 1;
+          _jumpTo(_dateAt(index.clamp(0, _total - 1)));
+        },
+        itemBuilder: (context, w) => Padding(
+          padding: const JournalInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: Builder(
+                    builder: (context) {
+                      final index = w * 7 + i - (_first.weekday - 1);
+                      if (index < 0 || index >= _total)
+                        return const SizedBox.shrink();
+                      final d = _dateAt(index);
+                      return CalendarDate(
+                        date: d,
+                        selected: sameDay(d, _selected),
+                        marked:
+                            marked.contains(ymd(d)) || noted.contains(ymd(d)),
+                        onTap: () => _jumpTo(d),
+                      );
+                    },
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),
@@ -559,7 +547,7 @@ class _SchedulePageState extends State<SchedulePage>
             date: d,
             refresh: _refresh,
             onJump: _jumpTo,
-            tourAnchorsEnabled: sameDay(d, _selected),
+
             visible: sameDay(d, _selected),
           );
         },

@@ -28,7 +28,6 @@ Future<AppStore> _store() async {
   return (await AppStore.load())
     ..settings.group = '6312'
     ..settings.onboarded = true
-    ..settings.tourDone = true
     ..settings.followThemeIcon = false
     ..settings.autoRefresh = false
     ..settings.haptics = false

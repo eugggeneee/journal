@@ -559,7 +559,7 @@ class ChoiceSquare extends StatelessWidget {
   }
 }
 
-/// Клавиатура 1–10: однотонные кнопки, выбранная отметка выделена темой.
+/// Клавиатура 1–10: отдельный тон для каждого числа, выбор отмечен формой.
 class GradePad extends StatelessWidget {
   const GradePad({super.key, required this.value, required this.onChanged});
   final int? value;
@@ -587,8 +587,8 @@ class GradePad extends StatelessWidget {
               semantics: 'Отметка $v',
               size: size,
               selected: value == v,
-              tone: neutralTone(context),
-              accent: context.cs.primary,
+              tone: gradeTone(context, v),
+              accent: gradeAccent(context, v),
               onTap: () => onChanged(v),
             ),
         ],
@@ -613,29 +613,39 @@ class ExcuseChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget tile(bool excused) => ExcuseTile(
-      excused: excused,
-      selected: selected == excused,
-      enabled: enabled,
-      emphasis: selected == null || selected == excused,
-      onTap: () => onChoice(excused),
-    );
+    Widget tile(bool excused, double width, {bool compact = false}) =>
+        ExcuseTile(
+          excused: excused,
+          selected: selected == excused,
+          enabled: enabled,
+          compact: compact,
+          layoutWidth: width,
+          emphasis: selected == null || selected == excused,
+          onTap: () => onChoice(excused),
+        );
     return LayoutBuilder(
       builder: (context, box) {
-        if (box.maxWidth < 272 ||
-            MediaQuery.textScalerOf(context).scale(16) > 24) {
+        final scaler = MediaQuery.textScalerOf(context);
+        // Keep the paired actions aligned at the usual phone text size,
+        // and give each action the full width at large accessibility sizes.
+        if (box.maxWidth < scaler.scale(272)) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [tile(false), const SizedBox(height: 8), tile(true)],
+            children: [
+              tile(false, box.maxWidth, compact: true),
+              const SizedBox(height: 8),
+              tile(true, box.maxWidth, compact: true),
+            ],
           );
         }
+        final cellWidth = (box.maxWidth - 8) / 2;
         return IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: tile(false)),
+              Expanded(child: tile(false, cellWidth)),
               const SizedBox(width: 8),
-              Expanded(child: tile(true)),
+              Expanded(child: tile(true, cellWidth)),
             ],
           ),
         );
@@ -654,22 +664,104 @@ class ExcuseTile extends StatelessWidget {
     this.selected = false,
     this.enabled = true,
     this.emphasis = true,
+    this.compact = false,
+    this.layoutWidth,
   });
   final bool excused;
   final VoidCallback onTap;
   final bool selected;
   final bool enabled;
   final bool emphasis;
+  final bool compact;
+  final double? layoutWidth;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final accent = excused
-        ? absenceTone(context, excused: true)
-        : Tone(cs.errorContainer, cs.onErrorContainer);
+    final accent = absenceTone(context, excused: excused);
     final tone = emphasis ? accent : neutralTone(context);
     final title = excused ? 'По уважительной' : 'Без уважительной';
     final sub = excused ? 'Справка, болезнь' : 'Обычный пропуск';
+    final reasonIcon = CookieIcon(
+      icon: excused ? Icons.verified_user_outlined : Icons.event_busy_rounded,
+      bg: emphasis ? accent.fg : cs.surfaceContainerLow,
+      fg: emphasis ? accent.bg : cs.onSurfaceVariant,
+      size: compact ? 40 : 44,
+    );
+    final mark = SelectionMark(selected: selected, color: tone.fg, size: 22);
+    final titleStyle = context.tt.titleSmall?.copyWith(
+      color: tone.fg,
+      fontWeight: JournalType.heading,
+    );
+    final bodyStyle = context.tt.bodySmall?.copyWith(color: tone.fg);
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    );
+    double longestWord(String label, TextStyle? style) {
+      final fullStyle = DefaultTextStyle.of(context).style.merge(style);
+      var max = 0.0;
+      for (final word in RegExp(r'[^\s]+').allMatches(label)) {
+        painter
+          ..text = TextSpan(text: word[0], style: fullStyle)
+          ..layout();
+        if (painter.width > max) max = painter.width;
+      }
+      return max.ceilToDouble() + 1;
+    }
+
+    final titleWidth = longestWord(title, titleStyle);
+    final subWidth = longestWord(sub, bodyStyle);
+    painter.dispose();
+    final available = (layoutWidth ?? double.infinity) - 24;
+    final inlineWidth = available - 50 - (selected ? 28 : 0);
+    final inline =
+        compact && inlineWidth >= titleWidth && inlineWidth >= subWidth;
+    final labelWidth = inline ? inlineWidth : available;
+    Widget intactLabel(String label, TextStyle? style, double wordWidth) {
+      final text = Text(label, style: style);
+      if (labelWidth >= wordWidth) return text;
+      // If even one natural word exceeds the available width, scale only
+      // that label just enough to keep it whole; do not lower system text scale.
+      return FittedBox(
+        alignment: AlignmentDirectional.centerStart,
+        fit: BoxFit.scaleDown,
+        child: SizedBox(width: wordWidth, child: text),
+      );
+    }
+
+    final labels = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        intactLabel(title, titleStyle, titleWidth),
+        const SizedBox(height: 2),
+        intactLabel(sub, bodyStyle, subWidth),
+      ],
+    );
+    final Widget content = inline
+        ? Row(
+            children: [
+              reasonIcon,
+              const SizedBox(width: 10),
+              Expanded(child: labels),
+              if (selected) ...[const SizedBox(width: 6), mark],
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [reasonIcon, mark],
+              ),
+              const SizedBox(height: 8),
+              labels,
+            ],
+          );
     return Semantics(
       button: true,
       selected: selected,
@@ -692,44 +784,8 @@ class ExcuseTile extends StatelessWidget {
                   }
                 : null,
             child: Padding(
-              padding: const JournalInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      CookieIcon(
-                        icon: excused
-                            ? Icons.verified_user_outlined
-                            : Icons.event_busy_rounded,
-                        bg: emphasis ? accent.fg : cs.surfaceContainerLow,
-                        fg: emphasis ? accent.bg : cs.onSurfaceVariant,
-                        size: 44,
-                      ),
-                      const Spacer(),
-                      SelectionMark(
-                        selected: selected,
-                        color: tone.fg,
-                        size: 24,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    title,
-                    style: context.tt.titleSmall?.copyWith(
-                      color: tone.fg,
-                      fontWeight: JournalType.heading,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    sub,
-                    style: context.tt.bodySmall?.copyWith(color: tone.fg),
-                  ),
-                ],
-              ),
+              padding: const JournalInsets.all(12),
+              child: content,
             ),
           ),
         ),

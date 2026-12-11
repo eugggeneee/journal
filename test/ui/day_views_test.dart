@@ -248,36 +248,45 @@ void main() {
     expect(progress.right, next.right);
     expect(progress.left, 16);
     expect(progress.right, 386);
-    expect(find.bySemanticsLabel('Шаг 1 из 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Шаг 1 из 6'), findsOneWidget);
   });
 
-  testWidgets('предложение тура: порядок, возврат, запуск и пропуск', (tester) async {
-    store.settings.confirmedBells.addAll(kBellKeys);
-    Future<void> next() async {
-      await tester.tap(find.widgetWithText(FilledButton, 'Продолжить'));
-      await tester.pumpAndSettle();
-    }
-    for (final start in [true, false]) {
+  testWidgets('первый запуск объясняет расписание и записи без наложений', (tester) async {
+    for (final (width, height, scale, brightness) in const [
+      (320.0, 480.0, 2.0, Brightness.dark),
+      (402.0, 874.0, 1.0, Brightness.light),
+    ]) {
+      store.settings.group = '';
       store.settings.onboarded = false;
-      store.settings.tourDone = false;
-      store.consumeTourRequest();
       await screen(tester, const SizedBox.shrink(), scroll: false);
-      await screen(tester, const OnboardingFlow(), width: 320, height: 640, scale: 2, scroll: false);
+      await screen(tester, const OnboardingFlow(), width: width, height: height,
+        scale: scale, brightness: brightness, scroll: false);
+      Future<void> next([String label = 'Продолжить']) async {
+        final action = find.widgetWithText(FilledButton, label);
+        expect(action.hitTestable(), findsOneWidget);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
       await next();
       await next();
-      final show = find.text('Показать приложение');
-      final skip = find.text('Сразу в приложение');
-      expect(tester.getTopLeft(show).dy, greaterThan(tester.getTopLeft(skip).dy));
-      expect(find.bySemanticsLabel('Шаг 5 из 5'), findsOneWidget);
-      await tester.tap(find.byTooltip('Назад').hitTestable());
+      expect(find.text('День под рукой'), findsOneWidget);
+      expect(find.bySemanticsLabel('Шаг 3 из 6'), findsOneWidget);
+      await next();
+      expect(find.text('Ведите свои записи'), findsOneWidget);
+      expect(find.bySemanticsLabel('Шаг 4 из 6'), findsOneWidget);
+      await tester.tap(find.byTooltip('Назад'));
       await tester.pumpAndSettle();
-      expect(find.text('Оформление'), findsOneWidget);
+      expect(find.text('День под рукой'), findsOneWidget);
       await next();
-      await tester.tap(start ? show : skip);
+      await next();
+      expect(find.byKey(const ValueKey('start-group-picker')).hitTestable(), findsOneWidget);
+      store.setGroup('ИС-31');
+      store.settings.confirmedBells.addAll(kBellKeys);
       await tester.pumpAndSettle();
+      await next();
+      expect(find.bySemanticsLabel('Шаг 6 из 6'), findsOneWidget);
+      await next('Открыть Journal');
       expect(store.settings.onboarded, isTrue);
-      expect(store.settings.tourDone, !start);
-      expect(store.tourRequested, start);
       expect(tester.takeException(), isNull);
     }
   });

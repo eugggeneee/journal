@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
 import '../kit/foundation/journal_theme.dart';
-import '../tour/tour_anchor.dart';
-import '../tour/tour_steps.dart';
 import 'settings_home.dart';
 
 /// Кнопка «Настройки» в шапке вкладки: открывает экран настроек поверх вкладок.
@@ -30,7 +28,6 @@ class SettingsButton extends StatelessWidget {
       Navigator.of(
         context,
       ).push(MaterialPageRoute<void>(builder: (_) => const SettingsHomePage()));
-      TourScope.report(context, TourTarget.settings);
     },
   );
 }

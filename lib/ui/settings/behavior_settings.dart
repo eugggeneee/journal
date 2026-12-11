@@ -40,22 +40,6 @@ class BehaviorSettingsPage extends StatelessWidget {
             ),
           ),
         ),
-        const SectionHeader('Обучение'),
-        SegmentCard(
-          index: 0,
-          count: 1,
-          onTap: () {
-            Haptics.selection();
-            Navigator.of(context).popUntil((route) => route.isFirst);
-            store.requestTour();
-          },
-          child: const SettingsTile(
-            icon: Icons.explore_outlined,
-            title: 'Интерактивный тур',
-            subtitle: 'Девять остановок поверх настоящих экранов — можно пройти снова',
-            showChevron: true,
-          ),
-        ),
       ],
     );
   }

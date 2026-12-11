@@ -5,113 +5,222 @@ import 'package:material_ui/material_ui.dart';
 import '../kit/animation/motion.dart';
 import '../kit/foundation/journal_theme.dart';
 
-/// Равные сегменты; текущий выделен формой, а не только цветом.
-class StartProgress extends StatelessWidget {
+/// Геометрия закреплена: фазу волны рисуем без сборки и раскладки дерева.
+class StartProgress extends StatefulWidget {
   const StartProgress({super.key, required this.index, required this.count});
   final int index;
   final int count;
 
   @override
+  State<StartProgress> createState() => _StartProgressState();
+}
+
+class _StartProgressState extends State<StartProgress>
+    with TickerProviderStateMixin {
+  late final _phase = AnimationController(vsync: this);
+  late final _step = AnimationController(vsync: this, value: 1);
+  late final _repaint = Listenable.merge([_phase, _step]);
+  late final AppLifecycleListener _lifecycle;
+  late int _previous = widget.index;
+  bool _enabled = false;
+  bool _appActive =
+      (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+      AppLifecycleState.resumed;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: _onState);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncMotion();
+  }
+
+  @override
+  void didUpdateWidget(StartProgress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncMotion();
+    if (widget.index == oldWidget.index) return;
+    _previous = oldWidget.index;
+    final duration = context.motion(Motion.medium);
+    if (_enabled && duration != Duration.zero) {
+      _step.duration = duration;
+      _step.forward(from: 0);
+    } else {
+      _step.value = 1;
+    }
+  }
+
+  void _onState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (active == _appActive) return;
+    setState(() {
+      _appActive = active;
+      _syncMotion();
+    });
+  }
+
+  void _syncMotion() {
+    _enabled =
+        _appActive &&
+        TickerMode.valuesOf(context).enabled &&
+        context.motion(Motion.medium) != Duration.zero;
+    if (_enabled) {
+      if (!_phase.isAnimating) {
+        _phase.repeat(period: const Duration(milliseconds: 2200));
+      }
+    } else {
+      _phase.stop();
+      _step.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _phase.dispose();
+    _step.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final duration = context.motion(Motion.medium);
-    Widget paintStep(int i, double wave) => CustomPaint(
-      size: const Size(double.infinity, 16),
-      painter: _StepRibbon(
-        fill: i <= index ? cs.primary : cs.outlineVariant,
-        accent: cs.primaryContainer,
-        wave: wave,
-      ),
-    );
     return Semantics(
       key: const ValueKey('start-progress'),
-      label: 'Шаг ${index + 1} из $count',
+      label: 'Шаг ${widget.index + 1} из ${widget.count}',
       excludeSemantics: true,
-      child: Row(
-        children: [
-          for (var i = 0; i < count; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(
-              child:
-                  duration == Duration.zero ||
-                      !TickerMode.valuesOf(context).enabled
-                  ? paintStep(i, i == index ? 1 : 0)
-                  : TweenAnimationBuilder<double>(
-                      tween: Tween<double>(end: i == index ? 1 : 0),
-                      duration: duration,
-                      curve: Motion.effects,
-                      builder: (_, wave, _) => paintStep(i, wave),
-                    ),
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: double.infinity,
+          height: 18,
+          child: CustomPaint(
+            key: const ValueKey('start-progress-ribbon'),
+            painter: _StepRibbon(
+              primary: cs.primary,
+              muted: cs.outlineVariant,
+              bed: cs.primaryContainer,
+              index: widget.index,
+              previous: _previous,
+              count: widget.count,
+              step: _step,
+              phase: _phase,
+              live: _enabled,
+              amplitudeScale: Motion.level == 1 ? .55 : 1,
+              repaint: _repaint,
             ),
-          ],
-        ],
+          ),
+        ),
       ),
     );
   }
 }
 
 class _StepRibbon extends CustomPainter {
-  const _StepRibbon({
-    required this.fill,
-    required this.accent,
-    required this.wave,
-  });
-  final Color fill;
-  final Color accent;
-  final double wave;
+  _StepRibbon({
+    required this.primary,
+    required this.muted,
+    required this.bed,
+    required this.index,
+    required this.previous,
+    required this.count,
+    required this.step,
+    required this.phase,
+    required this.live,
+    required this.amplitudeScale,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
+
+  final Color primary;
+  final Color muted;
+  final Color bed;
+  final int index;
+  final int previous;
+  final int count;
+  final Animation<double> step;
+  final Animation<double> phase;
+  final bool live;
+  final double amplitudeScale;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final gap = math.min(8.0, size.width / (count * 4));
+    final width = (size.width - gap * (count - 1)) / count;
+    if (width <= 0) return;
+    final progress = Motion.effects.transform(step.value);
     final center = size.height / 2;
-    if (wave == 0 || size.width < 9) {
+    final ink = Paint();
+    for (var i = 0; i < count; i++) {
+      final x = i * (width + gap);
+      final envelope = i == index
+          ? progress
+          : i == previous
+          ? 1 - progress
+          : 0.0;
+      final fill = Color.lerp(
+        i <= previous ? primary : muted,
+        i <= index ? primary : muted,
+        progress,
+      )!;
+      final base = RRect.fromRectAndRadius(
+        Rect.fromLTWH(x, center - 2, width, 4),
+        const Radius.circular(2),
+      );
+      if (envelope <= 0 || width < 9) {
+        canvas.drawRRect(base, ink..color = fill);
+        continue;
+      }
+
+      // Taper both ends so the wave travels without jumping between segments.
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromLTWH(0, center - 2, size.width, 4),
-          const Radius.circular(2),
+          Rect.fromLTWH(x, 0, width, size.height),
+          Radius.circular(center),
         ),
-        Paint()..color = fill,
+        ink..color = bed.withValues(alpha: envelope),
       );
-      return;
-    }
-
-    final stroke = uiLerp(4, 6, wave);
-    final left = stroke / 2;
-    final end = size.width - left;
-    final usable = end - left;
-    final cycles = (usable / 21).round().clamp(1, 7);
-    final amplitude = math.min(3.6, usable / 10) * wave;
-    final path = Path()..moveTo(left, center);
-    for (var n = 1; n <= 12 * cycles; n++) {
-      final u = n / (12 * cycles);
-      path.lineTo(
-        left + usable * u,
-        center - amplitude * math.sin(u * math.pi * 2 * cycles),
+      final stroke = 4 + 2 * envelope;
+      final left = x + stroke / 2;
+      final usable = width - stroke;
+      final cycles = (usable / 20).round().clamp(1, 7);
+      final amplitude = math.min(4.0, usable / 8) * envelope * amplitudeScale;
+      final shift = live && i == index ? math.pi * 2 * phase.value : 0.0;
+      final points = math.max(20, cycles * 16);
+      final path = Path()..moveTo(left, center);
+      for (var n = 1; n <= points; n++) {
+        final u = n / points;
+        final taper = math.sin(u * math.pi);
+        path.lineTo(
+          left + usable * u,
+          center -
+              amplitude * taper * math.sin(math.pi * 2 * cycles * u - shift),
+        );
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = fill,
       );
     }
-    final tint = Paint()..color = accent.withValues(alpha: wave);
-    if (usable >= 20) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(8)),
-        tint,
-      );
-    }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = fill,
-    );
   }
 
-  static double uiLerp(double from, double to, double t) =>
-      from + (to - from) * t;
-
   @override
-  bool shouldRepaint(_StepRibbon oldDelegate) =>
-      oldDelegate.fill != fill ||
-      oldDelegate.accent != accent ||
-      oldDelegate.wave != wave;
+  bool shouldRepaint(_StepRibbon old) =>
+      old.primary != primary ||
+      old.muted != muted ||
+      old.bed != bed ||
+      old.index != index ||
+      old.previous != previous ||
+      old.count != count ||
+      old.live != live ||
+      old.amplitudeScale != amplitudeScale ||
+      old.step != step ||
+      old.phase != phase;
 }

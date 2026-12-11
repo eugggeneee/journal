@@ -595,9 +595,7 @@ class _AbsenceTile extends StatelessWidget {
                   Text(
                     status,
                     style: context.tt.labelMedium?.copyWith(
-                      color: a.excused
-                          ? absenceAccent(context, excused: true)
-                          : cs.error,
+                      color: absenceAccent(context, excused: a.excused),
                     ),
                   ),
                 ],

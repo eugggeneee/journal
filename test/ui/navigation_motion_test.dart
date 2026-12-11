@@ -51,7 +51,6 @@ Future<AppStore> _mountApp(WidgetTester tester, {int mode = 0}) async {
   store.settings
     ..group = '6312'
     ..onboarded = true
-    ..tourDone = true
     ..motion = mode;
   await tester.pumpWidget(JournalApp(store: store, repo: _Repo(store)));
   await tester.pumpAndSettle();
