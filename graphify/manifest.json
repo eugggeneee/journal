@@ -1,6 +1,6 @@
 {
-  "commit": "e04fdd267678d903874896c691f7ecef3a969ba7",
-  "date": "2026-12-11T16:54:03+01:00",
+  "commit": "8665330107057840c52be42aa182c881b0f0df4a",
+  "date": "2026-12-11T17:16:02+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -63,7 +63,7 @@
     ".github/workflows/graph.yml": "dffb2a53dfc0568303dbce4e38a26ce436e91082",
     ".github/workflows/native-icons.yml": "524967e0a92d898fe86de8d1b1a77b5ad25d7978",
     ".github/workflows/readme-badges.yml": "a2bde4072de759e2df22d8162eb7671b70300e8e",
-    ".github/workflows/release.yml": "c223c9b368f95e5ddabd0d1b2cd801c982da3eec",
+    ".github/workflows/release.yml": "7be1a9c90f5ce11ac377d1e44f3af44bb483d4dc",
     ".github/workflows/screenshots.yml": "f4a854270051272572e0b6b1ee54ded1ff433256",
     ".github/workflows/upgrade.yml": "45a3f86872fc553e14b7bef5bcd78ffa407c5444",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
@@ -676,7 +676,7 @@
     "test/project/gallery_publication_test.py": "5e91e43e5dc468ec9bbd818afcbebb10d7dcd2d2",
     "test/project/ipa_info_test.py": "462ce5d701db824821058a1df48a6f720fa43db9",
     "test/project/release_badges_test.py": "e863abf69bd28ef8e37f196ca47b1cdbb48e0a43",
-    "test/project/release_policy_test.py": "8088dc15cfe0004a252abc8bb67aef7a83b50444",
+    "test/project/release_policy_test.py": "33e6d0a1346772bdb8c8b8a359b6d2399f6b9b01",
     "test/project/version_test.dart": "0ed8a20b12581a9a23788d688ead0c2ccff8422a",
     "test/ui/absence_reserve_tracks_test.dart": "dea12e69360cbba8e7bd56355ca019cf95fced4a",
     "test/ui/absence_sheet_layout_test.dart": "cd642437ac209927db0b2e53b2b451270ddfd730",
@@ -707,6 +707,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "0fee2c4aa31a0ce411bbe1baa0d7562051c9d4af"
   },
-  "treeSHA256": "6818a73e9dd807db7e44f5c9634142199f284d0dc926c8a50b067caff33e6277",
-  "graphSHA256": "171476e0905ff52c659c3d516c42b59f5bd45d00c588b139dd3bfb474fffb070"
+  "treeSHA256": "ff2545cf108ef6c3687433ec028faefb98100b6f6301ac3add9650b48be1bf8d",
+  "graphSHA256": "31cd0bc703ca3f1fec6312cc96c8b93f74afc8ee01eb56564593b7a57a07f19c"
 }
