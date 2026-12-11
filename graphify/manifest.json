@@ -1,6 +1,6 @@
 {
-  "commit": "1f5cb3bed8aa1ebc88eedd5cb9e8478b56415ebe",
-  "date": "2026-12-11T07:35:52+01:00",
+  "commit": "33e4ebba612a229d9311bfd01dd3ddad6cf81723",
+  "date": "2026-12-11T07:38:27+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -47,7 +47,7 @@
     ".github/releases/v1.0.4-beta.13.md": "a0c9809300b763f549ab340a96ed57e025ad29d9",
     ".github/releases/v1.0.4-beta.14.md": "e2db2f2c76ef20dbba907bf4d04c8265afd21984",
     ".github/releases/v1.0.4-beta.15.md": "ce6e637c078f71c68111071929f26b82dddc9db3",
-    ".github/releases/v1.0.4-beta.16.md": "4f848f062e15f005674ebf2ad7bbebb025d351ef",
+    ".github/releases/v1.0.4-beta.16.md": "8bb2e0825bcbd323c7c221b7ca016f21a4fd11ee",
     ".github/releases/v1.0.4-beta.2.md": "7350bfaa1dc2dd26cf893e857f35ee3690cedca2",
     ".github/releases/v1.0.4-beta.3.md": "b784ecc9be4a89ca0b25dee8c07f9c8558c49f57",
     ".github/releases/v1.0.4-beta.4.md": "fb67bf17cf43179c35557bd2a69c05bb033a4bcc",
@@ -466,7 +466,7 @@
     "docs/COMMITS.md": "c611686bee1b3e163cc224da4de1140c5fe584f7",
     "docs/EXPRESSIVE-AUDIT.md": "fa0f28ee3a86b4040b4783596b112c97b89c2ea5",
     "docs/GRAPHIFY-AI.md": "ba03f7f19f7181eefa87cb694b12e7b780e0c1be",
-    "docs/MOTION.md": "3ac27b001dedfc92cab677f71129e4300130a33c",
+    "docs/MOTION.md": "aded0cf4647b52f02bd523f6ed025d325076f022",
     "docs/PRERELEASES.md": "dcab185e22027833a052d9085feec63184946d88",
     "docs/RELEASING.md": "b574f622a0454863037f7b83166c852ea3433b23",
     "docs/STYLE.md": "9b5edb9e89956a053fe14a5f7f107b78e7e0fbcc",
@@ -607,7 +607,7 @@
     "lib/ui/theme/page_transitions.dart": "304135d7f8e5fe1ee3ff138d1c6ea3a87c9abaf5",
     "lib/ui/tour/tour_anchor.dart": "5e727eb497c6bd9b5f94cffefd964fc9ef414381",
     "lib/ui/tour/tour_controller.dart": "9c041dfcea82e7c478fd62e63481b03cc01fd6dc",
-    "lib/ui/tour/tour_overlay.dart": "dbd5b24032b476636d78173ae556064a3c3348e6",
+    "lib/ui/tour/tour_overlay.dart": "36e3b8d7ab133a7cf4bc66cbda3683abeb1a0e48",
     "lib/ui/tour/tour_steps.dart": "6da0140a62a57ab3733b2a399c464c12902eadc9",
     "pubspec.yaml": "9c1807240b69818ddd82966d13c74f127211857f",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
@@ -677,12 +677,12 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/navigation_motion_test.dart": "263b5fd41910569d00ac459c1dc612ea0a4d6f66",
     "test/ui/onboarding_group_layout_test.dart": "d069f9d2b826d538cb3469766e4351ac2175a7ba",
-    "test/ui/onboarding_tour_motion_test.dart": "e2766854352aab8a6e7ecb3dd00c38adbb8a23a6",
+    "test/ui/onboarding_tour_motion_test.dart": "846bcad19b17a95bb2401867f9cc1fd2059305d4",
     "test/ui/record_motion_test.dart": "89e5735b30f5400ac7a8ab9f6029f56b40b9a573",
     "test/ui/teacher_period_pill_test.dart": "da006f14db73523055891a162eac11bf04642333",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8",
     "test/ui/tour_contours_test.dart": "cdd1daa3c65f6cd6a181b173cfa06fba0efbe9c8"
   },
-  "treeSHA256": "f91ff6f8c8943fb96fe7300695f396a763c7127855ab324a1b2530781c68c7f9",
-  "graphSHA256": "0313fcceae736f03e0f1235829e91ae81dd2afd177474979f2f0f42df2cfedb8"
+  "treeSHA256": "1491c822ccf475a2ed529aef5d6fe849e8c07590a33336333e50c8dfa6eec367",
+  "graphSHA256": "2a14c31729da35d376319721592ce58ae83198cd551af5e8fd59b05f8aceb607"
 }
