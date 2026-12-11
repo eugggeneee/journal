@@ -1,6 +1,6 @@
 # Penpot · Journal
 
-[Скачать Journal-beta.14-atlas.penpot](Journal-beta.14-atlas.penpot). Основа: `v1.0.4-beta.14`, код переснятых экранов — [`0adc4aa`](https://github.com/eugggeneee/journal/commit/0adc4aa30253dbf58b03cb0d4c14d52bc1dc47b9). Внутри 19 страниц, 520 кадров Flutter (260 сценариев в двух темах), 46 стандартных цветовых ролей на тему и 356 внутренних переходов прототипа.
+[Скачать Journal-beta.14-atlas.penpot](Journal-beta.14-atlas.penpot). Основа: `v1.0.4-beta.14`, код переснятых экранов — [`74f3cd6`](https://github.com/eugggeneee/journal/commit/74f3cd6eb80e2827a63e9b8827d80f704558a665). Внутри 19 страниц, 520 кадров Flutter (260 сценариев в двух темах), 46 стандартных цветовых ролей на тему и 356 внутренних переходов прототипа.
 
 1. В Penpot откройте проект и выберите **Import files**. Импортируйте исходный `.penpot`, не распаковывая его. [Инструкция Penpot](https://help.penpot.app/user-guide/export-import/export-import-files/).
 2. Страницы 00–05 содержат карту, тему, типографику, логотип и кликабельные маршруты. На **«05 Прототип»** есть первый запуск и тур: встаньте на кадр «Начать · Главная» и выберите «Первый запуск». На странице 17 сопоставлены редактируемые эскизы из плана и фактические рендеры старта, тура, ленты выходных и настроек обучения; страница 18 содержит спецификацию.
@@ -10,6 +10,6 @@
 
 Переснято в beta.14: 103 сценариев в обеих темах, с учебными данными, без рамки устройства. Неизменённые сценарии сохранены из предыдущего атласа. Проверены структура архива, параметры PNG, полнота пар и адресаты переходов; повторный импорт в живой Penpot не выполнялся.
 
-SHA-256: `633dd267d3da273889df2beeec270267aab268f6253bf2c8d18f0bb3716529e4`.
+SHA-256: `c8341f33ece2519d3834ff4588284a8e34e70ed9a658ebfd164349a2b325a282`.
 
 Справка: [Material 3 Expressive](https://m3.material.io/blog/building-with-m3-expressive) · [цветовые роли](https://m3.material.io/styles/color/the-color-system/) · [токены Penpot](https://help.penpot.app/user-guide/design-systems/design-tokens/) · [прототипирование Penpot](https://help.penpot.app/user-guide/prototyping-testing/prototyping/).
