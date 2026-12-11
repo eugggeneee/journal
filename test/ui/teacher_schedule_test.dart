@@ -45,6 +45,14 @@ class _TeacherScheduleService extends ScheduleService {
   );
 }
 
+class _ReloadTeacherService extends _TeacherScheduleService {
+  bool fail = false;
+
+  @override
+  Future<FetchResult> download(DateTime date) async =>
+      fail ? const FetchResult(FetchStatus.offline) : super.download(date);
+}
+
 class _ControlledTeacherService extends _TeacherScheduleService {
   final dates = <DateTime>[];
   final waiting = <Completer<void>>[];
@@ -145,4 +153,20 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('при ошибке обновления те же занятия остаются на экране', (
+    tester,
+  ) async {
+    final service = _ReloadTeacherService();
+    repo = ScheduleRepo(store, service: service);
+    await pumpPage(tester);
+    expect(find.text('Предмет Альфа'), findsWidgets);
+
+    service.fail = true;
+    await tester.tap(find.byTooltip('Обновить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Предмет Альфа'), findsWidgets);
+    expect(find.textContaining('Сохранены предыдущие данные'), findsOneWidget);
+    expect(find.text('Пар не найдено'), findsNothing);
+  });
 }

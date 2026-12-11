@@ -27,29 +27,60 @@ class DataSettingsPage extends StatelessWidget {
   Future<void> _exportClipboard(BuildContext context) async {
     final store = StoreScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    await Clipboard.setData(ClipboardData(text: store.exportJson()));
+    try {
+      await Clipboard.setData(ClipboardData(text: store.exportJson()));
+    } catch (_) {
+      if (context.mounted) showNote(messenger, 'Не удалось скопировать копию');
+      return;
+    }
+    if (!context.mounted) return;
     Haptics.medium();
     showNote(messenger, 'Копия в буфере обмена');
   }
 
   Future<void> _importFile(BuildContext context) async {
-    final text = await FileIo.pickText();
+    final result = await FileIo.pickText(
+      maxBytes: AppStore.maxBackupInputBytes,
+    );
     if (!context.mounted) return;
-    if (text == null || text.trim().isEmpty) {
-      await infoDialog(
-        context,
-        'Файл не выбран',
-        'Выберите файл копии с расширением .json.',
-      );
-      return;
+    switch (result.status) {
+      case PickTextStatus.cancelled:
+        return;
+      case PickTextStatus.tooLarge:
+        await _showBackupLimit(context);
+        return;
+      case PickTextStatus.unreadable:
+        await _showUnreadableBackup(context);
+        return;
+      case PickTextStatus.selected:
+        final text = result.text!;
+        if (text.trim().isEmpty) {
+          await _showUnreadableBackup(context);
+          return;
+        }
+        await _restore(context, text);
     }
-    await _restore(context, text);
   }
 
   Future<void> _importClipboard(BuildContext context) async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text ?? '';
+    String text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    } catch (_) {
+      if (context.mounted) {
+        await infoDialog(
+          context,
+          'Не удалось прочитать буфер обмена',
+          'Попробуйте восстановить копию из файла.',
+        );
+      }
+      return;
+    }
     if (!context.mounted) return;
+    if (AppStore.exceedsBackupInputLimit(text)) {
+      await _showBackupLimit(context);
+      return;
+    }
     if (text.trim().isEmpty) {
       await infoDialog(
         context,
@@ -60,6 +91,18 @@ class DataSettingsPage extends StatelessWidget {
     }
     await _restore(context, text);
   }
+
+  Future<void> _showBackupLimit(BuildContext context) => infoDialog(
+    context,
+    'Копия слишком большая',
+    'Поддерживаются резервные копии до 8 МиБ. Текущие данные не изменены.',
+  );
+
+  Future<void> _showUnreadableBackup(BuildContext context) => infoDialog(
+    context,
+    'Не удалось прочитать файл',
+    'Выберите непустой файл .json с резервной копией Journal.',
+  );
 
   Future<void> _restore(BuildContext context, String text) async {
     final store = StoreScope.of(context);
@@ -87,7 +130,7 @@ class DataSettingsPage extends StatelessWidget {
         action: () {},
       );
     } else {
-      showNote(messenger, 'Данные восстановлены');
+      showNote(messenger, 'Данные копии загружены в журнал');
     }
   }
 

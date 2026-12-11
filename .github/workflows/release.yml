@@ -45,7 +45,7 @@ jobs:
       android_version: ${{ steps.v.outputs.android_version }}
       ios_version: ${{ steps.v.outputs.ios_version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ (inputs.create_beta && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
       - id: v
@@ -90,16 +90,17 @@ jobs:
     needs: meta
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.meta.outputs.sha }}
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
-      - run: flutter create --platforms=android,ios --org "$APP_ORG" --project-name "$APP_PROJECT" .
+      - run: python3 scripts/project/create_native.py
       - run: rm -f test/widget_test.dart
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
 
@@ -108,20 +109,21 @@ jobs:
     needs: [meta, test]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.meta.outputs.sha }}
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
       - name: Платформенные папки (генерируются в CI)
-        run: flutter create --platforms=android,ios --org "$APP_ORG" --project-name "$APP_PROJECT" .
+        run: python3 scripts/project/create_native.py
 
       - name: Манифест Android (интернет, название Journal)
         run: |
@@ -135,14 +137,14 @@ jobs:
           open(p, 'w', encoding='utf-8').write(s)
           PY
 
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
 
       - name: Значки под каждую тему (смена значка)
         run: python3 scripts/icons/setup_android.py
 
       - name: Сборка APK
         run: |
-          flutter build apk --release \
+          flutter build apk --release --no-pub \
             --dart-define=JOURNAL_VERSION="${{ needs.meta.outputs.version }}" \
             --build-name "${{ needs.meta.outputs.android_version }}" \
             --build-number "${{ github.run_number }}"
@@ -160,36 +162,41 @@ jobs:
           SRC=build/app/outputs/flutter-apk/app-release.apk
           OUT="dist/Journal-${TAG}-android.apk"
 
-          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
-            BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-            echo "Build-tools: $BT"
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            # 16 КБ-выравнивание (build-tools ≥ 35), иначе обычное страничное
-            "$BT/zipalign" -f -P 16 4 "$SRC" "$RUNNER_TEMP/aligned.apk" \
-              || "$BT/zipalign" -f -p 4 "$SRC" "$RUNNER_TEMP/aligned.apk"
-            KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" \
-            KS_PASS="$KEYSTORE_PASSWORD" \
-            "$BT/apksigner" sign \
-              --ks "$RUNNER_TEMP/release.jks" \
-              --ks-pass env:KS_PASS \
-              --ks-key-alias "$KEY_ALIAS" \
-              --key-pass env:KEY_PASSWORD \
-              --out "$OUT" "$RUNNER_TEMP/aligned.apk"
-            "$BT/apksigner" verify --verbose --print-certs "$OUT" | head -20
-            rm -f "$RUNNER_TEMP/release.jks"
-            echo "release-key" > dist/android-signing.txt
-          else
-            echo "::warning::Секреты ANDROID_KEYSTORE_* не заданы, APK подписан отладочным ключом. См. docs/RELEASING.md"
-            cp "$SRC" "$OUT"
-            echo "debug-key" > dist/android-signing.txt
+          # SHA-256 публичного сертификата существующей линии обновления Journal.
+          EXPECTED_CERT=ee7b10435966fb6bfc490dad3a22b906c06ad8d4fe05901e53071e3f516c8677
+          if [[ -z "${KEYSTORE_B64:-}" || -z "${KEYSTORE_PASSWORD:-}" || -z "${KEY_ALIAS:-}" ]]; then
+            echo 'Для любого публичного APK требуется настроенный релизный ключ Android.' >&2
+            exit 1
           fi
-          if [[ "${{ needs.meta.outputs.create_beta }}" == true && "$(cat dist/android-signing.txt)" != release-key ]]; then
-            echo 'Для публикации новой беты требуется ранее настроенный релизный ключ Android.' >&2
+          umask 077
+          SIGN_DIR="$(mktemp -d "$RUNNER_TEMP/journal-signing.XXXXXX")"
+          trap 'rm -rf -- "$SIGN_DIR"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$SIGN_DIR/release.jks"
+          unset KEYSTORE_B64
+          # 16 КБ-выравнивание (build-tools ≥ 35), иначе обычное страничное.
+          "$BT/zipalign" -f -P 16 4 "$SRC" "$SIGN_DIR/aligned.apk" \
+            || "$BT/zipalign" -f -p 4 "$SRC" "$SIGN_DIR/aligned.apk"
+          KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" \
+          KS_PASS="$KEYSTORE_PASSWORD" \
+          "$BT/apksigner" sign \
+            --ks "$SIGN_DIR/release.jks" \
+            --ks-pass env:KS_PASS \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD \
+            --out "$OUT" "$SIGN_DIR/aligned.apk"
+          unset KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+          CERT="$(LC_ALL=C "$BT/apksigner" verify --print-certs "$OUT")"
+          CERT_SHA256="$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' <<< "$CERT")"
+          if [[ "$CERT_SHA256" != "$EXPECTED_CERT" ]]; then
+            echo 'APK подписан не сертификатом существующей линии обновления Journal.' >&2
             exit 1
           fi
           ls -lh dist
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: android
           path: dist/*
@@ -200,16 +207,17 @@ jobs:
     needs: [meta, test]
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.meta.outputs.sha }}
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
 
       - name: Платформенные папки (генерируются в CI)
-        run: flutter create --platforms=android,ios --org "$APP_ORG" --project-name "$APP_PROJECT" .
+        run: python3 scripts/project/create_native.py
 
       - name: Название Journal на iOS
         run: |
@@ -218,14 +226,14 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleName Journal" "$P" || /usr/libexec/PlistBuddy -c "Add :CFBundleName string Journal" "$P"
 
       - run: bash scripts/icons/select_xcode.sh
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
 
       - name: Значки под каждую тему (смена значка)
         run: python3 scripts/icons/setup_ios.py
 
       - name: Сборка (без подписи)
         run: |
-          flutter build ios --release --no-codesign --config-only \
+          flutter build ios --release --no-codesign --config-only --no-pub \
             --dart-define=JOURNAL_VERSION="${{ needs.meta.outputs.version }}" \
             --build-name "${{ needs.meta.outputs.ios_version }}" \
             --build-number "${{ github.run_number }}"
@@ -245,7 +253,7 @@ jobs:
           zip -qry "dist/Journal-${TAG}-ios.ipa" Payload
           ls -lh dist
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: ios
           path: dist/*
@@ -264,12 +272,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.meta.outputs.sha }}
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           path: dist
           merge-multiple: true
@@ -281,7 +289,7 @@ jobs:
           ls -lh
 
       - name: Подпись-аттестация GitHub (provenance)
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: |
             dist/Journal-*.apk
@@ -302,12 +310,7 @@ jobs:
           python3 - <<'PY'
           import os
           tpl = open('.github/release-notes.md', encoding='utf-8').read()
-          signing = open('dist/android-signing.txt').read().strip()
-          sign_text = ('подписана релизным ключом и обновляется поверх предыдущей версии'
-                       if signing == 'release-key' else
-                       'подписана тестовым ключом (релизный ключ не настроен)')
           out = (tpl.replace('{{TAG}}', os.environ['TAG'])
-                    .replace('{{ANDROID_SIGNING}}', sign_text)
                     .replace('{{CHANGES}}', open('changes.txt', encoding='utf-8').read().strip())
                     .replace('{{SUMS}}', open('dist/SHA256SUMS.txt', encoding='utf-8').read().strip())
                     .replace('{{REPO}}', os.environ['GITHUB_REPOSITORY']))
@@ -322,29 +325,53 @@ jobs:
           RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: |
           set -euo pipefail
-          FILES=(dist/Journal-*.apk dist/Journal-*.ipa dist/SHA256SUMS.txt)
+          FILES=("dist/Journal-$TAG-android.apk" "dist/Journal-$TAG-ios.ipa" dist/SHA256SUMS.txt)
+          for file in "${FILES[@]}"; do [[ -s "$file" ]]; done
+          REF="refs/tags/$TAG"
           FLAGS=()
           if [[ "$TAG" == *-* ]]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
+
+          remote_tag_sha() {
+            local refs
+            refs="$(git ls-remote --exit-code --tags origin "$REF" "$REF^{}")" || return "$?"
+            awk -v ref="$REF" '
+              $2 == ref { direct = $1 }
+              $2 == ref "^{}" { peeled = $1 }
+              END { if (direct == "") exit 1; print (peeled == "" ? direct : peeled) }
+            ' <<< "$refs"
+          }
+          require_release_sha() {
+            local tag_sha
+            tag_sha="$(remote_tag_sha)" && [[ "$tag_sha" == "$RELEASE_SHA" ]] || {
+              echo 'Публикация остановлена: SHA тега не совпадает с SHA сборки.' >&2
+              return 1
+            }
+          }
           if [[ "$CREATE_BETA" == true ]]; then
-            # Не изменяем тег, если его успели поставить во время сборки.
-            if git ls-remote --exit-code --tags origin "refs/tags/$TAG"; then
+            if remote_tag_sha >/dev/null; then
               echo 'Во время сборки появился тег; публикация остановлена.' >&2
               exit 1
             else
               status=$?
               [[ "$status" == 2 ]] || exit "$status"
             fi
+            # Не создавать тег заранее: GitHub создаёт его для собранного SHA при публикации.
             gh release create "$TAG" "${FILES[@]}" \
               --target "$RELEASE_SHA" --title "Journal $TAG" --notes-file notes.md --prerelease
-          elif gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "Journal $TAG" --notes-file notes.md
-            gh release upload "$TAG" "${FILES[@]}" --clobber
+            require_release_sha
           else
+            require_release_sha
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo 'Релиз уже существует. Опубликованные файлы и описание оставлены без изменений.'
+              exit 0
+            fi
+            require_release_sha
             gh release create "$TAG" "${FILES[@]}" \
               --title "Journal $TAG" \
               --notes-file notes.md \
               --verify-tag \
               "${FLAGS[@]}"
+            require_release_sha
           fi
 
       - name: Собрать галерею опубликованного релиза или беты

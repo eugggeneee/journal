@@ -14,10 +14,17 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
     final messenger = ScaffoldMessenger.of(context);
     final repo = StoreScope.repoOf(context);
     setState(() => _refreshing = true);
-    await repo.prefetch(force: true, respectSetting: false);
+    final result = await repo.refreshNearby();
     if (!mounted) return;
     setState(() => _refreshing = false);
-    showNote(messenger, 'Расписание обновлено');
+    final message = switch ((result.refreshed, result.failed)) {
+      (0, 0) => 'Нового расписания нет',
+      (0, _) => 'Не удалось обновить расписание',
+      (final ready, 0) => 'Обновлено: ${daysText(ready)}',
+      (final ready, final failed) =>
+        'Обновлено: ${daysText(ready)}. Не удалось проверить: $failed',
+    };
+    showNote(messenger, message);
   }
 
   @override

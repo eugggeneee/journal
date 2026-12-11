@@ -32,7 +32,7 @@ jobs:
       ready: ${{ steps.release.outputs.ready }}
       sha: ${{ steps.release.outputs.sha }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - id: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,7 +45,6 @@ jobs:
           ready=false
           if [[ "${{ inputs.force_rebuild }}" != true ]] && git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
             git clone --quiet --depth 1 --branch screenshots "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/previous"
-            python3 -m pip install --quiet Pillow
             git show "$tag:assets/icons/icons.json" > "$RUNNER_TEMP/palette.json"
             ready=$(python3 scripts/screenshots/pack.py check "$RUNNER_TEMP/previous/pack/$CHANNEL" "$tag" "$RUNNER_TEMP/palette.json" "$(git rev-parse "$tag^{commit}")")
           fi
@@ -61,13 +60,14 @@ jobs:
     env:
       TAG: ${{ needs.plan.outputs.tag }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.sha }}
           path: capture-app
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          flutter-version-file: .fvmrc
           channel: stable
           cache: true
       - name: Подготовить исходники выбранного выпуска
@@ -85,14 +85,49 @@ jobs:
           python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/frames"
           mkdir -p "$RUNNER_TEMP/frames/fonts"
           cp "$FLUTTER_ROOT"/bin/cache/artifacts/material_fonts/roboto-{black,bold,medium}.ttf "$RUNNER_TEMP/frames/fonts/"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: capture-ios
           path: ${{ runner.temp }}/frames
           retention-days: 3
           if-no-files-found: error
-  publish:
+  assemble:
     needs: [plan, capture]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: capture-app
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: capture-ios
+          path: frames
+      - name: Собрать и проверить кадры iPhone, рамки и макеты
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
+          JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
+          python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: normalized-gallery
+          path: ${{ runner.temp }}/new-pack
+          retention-days: 3
+          if-no-files-found: error
+  publish:
+    needs: [plan, assemble]
     concurrency:
       group: publish-screenshot-pack
       cancel-in-progress: false
@@ -102,22 +137,24 @@ jobs:
     env:
       TAG: ${{ needs.plan.outputs.tag }}
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.sha }}
           path: capture-app
-      - uses: actions/download-artifact@v5
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          name: capture-ios
-          path: frames
-      - name: Собрать и проверить кадры iPhone, рамки и макеты
-        run: |
-          python3 -m pip install --quiet Pillow
-          JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
+          name: normalized-gallery
+          path: ${{ runner.temp }}/new-pack
+      - name: Проверить манифест и точный состав пака без декодирования изображений
+        run: python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
       - name: Заменить предыдущий полный пак
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$(python3 scripts/screenshots/latest.py "$CHANNEL")" == "$TAG" ]]

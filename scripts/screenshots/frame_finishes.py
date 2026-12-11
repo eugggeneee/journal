@@ -9,13 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-FRAMES = Path(__file__).with_name('frames')
-# Mid-tone and main highlight for the three painted-metal mockups.
-FINISH_TONES = {
-    'mist-blue': ((104, 132, 150), (177, 200, 214)),
-    'sage': ((101, 129, 111), (175, 198, 180)),
-    'lavender': ((126, 112, 156), (208, 192, 230)),
-}
+from gallery_spec import FINISH_TONES, FRAMES
 
 
 def metal_mask(frame):

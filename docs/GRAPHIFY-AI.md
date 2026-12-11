@@ -15,24 +15,26 @@ Graphify — обязательный локальный источник свя
 
 ## Обязательный порядок для ИИ
 
-1. Перейти в корень репозитория `C:\Users\Eugene\Documents\Journal`.
-2. Проверить переносимый снимок:
+1. Перейти в корень своего checkout: должна быть видна папка `graphify/`. В примерах используется `python3`; в Windows можно использовать `py -3`.
+2. Проверить, соответствует ли переносимый снимок зафиксированному дереву текущего коммита:
 
-   ```powershell
-   python scripts/project/graph.py --check
+   ```sh
+   python3 scripts/project/graph.py --check
    ```
 
-3. Если проверка сообщает, что граф устарел, обновить его после понимания текущего дерева:
+3. Если снимок устарел, не считать его полным. Для локальной проверки можно построить снимок по нужному коммиту (подготовка Graphify: [graphify/README.md](../graphify/README.md)):
 
-   ```powershell
-   python scripts/project/graph.py
+   ```sh
+   python3 scripts/project/graph.py --ref HEAD
+   python3 scripts/project/graph.py --check --ref HEAD
    ```
+
+   Генератор читает только Git-дерево `--ref`, а не рабочую папку. Незакоммиченные правки проверяйте в исходниках и тестах, даже когда снимок `HEAD` свежий.
 
 4. Для точечного поиска распаковать снимок и использовать `graphify explain`:
 
-   ```powershell
-   New-Item -ItemType Directory -Force build | Out-Null
-   python -c "import gzip,pathlib; pathlib.Path('build/graph.json').write_bytes(gzip.open('graphify/graph.json.gz').read())"
+   ```sh
+   python3 -c "import gzip,pathlib; pathlib.Path('build').mkdir(exist_ok=True); pathlib.Path('build/graph.json').write_bytes(gzip.open('graphify/graph.json.gz').read())"
    graphify explain ScheduleRepo --graph build/graph.json
    graphify explain DayMark --graph build/graph.json
    ```
@@ -51,14 +53,6 @@ Graphify — обязательный локальный источник свя
 
 ## Обновление после изменений
 
-После логического изменения исходников, тестов или документации:
+[Workflow «Граф проекта»](../.github/workflows/graph.yml) обновляет переносимый снимок автоматически после изменений в `main`. Он проверяет результат и записывает отдельным коммитом только `graphify/graph.json.gz`, `graphify/manifest.json` и `graphify/REPORT.md`. Обычному PR не нужно дублировать этот снимок; локальная генерация полезна для проверки конкретного коммита или диагностики workflow.
 
-```powershell
-python scripts/project/graph.py
-python scripts/project/graph.py --check
-python scripts/project/check.py
-flutter analyze
-flutter test
-```
-
-В commit должны попасть только `graphify/graph.json.gz`, `graphify/manifest.json` и `graphify/REPORT.md`. Нельзя вручную добавлять придуманные связи, менять `graphify-out/` вместо переносимого снимка или удалять узлы только потому, что Graphify не смог распознать формат файла.
+Не добавляйте придуманные связи вручную, не подменяйте переносимый снимок каталогом `graphify-out/` и не удаляйте узлы файлов только потому, что инструмент не распознал формат. Проверки самих изменений выполняются по [TESTING.md](TESTING.md).
