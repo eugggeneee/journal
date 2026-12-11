@@ -24,7 +24,12 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
       (final ready, final failed) =>
         'Обновлено: ${daysText(ready)}. Не удалось проверить: $failed',
     };
-    showNote(messenger, message);
+    final tone = switch ((result.refreshed, result.failed)) {
+      (_, > 0) => FeedbackTone.problem,
+      (> 0, 0) => FeedbackTone.success,
+      _ => FeedbackTone.info,
+    };
+    showNote(messenger, message, tone: tone);
   }
 
   @override

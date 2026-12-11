@@ -471,7 +471,7 @@ class _AppIconSectionState extends State<AppIconSection> {
     if (!mounted) return;
     _busy.value = false;
     if (!ok) {
-      showNote(messenger, 'Система не сменила значок. Попробуйте ещё раз.');
+      showProblem(messenger, 'Система не сменила значок. Попробуйте ещё раз.');
     } else if (android) {
       showNote(messenger, 'Значок обновится через пару секунд');
     }

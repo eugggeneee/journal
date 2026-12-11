@@ -83,7 +83,7 @@ class _BellsPageState extends State<BellsPage> {
     if (n > kMaxPairs) return;
     final start = _suggestStart(p, n);
     if (start >= 24 * 60 - 1) {
-      showNote(
+      showProblem(
         ScaffoldMessenger.of(context),
         'После предыдущей пары не осталось времени в этом дне',
       );
@@ -552,7 +552,7 @@ class _PairSheet extends StatelessWidget {
   static const _defaultBreak = 5;
 
   void _warn(BuildContext context, String text) =>
-      showNote(ScaffoldMessenger.of(context), text);
+      showProblem(ScaffoldMessenger.of(context), text);
 
   Future<void> _pickStart(
     BuildContext context,

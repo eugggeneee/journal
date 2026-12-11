@@ -209,7 +209,7 @@ class HomeLayoutPage extends StatelessWidget {
                       onTap: () {
                         Haptics.selection();
                         store.setHomeLayout(kHomeBlocks, const []);
-                        showNote(messenger, 'Главная в обычном виде');
+                        showSuccess(messenger, 'Главная в обычном виде');
                       },
                       child: const SettingsTile(
                         showChevron: true,

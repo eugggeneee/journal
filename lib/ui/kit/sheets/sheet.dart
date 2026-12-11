@@ -6,6 +6,7 @@ import '../../../core/dates.dart';
 import '../animation/motion.dart';
 import '../foundation/journal_theme.dart';
 import '../components/widgets.dart';
+import '../components/shapes.dart';
 import '../inputs/calendar_picker.dart';
 
 const double _wideBreakpoint = 700;
@@ -356,18 +357,65 @@ class FieldLabel extends StatelessWidget {
       SectionHeader(text, trailing: trailing, top: top);
 }
 
+AnimationStyle _alertMotion(BuildContext context) => context.reduceMotion
+    ? AnimationStyle.noAnimation
+    : AnimationStyle(
+        duration: Motion.medium,
+        reverseDuration: Motion.short,
+        curve: Motion.decelerate,
+        reverseCurve: Motion.standard,
+      );
+
+Widget _alertGlyph(
+  BuildContext context,
+  IconData icon, {
+  bool problem = false,
+}) {
+  final cs = context.cs;
+  return ExcludeSemantics(
+    child: Center(
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: ShapeDecoration(
+          color: problem ? cs.errorContainer : cs.primaryContainer,
+          shape: expressiveShape(JournalShape.softCookie),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          icon,
+          size: 24,
+          color: problem ? cs.onErrorContainer : cs.onPrimaryContainer,
+        ),
+      ),
+    ),
+  );
+}
+
 Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
   String? message,
   String confirmLabel = 'ОК',
   bool destructive = false,
+  IconData? icon,
 }) async {
   final r = await showDialog<bool>(
     context: context,
+    animationStyle: _alertMotion(context),
     builder: (ctx) => AlertDialog(
+      scrollable: true,
+      icon: _alertGlyph(
+        ctx,
+        icon ??
+            (destructive
+                ? Icons.delete_outline_rounded
+                : Icons.help_outline_rounded),
+        problem: destructive,
+      ),
       title: Text(title),
       content: message == null ? null : Text(message),
+      actionsOverflowButtonSpacing: 4,
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
@@ -388,20 +436,31 @@ Future<bool> confirmDialog(
   return r ?? false;
 }
 
-Future<void> infoDialog(BuildContext context, String title, String message) =>
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Понятно'),
-          ),
-        ],
+Future<void> infoDialog(
+  BuildContext context,
+  String title,
+  String message, {
+  bool problem = false,
+}) => showDialog<void>(
+  context: context,
+  animationStyle: _alertMotion(context),
+  builder: (ctx) => AlertDialog(
+    scrollable: true,
+    icon: _alertGlyph(
+      ctx,
+      problem ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+      problem: problem,
+    ),
+    title: Text(title),
+    content: Text(message),
+    actions: [
+      FilledButton.tonal(
+        onPressed: () => Navigator.of(ctx).pop(),
+        child: const Text('Понятно'),
       ),
-    );
+    ],
+  ),
+);
 
 /// Выбор одной даты в шторке Journal (календарь Material 3 Expressive).
 Future<DateTime?> pickDay(BuildContext context, DateTime initial) =>
@@ -413,6 +472,7 @@ Future<String?> promptText(
   String hint = '',
 }) => showDialog<String>(
   context: context,
+  animationStyle: _alertMotion(context),
   builder: (ctx) => _PromptDialog(title: title, hint: hint),
 );
 
@@ -441,6 +501,8 @@ class _PromptDialogState extends State<_PromptDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    actionsOverflowButtonSpacing: 4,
     title: Text(widget.title),
     content: TextField(
       controller: _c,

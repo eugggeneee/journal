@@ -111,7 +111,7 @@ class _GradeFormState extends State<_GradeForm> {
         note.clear();
         _added++;
       });
-      showNote(messenger, 'Добавлено: $what');
+      showSuccess(messenger, 'Добавлено: $what');
       return;
     }
     Navigator.of(context).pop();

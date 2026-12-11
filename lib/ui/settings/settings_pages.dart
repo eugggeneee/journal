@@ -59,26 +59,11 @@ Future<bool> _confirmSettingsAction(
   required String message,
   required String confirmLabel,
 }) async {
-  final answer = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      icon: SettingsBadge(
-        icon: icon,
-        tone: Tone(ctx.cs.primaryContainer, ctx.cs.onPrimaryContainer),
-      ),
-      title: Text(title, textAlign: TextAlign.center),
-      content: Text(message, textAlign: TextAlign.center),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Отмена'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
+  return confirmDialog(
+    context,
+    icon: icon,
+    title: title,
+    message: message,
+    confirmLabel: confirmLabel,
   );
-  return answer ?? false;
 }
