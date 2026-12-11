@@ -1,6 +1,9 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
@@ -60,62 +63,77 @@ Finder _shownTab(int i) => find.byKey(ValueKey('tab-$i')).hitTestable();
 void main() {
   tearDown(() => Motion.level = 0);
 
-  testWidgets('стык и прерванный переход не просвечивают фоном', (
-    tester,
-  ) async {
-    final paint = GlobalKey();
-    var index = 0;
-    late StateSetter update;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: RepaintBoundary(
-              key: paint,
-              child: SizedBox(
-                width: 120,
-                height: 120,
-                child: ColoredBox(
-                  color: Colors.lime,
-                  child: StatefulBuilder(
-                    builder: (context, setState) {
-                      update = setState;
-                      return TabSwitcher(
-                        index: index,
-                        children: const [
-                          ColoredBox(color: Colors.black),
-                          ColoredBox(color: Colors.white),
-                          ColoredBox(color: Color(0xff707070)),
-                        ],
-                      );
-                    },
+  testWidgets(
+    'fade-through не смешивает две вкладки и не скачет при прерывании',
+    (tester) async {
+      final paint = GlobalKey();
+      var index = 0;
+      late StateSetter update;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(scaffoldBackgroundColor: const Color(0xff00ff00)),
+          home: Scaffold(
+            body: Center(
+              child: RepaintBoundary(
+                key: paint,
+                child: SizedBox(
+                  width: 120,
+                  height: 120,
+                  child: ColoredBox(
+                    color: Colors.lime,
+                    child: StatefulBuilder(
+                      builder: (context, setState) {
+                        update = setState;
+                        return TabSwitcher(
+                          index: index,
+                          children: const [
+                            ColoredBox(color: Color(0xffff0000)),
+                            ColoredBox(color: Color(0xff0000ff)),
+                            ColoredBox(color: Color(0xffc08000)),
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    update(() => index = 1);
-    await tester.pump();
-    await tester.pump(Motion.page * .35);
-    final before = await tester.runAsync(() => _centerPixel(tester, paint));
-    expect(before, isNotNull);
-    expect(before![0], inInclusiveRange(1, 254));
-    expect(before.take(3), everyElement(before[0]));
-    expect(before.last, 255);
+      );
+      update(() => index = 1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 45));
+      final outgoing = await tester.runAsync(() => _centerPixel(tester, paint));
+      expect(outgoing![0], greaterThan(0));
+      expect(outgoing[2], 0);
+      expect(_shownTab(1), findsNothing);
 
-    update(() => index = 2);
-    await tester.pump();
-    final switched = await tester.runAsync(() => _centerPixel(tester, paint));
-    expect(switched, before);
-    await tester.pump(Motion.page * .40);
-    update(() => index = 0);
-    await tester.pumpAndSettle();
-    final end = await tester.runAsync(() => _centerPixel(tester, paint));
-    expect(end, [0, 0, 0, 255]);
-  });
+      await tester.pump(const Duration(milliseconds: 55));
+      expect(await tester.runAsync(() => _centerPixel(tester, paint)), [
+        0,
+        255,
+        0,
+        255,
+      ]);
+
+      await tester.pump(const Duration(milliseconds: 26));
+      final before = await tester.runAsync(() => _centerPixel(tester, paint));
+      expect(before![0], 0);
+      expect(before[2], greaterThan(0));
+      expect(before.last, 255);
+
+      update(() => index = 2);
+      await tester.pump();
+      final switched = await tester.runAsync(() => _centerPixel(tester, paint));
+      expect(switched, before);
+      await tester.pump(Motion.page * .40);
+      update(() => index = 0);
+      await tester.pumpAndSettle();
+      final end = await tester.runAsync(() => _centerPixel(tester, paint));
+      expect(end, [255, 0, 0, 255]);
+    },
+  );
 
   testWidgets('вкладки сохраняют прокрутку и ввод, скрытая не получает фокус', (
     tester,
@@ -220,6 +238,95 @@ void main() {
       expect(_shownTab(2), findsOneWidget);
       expect(_shownTab(0), findsNothing);
       expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  testWidgets(
+    'системное iOS Reduce Motion отключает движение независимо от disableAnimations',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await _mountApp(tester);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Отметки'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expect(_shownTab(2), findsNothing);
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(reduceMotion: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pump();
+      expect(_shownTab(2), findsOneWidget);
+      expect(_shownTab(0), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  testWidgets('iOS: свайп назад управляет маршрутом и может быть отменён', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await _mountApp(tester);
+    await tester.tap(find.byTooltip('Настройки').hitTestable());
+    await tester.pumpAndSettle();
+    final route = find.byType(SettingsHomePage);
+    final gesture = await tester.startGesture(const Offset(2, 380));
+    await gesture.moveBy(const Offset(102, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(24, 0));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getTopLeft(route).dx, greaterThan(20));
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    expect(route, findsOneWidget);
+    expect(tester.getTopLeft(route).dx, 0);
+    await tester.dragFrom(const Offset(2, 380), const Offset(310, 0));
+    await tester.pumpAndSettle();
+    expect(route, findsNothing);
+  });
+
+  testWidgets(
+    'Android: системный predictive back отменяет и завершает возврат',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await _mountApp(tester);
+      await tester.tap(find.byTooltip('Настройки').hitTestable());
+      await tester.pumpAndSettle();
+      final finder = find.byType(SettingsHomePage);
+      final route = ModalRoute.of(tester.element(finder))!;
+      Future<void> signal(String name, [double? progress]) async {
+        final args = progress == null
+            ? null
+            : {
+                'touchOffset': [5.0 + 300 * progress, 450.0],
+                'progress': progress,
+                'swipeEdge': 0,
+              };
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          const StandardMethodCodec().encodeMethodCall(MethodCall(name, args)),
+          (_) {},
+        );
+      }
+
+      await signal('startBackGesture', 0);
+      await signal('updateBackGestureProgress', .45);
+      await tester.pump();
+      expect(route.animation!.value, closeTo(.55, .01));
+      await signal('cancelBackGesture');
+      await tester.pumpAndSettle();
+      expect(route.animation!.value, 1);
+      expect(finder, findsOneWidget);
+      await signal('startBackGesture', 0);
+      await signal('updateBackGestureProgress', .75);
+      await tester.pump();
+      await signal('commitBackGesture');
+      await tester.pumpAndSettle();
+      expect(finder, findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 

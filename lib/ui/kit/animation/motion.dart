@@ -22,13 +22,14 @@ class Motion {
   static int level = 0;
 
   /// Анимации отключены настройкой приложения или системой.
-  static bool get off =>
-      level >= 2 ||
-      WidgetsBinding
-          .instance
-          .platformDispatcher
-          .accessibilityFeatures
-          .disableAnimations;
+  static bool get off => level >= 2 || platformReducesMotion;
+
+  /// iOS Reduce Motion and Android Remove Animations are separate flags.
+  static bool get platformReducesMotion {
+    final features =
+        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
+    return features.disableAnimations || features.reduceMotion;
+  }
 
   static double get _scale => level == 1 ? 0.7 : 1.0;
 

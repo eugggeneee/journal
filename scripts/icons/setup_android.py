@@ -35,10 +35,26 @@ def copy_resources(ids):
     shutil.copytree(source, res, dirs_exist_ok=True)
 
 
+def enable_predictive_back(manifest):
+    """Опт-ин Flutter в системный возврат, включая Android 13/14."""
+    def patch(match):
+        tag = match.group(0)
+        flag = r'android:enableOnBackInvokedCallback="[^"]*"'
+        expected = 'android:enableOnBackInvokedCallback="true"'
+        if re.search(flag, tag):
+            return re.sub(flag, expected, tag)
+        return tag.replace('<application', f'<application {expected}', 1)
+
+    return re.sub(r'<application\b[^>]*>', patch, manifest, count=1)
+
+
 def patch_manifest(ids):
     path = os.path.join(ANDROID, 'AndroidManifest.xml')
-    s = open(path, encoding='utf-8').read()
+    original = open(path, encoding='utf-8').read()
+    s = enable_predictive_back(original)
     if 'activity-alias' in s:
+        if s != original:
+            open(path, 'w', encoding='utf-8').write(s)
         print('Манифест уже содержит алиасы — пропускаю')
         return True
     m = re.search(r'<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>.*?</activity>', s, re.S)

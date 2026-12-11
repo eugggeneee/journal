@@ -178,21 +178,25 @@ class DayCard extends StatelessWidget {
             ),
           ),
         ),
-        IconButton(
-          tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
-          color: summaryFg,
-          style: IconButton.styleFrom(
-            backgroundColor: summaryFg.withValues(alpha: .09),
+        TourAnchor(
+          target: TourTarget.dayCard,
+          child: IconButton(
+            tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
+            color: summaryFg,
+            style: IconButton.styleFrom(
+              backgroundColor: summaryFg.withValues(alpha: .09),
+            ),
+            icon: Icon(
+              folded
+                  ? Icons.keyboard_double_arrow_down_rounded
+                  : Icons.keyboard_double_arrow_up_rounded,
+            ),
+            onPressed: () {
+              Haptics.selection();
+              store.setDayCardFolded(!folded);
+              TourScope.report(context, TourTarget.dayCard);
+            },
           ),
-          icon: Icon(
-            folded
-                ? Icons.keyboard_double_arrow_down_rounded
-                : Icons.keyboard_double_arrow_up_rounded,
-          ),
-          onPressed: () {
-            Haptics.selection();
-            store.setDayCardFolded(!folded);
-          },
         ),
       ],
     );
@@ -234,6 +238,10 @@ class DayCard extends StatelessWidget {
       fontWeight: JournalType.emphasis,
       height: 1.12,
     );
+    const unitPadding = 8.0;
+    const captionInsets = JournalInsets.fromLTRB(3, 3, 9, 3);
+    const reasonIndent = 5.0;
+    const unitGap = 6.0;
     final unit = DecoratedBox(
       key: const ValueKey('home-timer-minute-unit'),
       decoration: BoxDecoration(
@@ -246,7 +254,10 @@ class DayCard extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const JournalInsets.symmetric(
+          horizontal: unitPadding,
+          vertical: 4,
+        ),
         child: Text(
           'мин',
           style: labelStyle?.copyWith(
@@ -264,8 +275,34 @@ class DayCard extends StatelessWidget {
     );
     final note = LayoutBuilder(
       builder: (context, box) {
+        final scaler = MediaQuery.textScalerOf(context);
+        // Flutter wraps oversized words by letters. Measure the actual type
+        // (including the system text scale) before choosing a compact row.
+        final style = DefaultTextStyle.of(context).style.merge(labelStyle);
+        final measure = TextPainter(
+          text: TextSpan(text: reason, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout();
+        final wordWidth = measure.minIntrinsicWidth.ceilToDouble();
+        measure
+          ..text = TextSpan(text: 'мин', style: style)
+          ..layout();
+        final unitWidth = measure.width.ceilToDouble() + 2 * unitPadding;
+        measure.dispose();
+
+        final innerWidth = box.maxWidth - captionInsets.horizontal;
         final stack =
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(112);
+            box.maxWidth < scaler.scale(112) ||
+            innerWidth < unitWidth + unitGap + wordWidth;
+        final stackedReason = innerWidth - reasonIndent >= wordWidth
+            ? reasonText
+            : FittedBox(
+                alignment: AlignmentDirectional.centerStart,
+                fit: BoxFit.scaleDown,
+                child: SizedBox(width: wordWidth, child: reasonText),
+              );
         return Align(
           key: const ValueKey('home-timer-note'),
           alignment: AlignmentDirectional.centerStart,
@@ -285,7 +322,7 @@ class DayCard extends StatelessWidget {
                   ),
                 ),
                 child: Padding(
-                  padding: const JournalInsets.fromLTRB(3, 3, 9, 3),
+                  padding: captionInsets,
                   child: stack
                       ? Column(
                           mainAxisSize: MainAxisSize.min,
@@ -294,8 +331,13 @@ class DayCard extends StatelessWidget {
                             unit,
                             const SizedBox(height: 3),
                             Padding(
-                              padding: const JournalInsets.fromLTRB(5, 0, 0, 2),
-                              child: reasonText,
+                              padding: const JournalInsets.fromLTRB(
+                                reasonIndent,
+                                0,
+                                0,
+                                2,
+                              ),
+                              child: stackedReason,
                             ),
                           ],
                         )
@@ -303,7 +345,7 @@ class DayCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             unit,
-                            const SizedBox(width: 6),
+                            const SizedBox(width: unitGap),
                             Flexible(child: reasonText),
                           ],
                         ),
@@ -342,30 +384,39 @@ class DayCard extends StatelessWidget {
 
     final constrainedVertically =
         availableHeight < 520 && scale.scale(1) >= 1.5;
-    final timerRow = Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Flexible(
-          flex: constrainedVertically ? 4 : 5,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: _CountdownDigits(
-              value: showHours ? '$hours:$minuteDigits' : minuteDigits,
-              style: digits,
-              compact: compact,
+    final timerRow = LayoutBuilder(
+      builder: (context, bounds) {
+        // Keep the original maximum width of the clock, but offer its unused
+        // width to the caption rather than partitioning the whole row by flex.
+        const gap = 9.0;
+        final available = (bounds.maxWidth - gap).clamp(0.0, double.infinity);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: available * (constrainedVertically ? .5 : .625),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: _CountdownDigits(
+                  value: showHours ? '$hours:$minuteDigits' : minuteDigits,
+                  style: digits,
+                  compact: compact,
+                ),
+              ),
             ),
-          ),
-        ),
-        const SizedBox(width: 9),
-        Flexible(
-          flex: constrainedVertically ? 4 : 3,
-          child: Padding(
-            padding: const JournalInsets.only(bottom: 9),
-            child: note,
-          ),
-        ),
-      ],
+            const SizedBox(width: gap),
+            Flexible(
+              child: Padding(
+                padding: const JournalInsets.only(bottom: 9),
+                child: note,
+              ),
+            ),
+          ],
+        );
+      },
     );
     final timer = Semantics(
       label: '$spokenDuration $reason в $endTime',
@@ -472,26 +523,23 @@ class DayCard extends StatelessWidget {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TourAnchor(
-          target: TourTarget.dayCard,
-          child: HeroSurface(
-            tone: tone,
-            compact: folded,
-            tight: compact,
-            header: (fg) => header(fg, inLesson && current != null),
-            child: sideBySide && detailsBelow
-                ? Row(
-                    children: [
-                      Expanded(child: timer),
-                      const SizedBox(width: 16),
-                      Expanded(child: overview),
-                    ],
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [heroContent(), overview],
-                  ),
-          ),
+        HeroSurface(
+          tone: tone,
+          compact: folded,
+          tight: compact,
+          header: (fg) => header(fg, inLesson && current != null),
+          child: sideBySide && detailsBelow
+              ? Row(
+                  children: [
+                    Expanded(child: timer),
+                    const SizedBox(width: 16),
+                    Expanded(child: overview),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [heroContent(), overview],
+                ),
         ),
         Padding(
           padding: const JournalInsets.symmetric(
@@ -506,10 +554,7 @@ class DayCard extends StatelessWidget {
               ],
               if (inLesson && current != null) ...[
                 const SizedBox(height: 16),
-                TourAnchor(
-                  target: TourTarget.quickActions,
-                  child: _LessonActions(date: now, slot: current, store: store),
-                ),
+                _LessonActions(date: now, slot: current, store: store),
                 if (store.markFor(now, current.number) case final mark?)
                   Padding(
                     padding: const JournalInsets.only(top: 8),
@@ -709,11 +754,15 @@ class _LessonActions extends StatelessWidget {
       (
         Icons.star_outline_rounded,
         'Отметка',
-        () => showGradeSheet(
-          context,
-          date: date,
-          subject: store.absenceFor(date, slot.number)?.subject ?? slot.subject,
-        ),
+        () {
+          showGradeSheet(
+            context,
+            date: date,
+            subject:
+                store.absenceFor(date, slot.number)?.subject ?? slot.subject,
+          );
+          TourScope.report(context, TourTarget.quickActions);
+        },
       ),
       (
         absent ? Icons.event_available_rounded : Icons.event_busy_outlined,
@@ -739,33 +788,39 @@ class _LessonActions extends StatelessWidget {
           for (var i = 0; i < actions.length; i++) ...[
             if (i != 0) const SizedBox(width: JournalLayout.groupGap),
             Expanded(
-              child: GroupTile(
-                index: i,
-                count: actions.length,
-                color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
-                onTap: actions[i].$3,
-                child: Padding(
-                  padding: const JournalInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        actions[i].$1,
-                        color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
-                        size: 22,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        actions[i].$2,
-                        textAlign: TextAlign.center,
-                        style: context.tt.labelMedium?.copyWith(
+              child: TourAnchor(
+                target: TourTarget.quickActions,
+                enabled: i == 0,
+                child: GroupTile(
+                  index: i,
+                  count: actions.length,
+                  color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
+                  onTap: actions[i].$3,
+                  child: Padding(
+                    padding: const JournalInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          actions[i].$1,
                           color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
+                          size: 22,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          actions[i].$2,
+                          textAlign: TextAlign.center,
+                          style: context.tt.labelMedium?.copyWith(
+                            color: i == 0
+                                ? cs.onPrimaryContainer
+                                : cs.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

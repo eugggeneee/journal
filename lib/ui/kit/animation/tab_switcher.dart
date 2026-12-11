@@ -4,20 +4,21 @@ import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
 
-/// Переключает вкладки, не пересоздавая страницы, позиции и поля ввода.
-/// При прерывании продолжается от уже отрисованного состояния; в фоне
-/// и при уменьшенном движении сразу показывает последнюю выбранную вкладку.
+/// Fade-through для независимых разделов. Рисуется ровно одна вкладка,
+/// а под ней всегда поверхность темы. Вкладки остаются смонтированными.
 class TabSwitcher extends StatefulWidget {
   const TabSwitcher({
     super.key,
     required this.index,
     required this.children,
     this.enabled = true,
+    this.animateSwitch = true,
   }) : assert(index >= 0 && index < children.length);
 
   final int index;
   final List<Widget> children;
   final bool enabled;
+  final bool animateSwitch;
 
   @override
   State<TabSwitcher> createState() => _TabSwitcherState();
@@ -28,28 +29,34 @@ class _TabSwitcherState extends State<TabSwitcher>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     value: 1,
-  )..addStatusListener(_finished);
+  );
+  int? _outgoing;
+  double _fromOpacity = 1;
+  double _handoff = 0;
 
-  List<double> _fromWeights = [];
-  List<double> _fromOffsets = [];
+  bool get _canAnimate =>
+      widget.enabled && widget.animateSwitch && !context.reduceMotion;
 
-  bool get _canAnimate => widget.enabled && !context.reduceMotion;
-  bool get _running => _fromWeights.isNotEmpty;
-
-  void _finished(AnimationStatus status) {
-    if (status != AnimationStatus.completed || !_running || !mounted) return;
-    setState(_clear);
-  }
-
-  void _clear() {
-    _fromWeights = [];
-    _fromOffsets = [];
+  ({int index, double opacity}) _sample(int target) {
+    final t = _controller.value;
+    if (_outgoing case final int previous when t < _handoff) {
+      final progress = Curves.easeIn.transform(t / _handoff);
+      return (index: previous, opacity: _fromOpacity * (1 - progress));
+    }
+    final progress = Motion.decelerate.transform(
+      ((t - _handoff) / (1 - _handoff)).clamp(0.0, 1.0),
+    );
+    return (
+      index: target,
+      opacity: lerpDouble(_outgoing == null ? _fromOpacity : 0, 1, progress)!,
+    );
   }
 
   void _settle() {
-    if (!_running) return;
-    _controller.stop();
-    _clear();
+    _outgoing = null;
+    _fromOpacity = 1;
+    _handoff = 0;
+    if (_controller.value != 1) _controller.value = 1;
   }
 
   @override
@@ -58,63 +65,28 @@ class _TabSwitcherState extends State<TabSwitcher>
     if (!_canAnimate) _settle();
   }
 
-  double _progress() => Motion.effects.transform(_controller.value);
-  double _weight(int i, double time, int selected) =>
-      lerpDouble(_fromWeights[i], i == selected ? 1 : 0, time)!;
-  double _offset(int i, double time) => lerpDouble(_fromOffsets[i], 0, time)!;
-
   @override
-  void didUpdateWidget(TabSwitcher old) {
-    super.didUpdateWidget(old);
-    if (!_canAnimate) {
+  void didUpdateWidget(TabSwitcher oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_canAnimate || widget.children.length != oldWidget.children.length) {
       _settle();
       return;
     }
-    if (widget.index == old.index &&
-        widget.children.length == old.children.length) {
-      return;
-    }
-    // Семплируем предыдущий переход с его прежней конечной вкладкой.
-    // У уже видимой страницы ни прозрачность, ни координата не скачут.
-    final running = _running;
-    final time = running ? _progress() : 1.0;
-    final length = widget.children.length;
-    final weights = List<double>.generate(
-      length,
-      (i) => running && i < _fromWeights.length
-          ? _weight(i, time, old.index)
-          : (i == old.index ? 1 : 0),
-    );
-    final previous = weights.fold(0.0, (sum, weight) => sum + weight);
-    if (previous <= 0) {
-      _settle();
-      return;
-    }
-    final direction = widget.index >= old.index ? 1.0 : -1.0;
-    final slide = Motion.level == 1 ? 0.0 : 22.0;
-    final offsets = List<double>.generate(length, (i) {
-      if (weights[i] > 0) {
-        return running && i < _fromOffsets.length ? _offset(i, time) : 0;
-      }
-      return i == widget.index ? slide * direction : 0;
-    });
-    _fromWeights = [for (final weight in weights) weight / previous];
-    _fromOffsets = offsets;
-    _controller.duration = Motion.page;
-    _controller.forward(from: 0);
-  }
+    if (widget.index == oldWidget.index) return;
 
-  double _opacity(int i, double time) {
-    // Вес слоя не равен opacity в обычном стеке. Нормализация относительно
-    // уже нарисованных нижних вкладок даёт суммарно непрозрачную поверхность,
-    // а не 50% × 50% с просвечивающим фоном на середине.
-    final weight = _weight(i, time, widget.index);
-    if (weight <= 0) return 0;
-    var lower = 0.0;
-    for (var j = 0; j < i; j++) {
-      lower += _weight(j, time, widget.index);
-    }
-    return weight / (lower + weight);
+    // На повторном тапе стартуем с уже видимой страницы и её прозрачности.
+    // Если пользователь вернулся к ней, просто восстанавливаем её видимость.
+    final previous = _sample(oldWidget.index);
+    final returning = previous.index == widget.index || previous.opacity == 0;
+    _outgoing = returning ? null : previous.index;
+    _fromOpacity = previous.opacity;
+    final exit = returning ? 0 : (100 * previous.opacity).round().clamp(1, 100);
+    final enter = returning
+        ? (225 * (1 - previous.opacity)).round().clamp(1, 225)
+        : 225;
+    _handoff = exit / (exit + enter);
+    _controller.duration = Motion.ms(exit + enter);
+    _controller.forward(from: 0);
   }
 
   @override
@@ -124,51 +96,41 @@ class _TabSwitcherState extends State<TabSwitcher>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
-    return ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (var i = 0; i < widget.children.length; i++)
-            Offstage(
-              key: ValueKey('tab-$i'),
-              offstage:
-                  i != widget.index && (!_running || _fromWeights[i] <= 0),
-              child: TickerMode(
-                enabled: widget.enabled && i == widget.index,
-                child: ExcludeFocus(
-                  excluding: i != widget.index,
-                  child: ExcludeSemantics(
-                    excluding: i != widget.index,
-                    child: IgnorePointer(
-                      ignoring: i != widget.index,
-                      child: AnimatedBuilder(
-                        animation: _controller,
-                        child: RepaintBoundary(child: widget.children[i]),
-                        builder: (context, child) {
-                          final time = _running ? _progress() : 1.0;
-                          return Transform.translate(
-                            offset: Offset(
-                              _running ? rtl * _offset(i, time) : 0,
-                              0,
-                            ),
-                            child: Opacity(
-                              opacity: _running
-                                  ? _opacity(i, time)
-                                  : (i == widget.index ? 1 : 0),
-                              child: child,
-                            ),
-                          );
-                        },
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: ClipRect(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final visible = _sample(widget.index);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              for (var i = 0; i < widget.children.length; i++)
+                Offstage(
+                  key: ValueKey('tab-$i'),
+                  offstage: i != visible.index,
+                  child: TickerMode(
+                    enabled: widget.enabled && i == widget.index,
+                    child: ExcludeFocus(
+                      excluding: i != widget.index,
+                      child: ExcludeSemantics(
+                        excluding: i != widget.index || i != visible.index,
+                        child: IgnorePointer(
+                          ignoring: i != widget.index || i != visible.index,
+                          child: Opacity(
+                            opacity: i == visible.index ? visible.opacity : 0,
+                            child: RepaintBoundary(child: widget.children[i]),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
 }

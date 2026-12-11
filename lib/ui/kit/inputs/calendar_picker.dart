@@ -274,22 +274,7 @@ Future<DateTimeRange?> showRangePicker(
     last: dateOnly(last ?? DateTime(2100)),
   );
   return Navigator.of(context).push<DateTimeRange>(
-    PageRouteBuilder<DateTimeRange>(
-      transitionDuration: Motion.page,
-      reverseTransitionDuration: Motion.medium,
-      pageBuilder: (_, _, _) => page,
-      transitionsBuilder: (ctx, animation, _, child) {
-        if (ctx.reduceMotion) return child;
-        final curved = animation.drive(CurveTween(curve: Motion.decelerate));
-        return FadeTransition(
-          opacity: animation.drive(CurveTween(curve: const Interval(0, 0.5, curve: Curves.easeOut))),
-          child: SlideTransition(
-            position: curved.drive(Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero)),
-            child: child,
-          ),
-        );
-      },
-    ),
+    MaterialPageRoute<DateTimeRange>(builder: (_) => page),
   );
 }
 

@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart'
         RenderAbstractViewport,
         RenderClipRRect,
         RenderDecoratedBox,
+        RenderOffstage,
         RenderParagraph,
         RenderPhysicalModel,
         RenderPhysicalShape;
@@ -25,12 +26,19 @@ class TourAnchors {
     for (final key in _keys[target] ?? <GlobalKey>{}) {
       final context = key.currentContext;
       final box = context?.findRenderObject();
-      if (box is RenderBox &&
-          box.attached &&
-          box.hasSize &&
-          !box.size.isEmpty) {
-        return context;
+      if (box is! RenderBox ||
+          !box.attached ||
+          !box.hasSize ||
+          box.size.isEmpty)
+        continue;
+      var hidden = false;
+      for (var parent = box.parent; parent != null; parent = parent.parent) {
+        if (parent is RenderOffstage && parent.offstage) {
+          hidden = true;
+          break;
+        }
       }
+      if (!hidden) return context;
     }
     return null;
   }
@@ -238,30 +246,6 @@ class TourContour {
   TourContour(this.path) : bounds = path.getBounds();
   final Path path;
   final Rect bounds;
-
-  late final Offset badge = _findBadge();
-
-  Offset _findBadge() {
-    final corner = bounds.topLeft;
-    var nearest = bounds.topCenter;
-    var distance = double.infinity;
-    for (final metric in path.computeMetrics()) {
-      final steps = (metric.length / 8).ceil().clamp(1, 256);
-      for (var i = 0; i < steps; i++) {
-        final position = metric
-            .getTangentForOffset(metric.length * i / steps)
-            ?.position;
-        if (position == null) continue;
-        final score =
-            (position - (corner + const Offset(10, 0))).distanceSquared;
-        if (score < distance) {
-          nearest = position;
-          distance = score;
-        }
-      }
-    }
-    return nearest;
-  }
 }
 
 class TourScope extends InheritedWidget {
@@ -269,11 +253,19 @@ class TourScope extends InheritedWidget {
     super.key,
     required this.anchors,
     required this.active,
+    this.onPractice,
     required super.child,
   });
 
   final TourAnchors anchors;
   final bool active;
+  final ValueChanged<TourTarget>? onPractice;
+
+  /// Вызывается из настоящих действий приложения, а не из распознавателя тура.
+  static void report(BuildContext context, TourTarget target) => context
+      .getInheritedWidgetOfExactType<TourScope>()
+      ?.onPractice
+      ?.call(target);
 
   static TourScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<TourScope>();

@@ -158,6 +158,7 @@ class _GroupSheetState extends State<GroupSheet> {
             ? 'Выберите из списка или введите номер'
             : 'Сейчас: ${widget.selected}',
         fill: true,
+        adaptiveChrome: true,
         pinned: TextField(
           controller: _q,
           keyboardType: TextInputType.number,

@@ -30,7 +30,7 @@ class JournalApp extends StatefulWidget {
   State<JournalApp> createState() => _JournalAppState();
 }
 
-class _JournalAppState extends State<JournalApp> {
+class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   AppStore get store => widget.store;
   late final AppLifecycleListener _lifecycle;
   late bool _foreground;
@@ -43,6 +43,7 @@ class _JournalAppState extends State<JournalApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
@@ -53,7 +54,13 @@ class _JournalAppState extends State<JournalApp> {
   }
 
   @override
+  void didChangeAccessibilityFeatures() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     super.dispose();
   }
@@ -65,9 +72,7 @@ class _JournalAppState extends State<JournalApp> {
     return MediaQuery(
       data: media.copyWith(
         disableAnimations:
-            media.disableAnimations ||
-            store.settings.motion >= 2 ||
-            !_foreground,
+            media.disableAnimations || Motion.off || !_foreground,
       ),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: overlayForSurface(context.cs.surface),

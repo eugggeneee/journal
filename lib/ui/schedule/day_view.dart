@@ -109,6 +109,11 @@ class _DayViewState extends State<DayView> {
     setState(() => _st = st);
   }
 
+  Future<void> _refreshFromPull() {
+    TourScope.report(context, TourTarget.pullRefresh);
+    return _load(force: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
@@ -175,7 +180,7 @@ class _DayViewState extends State<DayView> {
     }
 
     return RefreshIndicator(
-      onRefresh: () => _load(force: true),
+      onRefresh: _refreshFromPull,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
@@ -237,7 +242,7 @@ class _DayViewState extends State<DayView> {
         : 'Обновлено в ${hhmm(schedule.fetchedAt)}';
 
     return RefreshIndicator(
-      onRefresh: () => _load(force: true),
+      onRefresh: _refreshFromPull,
       child: ListView(
         scrollCacheExtent: TourScope.maybeOf(context)?.active == true
             ? const ScrollCacheExtent.pixels(5000)

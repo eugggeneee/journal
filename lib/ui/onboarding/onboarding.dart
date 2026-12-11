@@ -151,6 +151,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       },
       child: Scaffold(
         backgroundColor: cs.surface,
+        // В самом онбординге нет полей ввода. Клавиатуру учитывает
+        // шторка поиска, а экран под ней не сжимает закреплённые действия.
+        resizeToAvoidBottomInset: false,
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -401,56 +404,80 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     final cs = context.cs;
     final group = store.settings.group;
     final hasGroup = store.hasGroup;
-    return _screen(
-      title: 'Ваша\nгруппа',
-      description:
-          'Выберите группу из списка колледжа, затем подтвердите время пар.',
-      artwork: StartArt(scene: StartScene.group, active: _page == _groupPage),
-      children: [
-        _SetupTile(
-          icon: Icons.groups_outlined,
-          title: hasGroup ? 'Группа $group' : 'Выбрать группу',
-          subtitle: hasGroup ? 'Изменить' : 'Откроется список',
-          onTap: () {
-            Haptics.selection();
-            showGroupSheet(
-              context,
-              selected: group,
-              onSelected: (g) {
-                Haptics.selection();
-                store.setGroup(g);
-              },
-            );
-          },
-        ),
-        // В макете показан первый выбор группы; настройка звонков по-прежнему
-        // обязательна для нового пользователя и появляется, когда известна группа.
-        if (hasGroup) ...[
-          const SizedBox(height: 8),
+    return LayoutBuilder(
+      builder: (context, limits) {
+        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        final compact = limits.maxHeight < 180 + 90 * scale;
+        final sideBySide = hasGroup && compact && limits.maxWidth >= 440;
+        final actions = [
           _SetupTile(
-            icon: Icons.notifications_none_rounded,
-            title: 'Время пар',
-            subtitle:
-                'Подтверждено ${store.settings.confirmedBells.length} из 3',
-            trailing: store.bellsReady
-                ? Icon(Icons.check_circle_rounded, color: cs.primary)
-                : null,
+            key: const ValueKey('start-group-picker'),
+            icon: Icons.groups_outlined,
+            title: hasGroup ? 'Группа $group' : 'Выбрать группу',
+            subtitle: hasGroup ? 'Изменить' : 'Откроется список',
+            compact: compact,
             onTap: () {
               Haptics.selection();
-              final next = kBellKeys.firstWhere(
-                (key) => !store.settings.confirmedBells.contains(key),
-                orElse: () => kBellWeek,
-              );
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      BellsPage(setup: !store.onboarded, initialKey: next),
-                ),
+              showGroupSheet(
+                context,
+                selected: group,
+                onSelected: (g) {
+                  Haptics.selection();
+                  store.setGroup(g);
+                },
               );
             },
           ),
-        ],
-      ],
+          if (hasGroup)
+            _SetupTile(
+              key: const ValueKey('start-bell-times'),
+              icon: Icons.notifications_none_rounded,
+              title: 'Время пар',
+              subtitle:
+                  'Подтверждено ${store.settings.confirmedBells.length} из 3',
+              compact: compact,
+              trailing: store.bellsReady
+                  ? Icon(Icons.check_circle_rounded, color: cs.primary)
+                  : null,
+              onTap: () {
+                Haptics.selection();
+                final next = kBellKeys.firstWhere(
+                  (key) => !store.settings.confirmedBells.contains(key),
+                  orElse: () => kBellWeek,
+                );
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        BellsPage(setup: !store.onboarded, initialKey: next),
+                  ),
+                );
+              },
+            ),
+        ];
+        return Padding(
+          padding: const JournalInsets.fromLTRB(24, 0, 24, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _GroupIntroduction(active: _page == _groupPage)),
+              if (sideBySide)
+                Row(
+                  children: [
+                    Expanded(child: actions[0]),
+                    const SizedBox(width: 8),
+                    Expanded(child: actions[1]),
+                  ],
+                )
+              else ...[
+                for (final (i, action) in actions.indexed) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  action,
+                ],
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -515,19 +542,123 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   );
 }
 
+/// Действия получают место первыми. Только заголовок и иллюстрация
+/// приспосабливаются к остатку, поэтому кнопки не уходят под прокрутку.
+class _GroupIntroduction extends StatelessWidget {
+  const _GroupIntroduction({required this.active});
+
+  final bool active;
+
+  static const _description =
+      'Выберите группу из списка колледжа, затем подтвердите время пар.';
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, limits) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final direction = Directionality.of(context);
+      double height(String text, TextStyle? style) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textScaler: scaler,
+          textDirection: direction,
+        )..layout(maxWidth: limits.maxWidth);
+        final result = painter.height;
+        painter.dispose();
+        return result;
+      }
+
+      final cs = context.cs;
+      final descriptionStyle = context.tt.bodyLarge?.copyWith(
+        color: cs.onSurfaceVariant,
+      );
+      final displayStyle = context.tt.displaySmall?.copyWith(
+        color: cs.onSurface,
+        fontWeight: FontWeight.w800,
+        height: 1.02,
+      );
+      final compactStyle = context.tt.titleLarge?.copyWith(
+        color: cs.onSurface,
+        fontWeight: FontWeight.w800,
+      );
+      final descHeight = height(_description, descriptionStyle);
+      const displayTitle = 'Ваша\nгруппа';
+      const shortTitle = 'Ваша группа';
+      final showDisplay =
+          limits.maxHeight >=
+          height(displayTitle, displayStyle) + descHeight + 58;
+      final title = showDisplay ? displayTitle : shortTitle;
+      final style = showDisplay ? displayStyle : compactStyle;
+      final headerHeight = height(title, style);
+      if (limits.maxHeight < headerHeight + 8) {
+        return const SizedBox.shrink();
+      }
+      final showDescription =
+          limits.maxHeight >= headerHeight + descHeight + 28;
+      final showArtwork =
+          limits.maxHeight >=
+          headerHeight + (showDescription ? descHeight : 0) + 104;
+
+      final text = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(header: true, child: Text(title, style: style)),
+          if (showDescription) ...[
+            const SizedBox(height: 12),
+            Text(_description, style: descriptionStyle),
+          ],
+          const SizedBox(height: 8),
+        ],
+      );
+      // Даже если у платформенного шрифта больше метрики, чем при оценке,
+      // текст не отнимает место у действий и не создаёт новую прокрутку.
+      final boundedText = FittedBox(
+        alignment: AlignmentDirectional.bottomStart,
+        fit: BoxFit.scaleDown,
+        child: SizedBox(width: limits.maxWidth, child: text),
+      );
+      if (!showArtwork) return boundedText;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 344),
+                child: StartArt(scene: StartScene.group, active: active),
+              ),
+            ),
+          ),
+          SizedBox(
+            height: math.min(
+              limits.maxHeight,
+              headerHeight + (showDescription ? descHeight + 12 : 0) + 8,
+            ),
+            child: boundedText,
+          ),
+        ],
+      );
+    },
+  );
+}
+
 class _SetupTile extends StatelessWidget {
   const _SetupTile({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
     this.trailing,
+    this.compact = false,
   });
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
   final Widget? trailing;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => SegmentCard(
@@ -535,11 +666,18 @@ class _SetupTile extends StatelessWidget {
     count: 1,
     onTap: onTap,
     appear: false,
-    child: JournalRow(
-      leading: IconBox(icon: icon, tone: neutralTone(context)),
-      title: title,
-      subtitle: subtitle,
-      trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
+    child: Semantics(
+      hint: compact ? subtitle : null,
+      child: JournalRow(
+        compact: compact,
+        padding: compact
+            ? const JournalInsets.symmetric(horizontal: 12, vertical: 8)
+            : JournalLayout.rowPadding,
+        leading: IconBox(icon: icon, tone: neutralTone(context)),
+        title: title,
+        subtitle: compact ? null : subtitle,
+        trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
+      ),
     ),
   );
 }

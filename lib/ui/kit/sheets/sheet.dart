@@ -62,6 +62,7 @@ class SheetScaffold extends StatelessWidget {
     this.footer,
     this.pinned,
     this.fill = false,
+    this.adaptiveChrome = false,
   });
   final String title;
   final String? subtitle;
@@ -76,6 +77,10 @@ class SheetScaffold extends StatelessWidget {
   /// Занять всю доступную высоту (список меняется при поиске, а шторка не должна «прыгать»).
   final bool fill;
 
+  /// Для поиска на маленьком экране отдаёт место полю и нижнему действию,
+  /// уменьшая необязательную шапку, а не прокручивая весь лист.
+  final bool adaptiveChrome;
+
   @override
   Widget build(BuildContext context) {
     final wide = context.screen.width >= _wideBreakpoint;
@@ -88,77 +93,101 @@ class SheetScaffold extends StatelessWidget {
     final hasFooter = footer != null;
     return Padding(
       padding: JournalInsets.only(bottom: keyboard),
-      child: Column(
-        mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          Padding(
-            padding: JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
-            child: Row(
-              children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 14)],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, limits) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          final compact = adaptiveChrome && limits.maxHeight < 210 + 54 * scale;
+          final hideHeading = compact && limits.maxHeight < 122 + 40 * scale;
+          return Column(
+            mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              if (hideHeading)
+                const SizedBox.shrink()
+              else
+                Padding(
+                  padding: compact
+                      ? const JournalInsets.fromLTRB(16, 4, 12, 6)
+                      : JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
+                  child: Row(
                     children: [
-                      Semantics(
-                        header: true,
-                        child: Text(title, style: context.tt.headlineMedium),
-                      ),
-                      if (subtitle != null)
-                        Padding(
-                          padding: const JournalInsets.only(top: 4),
-                          child: Text(
-                            subtitle!,
-                            style: context.tt.bodyMedium?.copyWith(
-                              color: context.cs.onSurfaceVariant,
+                      if (leading != null && !compact) ...[
+                        leading!,
+                        const SizedBox(width: 14),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                title,
+                                style: compact
+                                    ? context.tt.titleMedium
+                                    : context.tt.headlineMedium,
+                              ),
                             ),
-                          ),
+                            if (subtitle != null && !compact)
+                              Padding(
+                                padding: const JournalInsets.only(top: 4),
+                                child: Text(
+                                  subtitle!,
+                                  style: context.tt.bodyMedium?.copyWith(
+                                    color: context.cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
+                      ),
+                      ?trailing,
                     ],
                   ),
                 ),
-                ?trailing,
-              ],
-            ),
-          ),
-          if (pinned != null)
-            Padding(
-              padding: const JournalInsets.fromLTRB(24, 4, 24, 8),
-              child: pinned,
-            ),
-          Flexible(
-            fit: fill ? FlexFit.tight : FlexFit.loose,
-            child: EdgeFade(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: JournalInsets.fromLTRB(
-                  24,
-                  12,
-                  24,
-                  hasFooter ? 16 : 16 + tail,
+              if (pinned != null)
+                Padding(
+                  padding: compact
+                      ? const JournalInsets.fromLTRB(16, 4, 16, 4)
+                      : const JournalInsets.fromLTRB(24, 4, 24, 8),
+                  child: pinned,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                ),
-              ),
-            ),
-          ),
-          if (hasFooter)
-            Container(
-              width: double.infinity,
-              padding: JournalInsets.fromLTRB(24, 12, 24, 16 + tail),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: context.cs.outlineVariant.withValues(alpha: 0.5),
+              Flexible(
+                fit: fill ? FlexFit.tight : FlexFit.loose,
+                child: EdgeFade(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: JournalInsets.fromLTRB(
+                      24,
+                      12,
+                      24,
+                      hasFooter ? 16 : 16 + tail,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
                   ),
                 ),
               ),
-              child: footer,
-            ),
-        ],
+              if (hasFooter)
+                Container(
+                  width: double.infinity,
+                  padding: compact
+                      ? JournalInsets.fromLTRB(16, 6, 16, 8 + tail)
+                      : JournalInsets.fromLTRB(24, 12, 24, 16 + tail),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        color: context.cs.outlineVariant.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+                  child: footer,
+                ),
+            ],
+          );
+        },
       ),
     );
   }

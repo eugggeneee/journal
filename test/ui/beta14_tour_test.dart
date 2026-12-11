@@ -6,6 +6,11 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/app/shell.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
+import 'package:journal/ui/kit/inputs/pickers.dart';
+import 'package:journal/ui/schedule/calendar_grid.dart';
+import 'package:journal/ui/schedule/lesson_card.dart';
+import 'package:journal/ui/schedule/lesson_sheet.dart';
+import 'package:journal/ui/settings/settings_home.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:journal/ui/tour/tour_controller.dart';
 import 'package:journal/ui/tour/tour_overlay.dart';
@@ -27,6 +32,7 @@ const _lessons = [
 class _Repo extends ScheduleRepo {
   _Repo(super.store, {required this.populated});
   final bool populated;
+  int pulls = 0;
 
   @override
   Future<void> prefetch({
@@ -37,7 +43,8 @@ class _Repo extends ScheduleRepo {
 
   @override
   Future<DayState> load(DateTime date, {bool force = false}) async {
-    if (!populated || !sameDay(date, today())) {
+    if (force) pulls++;
+    if (!populated) {
       return const DayState(DayStatus.dayOff);
     }
     return DayState(
@@ -60,6 +67,7 @@ Future<AppStore> _mount(
   Size size = const Size(402, 874),
   double scale = 1,
   Brightness brightness = Brightness.light,
+  void Function(_Repo)? onRepo,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final store = await AppStore.load();
@@ -99,6 +107,7 @@ Future<AppStore> _mount(
   }
   if (request) store.requestTour();
   final repo = _Repo(store, populated: populated);
+  onRepo?.call(repo);
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.themeFor('auto', brightness),
@@ -143,7 +152,7 @@ void main() {
       prepare: (target) async => target != TourTarget.quickActions,
       onFinished: closed.add,
     );
-    await controller.start(omit: [TourTarget.taskSwipe]);
+    await controller.start(omit: [TourTarget.taskOpen]);
     expect(controller.count, 8);
     expect(controller.step?.target, TourTarget.dayCard);
     await controller.next();
@@ -199,7 +208,12 @@ void main() {
       expect(_step(TourTarget.dayStrip), findsOneWidget);
       await _tap(tester, 'next');
       expect(_step(TourTarget.pullRefresh), findsOneWidget);
-      expect(find.text('2 из 4'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          '2 из 4. Обновление. Потяните список пар вниз, чтобы обновить расписание.',
+        ),
+        findsOneWidget,
+      );
       await _tap(tester, 'back');
       expect(_step(TourTarget.dayStrip), findsOneWidget);
       final nav = tester.state<NavigatorState>(find.byType(Navigator));
@@ -257,6 +271,173 @@ void main() {
       await _tap(tester, 'close');
       expect(find.byType(TourOverlay), findsNothing);
       expect(store.settings.tourDone, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'действия выполняются самими экранами, подсказка не перекрывает их',
+    (tester) async {
+      late _Repo repo;
+      final store = await _mount(tester, onRepo: (value) => repo = value);
+      final before = store.exportMap();
+      final dock = find.byType(TourOverlay);
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      Future<void> closeShownRoute() async {
+        await nav.maybePop();
+        await _wait(tester);
+      }
+
+      Future<void> tapActual(Finder action) async {
+        expect(action, findsOneWidget);
+        await tester.ensureVisible(action);
+        await tester.pump();
+        expect(
+          tester.getRect(action).bottom,
+          lessThanOrEqualTo(tester.getTopLeft(dock).dy + 1),
+        );
+        await tester.tap(action);
+        await _wait(tester);
+      }
+
+      void practiced(TourTarget target) {
+        final step = TourStep.all.firstWhere((step) => step.target == target);
+        expect(_step(target), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(
+            RegExp('${RegExp.escape(step.title)}.*Действие выполнено'),
+          ),
+          findsOneWidget,
+        );
+      }
+
+      expect(find.byType(ModalBarrier).hitTestable(), findsNothing);
+
+      await tapActual(find.byTooltip('Свернуть карточку').hitTestable());
+      expect(store.settings.dayCardFolded, isTrue);
+      practiced(TourTarget.dayCard);
+      await _tap(tester, 'next');
+
+      await tapActual(find.text('Отметка').hitTestable());
+      expect(find.text('Новая отметка'), findsOneWidget);
+      await closeShownRoute();
+      practiced(TourTarget.quickActions);
+      await _tap(tester, 'next');
+
+      final days = find.byType(CalendarDate);
+      final beforeDay = tester
+          .widgetList<CalendarDate>(days)
+          .singleWhere((d) => d.selected)
+          .date;
+      final nextDay = find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is CalendarDate &&
+                !widget.selected &&
+                widget.date.isAfter(beforeDay),
+          )
+          .hitTestable()
+          .first;
+      await tapActual(nextDay);
+      practiced(TourTarget.dayStrip);
+      expect(
+        tester
+            .widgetList<CalendarDate>(days)
+            .singleWhere((d) => d.selected)
+            .date,
+        isNot(beforeDay),
+      );
+      await _tap(tester, 'next');
+
+      Finder lesson(TourTarget target) => find.byWidgetPredicate(
+        (widget) => widget is LessonCard && widget.tourTarget == target,
+      );
+      await tapActual(lesson(TourTarget.lessonOpen));
+      expect(find.byType(LessonDetails), findsOneWidget);
+      await closeShownRoute();
+      practiced(TourTarget.lessonOpen);
+      await _tap(tester, 'next');
+
+      final hold = lesson(TourTarget.lessonHold);
+      expect(hold, findsOneWidget);
+      await tester.ensureVisible(hold);
+      await tester.pump();
+      expect(hold.hitTestable(), findsOneWidget);
+      await tester.longPress(hold);
+      await _wait(tester);
+      expect(find.byType(ExcuseChoices), findsOneWidget);
+      await closeShownRoute();
+      practiced(TourTarget.lessonHold);
+      await _tap(tester, 'next');
+
+      await tapActual(find.byKey(const ValueKey('home-task-test')));
+      expect(find.text('Изменить задание'), findsOneWidget);
+      await closeShownRoute();
+      practiced(TourTarget.taskOpen);
+      await _tap(tester, 'next');
+
+      final day = find.byType(RefreshIndicator).hitTestable().first;
+      final viewport = tester.getRect(day);
+      await tester.dragFrom(
+        Offset(viewport.center.dx, viewport.top + 24),
+        const Offset(0, 300),
+      );
+      await _wait(tester);
+      expect(repo.pulls, 1);
+      practiced(TourTarget.pullRefresh);
+      await _tap(tester, 'next');
+
+      final absences = find
+          .widgetWithText(NavigationDestination, 'Пропуски')
+          .hitTestable();
+      expect(absences, findsOneWidget);
+      await tester.tap(absences);
+      await _wait(tester);
+      practiced(TourTarget.tabs);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        3,
+      );
+      await _tap(tester, 'next');
+
+      await tapActual(find.byTooltip('Настройки').hitTestable());
+      expect(find.byType(SettingsHomePage), findsOneWidget);
+      await closeShownRoute();
+      practiced(TourTarget.settings);
+      await _tap(tester, 'next');
+      expect(dock, findsNothing);
+      for (final key in ['grades', 'absences', 'marks', 'tasks']) {
+        expect(store.exportMap()[key], before[key]);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'лента принимает настоящий горизонтальный свайп с видимой подсказкой',
+    (tester) async {
+      await _mount(tester);
+      await _tap(tester, 'next');
+      await _tap(tester, 'next');
+      final before = tester
+          .widgetList<CalendarDate>(find.byType(CalendarDate))
+          .singleWhere((d) => d.selected)
+          .date;
+      final strip = find
+          .ancestor(
+            of: find.byType(CalendarDate).hitTestable().first,
+            matching: find.byType(PageView),
+          )
+          .first;
+      await tester.drag(strip, const Offset(-325, 0));
+      await _wait(tester);
+      final after = tester
+          .widgetList<CalendarDate>(find.byType(CalendarDate))
+          .singleWhere((d) => d.selected)
+          .date;
+      expect(after.isAfter(before), isTrue);
+      expect(_step(TourTarget.dayStrip), findsOneWidget);
+      expect(find.text('Далее'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
