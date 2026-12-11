@@ -1,6 +1,6 @@
 {
-  "commit": "932b7eee56a138c6da10a1750f9c0cc79bef5956",
-  "date": "2026-12-11T07:22:25+01:00",
+  "commit": "68594527d516ee0f55601319234cb692513a7fb4",
+  "date": "2026-12-11T07:23:48+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -542,7 +542,7 @@
     "lib/ui/app/icon_sync.dart": "922361064392fda7eabdcfaeb1d1f09588013cbd",
     "lib/ui/app/release_link.dart": "e71a8ad7d8f7bf698052be90910fcc097d12e89d",
     "lib/ui/app/scope.dart": "6ceddafd4c02b4806f872090d8e7506ee39a5996",
-    "lib/ui/app/shell.dart": "373fac2c9e408431e599ad6358a77a3a22d09819",
+    "lib/ui/app/shell.dart": "6ad0de1ee828c9a1d585f4f2dd56432424c7e4d7",
     "lib/ui/grades/goal_card.dart": "02a073ea5927ecf9c638a20fd9f0611b2f02ef16",
     "lib/ui/grades/grade_sheet.dart": "820ad5f33c67b28b9ada356ed74ae256d4bd3b36",
     "lib/ui/grades/grades_page.dart": "aff945ce38c5e041a11dd6c334d4070ae424c262",
@@ -661,7 +661,7 @@
     "test/project/release_badges_test.py": "e863abf69bd28ef8e37f196ca47b1cdbb48e0a43",
     "test/project/version_test.dart": "0ed8a20b12581a9a23788d688ead0c2ccff8422a",
     "test/ui/backup_share_test.dart": "bd064406265e054c12d8db8f64688db7358d4743",
-    "test/ui/beta14_tour_test.dart": "092c47077a634415172481c29e23ad1870c88ac6",
+    "test/ui/beta14_tour_test.dart": "ffa5b072226042f3441aee35933f12cfaaeaf07b",
     "test/ui/beta7_records_test.dart": "b7a05190932933e1d616b127b264bf33d695748b",
     "test/ui/beta7_schedule_test.dart": "f4361bd3faec96acda7b1c495c4155055176be23",
     "test/ui/beta7_settings_test.dart": "46209f4fa34233501c0898edf6462a2cfc40cdad",
@@ -683,6 +683,6 @@
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8",
     "test/ui/tour_contours_test.dart": "cdd1daa3c65f6cd6a181b173cfa06fba0efbe9c8"
   },
-  "treeSHA256": "c0df793cbd27cf9365c3959b5a702694b38020a4c3016ef52319bf8128d2c9e6",
-  "graphSHA256": "879e47db06c64e043981f89c76528cd98560c1703a0ced0c1ce074fcdea7b211"
+  "treeSHA256": "d2046bbf1e6d33e3ce1ae1d65bed950b2acd925271abbcbf91e98de604cc6315",
+  "graphSHA256": "755dc9f1ea165e441f901a74df940420e5b07e82c69401acb6b6c9f2607babcc"
 }
