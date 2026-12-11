@@ -200,7 +200,7 @@ class CalendarBand extends StatelessWidget {
 }
 
 /// Дата в ленте дней: вертикальная «пилюля» Material 3 Expressive. Выбранный день залит цветом primary,
-/// сегодня и день с записями отмечены точкой под числом.
+/// выходные выделены цветом названия дня, а сегодня и дни с записями — точкой под числом.
 class CalendarDate extends StatelessWidget {
   const CalendarDate({
     super.key,
@@ -219,7 +219,11 @@ class CalendarDate extends StatelessWidget {
     final cs = context.cs;
     final isToday = sameDay(date, today());
     final dayColor = selected ? cs.onPrimary : cs.onSurface;
-    final nameColor = selected ? cs.onPrimary : cs.onSurfaceVariant;
+    final nameColor = selected
+        ? cs.onPrimary
+        : isWeekend(date)
+        ? cs.error
+        : cs.onSurfaceVariant;
     final duration = context.motion(Motion.short);
     return Semantics(
       button: true,
