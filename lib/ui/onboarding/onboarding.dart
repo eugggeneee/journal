@@ -38,6 +38,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   bool _initialized = false;
   bool _finishing = false;
   int? _destination;
+  int _trip = 0;
 
   @override
   void didChangeDependencies() {
@@ -47,8 +48,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (_initialized) {
       final destination = _destination;
       if (immediate && destination != null && _controller.hasClients) {
+        final trip = _trip;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted &&
+              trip == _trip &&
               _destination == destination &&
               _controller.hasClients) {
             _controller.jumpToPage(destination);
@@ -76,6 +79,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   void _go(int index) {
     if (!_controller.hasClients || _destination == index) return;
+    final trip = ++_trip;
     FocusManager.instance.primaryFocus?.unfocus();
     final duration = context.motion(Motion.page);
     if (duration == Duration.zero || !TickerMode.valuesOf(context).enabled) {
@@ -90,14 +94,16 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       );
       unawaited(
         transition.whenComplete(() {
-          if (mounted && _destination == index) _destination = null;
+          if (mounted && trip == _trip && _destination == index) {
+            _destination = null;
+          }
         }),
       );
     }
   }
 
   void _next() {
-    if (_page >= _offerPage) return;
+    if (_page >= _offerPage || _destination != null) return;
     Haptics.selection();
     _go(_page + 1);
   }
@@ -410,7 +416,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         final compact =
             limits.maxHeight < 180 + 90 * scale ||
             limits.maxWidth / scale < 210;
-        final sideBySide = compact && limits.maxWidth >= 440;
+        // Низкий экран в альбомной ориентации: два обычных ряда
+        // не помещаются из-за крупных подписей и системных полей.
+        final shortLandscape =
+            limits.maxHeight < 170 &&
+            limits.maxWidth >= 400 &&
+            limits.maxWidth < 440;
+        final sideBySide =
+            compact && (limits.maxWidth >= 440 || shortLandscape);
         final actions = [
           _SetupTile(
             key: const ValueKey('start-group-picker'),
@@ -418,6 +431,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             title: hasGroup ? 'Группа $group' : 'Выбрать группу',
             subtitle: hasGroup ? 'Изменить' : 'Откроется список',
             compact: compact,
+            shortSideBySide: shortLandscape,
             onTap: () {
               Haptics.selection();
               showGroupSheet(
@@ -438,6 +452,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 ? 'Подтверждено ${store.settings.confirmedBells.length} из 3'
                 : 'Сначала выберите группу',
             compact: compact,
+            shortSideBySide: shortLandscape,
             trailing: !hasGroup
                 ? Icon(Icons.lock_outline_rounded, color: cs.onSurfaceVariant)
                 : store.bellsReady
@@ -660,6 +675,7 @@ class _SetupTile extends StatelessWidget {
     required this.onTap,
     this.trailing,
     this.compact = false,
+    this.shortSideBySide = false,
   });
   final IconData icon;
   final String title;
@@ -667,6 +683,37 @@ class _SetupTile extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? trailing;
   final bool compact;
+  final bool shortSideBySide;
+
+  Widget _shortLabel(BuildContext context) {
+    final separator = title.indexOf(' ');
+    final lines = separator == -1
+        ? title
+        : '${title.substring(0, separator)}\n${title.substring(separator + 1)}';
+    final style = context.tt.titleSmall?.copyWith(
+      fontWeight: JournalType.emphasis,
+      height: 1.15,
+      color: onTap == null ? context.cs.onSurfaceVariant : context.cs.onSurface,
+    );
+    return SizedBox(
+      height: 88,
+      child: Padding(
+        padding: const JournalInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(lines, style: style, textAlign: TextAlign.center),
+              ),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 6), trailing!],
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => SegmentCard(
@@ -677,16 +724,20 @@ class _SetupTile extends StatelessWidget {
     child: Semantics(
       enabled: onTap != null,
       hint: compact ? subtitle : null,
-      child: JournalRow(
-        compact: compact,
-        padding: compact
-            ? const JournalInsets.symmetric(horizontal: 12, vertical: 8)
-            : JournalLayout.rowPadding,
-        leading: IconBox(icon: icon, tone: neutralTone(context)),
-        title: title,
-        subtitle: compact ? null : subtitle,
-        trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
-      ),
+      label: shortSideBySide ? title : null,
+      excludeSemantics: shortSideBySide,
+      child: shortSideBySide
+          ? _shortLabel(context)
+          : JournalRow(
+              compact: compact,
+              padding: compact
+                  ? const JournalInsets.symmetric(horizontal: 12, vertical: 8)
+                  : JournalLayout.rowPadding,
+              leading: IconBox(icon: icon, tone: neutralTone(context)),
+              title: title,
+              subtitle: compact ? null : subtitle,
+              trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
+            ),
     ),
   );
 }

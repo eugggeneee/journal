@@ -20,6 +20,7 @@ Future<AppStore> _mount(
   required FakeViewPadding safe,
   required String group,
   double textScale = 2,
+  bool reduceMotion = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final store = await AppStore.load();
@@ -39,7 +40,7 @@ Future<AppStore> _mount(
         repo: ScheduleRepo(store, service: _GroupFixture()),
         child: MediaQuery(
           data: MediaQuery.of(context).copyWith(
-            disableAnimations: true,
+            disableAnimations: reduceMotion,
             textScaler: TextScaler.linear(textScale),
           ),
           child: child!,
@@ -85,7 +86,41 @@ void _visibleActions(
 }
 
 void main() {
+  testWidgets('быстрое повторное нажатие не пролистывает два шага', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      size: const Size(393, 852),
+      safe: const FakeViewPadding(top: 30, bottom: 20),
+      group: '',
+      reduceMotion: false,
+      textScale: 1,
+    );
+    final next = find.widgetWithText(FilledButton, 'Продолжить');
+    final controller = tester
+        .widget<PageView>(find.byType(PageView))
+        .controller!;
+    await tester.tap(next);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(controller.page, inExclusiveRange(.5, 1));
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(controller.page, 1);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(controller.page, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (size, safe) in [
+    (const Size(320, 480), const FakeViewPadding(top: 36, bottom: 34)),
+    (
+      const Size(480, 320),
+      const FakeViewPadding(top: 18, left: 32, right: 32, bottom: 24),
+    ),
+    (const Size(360, 640), const FakeViewPadding(top: 32, bottom: 34)),
     (const Size(320, 510), const FakeViewPadding(top: 34, bottom: 24)),
     (
       const Size(568, 320),

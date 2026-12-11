@@ -147,54 +147,31 @@ class TourOverlay extends StatelessWidget {
       TourTarget.settings => Icons.tune_rounded,
       null => Icons.auto_awesome_outlined,
     };
-    final symbol = MaterialShapeBorder(
-      shape: switch (step?.target) {
-        TourTarget.dayCard => MaterialShapes.arch,
-        TourTarget.quickActions => MaterialShapes.softBurst,
-        TourTarget.dayStrip => MaterialShapes.square,
-        TourTarget.lessonOpen => MaterialShapes.pentagon,
-        TourTarget.lessonHold => MaterialShapes.cookie4Sided,
-        TourTarget.taskOpen => MaterialShapes.gem,
-        TourTarget.pullRefresh => MaterialShapes.clamShell,
-        TourTarget.tabs || TourTarget.tabsEnd => MaterialShapes.puffyDiamond,
-        TourTarget.settings => MaterialShapes.slanted,
-        null => MaterialShapes.softBoom,
-      },
-    );
     final badge = ExcludeSemantics(
       child: SizedBox.square(
-        dimension: compact ? 38 : 43,
-        child: TweenAnimationBuilder<double>(
-          // Новый шаг получает свою форму сразу. В пределах одного шага
-          // подтверждение морфится к мягкому четырёхлепестковому знаку.
-          key: ValueKey(step?.target),
-          duration: context.motion(Motion.medium),
-          curve: Motion.standard,
-          tween: Tween(end: done ? 1 : 0),
-          builder: (context, amount, child) {
-            final checked = MaterialShapeBorder(
-              shape: MaterialShapes.clover4Leaf,
-            );
-            final shape = amount == 0
-                ? symbol
-                : amount == 1
-                ? checked
-                : ShapeBorder.lerp(symbol, checked, amount)!;
-            return DecoratedBox(
-              key: const ValueKey('tour-step-mark'),
-              decoration: ShapeDecoration(color: markColor, shape: shape),
-              child: Center(
-                child: Transform.rotate(
-                  angle: done ? (1 - amount) * -.23 : 0,
-                  child: child,
-                ),
+        dimension: 43,
+        child: DecoratedBox(
+          key: const ValueKey('tour-step-mark'),
+          decoration: ShapeDecoration(
+            color: markColor,
+            shape: const CircleBorder(),
+          ),
+          child: Center(
+            child: TweenAnimationBuilder<double>(
+              key: ValueKey(step?.target),
+              duration: context.motion(Motion.short),
+              curve: Motion.standard,
+              tween: Tween(end: done ? 1 : 0),
+              builder: (context, amount, child) => Transform.rotate(
+                angle: done ? (1 - amount) * -.23 : 0,
+                child: child,
               ),
-            );
-          },
-          child: Icon(
-            done ? Icons.done_rounded : icon,
-            size: 21,
-            color: markInk,
+              child: Icon(
+                done ? Icons.done_rounded : icon,
+                size: 21,
+                color: markInk,
+              ),
+            ),
           ),
         ),
       ),

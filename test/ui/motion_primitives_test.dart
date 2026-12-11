@@ -65,6 +65,37 @@ void main() {
     },
   );
 
+  testWidgets('локальные надписи не накладываются даже в середине перехода', (
+    tester,
+  ) async {
+    Widget render(String title) =>
+        _shell(Swap(child: Text(title, key: ValueKey(title))));
+    double alpha(String title) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byKey(ValueKey(title)),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    await tester.pumpWidget(render('Сентябрь'));
+    await tester.pumpWidget(render('Октябрь'));
+    for (final (delta, shown, hidden) in [
+      (30, 'Сентябрь', 'Октябрь'),
+      (80, 'Октябрь', 'Сентябрь'),
+    ]) {
+      await tester.pump(Duration(milliseconds: delta));
+      expect(alpha(shown), greaterThan(0));
+      expect(alpha(hidden), 0);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Сентябрь'), findsNothing);
+    expect(alpha('Октябрь'), 1);
+  });
+
   testWidgets(
     'микроотклик не сужает область нажатия и отпускается при отмене',
     (tester) async {

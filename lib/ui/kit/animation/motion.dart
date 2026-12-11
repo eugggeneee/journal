@@ -91,13 +91,13 @@ class Motion {
   /// Морфинг фигур и форм из референсов Material 3 Expressive.
   static Duration get shapeMorph => ms(500);
 
-  /// Проявление нового содержимого: чуть позже старта движения, чтобы оно не мелькало до того,
-  /// как займёт место.
-  static const Curve fadeIn = Interval(0.12, 1.0, curve: Curves.easeOut);
+  /// Fade-through: надпись или карточка начинает проявляться после ухода
+  /// прежнего содержимого. Одинаковая длительность входа и выхода обязательна.
+  static const Curve fadeIn = Interval(.36, 1, curve: decelerate);
 
-  /// Исчезновение старого содержимого в `AnimatedSwitcher` (значение при уходе падает от 1 к 0):
-  /// прозрачность уходит за первые 60 % времени, чтобы старое не мешало новому.
-  static const Curve fadeOut = Interval(0.4, 1.0, curve: Curves.easeIn);
+  /// Уход получает Animation от 1 к 0. На границе .36 времени новый
+  /// элемент ещё прозрачен, а старый уже невидим.
+  static const Curve fadeOut = Interval(.64, 1, curve: Curves.easeIn);
 }
 
 /// Обрезает значение анимации до 0…1. Нужна, когда кривая с пружинкой ([Motion.spring]) выходит за 1,
