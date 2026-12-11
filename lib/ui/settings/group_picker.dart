@@ -252,6 +252,12 @@ class _GroupTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    // Форма у всех вариантов одинакова до выбора; выбранный меняет и
+    // тон, и силуэт. Контур движется, но сам размер точки касания нет.
+    final shape = MaterialShapeBorder(
+      shape: selected ? MaterialShapes.cookie9Sided : MaterialShapes.bun,
+      squash: 1,
+    );
     void tap() {
       Haptics.selection();
       onTap();
@@ -266,22 +272,25 @@ class _GroupTile extends StatelessWidget {
       child: Material(
         animationDuration: context.motion(Motion.short),
         color: selected ? cs.primaryContainer : cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(8),
-        clipBehavior: Clip.antiAlias,
+        shape: shape,
         child: InkWell(
+          customBorder: shape,
           onTap: tap,
           child: SizedBox(
             height: 52,
-            child: Center(
-              child: AnimatedDefaultTextStyle(
-                duration: context.motion(Motion.short),
-                curve: Motion.standard,
-                maxLines: 1,
-                style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
-                  fontWeight: JournalType.heading,
-                  color: selected ? cs.onPrimaryContainer : cs.onSurface,
+            child: Padding(
+              padding: const JournalInsets.symmetric(horizontal: 8),
+              child: Center(
+                child: AnimatedDefaultTextStyle(
+                  duration: context.motion(Motion.short),
+                  curve: Motion.standard,
+                  maxLines: 1,
+                  style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
+                    fontWeight: JournalType.heading,
+                    color: selected ? cs.onPrimaryContainer : cs.onSurface,
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
                 ),
-                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
               ),
             ),
           ),
