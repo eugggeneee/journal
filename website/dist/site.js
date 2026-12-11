@@ -1,7 +1,7 @@
 'use strict';
 
 const repo = 'https://github.com/eugggeneee/journal';
-const gallery = 'https://raw.githubusercontent.com/eugggeneee/journal/ee743bb7f187c10712f15f4766e5807342619379/pack/stable/ios';
+const gallery = 'https://raw.githubusercontent.com/eugggeneee/journal/23ead79603313c9525116d1c90de118fb1eb0b15/pack/stable/ios';
 const media = matchMedia('(prefers-color-scheme: dark)');
 const root = document.documentElement;
 const themeSwitch = document.querySelector('.theme');

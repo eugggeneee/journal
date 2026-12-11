@@ -21,12 +21,12 @@
       },
       "versions": [
         {
-          "version": "1.0.3",
-          "buildVersion": "37",
-          "date": "2026-12-04T17:22:46Z",
+          "version": "1.1.0",
+          "buildVersion": "64",
+          "date": "2026-12-11T19:05:14Z",
           "localizedDescription": "Стабильный выпуск Journal.",
-          "downloadURL": "https://github.com/eugggeneee/journal/releases/download/v1.0.3/Journal-v1.0.3-ios.ipa",
-          "size": 47064289,
+          "downloadURL": "https://github.com/eugggeneee/journal/releases/download/v1.1.0/Journal-v1.1.0-ios.ipa",
+          "size": 47409016,
           "minOSVersion": "15.0"
         }
       ]
