@@ -21,12 +21,12 @@ def step(title):
 
 
 class ReleasePolicyTests(unittest.TestCase):
-    def simulate(self, remote, *, beta=False, posted=False, annotated=False, after=SHA):
+    def simulate(self, remote, *, create_tag=False, tag=TAG, posted=False, annotated=False, after=SHA):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root/'dist').mkdir()
             (root/'bin').mkdir()
-            for name in (f'Journal-{TAG}-android.apk',f'Journal-{TAG}-ios.ipa','SHA256SUMS.txt'):
+            for name in (f'Journal-{tag}-android.apk',f'Journal-{tag}-ios.ipa','SHA256SUMS.txt'):
                 (root/'dist'/name).write_text('fixture')
             git = root/'bin/git'
             git.write_text("""#!/bin/bash
@@ -57,7 +57,7 @@ esac
             for path in (git,gh):
                 path.chmod(0o700)
             env = dict(os.environ, PATH=f"{root/'bin'}:{os.environ['PATH']}", REMOTE=remote,
-                       AFTER=after, TAG=TAG, RELEASE_SHA=SHA, CREATE_BETA=str(beta).lower(),
+                       AFTER=after, TAG=tag, RELEASE_SHA=SHA, CREATE_TAG=str(create_tag).lower(),
                        POSTED='yes' if posted else 'no', ANNOTATED='yes' if annotated else 'no',
                        TAG_OBJECT='c'*40)
             result = subprocess.run(['/bin/bash','-c',step('Создать релиз и приложить файлы')],
@@ -81,14 +81,25 @@ esac
             self.assertEqual(calls,[])
 
     def test_new_beta_uses_single_create_for_built_sha_and_verifies_it(self):
-        result,calls=self.simulate('',beta=True)
+        result,calls=self.simulate('',create_tag=True)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(calls[calls.index('--target')+1],SHA)
-        result,_=self.simulate('',beta=True,after=OTHER)
+        result,_=self.simulate('',create_tag=True,after=OTHER)
         self.assertNotEqual(result.returncode,0)
 
+    def test_new_stable_is_latest_and_requires_built_sha(self):
+        tag = 'v9.9.9'
+        result, calls = self.simulate('', create_tag=True, tag=tag)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls[calls.index('--target') + 1], SHA)
+        self.assertIn('--latest', calls)
+        self.assertNotIn('--prerelease', calls)
+        for before, after in ((SHA, SHA), ('', OTHER)):
+            result, _ = self.simulate(before, create_tag=True, tag=tag, after=after)
+            self.assertNotEqual(result.returncode, 0)
+
     def test_new_beta_refuses_existing_tag(self):
-        result,calls=self.simulate(SHA,beta=True)
+        result,calls=self.simulate(SHA,create_tag=True)
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(calls,[])
 
