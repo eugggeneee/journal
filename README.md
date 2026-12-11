@@ -29,7 +29,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 - **Оформление.** Material 3 Expressive, светлая и тёмная темы, 20 цветовых тем со своим значком, цвета обоев на Android 12+, настраиваемые анимации.
 - **Данные.** Отмена любого действия, резервная копия в файл .json или через буфер обмена.
 
-При первом запуске выберите группу и подтвердите звонки для будней, субботы и сокращённого дня. Каждый профиль можно выбрать из шаблонов или настроить вручную.
+При первом запуске выберите группу и подтвердите звонки для будней, субботы и сокращённого дня. Каждый профиль можно выбрать из шаблонов или настроить вручную. После настройки можно пройти короткий тур по настоящим экранам или сразу открыть приложение.
 
 ## Установка
 
@@ -60,7 +60,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 [Версия и номер сборки на снимках](https://raw.githubusercontent.com/eugggeneee/journal/screenshots/pack/stable/build.json)
 
-[Стабильная галерея](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable) и [галерея последней снятой беты](https://github.com/eugggeneee/journal/tree/screenshots/pack/beta) содержат одинаковые экраны iPhone в двух режимах оформления и главную во всех 20 цветовых темах. Для каждого кадра доступны светлый и тёмный корпус на прозрачном фоне. [Фирменные макеты Journal](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable/mockups) и [обе рамки PNG](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable/frames) можно скачать отдельно. Каждый из четырёх макетов доступен в светлой и тёмной теме. На бета-макетах рядом с Journal стоит плашка «бета». На каждом снимке вымышленные данные группы 0000. [Скачать ZIP с исходниками и рамками](https://github.com/eugggeneee/journal/archive/refs/heads/screenshots.zip). [Как собрать новый пак](docs/screenshots/README.md)
+[Стабильная галерея](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable) и [галерея последней снятой беты](https://github.com/eugggeneee/journal/tree/screenshots/pack/beta) содержат одинаковые экраны iPhone в двух режимах оформления и главную во всех 20 цветовых темах. Для каждого кадра доступны светлый и тёмный корпус на прозрачном фоне. [Фирменные макеты Journal](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable/mockups) и [рамки PNG](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable/frames) можно скачать отдельно. Макеты доступны в светлой и тёмной теме, включая отдельные композиции первого запуска и интерактивного тура в новых выпусках. На бета-макетах рядом с Journal стоит плашка «бета». На каждом снимке вымышленные данные группы 0000. [Скачать ZIP с исходниками и рамками](https://github.com/eugggeneee/journal/archive/refs/heads/screenshots.zip). [Как собрать новый пак](docs/screenshots/README.md)
 
 ## Конфиденциальность
 

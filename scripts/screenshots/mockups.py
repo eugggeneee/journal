@@ -7,10 +7,11 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from frame_finishes import FINISH_TONES, FRAMES, shell
+from journeys import JOURNEYS, journeys
 
 MODES = ('light', 'dark')
 FINISHES = (*MODES, *FINISH_TONES)
-POSTERS = ('overview', 'day', 'schedule', 'journal', 'teacher', 'personalization')
+POSTERS = ('overview', 'day', 'schedule', 'journal', 'teacher', 'personalization', *JOURNEYS)
 
 
 @lru_cache(maxsize=len(FINISHES))
@@ -203,3 +204,4 @@ def posters(pack, logo, channel):
 
     from personalization import personalization
     personalization(pack, logo, channel)
+    journeys(pack, logo, channel)
