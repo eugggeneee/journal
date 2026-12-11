@@ -132,6 +132,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   void _select(int i) {
     if (i == _tab) return;
+    if (i == 3) _tour.report(TourTarget.tabs);
     Haptics.selection();
     setState(() => _tab = i);
   }
@@ -145,6 +146,18 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   void _tourChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _tourAction(TourTarget target) {
+    if (target == TourTarget.dayStrip &&
+        _tour.active &&
+        !_tour.busy &&
+        _tour.step?.target == target) {
+      // Сохраняем выбранный пользователем день; оно важнее вспомогательного
+      // перехода тура к ближайшей опубликованной паре.
+      _restoreScheduleDate = _sched.selected;
+    }
+    _tour.report(target);
   }
 
   void _checkTourRequest() {
@@ -178,7 +191,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             omit: [
               if (store.openTasks.isEmpty ||
                   store.settings.homeHidden.contains(kBlockTasks))
-                TourTarget.taskSwipe,
+                TourTarget.taskOpen,
               if (clock != null &&
                   clock.phase != DayPhase.lesson &&
                   clock.phase != DayPhase.innerBreak)
@@ -195,14 +208,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final token = _tourToken;
     bool valid() => mounted && _tour.active && token == _tourToken;
     if (!valid()) return false;
-    if (_tab != target.tab) {
-      setState(() => _tab = target.tab);
-      // TabSwitcher animates the incoming page. Draw the new ring only once
-      // geometry stops sliding under it.
-      final wait = context.motion(Motion.page);
-      if (wait != Duration.zero) await Future<void>.delayed(wait);
-      if (!valid()) return false;
-    }
+    if (_tab != target.tab) setState(() => _tab = target.tab);
     final lesson =
         target == TourTarget.lessonOpen || target == TourTarget.lessonHold;
     bool changedDate = false;
@@ -218,11 +224,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         // Не меняем положение экрана, если цель уже полностью видна.
         final render = anchor.findRenderObject()! as RenderBox;
         final scroll = Scrollable.maybeOf(anchor, axis: Axis.vertical);
-        if (target == TourTarget.settings &&
+        if ((target == TourTarget.settings ||
+                target == TourTarget.pullRefresh) &&
             scroll != null &&
             scroll.position.pixels != scroll.position.minScrollExtent) {
-          // Возвращаем шапку целиком: выравнивание только по иконке
-          // поднимало её под часы и вырез экрана.
+          // Для настроек нужна видимая шапка, для обновления — начало
+          // списка: первый жест должен сразу включать RefreshIndicator.
           scroll.position.jumpTo(scroll.position.minScrollExtent);
           await WidgetsBinding.instance.endOfFrame;
           if (!valid()) return false;
@@ -340,8 +347,20 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final body = FabScope(
       hasFab:
           (_tab == 2 && StoreScope.of(context).grades.isNotEmpty) || _tab == 3,
-      child: TabSwitcher(index: _tab, enabled: _appActive, children: _pages),
+      child: TabSwitcher(
+        index: _tab,
+        enabled: _appActive,
+        animateSwitch: !_tour.busy,
+        children: _pages,
+      ),
     );
+    final target = _tour.step?.target;
+    final highlight =
+        !_tour.busy &&
+            !_tour.practiced &&
+            (target?.tab == _tab || target == TourTarget.tabs)
+        ? target
+        : null;
 
     return PopScope(
       canPop: _tab == 0 && !_tour.active,
@@ -356,149 +375,148 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       child: TourScope(
         anchors: _tourAnchors,
         active: _tour.active,
+        onPractice: _tourAction,
         child: Stack(
           key: _anchorSurface,
           fit: StackFit.expand,
           children: [
-            ExcludeSemantics(
-              excluding: _tour.active,
-              child: ExcludeFocus(
-                excluding: _tour.active,
-                child: Scaffold(
-                  body: Row(
-                    children: [
-                      if (wide)
-                        ColoredBox(
-                          color: context.cs.surfaceContainer,
-                          child: SafeArea(
-                            right: false,
-                            child: SizedBox(
-                              width: 80,
-                              height: double.infinity,
-                              child: Column(
-                                children: [
-                                  const SizedBox(height: 16),
-                                  Image.asset(
-                                    'assets/icons/preview/brand-${context.isDark ? 'dark' : 'light'}.png',
-                                    width: 48,
-                                    height: 48,
-                                    semanticLabel: 'Journal',
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Expanded(
-                                    child: SingleChildScrollView(
-                                      child: SizedBox(
-                                        height: 304,
-                                        child: NavigationRail(
-                                          // У Rail нет параметра длительности. При
-                                          // уменьшенном движении новое выбранное
-                                          // положение сразу монтируется готовым.
-                                          key: ValueKey(reduced ? _tab : -1),
-                                          minWidth: 80,
-                                          selectedIndex: _tab,
-                                          onDestinationSelected: _select,
-                                          labelType:
-                                              NavigationRailLabelType.all,
-                                          destinations: [
-                                            for (
-                                              var i = 0;
-                                              i < _items.length;
-                                              i++
-                                            )
-                                              NavigationRailDestination(
-                                                icon: _navAnchor(
-                                                  i,
-                                                  Icon(_items[i].$1),
-                                                ),
-                                                selectedIcon: _navAnchor(
-                                                  i,
-                                                  Icon(_items[i].$2),
-                                                ),
-                                                label: SizedBox(
-                                                  width: 64,
-                                                  child: FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    child: Text(_items[i].$3),
-                                                  ),
-                                                ),
+            Scaffold(
+              body: Row(
+                children: [
+                  if (wide)
+                    ColoredBox(
+                      color: context.cs.surfaceContainer,
+                      child: SafeArea(
+                        right: false,
+                        child: SizedBox(
+                          width: 80,
+                          height: double.infinity,
+                          child: Column(
+                            children: [
+                              const SizedBox(height: 16),
+                              Image.asset(
+                                'assets/icons/preview/brand-${context.isDark ? 'dark' : 'light'}.png',
+                                width: 48,
+                                height: 48,
+                                semanticLabel: 'Journal',
+                              ),
+                              const SizedBox(height: 12),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  child: SizedBox(
+                                    height: 304,
+                                    child: NavigationRail(
+                                      // У Rail нет параметра длительности. При
+                                      // уменьшенном движении новое выбранное
+                                      // положение сразу монтируется готовым.
+                                      key: ValueKey(reduced ? _tab : -1),
+                                      minWidth: 80,
+                                      selectedIndex: _tab,
+                                      onDestinationSelected: _select,
+                                      labelType: NavigationRailLabelType.all,
+                                      destinations: [
+                                        for (var i = 0; i < _items.length; i++)
+                                          NavigationRailDestination(
+                                            icon: _navAnchor(
+                                              i,
+                                              Icon(_items[i].$1),
+                                            ),
+                                            selectedIcon: _navAnchor(
+                                              i,
+                                              Icon(_items[i].$2),
+                                            ),
+                                            label: SizedBox(
+                                              width: 64,
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Text(_items[i].$3),
                                               ),
-                                          ],
-                                        ),
-                                      ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
-                                  const TourAnchor(
-                                    target: TourTarget.settings,
-                                    child: SettingsButton(),
-                                  ),
-                                  const SizedBox(height: 8),
-                                ],
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        const SizedBox.shrink(),
-                      Expanded(child: body),
-                    ],
-                  ),
-                  bottomNavigationBar: wide
-                      ? null
-                      : NavigationBar(
-                          key: ValueKey(reduced),
-                          animationDuration: reduced
-                              ? Duration.zero
-                              : Motion.medium,
-                          selectedIndex: _tab,
-                          onDestinationSelected: _select,
-                          destinations: [
-                            for (var i = 0; i < _items.length; i++)
-                              _navAnchor(
-                                i,
-                                NavigationDestination(
-                                  icon: Icon(_items[i].$1),
-                                  selectedIcon: Icon(_items[i].$2),
-                                  label: _items[i].$3,
                                 ),
                               ),
+                              const TourAnchor(
+                                target: TourTarget.settings,
+                                child: SettingsButton(),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  Expanded(child: body),
+                ],
+              ),
+              bottomNavigationBar: wide && !_tour.active
+                  ? null
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_tour.active)
+                          SafeArea(
+                            top: false,
+                            bottom: wide,
+                            child: TourOverlay(controller: _tour),
+                          ),
+                        if (!wide)
+                          NavigationBar(
+                            key: ValueKey(reduced),
+                            animationDuration: reduced
+                                ? Duration.zero
+                                : Motion.medium,
+                            selectedIndex: _tab,
+                            onDestinationSelected: _select,
+                            destinations: [
+                              for (var i = 0; i < _items.length; i++)
+                                _navAnchor(
+                                  i,
+                                  NavigationDestination(
+                                    icon: Icon(_items[i].$1),
+                                    selectedIcon: Icon(_items[i].$2),
+                                    label: _items[i].$3,
+                                  ),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
+              floatingActionButtonAnimator:
+                  FloatingActionButtonAnimator.noAnimation,
+              // Постоянный внешний узел: Scaffold не добавляет свою
+              // анимацию появления поверх нашей смены кнопок.
+              floatingActionButton: SizedBox(
+                child: reduced
+                    ? _fab(context)
+                    : AnimatedSwitcher(
+                        duration: Motion.short,
+                        switchInCurve: Motion.effects,
+                        switchOutCurve: Motion.accelerate,
+                        transitionBuilder: (child, animation) =>
+                            FadeTransition(opacity: animation, child: child),
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.bottomRight,
+                          children: [
+                            for (final old in previous)
+                              ExcludeSemantics(
+                                child: ExcludeFocus(
+                                  child: IgnorePointer(child: old),
+                                ),
+                              ),
+                            if (current != null) current,
                           ],
                         ),
-                  floatingActionButtonAnimator:
-                      FloatingActionButtonAnimator.noAnimation,
-                  // Постоянный внешний узел: Scaffold не добавляет свою
-                  // анимацию появления поверх нашей смены кнопок.
-                  floatingActionButton: SizedBox(
-                    child: reduced
-                        ? _fab(context)
-                        : AnimatedSwitcher(
-                            duration: Motion.short,
-                            switchInCurve: Motion.effects,
-                            switchOutCurve: Motion.accelerate,
-                            transitionBuilder: (child, animation) =>
-                                FadeTransition(
-                                  opacity: animation,
-                                  child: child,
-                                ),
-                            layoutBuilder: (current, previous) => Stack(
-                              alignment: Alignment.bottomRight,
-                              children: [
-                                for (final old in previous)
-                                  ExcludeSemantics(
-                                    child: ExcludeFocus(
-                                      child: IgnorePointer(child: old),
-                                    ),
-                                  ),
-                                if (current != null) current,
-                              ],
-                            ),
-                            child: _fab(context),
-                          ),
-                  ),
-                ),
+                        child: _fab(context),
+                      ),
               ),
             ),
             if (_tour.active)
-              TourOverlay(controller: _tour, anchors: _tourAnchors),
+              TourHighlight(target: highlight, anchors: _tourAnchors),
           ],
         ),
       ),

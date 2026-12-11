@@ -62,6 +62,7 @@ class SheetScaffold extends StatelessWidget {
     this.footer,
     this.pinned,
     this.fill = false,
+    this.adaptiveChrome = false,
   });
   final String title;
   final String? subtitle;
@@ -76,6 +77,10 @@ class SheetScaffold extends StatelessWidget {
   /// Занять всю доступную высоту (список меняется при поиске, а шторка не должна «прыгать»).
   final bool fill;
 
+  /// Для поиска на маленьком экране отдаёт место полю и нижнему действию,
+  /// уменьшая необязательную шапку, а не прокручивая весь лист.
+  final bool adaptiveChrome;
+
   @override
   Widget build(BuildContext context) {
     final wide = context.screen.width >= _wideBreakpoint;
@@ -86,82 +91,190 @@ class SheetScaffold extends StatelessWidget {
     // а последний пункт останавливается над ним.
     final tail = keyboard > 0 ? 0.0 : safe;
     final hasFooter = footer != null;
-    return Padding(
-      padding: JournalInsets.only(bottom: keyboard),
-      child: Column(
-        mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+    Widget heading({bool compact = false}) => Padding(
+      padding: compact
+          ? const JournalInsets.fromLTRB(16, 4, 12, 6)
+          : JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
+      child: Row(
         children: [
-          Padding(
-            padding: JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
-            child: Row(
+          if (leading != null && !compact) ...[
+            leading!,
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 14)],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(title, style: context.tt.headlineMedium),
-                      ),
-                      if (subtitle != null)
-                        Padding(
-                          padding: const JournalInsets.only(top: 4),
-                          child: Text(
-                            subtitle!,
-                            style: context.tt.bodyMedium?.copyWith(
-                              color: context.cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                    ],
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: compact
+                        ? context.tt.titleMedium
+                        : context.tt.headlineMedium,
                   ),
                 ),
-                ?trailing,
+                if (subtitle != null && !compact)
+                  Padding(
+                    padding: const JournalInsets.only(top: 4),
+                    child: Text(
+                      subtitle!,
+                      style: context.tt.bodyMedium?.copyWith(
+                        color: context.cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          if (pinned != null)
-            Padding(
-              padding: const JournalInsets.fromLTRB(24, 4, 24, 8),
-              child: pinned,
-            ),
-          Flexible(
-            fit: fill ? FlexFit.tight : FlexFit.loose,
-            child: EdgeFade(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: JournalInsets.fromLTRB(
-                  24,
-                  12,
-                  24,
-                  hasFooter ? 16 : 16 + tail,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                ),
-              ),
-            ),
-          ),
-          if (hasFooter)
-            Container(
-              width: double.infinity,
-              padding: JournalInsets.fromLTRB(24, 12, 24, 16 + tail),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: context.cs.outlineVariant.withValues(alpha: 0.5),
-                  ),
-                ),
-              ),
-              child: footer,
-            ),
+          ?trailing,
         ],
       ),
     );
+    Widget search({bool compact = false}) => Padding(
+      padding: compact
+          ? const JournalInsets.fromLTRB(16, 4, 16, 4)
+          : const JournalInsets.fromLTRB(24, 4, 24, 8),
+      child: pinned,
+    );
+    final result = EdgeFade(
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: JournalInsets.fromLTRB(24, 12, 24, hasFooter ? 16 : 16 + tail),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+    Widget bottom({bool compact = false}) => Container(
+      width: double.infinity,
+      padding: compact
+          ? JournalInsets.fromLTRB(16, 6, 16, 8 + tail)
+          : JournalInsets.fromLTRB(24, 12, 24, 16 + tail),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: context.cs.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+      ),
+      child: footer,
+    );
+
+    return Padding(
+      padding: JournalInsets.only(bottom: keyboard),
+      child: adaptiveChrome
+          ? LayoutBuilder(
+              builder: (context, limits) {
+                final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+                final compact =
+                    limits.maxHeight < 210 + 54 * scale ||
+                    limits.maxWidth / scale < 210;
+                return CustomMultiChildLayout(
+                  delegate: _PinnedSheetLayout(),
+                  children: [
+                    LayoutId(
+                      id: _SheetSlot.heading,
+                      child: LayoutBuilder(
+                        builder: (_, box) {
+                          if (box.maxHeight < 36) {
+                            return const SizedBox.shrink();
+                          }
+                          return FittedBox(
+                            alignment: AlignmentDirectional.topStart,
+                            fit: BoxFit.scaleDown,
+                            child: SizedBox(
+                              width: box.maxWidth,
+                              child: heading(compact: compact),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    if (pinned != null)
+                      LayoutId(
+                        id: _SheetSlot.search,
+                        child: search(compact: compact),
+                      ),
+                    LayoutId(id: _SheetSlot.result, child: result),
+                    if (hasFooter)
+                      LayoutId(
+                        id: _SheetSlot.footer,
+                        child: bottom(compact: compact),
+                      ),
+                  ],
+                );
+              },
+            )
+          : Column(
+              mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                heading(),
+                if (pinned != null) search(),
+                Flexible(
+                  fit: fill ? FlexFit.tight : FlexFit.loose,
+                  child: result,
+                ),
+                if (hasFooter) bottom(),
+              ],
+            ),
+    );
   }
+}
+
+enum _SheetSlot { heading, search, result, footer }
+
+/// Сначала измеряет поле и действие. Заголовок получает только оставшееся
+/// место, поэтому различия метрик шрифтов не прячут закреплённые элементы.
+class _PinnedSheetLayout extends MultiChildLayoutDelegate {
+  _PinnedSheetLayout();
+
+  @override
+  void performLayout(Size size) {
+    Size measure(_SheetSlot slot, double maximum) {
+      return layoutChild(
+        slot,
+        BoxConstraints(
+          minWidth: size.width,
+          maxWidth: size.width,
+          maxHeight: maximum,
+        ),
+      );
+    }
+
+    final hasFooter = hasChild(_SheetSlot.footer);
+    final reservedFooter = hasFooter ? math.min(52.0, size.height / 2) : 0.0;
+    final search = hasChild(_SheetSlot.search)
+        ? measure(_SheetSlot.search, size.height - reservedFooter).height
+        : 0.0;
+    final footer = hasFooter
+        ? measure(_SheetSlot.footer, size.height - search).height
+        : 0.0;
+    final remaining = math.max(0.0, size.height - search - footer);
+    final reserve = math.min(64.0, remaining / 2);
+    final heading = measure(_SheetSlot.heading, remaining - reserve).height;
+    positionChild(_SheetSlot.heading, Offset.zero);
+    if (hasChild(_SheetSlot.search)) {
+      positionChild(_SheetSlot.search, Offset(0, heading));
+    }
+    final resultTop = heading + search;
+    layoutChild(
+      _SheetSlot.result,
+      BoxConstraints.tightFor(
+        width: size.width,
+        height: math.max(0, size.height - resultTop - footer),
+      ),
+    );
+    positionChild(_SheetSlot.result, Offset(0, resultTop));
+    if (hasFooter) {
+      positionChild(_SheetSlot.footer, Offset(0, size.height - footer));
+    }
+  }
+
+  @override
+  bool shouldRelayout(covariant _PinnedSheetLayout oldDelegate) => false;
 }
 
 /// Мягкое затухание краёв прокручиваемого списка: содержимое не «обрезается» резко

@@ -1,14 +1,11 @@
-import 'package:material_ui/material_ui.dart';
-
-enum TourCue { none, swipeH, tap, hold, swipeL, pull }
-
 enum TourTarget {
   dayCard('day-card', 0),
   quickActions('quick-actions', 0),
   dayStrip('day-strip', 1),
   lessonOpen('lesson-open', 1),
   lessonHold('lesson-hold', 1),
-  taskSwipe('task-swipe', 0),
+  // Старый идентификатор сохраняет преемственность сценариев галереи.
+  taskOpen('task-swipe', 0),
   pullRefresh('pull-refresh', 1),
   tabs('tabs', 2),
   settings('settings', 0),
@@ -20,79 +17,57 @@ enum TourTarget {
 }
 
 class TourStep {
-  const TourStep(
-    this.target,
-    this.title,
-    this.body,
-    this.icon, [
-    this.cue = TourCue.none,
-  ]);
+  const TourStep(this.target, this.title, this.body);
 
   final TourTarget target;
   final String title;
   final String body;
-  final IconData icon;
-  final TourCue cue;
 
   static const all = [
     TourStep(
       TourTarget.dayCard,
       'Ход дня',
-      'Текущая пара, минуты до её конца и весь день по звонкам. Стрелка в углу сворачивает карточку в тонкую полоску.',
-      Icons.schedule_rounded,
+      'Нажмите стрелку, чтобы свернуть или развернуть карточку.',
     ),
     TourStep(
       TourTarget.quickActions,
       'Быстрые действия',
-      'Отметка, снятие пропуска и пометка — без захода в расписание.',
-      Icons.bolt_outlined,
+      'Нажмите «Отметка», чтобы открыть форму. Сохранять ничего не нужно.',
     ),
     TourStep(
       TourTarget.dayStrip,
       'Лента дней',
-      'Листайте ленту или само расписание влево и вправо — откроется соседний день. Сб и Вс отмечены красным.',
-      Icons.calendar_today_outlined,
-      TourCue.swipeH,
+      'Выберите другую дату или проведите по ленте вбок.',
     ),
     TourStep(
       TourTarget.lessonOpen,
-      'Откройте пару',
-      'Нажмите на пару: подробности, пропуск, отметка и пометка — в одной шторке.',
-      Icons.touch_app_outlined,
-      TourCue.tap,
+      'Подробности пары',
+      'Нажмите пару, чтобы открыть подробности.',
     ),
     TourStep(
       TourTarget.lessonHold,
-      'Удержите пару',
-      'Короткое удержание отмечает пропуск или снимает его — без лишних шагов.',
-      Icons.pan_tool_alt_outlined,
-      TourCue.hold,
+      'Быстрый пропуск',
+      'Удержите выделенную пару, чтобы открыть выбор причины. Сохранять не нужно.',
     ),
     TourStep(
-      TourTarget.taskSwipe,
-      'Смахните запись',
-      'Смахните запись влево в журнале или списке заданий, чтобы удалить. Отменить можно в сообщении внизу.',
-      Icons.swipe_left_outlined,
-      TourCue.swipeL,
+      TourTarget.taskOpen,
+      'Задание',
+      'Нажмите на задание, чтобы открыть его.',
     ),
     TourStep(
       TourTarget.pullRefresh,
-      'Потяните вниз',
-      'Потяните список вниз — расписание обновится с сайта колледжа.',
-      Icons.refresh_rounded,
-      TourCue.pull,
+      'Обновление',
+      'Потяните список пар вниз, чтобы обновить расписание.',
     ),
     TourStep(
       TourTarget.tabs,
       'Отметки и пропуски',
-      'Средний балл по предметам и учёт пропусков — в двух последних вкладках.',
-      Icons.star_outline_rounded,
+      'Откройте вкладку «Пропуски» на панели навигации.',
     ),
     TourStep(
       TourTarget.settings,
       'Настройки',
-      'Тема, звонки, копии данных и этот тур. Пройти его снова можно в разделе «Поведение».',
-      Icons.settings_outlined,
+      'Откройте настройки. Повторить тур можно в разделе «Поведение».',
     ),
   ];
 }

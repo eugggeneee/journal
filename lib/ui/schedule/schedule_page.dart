@@ -224,6 +224,12 @@ class _SchedulePageState extends State<SchedulePage>
     }
   }
 
+  void _chooseTourDay(DateTime d) {
+    final changed = !sameDay(_selected, d);
+    _jumpTo(d);
+    if (changed) TourScope.report(context, TourTarget.dayStrip);
+  }
+
   void _selectDate(int i) {
     final date = _dateAt(i);
     if (!sameDay(_selected, date)) {
@@ -505,7 +511,7 @@ class _SchedulePageState extends State<SchedulePage>
           onPageChanged: (w) {
             if (w == _weekIndex(_indexOf(_selected))) return;
             final index = w * 7 - (_first.weekday - 1) + _selected.weekday - 1;
-            _jumpTo(_dateAt(index.clamp(0, _total - 1)));
+            _chooseTourDay(_dateAt(index.clamp(0, _total - 1)));
           },
           itemBuilder: (context, w) => Padding(
             padding: const JournalInsets.symmetric(horizontal: 16),
@@ -524,7 +530,7 @@ class _SchedulePageState extends State<SchedulePage>
                           selected: sameDay(d, _selected),
                           marked:
                               marked.contains(ymd(d)) || noted.contains(ymd(d)),
-                          onTap: () => _jumpTo(d),
+                          onTap: () => _chooseTourDay(d),
                         );
                       },
                     ),

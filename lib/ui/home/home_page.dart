@@ -1032,13 +1032,16 @@ class _TasksBlock extends StatelessWidget {
           for (var i = 0; i < shown.length; i++)
             TourAnchor(
               key: ValueKey('home-task-anchor-${shown[i].id}'),
-              target: TourTarget.taskSwipe,
+              target: TourTarget.taskOpen,
               enabled: i == 0,
               child: SegmentCard(
                 key: ValueKey('home-task-${shown[i].id}'),
                 index: i,
                 count: shown.length,
-                onTap: () => showTaskSheet(context, edit: shown[i]),
+                onTap: () {
+                  showTaskSheet(context, edit: shown[i]);
+                  if (i == 0) TourScope.report(context, TourTarget.taskOpen);
+                },
                 child: TaskSummary(task: shown[i], store: store),
               ),
             ),

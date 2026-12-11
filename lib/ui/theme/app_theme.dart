@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/palette.dart';
@@ -57,7 +58,7 @@ class AppTheme {
   /// (не пересобирается при каждом изменении отметок и пропусков).
   static ThemeData themeFor(String id, Brightness b) {
     final s = schemeFor(id, b);
-    final key = '$id|${b.name}';
+    final key = '$id|${b.name}|${defaultTargetPlatform.name}';
     final cached = _themeCache[key];
     if (cached != null && identical(_schemeCache[key], s)) return cached;
     final t = build(s);
@@ -125,15 +126,27 @@ class AppTheme {
       extensions: [accents],
       scaffoldBackgroundColor: s.surface,
       textTheme: type,
-      // Вложенный экран мягко входит поверх неподвижной предыдущей страницы.
-      pageTransitionsTheme: const PageTransitionsTheme(
+      // На iOS — жест от края с отменой, на Android — системный predictive back.
+      pageTransitionsTheme: PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: SlidePageTransitionsBuilder(),
-          TargetPlatform.iOS: SlidePageTransitionsBuilder(),
-          TargetPlatform.macOS: SlidePageTransitionsBuilder(),
-          TargetPlatform.windows: SlidePageTransitionsBuilder(),
-          TargetPlatform.linux: SlidePageTransitionsBuilder(),
-          TargetPlatform.fuchsia: SlidePageTransitionsBuilder(),
+          TargetPlatform.android: const JournalPageTransitionsBuilder(
+            PredictiveBackPageTransitionsBuilder(),
+          ),
+          TargetPlatform.iOS: JournalPageTransitionsBuilder(
+            const PageTransitionsTheme().builders[TargetPlatform.iOS]!,
+          ),
+          TargetPlatform.macOS: JournalPageTransitionsBuilder(
+            const PageTransitionsTheme().builders[TargetPlatform.iOS]!,
+          ),
+          TargetPlatform.windows: const JournalPageTransitionsBuilder(
+            FadeForwardsPageTransitionsBuilder(),
+          ),
+          TargetPlatform.linux: const JournalPageTransitionsBuilder(
+            FadeForwardsPageTransitionsBuilder(),
+          ),
+          TargetPlatform.fuchsia: const JournalPageTransitionsBuilder(
+            FadeForwardsPageTransitionsBuilder(),
+          ),
         },
       ),
       appBarTheme: AppBarTheme(

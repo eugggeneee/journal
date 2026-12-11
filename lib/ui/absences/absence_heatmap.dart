@@ -300,31 +300,22 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
               child: AnimatedSwitcher(
                 duration: context.motion(Motion.medium),
                 switchInCurve: Motion.decelerate,
-                switchOutCurve: Motion.fadeOut,
                 transitionBuilder: (child, anim) => FadeTransition(
                   opacity: anim,
                   child: SlideTransition(
                     position: anim.drive(
                       Tween<Offset>(
-                        begin: Offset(0.06 * _direction, 0),
+                        begin: Offset(0.035 * _direction, 0),
                         end: Offset.zero,
                       ),
                     ),
+                    transformHitTests: false,
                     child: child,
                   ),
                 ),
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    if (previous.isNotEmpty)
-                      IgnorePointer(
-                        child: ExcludeSemantics(
-                          child: ExcludeFocus(child: previous.last),
-                        ),
-                      ),
-                    if (current != null) current,
-                  ],
-                ),
+                // Два месяца не накладывают числа друг на друга.
+                layoutBuilder: (current, _) =>
+                    ClipRect(child: current ?? const SizedBox.shrink()),
                 child: grid,
               ),
             ),

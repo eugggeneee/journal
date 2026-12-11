@@ -1,0 +1,189 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/data/store.dart';
+import 'package:journal/logic/schedule/schedule_service.dart';
+import 'package:journal/ui/app/scope.dart';
+import 'package:journal/ui/onboarding/onboarding.dart';
+import 'package:journal/ui/settings/bells_page.dart';
+import 'package:journal/ui/theme/app_theme.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _GroupFixture extends ScheduleService {
+  @override
+  Future<({List<String> groups, bool offline})> listGroups() async =>
+      (groups: [for (var i = 101; i < 150; i++) '$i'], offline: false);
+}
+
+Future<AppStore> _mount(
+  WidgetTester tester, {
+  required Size size,
+  required FakeViewPadding safe,
+  required String group,
+  double textScale = 2,
+  bool reduceMotion = true,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final store = await AppStore.load();
+  store.settings
+    ..group = group
+    ..haptics = false;
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  tester.view.viewPadding = safe;
+  tester.view.padding = safe;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.themeFor('auto', Brightness.light),
+      builder: (context, child) => StoreScope(
+        store: store,
+        repo: ScheduleRepo(store, service: _GroupFixture()),
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: reduceMotion,
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: child!,
+        ),
+      ),
+      home: const OnboardingFlow(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return store;
+}
+
+const _pickKey = ValueKey('start-group-picker');
+const _bellsKey = ValueKey('start-bell-times');
+
+void _visibleActions(
+  WidgetTester tester, {
+  required Size size,
+  required FakeViewPadding safe,
+}) {
+  final footer = find.widgetWithText(FilledButton, 'Продолжить');
+  final footerTop = tester.getTopLeft(footer).dy;
+  final verticalScroll = find
+      .byWidgetPredicate(
+        (w) =>
+            w is Scrollable &&
+            (w.axisDirection == AxisDirection.down ||
+                w.axisDirection == AxisDirection.up),
+      )
+      .hitTestable();
+  expect(verticalScroll, findsNothing);
+  for (final key in [_pickKey, _bellsKey]) {
+    final action = find.byKey(key);
+    expect(action.hitTestable(), findsOneWidget);
+    final box = tester.getRect(action);
+    expect(box.top, greaterThanOrEqualTo(safe.top));
+    expect(box.bottom, lessThan(footerTop));
+    expect(box.left, greaterThanOrEqualTo(safe.left));
+    expect(box.right, lessThanOrEqualTo(size.width - safe.right));
+    expect(box.height, greaterThanOrEqualTo(48));
+  }
+  expect(tester.takeException(), isNull);
+}
+
+void main() {
+  testWidgets('быстрое повторное нажатие не пролистывает два шага', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      size: const Size(393, 852),
+      safe: const FakeViewPadding(top: 30, bottom: 20),
+      group: '',
+      reduceMotion: false,
+      textScale: 1,
+    );
+    final next = find.widgetWithText(FilledButton, 'Продолжить');
+    final controller = tester
+        .widget<PageView>(find.byType(PageView))
+        .controller!;
+    await tester.tap(next);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(controller.page, inExclusiveRange(.5, 1));
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(controller.page, 1);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(controller.page, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (size, safe) in [
+    (const Size(320, 480), const FakeViewPadding(top: 36, bottom: 34)),
+    (
+      const Size(480, 320),
+      const FakeViewPadding(top: 18, left: 32, right: 32, bottom: 24),
+    ),
+    (const Size(360, 640), const FakeViewPadding(top: 32, bottom: 34)),
+    (const Size(320, 510), const FakeViewPadding(top: 34, bottom: 24)),
+    (
+      const Size(568, 320),
+      const FakeViewPadding(top: 12, left: 24, right: 24, bottom: 22),
+    ),
+  ]) {
+    testWidgets('до выбора группы обе кнопки видны, 200%: $size', (
+      tester,
+    ) async {
+      await _mount(tester, size: size, safe: safe, group: '');
+      final next = find.widgetWithText(FilledButton, 'Продолжить');
+      for (var page = 0; page < 2; page++) {
+        await tester.tap(next);
+        await tester.pumpAndSettle();
+      }
+      _visibleActions(tester, size: size, safe: safe);
+      expect(tester.widget<FilledButton>(next).onPressed, isNull);
+    });
+    testWidgets('оба действия без прокрутки, 200%: $size', (tester) async {
+      await _mount(tester, size: size, safe: safe, group: '101');
+      _visibleActions(tester, size: size, safe: safe);
+      await tester.tap(find.byKey(_bellsKey));
+      await tester.pumpAndSettle();
+      expect(find.byType(BellsPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('первый запуск, выбор группы с клавиатурой, две видимые кнопки', (
+    tester,
+  ) async {
+    const size = Size(320, 610);
+    const safe = FakeViewPadding(top: 34, bottom: 24);
+    final store = await _mount(tester, size: size, safe: safe, group: '');
+    final next = find.widgetWithText(FilledButton, 'Продолжить');
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    _visibleActions(tester, size: size, safe: safe);
+    await tester.tap(find.byKey(_bellsKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(BellsPage), findsNothing);
+    await tester.tap(find.byKey(_pickKey));
+    await tester.pumpAndSettle();
+    final search = find.byType(TextField);
+    expect(search.hitTestable(), findsOneWidget);
+    await tester.tap(search);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 258);
+    tester.view.padding = const FakeViewPadding(top: 34);
+    await tester.enterText(search, '999');
+    await tester.pumpAndSettle();
+    final use = find.widgetWithText(FilledButton, 'Использовать группу 999');
+    expect(search.hitTestable(), findsOneWidget);
+    expect(use.hitTestable(), findsOneWidget);
+    expect(tester.getRect(use).bottom, lessThanOrEqualTo(size.height - 258));
+    expect(tester.takeException(), isNull);
+    await tester.tap(use);
+    tester.view.resetViewInsets();
+    tester.view.padding = safe;
+    await tester.pumpAndSettle();
+    expect(store.settings.group, '999');
+    _visibleActions(tester, size: size, safe: safe);
+    expect(tester.widget<FilledButton>(next).onPressed, isNull);
+  });
+}

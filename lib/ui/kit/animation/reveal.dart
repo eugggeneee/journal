@@ -177,7 +177,7 @@ class Swap extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
     duration: context.motion(duration ?? Motion.short),
-    switchInCurve: Motion.decelerate,
+    switchInCurve: Motion.fadeIn,
     switchOutCurve: Motion.fadeOut,
     transitionBuilder: (child, anim) => FadeTransition(
       opacity: anim,
@@ -206,18 +206,13 @@ class PopIn extends StatelessWidget {
     if (context.reduceMotion) return c ?? const SizedBox.shrink();
     return AnimatedSwitcher(
       duration: Motion.ms(340),
-      reverseDuration: Motion.short,
-      switchInCurve: Motion.spring,
-      switchOutCurve: Curves.easeInCubic,
+      switchInCurve: Motion.fadeIn,
+      switchOutCurve: Motion.fadeOut,
       transitionBuilder: (child, anim) => ScaleTransition(
-        scale: anim.drive(Tween(begin: .91, end: 1.0)),
-        // Кривая с пружинкой выходит за 0…1: для прозрачности значение сначала ограничивается.
-        child: FadeTransition(
-          opacity: anim.clamped.drive(
-            CurveTween(curve: const Interval(0.0, 0.6)),
-          ),
-          child: child,
-        ),
+        scale: anim
+            .drive(CurveTween(curve: Motion.spring))
+            .drive(Tween(begin: .94, end: 1.0)),
+        child: FadeTransition(opacity: anim, child: child),
       ),
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.center,

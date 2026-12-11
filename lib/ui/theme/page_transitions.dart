@@ -2,17 +2,36 @@ import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/motion.dart';
 
-/// Короткое проявление экрана поверх неподвижной предыдущей страницы.
-/// Один сдвиг без масштабирования: текст, клавиатура и фон не «прыгают»
-/// при быстрых открытиях и возврате во время входа.
-class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
-  const SlidePageTransitionsBuilder();
+/// Навигация использует жесты и механику переходов платформы. Настройка
+/// движения подменяет значения анимаций, а не стек маршрутов и не их экраны.
+class JournalPageTransitionsBuilder extends PageTransitionsBuilder {
+  const JournalPageTransitionsBuilder(this.platformMotion);
+
+  final PageTransitionsBuilder platformMotion;
 
   @override
-  Duration get transitionDuration => Motion.page;
+  Duration get transitionDuration =>
+      Motion.ms(platformMotion.transitionDuration.inMilliseconds);
 
   @override
-  Duration get reverseTransitionDuration => Motion.medium;
+  Duration get reverseTransitionDuration =>
+      Motion.ms(platformMotion.reverseTransitionDuration.inMilliseconds);
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition {
+    final transition = platformMotion.delegatedTransition;
+    if (transition == null) return null;
+    return (context, animation, secondaryAnimation, allowSnapshotting, child) {
+      final reduce = context.reduceMotion;
+      return transition(
+        context,
+        reduce ? kAlwaysCompleteAnimation : animation,
+        reduce ? kAlwaysDismissedAnimation : secondaryAnimation,
+        allowSnapshotting,
+        child,
+      );
+    };
+  }
 
   @override
   Widget buildTransitions<T>(
@@ -21,53 +40,94 @@ class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _RouteReveal(animation: animation, child: child);
+  ) => _RouteMotionPreference(
+    animation: animation,
+    secondary: secondaryAnimation,
+    child: child,
+    builder: (context, primary, secondary, child) => platformMotion
+        .buildTransitions(route, context, primary, secondary, child),
+  );
 }
 
-class _RouteReveal extends StatefulWidget {
-  const _RouteReveal({required this.animation, required this.child});
+typedef _RouteBuilder = Widget Function(
+  BuildContext context,
+  Animation<double> animation,
+  Animation<double> secondary,
+  Widget child,
+);
+
+class _RouteMotionPreference extends StatefulWidget {
+  const _RouteMotionPreference({
+    required this.animation,
+    required this.secondary,
+    required this.builder,
+    required this.child,
+  });
+
   final Animation<double> animation;
+  final Animation<double> secondary;
+  final _RouteBuilder builder;
   final Widget child;
 
   @override
-  State<_RouteReveal> createState() => _RouteRevealState();
+  State<_RouteMotionPreference> createState() => _RouteMotionPreferenceState();
 }
 
-class _RouteRevealState extends State<_RouteReveal> {
-  AnimationStatus? _suppressed;
+class _RouteMotionPreferenceState extends State<_RouteMotionPreference> {
+  bool _settledVisually = false;
+
+  bool get _moving =>
+      widget.animation.isAnimating || widget.secondary.isAnimating;
+
+  void _onStatus(AnimationStatus _) {
+    if (!_moving && _settledVisually && mounted) {
+      setState(() => _settledVisually = false);
+    }
+  }
+
+  void _listen() {
+    widget.animation.addStatusListener(_onStatus);
+    widget.secondary.addStatusListener(_onStatus);
+  }
+
+  void _unlisten(_RouteMotionPreference old) {
+    old.animation.removeStatusListener(_onStatus);
+    old.secondary.removeStatusListener(_onStatus);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(_RouteMotionPreference old) {
+    super.didUpdateWidget(old);
+    if (old.animation != widget.animation ||
+        old.secondary != widget.secondary) {
+      _unlisten(old);
+      _listen();
+      _settledVisually = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _unlisten(widget);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final animate = !context.reduceMotion;
-    final expressive = animate && Motion.level == 0;
-    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    final animation = widget.animation;
-    return AnimatedBuilder(
-      animation: animation,
-      child: widget.child,
-      builder: (context, child) {
-        final status = animation.status;
-        final moving =
-            status == AnimationStatus.forward ||
-            status == AnimationStatus.reverse;
-        if (!animate && moving) {
-          _suppressed = status;
-        } else if (_suppressed != status || !moving) {
-          _suppressed = null;
-        }
-        // Не возвращаем видимый переход после мгновенного окончания,
-        // даже если системный режим успели снова поменять в том же кадре.
-        final value = _suppressed == null
-            ? animation.value
-            : (status == AnimationStatus.reverse ? 0.0 : 1.0);
-        final fade = Motion.effects.transform(value);
-        final spatial = Motion.decelerate.transform(value);
-        // Прежняя страница не меняет геометрию при появлении следующей.
-        return Transform.translate(
-          offset: Offset(expressive ? direction * (1 - spatial) * 24 : 0, 0),
-          child: Opacity(opacity: fade, child: child),
-        );
-      },
+    final reduce = context.reduceMotion;
+    if (reduce && _moving) _settledVisually = true;
+    final still = reduce || _settledVisually;
+    return widget.builder(
+      context,
+      still ? kAlwaysCompleteAnimation : widget.animation,
+      still ? kAlwaysDismissedAnimation : widget.secondary,
+      widget.child,
     );
   }
 }

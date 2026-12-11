@@ -48,14 +48,29 @@ class DayTimeline extends StatelessWidget {
         .firstOrNull;
     final darker = darkerLessons(slots);
     final rows = <Widget>[];
-    var lessonIndex = 0;
-    Widget anchor(Widget card) {
-      final i = lessonIndex++;
-      if (i >= 2 || !tourAnchorsEnabled) return card;
-      return TourAnchor(
-        target: i == 0 ? TourTarget.lessonOpen : TourTarget.lessonHold,
-        child: card,
-      );
+    final displayOrder = [
+      ...timed,
+      for (final slot in numbered)
+        if (profile[slot.number] == null) slot,
+    ];
+    // Для упражнения на удержание берём пару без пропуска. Так обычное
+    // удержание откроет выбор причины, а не снимет существующую запись.
+    final first = displayOrder.firstOrNull;
+    final hold = displayOrder
+        .skip(1)
+        .where((slot) => store.absenceFor(date, slot.number) == null)
+        .firstOrNull;
+    TourTarget? practice(LessonSlot slot) => !tourAnchorsEnabled
+        ? null
+        : identical(slot, first)
+        ? TourTarget.lessonOpen
+        : identical(slot, hold)
+        ? TourTarget.lessonHold
+        : null;
+
+    Widget anchor(LessonSlot slot, Widget card) {
+      final target = practice(slot);
+      return target == null ? card : TourAnchor(target: target, child: card);
     }
 
     for (var i = 0; i < timed.length; i++) {
@@ -84,7 +99,9 @@ class DayTimeline extends StatelessWidget {
         }
       }
       final card = anchor(
+        slot,
         LessonCard(
+          tourTarget: practice(slot),
           slot: slot,
           date: date,
           store: store,
@@ -127,7 +144,9 @@ class DayTimeline extends StatelessWidget {
         Padding(
           padding: const JournalInsets.symmetric(vertical: 3),
           child: anchor(
+            slot,
             LessonCard(
+              tourTarget: practice(slot),
               slot: slot,
               date: date,
               store: store,

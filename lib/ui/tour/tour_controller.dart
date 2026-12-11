@@ -4,7 +4,7 @@ import 'tour_steps.dart';
 
 typedef TourPrepare = Future<bool> Function(TourTarget target);
 
-/// Навигация тура не посылает приложению касания и не меняет его записи.
+/// Подсказка слушает реальные действия, не посылая синтетические касания.
 class TourController extends ChangeNotifier {
   TourController({required this.prepare, required this.onFinished});
   final TourPrepare prepare;
@@ -14,6 +14,7 @@ class TourController extends ChangeNotifier {
   int _generation = 0;
   bool _active = false;
   bool _busy = false;
+  final _practiced = <TourTarget>{};
 
   bool get active => _active;
   bool get busy => _busy;
@@ -22,6 +23,12 @@ class TourController extends ChangeNotifier {
   int get index => _index;
   int get count => _available.length;
   bool get isLast => index + 1 >= count;
+  bool get practiced => _practiced.contains(step?.target);
+
+  void report(TourTarget target) {
+    if (!active || busy || step?.target != target) return;
+    if (_practiced.add(target)) notifyListeners();
+  }
 
   Future<void> start({Iterable<TourTarget> omit = const []}) async {
     if (_active) return;
@@ -31,6 +38,7 @@ class TourController extends ChangeNotifier {
     ];
     if (_available.isEmpty) return;
     _index = 0;
+    _practiced.clear();
     _active = true;
     await _move(0, 1);
   }

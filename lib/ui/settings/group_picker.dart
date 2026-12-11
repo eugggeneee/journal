@@ -158,6 +158,7 @@ class _GroupSheetState extends State<GroupSheet> {
             ? 'Выберите из списка или введите номер'
             : 'Сейчас: ${widget.selected}',
         fill: true,
+        adaptiveChrome: true,
         pinned: TextField(
           controller: _q,
           keyboardType: TextInputType.number,
@@ -251,6 +252,17 @@ class _GroupTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    // Одинаковая геометрия касания; выбранная капсула компактнее слева.
+    final shape = RoundedRectangleBorder(
+      borderRadius: selected
+          ? const BorderRadiusDirectional.only(
+              topStart: Radius.circular(17),
+              bottomStart: Radius.circular(17),
+              topEnd: Radius.circular(26),
+              bottomEnd: Radius.circular(26),
+            )
+          : BorderRadius.circular(26),
+    );
     void tap() {
       Haptics.selection();
       onTap();
@@ -265,22 +277,25 @@ class _GroupTile extends StatelessWidget {
       child: Material(
         animationDuration: context.motion(Motion.short),
         color: selected ? cs.primaryContainer : cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(8),
-        clipBehavior: Clip.antiAlias,
+        shape: shape,
         child: InkWell(
+          customBorder: shape,
           onTap: tap,
           child: SizedBox(
             height: 52,
-            child: Center(
-              child: AnimatedDefaultTextStyle(
-                duration: context.motion(Motion.short),
-                curve: Motion.standard,
-                maxLines: 1,
-                style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
-                  fontWeight: JournalType.heading,
-                  color: selected ? cs.onPrimaryContainer : cs.onSurface,
+            child: Padding(
+              padding: const JournalInsets.symmetric(horizontal: 8),
+              child: Center(
+                child: AnimatedDefaultTextStyle(
+                  duration: context.motion(Motion.short),
+                  curve: Motion.standard,
+                  maxLines: 1,
+                  style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
+                    fontWeight: JournalType.heading,
+                    color: selected ? cs.onPrimaryContainer : cs.onSurface,
+                  ),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
                 ),
-                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
               ),
             ),
           ),
