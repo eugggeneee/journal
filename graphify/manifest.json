@@ -1,6 +1,6 @@
 {
-  "commit": "33e4ebba612a229d9311bfd01dd3ddad6cf81723",
-  "date": "2026-12-11T07:38:27+01:00",
+  "commit": "b6ec5a0b6cb2afadc3e10742d02c9cbfe46fb802",
+  "date": "2026-12-11T07:42:02+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -47,7 +47,7 @@
     ".github/releases/v1.0.4-beta.13.md": "a0c9809300b763f549ab340a96ed57e025ad29d9",
     ".github/releases/v1.0.4-beta.14.md": "e2db2f2c76ef20dbba907bf4d04c8265afd21984",
     ".github/releases/v1.0.4-beta.15.md": "ce6e637c078f71c68111071929f26b82dddc9db3",
-    ".github/releases/v1.0.4-beta.16.md": "8bb2e0825bcbd323c7c221b7ca016f21a4fd11ee",
+    ".github/releases/v1.0.4-beta.16.md": "988ee68e8295bfdaa22a28764d4aea3564973706",
     ".github/releases/v1.0.4-beta.2.md": "7350bfaa1dc2dd26cf893e857f35ee3690cedca2",
     ".github/releases/v1.0.4-beta.3.md": "b784ecc9be4a89ca0b25dee8c07f9c8558c49f57",
     ".github/releases/v1.0.4-beta.4.md": "fb67bf17cf43179c35557bd2a69c05bb033a4bcc",
@@ -592,7 +592,7 @@
     "lib/ui/settings/bells_page.dart": "120feff686b26e6941976bde6f2ce2dec6d21dc8",
     "lib/ui/settings/bells_sheet.dart": "9b254cd1bb6286d31aa1ab594057dc69efd62863",
     "lib/ui/settings/data_settings.dart": "fa52ead7d32b576997dc67c17491594c920c8fc1",
-    "lib/ui/settings/group_picker.dart": "27102aec22299ed5f8c7f3f2f35141f5c82de89b",
+    "lib/ui/settings/group_picker.dart": "39a85e444d1570a64b5e3f52695e1bb6c8996a75",
     "lib/ui/settings/home_layout_page.dart": "5aff8544218f3db69a66426052c89a7a18fd5282",
     "lib/ui/settings/schedule_settings.dart": "039e23027e9c192210f603fb9eacfaf10be6ddc0",
     "lib/ui/settings/settings_button.dart": "3fdc08cba6af5dd111b81bdd7cd08fa242238858",
@@ -671,6 +671,7 @@
     "test/ui/colors_test.dart": "41acd0f80082d59f29958cdb360c3c2d07ff73cd",
     "test/ui/day_metrics_test.dart": "21c6909fb288221642e71346edd8d8810238d8ee",
     "test/ui/day_views_test.dart": "4eb3d02d29ba518bb9064abfc64dfd13de9bf1c5",
+    "test/ui/group_picker_expressive_test.dart": "ae6698ca557dafe9272c8fe314a51d37e57e9b7a",
     "test/ui/home_countdown_wrap_test.dart": "16423b9a4a17e1940444f303358ab49a15c601eb",
     "test/ui/home_schedule_motion_test.dart": "1bc2468fd17ef2d0c04b992a66a45dd352979800",
     "test/ui/motion_primitives_test.dart": "84e9dced5441198130be4cc435ef2b8b6f716e63",
@@ -683,6 +684,6 @@
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8",
     "test/ui/tour_contours_test.dart": "cdd1daa3c65f6cd6a181b173cfa06fba0efbe9c8"
   },
-  "treeSHA256": "1491c822ccf475a2ed529aef5d6fe849e8c07590a33336333e50c8dfa6eec367",
-  "graphSHA256": "2a14c31729da35d376319721592ce58ae83198cd551af5e8fd59b05f8aceb607"
+  "treeSHA256": "77115d268ce18ad4d2ae39e3501adeec9a7e3a6b8dbcc3da73398542fc8c69e3",
+  "graphSHA256": "5067fe9ba5e7da4cc0f8da8d200fb04b28f4399d26d59ad29a32901d61407c7a"
 }
