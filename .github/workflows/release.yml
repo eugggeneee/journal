@@ -20,12 +20,25 @@ on:
         required: false
         default: false
         type: boolean
+      ios_runner:
+        description: 'Сервер сборки iOS'
+        required: false
+        default: macos-15
+        type: choice
+        options:
+          - macos-15
+          - macos-26-intel
+      ios_preflight:
+        description: 'Проверить сборку iOS для выбранной ветки без публикации'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: ${{ inputs.ios_preflight && 'ios-preflight' || 'release' }}-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -47,16 +60,26 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ (inputs.create_beta && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+          ref: ${{ ((inputs.create_beta || inputs.ios_preflight) && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
       - id: v
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
           CREATE_BETA: ${{ inputs.create_beta || false }}
+          IOS_PREFLIGHT: ${{ inputs.ios_preflight || false }}
         run: |
           set -euo pipefail
           TAG="${INPUT_TAG:-$REF_NAME}"
           python3 scripts/project/version.py tag "$TAG"
+          if [[ "$IOS_PREFLIGHT" == true ]]; then
+            [[ "$CREATE_BETA" != true && "$GITHUB_REF" == refs/heads/* ]] || {
+              echo 'Для проверки iOS выберите ветку и не включайте создание тега.' >&2; exit 1;
+            }
+            CURRENT_VERSION="$(python3 scripts/project/version.py show)"
+            [[ "${TAG#v}" == "${CURRENT_VERSION%%+*}" ]] || {
+              echo 'Тег проверки iOS должен совпадать с версией приложения.' >&2; exit 1;
+            }
+          fi
           if [[ "$CREATE_BETA" == true ]]; then
             [[ "$GITHUB_REF" == refs/heads/main && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || {
               echo 'Новый beta-тег можно создать только с main.' >&2; exit 1;
@@ -106,6 +129,7 @@ jobs:
 
   android:
     name: Сборка Android
+    if: ${{ !inputs.ios_preflight }}
     needs: [meta, test]
     runs-on: ubuntu-latest
     steps:
@@ -212,7 +236,7 @@ jobs:
   ios:
     name: Сборка iOS
     needs: [meta, test]
-    runs-on: macos-15
+    runs-on: ${{ inputs.ios_runner || 'macos-15' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -268,6 +292,7 @@ jobs:
 
   release:
     name: Публикация релиза
+    if: ${{ !inputs.ios_preflight }}
     needs: [meta, android, ios]
     runs-on: ubuntu-latest
     permissions:
