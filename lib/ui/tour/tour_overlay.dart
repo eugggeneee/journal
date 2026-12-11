@@ -32,6 +32,8 @@ class _TourOverlayState extends State<TourOverlay>
     duration: const Duration(milliseconds: 1600),
   );
   Rect? _rect;
+  TourContour? _contour;
+  bool _needsGeometry = true;
   TourTarget? _lastTarget;
 
   @override
@@ -43,6 +45,7 @@ class _TourOverlayState extends State<TourOverlay>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _needsGeometry = true;
     if (context.reduceMotion || Motion.off || Motion.level == 1) {
       _pulse.stop();
     } else if (!_pulse.isAnimating) {
@@ -58,7 +61,10 @@ class _TourOverlayState extends State<TourOverlay>
       final surface = _surface.currentContext?.findRenderObject();
       if (surface is RenderBox && surface.hasSize) {
         final rect = widget.anchors.rectFor(target, surface);
-        if (rect != null && (_rect != rect || target != _lastTarget)) {
+        if (rect != null &&
+            (_needsGeometry || _rect != rect || target != _lastTarget)) {
+          _needsGeometry = false;
+          final contour = widget.anchors.contourFor(target, surface);
           if (target != _lastTarget) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && !widget.controller.busy) _nextFocus.requestFocus();
@@ -66,6 +72,7 @@ class _TourOverlayState extends State<TourOverlay>
           }
           setState(() {
             _rect = rect;
+            _contour = contour;
             _lastTarget = target;
           });
         }
@@ -87,7 +94,8 @@ class _TourOverlayState extends State<TourOverlay>
   Widget build(BuildContext context) {
     final cs = context.cs;
     final c = widget.controller;
-    final rect = _rect;
+    final contour = _contour;
+    final rect = contour?.bounds ?? _rect;
     final step = c.step;
     final show = step != null && rect != null;
     final visualMotion = !context.reduceMotion && !Motion.off;
@@ -100,7 +108,10 @@ class _TourOverlayState extends State<TourOverlay>
         key: _surface,
         fit: StackFit.expand,
         children: [
-          ModalBarrier(color: show ? null : scrim, dismissible: false),
+          ModalBarrier(
+            color: show && contour != null ? null : scrim,
+            dismissible: false,
+          ),
           if (show)
             TweenAnimationBuilder<Rect?>(
               tween: RectTween(begin: rect, end: rect),
@@ -122,26 +133,27 @@ class _TourOverlayState extends State<TourOverlay>
                     return Stack(
                       fit: StackFit.expand,
                       children: [
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: AnimatedBuilder(
-                              animation: _pulse,
-                              builder: (context, _) => CustomPaint(
-                                painter: _RingPainter(
-                                  box: box,
-                                  radius: step.target.radius,
-                                  primary: cs.primary,
-                                  scrim: scrim,
-                                  inverse: cs.onPrimary,
-                                  surface: cs.surface,
-                                  number: c.index + 1,
-                                  phase: critical ? .7 : _pulse.value,
-                                  cue: step.cue,
+                        if (contour != null)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: AnimatedBuilder(
+                                animation: _pulse,
+                                builder: (context, _) => CustomPaint(
+                                  painter: _RingPainter(
+                                    contour: contour,
+                                    safeTop: padding.top,
+                                    primary: cs.primary,
+                                    scrim: scrim,
+                                    inverse: cs.onPrimary,
+                                    surface: cs.surface,
+                                    number: c.index + 1,
+                                    phase: critical ? .7 : _pulse.value,
+                                    cue: step.cue,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
                         Positioned.fill(
                           child: CustomMultiChildLayout(
                             delegate: _PanelLayout(safe, box, placement),
@@ -459,8 +471,8 @@ class _TourPanel extends StatelessWidget {
 
 class _RingPainter extends CustomPainter {
   const _RingPainter({
-    required this.box,
-    required this.radius,
+    required this.contour,
+    required this.safeTop,
     required this.primary,
     required this.scrim,
     required this.inverse,
@@ -470,51 +482,51 @@ class _RingPainter extends CustomPainter {
     required this.cue,
   });
 
-  final Rect box;
-  final double radius, phase;
+  final TourContour contour;
+  final double phase, safeTop;
   final Color primary, inverse, surface, scrim;
   final int number;
   final TourCue cue;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final clipped = box
-        .inflate(3)
-        .intersect(Rect.fromLTRB(5, 5, size.width - 5, size.height - 5));
-    if (clipped.isEmpty) return;
-    final round = Radius.circular(math.min(radius, clipped.shortestSide / 2));
-    final ring = RRect.fromRectAndRadius(clipped, round);
+    final silhouette = contour.path;
+    final outside = Path.combine(
+      PathOperation.difference,
+      Path()..addRect(Offset.zero & size),
+      silhouette,
+    );
+    canvas.drawPath(outside, Paint()..color = scrim);
+    // Keep the actual pixels inside the component intact. The halo and two
+    // outline weights follow the very same path, entirely outside it.
+    canvas.save();
+    canvas.clipPath(outside);
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(
-      Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(Offset.zero & size)
-        ..addRRect(ring),
-      Paint()..color = scrim,
+      silhouette,
+      stroke
+        ..strokeWidth = 10 + phase * 6
+        ..color = primary.withValues(alpha: .14 - phase * .07),
     );
-    canvas.drawRRect(
-      ring.inflate(2 + phase * 3),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..color = primary.withValues(alpha: .20 * (1 - phase))
-        ..strokeWidth = 6,
+    canvas.drawPath(
+      silhouette,
+      stroke
+        ..strokeWidth = 7
+        ..color = surface.withValues(alpha: .93),
     );
-    canvas.drawRRect(
-      ring,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..color = surface,
-    );
-    canvas.drawRRect(
-      ring,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
+    canvas.drawPath(
+      silhouette,
+      stroke
+        ..strokeWidth = 3.2
         ..color = primary,
     );
+    canvas.restore();
+    final point = contour.badge;
     final center = Offset(
-      (clipped.left + 6).clamp(16.0, math.max(16.0, size.width - 16)),
-      clipped.top.clamp(16.0, math.max(16.0, size.height - 16)),
+      point.dx.clamp(16.0, math.max(16.0, size.width - 16)),
+      point.dy.clamp(safeTop + 16, math.max(safeTop + 16, size.height - 16)),
     );
     final badge = Rect.fromCircle(center: center, radius: 15);
     final shape = MaterialShapeBorder(shape: MaterialShapes.cookie9Sided);
@@ -532,13 +544,13 @@ class _RingPainter extends CustomPainter {
     )..layout();
     label.paint(canvas, center - Offset(label.width / 2, label.height / 2));
     label.dispose();
-    paintTourCue(canvas, clipped, cue, phase, primary, inverse);
+    paintTourCue(canvas, contour.bounds, cue, phase, primary, inverse);
   }
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.box != box ||
-      old.radius != radius ||
+      old.contour != contour ||
+      old.safeTop != safeTop ||
       old.primary != primary ||
       old.inverse != inverse ||
       old.surface != surface ||

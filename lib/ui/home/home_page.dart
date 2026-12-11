@@ -186,14 +186,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             onPressed: () => showGradeSheet(context),
           ),
         const SizedBox(width: 4),
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            color: fg.withValues(alpha: .09),
-            shape: expressiveShape(JournalShape.sunny),
-          ),
-          child: TourAnchor(
-            target: TourTarget.settings,
-            enabled: MediaQuery.sizeOf(context).width < 640,
+        TourAnchor(
+          target: TourTarget.settings,
+          enabled: MediaQuery.sizeOf(context).width < 640,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: fg.withValues(alpha: .09),
+              shape: expressiveShape(JournalShape.sunny),
+            ),
             child: SettingsButton(color: fg),
           ),
         ),
@@ -1012,14 +1012,15 @@ class _TasksBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < shown.length; i++)
-            SegmentCard(
-              key: ValueKey('home-task-${shown[i].id}'),
-              index: i,
-              count: shown.length,
-              onTap: () => showTaskSheet(context, edit: shown[i]),
-              child: TourAnchor(
-                target: TourTarget.taskSwipe,
-                enabled: i == 0,
+            TourAnchor(
+              key: ValueKey('home-task-anchor-${shown[i].id}'),
+              target: TourTarget.taskSwipe,
+              enabled: i == 0,
+              child: SegmentCard(
+                key: ValueKey('home-task-${shown[i].id}'),
+                index: i,
+                count: shown.length,
+                onTap: () => showTaskSheet(context, edit: shown[i]),
                 child: TaskSummary(task: shown[i], store: store),
               ),
             ),

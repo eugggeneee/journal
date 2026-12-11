@@ -215,6 +215,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           surface.hasSize) {
         // Не меняем положение экрана, если цель уже полностью видна.
         final render = anchor.findRenderObject()! as RenderBox;
+        final scroll = Scrollable.maybeOf(anchor, axis: Axis.vertical);
+        if (target == TourTarget.settings &&
+            scroll != null &&
+            scroll.position.pixels != scroll.position.minScrollExtent) {
+          // Возвращаем шапку целиком: выравнивание только по иконке
+          // поднимало её под часы и вырез экрана.
+          scroll.position.jumpTo(scroll.position.minScrollExtent);
+          await WidgetsBinding.instance.endOfFrame;
+          if (!valid()) return false;
+        }
         final visible = _tourAnchors.rectFor(target, surface);
         final fullyVisible =
             visible != null && visible.height >= render.size.height - 1;
@@ -222,7 +232,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           return true;
         // Прокручиваем только вертикальное содержимое: перемещение внешнего
         // PageView поменяло бы дату при наведении на карточку пары.
-        final scroll = Scrollable.maybeOf(anchor, axis: Axis.vertical);
         if (scroll != null) {
           await scroll.position.ensureVisible(
             render,
@@ -393,18 +402,19 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                                               i++
                                             )
                                               NavigationRailDestination(
-                                                icon: Icon(_items[i].$1),
-                                                selectedIcon: Icon(
-                                                  _items[i].$2,
-                                                ),
-                                                label: _navAnchor(
+                                                icon: _navAnchor(
                                                   i,
-                                                  SizedBox(
-                                                    width: 64,
-                                                    child: FittedBox(
-                                                      fit: BoxFit.scaleDown,
-                                                      child: Text(_items[i].$3),
-                                                    ),
+                                                  Icon(_items[i].$1),
+                                                ),
+                                                selectedIcon: _navAnchor(
+                                                  i,
+                                                  Icon(_items[i].$2),
+                                                ),
+                                                label: SizedBox(
+                                                  width: 64,
+                                                  child: FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    child: Text(_items[i].$3),
                                                   ),
                                                 ),
                                               ),

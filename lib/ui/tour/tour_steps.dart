@@ -3,21 +3,20 @@ import 'package:material_ui/material_ui.dart';
 enum TourCue { none, swipeH, tap, hold, swipeL, pull }
 
 enum TourTarget {
-  dayCard('day-card', 0, 48),
-  quickActions('quick-actions', 0, 20),
-  dayStrip('day-strip', 1, 24),
-  lessonOpen('lesson-open', 1, 28),
-  lessonHold('lesson-hold', 1, 28),
-  taskSwipe('task-swipe', 0, 28),
-  pullRefresh('pull-refresh', 1, 16),
-  tabs('tabs', 2, 24),
-  settings('settings', 0, 26),
-  tabsEnd('tabs-end', 2, 24);
+  dayCard('day-card', 0),
+  quickActions('quick-actions', 0),
+  dayStrip('day-strip', 1),
+  lessonOpen('lesson-open', 1),
+  lessonHold('lesson-hold', 1),
+  taskSwipe('task-swipe', 0),
+  pullRefresh('pull-refresh', 1),
+  tabs('tabs', 2),
+  settings('settings', 0),
+  tabsEnd('tabs-end', 2);
 
-  const TourTarget(this.id, this.tab, this.radius);
+  const TourTarget(this.id, this.tab);
   final String id;
   final int tab;
-  final double radius;
 }
 
 class TourStep {

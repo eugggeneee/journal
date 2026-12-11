@@ -475,32 +475,26 @@ class DayCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HeroSurface(
-          tone: tone,
-          compact: folded,
-          tight: compact,
-          header: (fg) => header(fg, inLesson && current != null),
-          child: sideBySide && detailsBelow
-              ? TourAnchor(
-                  target: TourTarget.dayCard,
-                  child: Row(
+        TourAnchor(
+          target: TourTarget.dayCard,
+          child: HeroSurface(
+            tone: tone,
+            compact: folded,
+            tight: compact,
+            header: (fg) => header(fg, inLesson && current != null),
+            child: sideBySide && detailsBelow
+                ? Row(
                     children: [
                       Expanded(child: timer),
                       const SizedBox(width: 16),
                       Expanded(child: overview),
                     ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [heroContent(), overview],
                   ),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TourAnchor(
-                      target: TourTarget.dayCard,
-                      child: heroContent(),
-                    ),
-                    overview,
-                  ],
-                ),
+          ),
         ),
         Padding(
           padding: const JournalInsets.symmetric(
