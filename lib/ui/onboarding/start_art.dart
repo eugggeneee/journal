@@ -42,6 +42,11 @@ class _StartArtState extends State<StartArt> with TickerProviderStateMixin {
   static const _peach = Color(0xFFFFDCC2);
   static const _ink = Color(0xFF1A2245);
   static const _night = Color(0xFF3F4A8A);
+  // Более мягкий индиго именно для колокольчика, с контрастом к _blue.
+  static const _bellBody = Color(0xFF56659A);
+  static const _bellDetail = Color(0xFF6573A2);
+  static const _bellBodyDark = Color(0xFF4E5D91);
+  static const _bellDetailDark = Color(0xFF5D6B9A);
   static const _moon = Color(0xFFF2EEFF);
   static const _center = Offset(200, 200);
 
@@ -218,7 +223,11 @@ class _StartArtState extends State<StartArt> with TickerProviderStateMixin {
       shape: _cookie9,
       color: _blue,
       floats: false,
-      child: _BrandBell(active: widget.active, color: _ink, detail: _night),
+      child: _BrandBell(
+        active: widget.active,
+        color: context.isDark ? _bellBodyDark : _bellBody,
+        detail: context.isDark ? _bellDetailDark : _bellDetail,
+      ),
     ),
     _badge(
       at: const Offset(65, 91),
