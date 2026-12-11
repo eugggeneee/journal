@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="181" height="34" viewBox="0 0 181 34" role="img" aria-labelledby="badge-title">
-  <title id="badge-title">Бета: 1.0.4-beta.17</title>
+  <title id="badge-title">Бета: 1.0.4-beta.18</title>
   <style>
     .surface { fill: #E4E8FA; } .label { fill: #29375F; } .capsule { fill: #CFD7F7; } .version { fill: #25335D; } .medallion { fill: #CED7FA; } .icon { stroke: #263761; }
     .label { font: 700 11px Arial, 'Liberation Sans', sans-serif; }
@@ -14,5 +14,5 @@
   <path class="icon" transform="translate(17 17)" d="M-2-5h4M-1.25-5v3L-4.4 3.8A.9.9 0 0 0-3.6 5h7.2a.9.9 0 0 0 .8-1.2L1.25-2v-3M-2.55 1.65h5.1"/>
   <text class="label" x="35" y="21">Бета</text>
   <rect class="capsule" x="64" y="7" width="107" height="20" rx="8"/>
-  <text class="version" x="117.5" y="21" text-anchor="middle">1.0.4-beta.17</text>
+  <text class="version" x="117.5" y="21" text-anchor="middle">1.0.4-beta.18</text>
 </svg>
