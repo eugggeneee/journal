@@ -224,11 +224,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         // Не меняем положение экрана, если цель уже полностью видна.
         final render = anchor.findRenderObject()! as RenderBox;
         final scroll = Scrollable.maybeOf(anchor, axis: Axis.vertical);
-        if (target == TourTarget.settings &&
+        if ((target == TourTarget.settings ||
+                target == TourTarget.pullRefresh) &&
             scroll != null &&
             scroll.position.pixels != scroll.position.minScrollExtent) {
-          // Возвращаем шапку целиком: выравнивание только по иконке
-          // поднимало её под часы и вырез экрана.
+          // Для настроек нужна видимая шапка, для обновления — начало
+          // списка: первый жест должен сразу включать RefreshIndicator.
           scroll.position.jumpTo(scroll.position.minScrollExtent);
           await WidgetsBinding.instance.endOfFrame;
           if (!valid()) return false;

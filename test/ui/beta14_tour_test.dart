@@ -279,7 +279,11 @@ void main() {
     'действия выполняются самими экранами, подсказка не перекрывает их',
     (tester) async {
       late _Repo repo;
-      final store = await _mount(tester, onRepo: (value) => repo = value);
+      final store = await _mount(
+        tester,
+        size: const Size(393, 680),
+        onRepo: (value) => repo = value,
+      );
       final before = store.exportMap();
       final dock = find.byType(TourOverlay);
       final nav = tester.state<NavigatorState>(find.byType(Navigator));
@@ -368,6 +372,19 @@ void main() {
       expect(find.byType(ExcuseChoices), findsOneWidget);
       await closeShownRoute();
       practiced(TourTarget.lessonHold);
+      final scheduleScroll = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(RefreshIndicator).hitTestable().first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      expect(scheduleScroll.maxScrollExtent, greaterThan(8));
+      scheduleScroll.jumpTo(scheduleScroll.minScrollExtent + 8);
+      await tester.pump();
       await _tap(tester, 'next');
 
       await tapActual(find.byKey(const ValueKey('home-task-test')));
@@ -376,6 +393,7 @@ void main() {
       practiced(TourTarget.taskOpen);
       await _tap(tester, 'next');
 
+      expect(scheduleScroll.pixels, scheduleScroll.minScrollExtent);
       final day = find.byType(RefreshIndicator).hitTestable().first;
       final viewport = tester.getRect(day);
       await tester.dragFrom(
