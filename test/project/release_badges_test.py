@@ -52,6 +52,15 @@ class ReleaseBadgesTest(unittest.TestCase):
                     self.assertEqual(node.attrib['height'], '34')
                     self.assertEqual(node.findall('{*}text')[-1].text, tag[1:])
 
+    def test_official_website_badge_survives_release_refresh(self):
+        tags = {'stable': 'v1.0.3', 'beta': 'v1.0.4-beta.18'}
+        official = badges.readme_block('eugggeneee/journal', tags)
+        self.assertIn('href="https://eugggeneee.github.io/journal/"', official)
+        self.assertEqual(official.count('src="docs/readme/website.svg"'), 1)
+        self.assertIn('/releases/tag/v1.0.3', official)
+        self.assertIn('/releases/tag/v1.0.4-beta.18', official)
+        self.assertNotIn('website.svg', badges.readme_block('owner/repo', tags))
+
     def test_long_tags_keep_every_character_and_fit(self):
         for channel, base, tail in [
             ('beta', 'v9999999.123456789.20-beta.', '1234567890' * 23),

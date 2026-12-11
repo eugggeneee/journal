@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="118" height="34" viewBox="0 0 118 34" role="img" aria-labelledby="badge-title">
+  <title id="badge-title">Сайт Journal</title>
+  <style>
+    .surface { fill: #9EF2E4; }
+    .medallion { fill: #005048; }
+    .icon { fill: none; stroke: #9EF2E4; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+    .label { fill: #005048; font: 700 11px Arial, 'Liberation Sans', sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      .surface { fill: #005048; }
+      .medallion { fill: #9EF2E4; }
+      .icon { stroke: #005048; }
+      .label { fill: #9EF2E4; }
+    }
+  </style>
+  <path class="surface" d="M17 1h86q14 0 14 14v4q0 14-14 14H17a16 16 0 0 1 0-32Z"/>
+  <path class="medallion" d="M14 6h6a8 8 0 0 1 8 8v6a8 8 0 0 1-8 8h-6a8 8 0 0 1-8-8v-6a8 8 0 0 1 8-8Z"/>
+  <circle class="icon" cx="17" cy="17" r="5.6"/>
+  <ellipse class="icon" cx="17" cy="17" rx="2.45" ry="5.6"/>
+  <path class="icon" d="M11.5 17h11"/>
+  <text class="label" x="35" y="21">Сайт Journal</text>
+</svg>
