@@ -92,6 +92,18 @@ void main() {
       const FakeViewPadding(top: 12, left: 24, right: 24, bottom: 22),
     ),
   ]) {
+    testWidgets('до выбора группы обе кнопки видны, 200%: $size', (
+      tester,
+    ) async {
+      await _mount(tester, size: size, safe: safe, group: '');
+      final next = find.widgetWithText(FilledButton, 'Продолжить');
+      for (var page = 0; page < 2; page++) {
+        await tester.tap(next);
+        await tester.pumpAndSettle();
+      }
+      _visibleActions(tester, size: size, safe: safe);
+      expect(tester.widget<FilledButton>(next).onPressed, isNull);
+    });
     testWidgets('оба действия без прокрутки, 200%: $size', (tester) async {
       await _mount(tester, size: size, safe: safe, group: '101');
       _visibleActions(tester, size: size, safe: safe);
@@ -113,7 +125,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(next);
     await tester.pumpAndSettle();
-    expect(find.byKey(_bellsKey), findsNothing);
+    _visibleActions(tester, size: size, safe: safe);
+    await tester.tap(find.byKey(_bellsKey));
+    await tester.pumpAndSettle();
+    expect(find.byType(BellsPage), findsNothing);
     await tester.tap(find.byKey(_pickKey));
     await tester.pumpAndSettle();
     final search = find.byType(TextField);

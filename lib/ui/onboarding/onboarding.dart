@@ -408,7 +408,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       builder: (context, limits) {
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
         final compact = limits.maxHeight < 180 + 90 * scale;
-        final sideBySide = hasGroup && compact && limits.maxWidth >= 440;
+        final sideBySide = compact && limits.maxWidth >= 440;
         final actions = [
           _SetupTile(
             key: const ValueKey('start-group-picker'),
@@ -428,31 +428,37 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               );
             },
           ),
-          if (hasGroup)
-            _SetupTile(
-              key: const ValueKey('start-bell-times'),
-              icon: Icons.notifications_none_rounded,
-              title: 'Время пар',
-              subtitle:
-                  'Подтверждено ${store.settings.confirmedBells.length} из 3',
-              compact: compact,
-              trailing: store.bellsReady
-                  ? Icon(Icons.check_circle_rounded, color: cs.primary)
-                  : null,
-              onTap: () {
-                Haptics.selection();
-                final next = kBellKeys.firstWhere(
-                  (key) => !store.settings.confirmedBells.contains(key),
-                  orElse: () => kBellWeek,
-                );
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) =>
-                        BellsPage(setup: !store.onboarded, initialKey: next),
-                  ),
-                );
-              },
-            ),
+          _SetupTile(
+            key: const ValueKey('start-bell-times'),
+            icon: Icons.notifications_none_rounded,
+            title: 'Время пар',
+            subtitle: hasGroup
+                ? 'Подтверждено ${store.settings.confirmedBells.length} из 3'
+                : 'Сначала выберите группу',
+            compact: compact,
+            trailing: !hasGroup
+                ? Icon(Icons.lock_outline_rounded, color: cs.onSurfaceVariant)
+                : store.bellsReady
+                ? Icon(Icons.check_circle_rounded, color: cs.primary)
+                : null,
+            onTap: !hasGroup
+                ? null
+                : () {
+                    Haptics.selection();
+                    final next = kBellKeys.firstWhere(
+                      (key) => !store.settings.confirmedBells.contains(key),
+                      orElse: () => kBellWeek,
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => BellsPage(
+                          setup: !store.onboarded,
+                          initialKey: next,
+                        ),
+                      ),
+                    );
+                  },
+          ),
         ];
         return Padding(
           padding: const JournalInsets.fromLTRB(24, 0, 24, 12),
@@ -656,7 +662,7 @@ class _SetupTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Widget? trailing;
   final bool compact;
 
@@ -667,6 +673,7 @@ class _SetupTile extends StatelessWidget {
     onTap: onTap,
     appear: false,
     child: Semantics(
+      enabled: onTap != null,
       hint: compact ? subtitle : null,
       child: JournalRow(
         compact: compact,
