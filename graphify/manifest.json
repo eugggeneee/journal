@@ -1,6 +1,6 @@
 {
-  "commit": "68594527d516ee0f55601319234cb692513a7fb4",
-  "date": "2026-12-11T07:23:48+01:00",
+  "commit": "6ba5752d47c7ce065190ad50397d45970356cdcb",
+  "date": "2026-12-11T07:27:38+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -607,7 +607,7 @@
     "lib/ui/theme/page_transitions.dart": "304135d7f8e5fe1ee3ff138d1c6ea3a87c9abaf5",
     "lib/ui/tour/tour_anchor.dart": "5e727eb497c6bd9b5f94cffefd964fc9ef414381",
     "lib/ui/tour/tour_controller.dart": "9c041dfcea82e7c478fd62e63481b03cc01fd6dc",
-    "lib/ui/tour/tour_overlay.dart": "cc860515b6d298dae690363eccfc91469392a115",
+    "lib/ui/tour/tour_overlay.dart": "dc2144f18ead2c4f21b1a205a42808a085aaee89",
     "lib/ui/tour/tour_steps.dart": "6da0140a62a57ab3733b2a399c464c12902eadc9",
     "pubspec.yaml": "9c1807240b69818ddd82966d13c74f127211857f",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
@@ -677,12 +677,12 @@
     "test/ui/motion_test.dart": "d9f48b991b993f50c1984f2b567e903e7e0b0394",
     "test/ui/navigation_motion_test.dart": "263b5fd41910569d00ac459c1dc612ea0a4d6f66",
     "test/ui/onboarding_group_layout_test.dart": "c3c8c551f5ac0563b2c37b286495ff3a3003eca2",
-    "test/ui/onboarding_tour_motion_test.dart": "98c8852bbdb9b24fa6c18003a2cb52c499890d12",
+    "test/ui/onboarding_tour_motion_test.dart": "dbb42c9d67deb657352239db57b45f06537ff66c",
     "test/ui/record_motion_test.dart": "89e5735b30f5400ac7a8ab9f6029f56b40b9a573",
     "test/ui/teacher_period_pill_test.dart": "da006f14db73523055891a162eac11bf04642333",
     "test/ui/teacher_schedule_test.dart": "f635f90096378b08131f7f51d73950d908a687c8",
     "test/ui/tour_contours_test.dart": "cdd1daa3c65f6cd6a181b173cfa06fba0efbe9c8"
   },
-  "treeSHA256": "d2046bbf1e6d33e3ce1ae1d65bed950b2acd925271abbcbf91e98de604cc6315",
-  "graphSHA256": "755dc9f1ea165e441f901a74df940420e5b07e82c69401acb6b6c9f2607babcc"
+  "treeSHA256": "a3f65e6e66f0ffb280e4bfc7496b31522a90a407177305bdfc08cb2b44870885",
+  "graphSHA256": "f8a895e49fde9fea22cebdbcebda336d94de4723754dd66dbf83eab42f7970e6"
 }
