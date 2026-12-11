@@ -126,7 +126,7 @@ class AbsenceSettingsPage extends StatelessWidget {
                     const SizedBox(height: 14),
                     TweenAnimationBuilder<double>(
                       tween: Tween<double>(end: hours / kSemesterLimit),
-                      duration: Motion.ms(500),
+                      duration: context.motion(Motion.long),
                       curve: Motion.standard,
                       builder: (context, v, _) => ExpressiveProgress(
                         value: v,

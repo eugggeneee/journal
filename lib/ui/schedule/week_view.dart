@@ -68,14 +68,17 @@ class _WeekViewState extends State<WeekView> {
     final repo = StoreScope.repoOf(context);
     final key = (monday, store.settings.group, widget.refresh);
     if (_request == key) return;
-    final force = _request != null && _request!.$3 != widget.refresh;
+    final previous = _request;
+    final force = previous != null && previous.$3 != widget.refresh;
     final generation = ++_generation;
     _request = key;
-    _states.clear();
+    // Refreshing the visible week keeps the rendered lessons and time grid in
+    // place. A different week or group must never show the previous lessons.
+    if (previous?.$1 != key.$1 || previous?.$2 != key.$2) _states.clear();
     for (var i = 0; i < 7; i++) {
       final date = addDays(monday, i);
       final cache = store.cachedSchedule(store.settings.group, date);
-      if (cache != null)
+      if (cache != null && !_states.containsKey(date))
         _states[date] = DayState(
           DayStatus.ok,
           schedule: cache,
@@ -224,6 +227,12 @@ class _WeekViewState extends State<WeekView> {
       ];
     }
 
+    final weekRange = Text(
+      '${shortDate(days.first)} – ${shortDate(days.last)}',
+      textAlign: TextAlign.center,
+      style: context.tt.titleSmall?.copyWith(fontWeight: JournalType.emphasis),
+    );
+    final titleMotion = context.motion(Motion.short);
     return Padding(
       padding: const JournalInsets.symmetric(horizontal: 12),
       child: Column(
@@ -236,13 +245,20 @@ class _WeekViewState extends State<WeekView> {
                 onPressed: () => widget.onShift(-1),
               ),
               Expanded(
-                child: Text(
-                  '${shortDate(days.first)} – ${shortDate(days.last)}',
-                  textAlign: TextAlign.center,
-                  style: context.tt.titleSmall?.copyWith(
-                    fontWeight: JournalType.emphasis,
-                  ),
-                ),
+                // Обновляем одну подпись, не анимируя сетку или её скролл.
+                child: titleMotion == Duration.zero
+                    ? weekRange
+                    : TweenAnimationBuilder<double>(
+                        key: ValueKey(monday),
+                        tween: Tween(begin: 0, end: 1),
+                        duration: titleMotion,
+                        curve: Motion.effects,
+                        builder: (_, t, child) => Transform.translate(
+                          offset: Offset(0, 3 * (1 - t)),
+                          child: Opacity(opacity: .86 + .14 * t, child: child),
+                        ),
+                        child: weekRange,
+                      ),
               ),
               IconButton(
                 tooltip: 'Следующая неделя',

@@ -30,7 +30,7 @@ void showFeedbackAction(
   Duration duration = const Duration(seconds: 4),
 }) {
   final accent = m.context.cs.inversePrimary;
-  m.hideCurrentSnackBar();
+  m.clearSnackBars();
   m.showSnackBar(
     SnackBar(
       padding: const JournalInsets.symmetric(horizontal: 16, vertical: 4),
@@ -86,7 +86,7 @@ void showFeedbackAction(
 }
 
 void showNote(ScaffoldMessengerState m, String message) {
-  m.hideCurrentSnackBar();
+  m.clearSnackBars();
   m.showSnackBar(
     SnackBar(content: Text(message), persist: false, duration: Motion.note),
     snackBarAnimationStyle: _feedbackTiming(m.context),

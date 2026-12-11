@@ -137,8 +137,14 @@ class HomeLayoutPage extends StatelessWidget {
                           children: [
                             AnimatedOpacity(
                               opacity: visible ? 1 : .5,
-                              duration: Motion.short,
-                              child: SettingsBadge(icon: info.$1),
+                              duration: context.motion(Motion.short),
+                              curve: Motion.effects,
+                              child: AnimatedScale(
+                                scale: visible ? 1 : .92,
+                                duration: context.motion(Motion.short),
+                                curve: Motion.effects,
+                                child: SettingsBadge(icon: info.$1),
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(

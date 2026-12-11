@@ -51,9 +51,7 @@ class DayBar extends StatelessWidget {
     final height = compact ? 48.0 : trackY + 44;
     final cs = context.cs;
     final tt = context.tt;
-    final duration = context.reduceMotion || Motion.level != 0
-        ? Duration.zero
-        : Motion.medium;
+    final duration = context.motion(Motion.medium);
 
     return Semantics(
       label:
@@ -106,6 +104,19 @@ class DayBar extends StatelessWidget {
 
           final progress = currentPosition();
           final labelWidth = math.min(50.0, width / timed.length);
+          Widget animateProgress(
+            double end,
+            Widget Function(double value, Widget? child) paint, {
+            Widget? child,
+          }) => duration == Duration.zero
+              ? paint(end, child)
+              : TweenAnimationBuilder<double>(
+                  tween: Tween(end: end),
+                  duration: duration,
+                  curve: Motion.standard,
+                  builder: (_, value, stableChild) => paint(value, stableChild),
+                  child: child,
+                );
 
           return SizedBox(
             height: height,
@@ -114,52 +125,57 @@ class DayBar extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: progress),
-                      duration: duration,
-                      curve: Motion.standard,
-                      builder: (context, done, _) => CustomPaint(
-                        key: const ValueKey('home-timeline-track'),
-                        painter: _TimelineWave(
-                          from: 1.5,
-                          to: width - 1.5,
-                          done: done,
-                          y: trackY,
-                          line: fg,
-                          showProgress: minute > start,
-                          amplitude: compact ? 2 : 3.2,
+                    child: RepaintBoundary(
+                      child: animateProgress(
+                        progress,
+                        (done, _) => CustomPaint(
+                          key: const ValueKey('home-timeline-track'),
+                          painter: _TimelineWave(
+                            from: 1.5,
+                            to: width - 1.5,
+                            done: done,
+                            y: trackY,
+                            line: fg,
+                            showProgress: minute > start,
+                            amplitude: compact ? 2 : 3.2,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
                 if (markerVisible)
-                  AnimatedPositioned(
+                  Positioned(
                     key: const ValueKey('home-current-time'),
-                    duration: duration,
-                    curve: Motion.standard,
-                    left: ((active < 0 ? progress : nodes[active]) - 25)
-                        .clamp(0, math.max(0, width - 50))
-                        .toDouble(),
+                    left: 0,
                     top: 0,
                     height: 24,
                     width: math.min(width, 50.0),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: cs.inverseSurface,
-                        borderRadius: BorderRadius.circular(100),
+                    child: animateProgress(
+                      ((active < 0 ? progress : nodes[active]) - 25)
+                          .clamp(0, math.max(0, width - 50))
+                          .toDouble(),
+                      (x, child) => Transform.translate(
+                        offset: Offset(x, 0),
+                        child: child,
                       ),
-                      child: Padding(
-                        padding: const JournalInsets.symmetric(horizontal: 4),
-                        child: Center(
-                          child: FittedBox(
-                            child: Text(
-                              fmtMin(minute),
-                              style: tt.labelMedium?.copyWith(
-                                color: cs.onInverseSurface,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: cs.inverseSurface,
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                        child: Padding(
+                          padding: const JournalInsets.symmetric(horizontal: 4),
+                          child: Center(
+                            child: FittedBox(
+                              child: Text(
+                                fmtMin(minute),
+                                style: tt.labelMedium?.copyWith(
+                                  color: cs.onInverseSurface,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           ),

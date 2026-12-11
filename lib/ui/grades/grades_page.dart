@@ -379,8 +379,9 @@ class Spark extends StatelessWidget {
             children: [
               for (final g in grades)
                 AnimatedContainer(
+                  key: ValueKey(g.id),
                   duration: context.motion(Motion.medium),
-                  curve: Motion.standard,
+                  curve: Motion.effects,
                   width: step - gap,
                   height: 4 + (height - 4) * g.value / 10,
                   margin: JournalInsets.only(right: gap),

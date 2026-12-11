@@ -14,6 +14,15 @@ class StartProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    final duration = context.motion(Motion.medium);
+    Widget paintStep(int i, double wave) => CustomPaint(
+      size: const Size(double.infinity, 16),
+      painter: _StepRibbon(
+        fill: i <= index ? cs.primary : cs.outlineVariant,
+        accent: cs.primaryContainer,
+        wave: wave,
+      ),
+    );
     return Semantics(
       key: const ValueKey('start-progress'),
       label: 'Шаг ${index + 1} из $count',
@@ -23,19 +32,16 @@ class StartProgress extends StatelessWidget {
           for (var i = 0; i < count; i++) ...[
             if (i > 0) const SizedBox(width: 8),
             Expanded(
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: i == index ? 1 : 0),
-                duration: context.motion(Motion.medium),
-                curve: Motion.effects,
-                builder: (_, wave, _) => CustomPaint(
-                  size: const Size(double.infinity, 16),
-                  painter: _StepRibbon(
-                    fill: i <= index ? cs.primary : cs.outlineVariant,
-                    accent: cs.primaryContainer,
-                    wave: wave,
-                  ),
-                ),
-              ),
+              child:
+                  duration == Duration.zero ||
+                      !TickerMode.valuesOf(context).enabled
+                  ? paintStep(i, i == index ? 1 : 0)
+                  : TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: i == index ? 1 : 0),
+                      duration: duration,
+                      curve: Motion.effects,
+                      builder: (_, wave, _) => paintStep(i, wave),
+                    ),
             ),
           ],
         ],

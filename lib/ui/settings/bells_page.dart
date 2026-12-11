@@ -135,8 +135,9 @@ class _BellsPageState extends State<BellsPage> {
           : null;
       rows.add(
         gap == null
-            ? const SizedBox(height: 8)
+            ? SizedBox(key: ValueKey('gap-$_key-$n'), height: 8)
             : Padding(
+                key: ValueKey('gap-$_key-$n'),
                 padding: const JournalInsets.symmetric(vertical: 6),
                 child: Align(
                   alignment: Alignment.centerLeft,
@@ -429,7 +430,15 @@ class _BellGap extends StatelessWidget {
             color: context.cs.onSurfaceVariant,
           ),
           const SizedBox(width: 4),
-          Flexible(child: Text(label, style: context.tt.labelMedium)),
+          Flexible(
+            child: Swap(
+              child: Text(
+                label,
+                key: ValueKey(label),
+                style: context.tt.labelMedium,
+              ),
+            ),
+          ),
         ],
       ),
     ),
@@ -495,11 +504,15 @@ class _PairRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      slotRange(slot),
-                      style: tt.titleMedium?.copyWith(
-                        fontWeight: JournalType.heading,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    Swap(
+                      duration: Motion.short,
+                      child: Text(
+                        slotRange(slot),
+                        key: ValueKey(slotRange(slot)),
+                        style: tt.titleMedium?.copyWith(
+                          fontWeight: JournalType.heading,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                     Text(

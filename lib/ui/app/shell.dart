@@ -45,7 +45,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   ];
 
   int _tab = 0;
-  bool _appActive = true;
+  bool _appActive =
+      (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+      AppLifecycleState.resumed;
   bool _prefetched = false;
   late final AppLifecycleListener _lifecycle;
   final _anchorSurface = GlobalKey();
@@ -333,14 +335,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final reduced = !_appActive || context.reduceMotion;
     final wide = MediaQuery.sizeOf(context).width >= _wide;
     final body = FabScope(
       hasFab:
           (_tab == 2 && StoreScope.of(context).grades.isNotEmpty) || _tab == 3,
-      child: TickerMode(
-        enabled: _appActive,
-        child: TabSwitcher(index: _tab, children: _pages),
-      ),
+      child: TabSwitcher(index: _tab, enabled: _appActive, children: _pages),
     );
 
     return PopScope(
@@ -390,6 +390,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                                       child: SizedBox(
                                         height: 304,
                                         child: NavigationRail(
+                                          // У Rail нет параметра длительности. При
+                                          // уменьшенном движении новое выбранное
+                                          // положение сразу монтируется готовым.
+                                          key: ValueKey(reduced ? _tab : -1),
                                           minWidth: 80,
                                           selectedIndex: _tab,
                                           onDestinationSelected: _select,
@@ -441,7 +445,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                   bottomNavigationBar: wide
                       ? null
                       : NavigationBar(
-                          animationDuration: context.motion(Motion.medium),
+                          key: ValueKey(reduced),
+                          animationDuration: reduced
+                              ? Duration.zero
+                              : Motion.medium,
                           selectedIndex: _tab,
                           onDestinationSelected: _select,
                           destinations: [
@@ -456,18 +463,36 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                               ),
                           ],
                         ),
-                  floatingActionButton: AnimatedSwitcher(
-                    duration: context.motion(Motion.short),
-                    switchInCurve: Motion.spring,
-                    switchOutCurve: Curves.easeIn,
-                    transitionBuilder: (child, anim) => ScaleTransition(
-                      scale: anim,
-                      child: FadeTransition(
-                        opacity: anim.clamped,
-                        child: child,
-                      ),
-                    ),
-                    child: _fab(context),
+                  floatingActionButtonAnimator:
+                      FloatingActionButtonAnimator.noAnimation,
+                  // Постоянный внешний узел: Scaffold не добавляет свою
+                  // анимацию появления поверх нашей смены кнопок.
+                  floatingActionButton: SizedBox(
+                    child: reduced
+                        ? _fab(context)
+                        : AnimatedSwitcher(
+                            duration: Motion.short,
+                            switchInCurve: Motion.effects,
+                            switchOutCurve: Motion.accelerate,
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: child,
+                                ),
+                            layoutBuilder: (current, previous) => Stack(
+                              alignment: Alignment.bottomRight,
+                              children: [
+                                for (final old in previous)
+                                  ExcludeSemantics(
+                                    child: ExcludeFocus(
+                                      child: IgnorePointer(child: old),
+                                    ),
+                                  ),
+                                if (current != null) current,
+                              ],
+                            ),
+                            child: _fab(context),
+                          ),
                   ),
                 ),
               ),

@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -48,22 +48,30 @@ class Reveal extends StatefulWidget {
 class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: Motion.long,
-    value: widget.animate && !Motion.off ? 0.0 : 1.0,
+    value: 1,
   );
-  late final Animation<double> _size = _c.drive(CurveTween(curve: Motion.decelerate));
-  late final Animation<double> _fade = _c.drive(CurveTween(curve: const Interval(0.15, 0.9, curve: Curves.easeOut)));
-
-  @override
-  void initState() {
-    super.initState();
-    if (_c.value < 1) _c.forward();
-  }
+  late final Animation<double> _size = _c.drive(
+    CurveTween(curve: Motion.decelerate),
+  );
+  late final Animation<double> _fade = _c.drive(
+    CurveTween(curve: const Interval(.04, .76, curve: Curves.easeOut)),
+  );
+  bool _entered = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.reduceMotion) _c.value = 1;
+    final animate =
+        widget.animate &&
+        !context.reduceMotion &&
+        TickerMode.valuesOf(context).enabled;
+    if (!animate) {
+      _c.value = 1;
+    } else if (!_entered) {
+      _c.duration = context.motion(Motion.medium);
+      _c.forward(from: 0);
+    }
+    _entered = true;
   }
 
   @override
@@ -74,10 +82,46 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) => SizeTransition(
-        sizeFactor: _size,
-        alignment: Alignment.topCenter,
-        child: FadeTransition(opacity: _fade, child: widget.child),
-      );
+    sizeFactor: _size,
+    alignment: Alignment.topCenter,
+    child: FadeTransition(opacity: _fade, child: widget.child),
+  );
+}
+
+/// Исходящее дерево остаётся только картинкой. Даже при серии быстрых
+/// изменений оно не получает фокус, события и не проходит в семантику.
+Widget _outgoing(Widget child) => IgnorePointer(
+  child: ExcludeSemantics(
+    child: ExcludeFocus(child: TickerMode(enabled: false, child: child)),
+  ),
+);
+
+Widget _transitionLayout(
+  Widget? current,
+  List<Widget> previous,
+  AlignmentGeometry alignment,
+) {
+  if (current == null) {
+    return previous.isEmpty
+        ? const SizedBox.shrink()
+        : _outgoing(previous.last);
+  }
+  return Stack(
+    clipBehavior: Clip.none,
+    fit: StackFit.passthrough,
+    children: [
+      if (previous.isNotEmpty)
+        Positioned.fill(
+          child: OverflowBox(
+            alignment: alignment,
+            minHeight: 0,
+            maxHeight: double.infinity,
+            child: _outgoing(previous.last),
+          ),
+        ),
+      current,
+    ],
+  );
 }
 
 /// Плавно меняет размер блока, когда внутри появляется или исчезает содержимое.
@@ -100,12 +144,10 @@ class Smooth extends StatelessWidget {
         duration: d,
         switchInCurve: Motion.fadeIn,
         switchOutCurve: Motion.fadeOut,
-        transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          fit: StackFit.passthrough,
-          children: [...previous, if (current != null) current],
-        ),
+        transitionBuilder: (child, anim) =>
+            FadeTransition(opacity: anim, child: child),
+        layoutBuilder: (current, previous) =>
+            _transitionLayout(current, previous, Alignment.topCenter),
         child: child,
       ),
     );
@@ -115,30 +157,40 @@ class Smooth extends StatelessWidget {
 /// Смена содержимого на месте (заголовок, подпись, текст кнопки): старое растворяется, новое проявляется
 /// и чуть всплывает. Размер блока не анимируется. Новому содержимому нужен другой [Key].
 class Swap extends StatelessWidget {
-  const Swap({super.key, required this.child, this.alignment = Alignment.centerLeft, this.duration});
+  const Swap({
+    super.key,
+    required this.child,
+    this.alignment = Alignment.centerLeft,
+    this.duration,
+  });
   final Widget child;
   final AlignmentGeometry alignment;
 
   /// По умолчанию [Motion.short].
   final Duration? duration;
 
-  static final Tween<Offset> _rise = Tween<Offset>(begin: const Offset(0, 0.16), end: Offset.zero);
+  static final Tween<Offset> _rise = Tween<Offset>(
+    begin: const Offset(0, 0.10),
+    end: Offset.zero,
+  );
 
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-        duration: context.motion(duration ?? Motion.short),
-        switchInCurve: Motion.decelerate,
-        switchOutCurve: Motion.fadeOut,
-        transitionBuilder: (child, anim) => FadeTransition(
-          opacity: anim,
-          child: SlideTransition(position: anim.drive(_rise), child: child),
-        ),
-        layoutBuilder: (current, previous) => Stack(
-          alignment: alignment,
-          children: [...previous, if (current != null) current],
-        ),
+    duration: context.motion(duration ?? Motion.short),
+    switchInCurve: Motion.decelerate,
+    switchOutCurve: Motion.fadeOut,
+    transitionBuilder: (child, anim) => FadeTransition(
+      opacity: anim,
+      child: SlideTransition(
+        position: anim.drive(_rise),
+        transformHitTests: false,
         child: child,
-      );
+      ),
+    ),
+    layoutBuilder: (current, previous) =>
+        _transitionLayout(current, previous, alignment),
+    child: child,
+  );
 }
 
 /// Маленький элемент, который «выскакивает» на месте и так же исчезает — размеры родителя не меняются.
@@ -158,14 +210,22 @@ class PopIn extends StatelessWidget {
       switchInCurve: Motion.spring,
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, anim) => ScaleTransition(
-        scale: anim,
+        scale: anim.drive(Tween(begin: .91, end: 1.0)),
         // Кривая с пружинкой выходит за 0…1: для прозрачности значение сначала ограничивается.
-        child: FadeTransition(opacity: anim.clamped.drive(CurveTween(curve: const Interval(0.0, 0.6))), child: child),
+        child: FadeTransition(
+          opacity: anim.clamped.drive(
+            CurveTween(curve: const Interval(0.0, 0.6)),
+          ),
+          child: child,
+        ),
       ),
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.center,
         clipBehavior: Clip.none,
-        children: [...previous, if (current != null) current],
+        children: [
+          if (previous.isNotEmpty) _outgoing(previous.last),
+          if (current != null) current,
+        ],
       ),
       child: c == null
           ? const SizedBox.shrink(key: ValueKey('popin-none'))
@@ -176,25 +236,48 @@ class PopIn extends StatelessWidget {
 
 /// Число, которое плавно «досчитывается» до нового значения (средний балл, часы).
 class AnimatedNumber extends StatelessWidget {
-  const AnimatedNumber({super.key, required this.value, required this.format, this.style});
+  const AnimatedNumber({
+    super.key,
+    required this.value,
+    required this.format,
+    this.style,
+  });
   final double value;
   final String Function(double) format;
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: value),
+  Widget build(BuildContext context) {
+    final baseStyle = style ?? DefaultTextStyle.of(context).style;
+    final steadyStyle = baseStyle.copyWith(
+      fontFeatures: [
+        ...?baseStyle.fontFeatures,
+        const FontFeature.tabularFigures(),
+      ],
+    );
+    return Semantics(
+      label: format(value),
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: value),
         duration: context.motion(Motion.long),
         curve: Motion.decelerate,
-        builder: (context, v, _) => Text(format(v), style: style),
-      );
+        builder: (context, v, _) => Text(format(v), style: steadyStyle),
+      ),
+    );
+  }
 }
 
 /// Мягкое появление элемента при первом показе: проявляется и всплывает снизу.
 /// Элементы списка появляются каскадом — чем ниже, тем чуть позже ([index], не больше 4 шагов).
 /// Если в системе отключены анимации, элемент показывается сразу.
 class Appear extends StatefulWidget {
-  const Appear({super.key, required this.child, this.index = 0, this.offset = 0.12});
+  const Appear({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.offset = 0.12,
+  });
   final Widget child;
   final int index;
 
@@ -206,61 +289,70 @@ class Appear extends StatefulWidget {
 }
 
 class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: Motion.long);
-  late final Animation<double> _fade = _c.drive(CurveTween(curve: const Interval(0, 0.7, curve: Curves.easeOut)));
-  late final Animation<Offset> _slide =
-      _c.drive(CurveTween(curve: Motion.decelerate)).drive(Tween<Offset>(begin: Offset(0, widget.offset), end: Offset.zero));
-  // Элемент чуть «подрастает» к своему размеру.
-  late final Animation<double> _scale = _c.drive(CurveTween(curve: Motion.decelerate)).drive(Tween<double>(begin: 0.97, end: 1));
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    if (Motion.off) {
-      _c.value = 1;
-      return;
-    }
-    final step = widget.index.clamp(0, 4);
-    if (step == 0) {
-      _c.forward();
-    } else {
-      _timer = Timer(Motion.stagger * step, () {
-        if (mounted) _c.forward();
-      });
-    }
-  }
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    value: 1,
+  );
+  bool _entered = false;
+  double _start = 0;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.reduceMotion) {
-      _timer?.cancel();
+    final animate =
+        !context.reduceMotion && TickerMode.valuesOf(context).enabled;
+    if (!animate) {
       _c.value = 1;
+    } else if (!_entered) {
+      final delay = Motion.stagger * widget.index.clamp(0, 4);
+      _c.duration = delay + Motion.medium;
+      _start = delay.inMicroseconds / _c.duration!.inMicroseconds;
+      _c.forward(from: 0);
     }
+    _entered = true;
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     _c.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: _fade,
-        child: SlideTransition(
-          position: _slide,
-          child: ScaleTransition(scale: _scale, alignment: Alignment.topCenter, child: widget.child),
+  Widget build(BuildContext context) {
+    final progress = _c.drive(CurveTween(curve: Interval(_start, 1)));
+    final fade = progress.drive(
+      CurveTween(curve: const Interval(0, .78, curve: Curves.easeOut)),
+    );
+    return FadeTransition(
+      opacity: fade,
+      alwaysIncludeSemantics: true,
+      child: AnimatedBuilder(
+        animation: progress,
+        child: widget.child,
+        builder: (context, child) => Transform.translate(
+          offset: Offset(
+            0,
+            (widget.offset * 72).clamp(0.0, 12.0) *
+                (1 - Motion.decelerate.transform(progress.value)),
+          ),
+          transformHitTests: false,
+          child: child,
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Лёгкое «вдавливание» при нажатии: элемент чуть уменьшается и пружинит обратно.
 /// Не мешает нажатиям и смахиванию — только следит за пальцем.
 class PressScale extends StatefulWidget {
-  const PressScale({super.key, required this.child, this.enabled = true, this.scale = 0.985});
+  const PressScale({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.scale = 0.985,
+  });
   final Widget child;
   final bool enabled;
   final double scale;
@@ -270,33 +362,61 @@ class PressScale extends StatefulWidget {
 }
 
 class _PressScaleState extends State<PressScale> {
-  bool _down = false;
+  int? _pointer;
   Offset _start = Offset.zero;
 
-  void _set(bool v) {
-    if (_down != v && mounted) setState(() => _down = v);
+  void _clear(int pointer) {
+    if (_pointer == pointer) setState(() => _pointer = null);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled)
+      _pointer = null;
+  }
+
+  @override
+  void didUpdateWidget(PressScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) _pointer = null;
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled || context.reduceMotion) return widget.child;
+    final enabled =
+        widget.enabled &&
+        !context.reduceMotion &&
+        TickerMode.valuesOf(context).enabled;
+    final down = enabled && _pointer != null;
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (e) {
-        _start = e.position;
-        _set(true);
-      },
-      // палец поехал — это прокрутка или смахивание, а не нажатие
+      onPointerDown: !enabled
+          ? null
+          : (e) {
+              if (_pointer != null || e.buttons != kPrimaryButton) return;
+              _start = e.position;
+              setState(() => _pointer = e.pointer);
+            },
       onPointerMove: (e) {
-        if (_down && (e.position - _start).distance > 10) _set(false);
+        if ((e.position - _start).distanceSquared > kTouchSlop * kTouchSlop) {
+          _clear(e.pointer);
+        }
       },
-      onPointerUp: (_) => _set(false),
-      onPointerCancel: (_) => _set(false),
-      child: AnimatedScale(
-        scale: _down ? widget.scale : 1,
-        duration: _down ? Motion.press : Motion.short,
-        curve: _down ? Curves.easeOut : Motion.release,
+      onPointerUp: (e) => _clear(e.pointer),
+      onPointerCancel: (e) => _clear(e.pointer),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: down ? widget.scale : 1),
+        duration: enabled
+            ? (down ? Motion.press : Motion.short)
+            : Duration.zero,
+        curve: down ? Motion.effects : Motion.release,
         child: widget.child,
+        builder: (context, scale, child) => Transform.scale(
+          scale: scale,
+          transformHitTests: false,
+          child: child,
+        ),
       ),
     );
   }

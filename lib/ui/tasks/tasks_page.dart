@@ -14,8 +14,15 @@ import 'task_tile.dart';
 
 /// Задания: домашняя работа и заметки со сроком, сгруппированные по срочности.
 /// Просроченное сверху, выполненное внизу. Отметка слева, смахивание влево удаляет с отменой.
-class TasksPage extends StatelessWidget {
+class TasksPage extends StatefulWidget {
   const TasksPage({super.key});
+
+  @override
+  State<TasksPage> createState() => _TasksPageState();
+}
+
+class _TasksPageState extends State<TasksPage> {
+  final _arrivals = FreshTracker();
 
   @override
   Widget build(BuildContext context) {
@@ -44,20 +51,44 @@ class TasksPage extends StatelessWidget {
         if (x.done) x,
     ]..sort((a, b) => b.due.compareTo(a.due));
 
-    Widget group(String title, List<Task> list, {String? trailing}) {
+    final groups = [
+      ('overdue', 'Просрочено', overdue),
+      ('today', 'Сегодня', todayList),
+      ('tomorrow', 'Завтра', tomorrow),
+      ('later', 'Позже', later),
+      ('done', 'Выполнено', done),
+    ];
+    String entryId(String group, Task task) => '$group:${task.id}';
+    _arrivals.sync([
+      for (final (id, _, list) in groups)
+        if (list.isNotEmpty) ...[
+          id,
+          for (final task in list) entryId(id, task),
+        ],
+    ]);
+
+    Widget group(String id, String title, List<Task> list) {
       if (list.isEmpty) return const SizedBox.shrink();
       return Column(
+        key: ValueKey('task-group-$id'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeader(title, trailing: trailing ?? '${list.length}'),
+          Reveal(
+            animate: _arrivals.isFresh(id),
+            child: SectionHeader(title, trailing: '${list.length}'),
+          ),
           for (var i = 0; i < list.length; i++)
-            TaskTile(
-              key: ValueKey('t-${list[i].id}'),
-              task: list[i],
-              store: store,
-              index: i,
-              count: list.length,
-              highlighted: open.isNotEmpty && list[i].id == open.first.id,
+            Reveal(
+              key: ValueKey('task-arrival-${entryId(id, list[i])}'),
+              animate: _arrivals.isFresh(entryId(id, list[i])),
+              child: TaskTile(
+                key: ValueKey('t-${list[i].id}'),
+                task: list[i],
+                store: store,
+                index: i,
+                count: list.length,
+                highlighted: open.isNotEmpty && list[i].id == open.first.id,
+              ),
             ),
         ],
       );
@@ -108,11 +139,8 @@ class TasksPage extends StatelessWidget {
             else
               Inset(
                 children: [
-                  Appear(child: group('Просрочено', overdue)),
-                  Appear(index: 1, child: group('Сегодня', todayList)),
-                  Appear(index: 2, child: group('Завтра', tomorrow)),
-                  Appear(index: 3, child: group('Позже', later)),
-                  Appear(index: 4, child: group('Выполнено', done)),
+                  for (final (id, title, list) in groups)
+                    if (list.isNotEmpty) group(id, title, list),
                 ],
               ),
             if (!empty)

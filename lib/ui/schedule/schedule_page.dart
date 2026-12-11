@@ -31,12 +31,18 @@ class ScheduleController extends ChangeNotifier {
 
   /// День, который попросили открыть до того, как страница расписания построилась.
   DateTime? _pending;
+  int _jumpRequest = 0;
 
   void attach(void Function(DateTime) jump) {
     _jump = jump;
     final p = _pending;
     _pending = null;
-    if (p != null) WidgetsBinding.instance.addPostFrameCallback((_) => jump(p));
+    if (p != null) {
+      final request = _jumpRequest;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (identical(_jump, jump) && request == _jumpRequest) jump(p);
+      });
+    }
   }
 
   void detach() => _jump = null;
@@ -48,6 +54,7 @@ class ScheduleController extends ChangeNotifier {
   }
 
   void jumpTo(DateTime d) {
+    ++_jumpRequest;
     final j = _jump;
     if (j == null) {
       _pending = d;
@@ -75,6 +82,8 @@ class _SchedulePageState extends State<SchedulePage>
   bool _wasWide = false;
   bool _wasWeek = false;
   double _wideDrag = 0;
+  int _pageTrip = 0;
+  int? _requestedPage;
   int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
 
   late DateTime _base = today();
@@ -95,6 +104,7 @@ class _SchedulePageState extends State<SchedulePage>
     widget.controller.attach(_jumpTo);
     _scheduleMidnight();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       widget.controller.setSelected(_selected);
       _centerStrip(_indexOf(_selected));
     });
@@ -140,9 +150,11 @@ class _SchedulePageState extends State<SchedulePage>
 
   /// После возврата к одному дню страница и лента дат снова ставятся на выбранный день.
   void _restoreDayPage() {
-    final i = _indexOf(_selected);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final i = _indexOf(_selected);
+      _requestedPage = null;
+      ++_pageTrip;
       if (_pc.hasClients) _pc.jumpToPage(i);
       _centerStrip(i);
     });
@@ -163,29 +175,82 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   void _jumpTo(DateTime d) {
-    if (_wideLayout) {
-      final index = _indexOf(d);
-      if (!sameDay(_selected, _dateAt(index))) {
-        setState(() => _selected = _dateAt(index));
-        widget.controller.setSelected(_selected);
-        _centerStrip(index);
-      }
-      return;
-    }
-    if (!_pc.hasClients) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _pc.hasClients) _jumpTo(d);
-      });
-      return;
-    }
+    if (!mounted) return;
     final idx = _indexOf(d);
-    final cur = (_pc.page ?? idx.toDouble()).round();
-    if (idx == cur) return;
-    if ((idx - cur).abs() > 3 || context.reduceMotion) {
-      _pc.jumpToPage(idx);
+    if (_indexOf(_selected) != idx) Haptics.selection();
+    _selectDate(idx);
+    if (_wideLayout) return;
+    final trip = ++_pageTrip;
+    _requestedPage = idx;
+    if (_pc.hasClients) {
+      unawaited(_moveDay(trip, idx));
     } else {
-      _pc.animateToPage(idx, duration: Motion.page, curve: Motion.emphasized);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || trip != _pageTrip) return;
+        unawaited(_moveDay(trip, idx));
+      });
     }
+  }
+
+  Future<void> _moveDay(int trip, int target) async {
+    try {
+      if (!_pc.hasClients) return;
+      final current = _pc.page;
+      if (current == target.toDouble()) {
+        _pc.jumpToPage(target); // Cancel a previous animation at its origin.
+        return;
+      }
+      // Nearby dates travel with the finger/tap. Do not flash through
+      // unrelated dates or make the reader wait for a long scroll.
+      if (current == null ||
+          (target - current).abs() > 1.5 ||
+          context.reduceMotion) {
+        _pc.jumpToPage(target);
+      } else {
+        await _pc.animateToPage(
+          target,
+          duration: Motion.page,
+          curve: Motion.standard,
+        );
+      }
+    } finally {
+      if (mounted && trip == _pageTrip) {
+        _requestedPage = null;
+        // A finger can interrupt a driven scroll on pointer-down, before
+        // any drag notification is emitted (or even if it never drags).
+        final visible = _pc.hasClients ? _pc.page?.round() : null;
+        if (visible != null && visible != target) _selectDate(visible);
+      }
+    }
+  }
+
+  void _selectDate(int i) {
+    final date = _dateAt(i);
+    if (!sameDay(_selected, date)) {
+      setState(() => _selected = date);
+      widget.controller.setSelected(date);
+    }
+    _centerStrip(i);
+  }
+
+  bool _takeOverDaySwipe(ScrollStartNotification notification) {
+    if (notification.depth == 0 &&
+        notification.dragDetails != null &&
+        _requestedPage != null) {
+      // A real swipe supersedes a tap's target. Use the presently visible page
+      // even if the swipe never crosses a page midpoint.
+      final visible = (_pc.page ?? _indexOf(_selected).toDouble()).round();
+      ++_pageTrip;
+      _requestedPage = null;
+      // Scroll notifications are delivered after layout. Reading the current
+      // page again after that frame also handles a swipe that already moved.
+      final trip = _pageTrip;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || trip != _pageTrip || !_pc.hasClients) return;
+        _selectDate((_pc.page ?? visible.toDouble()).round());
+      });
+    }
+    return false;
   }
 
   void _centerStrip(int index) {
@@ -321,6 +386,15 @@ class _SchedulePageState extends State<SchedulePage>
     if ((_wasWide && !wide) || (_wasWeek && !week)) _restoreDayPage();
     _wasWide = wide;
     _wasWeek = week;
+    final target = _requestedPage;
+    if (!wide && context.reduceMotion && target != null) {
+      final trip = _pageTrip;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && trip == _pageTrip && _requestedPage == target) {
+          unawaited(_moveDay(trip, target));
+        }
+      });
+    }
     final cs = context.cs;
     final header = SafeArea(
       bottom: false,
@@ -462,25 +536,27 @@ class _SchedulePageState extends State<SchedulePage>
       ),
     );
 
-    final pages = PageView.builder(
-      controller: _pc,
-      itemCount: _total,
-      onPageChanged: (i) {
-        Haptics.selection();
-        setState(() => _selected = _dateAt(i));
-        widget.controller.setSelected(_selected);
-        _centerStrip(i);
-      },
-      itemBuilder: (context, i) {
-        final d = _dateAt(i);
-        return DayView(
-          key: ValueKey('${ymd(d)}|${store.settings.group}'),
-          date: d,
-          refresh: _refresh,
-          onJump: _jumpTo,
-          tourAnchorsEnabled: sameDay(d, _selected),
-        );
-      },
+    final pages = NotificationListener<ScrollStartNotification>(
+      onNotification: _takeOverDaySwipe,
+      child: PageView.builder(
+        controller: _pc,
+        itemCount: _total,
+        onPageChanged: (i) {
+          if (_requestedPage != null || _indexOf(_selected) == i) return;
+          Haptics.selection();
+          _selectDate(i);
+        },
+        itemBuilder: (context, i) {
+          final d = _dateAt(i);
+          return DayView(
+            key: ValueKey('${ymd(d)}|${store.settings.group}'),
+            date: d,
+            refresh: _refresh,
+            onJump: _jumpTo,
+            tourAnchorsEnabled: sameDay(d, _selected),
+          );
+        },
+      ),
     );
 
     return ContentFrame(
@@ -527,7 +603,6 @@ class _SchedulePageState extends State<SchedulePage>
                             ? velocity
                             : 0;
                         if (drag == 0) return;
-                        Haptics.selection();
                         _jumpTo(addDays(_selected, drag < 0 ? 1 : -1));
                       },
                       child: DayView(
