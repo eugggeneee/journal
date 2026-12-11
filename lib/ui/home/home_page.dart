@@ -15,6 +15,7 @@ import '../app/scope.dart';
 import '../grades/grade_sheet.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/visible_clock.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
@@ -47,30 +48,23 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   DayState? _st;
   String? _loadedGroup;
   int _gen = 0;
   final _scroll = ScrollController();
-  Timer? _tick;
   late final _clock = ValueNotifier(journalNow());
   late DateTime _day = dateOnly(_clock.value);
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    // Раз в полминуты обновляем карточку дня: оставшееся время и шкала идут сами.
-    _tick = Timer.periodic(Motion.refreshTick, (_) {
-      if (!mounted) return;
-      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
-        return;
-      if (_syncClock()) _load();
-    });
+  Duration nextClockTick(DateTime now) => Motion.refreshTick;
+
+  @override
+  void onVisibleClock(DateTime now, {required bool resumed}) {
+    if (_syncClock(now) || resumed) _load();
   }
 
-  bool _syncClock() {
-    final now = journalNow();
+  bool _syncClock(DateTime now) {
     final previous = _clock.value;
     final newDay = !sameDay(_day, now);
     if (newDay) {
@@ -89,10 +83,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _tick?.cancel();
     _clock.dispose();
     _scroll.dispose();
-    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -103,13 +95,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_loadedGroup == group) return;
     _loadedGroup = group;
     _st = null;
-    _load();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !mounted) return;
-    _syncClock();
     _load();
   }
 
@@ -125,7 +110,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         .load(date, force: force)
         .catchError((_) => const DayState(DayStatus.error));
     if (!mounted || gen != _gen) return;
-    setState(() => _st = st);
+    _st = st;
+    if (visibleClockActive) setState(() {});
   }
 
   Widget _header(

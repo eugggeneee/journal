@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -26,6 +27,11 @@ class AppStore extends ChangeNotifier {
   List<DayMark> marks = [];
   List<Task> tasks = [];
   int _absenceVersion = 0;
+  Timer? _cacheSaveTimer;
+  bool _cacheDirty = false;
+  bool _cacheWriting = false;
+  bool _cacheFlushQueued = false;
+  bool _cacheDisposed = false;
   final Map<String, DaySchedule> _cache = {}; // 'группа|yyyy-MM-dd'
   bool get hasGroup => settings.group.isNotEmpty;
   int get absencesVersion => _absenceVersion;
@@ -35,6 +41,7 @@ class AppStore extends ChangeNotifier {
     final s = AppStore._(prefs);
     s._readData();
     s._readCache();
+    s._trimSchedules();
     return s;
   }
 
@@ -98,8 +105,42 @@ class AppStore extends ChangeNotifier {
 
   void _saveData() => _prefs.setString(_kData, jsonEncode(exportMap()));
 
-  void _saveCache() =>
-      _prefs.setString(_kSched, jsonEncode(_cache.values.map((s) => s.toJson()).toList()));
+  /// Ставит последнюю копию кэша в очередь записи SharedPreferences.
+  /// Вызывается также перед уходом в фон. Журнал и настройки не ждут таймер.
+  void flushScheduleCache() {
+    _cacheSaveTimer?.cancel();
+    _cacheSaveTimer = null;
+    if (!_cacheDirty) return;
+    if (_cacheWriting) {
+      _cacheFlushQueued = true;
+      return;
+    }
+    _cacheWriting = true;
+    _cacheDirty = false;
+    final snapshot = jsonEncode(_cache.values.map((s) => s.toJson()).toList());
+    unawaited(_prefs.setString(_kSched, snapshot).then<void>(
+      _finishCacheWrite,
+      onError: (Object _) => _finishCacheWrite(false),
+    ));
+  }
+
+  void _finishCacheWrite(bool stored) {
+    _cacheWriting = false;
+    if (!stored) _cacheDirty = true;
+    if (_cacheFlushQueued) {
+      _cacheFlushQueued = false;
+      // Writes cannot complete out of order. An old failure never reinstates
+      // its snapshot: the next write always reads the latest in-memory cache.
+      flushScheduleCache();
+    }
+  }
+
+  @override
+  void dispose() {
+    flushScheduleCache();
+    _cacheDisposed = true;
+    super.dispose();
+  }
 
   void _changed() {
     _saveData();
@@ -112,15 +153,31 @@ class AppStore extends ChangeNotifier {
 
   Iterable<DaySchedule> schedulesFor(String group) => _cache.values.where((s) => s.group == group);
 
-  void putSchedule(DaySchedule s) {
-    _cache['${s.group}|${ymd(s.date)}'] = s;
-    if (_cache.length > maxCached) {
-      final entries = _cache.entries.toList()..sort((a, b) => a.value.date.compareTo(b.value.date));
-      for (var i = 0; i < _cache.length - maxCached; i++) {
-        _cache.remove(entries[i].key);
-      }
+  void _trimSchedules() {
+    final overflow = _cache.length - maxCached;
+    if (overflow <= 0) return;
+    final entries = _cache.entries.toList()
+      ..sort((a, b) => a.value.date.compareTo(b.value.date));
+    for (var i = 0; i < overflow; i++) {
+      _cache.remove(entries[i].key);
     }
-    _saveCache();
+  }
+
+  void putSchedule(DaySchedule s, {bool deferCacheWrite = false}) {
+    if (_cacheDisposed) return;
+    _cache['${s.group}|${ymd(s.date)}'] = s;
+    _trimSchedules();
+    _cacheDirty = true;
+    if (deferCacheWrite) {
+      // Fixed window: a stream of results cannot postpone the save forever.
+      _cacheSaveTimer ??= Timer(
+        const Duration(milliseconds: 240),
+        flushScheduleCache,
+      );
+    } else {
+      flushScheduleCache();
+    }
+    // Even before disk IO, opening the same day shows in-memory data at once.
     notifyListeners();
   }
 

@@ -47,6 +47,11 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
+        if (state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) {
+          store.flushScheduleCache();
+        }
         final foreground = _isForeground(state);
         if (_foreground != foreground) setState(() => _foreground = foreground);
       },

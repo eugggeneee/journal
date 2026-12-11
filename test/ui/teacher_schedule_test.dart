@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/core/dates.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_parser.dart';
@@ -42,6 +45,25 @@ class _TeacherScheduleService extends ScheduleService {
   );
 }
 
+class _ControlledTeacherService extends _TeacherScheduleService {
+  final dates = <DateTime>[];
+  final waiting = <Completer<void>>[];
+  int active = 0;
+  int maximumActive = 0;
+
+  @override
+  Future<FetchResult> download(DateTime date) async {
+    dates.add(date);
+    final request = Completer<void>();
+    waiting.add(request);
+    active++;
+    if (active > maximumActive) maximumActive = active;
+    await request.future;
+    active--;
+    return super.download(date);
+  }
+}
+
 void main() {
   late AppStore store;
   late ScheduleRepo repo;
@@ -53,7 +75,7 @@ void main() {
     repo = ScheduleRepo(store, service: _TeacherScheduleService());
   });
 
-  Future<void> pumpPage(WidgetTester tester) async {
+  Future<void> pumpPage(WidgetTester tester, {bool settle = true}) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -67,7 +89,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   testWidgets('переключение преподавателя A → B → A сохраняет пары', (
@@ -96,4 +118,31 @@ void main() {
     expect(find.text('Пар не найдено'), findsNothing);
     expect(find.text('Предмет Бета'), findsNothing);
   });
+
+  testWidgets(
+    'сегодня первым, не больше двух запросов, закрытие отменяет хвост',
+    (tester) async {
+      final service = _ControlledTeacherService();
+      repo = ScheduleRepo(store, service: service);
+      await pumpPage(tester, settle: false);
+      await tester.pump();
+      expect(service.dates, hasLength(2));
+      expect(service.dates.first, today());
+      expect(service.maximumActive, 2);
+
+      // Second response arrives first; a worker immediately advances.
+      service.waiting[1].complete();
+      await tester.pump();
+      expect(service.dates, hasLength(3));
+      expect(service.maximumActive, 2);
+      // Returning before the range finishes must not launch the remaining days.
+      await tester.pumpWidget(const SizedBox());
+      service.waiting.first.complete();
+      service.waiting[2].complete();
+      await tester.pump();
+      expect(service.dates, hasLength(3));
+      expect(service.active, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

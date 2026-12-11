@@ -1,0 +1,178 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/core/dates.dart';
+import 'package:journal/data/models.dart';
+import 'package:journal/data/store.dart';
+import 'package:journal/logic/limits.dart';
+import 'package:journal/logic/schedule/schedule_service.dart';
+import 'package:journal/main.dart';
+import 'package:journal/ui/absences/absence_limit.dart';
+import 'package:journal/ui/kit/animation/motion.dart';
+import 'package:journal/ui/theme/app_theme.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Finder _row(String id) => find.byKey(ValueKey('reserve-$id'));
+Finder _fill(String id) => find.byKey(ValueKey('reserve-fill-$id'));
+
+double _value(WidgetTester tester, String id) =>
+    tester.widget<FractionallySizedBox>(_fill(id)).widthFactor!;
+
+void main() {
+  testWidgets('вкладка Пропуски: дорожки и карточка семестра в двух темах', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final (mode, brightness) in [
+      (1, Brightness.light),
+      (2, Brightness.dark),
+    ]) {
+      SharedPreferences.setMockInitialValues({
+        'release.checked': DateTime.now().millisecondsSinceEpoch,
+      });
+      final store = await AppStore.load();
+      store.settings
+        ..group = '6312'
+        ..onboarded = true
+        ..tourDone = true
+        ..followThemeIcon = false
+        ..autoRefresh = false
+        ..haptics = false
+        ..themeMode = mode
+        ..motion = 2;
+      for (final (key, hours, excused) in [
+        ('one', 4, false),
+        ('two', 2, true),
+      ]) {
+        store.saveAbsence(
+          Absence(
+            id: key,
+            date: today(),
+            lesson: key == 'one' ? 1 : 2,
+            subject: 'Алгебра',
+            hours: hours,
+            excused: excused,
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        JournalApp(store: store, repo: ScheduleRepo(store)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Пропуски'));
+      await tester.pumpAndSettle();
+      final monthly = _row('month');
+      expect(Theme.of(tester.element(monthly)).brightness, brightness);
+      expect(find.text('Запас часов'), findsOneWidget);
+      expect(
+        find.descendant(of: monthly, matching: find.text('6 ч')),
+        findsOneWidget,
+      );
+      expect(_value(tester, 'month'), .6);
+      expect(tester.widget<Semantics>(monthly).properties.button, isFalse);
+      final semester = _row('semester');
+      final semesterSemantics = tester.widget<Semantics>(semester).properties;
+      expect(semesterSemantics.button, isTrue);
+      expect(semesterSemantics.label, contains('За семестр'));
+      expect(semesterSemantics.onTap, isNotNull);
+      final period = store.semesterOn(today());
+      final expected = period.upcoming ? 72 : 68;
+      expect(_value(tester, 'semester'), expected / 72);
+      await tester.tap(
+        find.descendant(of: semester, matching: find.text('За семестр')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(period.title), findsOneWidget);
+      expect(find.text('Настройки семестра'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      store.dispose();
+    }
+  });
+
+  testWidgets('320×480, 200%: остаток, превышение и действие не обрезаются', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.themeFor('auto', Brightness.dark),
+        builder: (context, navigator) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(2),
+            disableAnimations: true,
+          ),
+          child: navigator!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: LimitCounters(
+              monthHours: 7,
+              semesterHours: 75,
+              semester: semesterFor(today(), {}),
+              onSemesterTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Близко к лимиту'), findsOneWidget);
+    expect(find.text('Превышено на 3 часа'), findsOneWidget);
+    expect(find.text('3 ч'), findsOneWidget);
+    expect(find.text('0 ч'), findsOneWidget);
+    expect(_value(tester, 'month'), .3);
+    expect(_value(tester, 'semester'), 1);
+    expect(
+      find.ancestor(
+        of: _fill('month'),
+        matching: find.byWidgetPredicate(
+          (w) => w is TweenAnimationBuilder<double>,
+        ),
+      ),
+      findsNothing,
+    );
+    final termTitle = find.text('За семестр');
+    await tester.ensureVisible(termTitle);
+    await tester.pumpAndSettle();
+    expect(termTitle.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'дорожка заполняется плавно, выключенный режим ставит итог сразу',
+    (tester) async {
+      final original = Motion.level;
+      Motion.level = 0;
+      addTearDown(() => Motion.level = original);
+      Widget screen(int h, {bool reduced = false}) => MaterialApp(
+        theme: AppTheme.themeFor('auto', Brightness.light),
+        builder: (context, navigator) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+          child: navigator!,
+        ),
+        home: Scaffold(
+          body: LimitCounters(
+            monthHours: h,
+            semesterHours: 16,
+            semester: semesterFor(today(), {}),
+            onSemesterTap: () {},
+          ),
+        ),
+      );
+      await tester.pumpWidget(screen(4));
+      expect(_value(tester, 'month'), 0);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(_value(tester, 'month'), inExclusiveRange(0, .6));
+      await tester.pumpAndSettle();
+      expect(_value(tester, 'month'), .6);
+      await tester.pumpWidget(screen(8, reduced: true));
+      expect(_value(tester, 'month'), .2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

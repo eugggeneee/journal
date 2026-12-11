@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +11,7 @@ import '../app/scope.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart' show segmentRadius;
 import '../kit/animation/motion.dart';
+import '../kit/animation/visible_clock.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'calendar_grid.dart';
 import 'lesson_card.dart';
@@ -35,20 +35,26 @@ class WeekView extends StatefulWidget {
   State<WeekView> createState() => _WeekViewState();
 }
 
-class _WeekViewState extends State<WeekView> {
+class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   final _states = <DateTime, DayState>{};
   (DateTime, String, int)? _request;
-  late final Timer _timer;
+  late DateTime _clock = journalNow();
   int _generation = 0;
   DateTime get monday => addDays(widget.selected, 1 - widget.selected.weekday);
 
   @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(Motion.weekTick, (_) {
-      if (dayDiff(today(), monday) >= 0 && dayDiff(today(), monday) < 7)
-        setState(() {});
-    });
+  Duration? nextClockTick(DateTime now) {
+    final day = dayDiff(now, monday);
+    return day >= 0 && day < 7 ? Motion.weekTick : null;
+  }
+
+  @override
+  void onVisibleClock(DateTime now, {required bool resumed}) {
+    if (!sameDay(_clock, now) ||
+        _clock.hour != now.hour ||
+        _clock.minute != now.minute) {
+      setState(() => _clock = now);
+    }
   }
 
   @override
@@ -88,23 +94,18 @@ class _WeekViewState extends State<WeekView> {
           .load(date, force: force)
           .catchError((_) => const DayState(DayStatus.error))
           .then((state) {
-            if (mounted && generation == _generation)
-              setState(() => _states[date] = state);
+            if (!mounted || generation != _generation) return;
+            _states[date] = state;
+            if (visibleClockActive) setState(() {});
           });
     }
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final cs = context.cs;
-    final now = journalNow();
+    final now = _clock;
     final days = List.generate(7, (i) => addDays(monday, i));
     final todayIndex = days.indexWhere((d) => sameDay(d, now));
     final minute = now.hour * 60 + now.minute;

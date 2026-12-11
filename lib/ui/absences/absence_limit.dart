@@ -10,7 +10,6 @@ import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
-import '../kit/components/overview.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 
@@ -209,8 +208,8 @@ class _Banner extends StatelessWidget {
   }
 }
 
-/// Два кольцевых счётчика в общей карточке:
-/// пропуски без уважительной причины за месяц и за семестр.
+/// Запас часов без уважительной причины. Периоды считаются независимо,
+/// а шкала показывает, какая доля каждого лимита ещё не израсходована.
 class LimitCounters extends StatelessWidget {
   const LimitCounters({
     super.key,
@@ -219,6 +218,7 @@ class LimitCounters extends StatelessWidget {
     required this.semester,
     required this.onSemesterTap,
   });
+
   final int monthHours;
   final int semesterHours;
   final Semester semester;
@@ -226,74 +226,124 @@ class LimitCounters extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = journalNow();
-    final semSubtitle = semester.upcoming
-        ? 'Каникулы'
-        : '${semester.number}-й сем.';
-    final tone = Tone(
-      context.cs.primaryContainer,
-      context.cs.onPrimaryContainer,
-    );
-    final month = _LimitGauge(
-      title: 'За месяц',
-      subtitle: monthYear(now).split(' ').first.toLowerCase(),
-      hours: monthHours,
-      limit: kMonthLimit,
-      warnFrom: kMonthWarnFrom,
-    );
-    final term = _LimitGauge(
-      title: 'За семестр',
-      subtitle: semSubtitle,
-      hours: semesterHours,
-      limit: kSemesterLimit,
-      warnFrom: kSemesterWarnFrom,
-      onTap: onSemesterTap,
-    );
-    return HeroCard(
-      tone: tone,
-      padding: const JournalInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final cs = context.cs;
+    final ink = cs.onSurface;
+    final light = Theme.of(context).brightness == Brightness.light;
+    return Material(
+      color: cs.surfaceContainerLow,
+      clipBehavior: Clip.antiAlias,
+      borderRadius: const BorderRadiusDirectional.only(
+        topStart: Radius.circular(32),
+        topEnd: Radius.circular(32),
+        bottomStart: Radius.circular(28),
+        bottomEnd: Radius.circular(36),
+      ),
+      child: Stack(
         children: [
+          PositionedDirectional(
+            top: -46,
+            end: -10,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cs.primary.withValues(alpha: light ? .09 : .11),
+                ),
+                child: const SizedBox.square(dimension: 102),
+              ),
+            ),
+          ),
+          PositionedDirectional(
+            top: -32,
+            end: -20,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cs.tertiary.withValues(alpha: light ? .12 : .16),
+                ),
+                child: const SizedBox.square(dimension: 70),
+              ),
+            ),
+          ),
           Padding(
-            padding: const JournalInsets.fromLTRB(12, 4, 12, 0),
+            padding: const JournalInsets.fromLTRB(13, 15, 13, 13),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Запас часов',
-                  style: context.tt.headlineSmall?.copyWith(
-                    color: tone.fg,
-                    fontWeight: JournalType.heading,
+                Padding(
+                  padding: const JournalInsets.fromLTRB(5, 0, 2, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Запас часов',
+                              style: context.tt.headlineSmall?.copyWith(
+                                color: ink,
+                                fontWeight: JournalType.heading,
+                                height: 1.04,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Без уважительной причины',
+                              style: context.tt.bodySmall?.copyWith(color: ink),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ExcludeSemantics(
+                        child: SizedBox.square(
+                          dimension: 41,
+                          child: DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: cs.tertiaryContainer,
+                              shape: MaterialShapeBorder(
+                                shape: MaterialShapes.flower,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.hourglass_bottom_rounded,
+                              color: cs.onTertiaryContainer,
+                              size: 21,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  'Без уважительной причины',
-                  style: context.tt.bodySmall?.copyWith(color: tone.fg),
+                _LimitTrack(
+                  id: 'month',
+                  title: 'За месяц',
+                  subtitle: monthYear(journalNow())
+                      .split(' ')
+                      .first
+                      .toLowerCase(),
+                  hours: monthHours,
+                  limit: kMonthLimit,
+                  warnFrom: kMonthWarnFrom,
+                  accent: cs.primary,
+                ),
+                const SizedBox(height: 5),
+                _LimitTrack(
+                  id: 'semester',
+                  title: 'За семестр',
+                  subtitle: semester.upcoming
+                      ? 'Каникулы'
+                      : '${semester.number}-й сем.',
+                  hours: semesterHours,
+                  limit: kSemesterLimit,
+                  warnFrom: kSemesterWarnFrom,
+                  accent: cs.tertiary,
+                  onTap: onSemesterTap,
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, box) {
-              if (box.maxWidth < MediaQuery.textScalerOf(context).scale(244)) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [month, const SizedBox(height: 8), term],
-                );
-              }
-              return IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: month),
-                    const SizedBox(width: 8),
-                    Expanded(child: term),
-                  ],
-                ),
-              );
-            },
           ),
         ],
       ),
@@ -301,34 +351,33 @@ class LimitCounters extends StatelessWidget {
   }
 }
 
-class _LimitGauge extends StatelessWidget {
-  const _LimitGauge({
+class _LimitTrack extends StatelessWidget {
+  const _LimitTrack({
+    required this.id,
     required this.title,
     required this.subtitle,
     required this.hours,
     required this.limit,
     required this.warnFrom,
+    required this.accent,
     this.onTap,
   });
-  final String title, subtitle;
+
+  final String id, title, subtitle;
   final int hours, limit, warnFrom;
+  final Color accent;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    final ink = cs.onSurface;
+    final muted = ink.withValues(alpha: .82);
     final level = limitLevel(hours, warnFrom: warnFrom, limit: limit);
-    final tone = Tone(
-      Color.alphaBlend(
-        cs.primaryContainer.withValues(alpha: .25),
-        cs.surfaceContainerLow,
-      ),
-      cs.onSurface,
-    );
-    final accent = switch (level) {
+    final fill = switch (level) {
       LimitLevel.reached => cs.error,
       LimitLevel.near => warnAccent(context),
-      LimitLevel.ok => cs.primary,
+      LimitLevel.ok => accent,
     };
     final remaining = math.max(0, limit - hours);
     final status = hours > limit
@@ -337,131 +386,187 @@ class _LimitGauge extends StatelessWidget {
         ? 'Лимит достигнут'
         : level == LimitLevel.near
         ? 'Близко к лимиту'
-        : 'Осталось часов';
-    final body = Padding(
-      padding: const JournalInsets.symmetric(horizontal: 12, vertical: 12),
+        : 'Осталось';
+    final label =
+        '$title, $subtitle. Осталось ${hoursText(remaining)}, использовано '
+        '${hoursText(hours)} из ${hoursText(limit)}.'
+        '${level == LimitLevel.ok ? '' : ' $status'}';
+    final captionStyle = context.tt.labelSmall?.copyWith(color: muted);
+    final period = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: context.tt.titleSmall?.copyWith(
+            color: ink,
+            fontWeight: JournalType.heading,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text('$hours из $limit ч · $subtitle', style: captionStyle),
+      ],
+    );
+    final amount = Text(
+      '$remaining ч',
+      style: context.tt.headlineMedium?.copyWith(
+        color: ink,
+        fontWeight: JournalType.heading,
+        letterSpacing: -.85,
+        height: 1,
+      ),
+    );
+    final chevron = Icon(acrossChevron(context), size: 16, color: ink);
+    Widget content = Padding(
+      padding: const JournalInsets.symmetric(horizontal: 14, vertical: 10),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: double.infinity,
-            child: Text(
-              title,
-              style: context.tt.labelMedium?.copyWith(color: tone.fg),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact =
+                  constraints.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(212);
+              final summary = Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Flexible(child: amount),
+                  if (onTap != null) chevron,
+                ],
+              );
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [period, const SizedBox(height: 6), summary],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: period),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * .46,
+                    ),
+                    child: summary,
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 4),
+          _ReserveFill(
+            id: id,
+            fraction: level == LimitLevel.reached ? 1 : remaining / limit,
+            color: fill,
+            trackColor: Color.alphaBlend(
+              fill.withValues(alpha: .16),
+              cs.surfaceContainerLow,
             ),
           ),
-          const SizedBox(height: 8),
-          SizedBox.square(
-            dimension: 72,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: remaining / limit),
-              duration: context.motion(Motion.medium),
-              curve: Motion.standard,
-              builder: (context, progress, child) => CustomPaint(
-                painter: _RingPainter(
-                  progress: level == LimitLevel.reached ? 1 : progress,
-                  color: accent,
-                  track: accent.withValues(alpha: .18),
-                  stroke: 8,
-                ),
-                child: child,
-              ),
-              child: Padding(
-                padding: const JournalInsets.all(10),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '$remaining',
-                    style: context.tt.headlineMedium?.copyWith(
-                      color: tone.fg,
-                      fontWeight: JournalType.heading,
+          const SizedBox(height: 3),
+          Text(
+            status,
+            style: captionStyle?.copyWith(
+              color: level == LimitLevel.reached ? cs.error : muted,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (onTap != null) {
+      content = InkWell(
+        onTap: onTap,
+        excludeFromSemantics: true,
+        borderRadius: BorderRadius.circular(21),
+        child: content,
+      );
+    }
+    return Semantics(
+      key: ValueKey('reserve-$id'),
+      container: true,
+      button: onTap != null,
+      onTap: onTap,
+      label: label,
+      excludeSemantics: true,
+      child: content,
+    );
+  }
+
+  static IconData acrossChevron(BuildContext context) =>
+      Directionality.of(context) == TextDirection.ltr
+      ? Icons.chevron_right_rounded
+      : Icons.chevron_left_rounded;
+}
+
+class _ReserveFill extends StatelessWidget {
+  const _ReserveFill({
+    required this.id,
+    required this.fraction,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final String id;
+  final double fraction;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = context.motion(Motion.medium);
+    Widget track(double value) => SizedBox(
+      height: 14,
+      child: Padding(
+        padding: const JournalInsets.symmetric(vertical: 2),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: ColoredBox(
+            color: trackColor,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FractionallySizedBox(
+                key: ValueKey('reserve-fill-$id'),
+                widthFactor: value,
+                heightFactor: 1,
+                alignment: AlignmentDirectional.centerStart,
+                child: LayoutBuilder(
+                  builder: (context, box) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(5),
                     ),
+                    child: box.maxWidth < 14
+                        ? null
+                        : Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 4),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: context.cs.onPrimary.withValues(
+                                    alpha: .40,
+                                  ),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const SizedBox.square(dimension: 4),
+                              ),
+                            ),
+                          ),
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            status,
-            textAlign: TextAlign.center,
-            style: context.tt.labelMedium?.copyWith(
-              color: level == LimitLevel.reached ? cs.error : tone.fg,
-            ),
-          ),
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 4,
-            children: [
-              Text(
-                '$hours из $limit ч',
-                textAlign: TextAlign.center,
-                style: context.tt.bodySmall?.copyWith(color: tone.fg),
-              ),
-              Text(
-                '· $subtitle',
-                textAlign: TextAlign.center,
-                style: context.tt.bodySmall?.copyWith(color: tone.fg),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
-    return Semantics(
-      button: onTap != null,
-      label:
-          '$title, $subtitle. Осталось ${hoursText(remaining)}, использовано $hours из $limit. $status',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: Material(
-        color: tone.bg,
-        clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
-        child: onTap == null ? body : InkWell(onTap: onTap, child: body),
-      ),
+    if (duration == Duration.zero) return track(fraction);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: fraction),
+      duration: duration,
+      curve: Motion.standard,
+      builder: (context, value, _) => track(value.clamp(0, 1).toDouble()),
     );
   }
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter({
-    required this.progress,
-    required this.color,
-    required this.track,
-    required this.stroke,
-  });
-  final double progress;
-  final Color color;
-  final Color track;
-  final double stroke;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect =
-        Offset(stroke / 2, stroke / 2) &
-        Size(size.width - stroke, size.height - stroke);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round
-      ..isAntiAlias = true;
-    paint.color = track;
-    canvas.drawArc(rect, 0, math.pi * 2, false, paint);
-    paint.color = color;
-    canvas.drawArc(
-      rect,
-      -math.pi / 2,
-      math.pi * 2 * progress.clamp(0.0, 1.0),
-      false,
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.progress != progress ||
-      old.color != color ||
-      old.track != track ||
-      old.stroke != stroke;
 }

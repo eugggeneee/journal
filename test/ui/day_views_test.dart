@@ -663,9 +663,9 @@ void main() {
     expect(find.text(repo.note!), findsNothing);
   });
 
-  testWidgets('кольца показывают запас и превышение, включая крупный шрифт', (tester) async {
+  testWidgets('дорожки показывают запас и превышение, включая крупный шрифт', (tester) async {
     for (final (hours, expected) in [
-      (0, 'Осталось часов'),
+      (0, 'Осталось'),
       (7, 'Близко к лимиту'),
       (10, 'Лимит достигнут'),
       (12, 'Превышено на 2 часа'),
@@ -677,9 +677,9 @@ void main() {
         scale: 2,
       );
       expect(find.text(expected), findsAtLeastNWidgets(1));
-      expect(find.text('$hours из 10 ч'), findsOneWidget);
-      expect(find.text('57'), findsOneWidget);
-      expect(find.text('${(10 - hours).clamp(0, 10)}'), findsOneWidget);
+      expect(find.textContaining('$hours из 10 ч ·'), findsOneWidget);
+      expect(find.text('57 ч'), findsOneWidget);
+      expect(find.text('${(10 - hours).clamp(0, 10)} ч'), findsOneWidget);
     }
   });
 

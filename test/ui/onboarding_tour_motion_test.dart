@@ -114,20 +114,27 @@ void main() {
       final decoration = tester.widget<DecoratedBox>(badge).decoration;
       expect(
         ((decoration as ShapeDecoration).shape as MaterialShapeBorder).shape,
-        MaterialShapes.cookie6Sided,
+        MaterialShapes.puffy,
       );
-      expect(tester.getSize(badge), const Size.square(43));
+      expect(tester.getSize(badge), const Size.square(57));
     }
 
     checkExpressiveMark();
+    final tile = tester.widget<Material>(
+      find.byKey(const ValueKey('tour-petal-tile')),
+    );
+    expect(tile.elevation, 0);
+    final tileShape = tile.shape! as RoundedRectangleBorder;
+    expect(tileShape.side, BorderSide.none);
+    expect((tileShape.borderRadius as BorderRadiusDirectional).topStart.x, 53);
     final action = tester.widget<FilledButton>(button);
     final border = action.style!.shape!.resolve({})! as RoundedRectangleBorder;
-    expect((border.borderRadius as BorderRadiusDirectional).bottomEnd.x, 25);
-    expect(rightInset(), closeTo(14, .5));
+    expect((border.borderRadius as BorderRadiusDirectional).bottomEnd.x, 30);
+    expect(rightInset(), closeTo(15, .5));
     controller.report(TourTarget.dayCard);
     await tester.pumpAndSettle();
     checkExpressiveMark();
-    expect(rightInset(), closeTo(14, .5));
+    expect(rightInset(), closeTo(15, .5));
     expect(first.bottom, 850);
     expect(button.hitTestable(), findsOneWidget);
     await controller.next();
@@ -140,7 +147,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(panel).bottom, 320);
     checkExpressiveMark();
-    expect(rightInset(), closeTo(14, .5));
+    expect(rightInset(), closeTo(15, .5));
     expect(button.hitTestable(), findsOneWidget);
     expect(tester.hasRunningAnimations, isFalse);
     expect(tester.takeException(), isNull);

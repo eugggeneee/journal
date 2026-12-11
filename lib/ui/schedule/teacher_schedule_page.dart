@@ -56,7 +56,8 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     if (_loadedDates.isEmpty && !_loading) _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
+    if (_loading && force) return;
     final service = StoreScope.repoOf(context).service;
     final store = StoreScope.of(context);
     final generation = ++_generation;
@@ -75,13 +76,43 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     final teachers = <String, Set<String>>{};
     final all = <_TeacherLesson>[];
     var failed = 0;
+    final current = today();
+    final work = <DateTime>[
+      if (dates.contains(current)) current,
+      for (final date in dates)
+        if (!sameDay(date, current)) date,
+    ];
+    final downloaded = <DateTime, FetchResult>{};
+    var cursor = 0;
+
+    Future<void> downloadWorker() async {
+      while (mounted && generation == _generation && cursor < work.length) {
+        final date = work[cursor++];
+        if (force) service.invalidateDownload(date);
+        final FetchResult result;
+        try {
+          result = await service.download(date);
+        } catch (_) {
+          if (!mounted || generation != _generation) return;
+          downloaded[date] = const FetchResult(FetchStatus.error);
+          continue;
+        }
+        if (!mounted || generation != _generation) return;
+        downloaded[date] = result;
+      }
+    }
+
+    // Only two workers claim dates, and a superseded period stops queueing.
+    // Assemble lessons in calendar order regardless of response order.
+    await Future.wait([downloadWorker(), downloadWorker()]);
+    if (!mounted || generation != _generation) return;
     for (final date in dates) {
-      final result = await service.download(date);
-      if (!mounted || generation != _generation) return;
+      final result = downloaded[date]!;
       if (result.status != FetchStatus.ok || result.page == null) {
         if (result.status == FetchStatus.offline ||
-            result.status == FetchStatus.error)
+            result.status == FetchStatus.error) {
           failed++;
+        }
         continue;
       }
       for (final row in result.page!.rows) {
@@ -154,7 +185,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       title: 'Период расписания',
     );
     if (!mounted || picked == null) return;
-    final length = picked.end.difference(picked.start).inDays + 1;
+    final length = dayDiff(picked.end, picked.start) + 1;
     if (length > 90) {
       final proceed = await showDialog<bool>(
         context: context,
@@ -276,13 +307,13 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         actions: [
           IconButton(
             tooltip: 'Обновить',
-            onPressed: _loading ? null : _load,
+            onPressed: _loading ? null : () => _load(force: true),
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(force: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: JournalInsets.fromLTRB(16, 8, 16, 24 + safeBottom),
