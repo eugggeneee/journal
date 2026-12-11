@@ -9,6 +9,11 @@ on:
         type: choice
         options: [stable, beta]
         default: stable
+      ios_runner:
+        description: Сервер симулятора iOS
+        type: choice
+        options: [macos-26-intel, macos-15]
+        default: macos-26-intel
       force_rebuild:
         description: Переснять готовый комплект
         type: boolean
@@ -76,7 +81,9 @@ jobs:
   capture:
     needs: plan
     if: needs.plan.outputs.compatible == 'true' && needs.plan.outputs.ready == 'false'
-    runs-on: macos-15
+    # Keep the iPhone 17/iOS 26.2 capture contract; use Intel by default
+    # so contention for the standard ARM runner does not stop publication.
+    runs-on: ${{ inputs.ios_runner || 'macos-26-intel' }}
     timeout-minutes: 55
     env:
       TAG: ${{ needs.plan.outputs.tag }}
