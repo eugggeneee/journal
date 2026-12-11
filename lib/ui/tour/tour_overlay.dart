@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/motion.dart';
-import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'tour_anchor.dart';
 import 'tour_controller.dart';
 import 'tour_steps.dart';
+
+const _guideTrailingInset = 6.0;
+const _guideTopEnd = 17.0;
+const _guideBottomEnd = 31.0;
 
 /// Панель тура занимает своё место над навигацией, не перекрывая экран.
 class TourOverlay extends StatelessWidget {
@@ -106,9 +109,11 @@ class TourOverlay extends StatelessWidget {
               shape: const RoundedRectangleBorder(
                 borderRadius: BorderRadiusDirectional.only(
                   topStart: Radius.circular(8),
-                  topEnd: Radius.circular(22),
+                  topEnd: Radius.circular(_guideTopEnd - _guideTrailingInset),
                   bottomStart: Radius.circular(8),
-                  bottomEnd: Radius.circular(22),
+                  bottomEnd: Radius.circular(
+                    _guideBottomEnd - _guideTrailingInset,
+                  ),
                 ),
               ),
             ),
@@ -142,28 +147,54 @@ class TourOverlay extends StatelessWidget {
       TourTarget.settings => Icons.tune_rounded,
       null => Icons.auto_awesome_outlined,
     };
+    final symbol = MaterialShapeBorder(
+      shape: switch (step?.target) {
+        TourTarget.dayCard => MaterialShapes.arch,
+        TourTarget.quickActions => MaterialShapes.softBurst,
+        TourTarget.dayStrip => MaterialShapes.square,
+        TourTarget.lessonOpen => MaterialShapes.pentagon,
+        TourTarget.lessonHold => MaterialShapes.cookie4Sided,
+        TourTarget.taskOpen => MaterialShapes.gem,
+        TourTarget.pullRefresh => MaterialShapes.clamShell,
+        TourTarget.tabs || TourTarget.tabsEnd => MaterialShapes.puffyDiamond,
+        TourTarget.settings => MaterialShapes.slanted,
+        null => MaterialShapes.softBoom,
+      },
+    );
     final badge = ExcludeSemantics(
       child: SizedBox.square(
         dimension: compact ? 38 : 43,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: markColor,
-            shape: expressiveShape(JournalShape.cookie),
-          ),
-          child: Center(
-            child: TweenAnimationBuilder<double>(
-              duration: context.motion(Motion.short),
-              curve: Motion.standard,
-              tween: Tween(end: done ? 1 : 0),
-              builder: (context, amount, _) => Transform.rotate(
-                angle: done ? (1 - amount) * -.23 : 0,
-                child: Icon(
-                  done ? Icons.done_rounded : icon,
-                  size: 21,
-                  color: markInk,
+        child: TweenAnimationBuilder<double>(
+          // Новый шаг получает свою форму сразу. В пределах одного шага
+          // подтверждение морфится к мягкому четырёхлепестковому знаку.
+          key: ValueKey(step?.target),
+          duration: context.motion(Motion.medium),
+          curve: Motion.standard,
+          tween: Tween(end: done ? 1 : 0),
+          builder: (context, amount, child) {
+            final checked = MaterialShapeBorder(
+              shape: MaterialShapes.clover4Leaf,
+            );
+            final shape = amount == 0
+                ? symbol
+                : amount == 1
+                ? checked
+                : ShapeBorder.lerp(symbol, checked, amount)!;
+            return DecoratedBox(
+              key: const ValueKey('tour-step-mark'),
+              decoration: ShapeDecoration(color: markColor, shape: shape),
+              child: Center(
+                child: Transform.rotate(
+                  angle: done ? (1 - amount) * -.23 : 0,
+                  child: child,
                 ),
               ),
-            ),
+            );
+          },
+          child: Icon(
+            done ? Icons.done_rounded : icon,
+            size: 21,
+            color: markInk,
           ),
         ),
       ),
@@ -203,9 +234,9 @@ class TourOverlay extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: const BorderRadiusDirectional.only(
         topStart: Radius.circular(28),
-        topEnd: Radius.circular(17),
+        topEnd: Radius.circular(_guideTopEnd),
         bottomStart: Radius.circular(17),
-        bottomEnd: Radius.circular(31),
+        bottomEnd: Radius.circular(_guideBottomEnd),
       ),
       side: BorderSide(color: ink.withValues(alpha: .16)),
     );
@@ -232,7 +263,12 @@ class TourOverlay extends StatelessWidget {
                   final largeText =
                       MediaQuery.textScalerOf(context).scale(16) >= 24;
                   return Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 6, 3),
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      10,
+                      5,
+                      _guideTrailingInset,
+                      3,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [

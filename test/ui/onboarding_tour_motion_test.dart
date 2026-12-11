@@ -109,14 +109,27 @@ void main() {
     final footer = tester.getBottomLeft(button).dy;
     double rightInset() =>
         tester.getTopRight(panel).dx - tester.getTopRight(button).dx;
+    MaterialShapeBorder mark() {
+      final badge = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('tour-step-mark')),
+      );
+      return (badge.decoration as ShapeDecoration).shape as MaterialShapeBorder;
+    }
+
+    expect(mark().shape, MaterialShapes.arch);
+    final action = tester.widget<FilledButton>(button);
+    final border = action.style!.shape!.resolve({})! as RoundedRectangleBorder;
+    expect((border.borderRadius as BorderRadiusDirectional).bottomEnd.x, 25);
     expect(rightInset(), closeTo(14, .5));
     controller.report(TourTarget.dayCard);
     await tester.pumpAndSettle();
+    expect(mark().shape, MaterialShapes.clover4Leaf);
     expect(rightInset(), closeTo(14, .5));
     expect(first.bottom, 850);
     expect(button.hitTestable(), findsOneWidget);
     await controller.next();
     await tester.pumpAndSettle();
+    expect(mark().shape, MaterialShapes.softBurst);
     expect(tester.getRect(panel).bottom, first.bottom);
     expect(tester.getBottomLeft(button).dy, footer);
     expect(tester.hasRunningAnimations, isFalse);
