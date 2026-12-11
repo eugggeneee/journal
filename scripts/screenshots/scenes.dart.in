@@ -77,7 +77,6 @@ Future<AppStore> fixture() async {
     ..onboarded = true
     ..themeColor = 'default'
     ..autoRefresh = false
-    ..tipGestures = true
     ..haptics = false
     ..motion = 2;
   for (final key in [kBellWeek, kBellSat]) {
@@ -271,7 +270,7 @@ void main() {
       nav().push(MaterialPageRoute<void>(builder: (_) => const OnboardingFlow()));
       await settle();
       final pager = tester.widget<PageView>(find.byType(PageView).last).controller!;
-      for (var i = 0; i < 5; i++) {
+      for (var i = 0; i < 4; i++) {
         pager.jumpToPage(i);
         await settle();
         expect(pager.page, closeTo(i.toDouble(), .01));

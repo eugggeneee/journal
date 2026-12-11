@@ -164,13 +164,12 @@ void main() {
     }
   });
 
-  test('цели, порядок блоков главной и подсказка сохраняются и читаются', () {
+  test('цели, порядок блоков главной сохраняются и читаются', () {
     final s = Settings(
       goals: {'Математика': 9, 'Физика': 8},
       homeOrder: [kBlockRecent, kBlockMetrics],
       homeHidden: [kBlockWeek],
       weekView: true,
-      tipGestures: true,
     );
     final back = Settings.fromJson(s.toJson());
     expect(back.goals, {'Математика': 9, 'Физика': 8});
@@ -178,7 +177,6 @@ void main() {
     expect(back.homeOrder, [kBlockRecent, kBlockMetrics, kBlockTasks, kBlockTomorrow, kBlockWeek]);
     expect(back.homeHidden, [kBlockWeek]);
     expect(back.weekView, isTrue);
-    expect(back.tipGestures, isTrue);
   });
 
   test('мусор в целях и блоках игнорируется', () {
@@ -200,7 +198,6 @@ void main() {
     expect(s.homeHidden, isEmpty);
     expect(s.goals, isEmpty);
     expect(s.weekView, isFalse);
-    expect(s.tipGestures, isFalse);
   });
 
   test('задание: сохранение, чтение и повреждённые записи', () {

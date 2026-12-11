@@ -56,7 +56,7 @@ def recipe_hashes(scenes):
 
 
 def names(ids):
-    return sorted(SCENES + [f'home-{key}' for key in ids] + [f'welcome-{i}' for i in range(1, 6)])
+    return sorted(SCENES + [f'home-{key}' for key in ids] + [f'welcome-{i}' for i in range(1, 5)])
 
 
 def media_names(scenes):
@@ -94,8 +94,8 @@ def make(source, output, app, tag, commit):
     ids = json.loads((app / 'assets/icons/icons.json').read_text(encoding='utf-8'))
     scenes = names(ids)
     device = json.loads((source / 'device.json').read_text(encoding='utf-8'))
-    if len(scenes) != 61 or len(set(scenes)) != 61:
-        raise ValueError('gallery-v2 требует 61 различных сцен')
+    if len(scenes) != 60 or len(set(scenes)) != 60:
+        raise ValueError('gallery-v2 требует 60 различных сцен')
     size = None
     for mode in MODES:
         folder = source / mode

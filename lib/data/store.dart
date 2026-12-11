@@ -444,12 +444,6 @@ class AppStore extends ChangeNotifier {
     _changed();
   }
 
-  void setTipGestures(bool v) {
-    if (v == settings.tipGestures) return;
-    settings.tipGestures = v;
-    _changed();
-  }
-
   /// Цель по предмету (1…10); null снимает цель.
   void setGoal(String subject, int? goal) {
     if (goal == null || goal < 1 || goal > 10) {

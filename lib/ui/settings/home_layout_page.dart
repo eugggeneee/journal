@@ -197,43 +197,20 @@ class HomeLayoutPage extends StatelessWidget {
                 Builder(
                   builder: (context) {
                     final messenger = ScaffoldMessenger.of(context);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SegmentCard(
-                          index: 0,
-                          count: 2,
-                          onTap: () {
-                            Haptics.selection();
-                            store.setHomeLayout(kHomeBlocks, const []);
-                            showNote(messenger, 'Главная в обычном виде');
-                          },
-                          child: const SettingsTile(
-                            showChevron: true,
-                            icon: Icons.restart_alt_rounded,
-                            title: 'Вернуть обычный вид',
-                            subtitle: 'Все блоки в первоначальном порядке',
-                          ),
-                        ),
-                        SegmentCard(
-                          index: 1,
-                          count: 2,
-                          onTap: () {
-                            Haptics.selection();
-                            store.setTipGestures(false);
-                            showNote(
-                              messenger,
-                              'Подсказка снова появится на главной',
-                            );
-                          },
-                          child: const SettingsTile(
-                            showChevron: true,
-                            icon: Icons.lightbulb_outline_rounded,
-                            title: 'Показать подсказку о жестах',
-                            subtitle: 'Снова вывести подсказку на главной',
-                          ),
-                        ),
-                      ],
+                    return SegmentCard(
+                      index: 0,
+                      count: 1,
+                      onTap: () {
+                        Haptics.selection();
+                        store.setHomeLayout(kHomeBlocks, const []);
+                        showNote(messenger, 'Главная в обычном виде');
+                      },
+                      child: const SettingsTile(
+                        showChevron: true,
+                        icon: Icons.restart_alt_rounded,
+                        title: 'Вернуть обычный вид',
+                        subtitle: 'Все блоки в первоначальном порядке',
+                      ),
                     );
                   },
                 ),

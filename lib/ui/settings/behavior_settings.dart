@@ -40,43 +40,6 @@ class BehaviorSettingsPage extends StatelessWidget {
             ),
           ),
         ),
-        const SectionHeader('Подсказки'),
-        SegmentCard(
-          index: 0,
-          count: 1,
-          onTap: () {
-            Haptics.selection();
-            showAdaptiveSheet<void>(
-              context,
-              (ctx) => SettingsDetailSheet(
-                child: SheetScaffold(
-                  title: 'Жесты',
-                  subtitle: 'Что делают нажатие, удержание и смахивание',
-                  leading: SettingsBadge(
-                    icon: Icons.pan_tool_alt_outlined,
-                    tone: Tone(
-                      ctx.cs.primaryContainer,
-                      ctx.cs.onPrimaryContainer,
-                    ),
-                  ),
-                  fill: true,
-                  footer: FilledButton.icon(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.check_rounded),
-                    label: const Text('Понятно'),
-                  ),
-                  children: const [GestureGuide()],
-                ),
-              ),
-            );
-          },
-          child: SettingsTile(
-            icon: Icons.gesture_rounded,
-            title: 'Руководство по жестам',
-            subtitle: 'Нажатие, удержание, смахивание и свёрнутая карточка',
-            showChevron: true,
-          ),
-        ),
       ],
     );
   }

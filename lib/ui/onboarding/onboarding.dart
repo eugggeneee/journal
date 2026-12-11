@@ -9,7 +9,6 @@ import '../../data/store.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/expressive.dart';
-import '../kit/components/gesture_guide.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -20,7 +19,7 @@ import '../settings/bells_page.dart';
 import '../settings/group_picker.dart';
 import '../settings/theme_widgets.dart';
 
-/// Пять шагов: знакомство, возможности, жесты, группа и стартовые настройки.
+/// Знакомство, возможности, группа и стартовые настройки.
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key});
 
@@ -29,8 +28,8 @@ class OnboardingFlow extends StatefulWidget {
 }
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
-  static const _count = 5;
-  static const _groupPage = 3;
+  static const _count = 4;
+  static const _groupPage = 2;
 
   PageController _controller = PageController();
   int _page = 0;
@@ -111,7 +110,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       children: [
                         _welcome(context),
                         _features(context),
-                        _gestures(context),
                         _group(context, store),
                         _settings(context, store),
                       ],
@@ -289,20 +287,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   Widget _features(BuildContext context) {
     final cs = context.cs;
-    void showFeatures() => showAdaptiveSheet<void>(
-      context,
-      (_) => const SheetScaffold(
-        title: 'Всё под рукой',
-        children: [GuideRows(_featureItems, plain: true)],
-      ),
-    );
     return _screen(
       title: 'Всё под\nрукой',
       description: 'Расписание, отметки и пропуски — в одном месте, загруженные дни доступны без интернета.',
-      artwork: _ArtworkAction(
-        label: 'Подробнее: расписание, отметки и пропуски',
-        onTap: showFeatures,
-        child: LayoutBuilder(
+      artwork: LayoutBuilder(
           builder: (context, box) {
             final size = box.maxWidth;
             return Stack(
@@ -359,50 +347,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               ],
             );
           },
-        ),
       ),
     );
   }
-
-  Widget _gestures(BuildContext context) => _screen(
-    title: 'Жесты',
-    description: 'Нажмите на пару, удержите, смахните влево или потяните вниз — приложение устроено под пальцы.',
-    artwork: _ArtworkAction(
-      label: 'Все жесты',
-      onTap: () => showAdaptiveSheet<void>(
-        context,
-        (_) => const SheetScaffold(title: 'Жесты', children: [GestureGuide()]),
-      ),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final size = box.maxWidth;
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              for (final ratio in [.40, .60, .80, 1.0])
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: context.cs.primary, width: 2),
-                  ),
-                  child: SizedBox.square(dimension: size * ratio),
-                ),
-              _ArtShape(
-                size: size * .33,
-                color: context.cs.primary,
-                shape: expressiveShape(JournalShape.cookie),
-                child: Icon(
-                  Icons.pan_tool_alt_outlined,
-                  color: context.cs.onPrimary,
-                  size: size * .115,
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ),
-  );
 
   Widget _group(BuildContext context, AppStore store) {
     final cs = context.cs;

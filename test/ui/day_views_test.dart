@@ -177,9 +177,6 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Продолжить'));
     await tester.pumpAndSettle();
     expect(find.text('Всё под\nрукой'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('Подробнее: расписание, отметки и пропуски')));
-    await tester.pumpAndSettle();
-    expect(find.text('Отметки'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
