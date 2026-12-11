@@ -23,30 +23,37 @@ class Motion {
 
   /// Анимации отключены настройкой приложения или системой.
   static bool get off =>
-      level >= 2 || WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+      level >= 2 ||
+      WidgetsBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeatures
+          .disableAnimations;
 
   static double get _scale => level == 1 ? 0.7 : 1.0;
 
   /// Длительность в миллисекундах с учётом режима анимаций.
-  static Duration ms(int value) => off ? Duration.zero : Duration(microseconds: (value * 1000 * _scale).round());
+  static Duration ms(int value) => off
+      ? Duration.zero
+      : Duration(microseconds: (value * 1000 * _scale).round());
 
   /// Шаг каскада: на сколько позже появляется следующий элемент списка.
-  static Duration get stagger => ms(30);
+  static Duration get stagger => ms(22);
 
   /// Нажатие: быстрое «вдавливание».
-  static Duration get press => ms(100);
+  static Duration get press => ms(96);
 
   /// Мелкие отклики: смена цвета, значка, галочки.
-  static Duration get short => ms(180);
+  static Duration get short => ms(210);
 
   /// Основное движение: появление блоков, смена режима, раскрытие.
-  static Duration get medium => ms(280);
+  static Duration get medium => ms(300);
 
   /// Крупные элементы: итоговые карточки, счётчики, шкалы.
-  static Duration get long => ms(420);
+  static Duration get long => ms(440);
 
   /// Переход между вкладками и крупные смены экрана.
-  static Duration get page => ms(340);
+  static Duration get page => ms(400);
 
   /// Обычное движение: мгновенный отклик и очень мягкая остановка (стандартная кривая Material 3).
   static const Curve standard = Cubic(0.2, 0.0, 0.0, 1.0);
@@ -60,19 +67,22 @@ class Motion {
   /// Уход элементов: плавный разгон, без остановки на выходе.
   static const Curve accelerate = Cubic(0.3, 0.0, 0.8, 0.15);
 
-  /// Мягкая «пружинка» для маленьких элементов, которые появляются на месте: перелёт около 5 %,
+  /// Мягкая «пружинка» для маленьких элементов, которые появляются на месте: очень небольшой перелёт,
   /// без резкого отскока. Значение может ненамного выходить за 1, прозрачность ограничивают отдельно.
-  static Curve get spring => level == 1 ? standard : const Cubic(0.3, 1.4, 0.5, 1.0);
+  static Curve get spring =>
+      level == 1 ? standard : const Cubic(0.22, 1.12, 0.41, 1.0);
 
   /// Отпускание нажатой карточки: то же мягкое возвращение с едва заметным перелётом.
-  static Curve get release => level == 1 ? standard : const Cubic(0.3, 1.25, 0.5, 1.0);
+  static Curve get release =>
+      level == 1 ? standard : const Cubic(0.2, 1.06, 0.39, 1.0);
 
   /// Выразительное пространственное движение (Material 3 Expressive): перемещение и смена формы
   /// с лёгким перелётом, как у пружины. В спокойном режиме перелёта нет.
-  static Curve get spatial => level == 1 ? standard : const Cubic(0.34, 1.3, 0.4, 1.0);
+  static Curve get spatial =>
+      level == 1 ? standard : const Cubic(0.24, 1.13, 0.39, 1.0);
 
   /// Выразительное движение «эффектов» (цвет, прозрачность): быстрое и без перелёта.
-  static const Curve effects = Cubic(0.31, 0.94, 0.34, 1.0);
+  static const Curve effects = Cubic(0.2, 0.75, 0.25, 1.0);
 
   /// Смена формы элемента (капсула → мягкий прямоугольник при нажатии).
   static Duration get shape => ms(200);
@@ -105,23 +115,34 @@ extension MotionAnimation on Animation<double> {
 
 extension MotionContext on BuildContext {
   /// Анимации отключены: настройкой приложения или системной настройкой «Убрать анимации».
-  bool get reduceMotion => Motion.level >= 2 || MediaQuery.disableAnimationsOf(this);
+  bool get reduceMotion => Motion.off || MediaQuery.disableAnimationsOf(this);
 
   /// Длительность с учётом отключённых анимаций: тогда смена происходит сразу.
   Duration motion(Duration d) => reduceMotion ? Duration.zero : d;
 }
 
-/// При выключенной анимации размер меняется сразу, без контроллера в фазе layout.
+/// В выключенном режиме размеры меняются сразу, без анимации layout.
 class MotionSize extends StatelessWidget {
-  const MotionSize({super.key, required this.duration, required this.child,
-    this.curve = Curves.linear, this.alignment = Alignment.center});
+  const MotionSize({
+    super.key,
+    required this.duration,
+    required this.child,
+    this.curve = Curves.linear,
+    this.alignment = Alignment.center,
+  });
   final Duration duration;
   final Widget child;
   final Curve curve;
   final AlignmentGeometry alignment;
 
   @override
-  Widget build(BuildContext context) => context.reduceMotion || duration == Duration.zero
+  Widget build(BuildContext context) =>
+      context.reduceMotion || duration == Duration.zero
       ? child
-      : AnimatedSize(duration: duration, curve: curve, alignment: alignment, child: child);
+      : AnimatedSize(
+          duration: duration,
+          curve: curve,
+          alignment: alignment,
+          child: child,
+        );
 }

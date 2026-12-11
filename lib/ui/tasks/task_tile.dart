@@ -119,6 +119,7 @@ class TaskTile extends StatelessWidget {
     return SegmentCard(
       index: index,
       count: count,
+      appear: false, // Въезд контролирует журнал по id и группе.
       color: t.done ? context.cs.surfaceContainer : null,
       dismissKey: ValueKey('task-${t.id}'),
       onDelete: () {
@@ -214,7 +215,9 @@ class _DueTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = dueTone(context, task, highlighted: highlighted);
     final outlined = !highlighted && (task.done || !task.due.isBefore(today()));
-    return DecoratedBox(
+    return AnimatedContainer(
+      duration: context.motion(Motion.short),
+      curve: Motion.effects,
       decoration: BoxDecoration(
         color: outlined ? const Color(0x00000000) : tone.bg,
         borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
@@ -228,9 +231,13 @@ class _DueTag extends StatelessWidget {
             Icon(Icons.calendar_today_outlined, size: 14, color: tone.fg),
             const SizedBox(width: 6),
             Flexible(
-              child: Text(
-                dueText(task.due),
-                style: context.tt.labelMedium?.copyWith(color: tone.fg),
+              child: AnimatedDefaultTextStyle(
+                duration: context.motion(Motion.short),
+                curve: Motion.effects,
+                style:
+                    context.tt.labelMedium?.copyWith(color: tone.fg) ??
+                    TextStyle(color: tone.fg),
+                child: Text(dueText(task.due)),
               ),
             ),
           ],

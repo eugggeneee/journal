@@ -255,7 +255,9 @@ class _WaveProgressState extends State<WaveProgress>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.reduceMotion || Motion.level == 1) {
+    if (context.reduceMotion ||
+        Motion.level == 1 ||
+        !TickerMode.valuesOf(context).enabled) {
       _phase.stop();
     } else if (!_phase.isAnimating) {
       _phase.repeat();

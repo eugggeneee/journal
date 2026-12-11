@@ -17,9 +17,9 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
       ? AnimationStyle.noAnimation
       : AnimationStyle(
           duration: Motion.page,
-          reverseDuration: Motion.short,
+          reverseDuration: Motion.medium,
           curve: Motion.decelerate,
-          reverseCurve: Motion.accelerate,
+          reverseCurve: Motion.standard,
         );
   if (size.width >= _wideBreakpoint) {
     return showDialog<T>(

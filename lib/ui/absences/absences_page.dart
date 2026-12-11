@@ -192,7 +192,11 @@ class _AbsencesPageState extends State<AbsencesPage>
           onSelected: (v) => setState(() => _filter = v),
         ),
       ),
-      if (sorted.isEmpty) const SliverNote('Нет пропусков с таким фильтром'),
+      if (sorted.isEmpty)
+        const FadeInSlivers(
+          key: ValueKey('absence-filter-empty'),
+          slivers: [SliverNote('Нет пропусков с таким фильтром')],
+        ),
       if (sorted.isNotEmpty)
         Inset(
           top: 16,
@@ -436,7 +440,7 @@ class _AnimatedBar extends StatelessWidget {
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween<double>(end: value.clamp(0.0, 1.0).toDouble()),
     duration: context.motion(Motion.long),
-    curve: Motion.standard,
+    curve: Motion.effects,
     builder: (context, v, _) => Bar(value: v, color: color),
   );
 }

@@ -26,8 +26,8 @@ class StartArt extends StatefulWidget {
   State<StartArt> createState() => _StartArtState();
 }
 
-class _StartArtState extends State<StartArt> with TickerProviderStateMixin {
-  static const _cycleMs = 6000;
+class _StartArtState extends State<StartArt>
+    with SingleTickerProviderStateMixin {
   static const _side = 400.0;
 
   // Иллюстративные краски из спецификации, не роли интерфейса. В обеих темах
@@ -51,10 +51,12 @@ class _StartArtState extends State<StartArt> with TickerProviderStateMixin {
   static const _center = Offset(200, 200);
 
   late final _entry = AnimationController(vsync: this, value: 1);
-  late final _breath = AnimationController(vsync: this);
-  late final _motion = Listenable.merge([_entry, _breath]);
+  bool _played = false;
 
-  bool get _animate => widget.active && !context.reduceMotion && !Motion.off;
+  bool get _animate =>
+      widget.active &&
+      TickerMode.valuesOf(context).enabled &&
+      !context.reduceMotion;
 
   @override
   void didChangeDependencies() {
@@ -69,20 +71,20 @@ class _StartArtState extends State<StartArt> with TickerProviderStateMixin {
   }
 
   void _syncMotion() {
+    if (!widget.active) _played = false;
     if (!_animate) {
+      if (widget.active) _played = true;
       _entry.value = 1;
-      _breath.reset();
-    } else if (!_breath.isAnimating) {
-      _entry.duration = Motion.long + Motion.stagger * 7;
+    } else if (!_played) {
+      _played = true;
+      _entry.duration = Motion.long + Motion.stagger * 8;
       _entry.forward(from: 0);
-      _breath.repeat(period: Motion.ms(_cycleMs));
     }
   }
 
   @override
   void dispose() {
     _entry.dispose();
-    _breath.dispose();
     super.dispose();
   }
 
@@ -131,20 +133,21 @@ class _StartArtState extends State<StartArt> with TickerProviderStateMixin {
     width: size,
     height: size,
     child: AnimatedBuilder(
-      animation: _motion,
+      animation: _entry,
       child: child,
       builder: (context, staticChild) {
-        if (!_animate) return staticChild!;
+        if (!_animate || _entry.isCompleted) return staticChild!;
         final duration = _entry.duration!.inMicroseconds;
         final offset = order * Motion.stagger.inMicroseconds;
         final t =
             ((_entry.value * duration - offset) / Motion.long.inMicroseconds)
                 .clamp(0.0, 1.0);
         final scale = .86 + .14 * Motion.spatial.transform(t);
-        final phase = math.pi * 2 * _breath.value + order * .52;
-        final drift = floats
-            ? Offset(3 * math.cos(phase) * t, 4 * math.sin(phase) * t)
-            : Offset.zero;
+        // Орбитальные формы приходят к своему месту одновременно с
+        // масштабом и больше не требуют кадров после появления экрана.
+        final remaining = 1 - Motion.decelerate.transform(t);
+        final direction = center - _center;
+        final drift = floats ? direction * (-.07 * remaining) : Offset.zero;
         return Transform.translate(
           offset: drift,
           child: Transform.scale(scale: scale, child: staticChild),
@@ -652,6 +655,13 @@ class _BrandBellState extends State<_BrandBell>
     if (context.reduceMotion || Motion.off) return;
     _swing.duration = Motion.ms(850);
     _swing.forward(from: 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled)
+      _swing.reset();
   }
 
   @override

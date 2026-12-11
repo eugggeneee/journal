@@ -165,18 +165,28 @@ class _GradeFormState extends State<_GradeForm> {
               color: accent,
               shape: expressiveShape(JournalShape.cookie),
             ),
-            child: AnimatedSwitcher(
-              duration: context.motion(Motion.ms(200)),
-              transitionBuilder: (child, anim) =>
-                  FadeTransition(opacity: anim, child: child),
-              child: Padding(
+            // Считывание формы остаётся мгновенным, даже пока цифра
+            // плавно меняется; уходящая цифра не дублируется в семантике.
+            child: Semantics(
+              label: v == null ? 'Отметка не выбрана' : 'Отметка $v',
+              excludeSemantics: true,
+              child: TweenAnimationBuilder<double>(
                 key: ValueKey(v),
-                padding: const JournalInsets.all(8),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    v == null ? '–' : '$v',
-                    style: context.tt.headlineMedium?.copyWith(color: onAccent),
+                duration: context.motion(Motion.short),
+                curve: Motion.effects,
+                tween: Tween(begin: .90, end: 1),
+                builder: (context, scale, child) =>
+                    Transform.scale(scale: scale, child: child),
+                child: Padding(
+                  padding: const JournalInsets.all(8),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      v == null ? '–' : '$v',
+                      style: context.tt.headlineMedium?.copyWith(
+                        color: onAccent,
+                      ),
+                    ),
                   ),
                 ),
               ),

@@ -5,6 +5,7 @@ import '../../core/haptics.dart';
 import '../../data/store.dart';
 import '../../logic/heatmap.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/reveal.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -170,7 +171,9 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                       : BorderSide.none,
                 );
                 return Center(
-                  child: DecoratedBox(
+                  child: AnimatedContainer(
+                    duration: context.motion(Motion.short),
+                    curve: Motion.effects,
                     decoration: ShapeDecoration(color: bg, shape: shape),
                     child: SizedBox.square(
                       dimension: size,
@@ -251,10 +254,14 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              monthYear(_month),
-                              style: tt.titleMedium?.copyWith(
-                                fontWeight: JournalType.heading,
+                            Swap(
+                              alignment: Alignment.center,
+                              child: Text(
+                                monthYear(_month),
+                                key: ValueKey(key),
+                                style: tt.titleMedium?.copyWith(
+                                  fontWeight: JournalType.heading,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -308,7 +315,15 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                 ),
                 layoutBuilder: (current, previous) => Stack(
                   alignment: Alignment.topCenter,
-                  children: [...previous, if (current != null) current],
+                  children: [
+                    if (previous.isNotEmpty)
+                      IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: ExcludeFocus(child: previous.last),
+                        ),
+                      ),
+                    if (current != null) current,
+                  ],
                 ),
                 child: grid,
               ),

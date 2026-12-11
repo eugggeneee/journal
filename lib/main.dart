@@ -21,41 +21,90 @@ Future<void> main() async {
   runApp(JournalApp(store: store, repo: ScheduleRepo(store)));
 }
 
-class JournalApp extends StatelessWidget {
+class JournalApp extends StatefulWidget {
   const JournalApp({super.key, required this.store, required this.repo});
   final AppStore store;
   final ScheduleRepo repo;
+
+  @override
+  State<JournalApp> createState() => _JournalAppState();
+}
+
+class _JournalAppState extends State<JournalApp> {
+  AppStore get store => widget.store;
+  late final AppLifecycleListener _lifecycle;
+  late bool _foreground;
+
+  static bool _isForeground(AppLifecycleState? state) =>
+      state == null ||
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
+  @override
+  void initState() {
+    super.initState();
+    _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        final foreground = _isForeground(state);
+        if (_foreground != foreground) setState(() => _foreground = foreground);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   static const _modes = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
 
   Widget _scope(BuildContext context, Widget? child) {
     final media = MediaQuery.of(context);
     return MediaQuery(
-      data: media.copyWith(disableAnimations: media.disableAnimations || store.settings.motion >= 2),
+      data: media.copyWith(
+        disableAnimations:
+            media.disableAnimations ||
+            store.settings.motion >= 2 ||
+            !_foreground,
+      ),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-    value: overlayForSurface(context.cs.surface),
-    child: IconSync(
-      desired: store.settings.followThemeIcon
-          ? AppPalette.launcherFor(store.settings.themeColor, AppTheme.dynamicFor(Brightness.light)?.primary)
-          : null,
-      child: StoreScope(store: store, repo: repo, child: child ?? const SizedBox.shrink()),
-    ),
+        value: overlayForSurface(context.cs.surface),
+        child: IconSync(
+          desired: store.settings.followThemeIcon
+              ? AppPalette.launcherFor(
+                  store.settings.themeColor,
+                  AppTheme.dynamicFor(Brightness.light)?.primary,
+                )
+              : null,
+          child: StoreScope(
+            store: store,
+            repo: widget.repo,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        ),
       ),
     );
   }
 
   /// Приветствие, пока оно не пройдено или не выбрана группа; затем — оболочка с вкладками.
   Widget _home() => ListenableBuilder(
-        listenable: store,
-        builder: (context, _) => store.onboarded && store.hasGroup ? const Shell() : const OnboardingFlow(),
-      );
+    listenable: store,
+    builder: (context, _) => store.onboarded && store.hasGroup
+        ? const Shell()
+        : const OnboardingFlow(),
+  );
 
   @override
   Widget build(BuildContext context) {
     return DynamicColorBuilder(
       builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
         // Цвета обоев (Android 12+): их можно выбрать в настройках темы, а по умолчанию они и используются.
-        AppTheme.setDynamic(lightDynamic?.harmonized(), darkDynamic?.harmonized());
+        AppTheme.setDynamic(
+          lightDynamic?.harmonized(),
+          darkDynamic?.harmonized(),
+        );
         return ListenableBuilder(
           listenable: store,
           builder: (context, _) {
@@ -72,7 +121,9 @@ class JournalApp extends StatelessWidget {
               theme: AppTheme.themeFor(color, Brightness.light),
               darkTheme: AppTheme.themeFor(color, Brightness.dark),
               // Смена темы — плавное перетекание всех цветов, а не мгновенная перекраска.
-              themeAnimationDuration: context.motion(Motion.long),
+              themeAnimationDuration: _foreground
+                  ? context.motion(Motion.long)
+                  : Duration.zero,
               themeAnimationCurve: Motion.standard,
               builder: _scope,
               home: _home(),

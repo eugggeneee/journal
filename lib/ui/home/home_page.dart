@@ -53,7 +53,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _gen = 0;
   final _scroll = ScrollController();
   Timer? _tick;
-  late DateTime _day = today();
+  late final _clock = ValueNotifier(journalNow());
+  late DateTime _day = dateOnly(_clock.value);
 
   @override
   void initState() {
@@ -64,21 +65,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (!mounted) return;
       if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed)
         return;
-      if (!sameDay(_day, today())) {
-        setState(() {
-          _day = today();
-          _st = null;
-        });
-        _load();
-      } else {
-        setState(() {});
-      }
+      if (_syncClock()) _load();
     });
+  }
+
+  bool _syncClock() {
+    final now = journalNow();
+    final previous = _clock.value;
+    final newDay = !sameDay(_day, now);
+    if (newDay) {
+      setState(() {
+        _day = dateOnly(now);
+        _st = null;
+      });
+    }
+    // Only the hero resamples time. Tasks, week strip and notes are unchanged
+    // during a minute tick, so do not rebuild or re-layout that sliver list.
+    if (newDay || previous.hour != now.hour || previous.minute != now.minute) {
+      _clock.value = now;
+    }
+    return newDay;
   }
 
   @override
   void dispose() {
     _tick?.cancel();
+    _clock.dispose();
     _scroll.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -97,11 +109,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || !mounted) return;
-    if (!sameDay(_day, today()))
-      setState(() {
-        _day = today();
-        _st = null;
-      });
+    _syncClock();
     _load();
   }
 
@@ -113,7 +121,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final cached = store.cachedSchedule(store.settings.group, date);
     if (cached != null && _st == null)
       _st = DayState(DayStatus.ok, schedule: cached, fromCache: true);
-    final st = await repo.load(date, force: force);
+    final st = await repo
+        .load(date, force: force)
+        .catchError((_) => const DayState(DayStatus.error));
     if (!mounted || gen != _gen) return;
     setState(() => _st = st);
   }
@@ -204,8 +214,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final now = journalNow();
-    final day = dateOnly(now);
+    final day = _day;
     final slots = _st?.schedule?.slots ?? const <LessonSlot>[];
     final scheduleSnapshot = <String, DaySchedule>{
       for (final schedule in store.schedulesFor(store.settings.group))
@@ -292,12 +301,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   SliverToBoxAdapter(
                     child: ColoredBox(
                       color: bodyColor,
-                      child: _hero(
-                        context,
-                        store,
-                        day,
-                        now,
-                        viewport.maxHeight,
+                      child: ValueListenableBuilder<DateTime>(
+                        valueListenable: _clock,
+                        builder: (context, now, _) =>
+                            _hero(context, store, day, now, viewport.maxHeight),
                       ),
                     ),
                   ),
@@ -352,13 +359,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     final st = _st;
     if (st == null) {
+      final reduced = context.reduceMotion;
       return HeroSurface(
         tone: calm,
         header: hdr,
         footer: showMetrics ? metrics(calm, true) : null,
         child: SizedBox(
           height: 140,
-          child: Center(child: CircularProgressIndicator(color: calm.fg)),
+          child: Center(
+            child: Semantics(
+              label: 'Загружаем расписание',
+              liveRegion: true,
+              excludeSemantics: true,
+              child: CircularProgressIndicator(
+                color: calm.fg,
+                value: reduced ? .25 : null,
+              ),
+            ),
+          ),
         ),
       );
     }

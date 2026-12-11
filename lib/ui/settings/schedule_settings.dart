@@ -51,14 +51,27 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
             icon: Icons.refresh_rounded,
             title: _refreshing ? 'Обновляю…' : 'Обновить расписание',
             subtitle: 'Сохранено: ${daysText(cached)} на устройстве',
-            showChevron: !_refreshing,
-            trailing: _refreshing
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 3),
-                  )
-                : null,
+            trailing: SizedBox.square(
+              dimension: 24,
+              child: Swap(
+                alignment: Alignment.center,
+                child: _refreshing
+                    ? ExcludeSemantics(
+                        key: const ValueKey('refresh-busy'),
+                        child: context.reduceMotion
+                            ? Icon(
+                                Icons.hourglass_top_rounded,
+                                color: context.cs.onSurfaceVariant,
+                              )
+                            : const CircularProgressIndicator(strokeWidth: 3),
+                      )
+                    : Icon(
+                        Icons.chevron_right_rounded,
+                        key: const ValueKey('refresh-idle'),
+                        color: context.cs.onSurfaceVariant,
+                      ),
+              ),
+            ),
           ),
         ),
         SegmentCard(

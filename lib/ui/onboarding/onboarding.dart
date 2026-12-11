@@ -37,11 +37,27 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   int _page = 0;
   bool _initialized = false;
   bool _finishing = false;
+  int? _destination;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_initialized) return;
+    final immediate =
+        context.reduceMotion || !TickerMode.valuesOf(context).enabled;
+    if (_initialized) {
+      final destination = _destination;
+      if (immediate && destination != null && _controller.hasClients) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _destination == destination &&
+              _controller.hasClients) {
+            _controller.jumpToPage(destination);
+            _destination = null;
+          }
+        });
+      }
+      return;
+    }
     _initialized = true;
     final store = StoreScope.of(context);
     // Восстановление копии может оставить пользователя без группы.
@@ -59,14 +75,23 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   void _go(int index) {
+    if (!_controller.hasClients || _destination == index) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    if (context.reduceMotion) {
+    final duration = context.motion(Motion.page);
+    if (duration == Duration.zero || !TickerMode.valuesOf(context).enabled) {
+      _destination = null;
       _controller.jumpToPage(index);
     } else {
-      _controller.animateToPage(
+      _destination = index;
+      final transition = _controller.animateToPage(
         index,
-        duration: Motion.page,
+        duration: duration,
         curve: Motion.emphasized,
+      );
+      unawaited(
+        transition.whenComplete(() {
+          if (mounted && _destination == index) _destination = null;
+        }),
       );
     }
   }
@@ -92,7 +117,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   }
 
   void _prev() {
-    if (_page > 0) _go(_page - 1);
+    // До середины перелистывания кнопка «назад» возвращает к ещё видимому
+    // экрану; после середины — к предыдущему. Цель берётся от нового шага.
+    final previous = (_destination ?? _page) - 1;
+    if (previous >= 0) _go(previous);
   }
 
   Widget _back(BuildContext context, {double size = 56}) =>

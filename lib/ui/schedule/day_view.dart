@@ -47,15 +47,27 @@ class _DayViewState extends State<DayView> {
   bool _started = false;
   int _gen = 0;
   Timer? _tick;
+  late int _sampledMinute;
   int? _selectedLesson;
+
+  int _minuteOf(DateTime now) => now.hour * 60 + now.minute;
 
   @override
   void initState() {
     super.initState();
+    _sampledMinute = _minuteOf(journalNow());
     // Сегодня: раз в полминуты обновляем карточку «Сейчас» и шкалу дня.
     if (sameDay(widget.date, today())) {
       _tick = Timer.periodic(Motion.refreshTick, (_) {
-        if (mounted) setState(() {});
+        if (!mounted ||
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
+          return;
+        }
+        final minute = _minuteOf(journalNow());
+        if (minute != _sampledMinute) {
+          setState(() => _sampledMinute = minute);
+        }
       });
     }
   }
@@ -90,7 +102,9 @@ class _DayViewState extends State<DayView> {
     }
     if (cached != null && _st == null)
       _st = DayState(DayStatus.ok, schedule: cached, fromCache: true);
-    final st = await repo.load(widget.date, force: force);
+    final st = await repo
+        .load(widget.date, force: force)
+        .catchError((_) => const DayState(DayStatus.error));
     if (!mounted || gen != _gen) return;
     setState(() => _st = st);
   }
@@ -200,7 +214,7 @@ class _DayViewState extends State<DayView> {
               hasScrollBody: false,
               child: KeyedSubtree(
                 key: ValueKey('day-${st.status.name}'),
-                child: _statusPanel(context, store, st),
+                child: _DayArrival(child: _statusPanel(context, store, st)),
               ),
             ),
         ],
@@ -234,7 +248,9 @@ class _DayViewState extends State<DayView> {
           TourAnchor(
             target: TourTarget.pullRefresh,
             enabled: widget.tourAnchorsEnabled,
-            child: DayToolbar(date: date, slots: slots, store: store),
+            child: _DayArrival(
+              child: DayToolbar(date: date, slots: slots, store: store),
+            ),
           ),
           if (cachedWarning)
             _CacheBanner(offline: st.note!.startsWith('Нет сети')),
@@ -340,6 +356,26 @@ class _DayViewState extends State<DayView> {
           ),
         );
     }
+  }
+}
+
+/// Только короткий отклик статуса или заголовка; сам список не смещается
+/// и не ждёт анимацию для прокрутки, фокуса или нажатия.
+class _DayArrival extends StatelessWidget {
+  const _DayArrival({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = context.motion(Motion.short);
+    if (duration == Duration.zero) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: .86, end: 1),
+      duration: duration,
+      curve: Motion.effects,
+      builder: (_, alpha, child) => Opacity(opacity: alpha, child: child),
+      child: child,
+    );
   }
 }
 
@@ -490,25 +526,30 @@ class _LoadingMotif extends StatefulWidget {
 
 class _LoadingMotifState extends State<_LoadingMotif>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _rotation = AnimationController(
-    vsync: this,
-    duration: Motion.wave,
+  late final _phase = AnimationController(vsync: this);
+  late final _rotation = _phase.drive(
+    Tween(begin: -.065, end: 0.0).chain(CurveTween(curve: Motion.standard)),
   );
+  bool _appeared = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final motion = StoreScope.of(context).settings.motion;
-    if (context.reduceMotion || motion != 0) {
-      _rotation.stop();
-    } else if (!_rotation.isAnimating) {
-      _rotation.repeat();
+    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled) {
+      _phase.value = 1;
+      _appeared = true;
+    } else if (!_appeared) {
+      // Небольшой поворот при появлении, затем статичная форма. Медленная
+      // сеть не должна удерживать кадры и не мешает переключать дату.
+      _appeared = true;
+      _phase.duration = Motion.shapeMorph;
+      _phase.forward();
     }
   }
 
   @override
   void dispose() {
-    _rotation.dispose();
+    _phase.dispose();
     super.dispose();
   }
 
@@ -524,9 +565,9 @@ class _LoadingMotifState extends State<_LoadingMotif>
             RotationTransition(
               turns: _rotation,
               child: AnimatedBuilder(
-                animation: _rotation,
+                animation: _phase,
                 builder: (context, child) {
-                  final phase = _rotation.value;
+                  final phase = _phase.value;
                   final from = expressiveShape(JournalShape.softCookie);
                   final to = expressiveShape(JournalShape.cookie);
                   final progress = (phase <= .5 ? phase : 1 - phase) * 2;

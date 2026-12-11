@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/motion.dart';
 
-/// Переход между экранами: новый экран плавно проявляется и сдвигается справа налево, прежний чуть
-/// смещается влево и чуть уменьшается; при возврате всё идёт в обратную сторону. Без теней и затемнения: поверхности
-/// остаются плоскими. При выключенных анимациях экран меняется сразу.
+/// Короткое проявление экрана поверх неподвижной предыдущей страницы.
+/// Один сдвиг без масштабирования: текст, клавиатура и фон не «прыгают»
+/// при быстрых открытиях и возврате во время входа.
 class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
   const SlidePageTransitionsBuilder();
 
@@ -13,17 +13,6 @@ class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
 
   @override
   Duration get reverseTransitionDuration => Motion.medium;
-  static final Tween<Offset> _enter = Tween<Offset>(
-    begin: const Offset(0.1, 0),
-    end: Offset.zero,
-  );
-  static final Tween<Offset> _leave = Tween<Offset>(
-    begin: Offset.zero,
-    end: const Offset(-0.06, 0),
-  );
-  // Входящий экран чуть «вырастает», уходящий — чуть отступает: возникает ощущение глубины.
-  static final Tween<double> _grow = Tween<double>(begin: 0.965, end: 1);
-  static final Tween<double> _recede = Tween<double>(begin: 1, end: 0.975);
 
   @override
   Widget buildTransitions<T>(
@@ -32,28 +21,53 @@ class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) {
-    if (context.reduceMotion) return child;
-    final over = animation.drive(CurveTween(curve: Motion.decelerate));
-    final under = secondaryAnimation.drive(
-      CurveTween(curve: Motion.decelerate),
-    );
-    final fade = animation.drive(
-      CurveTween(curve: const Interval(0, 0.6, curve: Curves.easeOut)),
-    );
-    if (Motion.level == 1) return FadeTransition(opacity: fade, child: child);
-    return SlideTransition(
-      position: under.drive(_leave),
-      child: ScaleTransition(
-        scale: under.drive(_recede),
-        child: FadeTransition(
-          opacity: fade,
-          child: SlideTransition(
-            position: over.drive(_enter),
-            child: ScaleTransition(scale: over.drive(_grow), child: child),
-          ),
-        ),
-      ),
+  ) => _RouteReveal(animation: animation, child: child);
+}
+
+class _RouteReveal extends StatefulWidget {
+  const _RouteReveal({required this.animation, required this.child});
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_RouteReveal> createState() => _RouteRevealState();
+}
+
+class _RouteRevealState extends State<_RouteReveal> {
+  AnimationStatus? _suppressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final animate = !context.reduceMotion;
+    final expressive = animate && Motion.level == 0;
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    final animation = widget.animation;
+    return AnimatedBuilder(
+      animation: animation,
+      child: widget.child,
+      builder: (context, child) {
+        final status = animation.status;
+        final moving =
+            status == AnimationStatus.forward ||
+            status == AnimationStatus.reverse;
+        if (!animate && moving) {
+          _suppressed = status;
+        } else if (_suppressed != status || !moving) {
+          _suppressed = null;
+        }
+        // Не возвращаем видимый переход после мгновенного окончания,
+        // даже если системный режим успели снова поменять в том же кадре.
+        final value = _suppressed == null
+            ? animation.value
+            : (status == AnimationStatus.reverse ? 0.0 : 1.0);
+        final fade = Motion.effects.transform(value);
+        final spatial = Motion.decelerate.transform(value);
+        // Прежняя страница не меняет геометрию при появлении следующей.
+        return Transform.translate(
+          offset: Offset(expressive ? direction * (1 - spatial) * 24 : 0, 0),
+          child: Opacity(opacity: fade, child: child),
+        );
+      },
     );
   }
 }

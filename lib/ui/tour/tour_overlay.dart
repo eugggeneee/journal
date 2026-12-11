@@ -27,14 +27,19 @@ class _TourOverlayState extends State<TourOverlay>
     with SingleTickerProviderStateMixin {
   final _surface = GlobalKey();
   final _nextFocus = FocusNode(debugLabel: 'tour-next');
-  late final _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  );
+  late final _pulse = AnimationController(vsync: this, value: 1);
+
+  bool get _cueMotion =>
+      !context.reduceMotion &&
+      TickerMode.valuesOf(context).enabled &&
+      Motion.level == 0;
   Rect? _rect;
   TourContour? _contour;
   bool _needsGeometry = true;
   TourTarget? _lastTarget;
+  TourStep? _shownStep;
+  int _shownIndex = 0;
+  int _shownCount = 0;
 
   @override
   void initState() {
@@ -46,17 +51,14 @@ class _TourOverlayState extends State<TourOverlay>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _needsGeometry = true;
-    if (context.reduceMotion || Motion.off || Motion.level == 1) {
-      _pulse.stop();
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat();
-    }
+    if (!_cueMotion) _pulse.value = 1;
   }
 
   void _track(Duration _) {
     if (!mounted) return;
     final c = widget.controller;
-    final target = c.step?.target;
+    final step = c.step;
+    final target = step?.target;
     if (!c.busy && target != null) {
       final surface = _surface.currentContext?.findRenderObject();
       if (surface is RenderBox && surface.hasSize) {
@@ -66,6 +68,10 @@ class _TourOverlayState extends State<TourOverlay>
           _needsGeometry = false;
           final contour = widget.anchors.contourFor(target, surface);
           if (target != _lastTarget) {
+            if (_cueMotion) {
+              _pulse.duration = Motion.ms(1150);
+              _pulse.forward(from: 0);
+            }
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && !widget.controller.busy) _nextFocus.requestFocus();
             });
@@ -74,6 +80,9 @@ class _TourOverlayState extends State<TourOverlay>
             _rect = rect;
             _contour = contour;
             _lastTarget = target;
+            _shownStep = step;
+            _shownIndex = c.index;
+            _shownCount = c.count;
           });
         }
       }
@@ -96,9 +105,15 @@ class _TourOverlayState extends State<TourOverlay>
     final c = widget.controller;
     final contour = _contour;
     final rect = contour?.bounds ?? _rect;
-    final step = c.step;
+    // Содержание и вырез переключаются вместе: не рисуем новый жест
+    // поверх предыдущей цели, пока новая вкладка доводит раскладку.
+    final step = _shownStep;
+    final stale = c.step?.target != step?.target;
     final show = step != null && rect != null;
-    final visualMotion = !context.reduceMotion && !Motion.off;
+    final index = stale ? _shownIndex : c.index;
+    final count = stale ? _shownCount : c.count;
+    final visualMotion =
+        !context.reduceMotion && TickerMode.valuesOf(context).enabled;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final padding = MediaQuery.viewPaddingOf(context);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -113,71 +128,76 @@ class _TourOverlayState extends State<TourOverlay>
             dismissible: false,
           ),
           if (show)
-            TweenAnimationBuilder<Rect?>(
-              tween: RectTween(begin: rect, end: rect),
-              duration: visualMotion ? Motion.long : Duration.zero,
-              curve: Motion.emphasized,
-              builder: (context, tween, _) {
-                final box = tween ?? rect;
-                return LayoutBuilder(
-                  builder: (context, limits) {
-                    final safe = Rect.fromLTRB(
-                      math.max(12, padding.left + 8),
-                      padding.top + 12,
-                      limits.maxWidth - math.max(12, padding.right + 8),
-                      limits.maxHeight -
-                          math.max(12, math.max(padding.bottom, keyboard) + 8),
+            LayoutBuilder(
+              builder: (context, limits) {
+                final safe = Rect.fromLTRB(
+                  math.max(12, padding.left + 8),
+                  padding.top + 12,
+                  limits.maxWidth - math.max(12, padding.right + 8),
+                  limits.maxHeight -
+                      math.max(12, math.max(padding.bottom, keyboard) + 8),
+                );
+                // Сторона и острый угол выбираются один раз для назначения:
+                // пересечение середины экрана больше не перебрасывает панель.
+                final placement = _Placement.choose(safe, rect);
+                final pose = _PanelPose.at(rect, placement.side);
+                final panel = LayoutId(
+                  id: 'panel',
+                  child: _TourPanel(
+                    step: step,
+                    index: index,
+                    count: count,
+                    busy: c.busy || stale,
+                    placement: placement,
+                    nextFocus: _nextFocus,
+                    onBack: c.back,
+                    onNext: c.next,
+                    onClose: c.close,
+                  ),
+                );
+                Widget layout(_PanelPose pose, Widget child) =>
+                    CustomMultiChildLayout(
+                      delegate: _PanelLayout(safe, pose, placement),
+                      children: [child],
                     );
-                    final placement = _Placement.choose(safe, box);
-                    final critical = !visualMotion || Motion.level == 1;
-                    return Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (contour != null)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: AnimatedBuilder(
-                                animation: _pulse,
-                                builder: (context, _) => CustomPaint(
-                                  painter: _RingPainter(
-                                    contour: contour,
-                                    safeTop: padding.top,
-                                    primary: cs.primary,
-                                    scrim: scrim,
-                                    inverse: cs.onPrimary,
-                                    surface: cs.surface,
-                                    number: c.index + 1,
-                                    phase: critical ? .7 : _pulse.value,
-                                    cue: step.cue,
-                                  ),
-                                ),
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (contour != null)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              painter: _RingPainter(
+                                contour: contour,
+                                safeTop: padding.top,
+                                primary: cs.primary,
+                                scrim: scrim,
+                                inverse: cs.onPrimary,
+                                surface: cs.surface,
+                                number: index + 1,
+                                progress: _cueMotion ? _pulse : null,
+                                cue: step.cue,
                               ),
                             ),
                           ),
-                        Positioned.fill(
-                          child: CustomMultiChildLayout(
-                            delegate: _PanelLayout(safe, box, placement),
-                            children: [
-                              LayoutId(
-                                id: 'panel',
-                                child: _TourPanel(
-                                  step: step,
-                                  index: c.index,
-                                  count: c.count,
-                                  busy: c.busy,
-                                  placement: placement,
-                                  nextFocus: _nextFocus,
-                                  onBack: c.back,
-                                  onNext: c.next,
-                                  onClose: c.close,
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
-                      ],
-                    );
-                  },
+                      ),
+                    Positioned.fill(
+                      child: visualMotion
+                          ? TweenAnimationBuilder<_PanelPose>(
+                              tween: _PanelPoseTween(pose),
+                              duration: Motion.long,
+                              curve: Motion.emphasized,
+                              // Сдвиг меняет координаты, но не перестраивает
+                              // дерево панели на каждом кадре.
+                              child: panel,
+                              builder: (_, value, child) =>
+                                  layout(value, child!),
+                            )
+                          : layout(pose, panel),
+                    ),
+                  ],
                 );
               },
             ),
@@ -224,10 +244,62 @@ class _Placement {
   }
 }
 
+/// Численно описывает точку и долю вычитания ширины/высоты панели.
+/// Фиксированная точка перемещается непрерывно и при смене стороны.
+class _PanelPose {
+  const _PanelPose(this.anchor, this.inset);
+  final Offset anchor;
+  final Offset inset;
+
+  factory _PanelPose.at(Rect target, _Side side) {
+    const gap = 16.0;
+    final center = target.center;
+    return switch (side) {
+      _Side.above => _PanelPose(
+        Offset(center.dx, target.top - gap),
+        const Offset(.5, 1),
+      ),
+      _Side.below => _PanelPose(
+        Offset(center.dx, target.bottom + gap),
+        const Offset(.5, 0),
+      ),
+      _Side.left => _PanelPose(
+        Offset(target.left - gap, center.dy),
+        const Offset(1, .5),
+      ),
+      _Side.right => _PanelPose(
+        Offset(target.right + gap, center.dy),
+        const Offset(0, .5),
+      ),
+    };
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _PanelPose && other.anchor == anchor && other.inset == inset;
+
+  @override
+  int get hashCode => Object.hash(anchor, inset);
+}
+
+class _PanelPoseTween extends Tween<_PanelPose> {
+  _PanelPoseTween(_PanelPose pose) : super(begin: pose, end: pose);
+
+  @override
+  _PanelPose lerp(double t) {
+    final a = begin!;
+    final b = end!;
+    return _PanelPose(
+      Offset.lerp(a.anchor, b.anchor, t)!,
+      Offset.lerp(a.inset, b.inset, t)!,
+    );
+  }
+}
+
 class _PanelLayout extends MultiChildLayoutDelegate {
-  _PanelLayout(this.safe, this.target, this.placement);
+  _PanelLayout(this.safe, this.pose, this.placement);
   final Rect safe;
-  final Rect target;
+  final _PanelPose pose;
   final _Placement placement;
 
   @override
@@ -237,18 +309,8 @@ class _PanelLayout extends MultiChildLayoutDelegate {
       BoxConstraints.tightFor(width: placement.width)
           .copyWith(minHeight: 0, maxHeight: placement.height),
     );
-    const gap = 16.0;
-    final side = placement.side;
-    final x = switch (side) {
-      _Side.left => target.left - gap - child.width,
-      _Side.right => target.right + gap,
-      _Side.above || _Side.below => target.center.dx - child.width / 2,
-    };
-    final y = switch (side) {
-      _Side.above => target.top - gap - child.height,
-      _Side.below => target.bottom + gap,
-      _Side.left || _Side.right => target.center.dy - child.height / 2,
-    };
+    final x = pose.anchor.dx - pose.inset.dx * child.width;
+    final y = pose.anchor.dy - pose.inset.dy * child.height;
     positionChild(
       'panel',
       Offset(
@@ -261,8 +323,9 @@ class _PanelLayout extends MultiChildLayoutDelegate {
   @override
   bool shouldRelayout(_PanelLayout old) =>
       safe != old.safe ||
-      target != old.target ||
-      placement.side != old.placement.side;
+      pose != old.pose ||
+      placement.width != old.placement.width ||
+      placement.height != old.placement.height;
 }
 
 class _TourPanel extends StatelessWidget {
@@ -309,9 +372,161 @@ class _TourPanel extends StatelessWidget {
     final title = step.title;
     final announcement = '$stepLabel. $title. ${step.body}';
     final onPrimary = cs.onPrimary;
+    final heading = Semantics(
+      key: ValueKey('tour-${step.target.id}'),
+      liveRegion: true,
+      label: announcement,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const JournalInsets.only(top: 5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(stepLabel, style: tt.labelMedium?.copyWith(color: onPrimary)),
+            Text(
+              title,
+              style: tt.titleLarge?.copyWith(
+                color: onPrimary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final animate =
+        !context.reduceMotion && TickerMode.valuesOf(context).enabled;
+    final panel = Material(
+      animationDuration: animate ? Motion.shape : Duration.zero,
+      color: cs.primary,
+      borderRadius: border,
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const JournalInsets.fromLTRB(16, 8, 12, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    margin: const JournalInsets.only(top: 5, right: 10),
+                    alignment: Alignment.center,
+                    width: 44,
+                    height: 44,
+                    decoration: ShapeDecoration(
+                      color: cs.tertiaryContainer,
+                      shape: MaterialShapeBorder(
+                        shape: MaterialShapes.cookie9Sided,
+                      ),
+                    ),
+                    child: Icon(
+                      step.icon,
+                      size: 22,
+                      color: cs.onTertiaryContainer,
+                    ),
+                  ),
+                  Expanded(
+                    child: animate
+                        ? AnimatedSwitcher(
+                            duration: Motion.ms(140),
+                            // Старый заголовок не задаёт высоту и не озвучивается.
+                            layoutBuilder: (current, _) =>
+                                current ?? const SizedBox.shrink(),
+                            child: heading,
+                          )
+                        : heading,
+                  ),
+                  IconButton(
+                    key: const ValueKey('tour-close'),
+                    tooltip: 'Закрыть тур',
+                    color: onPrimary,
+                    onPressed: onClose,
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ExcludeSemantics(
+                child: Row(
+                  children: [
+                    for (var i = 0; i < count; i++) ...[
+                      if (i > 0) const SizedBox(width: 3),
+                      Flexible(
+                        child: Container(
+                          width: 13,
+                          height: i == index ? 4 : 3,
+                          decoration: ShapeDecoration(
+                            shape: const StadiumBorder(),
+                            color: onPrimary.withValues(
+                              alpha: i <= index ? 1 : .33,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              ExcludeSemantics(
+                child: Text(
+                  step.body,
+                  style: tt.bodyMedium?.copyWith(
+                    color: onPrimary.withValues(alpha: .94),
+                    height: 20 / 14,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                runSpacing: 2,
+                children: [
+                  TextButton(
+                    key: const ValueKey('tour-back'),
+                    style: TextButton.styleFrom(
+                      animationDuration: animate ? Motion.press : Duration.zero,
+                      foregroundColor: onPrimary,
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: busy ? null : onBack,
+                    child: Text(index == 0 ? 'Пропустить' : 'Назад'),
+                  ),
+                  FilledButton(
+                    key: const ValueKey('tour-next'),
+                    focusNode: nextFocus,
+                    autofocus: true,
+                    style: FilledButton.styleFrom(
+                      animationDuration: animate ? Motion.press : Duration.zero,
+                      backgroundColor: onPrimary,
+                      foregroundColor: cs.primary,
+                      minimumSize: const Size(88, 48),
+                    ),
+                    onPressed: busy
+                        ? null
+                        : () {
+                            onNext();
+                            // Не забирать фокус при чтении, но возвращать на
+                            // основное действие после перехода по кнопке.
+                            nextFocus.requestFocus();
+                          },
+                    child: Text(index + 1 < count ? 'Далее' : 'Готово'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final duration = context.motion(Motion.medium);
+    if (!animate) return panel;
     return TweenAnimationBuilder(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: context.motion(Motion.medium),
+      duration: duration,
       curve: Motion.effects,
       builder: (_, value, child) => Opacity(
         opacity: value,
@@ -321,156 +536,13 @@ class _TourPanel extends StatelessWidget {
           child: child,
         ),
       ),
-      child: Material(
-        color: cs.primary,
-        borderRadius: border,
-        clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const JournalInsets.fromLTRB(16, 8, 12, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      margin: const JournalInsets.only(top: 5, right: 10),
-                      alignment: Alignment.center,
-                      width: 44,
-                      height: 44,
-                      decoration: ShapeDecoration(
-                        color: cs.tertiaryContainer,
-                        shape: MaterialShapeBorder(
-                          shape: MaterialShapes.cookie9Sided,
-                        ),
-                      ),
-                      child: Icon(
-                        step.icon,
-                        size: 22,
-                        color: cs.onTertiaryContainer,
-                      ),
-                    ),
-                    Expanded(
-                      child: AnimatedSwitcher(
-                        duration: context.motion(Motion.ms(140)),
-                        child: Semantics(
-                          key: ValueKey('tour-${step.target.id}'),
-                          liveRegion: true,
-                          label: announcement,
-                          excludeSemantics: true,
-                          child: Padding(
-                            padding: const JournalInsets.only(top: 5),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  stepLabel,
-                                  style: tt.labelMedium?.copyWith(
-                                    color: onPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  title,
-                                  style: tt.titleLarge?.copyWith(
-                                    color: onPrimary,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      key: const ValueKey('tour-close'),
-                      tooltip: 'Закрыть тур',
-                      color: onPrimary,
-                      onPressed: onClose,
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ExcludeSemantics(
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < count; i++) ...[
-                        if (i > 0) const SizedBox(width: 3),
-                        Flexible(
-                          child: Container(
-                            width: 13,
-                            height: i == index ? 4 : 3,
-                            decoration: ShapeDecoration(
-                              shape: const StadiumBorder(),
-                              color: onPrimary.withValues(
-                                alpha: i <= index ? 1 : .33,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ExcludeSemantics(
-                  child: Text(
-                    step.body,
-                    style: tt.bodyMedium?.copyWith(
-                      color: onPrimary.withValues(alpha: .94),
-                      height: 20 / 14,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  runSpacing: 2,
-                  children: [
-                    TextButton(
-                      key: const ValueKey('tour-back'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: onPrimary,
-                        minimumSize: const Size(48, 48),
-                      ),
-                      onPressed: busy ? null : onBack,
-                      child: Text(index == 0 ? 'Пропустить' : 'Назад'),
-                    ),
-                    FilledButton(
-                      key: const ValueKey('tour-next'),
-                      focusNode: nextFocus,
-                      autofocus: true,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: onPrimary,
-                        foregroundColor: cs.primary,
-                        minimumSize: const Size(88, 48),
-                      ),
-                      onPressed: busy
-                          ? null
-                          : () {
-                              onNext();
-                              // Не забирать фокус при чтении, но возвращать на
-                              // основное действие после перехода по кнопке.
-                              nextFocus.requestFocus();
-                            },
-                      child: Text(index + 1 < count ? 'Далее' : 'Готово'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      child: panel,
     );
   }
 }
 
 class _RingPainter extends CustomPainter {
-  const _RingPainter({
+  _RingPainter({
     required this.contour,
     required this.safeTop,
     required this.primary,
@@ -478,12 +550,25 @@ class _RingPainter extends CustomPainter {
     required this.inverse,
     required this.surface,
     required this.number,
-    required this.phase,
+    required this.progress,
     required this.cue,
-  });
+  }) : super(repaint: progress);
 
   final TourContour contour;
-  final double phase, safeTop;
+  final double safeTop;
+  final Animation<double>? progress;
+  Path? _outside;
+  Size? _canvasSize;
+
+  double get _phase {
+    final value = progress?.value ?? 1;
+    if (value == 1) return .7;
+    // Единичная демонстрация проходит в полный размер и мягко
+    // возвращается к статичному, хорошо различимому положению.
+    if (value <= .74) return value / .74;
+    return 1 - .3 * Motion.standard.transform((value - .74) / .26);
+  }
+
   final Color primary, inverse, surface, scrim;
   final int number;
   final TourCue cue;
@@ -491,11 +576,16 @@ class _RingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final silhouette = contour.path;
-    final outside = Path.combine(
-      PathOperation.difference,
-      Path()..addRect(Offset.zero & size),
-      silhouette,
-    );
+    if (_canvasSize != size) {
+      _canvasSize = size;
+      _outside = Path.combine(
+        PathOperation.difference,
+        Path()..addRect(Offset.zero & size),
+        silhouette,
+      );
+    }
+    final phase = _phase;
+    final outside = _outside!;
     canvas.drawPath(outside, Paint()..color = scrim);
     // Keep the actual pixels inside the component intact. The halo and two
     // outline weights follow the very same path, entirely outside it.
@@ -556,6 +646,6 @@ class _RingPainter extends CustomPainter {
       old.surface != surface ||
       old.scrim != scrim ||
       old.number != number ||
-      old.phase != phase ||
+      old.progress != progress ||
       old.cue != cue;
 }

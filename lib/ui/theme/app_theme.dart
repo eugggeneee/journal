@@ -19,6 +19,7 @@ class AppTheme {
   static ColorScheme? _dynDark;
 
   static void setDynamic(ColorScheme? light, ColorScheme? dark) {
+    if (_dynLight == light && _dynDark == dark) return;
     _dynLight = light;
     _dynDark = dark;
     _schemeCache.clear();
@@ -124,7 +125,7 @@ class AppTheme {
       extensions: [accents],
       scaffoldBackgroundColor: s.surface,
       textTheme: type,
-      // Экраны скользят по горизонтали: вперёд справа налево, назад обратно.
+      // Вложенный экран мягко входит поверх неподвижной предыдущей страницы.
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: SlidePageTransitionsBuilder(),

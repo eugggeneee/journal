@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../absences/absence_actions.dart';
+import '../kit/animation/motion.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../schedule/lesson_card.dart';
@@ -349,14 +350,10 @@ class DayCard extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
-            child: Transform.translate(
-              offset: const Offset(0, -8),
-              child: Text(
-                showHours ? '$hours:$minuteDigits' : minuteDigits,
-                key: const ValueKey('home-timer-clock'),
-                style: digits,
-                textScaler: compact ? TextScaler.noScaling : null,
-              ),
+            child: _CountdownDigits(
+              value: showHours ? '$hours:$minuteDigits' : minuteDigits,
+              style: digits,
+              compact: compact,
             ),
           ),
         ),
@@ -472,7 +469,7 @@ class DayCard extends StatelessWidget {
         ],
       ],
     );
-    return Column(
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TourAnchor(
@@ -613,7 +610,84 @@ class DayCard extends StatelessWidget {
         ),
       ],
     );
+    return MotionSize(
+      duration: Motion.medium,
+      curve: Motion.standard,
+      alignment: Alignment.topCenter,
+      child: content,
+    );
   }
+}
+
+/// Меняются только новые цифры, без копии старого счётчика, промежуточных
+/// значений или перелэйаута строки на каждом кадре.
+class _CountdownDigits extends StatefulWidget {
+  const _CountdownDigits({
+    required this.value,
+    required this.style,
+    required this.compact,
+  });
+  final String value;
+  final TextStyle style;
+  final bool compact;
+
+  @override
+  State<_CountdownDigits> createState() => _CountdownDigitsState();
+}
+
+class _CountdownDigitsState extends State<_CountdownDigits>
+    with SingleTickerProviderStateMixin {
+  late final _arrival = AnimationController(vsync: this, value: 1);
+  late final _fade = _arrival.drive(
+    Tween(begin: .84, end: 1.0).chain(CurveTween(curve: Motion.effects)),
+  );
+  late final _slide = _arrival.drive(
+    Tween(
+      begin: const Offset(0, .035),
+      end: Offset.zero,
+    ).chain(CurveTween(curve: Motion.standard)),
+  );
+
+  @override
+  void didUpdateWidget(_CountdownDigits oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final duration = context.motion(Motion.short);
+    if (duration == Duration.zero) {
+      _arrival.value = 1;
+    } else if (oldWidget.value != widget.value) {
+      _arrival.duration = duration;
+      _arrival.forward(from: 0);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion) _arrival.value = 1;
+  }
+
+  @override
+  void dispose() {
+    _arrival.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _fade,
+    child: SlideTransition(
+      position: _slide,
+      child: Transform.translate(
+        offset: const Offset(0, -8),
+        child: Text(
+          widget.value,
+          key: const ValueKey('home-timer-clock'),
+          style: widget.style,
+          textScaler: widget.compact ? TextScaler.noScaling : null,
+        ),
+      ),
+    ),
+  );
 }
 
 class _LessonActions extends StatelessWidget {
