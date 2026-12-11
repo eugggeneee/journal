@@ -101,8 +101,17 @@ esac
             self.assertFalse(any((Path(tmp)/'dist').iterdir()))
 
     def test_signing_checks_verified_certificate_and_cleans_temp(self):
-        for cert in (CERT,OTHER):
-            with TemporaryDirectory() as tmp:
+        variants = [
+            ('Signer #1', CERT, '1', 'true', 'true', True),
+            ('V3.0 Signer:', CERT, '1', 'true', 'true', True),
+            ('V3.0 Signer:', OTHER, '1', 'true', 'true', False),
+            ('Unknown signer', CERT, '1', 'true', 'true', False),
+            ('Signer #1', CERT, '2', 'true', 'true', False),
+            ('V3.0 Signer:', CERT, '1', 'false', 'true', False),
+            ('V3.0 Signer:', CERT, '1', 'true', 'false', False),
+        ]
+        for signer, cert, count, v2, v3, ok in variants:
+            with self.subTest(signer=signer, cert=cert, count=count, v2=v2, v3=v3), TemporaryDirectory() as tmp:
                 root=Path(tmp)
                 tools=root/'sdk/build-tools/36'
                 tools.mkdir(parents=True)
@@ -116,7 +125,12 @@ case "$1" in
     [[ "$KS_PASS" == fixture && "$KEY_PASSWORD" == fixture ]]
     while [[ "$1" != --out ]]; do shift; done
     printf fixture > "$2";;
-  verify) printf 'Signer #1 certificate SHA-256 digest: %s\n' "$CERT";;
+  verify)
+    [[ "$2" == --verbose && "$3" == --print-certs ]]
+    printf 'Verified using v2 scheme (APK Signature Scheme v2): %s\n' "$V2"
+    printf 'Verified using v3 scheme (APK Signature Scheme v3): %s\n' "$V3"
+    printf 'Number of signers: %s\n' "$COUNT"
+    printf '%s certificate SHA-256 digest: %s\n' "$SIGNER" "$CERT";;
   *) exit 99;;
 esac
 """)
@@ -126,10 +140,11 @@ esac
                 runner.mkdir()
                 env=dict(os.environ, TAG=TAG, RUNNER_TEMP=str(runner), ANDROID_HOME=str(root/'sdk'),
                          KEYSTORE_B64='Zml4dHVyZQ==', KEYSTORE_PASSWORD='fixture',
-                         KEY_ALIAS='fixture', KEY_PASSWORD='', CERT=cert)
+                         KEY_ALIAS='fixture', KEY_PASSWORD='', CERT=cert,
+                         SIGNER=signer, COUNT=count, V2=v2, V3=v3)
                 result=subprocess.run(['/bin/bash','-c',step('Подпись APK')],cwd=root,
                                       env=env,capture_output=True,text=True)
-                self.assertEqual(result.returncode == 0,cert == CERT,result.stderr)
+                self.assertEqual(result.returncode == 0,ok,result.stderr)
                 self.assertEqual(list(runner.iterdir()),[])
 
     def test_static_certificate_and_secret_handling(self):
