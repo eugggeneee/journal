@@ -495,11 +495,9 @@ class _TourPanel extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                runSpacing: 2,
-                children: [
-                  TextButton(
+              LayoutBuilder(
+                builder: (context, limits) {
+                  final back = TextButton(
                     key: const ValueKey('tour-back'),
                     style: TextButton.styleFrom(
                       animationDuration: animate ? Motion.press : Duration.zero,
@@ -508,8 +506,8 @@ class _TourPanel extends StatelessWidget {
                     ),
                     onPressed: busy ? null : onBack,
                     child: Text(index == 0 ? 'Пропустить' : 'Назад'),
-                  ),
-                  FilledButton(
+                  );
+                  final next = FilledButton(
                     key: const ValueKey('tour-next'),
                     focusNode: nextFocus,
                     autofocus: true,
@@ -523,13 +521,40 @@ class _TourPanel extends StatelessWidget {
                         ? null
                         : () {
                             onNext();
-                            // Не забирать фокус при чтении, но возвращать на
-                            // основное действие после перехода по кнопке.
                             nextFocus.requestFocus();
                           },
                     child: Text(index + 1 < count ? 'Далее' : 'Готово'),
-                  ),
-                ],
+                  );
+                  // Число строк определяется шириной и шрифтом, а не
+                  // текущими подписями. Иначе «Пропустить» переносило
+                  // второй ряд, а «Назад» мгновенно убирало его на шаге 2.
+                  final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                  if (limits.maxWidth < 250 * scale) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: back,
+                        ),
+                        const SizedBox(height: 2),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: next,
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(child: back),
+                      const SizedBox(width: 8),
+                      Flexible(child: next),
+                    ],
+                  );
+                },
               ),
             ],
           ),
