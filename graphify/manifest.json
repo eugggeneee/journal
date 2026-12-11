@@ -1,6 +1,6 @@
 {
-  "commit": "8665330107057840c52be42aa182c881b0f0df4a",
-  "date": "2026-12-11T17:16:02+01:00",
+  "commit": "9c010ac2ac3d381a6e0ab623d009aeba74296203",
+  "date": "2026-12-11T18:18:39+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -63,7 +63,7 @@
     ".github/workflows/graph.yml": "dffb2a53dfc0568303dbce4e38a26ce436e91082",
     ".github/workflows/native-icons.yml": "524967e0a92d898fe86de8d1b1a77b5ad25d7978",
     ".github/workflows/readme-badges.yml": "a2bde4072de759e2df22d8162eb7671b70300e8e",
-    ".github/workflows/release.yml": "7be1a9c90f5ce11ac377d1e44f3af44bb483d4dc",
+    ".github/workflows/release.yml": "60dead49c580dbd66f254f85cb76cab29226208e",
     ".github/workflows/screenshots.yml": "f4a854270051272572e0b6b1ee54ded1ff433256",
     ".github/workflows/upgrade.yml": "45a3f86872fc553e14b7bef5bcd78ffa407c5444",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
@@ -707,6 +707,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "0fee2c4aa31a0ce411bbe1baa0d7562051c9d4af"
   },
-  "treeSHA256": "ff2545cf108ef6c3687433ec028faefb98100b6f6301ac3add9650b48be1bf8d",
-  "graphSHA256": "31cd0bc703ca3f1fec6312cc96c8b93f74afc8ee01eb56564593b7a57a07f19c"
+  "treeSHA256": "25f5291aef56ff2211bb1ee00ae3d7f0900b7e0af20515fa8bdac7e1baa40e8f",
+  "graphSHA256": "8a8c73794f22dc2a0076fda62056a93f29d56ab17145dd375c550ce98b4dd283"
 }
