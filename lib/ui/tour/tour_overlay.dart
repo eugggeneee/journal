@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/motion.dart';
+import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'tour_anchor.dart';
 import 'tour_controller.dart';
@@ -41,28 +42,19 @@ class TourOverlay extends StatelessWidget {
         constraints: BoxConstraints(maxHeight: bodyMax),
         child: SingleChildScrollView(
           primary: false,
-          padding: const EdgeInsetsDirectional.fromSTEB(0, 1, 0, 1),
+          padding: const JournalInsets.symmetric(vertical: 1),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
             children: [
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '$count  ·  ',
-                      style: tt.labelMedium?.copyWith(
-                        color: ink.withValues(alpha: .85),
-                      ),
-                    ),
-                    TextSpan(text: title),
-                  ],
-                ),
-                style: tt.titleSmall?.copyWith(
+              Text(
+                title,
+                style: tt.titleMedium?.copyWith(
                   color: ink,
-                  fontWeight: JournalType.emphasis,
+                  fontWeight: JournalType.heading,
+                  height: 1.08,
                 ),
               ),
+              const SizedBox(height: 3),
               Text(body, style: tt.bodySmall?.copyWith(color: ink)),
             ],
           ),
@@ -70,134 +62,223 @@ class TourOverlay extends StatelessWidget {
       ),
     );
 
-    final controls = Wrap(
-      alignment: WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final close = IconButton(
+      key: const ValueKey('tour-close'),
+      tooltip: 'Закрыть тур',
+      color: ink,
+      onPressed: controller.close,
+      icon: const Icon(Icons.close_rounded, size: 19),
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.end,
       children: [
         IconButton(
           key: const ValueKey('tour-back'),
           tooltip: 'Назад в туре',
-          color: ink,
-          onPressed: busy || controller.index == 0 ? null : controller.back,
-          icon: const Icon(Icons.arrow_back_rounded, size: 20),
-        ),
-        FilledButton(
-          key: const ValueKey('tour-next'),
-          style: FilledButton.styleFrom(
-            foregroundColor: cs.onPrimary,
-            backgroundColor: cs.primary,
-            padding: const JournalInsets.symmetric(horizontal: 14, vertical: 8),
-            minimumSize: const Size(48, 40),
+          style: IconButton.styleFrom(
+            foregroundColor: ink,
+            backgroundColor: ink.withValues(alpha: .09),
             shape: const RoundedRectangleBorder(
               borderRadius: BorderRadiusDirectional.only(
-                topStart: Radius.circular(18),
+                topStart: Radius.circular(20),
                 topEnd: Radius.circular(8),
-                bottomStart: Radius.circular(12),
-                bottomEnd: Radius.circular(18),
+                bottomStart: Radius.circular(20),
+                bottomEnd: Radius.circular(8),
               ),
             ),
           ),
-          onPressed: busy ? null : controller.next,
-          child: Text(
-            controller.isLast
-                ? 'Готово'
-                : done
-                ? 'Далее'
-                : 'Пропустить',
+          onPressed: busy || controller.index == 0 ? null : controller.back,
+          icon: const Icon(Icons.arrow_back_rounded, size: 19),
+        ),
+        const SizedBox(width: 3),
+        Flexible(
+          child: FilledButton(
+            key: const ValueKey('tour-next'),
+            style: FilledButton.styleFrom(
+              foregroundColor: cs.onPrimary,
+              backgroundColor: cs.primary,
+              padding: const JournalInsets.symmetric(
+                horizontal: 14,
+                vertical: 8,
+              ),
+              minimumSize: const Size(48, 40),
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadiusDirectional.only(
+                  topStart: Radius.circular(8),
+                  topEnd: Radius.circular(22),
+                  bottomStart: Radius.circular(8),
+                  bottomEnd: Radius.circular(22),
+                ),
+              ),
+            ),
+            onPressed: busy ? null : controller.next,
+            child: Text(
+              controller.isLast
+                  ? 'Готово'
+                  : done
+                  ? 'Далее'
+                  : 'Пропустить',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ),
-        IconButton(
-          key: const ValueKey('tour-close'),
-          tooltip: 'Закрыть тур',
-          color: ink,
-          onPressed: controller.close,
-          icon: const Icon(Icons.close_rounded, size: 20),
-        ),
       ],
+    );
+
+    final markColor = cs.tertiaryContainer;
+    final markInk = cs.onTertiaryContainer;
+    final icon = switch (step?.target) {
+      TourTarget.dayCard => Icons.schedule_rounded,
+      TourTarget.quickActions => Icons.star_outline_rounded,
+      TourTarget.dayStrip => Icons.date_range_rounded,
+      TourTarget.lessonOpen => Icons.subject_rounded,
+      TourTarget.lessonHold => Icons.event_busy_rounded,
+      TourTarget.taskOpen => Icons.task_alt_rounded,
+      TourTarget.pullRefresh => Icons.refresh_rounded,
+      TourTarget.tabs ||
+      TourTarget.tabsEnd => Icons.dashboard_customize_outlined,
+      TourTarget.settings => Icons.tune_rounded,
+      null => Icons.auto_awesome_outlined,
+    };
+    final badge = ExcludeSemantics(
+      child: SizedBox.square(
+        dimension: compact ? 38 : 43,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: markColor,
+            shape: expressiveShape(JournalShape.cookie),
+          ),
+          child: Center(
+            child: TweenAnimationBuilder<double>(
+              duration: context.motion(Motion.short),
+              curve: Motion.standard,
+              tween: Tween(end: done ? 1 : 0),
+              builder: (context, amount, _) => Transform.rotate(
+                angle: done ? (1 - amount) * -.23 : 0,
+                child: Icon(
+                  done ? Icons.done_rounded : icon,
+                  size: 21,
+                  color: markInk,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final progress = ExcludeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 150),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                count,
+                maxLines: 1,
+                style: tt.labelSmall?.copyWith(color: ink),
+              ),
+            ),
+            const SizedBox(height: 3),
+            SizedBox(
+              width: double.infinity,
+              height: 5,
+              child: _TourProgress(
+                step: controller.index + (done ? 1 : .55),
+                count: controller.count,
+                color: ink,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
 
     final shape = RoundedRectangleBorder(
       borderRadius: const BorderRadiusDirectional.only(
         topStart: Radius.circular(28),
-        topEnd: Radius.circular(10),
-        bottomStart: Radius.circular(12),
-        bottomEnd: Radius.circular(24),
+        topEnd: Radius.circular(17),
+        bottomStart: Radius.circular(17),
+        bottomEnd: Radius.circular(31),
       ),
       side: BorderSide(color: ink.withValues(alpha: .16)),
     );
-    return ColoredBox(
-      color: cs.surface,
-      child: SafeArea(
-        top: false,
-        bottom: false,
-        child: Align(
-          heightFactor: 1,
-          alignment: Alignment.center,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Padding(
-              padding: const JournalInsets.fromLTRB(8, 2, 8, 3),
-              child: Material(
-                color: cs.primaryContainer,
-                shape: shape,
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  children: [
-                    LayoutBuilder(
-                      builder: (context, box) {
-                        if (compact && box.maxWidth >= 470) {
-                          return Padding(
-                            padding: const EdgeInsetsDirectional.fromSTEB(
-                              16,
-                              8,
-                              4,
-                              3,
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: Align(
+        heightFactor: 1,
+        alignment: Alignment.center,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Padding(
+            padding: const JournalInsets.fromLTRB(8, 2, 8, 3),
+            child: Material(
+              color: cs.primaryContainer,
+              surfaceTintColor: cs.primaryContainer.withValues(alpha: 0),
+              shadowColor: cs.shadow.withValues(alpha: .28),
+              elevation: 3,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final ph = compact && box.maxWidth >= 470;
+                  final largeText =
+                      MediaQuery.textScalerOf(context).scale(16) >= 24;
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 6, 3),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const JournalInsets.only(top: 3),
+                              child: badge,
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(child: instruction),
-                                const SizedBox(width: 8),
-                                controls,
-                              ],
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Padding(
+                                padding: const JournalInsets.only(top: 6),
+                                child: instruction,
+                              ),
                             ),
-                          );
-                        }
-                        return Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(
-                            15,
-                            9,
-                            4,
-                            1,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              instruction,
-                              Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: controls,
+                            if (ph) ...[
+                              const SizedBox(width: 4),
+                              SizedBox(
+                                width: box.maxWidth * .38,
+                                child: actions,
                               ),
                             ],
-                          ),
-                        );
-                      },
-                    ),
-                    PositionedDirectional(
-                      top: 4,
-                      start: 17,
-                      end: 15,
-                      height: 3,
-                      child: IgnorePointer(
-                        child: _TourProgress(
-                          step: controller.index + (done ? 1 : .55),
-                          count: controller.count,
-                          color: ink,
+                            close,
+                          ],
                         ),
-                      ),
+                        if (!ph)
+                          Row(
+                            children: [
+                              SizedBox(
+                                width: math.min(
+                                  largeText ? 64.0 : 150.0,
+                                  box.maxWidth * .31,
+                                ),
+                                child: progress,
+                              ),
+                              const Spacer(),
+                              const SizedBox(width: 6),
+                              Flexible(flex: 4, child: actions),
+                            ],
+                          ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -251,7 +332,7 @@ class _TourProgressPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (count < 1 || size.isEmpty) return;
-    final unit = (size.width / count).clamp(0.0, 25.0);
+    final unit = (size.width / count).clamp(0.0, 19.0);
     final gap = math.min(4.0, unit / 4);
     final paint = Paint()..isAntiAlias = true;
     for (var i = 0; i < count; i++) {
@@ -259,7 +340,7 @@ class _TourProgressPainter extends CustomPainter {
       final width = (unit - gap) * (.58 + .42 * progress);
       final start = i * unit;
       final x = rtl ? size.width - start - width : start;
-      final height = 1.5 + 1.5 * progress;
+      final height = 1.7 + 3.3 * progress;
       paint.color = color.withValues(alpha: .24 + .66 * progress);
       canvas.drawRRect(
         RRect.fromRectAndRadius(

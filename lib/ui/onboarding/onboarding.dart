@@ -407,7 +407,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     return LayoutBuilder(
       builder: (context, limits) {
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        final compact = limits.maxHeight < 180 + 90 * scale;
+        final compact =
+            limits.maxHeight < 180 + 90 * scale ||
+            limits.maxWidth / scale < 210;
         final sideBySide = compact && limits.maxWidth >= 440;
         final actions = [
           _SetupTile(
