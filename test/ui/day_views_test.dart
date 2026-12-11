@@ -658,8 +658,16 @@ void main() {
     for (final status in [DayStatus.dayOff, DayStatus.offline]) {
       repo.status = status;
       await screen(tester, HomePage(key: ValueKey(status), onTab: (_) {}, onDay: (_) {}), scroll: false);
-      expect(find.text(status == DayStatus.dayOff ? 'Выходной' : 'Не удалось загрузить'), findsOneWidget);
-      expect(find.byType(DayMetrics), findsOneWidget);
+      // The separate "tomorrow" card may also say "Выходной" before a weekend.
+      final currentDay = find.byType(HeroSurface);
+      expect(
+        find.descendant(
+          of: currentDay,
+          matching: find.text(status == DayStatus.dayOff ? 'Выходной' : 'Не удалось загрузить'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: currentDay, matching: find.byType(DayMetrics)), findsOneWidget);
     }
   });
 
@@ -667,8 +675,9 @@ void main() {
     repo.status = DayStatus.dayOff;
     repo.note = 'Расписание не опубликовано после дедлайна — считаем день выходным по умолчанию.';
     await screen(tester, HomePage(onTab: (_) {}, onDay: (_) {}), scroll: false);
-    expect(find.text('Выходной'), findsOneWidget);
-    expect(find.text('Пар нет · можно отдохнуть'), findsOneWidget);
+    final currentDay = find.byType(HeroSurface);
+    expect(find.descendant(of: currentDay, matching: find.text('Выходной')), findsOneWidget);
+    expect(find.descendant(of: currentDay, matching: find.text('Пар нет · можно отдохнуть')), findsOneWidget);
     expect(find.text(repo.note!), findsNothing);
   });
 

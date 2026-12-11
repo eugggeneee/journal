@@ -1,0 +1,36 @@
+{
+  "name": "Journal",
+  "subtitle": "Стабильные выпуски Journal для iPhone",
+  "description": "Неофициальный дневник студента МГТЭК.",
+  "iconURL": "https://eugggeneee.github.io/journal/assets/logo.png",
+  "website": "https://eugggeneee.github.io/journal/",
+  "tintColor": "4F5B92",
+  "apps": [
+    {
+      "name": "Journal",
+      "bundleIdentifier": "eugggeneee.journal",
+      "developerName": "eugggeneee",
+      "subtitle": "Расписание и личный журнал МГТЭК",
+      "localizedDescription": "Расписание, отметки, пропуски и задания.",
+      "iconURL": "https://eugggeneee.github.io/journal/assets/logo.png",
+      "tintColor": "4F5B92",
+      "category": "education",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versions": [
+        {
+          "version": "1.0.3",
+          "buildVersion": "37",
+          "date": "2026-12-04T17:22:46Z",
+          "localizedDescription": "Стабильный выпуск Journal.",
+          "downloadURL": "https://github.com/eugggeneee/journal/releases/download/v1.0.3/Journal-v1.0.3-ios.ipa",
+          "size": 47064289,
+          "minOSVersion": "15.0"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
