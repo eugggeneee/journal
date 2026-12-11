@@ -17,7 +17,7 @@ import 'package:journal/ui/absences/absences_page.dart';
 import 'package:journal/ui/grades/grade_sheet.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
 import 'package:journal/ui/grades/subject_page.dart';
-import 'package:journal/ui/onboarding/onboarding.dart';
+import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/schedule/marks.dart';
 import 'package:journal/ui/schedule/teacher_schedule_page.dart';
@@ -180,10 +180,11 @@ void main() {
       await scroll(1500);
     }
 
-    await tester.pumpWidget(JournalApp(store: store, repo: repo));
-    await settle();
     for (final brightness in ['light','dark']) {
-      store.setThemeMode(brightness == 'light' ? 1 : 2);
+      final themeMode = brightness == 'light' ? 1 : 2;
+      store.setThemeMode(themeMode);
+      await tester.pumpWidget(JournalApp(store: store, repo: repo));
+      await settle();
       await tab(0);
       for (final theme in AppPalette.choices) {
         store.setThemeColor(theme.id);
@@ -199,6 +200,19 @@ void main() {
       await scroll(1200);
       await tab(1);
       await shot('$brightness/schedule');
+      await shot('$brightness/weekend-strip');
+      Finder dateCell(DateTime date) => find.byWidgetPredicate(
+        (w) => w is CalendarDate && w.date == date,
+      );
+      final saturday = day.add(const Duration(days: 3));
+      await tester.ensureVisible(dateCell(saturday).first);
+      await tester.tap(dateCell(saturday).first);
+      await settle();
+      expect(tester.widget<CalendarDate>(dateCell(saturday).first).selected, isTrue);
+      await shot('$brightness/weekend-strip-selected');
+      await tester.ensureVisible(dateCell(day).first);
+      await tester.tap(dateCell(day).first);
+      await settle();
       for (final item in [('Выбрать дату','date-picker'),('Ещё','schedule-menu')]) {
         await tester.tap(find.byTooltip(item.$1).first);
         await shot('$brightness/${item.$2}');
@@ -267,17 +281,64 @@ void main() {
       await page('$brightness/absence-settings', const AbsenceSettingsPage());
       await page('$brightness/behavior', const BehaviorSettingsPage());
       await page('$brightness/data', const DataSettingsPage());
-      nav().push(MaterialPageRoute<void>(builder: (_) => const OnboardingFlow()));
-      await settle();
-      final pager = tester.widget<PageView>(find.byType(PageView).last).controller!;
-      for (var i = 0; i < 4; i++) {
-        pager.jumpToPage(i);
-        await settle();
-        expect(pager.page, closeTo(i.toDouble(), .01));
-        await shot('$brightness/welcome-${i + 1}');
+      await tab(0);
+      store.requestTour();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      const stops = [
+        'day-card', 'quick-actions', 'day-strip', 'lesson-open', 'lesson-hold',
+        'task-swipe', 'pull-refresh', 'tabs', 'settings',
+      ];
+      Finder tourNext() => find.byKey(const ValueKey<String>('tour-next'));
+      for (final (i, id) in stops.indexed) {
+        final step = find.byKey(ValueKey<String>('tour-$id'));
+        for (var t = 0; t < 20 && !tester.any(step); t++) {
+          await tester.pump(const Duration(milliseconds: 75));
+        }
+        expect(step, findsOneWidget, reason: 'Шаг тура: $id');
+        await shot('$brightness/tour-${i + 1}');
+        await tester.tap(tourNext());
+        await tester.pump();
       }
-      nav().pop();
       await settle();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle();
+      SharedPreferences.setMockInitialValues(const {});
+      final startup = await AppStore.load();
+      startup.settings
+        ..themeMode = themeMode
+        ..themeColor = 'default'
+        ..followThemeIcon = false
+        ..autoRefresh = false
+        ..haptics = false
+        ..motion = 2;
+      await tester.pumpWidget(JournalApp(store: startup, repo: DemoRepo(startup)));
+      await settle();
+      Future<void> continueStart() async {
+        await tester.tap(find.text('Продолжить'));
+        await settle();
+      }
+      await shot('$brightness/welcome-1');
+      await continueStart();
+      await shot('$brightness/welcome-2');
+      await continueStart();
+      await shot('$brightness/welcome-3');
+      startup.setGroup('0000');
+      for (final key in kBellKeys) {
+        if (startup.settings.bell(key).isEmpty) {
+          startup.setBellProfile(key, kBellPresets.firstWhere((p) => p.key == key).profile);
+        }
+        expect(startup.confirmBells(key), isTrue);
+      }
+      await shot('$brightness/welcome-3-ready');
+      await continueStart();
+      await shot('$brightness/welcome-4');
+      await continueStart();
+      await shot('$brightness/welcome-5');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle();
+      startup.dispose();
     }
     await tester.pumpWidget(const SizedBox.shrink());
     client.close(force: true);
