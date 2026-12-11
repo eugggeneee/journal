@@ -60,13 +60,30 @@ void main() {
     addTearDown(controller.dispose);
     final reduce = ValueNotifier(false);
     addTearDown(reduce.dispose);
+    final theme = AppTheme.themeFor('auto', Brightness.light);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.themeFor('auto', Brightness.light),
+        // Короткие шапки не маскируют разницу в числе строк описания:
+        // проверяем одну и ту же смену высоты на разных Flutter SDK.
+        theme: theme.copyWith(
+          textTheme: theme.textTheme.copyWith(
+            titleLarge: theme.textTheme.titleLarge?.copyWith(
+              fontSize: 12,
+              height: 1,
+            ),
+            labelMedium: theme.textTheme.labelMedium?.copyWith(
+              fontSize: 10,
+              height: 1,
+            ),
+          ),
+        ),
         builder: (context, child) => ValueListenableBuilder(
           valueListenable: reduce,
           builder: (context, reduced, _) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: reduced,
+              textScaler: const TextScaler.linear(1.35),
+            ),
             child: child!,
           ),
         ),
@@ -118,13 +135,19 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     final button = find.byKey(const ValueKey('tour-next'));
-    double y() => tester.getCenter(button).dy;
+    final panel = find.byKey(const ValueKey('tour-panel-surface'));
+    // Край измеряет движение панели; положение кнопки дополнительно
+    // проверяет плавное изменение высоты многострочного содержимого.
+    double y() => tester.getTopLeft(panel).dy;
     final startY = y();
+    final startFooterY = tester.getCenter(button).dy;
+    final startHeight = tester.getSize(panel).height;
 
     await controller.next();
     await tester.pump();
     await tester.pump();
     final firstY = y();
+    expect(tester.getCenter(button).dy, closeTo(startFooterY, 1));
     // Текст нового шага меняется сразу, но панель не прыгает к новой цели.
     expect(find.byKey(const ValueKey('tour-quick-actions')), findsOneWidget);
     expect(find.byKey(const ValueKey('tour-day-card')), findsNothing);
@@ -132,9 +155,10 @@ void main() {
     final midY = y();
     await tester.pumpAndSettle();
     final endY = y();
+    expect((tester.getSize(panel).height - startHeight).abs(), greaterThan(12));
     final travel = endY - startY;
     expect(travel, greaterThan(140));
-    expect((firstY - startY).abs(), lessThan(.20 * travel));
+    expect(firstY, closeTo(startY, 1));
     expect((midY - firstY) / (endY - firstY), inExclusiveRange(.12, .88));
     expect(tester.hasRunningAnimations, isFalse);
 

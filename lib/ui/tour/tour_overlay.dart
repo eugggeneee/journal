@@ -397,6 +397,7 @@ class _TourPanel extends StatelessWidget {
     final animate =
         !context.reduceMotion && TickerMode.valuesOf(context).enabled;
     final panel = Material(
+      key: const ValueKey('tour-panel-surface'),
       animationDuration: animate ? Motion.shape : Duration.zero,
       color: cs.primary,
       borderRadius: border,
@@ -408,76 +409,89 @@ class _TourPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    margin: const JournalInsets.only(top: 5, right: 10),
-                    alignment: Alignment.center,
-                    width: 44,
-                    height: 44,
-                    decoration: ShapeDecoration(
-                      color: cs.tertiaryContainer,
-                      shape: MaterialShapeBorder(
-                        shape: MaterialShapes.cookie9Sided,
-                      ),
-                    ),
-                    child: Icon(
-                      step.icon,
-                      size: 22,
-                      color: cs.onTertiaryContainer,
-                    ),
-                  ),
-                  Expanded(
-                    child: animate
-                        ? AnimatedSwitcher(
-                            duration: Motion.ms(140),
-                            // Старый заголовок не задаёт высоту и не озвучивается.
-                            layoutBuilder: (current, _) =>
-                                current ?? const SizedBox.shrink(),
-                            child: heading,
-                          )
-                        : heading,
-                  ),
-                  IconButton(
-                    key: const ValueKey('tour-close'),
-                    tooltip: 'Закрыть тур',
-                    color: onPrimary,
-                    onPressed: onClose,
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ExcludeSemantics(
-                child: Row(
+              // Новая строка или перенос меняют размер постепенно;
+              // кнопки находятся снаружи и следуют за измеренной высотой.
+              MotionSize(
+                alignment: Alignment.topCenter,
+                duration: animate ? Motion.long : Duration.zero,
+                curve: Motion.emphasized,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (var i = 0; i < count; i++) ...[
-                      if (i > 0) const SizedBox(width: 3),
-                      Flexible(
-                        child: Container(
-                          width: 13,
-                          height: i == index ? 4 : 3,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          margin: const JournalInsets.only(top: 5, right: 10),
+                          alignment: Alignment.center,
+                          width: 44,
+                          height: 44,
                           decoration: ShapeDecoration(
-                            shape: const StadiumBorder(),
-                            color: onPrimary.withValues(
-                              alpha: i <= index ? 1 : .33,
+                            color: cs.tertiaryContainer,
+                            shape: MaterialShapeBorder(
+                              shape: MaterialShapes.cookie9Sided,
                             ),
                           ),
+                          child: Icon(
+                            step.icon,
+                            size: 22,
+                            color: cs.onTertiaryContainer,
+                          ),
+                        ),
+                        Expanded(
+                          child: animate
+                              ? AnimatedSwitcher(
+                                  duration: Motion.ms(140),
+                                  // Старый заголовок не задаёт высоту и не озвучивается.
+                                  layoutBuilder: (current, _) =>
+                                      current ?? const SizedBox.shrink(),
+                                  child: heading,
+                                )
+                              : heading,
+                        ),
+                        IconButton(
+                          key: const ValueKey('tour-close'),
+                          tooltip: 'Закрыть тур',
+                          color: onPrimary,
+                          onPressed: onClose,
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ExcludeSemantics(
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < count; i++) ...[
+                            if (i > 0) const SizedBox(width: 3),
+                            Flexible(
+                              child: Container(
+                                width: 13,
+                                height: i == index ? 4 : 3,
+                                decoration: ShapeDecoration(
+                                  shape: const StadiumBorder(),
+                                  color: onPrimary.withValues(
+                                    alpha: i <= index ? 1 : .33,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ExcludeSemantics(
+                      child: Text(
+                        step.body,
+                        style: tt.bodyMedium?.copyWith(
+                          color: onPrimary.withValues(alpha: .94),
+                          height: 20 / 14,
                         ),
                       ),
-                    ],
+                    ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              ExcludeSemantics(
-                child: Text(
-                  step.body,
-                  style: tt.bodyMedium?.copyWith(
-                    color: onPrimary.withValues(alpha: .94),
-                    height: 20 / 14,
-                  ),
                 ),
               ),
               const SizedBox(height: 4),
