@@ -176,7 +176,9 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
     await tester.tap(find.widgetWithText(FilledButton, 'Продолжить'));
     await tester.pumpAndSettle();
-    expect(find.text('Всё под\nрукой'), findsOneWidget);
+    expect(find.text('Всё для\nучёбы'), findsOneWidget);
+    expect(find.text('Открывайте загруженные дни без интернета'), findsOneWidget);
+    expect(find.text('Всё под рукой'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -203,12 +205,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('пятый шаг сохраняет режим, виброотклик и автообновление', (tester) async {
+  testWidgets('экран оформления сохраняет режим, виброотклик и автообновление', (tester) async {
     store.settings.onboarded = true;
     await screen(tester, const OnboardingFlow(), brightness: Brightness.light, scroll: false);
     await tester.tap(find.widgetWithText(FilledButton, 'Продолжить'));
     await tester.pumpAndSettle();
-    expect(find.text('Под себя'), findsOneWidget);
+    expect(find.text('Оформление'), findsOneWidget);
     await tester.ensureVisible(find.text('Тёмная'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Тёмная'));
@@ -233,6 +235,51 @@ void main() {
       expect(tester.widget<Switch>(toggle).value, !original);
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('первый шаг: колокольчик на оси точно по центру, шкала в краях кнопки', (tester) async {
+    store.settings.group = '';
+    await screen(tester, const OnboardingFlow(), width: 402, height: 874, scroll: false);
+    final bell = find.bySemanticsLabel('Позвонить в колокольчик');
+    expect(tester.getCenter(bell).dx, closeTo(201, .5));
+    final next = tester.getRect(find.widgetWithText(FilledButton, 'Продолжить'));
+    final progress = tester.getRect(find.byKey(const ValueKey('start-progress')));
+    expect(progress.left, next.left);
+    expect(progress.right, next.right);
+    expect(progress.left, 16);
+    expect(progress.right, 386);
+    expect(find.bySemanticsLabel('Шаг 1 из 5'), findsOneWidget);
+  });
+
+  testWidgets('предложение тура: порядок, возврат, запуск и пропуск', (tester) async {
+    store.settings.confirmedBells.addAll(kBellKeys);
+    Future<void> next() async {
+      await tester.tap(find.widgetWithText(FilledButton, 'Продолжить'));
+      await tester.pumpAndSettle();
+    }
+    for (final start in [true, false]) {
+      store.settings.onboarded = false;
+      store.settings.tourDone = false;
+      store.consumeTourRequest();
+      await screen(tester, const SizedBox.shrink(), scroll: false);
+      await screen(tester, const OnboardingFlow(), width: 320, height: 640, scale: 2, scroll: false);
+      await next();
+      await next();
+      final show = find.text('Показать приложение');
+      final skip = find.text('Сразу в приложение');
+      expect(tester.getTopLeft(show).dy, greaterThan(tester.getTopLeft(skip).dy));
+      expect(find.bySemanticsLabel('Шаг 5 из 5'), findsOneWidget);
+      await tester.tap(find.byTooltip('Назад').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Оформление'), findsOneWidget);
+      await next();
+      await tester.tap(start ? show : skip);
+      await tester.pumpAndSettle();
+      expect(store.settings.onboarded, isTrue);
+      expect(store.settings.tourDone, !start);
+      expect(store.tourRequested, start);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('настройки показывают установленную версию и доступное обновление', (tester) async {
