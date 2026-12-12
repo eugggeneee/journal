@@ -1,4 +1,4 @@
-# Journal v1.1.1-beta.1 · iOS
+# Journal v1.1.1-beta.3 · iOS
 
 iPhone 17 · iOS Simulator · iOS 26.2 · 1206 × 2622 px.
 Группа 0000. Все записи и имена вымышлены.
@@ -15,3 +15,9 @@ raw — исходный кадр. framed-light и framed-dark — белый и
 [Первый запуск: светлый постер](mockups/first-run.webp) · [Тёмный постер](mockups/first-run-dark.webp)
 
 ![Journal — расписание, главная и отметки](mockups/overview.webp)
+
+## Альбомная ориентация
+
+iPhone 17 (2622 × 1206 px) и iPad (A16) (2360 × 1640 px), iOS 26.2 Simulator.
+
+[Кадры iPhone](ios-landscape/iphone/) · [Кадры iPad](ios-landscape/ipad/) · [Светлый мокап](mockups/landscape-light.webp) · [Тёмный мокап](mockups/landscape-dark.webp)
