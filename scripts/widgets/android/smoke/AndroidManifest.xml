@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.journal.widgetprobe">
+    <queries><package android:name="eugggeneee.journal"/></queries>
+    <application android:label="Journal Android widget probe"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
+        <activity android:name=".ProbeActivity" android:exported="true" />
+    </application>
+</manifest>

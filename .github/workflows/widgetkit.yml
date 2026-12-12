@@ -41,7 +41,7 @@ jobs:
       - name: Установить на iPhone 17 и проверить групповой снимок
         run: |
           set -euo pipefail
-          python3 scripts/widgets/smoke_ios.py build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/widgetkit-proof"
+          python3 scripts/widgets/smoke_ios.py build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/widgetkit-proof" --springboard
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         if: always()
         with:

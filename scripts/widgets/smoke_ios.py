@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot a matching Simulator and exercise the real app-group writer. Not gallery capture."""
+"""Exercise the native app-group writer and optionally inspect SpringBoard."""
 import hashlib
 import json
 import plistlib
@@ -29,10 +29,13 @@ def group_container(udid):
     return folder
 
 
-def run(bundle, output):
+def run(bundle, output, springboard=False):
     output.mkdir(parents=True, exist_ok=True)
     udid, profile = create_device('iPhone 17')
     try:
+        if springboard:
+            sim('spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLanguages', '-array', 'en', 'ru')
+            sim('spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLocale', 'en_US')
         sim('install', udid, str(bundle))
         sim('launch', udid, APP_ID, '--journal-widget-fixture')
         snapshot = group_container(udid) / 'widget-snapshot-v1.json'
@@ -57,10 +60,17 @@ def run(bundle, output):
             'claims': 'App-group writer and native bundle, not WidgetKit views or signed hardware',
         }
         (output / 'proof.json').write_text(json.dumps(result, indent=2) + '\n')
+        if springboard:
+            subprocess.run(
+                [sys.executable, str(Path(__file__).with_name('springboard_probe.py')),
+                 '--udid', udid, '--output', str(output / 'springboard'),
+                 '--commit', extension['JournalWidgetBuildSHA'], '--attempt-home-clip'],
+                check=True, timeout=360,
+            )
     finally:
         for action in ('shutdown', 'delete'):
             subprocess.run(['xcrun', 'simctl', action, udid], check=False, timeout=90)
 
 
 if __name__ == '__main__':
-    run(Path(sys.argv[1]).absolute(), Path(sys.argv[2]))
+    run(Path(sys.argv[1]).absolute(), Path(sys.argv[2]), "--springboard" in sys.argv[3:])

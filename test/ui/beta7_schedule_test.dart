@@ -6,6 +6,7 @@ import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
+import 'package:journal/ui/kit/sheets/sheet.dart';
 import 'package:journal/ui/schedule/day_view.dart';
 import 'package:journal/ui/schedule/schedule_date_heading.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
@@ -262,7 +263,13 @@ void main() {
       await tester.tap(details);
       await tester.pumpAndSettle();
       expect(find.text('Не забыть конспект'), findsOneWidget);
-      final later = find.textContaining('Дальше:');
+      // A roomier test viewport may show the same action behind the modal.
+      // Exercise the row in the details sheet, not a second background match.
+      final later = find.descendant(
+        of: find.byType(SheetScaffold),
+        matching: find.textContaining('Дальше:'),
+      );
+      expect(later, findsOneWidget);
       await tester.ensureVisible(later);
       await tester.tap(later);
       await tester.pumpAndSettle();
