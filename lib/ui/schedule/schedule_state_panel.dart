@@ -10,7 +10,7 @@ import 'schedule_date_heading.dart';
 typedef ScheduleStateAction = ({IconData icon, String label, VoidCallback run});
 
 /// The status uses the app's own background and fills its fixed viewport.
-/// The fan consumes only the space remaining after date, copy and actions.
+/// The illustration consumes only the space remaining after date, copy and actions.
 class ScheduleStatePanel extends StatelessWidget {
   const ScheduleStatePanel({
     super.key,
@@ -304,7 +304,7 @@ class ScheduleStatePanel extends StatelessWidget {
                       if (art > 0)
                         SizedBox(
                           height: art,
-                          child: _SolarFan(icon: icon),
+                          child: _ScheduleIllustration(icon: icon),
                         ),
                       Flexible(
                         child: Column(
@@ -393,83 +393,189 @@ class ScheduleStatePanel extends StatelessWidget {
   }
 }
 
-/// Material 3 Expressive Flower, Clover, Puffy Diamond and four-sided Cookie.
-/// The silhouettes stay visibly distinct around the status emblem.
-class _SolarFan extends StatelessWidget {
-  const _SolarFan({required this.icon});
+/// The same staging grid as the empty grade and absence screens. One large
+/// subject, one meaningful companion and open outlines on the app's surface.
+class _ScheduleIllustration extends StatelessWidget {
+  const _ScheduleIllustration({required this.icon});
+
   final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    Widget petal(
-      double x,
-      double y,
-      double size,
-      double angle,
-      MaterialShapeBorder shape,
-      Color fill,
-    ) => Positioned(
-      left: x,
-      top: y,
+    final (symbol, shape, badge, companion) = switch (icon) {
+      Icons.light_mode_outlined => (
+        Icons.light_mode_rounded,
+        MaterialShapes.cookie9Sided,
+        Icons.weekend_rounded,
+        tertiaryTone(cs),
+      ),
+      Icons.event_available_outlined => (
+        Icons.event_available_rounded,
+        MaterialShapes.cookie12Sided,
+        Icons.done_rounded,
+        secondaryTone(cs),
+      ),
+      Icons.groups_outlined => (
+        Icons.groups_rounded,
+        MaterialShapes.cookie7Sided,
+        Icons.search_rounded,
+        secondaryTone(cs),
+      ),
+      Icons.hourglass_empty_rounded => (
+        Icons.hourglass_top_rounded,
+        MaterialShapes.cookie9Sided,
+        Icons.event_note_rounded,
+        tertiaryTone(cs),
+      ),
+      Icons.history_toggle_off_rounded => (
+        Icons.inventory_2_rounded,
+        MaterialShapes.cookie7Sided,
+        Icons.history_rounded,
+        secondaryTone(cs),
+      ),
+      Icons.wifi_off_rounded => (
+        Icons.wifi_off_rounded,
+        MaterialShapes.cookie9Sided,
+        Icons.calendar_month_rounded,
+        tertiaryTone(cs),
+      ),
+      Icons.error_outline_rounded => (
+        Icons.event_busy_rounded,
+        MaterialShapes.cookie12Sided,
+        Icons.refresh_rounded,
+        Tone(cs.errorContainer, cs.onErrorContainer),
+      ),
+      _ => (
+        Icons.calendar_month_rounded,
+        MaterialShapes.cookie12Sided,
+        Icons.schedule_rounded,
+        secondaryTone(cs),
+      ),
+    };
+    final main = primaryTone(cs);
+    final orbit = cs.primary.withValues(alpha: context.isDark ? .44 : .36);
+    final outline = MaterialShapeBorder(shape: shape);
+    final companionShape = MaterialShapeBorder(
+      shape: MaterialShapes.clover4Leaf,
+    );
+    final accentShape = MaterialShapeBorder(shape: MaterialShapes.puffyDiamond);
+    final quietShape = MaterialShapeBorder(shape: MaterialShapes.cookie6Sided);
+
+    Widget piece({
+      required Offset at,
+      required double diameter,
+      required MaterialShapeBorder border,
+      Tone? tone,
+      Color? stroke,
+      IconData? glyph,
+      double? glyphSize,
+      double angle = 0,
+    }) => Positioned(
+      left: at.dx - diameter / 2,
+      top: at.dy - diameter / 2,
+      width: diameter,
+      height: diameter,
       child: Transform.rotate(
         angle: angle,
         child: DecoratedBox(
-          decoration: ShapeDecoration(color: fill, shape: shape),
-          child: SizedBox.square(dimension: size),
+          decoration: ShapeDecoration(
+            color: tone?.bg,
+            shape: stroke == null
+                ? border
+                : MaterialShapeBorder(
+                    shape: border.shape,
+                    side: BorderSide(color: stroke, width: 1.6),
+                  ),
+          ),
+          child: glyph == null
+              ? null
+              : Center(
+                  child: Icon(glyph, color: tone?.fg, size: glyphSize),
+                ),
         ),
       ),
     );
+
     return ExcludeSemantics(
       child: IgnorePointer(
         child: FittedBox(
           key: const ValueKey('schedule-solar-fan'),
           fit: BoxFit.scaleDown,
           child: SizedBox(
-            width: 256,
-            height: 164,
+            width: 326,
+            height: 224,
             child: Stack(
-              clipBehavior: Clip.none,
               children: [
-                petal(
-                  24,
-                  39,
-                  108,
-                  -.19,
-                  MaterialShapeBorder(shape: MaterialShapes.flower),
-                  cs.secondaryContainer,
+                piece(
+                  at: const Offset(151, 110),
+                  diameter: 212,
+                  border: outline,
+                  stroke: orbit,
                 ),
-                petal(
-                  118,
-                  60,
-                  94,
-                  .15,
-                  MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
-                  cs.primaryContainer,
+                piece(
+                  at: const Offset(151, 110),
+                  diameter: 194,
+                  border: outline,
+                  stroke: orbit.withValues(alpha: .19),
                 ),
-                petal(
-                  164,
-                  22,
-                  70,
-                  .18,
-                  MaterialShapeBorder(shape: MaterialShapes.puffyDiamond),
-                  cs.tertiaryContainer,
+                piece(
+                  at: const Offset(51, 52),
+                  diameter: 47,
+                  border: accentShape,
+                  tone: tertiaryTone(cs),
+                  angle: -.15,
                 ),
-                Positioned(
-                  left: 91,
-                  top: 53,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: cs.primary,
-                      shape: MaterialShapeBorder(
-                        shape: MaterialShapes.cookie4Sided,
-                      ),
-                    ),
-                    child: SizedBox.square(
-                      dimension: 69,
-                      child: Icon(icon, size: 33, color: cs.onPrimary),
-                    ),
-                  ),
+                piece(
+                  at: const Offset(272, 42),
+                  diameter: 39,
+                  border: quietShape,
+                  stroke: orbit,
+                  angle: .19,
+                ),
+                piece(
+                  at: const Offset(46, 159),
+                  diameter: 39,
+                  border: quietShape,
+                  tone: secondaryTone(cs),
+                ),
+                piece(
+                  at: const Offset(151, 110),
+                  diameter: 172,
+                  border: outline,
+                  tone: main,
+                  glyph: symbol,
+                  glyphSize: 74,
+                  angle: -.075,
+                ),
+                piece(
+                  at: const Offset(245, 153),
+                  diameter: 112,
+                  border: companionShape,
+                  tone: Tone(cs.surface, cs.onSurface),
+                  angle: .12,
+                ),
+                piece(
+                  at: const Offset(245, 153),
+                  diameter: 99,
+                  border: companionShape,
+                  tone: companion,
+                  glyph: badge,
+                  glyphSize: 43,
+                  angle: .12,
+                ),
+                piece(
+                  at: const Offset(301, 98),
+                  diameter: 27,
+                  border: accentShape,
+                  stroke: orbit,
+                  angle: -.17,
+                ),
+                piece(
+                  at: const Offset(104, 202),
+                  diameter: 28,
+                  border: quietShape,
+                  stroke: orbit,
                 ),
               ],
             ),
