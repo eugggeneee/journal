@@ -92,20 +92,21 @@ def run(bundle, output, springboard=False):
         extension = plistlib.loads(ext.read_bytes())
         assert extension['JournalWidgetGroup'] == GROUP
         assert extension['CFBundleIdentifier'] == APP_ID + '.widgets'
-        stage = 'dispatch app link'
-        sim('openurl', udid, 'journal-widget://open/schedule')
         result = {
             'schema': 'journal-widgetkit-smoke/v1', 'commit': extension['JournalWidgetBuildSHA'],
             'model': profile['model'], 'os': profile['os'], 'environment': profile['environment'],
             'bundleVersion': extension['CFBundleVersion'], 'bundleIdentifier': extension['CFBundleIdentifier'],
             'appGroupWrite': True, 'snapshotSHA256': hashlib.sha256(raw).hexdigest(),
-            'openURLDispatched': True,
+            'openURLDispatched': False,
             'claims': 'App-group writer and native bundle, not WidgetKit views or signed hardware',
         }
         (output / 'proof.json').write_text(json.dumps(result, indent=2) + '\n')
         if springboard:
             stage = 'SpringBoard probe'
             try:
+                # The first custom-URL invocation presents an OS confirmation
+                # sheet that blocks SpringBoard. Record clean UI before it.
+                sim('terminate', udid, APP_ID)
                 subprocess.run(
                     [sys.executable, str(Path(__file__).with_name('springboard_probe.py')),
                      '--udid', udid, '--output', str(output / 'springboard'),
@@ -120,6 +121,10 @@ def run(bundle, output, springboard=False):
                     'commit':extension['JournalWidgetBuildSHA'], 'error':str(error),
                 }, indent=2) + '\n')
                 print(f'::warning::WidgetKit runtime passed; SpringBoard evidence unavailable: {type(error).__name__}')
+        stage = 'dispatch app link'
+        sim('openurl', udid, 'journal-widget://open/schedule')
+        result['openURLDispatched'] = True
+        (output / 'proof.json').write_text(json.dumps(result, indent=2) + '\n')
     except Exception as error:
         (output / 'failure.json').write_text(json.dumps({
             'stage': stage, 'model': profile['model'], 'os': profile['os'],
