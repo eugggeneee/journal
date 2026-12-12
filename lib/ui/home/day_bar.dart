@@ -1,3 +1,4 @@
+import 'dart:ui' show lerpDouble;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -19,14 +20,15 @@ class DayBar extends StatelessWidget {
     required this.fg,
     required this.bg,
     required this.onOpen,
-    this.compact = false,
-  });
+    double? expansion,
+    bool compact = false,
+  }) : expansion = expansion ?? (compact ? 0 : 1);
   final List<LessonSlot> slots;
   final BellProfile profile;
   final int minute;
   final Color fg;
   final Color bg;
-  final bool compact;
+  final double expansion;
   final ValueChanged<LessonSlot> onOpen;
 
   @override
@@ -39,23 +41,19 @@ class DayBar extends StatelessWidget {
     final start = timed.first.$2.start;
     final end = timed.map((x) => x.$2.end).reduce(math.max);
     if (end <= start) return const SizedBox.shrink();
-    final markerVisible = minute >= start && minute < end && !compact;
+    final markerVisible = minute >= start && minute < end;
     final active = timed.indexWhere(
       (x) => minute >= x.$2.start && minute < x.$2.end,
     );
-    final trackY = compact
-        ? 24.0
-        : markerVisible
-        ? 48.0
-        : 28.0;
-    final height = compact ? 48.0 : trackY + 44;
+    final trackY = lerpDouble(24, markerVisible ? 48 : 28, expansion)!;
+    final height = trackY + lerpDouble(24, 44, expansion)!;
     final cs = context.cs;
     final tt = context.tt;
     final duration = context.motion(Motion.medium);
 
     return Semantics(
       label:
-          'Ход дня, с ${fmtMin(start)} до ${fmtMin(end)}${markerVisible ? ', сейчас ${fmtMin(minute)}' : ''}',
+          'Ход дня, с ${fmtMin(start)} до ${fmtMin(end)}${markerVisible && expansion > 0 ? ', сейчас ${fmtMin(minute)}' : ''}',
       container: true,
       child: LayoutBuilder(
         builder: (context, box) {
@@ -137,14 +135,14 @@ class DayBar extends StatelessWidget {
                             y: trackY,
                             line: fg,
                             showProgress: minute > start,
-                            amplitude: compact ? 2 : 3.2,
+                            amplitude: lerpDouble(2, 3.2, expansion)!,
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                if (markerVisible)
+                if (markerVisible && expansion > 0)
                   Positioned(
                     key: const ValueKey('home-current-time'),
                     left: 0,
@@ -159,22 +157,27 @@ class DayBar extends StatelessWidget {
                         offset: Offset(x, 0),
                         child: child,
                       ),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: cs.inverseSurface,
-                          borderRadius: BorderRadius.circular(100),
-                        ),
-                        child: Padding(
-                          padding: const JournalInsets.symmetric(horizontal: 4),
-                          child: Center(
-                            child: FittedBox(
-                              child: Text(
-                                fmtMin(minute),
-                                style: tt.labelMedium?.copyWith(
-                                  color: cs.onInverseSurface,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                      child: Opacity(
+                        opacity: const Interval(.4, 1).transform(expansion),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: cs.inverseSurface,
+                            borderRadius: BorderRadius.circular(100),
+                          ),
+                          child: Padding(
+                            padding: const JournalInsets.symmetric(
+                              horizontal: 4,
+                            ),
+                            child: Center(
+                              child: FittedBox(
+                                child: Text(
+                                  fmtMin(minute),
+                                  style: tt.labelMedium?.copyWith(
+                                    color: cs.onInverseSurface,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -198,24 +201,27 @@ class DayBar extends StatelessWidget {
                       foreground: fg,
                       background: bg,
                       target: target,
-                      compact: compact,
+                      expansion: expansion,
                       onOpen: onOpen,
                     ),
                   ),
-                  if (!compact)
+                  if (expansion > 0)
                     Positioned(
                       left: (nodes[i] - labelWidth / 2)
                           .clamp(0, width - labelWidth)
                           .toDouble(),
-                      top: trackY + 28,
+                      top: trackY + lerpDouble(24, 28, expansion)!,
                       width: labelWidth,
-                      height: 16,
+                      height: 16 * expansion,
                       child: ExcludeSemantics(
-                        child: Center(
-                          child: FittedBox(
-                            child: Text(
-                              fmtMin(timed[i].$2.start),
-                              style: tt.labelMedium?.copyWith(color: fg),
+                        child: Opacity(
+                          opacity: expansion,
+                          child: Center(
+                            child: FittedBox(
+                              child: Text(
+                                fmtMin(timed[i].$2.start),
+                                style: tt.labelMedium?.copyWith(color: fg),
+                              ),
                             ),
                           ),
                         ),
@@ -241,7 +247,7 @@ class _DayNode extends StatelessWidget {
     required this.background,
     required this.onOpen,
     required this.target,
-    required this.compact,
+    required this.expansion,
   });
 
   final LessonSlot slot;
@@ -252,13 +258,13 @@ class _DayNode extends StatelessWidget {
   final Color background;
   final ValueChanged<LessonSlot> onOpen;
   final double target;
-  final bool compact;
+  final double expansion;
 
   @override
   Widget build(BuildContext context) {
     final size = math.min(
       target,
-      active ? (compact ? 32.0 : 48.0) : (compact ? 24.0 : 36.0),
+      active ? lerpDouble(32, 48, expansion)! : lerpDouble(24, 36, expansion)!,
     );
     final color = active || passed
         ? foreground
@@ -283,27 +289,28 @@ class _DayNode extends StatelessWidget {
         radius: 24,
         onTap: open,
         child: Center(
-          child: AnimatedContainer(
-            duration: Motion.level == 0
-                ? context.motion(Motion.shape)
-                : Duration.zero,
-            curve: Motion.standard,
-            width: size,
-            height: size,
-            decoration: ShapeDecoration(
-              color: color,
-              shape: active || passed
-                  ? expressiveShape(JournalShape.cookie)
-                  : const CircleBorder(),
-            ),
-            alignment: Alignment.center,
-            child: FittedBox(
-              child: passed
-                  ? Icon(Icons.check_rounded, color: onColor, size: 14)
-                  : Text(
-                      '${slot.number}',
-                      style: context.tt.labelLarge?.copyWith(color: onColor),
-                    ),
+          child: SizedBox.square(
+            dimension: size,
+            child: AnimatedContainer(
+              duration: Motion.level == 0
+                  ? context.motion(Motion.shape)
+                  : Duration.zero,
+              curve: Motion.standard,
+              decoration: ShapeDecoration(
+                color: color,
+                shape: active || passed
+                    ? expressiveShape(JournalShape.cookie)
+                    : const CircleBorder(),
+              ),
+              alignment: Alignment.center,
+              child: FittedBox(
+                child: passed
+                    ? Icon(Icons.check_rounded, color: onColor, size: 14)
+                    : Text(
+                        '${slot.number}',
+                        style: context.tt.labelLarge?.copyWith(color: onColor),
+                      ),
+              ),
             ),
           ),
         ),

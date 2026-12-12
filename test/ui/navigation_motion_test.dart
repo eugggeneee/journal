@@ -14,13 +14,13 @@ import 'package:journal/ui/settings/settings_home.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<List<int>> _centerPixel(WidgetTester tester, GlobalKey key) async {
+Future<List<int>> _middlePixel(GlobalKey key, {int x = 60}) async {
   final boundary =
       key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   final image = await boundary.toImage(pixelRatio: 1);
   try {
     final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
-    final position = (image.width * (image.height ~/ 2) + image.width ~/ 2) * 4;
+    final position = (image.width * (image.height ~/ 2) + x) * 4;
     return [for (var i = 0; i < 4; i++) data.getUint8(position + i)];
   } finally {
     image.dispose();
@@ -57,13 +57,18 @@ Future<AppStore> _mountApp(WidgetTester tester, {int mode = 0}) async {
   return store;
 }
 
-Finder _shownTab(int i) => find.byKey(ValueKey('tab-$i')).hitTestable();
+// Frameless empty tabs can have a blank centre. Verify the switcher's
+// actual work/input state rather than hit-testing an arbitrary screen pixel.
+Finder _shownTab(int i) => find.ancestor(
+  of: find.byWidgetPredicate((w) => w is TabWorkMode && w.active),
+  matching: find.byKey(ValueKey('tab-$i')),
+);
 
 void main() {
   tearDown(() => Motion.level = 0);
 
   testWidgets(
-    'fade-through не смешивает две вкладки и не скачет при прерывании',
+    'вкладки перелистываются как дни, без смешивания и скачка при прерывании',
     (tester) async {
       final paint = GlobalKey();
       var index = 0;
@@ -86,9 +91,18 @@ void main() {
                         return TabSwitcher(
                           index: index,
                           children: const [
-                            ColoredBox(color: Color(0xffff0000)),
-                            ColoredBox(color: Color(0xff0000ff)),
-                            ColoredBox(color: Color(0xffc08000)),
+                            ColoredBox(
+                              key: ValueKey('red'),
+                              color: Color(0xffff0000),
+                            ),
+                            ColoredBox(
+                              key: ValueKey('blue'),
+                              color: Color(0xff0000ff),
+                            ),
+                            ColoredBox(
+                              key: ValueKey('amber'),
+                              color: Color(0xffc08000),
+                            ),
                           ],
                         );
                       },
@@ -100,37 +114,78 @@ void main() {
           ),
         ),
       );
-      update(() => index = 1);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 45));
-      final outgoing = await tester.runAsync(() => _centerPixel(tester, paint));
-      expect(outgoing![0], greaterThan(0));
-      expect(outgoing[2], 0);
-      expect(_shownTab(1), findsNothing);
-
-      await tester.pump(const Duration(milliseconds: 55));
-      expect(await tester.runAsync(() => _centerPixel(tester, paint)), [
-        0,
-        255,
-        0,
-        255,
-      ]);
-
-      await tester.pump(const Duration(milliseconds: 26));
-      final before = await tester.runAsync(() => _centerPixel(tester, paint));
-      expect(before![0], 0);
-      expect(before[2], greaterThan(0));
-      expect(before.last, 255);
-
+      final frameX = tester.getTopLeft(find.byKey(const ValueKey('red'))).dx;
+      final blue = find.byKey(const ValueKey('blue'));
+      final amber = find.byKey(const ValueKey('amber'));
       update(() => index = 2);
       await tester.pump();
-      final switched = await tester.runAsync(() => _centerPixel(tester, paint));
-      expect(switched, before);
-      await tester.pump(Motion.page * .40);
-      update(() => index = 0);
+      await tester.pump(Motion.dayPage * .1);
+      final distance = 120 * Motion.dayPageCurve.transform(.1);
+      final amberX = tester.getTopLeft(amber).dx;
+      expect(amberX - frameX, closeTo(120 - distance, .5));
+      expect(blue, findsNothing);
+      final left = await tester.runAsync(() => _middlePixel(paint, x: 8));
+      final right = await tester.runAsync(() => _middlePixel(paint, x: 112));
+      expect(left, [255, 0, 0, 255]);
+      expect(right, [192, 128, 0, 255]);
+      expect(_shownTab(2), findsNothing);
+
+      // Новый выбор из середины движения сохраняет обе позиции и может
+      // сменить направление без промежуточного кадра с другой вкладкой.
+      update(() => index = 1);
+      await tester.pump();
+      expect(tester.getTopLeft(amber).dx, closeTo(amberX, .5));
+      expect(await tester.runAsync(() => _middlePixel(paint, x: 8)), left);
+      expect(await tester.runAsync(() => _middlePixel(paint, x: 112)), right);
       await tester.pumpAndSettle();
-      final end = await tester.runAsync(() => _centerPixel(tester, paint));
-      expect(end, [255, 0, 0, 255]);
+      expect(await tester.runAsync(() => _middlePixel(paint)), [
+        0,
+        0,
+        255,
+        255,
+      ]);
+      expect(_shownTab(1), findsOneWidget);
+      expect(_shownTab(0), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'RTL зеркально меняет направление, спокойный режим сокращает время',
+    (tester) async {
+      Motion.level = 1;
+      var index = 0;
+      late StateSetter update;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                update = setState;
+                return TabSwitcher(
+                  index: index,
+                  children: const [
+                    ColoredBox(key: ValueKey('first'), color: Colors.red),
+                    ColoredBox(key: ValueKey('second'), color: Colors.blue),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      final first = find.byKey(const ValueKey('first'));
+      final second = find.byKey(const ValueKey('second'));
+      final origin = tester.getTopLeft(first).dx;
+      update(() => index = 1);
+      await tester.pump();
+      await tester.pump(Motion.dayPage * .1);
+      expect(tester.getTopLeft(first).dx, greaterThan(origin));
+      expect(tester.getTopLeft(second).dx, lessThan(origin));
+      expect(Motion.dayPage, const Duration(milliseconds: 280));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(second).dx, origin);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -188,6 +243,67 @@ void main() {
     expect(text.text, 'Черновик');
     expect(find.text('Черновик').hitTestable(), findsOneWidget);
     expect(focus.canRequestFocus, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'нижняя навигация неподвижна, отключённое движение действует сразу',
+    (tester) async {
+      final store = await _mountApp(tester);
+      final bar = find.byType(NavigationBar);
+      final initial = tester.getRect(bar);
+      await tester.tap(
+        find.widgetWithText(NavigationDestination, 'Расписание'),
+      );
+      await tester.pump();
+      await tester.pump(Motion.dayPage * .1);
+      expect(tester.getRect(bar), initial);
+      expect(_shownTab(1), findsNothing);
+      await tester.pumpAndSettle();
+      expect(_shownTab(1), findsOneWidget);
+      expect(tester.getRect(bar), initial);
+
+      store.setMotion(2);
+      await tester.pump();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Пропуски'));
+      await tester.pump();
+      expect(_shownTab(3), findsOneWidget);
+      expect(_shownTab(1), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, 'Пропуск').hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.getRect(bar), initial);
+      final arrival = tester.getRect(_shownTab(3));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(_shownTab(3)), arrival);
+      expect(tester.getRect(bar), initial);
+    },
+  );
+
+  testWidgets('на 320 dp подписи навигации не переносятся при 200%', (
+    tester,
+  ) async {
+    await _mountApp(tester);
+    tester.view.physicalSize = const Size(320, 568);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    final scheduleLabel = find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('Расписание'),
+    );
+    final rect = tester.getRect(scheduleLabel);
+    final paragraph = tester.renderObject<RenderParagraph>(scheduleLabel);
+    final boxes = paragraph.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 10),
+    );
+    expect(boxes, isNotEmpty);
+    expect(boxes.map((box) => box.top).toSet().length, 1);
+    expect(boxes.last.right, lessThanOrEqualTo(rect.width + .5));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Расписание'));
+    await tester.pumpAndSettle();
+    expect(_shownTab(1), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -367,7 +483,22 @@ void main() {
       await tester.pump();
       final context = tester.element(find.byType(TabSwitcher));
       expect(MediaQuery.disableAnimationsOf(context), isTrue);
-      expect(_shownTab(1), findsOneWidget);
+      expect(
+        tester.widget<Offstage>(find.byKey(const ValueKey('tab-1'))).offstage,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<Offstage>(
+              find.byKey(const ValueKey('tab-0'), skipOffstage: false),
+            )
+            .offstage,
+        isTrue,
+      );
+      expect(
+        _shownTab(1),
+        findsNothing,
+      ); // Drawn, but no live work in background.
       expect(_shownTab(0), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);

@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
@@ -15,9 +17,11 @@ class HeroSurface extends StatelessWidget {
     this.footer,
     this.compact = false,
     this.tight = false,
+    this.expansion,
   });
   final Widget? footer;
   final bool compact, tight;
+  final double? expansion;
   final Tone tone;
   final Widget child;
 
@@ -26,12 +30,15 @@ class HeroSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final open = expansion ?? (compact ? 0.0 : 1.0);
+    double between(double min, double max) => lerpDouble(min, max, open)!;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayForSurface(tone.bg),
       child: ClipRRect(
         borderRadius: BorderRadius.vertical(
           bottom: Radius.circular(
-            compact ? JournalLayout.shapeXl : JournalLayout.heroRadius,
+            between(JournalLayout.shapeXl, JournalLayout.heroRadius),
           ),
         ),
         child: ColoredBox(
@@ -40,24 +47,24 @@ class HeroSurface extends StatelessWidget {
             children: [
               Positioned(
                 right: -66,
-                top: compact ? 12 : 84,
+                top: between(12, 84),
                 child: IgnorePointer(
                   child: RepaintBoundary(
                     child: _HeroEcho(
-                      size: compact ? 228 : 328,
+                      size: between(228, 328),
                       color: tone.fg.withValues(alpha: .115),
                     ),
                   ),
                 ),
               ),
-              if (!compact)
+              if (open > 0)
                 Positioned(
                   left: -152,
                   bottom: -156,
                   child: IgnorePointer(
                     child: _HeroEcho(
                       size: 320,
-                      color: tone.fg.withValues(alpha: .07),
+                      color: tone.fg.withValues(alpha: open * .07),
                     ),
                   ),
                 ),
@@ -66,7 +73,7 @@ class HeroSurface extends StatelessWidget {
                   JournalLayout.inset,
                   MediaQuery.paddingOf(context).top + 4,
                   JournalLayout.inset,
-                  compact || tight ? 8 : 16,
+                  tight ? 8 : between(expansion == null ? 8 : 12, 16),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -74,7 +81,13 @@ class HeroSurface extends StatelessWidget {
                   children: [
                     if (header != null) ...[
                       header!(tone.fg),
-                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: expansion == null
+                            ? JournalLayout.space2
+                            : tight
+                            ? JournalLayout.space3
+                            : JournalLayout.space4,
+                      ),
                     ],
                     child,
                     if (footer != null) ...[const SizedBox(height: 8), footer!],

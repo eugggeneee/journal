@@ -7,6 +7,7 @@ import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../kit/components/feedback.dart';
 import '../kit/foundation/journal_theme.dart';
+import 'schedule_date_heading.dart';
 
 /// Пометка «Сокращённый день» на весь день: ставится одним нажатием, повторное нажатие снимает.
 /// Вместе с пометкой день переходит на сокращённые звонки (пары по часу): они подставляются сами.
@@ -87,14 +88,11 @@ class DayToolbar extends StatelessWidget {
       if (shortDay) kShortDayMark,
     ];
     return Padding(
-      padding: const JournalInsets.fromLTRB(0, 8, 0, 16),
+      padding: const JournalInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            longDate(date),
-            style: tt.headlineMedium?.copyWith(fontWeight: JournalType.heading),
-          ),
+          ScheduleDateHeading(date: date),
           const SizedBox(height: 4),
           Text(
             details.join(' · '),

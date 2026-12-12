@@ -1,0 +1,400 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../foundation/journal_theme.dart';
+import 'widgets.dart';
+
+enum EmptyRecordsKind { grades, absences }
+
+/// У пустого экрана нет прокрутки: действия и настройки всегда на странице.
+class EmptyRecordsPage extends StatelessWidget {
+  const EmptyRecordsPage({
+    super.key,
+    required this.kind,
+    required this.onAdd,
+    required this.settingsAction,
+    this.onDetails,
+  });
+
+  final EmptyRecordsKind kind;
+  final VoidCallback onAdd;
+  final Widget settingsAction;
+  final VoidCallback? onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final grades = kind == EmptyRecordsKind.grades;
+    return ContentFrame(
+      child: SafeArea(
+        bottom: false,
+        left: false,
+        right: false,
+        child: LayoutBuilder(
+          builder: (context, box) => Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: box.maxHeight < 320 ? 56 : kHeaderHeight,
+                ),
+                child: Padding(
+                  padding: const JournalInsets.fromLTRB(16, 0, 4, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: PageTitle(
+                          grades ? 'Отметки' : 'Пропуски',
+                          subtitle: grades ? null : 'Посещаемость',
+                        ),
+                      ),
+                      settingsAction,
+                      const SizedBox(width: 4),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: EmptyRecords(
+                  kind: kind,
+                  onAdd: onAdd,
+                  onDetails: onDetails,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Первый шаг в журнале. Иллюстрация и текст лежат прямо на фоне страницы.
+class EmptyRecords extends StatelessWidget {
+  const EmptyRecords({
+    super.key,
+    required this.kind,
+    required this.onAdd,
+    this.onDetails,
+  });
+
+  final EmptyRecordsKind kind;
+  final VoidCallback onAdd;
+  final VoidCallback? onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final grades = kind == EmptyRecordsKind.grades;
+    final cs = context.cs;
+    return Align(
+      alignment: AlignmentDirectional.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            final compact = box.maxHeight < 450 || box.maxWidth / scale < 235;
+            final hasArt = box.maxHeight >= (compact ? 420 : 450);
+            final inset = box.maxWidth < 300 ? 16.0 : 24.0;
+            final action = grades ? 'Добавить отметку' : 'Пропуск';
+            Widget compactLabel(String text) =>
+                Text(text, textAlign: TextAlign.center);
+            final buttonPadding = const JournalInsets.symmetric(
+              horizontal: 10,
+              vertical: 6,
+            );
+            final add = compact
+                ? FilledButton(
+                    onPressed: onAdd,
+                    style: FilledButton.styleFrom(
+                      textStyle: context.tt.labelLarge,
+                      padding: buttonPadding,
+                    ),
+                    child: compactLabel(action),
+                  )
+                : FilledButton.icon(
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(action),
+                    onPressed: onAdd,
+                  );
+            final details = onDetails;
+            const detailsLabel = 'Подробнее о семестре';
+            return Padding(
+              padding: JournalInsets.fromLTRB(
+                inset,
+                compact ? 12 : 28,
+                inset,
+                compact ? 8 : 24,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Иллюстрация и подпись первыми уступают место тексту.
+                  // Только в очень коротком окне FittedBox уменьшает сам
+                  // редакционный блок; кнопки остаются при полном масштабе.
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.topStart,
+                      child: SizedBox(
+                        width: box.maxWidth - inset * 2,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (hasArt) ...[
+                              Align(
+                                child: SizedBox(
+                                  height: compact
+                                      ? 74
+                                      : (box.maxHeight * .31)
+                                            .clamp(138.0, 218.0)
+                                            .toDouble(),
+                                  child: FittedBox(
+                                    fit: BoxFit.contain,
+                                    child: _RecordIllustration(kind: kind),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: compact ? 10 : 22),
+                            ],
+                            if (!compact) ...[
+                              Text(
+                                grades
+                                    ? 'Шкала от 1 до 10'
+                                    : 'Запас часов не тронут',
+                                style: context.tt.labelLarge?.copyWith(
+                                  color: cs.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                grades ? 'Пока нет отметок' : 'Пропусков нет',
+                                style:
+                                    (compact
+                                            ? context.tt.headlineSmall
+                                            : context.tt.displaySmall)
+                                        ?.copyWith(
+                                          color: cs.onSurface,
+                                          height: 1.08,
+                                        ),
+                              ),
+                            ),
+                            SizedBox(height: compact ? 6 : 10),
+                            Text(
+                              compact
+                                  ? (grades
+                                        ? 'Запишите первую отметку.'
+                                        : 'Здесь появятся пропуски и остаток часов.')
+                                  : (grades
+                                        ? 'Запишите первую отметку. Здесь появятся средний балл и динамика по предметам.'
+                                        : 'Если пропустите занятие, запишите его здесь. Journal посчитает часы и остаток за семестр.'),
+                              style:
+                                  (compact
+                                          ? context.tt.bodyMedium
+                                          : context.tt.bodyLarge)
+                                      ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: compact ? 8 : 22),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: compact ? 4 : 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      add,
+                      if (details != null)
+                        if (compact)
+                          TextButton(
+                            onPressed: details,
+                            style: TextButton.styleFrom(
+                              textStyle: context.tt.labelLarge,
+                              padding: buttonPadding,
+                            ),
+                            child: compactLabel(detailsLabel),
+                          )
+                        else
+                          TextButton.icon(
+                            icon: const Icon(Icons.school_outlined),
+                            label: const Text(detailsLabel),
+                            onPressed: details,
+                          ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Как на стартовых экранах, все формы стоят на общей опорной сетке:
+/// крупная тема, один поясняющий спутник и лёгкие встречные акценты.
+class _RecordIllustration extends StatelessWidget {
+  const _RecordIllustration({required this.kind});
+
+  final EmptyRecordsKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final grades = kind == EmptyRecordsKind.grades;
+    final cs = context.cs;
+    final main = primaryTone(cs);
+    final companion = grades
+        ? gradeTone(context, 9)
+        : absenceTone(context, excused: true);
+    final warm = gradeTone(context, 4);
+    final soft = grades ? secondaryTone(cs) : gradeTone(context, 8);
+    final orbit = cs.primary.withValues(alpha: context.isDark ? .44 : .36);
+    final contour = MaterialShapeBorder(
+      shape: grades ? MaterialShapes.cookie9Sided : MaterialShapes.cookie12Sided,
+    );
+    final anchor = MaterialShapeBorder(
+      shape: grades ? MaterialShapes.cookie7Sided : MaterialShapes.cookie12Sided,
+    );
+    final satellite = MaterialShapeBorder(
+      shape: grades ? MaterialShapes.clover4Leaf : MaterialShapes.cookie6Sided,
+    );
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: SizedBox(
+          width: 326,
+          height: 224,
+          child: Stack(
+            children: [
+              _piece(
+                at: const Offset(152, 108),
+                diameter: 212,
+                shape: contour,
+                outline: orbit,
+              ),
+              _piece(
+                at: const Offset(152, 108),
+                diameter: 195,
+                shape: contour,
+                outline: orbit.withValues(alpha: .19),
+              ),
+              _piece(
+                at: const Offset(56, 49),
+                diameter: 50,
+                shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+                tone: warm,
+              ),
+              _piece(
+                at: const Offset(271, 44),
+                diameter: 42,
+                shape: MaterialShapeBorder(shape: MaterialShapes.cookie4Sided),
+                outline: orbit,
+              ),
+              _piece(
+                at: const Offset(51, 166),
+                diameter: 49,
+                shape: MaterialShapeBorder(shape: MaterialShapes.cookie6Sided),
+                tone: soft,
+              ),
+              _piece(
+                at: const Offset(152, 108),
+                diameter: 172,
+                shape: anchor,
+                tone: main,
+                icon: grades
+                    ? Icons.menu_book_rounded
+                    : Icons.calendar_month_rounded,
+                iconSize: 74,
+                angle: grades ? -.12 : .08,
+              ),
+              _piece(
+                at: const Offset(246, 153),
+                diameter: 112,
+                shape: satellite,
+                tone: Tone(cs.surface, cs.onSurface),
+                angle: grades ? .12 : -.1,
+              ),
+              _piece(
+                at: const Offset(246, 153),
+                diameter: 99,
+                shape: satellite,
+                tone: companion,
+                icon: grades ? Icons.show_chart_rounded : Icons.schedule_rounded,
+                iconSize: 45,
+                angle: grades ? .12 : -.1,
+              ),
+              _piece(
+                at: const Offset(301, 101),
+                diameter: 30,
+                shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+                tone: soft,
+              ),
+              _piece(
+                at: const Offset(109, 200),
+                diameter: 33,
+                shape: MaterialShapeBorder(shape: MaterialShapes.cookie4Sided),
+                outline: orbit,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _piece({
+    required Offset at,
+    required double diameter,
+    required ShapeBorder shape,
+    Tone? tone,
+    Color? outline,
+    IconData? icon,
+    double? iconSize,
+    double angle = 0,
+  }) => Positioned(
+    left: at.dx - diameter / 2,
+    top: at.dy - diameter / 2,
+    width: diameter,
+    height: diameter,
+    child: Transform.rotate(
+      angle: angle,
+      child: CustomPaint(
+        painter: _RecordForm(shape, fill: tone?.bg, outline: outline),
+        child: icon == null
+            ? null
+            : Center(child: Icon(icon, size: iconSize, color: tone?.fg)),
+      ),
+    ),
+  );
+}
+
+class _RecordForm extends CustomPainter {
+  const _RecordForm(this.shape, {this.fill, this.outline});
+
+  final ShapeBorder shape;
+  final Color? fill, outline;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = shape.getOuterPath(Offset.zero & size);
+    if (fill case final color?) {
+      canvas.drawPath(path, Paint()..color = color);
+    }
+    if (outline case final color?) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..strokeWidth = 1.6
+          ..style = PaintingStyle.stroke,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RecordForm old) =>
+      old.shape != shape || old.fill != fill || old.outline != outline;
+}

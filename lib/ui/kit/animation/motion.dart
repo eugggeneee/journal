@@ -56,6 +56,10 @@ class Motion {
   /// Переход между вкладками и крупные смены экрана.
   static Duration get page => ms(400);
 
+  /// Перелистывание дней и основных разделов использует одну пару токенов.
+  static Duration get dayPage => page;
+  static const Curve dayPageCurve = standard;
+
   /// Обычное движение: мгновенный отклик и очень мягкая остановка (стандартная кривая Material 3).
   static const Curve standard = Cubic(0.2, 0.0, 0.0, 1.0);
 

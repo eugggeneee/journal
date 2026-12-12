@@ -119,8 +119,6 @@ class RestDay extends StatelessWidget {
       title: title,
       message: message,
       eyebrow: eyebrow,
-      highlighted: onChooseGroup == null,
-      tonal: onChooseGroup != null,
       action: onChooseGroup == null
           ? markAction
           : (

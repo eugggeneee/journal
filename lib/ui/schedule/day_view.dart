@@ -273,7 +273,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           onJump: widget.onJump,
           icon: Icons.light_mode_outlined,
           title: 'Выходной',
-          eyebrow: inferred ? 'Расписание не опубликовано' : weekdayName(date),
+          eyebrow: inferred ? 'Расписание не опубликовано' : null,
           message: st.showNote && st.note != null
               ? st.note!
               : inferred
@@ -297,7 +297,6 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
         return ScheduleStatePanel(
           date: date,
           icon: Icons.hourglass_empty_rounded,
-          highlighted: true,
           eyebrow: 'Расписание не опубликовано',
           title: 'Ещё не готово',
           message: st.note ?? 'Колледж пока не выложил пары на этот день. Загляните позже или обновите расписание.',

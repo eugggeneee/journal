@@ -695,7 +695,10 @@ void main() {
         scale: 2,
       );
       expect(find.text(expected), findsAtLeastNWidgets(1));
-      expect(find.textContaining('$hours из 10 ч ·'), findsOneWidget);
+      expect(find.text('$hours из 10 ч'), findsOneWidget);
+      expect(find.text('15 из 72 ч'), findsOneWidget);
+      expect(find.byKey(const ValueKey('reserve-fill-month')), findsOneWidget);
+      expect(find.byKey(const ValueKey('reserve-fill-semester')), findsOneWidget);
       expect(find.text('57 ч'), findsOneWidget);
       expect(find.text('${(10 - hours).clamp(0, 10)} ч'), findsOneWidget);
     }

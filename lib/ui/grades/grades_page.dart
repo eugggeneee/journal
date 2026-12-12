@@ -8,11 +8,11 @@ import '../../logic/stats.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
+import '../kit/components/empty_records.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
 import '../kit/components/record_list.dart';
-import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/settings_button.dart';
@@ -46,60 +46,46 @@ class _GradesPageState extends State<GradesPage> {
       _freshSubjects.sync(stats.subjects.map((s) => s.subject));
     }
 
+    if (empty) {
+      return EmptyRecordsPage(
+        settingsAction: const SettingsButton(),
+        kind: EmptyRecordsKind.grades,
+        onAdd: () => showGradeSheet(context),
+      );
+    }
     return LargePage(
       title: 'Отметки',
       actions: const [SettingsButton(), SizedBox(width: 4)],
-      bottomGap: empty ? 0 : null,
-      slivers: empty
-          ? [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: ExpressiveState(
-                  startAligned: true,
-                  highlighted: true,
-                  icon: Icons.star_outline_rounded,
-                  eyebrow: 'Средний балл',
-                  shape: JournalShape.cookie,
-                  title: 'Отметок пока нет',
-                  message: 'Добавляйте оценки по 10-балльной шкале — средний балл и динамика появятся здесь.',
-                  action: FilledButton.icon(
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Добавить отметку'),
-                    onPressed: () => showGradeSheet(context),
-                  ),
+      slivers: [
+        Inset(
+          children: [
+            GradesHero(stats: stats),
+            const SizedBox(height: 16),
+            ExpressiveSwitch<int>(
+              segments: const [
+                ButtonSegment(
+                  value: 0,
+                  icon: Icon(Icons.menu_book_outlined),
+                  label: Text('Предметы'),
                 ),
-              ),
-            ]
-          : [
-              Inset(
-                children: [
-                  GradesHero(stats: stats),
-                  const SizedBox(height: 16),
-                  ExpressiveSwitch<int>(
-                    segments: const [
-                      ButtonSegment(
-                        value: 0,
-                        icon: Icon(Icons.menu_book_outlined),
-                        label: Text('Предметы'),
-                      ),
-                      ButtonSegment(
-                        value: 1,
-                        icon: Icon(Icons.history_rounded),
-                        label: Text('Журнал'),
-                      ),
-                    ],
-                    value: _mode,
-                    onChanged: (m) => setState(() => _mode = m),
-                  ),
-                ],
-              ),
-              FadeInSlivers(
-                key: ValueKey('grades-mode-$_mode'),
-                slivers: _mode == 0
-                    ? _subjects(records)
-                    : _journal(context, store, records),
-              ),
-            ],
+                ButtonSegment(
+                  value: 1,
+                  icon: Icon(Icons.history_rounded),
+                  label: Text('Журнал'),
+                ),
+              ],
+              value: _mode,
+              onChanged: (m) => setState(() => _mode = m),
+            ),
+          ],
+        ),
+        FadeInSlivers(
+          key: ValueKey('grades-mode-$_mode'),
+          slivers: _mode == 0
+              ? _subjects(records)
+              : _journal(context, store, records),
+        ),
+      ],
     );
   }
 

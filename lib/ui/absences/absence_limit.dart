@@ -10,6 +10,8 @@ import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
+import '../kit/components/overview.dart';
+import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 
@@ -228,123 +230,77 @@ class LimitCounters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final ink = cs.onSurface;
-    final light = Theme.of(context).brightness == Brightness.light;
-    return Material(
-      color: cs.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      borderRadius: const BorderRadiusDirectional.only(
-        topStart: Radius.circular(32),
-        topEnd: Radius.circular(32),
-        bottomStart: Radius.circular(28),
-        bottomEnd: Radius.circular(36),
-      ),
+    final tone = primaryTone(cs);
+    return HeroCard(
+      key: const ValueKey('reserve-hero'),
+      tone: tone,
+      expressive: true,
       child: Stack(
+        clipBehavior: Clip.none,
         children: [
+          // The same clipped soft cookie as GradesHero is painted by HeroCard.
+          // A cropped clover adds a second, quiet silhouette in its corner.
           PositionedDirectional(
-            top: -46,
-            end: -10,
+            top: -38,
+            end: -37,
             child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: cs.primary.withValues(alpha: light ? .09 : .11),
-                ),
-                child: const SizedBox.square(dimension: 102),
-              ),
-            ),
-          ),
-          PositionedDirectional(
-            top: -32,
-            end: -20,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: cs.tertiary.withValues(alpha: light ? .12 : .16),
-                ),
-                child: const SizedBox.square(dimension: 70),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const JournalInsets.fromLTRB(13, 15, 13, 13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const JournalInsets.fromLTRB(5, 0, 2, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Запас часов',
-                              style: context.tt.headlineSmall?.copyWith(
-                                color: ink,
-                                fontWeight: JournalType.heading,
-                                height: 1.04,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Без уважительной причины',
-                              style: context.tt.bodySmall?.copyWith(color: ink),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      ExcludeSemantics(
-                        child: SizedBox.square(
-                          dimension: 41,
-                          child: DecoratedBox(
-                            decoration: ShapeDecoration(
-                              color: cs.tertiaryContainer,
-                              shape: MaterialShapeBorder(
-                                shape: MaterialShapes.flower,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.hourglass_bottom_rounded,
-                              color: cs.onTertiaryContainer,
-                              size: 21,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+              child: ExcludeSemantics(
+                child: Transform.rotate(
+                  angle: -.22,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: tone.fg.withValues(alpha: .055),
+                      shape: expressiveShape(JournalShape.clover),
+                    ),
+                    child: const SizedBox.square(dimension: 120),
                   ),
                 ),
-                _LimitTrack(
-                  id: 'month',
-                  title: 'За месяц',
-                  subtitle: monthYear(journalNow())
-                      .split(' ')
-                      .first
-                      .toLowerCase(),
-                  hours: monthHours,
-                  limit: kMonthLimit,
-                  warnFrom: kMonthWarnFrom,
-                  accent: cs.primary,
-                ),
-                const SizedBox(height: 5),
-                _LimitTrack(
-                  id: 'semester',
-                  title: 'За семестр',
-                  subtitle: semester.upcoming
-                      ? 'Каникулы'
-                      : '${semester.number}-й сем.',
-                  hours: semesterHours,
-                  limit: kSemesterLimit,
-                  warnFrom: kSemesterWarnFrom,
-                  accent: cs.tertiary,
-                  onTap: onSemesterTap,
-                ),
-              ],
+              ),
             ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Запас часов',
+                style: context.tt.headlineSmall?.copyWith(
+                  color: tone.fg,
+                  fontWeight: JournalType.heading,
+                  height: 1.04,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Без уважительной причины',
+                style: context.tt.labelMedium?.copyWith(color: tone.fg),
+              ),
+              const SizedBox(height: 20),
+              _LimitTrack(
+                id: 'month',
+                title: 'За месяц',
+                subtitle: monthYear(journalNow())
+                    .split(' ')
+                    .first
+                    .toLowerCase(),
+                hours: monthHours,
+                limit: kMonthLimit,
+                warnFrom: kMonthWarnFrom,
+                tone: tone,
+              ),
+              const SizedBox(height: 12),
+              _LimitTrack(
+                id: 'semester',
+                title: 'За семестр',
+                subtitle: semester.upcoming
+                    ? 'Каникулы'
+                    : '${semester.number}-й семестр',
+                hours: semesterHours,
+                limit: kSemesterLimit,
+                warnFrom: kSemesterWarnFrom,
+                tone: tone,
+                onTap: onSemesterTap,
+              ),
+            ],
           ),
         ],
       ),
@@ -360,25 +316,24 @@ class _LimitTrack extends StatelessWidget {
     required this.hours,
     required this.limit,
     required this.warnFrom,
-    required this.accent,
+    required this.tone,
     this.onTap,
   });
 
   final String id, title, subtitle;
   final int hours, limit, warnFrom;
-  final Color accent;
+  final Tone tone;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final cs = context.cs;
-    final ink = cs.onSurface;
-    final muted = ink.withValues(alpha: .82);
+    final ink = tone.fg;
+    final track = Color.alphaBlend(ink.withValues(alpha: .20), tone.bg);
     final level = limitLevel(hours, warnFrom: warnFrom, limit: limit);
     final fill = switch (level) {
-      LimitLevel.reached => absenceAccent(context, excused: false),
-      LimitLevel.near => gradeAccent(context, 4),
-      LimitLevel.ok => accent,
+      LimitLevel.reached => gradeChartFill(context, 1, background: track),
+      LimitLevel.near => gradeChartFill(context, 4, background: track),
+      LimitLevel.ok => ink,
     };
     final remaining = math.max(0, limit - hours);
     final status = hours > limit
@@ -392,88 +347,66 @@ class _LimitTrack extends StatelessWidget {
         '$title, $subtitle. Осталось ${hoursText(remaining)}, использовано '
         '${hoursText(hours)} из ${hoursText(limit)}.'
         '${level == LimitLevel.ok ? '' : ' $status'}';
-    final captionStyle = context.tt.labelSmall?.copyWith(color: muted);
-    final period = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: context.tt.titleSmall?.copyWith(
-            color: ink,
-            fontWeight: JournalType.heading,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text('$hours из $limit ч · $subtitle', style: captionStyle),
-      ],
+    final captionStyle = context.tt.labelMedium?.copyWith(color: ink);
+    final period = Text(
+      title,
+      style: context.tt.titleSmall?.copyWith(
+        color: ink,
+        fontWeight: JournalType.heading,
+      ),
     );
     final amount = Text(
       '$remaining ч',
       style: context.tt.headlineMedium?.copyWith(
         color: ink,
         fontWeight: JournalType.heading,
+        fontFeatures: const [FontFeature.tabularFigures()],
         letterSpacing: -.85,
-        height: 1,
+        height: 1.04,
       ),
     );
-    final chevron = Icon(acrossChevron(context), size: 16, color: ink);
+    final detail = Text(subtitle, style: captionStyle);
+    final usage = Text(
+      '$hours из $limit ч',
+      style: context.tt.labelLarge?.copyWith(color: ink),
+    );
+    final chevron = Icon(acrossChevron(context), size: 20, color: ink);
     Widget content = Padding(
-      padding: const JournalInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const JournalInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final compact =
-                  constraints.maxWidth <
-                  MediaQuery.textScalerOf(context).scale(212);
-              final summary = Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Flexible(child: amount),
-                  if (onTap != null) chevron,
-                ],
-              );
-              if (compact) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [period, const SizedBox(height: 6), summary],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: period),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: constraints.maxWidth * .46,
-                    ),
-                    child: summary,
-                  ),
-                ],
-              );
-            },
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              period,
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 5,
+                children: [detail, if (onTap != null) chevron],
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 5),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 10,
+            runSpacing: 4,
+            children: [amount, usage],
+          ),
+          const SizedBox(height: 6),
           _ReserveFill(
             id: id,
             fraction: level == LimitLevel.reached ? 1 : remaining / limit,
             color: fill,
-            trackColor: Color.alphaBlend(
-              fill.withValues(alpha: .16),
-              cs.surfaceContainerLow,
-            ),
+            trackColor: track,
           ),
-          const SizedBox(height: 3),
-          Text(
-            status,
-            style: captionStyle?.copyWith(
-              color: level == LimitLevel.reached
-                  ? absenceAccent(context, excused: false)
-                  : muted,
-            ),
-          ),
+          const SizedBox(height: 1),
+          Text(status, style: captionStyle),
         ],
       ),
     );
@@ -533,29 +466,10 @@ class _ReserveFill extends StatelessWidget {
                 widthFactor: value,
                 heightFactor: 1,
                 alignment: AlignmentDirectional.centerStart,
-                child: LayoutBuilder(
-                  builder: (context, box) => DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: box.maxWidth < 14
-                        ? null
-                        : Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Padding(
-                              padding: const EdgeInsetsDirectional.only(end: 4),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: context.cs.onPrimary.withValues(
-                                    alpha: .40,
-                                  ),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const SizedBox.square(dimension: 4),
-                              ),
-                            ),
-                          ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(5),
                   ),
                 ),
               ),

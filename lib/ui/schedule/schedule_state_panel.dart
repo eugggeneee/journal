@@ -3,14 +3,14 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
-import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
+import 'schedule_date_heading.dart';
 
 typedef ScheduleStateAction = ({IconData icon, String label, VoidCallback run});
 
-/// Fixed-height day surface, not a lesson list. Long notes and optional
-/// information live in an explicit details sheet when they cannot fit here.
+/// The status uses the app's own background and fills its fixed viewport.
+/// The fan consumes only the space remaining after date, copy and actions.
 class ScheduleStatePanel extends StatelessWidget {
   const ScheduleStatePanel({
     super.key,
@@ -20,8 +20,6 @@ class ScheduleStatePanel extends StatelessWidget {
     required this.message,
     this.eyebrow,
     this.action,
-    this.highlighted = false,
-    this.tonal = false,
     this.loading = false,
     this.next,
     this.details = const [],
@@ -33,98 +31,166 @@ class ScheduleStatePanel extends StatelessWidget {
   final String message;
   final String? eyebrow;
   final ScheduleStateAction? action;
-  final bool highlighted;
-  final bool tonal;
   final bool loading;
   final ScheduleStateAction? next;
   final List<Widget> details;
 
   @override
   Widget build(BuildContext context) {
+    final tt = context.tt;
     final cs = context.cs;
-    final ink = tonal ? cs.onPrimaryContainer : cs.onSurface;
-    final secondary = tonal ? cs.onPrimaryContainer : cs.onSurfaceVariant;
-    final marker = highlighted || tonal
-        ? cs.primaryContainer
-        : cs.surfaceContainerHighest;
-    final markerInk = highlighted || tonal ? cs.onPrimaryContainer : secondary;
-    final shape = expressiveShape(
-      highlighted ? JournalShape.clover : JournalShape.softCookie,
-    );
-
-    return Material(
+    return Listener(
       key: const ValueKey('fixed-schedule-panel'),
-      color: tonal ? cs.primaryContainer : cs.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(JournalLayout.heroRadius),
-      ),
+      behavior: HitTestBehavior.translucent,
       child: LayoutBuilder(
-        builder: (context, limits) {
-          final scaler = MediaQuery.textScalerOf(context);
-          final large = scaler.scale(16) > 22;
-          final padding = limits.maxHeight < 240 ? 12.0 : 20.0;
-          final width = math.max(0.0, limits.maxWidth - padding * 2);
-          final height = math.max(0.0, limits.maxHeight - padding * 2);
-          final dateText = shortDate(date);
-          final meta = eyebrow == null
-              ? longDate(date)
-              : '$dateText · $eyebrow';
-          final bodyStyle = context.tt.bodyMedium!.copyWith(color: secondary);
-          final metaStyle = context.tt.labelMedium!.copyWith(color: secondary);
-          final spacious = height >= 408 && !large;
+        builder: (context, box) {
+          final compact = ScheduleDateHeading.compactOf(context);
+          final bottom = compact ? 8.0 : 16.0;
+          final width = math.max(0.0, box.maxWidth - 32);
+          final available = math.max(0.0, box.maxHeight - 8 - bottom);
+          final scale = MediaQuery.textScalerOf(context);
+          final spacious = available >= 400 && scale.scale(16) <= 23;
           final titleStyle =
-              (spacious ? context.tt.displaySmall! : context.tt.headlineSmall!)
-                  .copyWith(color: ink, fontWeight: JournalType.heading);
-          final labelStyle = context.tt.labelLarge!;
-          final direction = Directionality.of(context);
-          double textHeight(
+              (spacious
+                      ? tt.displaySmall
+                      : compact
+                      ? tt.titleMedium
+                      : tt.headlineSmall)!
+                  .copyWith(fontWeight: JournalType.heading);
+          final bodyStyle = tt.bodyMedium!.copyWith(color: cs.onSurfaceVariant);
+          final metaStyle = tt.labelMedium!.copyWith(
+            color: cs.onSurfaceVariant,
+          );
+          final labelStyle = tt.labelLarge!;
+          Size measure(
             String text,
-            TextStyle style,
-            double maxWidth, {
-            int? maxLines,
+            TextStyle? style,
+            double width, {
+            int? lines,
           }) {
-            final measure = TextPainter(
-              text: TextSpan(text: text, style: style),
-              textDirection: direction,
-              textScaler: scaler,
-              maxLines: maxLines,
-            )..layout(maxWidth: math.max(0, maxWidth));
-            final result = measure.height.ceilToDouble();
-            measure.dispose();
-            return result;
+            final p = TextPainter(
+              text: TextSpan(
+                text: text,
+                style: DefaultTextStyle.of(context).style.merge(style),
+              ),
+              locale: Localizations.maybeLocaleOf(context),
+              textDirection: Directionality.of(context),
+              textScaler: scale,
+              maxLines: lines,
+            )..layout(maxWidth: width);
+            final size = Size(p.width.ceilToDouble(), p.height.ceilToDouble());
+            p.dispose();
+            return size;
           }
 
-          final titleHeight = textHeight(title, titleStyle, width, maxLines: 3);
+          final header =
+              8.0 +
+              measure(
+                ScheduleDateHeading.labelOf(context, date, width),
+                ScheduleDateHeading.styleOf(context),
+                width,
+                lines: ScheduleDateHeading.maxLinesOf(context),
+              ).height;
+          const gap = 8.0;
+          const iconInset = 62.0;
+          const textInset = 16.0;
+          final primaryLabelWidth = action == null
+              ? 0.0
+              : measure(action!.label, labelStyle, double.infinity).width;
+          final detailLabelWidth = measure(
+            'Подробнее',
+            labelStyle,
+            double.infinity,
+          ).width;
+
+          // Wide fallback fonts can make the labels exceed one row even
+          // without icons. Keep the two visible labels on a single action row,
+          // allowing a natural word break before replacing them with icons.
+          final halfWidth = math.max(0.0, (width - gap) / 2);
+          final wraps =
+              !compact &&
+              action != null &&
+              halfWidth >= 48 &&
+              primaryLabelWidth + detailLabelWidth + 2 * textInset + gap >
+                  width &&
+              detailLabelWidth + textInset <= halfWidth &&
+              action!.label
+                  .split(' ')
+                  .every(
+                    (word) =>
+                        measure(word, labelStyle, double.infinity).width +
+                            textInset <=
+                        halfWidth,
+                  ) &&
+              action!.label.split(' ').length <= 2;
+          final labelHeight = measure(
+            'Подробнее',
+            labelStyle,
+            width,
+            lines: 1,
+          ).height;
+          final buttonHeight = compact
+              ? 48.0
+              : math.max(48.0, wraps ? labelHeight * 2 + 8 : labelHeight + 14);
+          final titleHeight = measure(
+            title,
+            titleStyle,
+            width,
+            lines: 3,
+          ).height;
           final bodyHeight = message.isEmpty
               ? 0.0
-              : textHeight(message, bodyStyle, width);
-          final showMeta = height >= titleHeight + 112;
-          final metaHeight = showMeta
-              ? textHeight(meta, metaStyle, width, maxLines: 1) + 6
-              : 0.0;
-          final markerHeight = spacious ? 74.0 : 0.0;
-          final buttonsHeight = math.max(
-            48.0,
-            scaler.scale(labelStyle.fontSize!) * 1.35 + 18,
-          );
-          final headerHeight = titleHeight + metaHeight + markerHeight;
-          final needDetails = details.isNotEmpty || next != null;
-          final showBody =
-              bodyHeight != 0 &&
-              height >= headerHeight + bodyHeight + buttonsHeight + 24;
-          final more =
-              needDetails || (!showBody && message.isNotEmpty && !loading);
+              : measure(message, bodyStyle, width).height + 8;
+          final metaHeight = eyebrow == null
+              ? 0.0
+              : measure(eyebrow!, metaStyle, width, lines: 2).height + 5;
+          final minimum = header + titleHeight + buttonHeight + 20;
+          final showBody = bodyHeight > 0 && available >= minimum + bodyHeight;
+          final showMeta =
+              metaHeight > 0 &&
+              available >= minimum + (showBody ? bodyHeight : 0) + metaHeight;
+          final hasDetails =
+              details.isNotEmpty ||
+              next != null ||
+              (message.isNotEmpty &&
+                  (!showBody || (action == null && !loading)));
+          final showActions = action != null || hasDetails;
+          final extra =
+              available -
+              header -
+              titleHeight -
+              (showBody ? bodyHeight : 0) -
+              (showMeta ? metaHeight : 0) -
+              (showActions ? buttonHeight + 8 : 0) -
+              16;
           final showNext =
-              next != null &&
-              spacious &&
-              height >= headerHeight + bodyHeight + buttonsHeight * 2 + 40;
-          final showActions = action != null || more;
-          final actionsSpace =
-              (showActions ? buttonsHeight + 10 : 0.0) +
-              (showNext ? buttonsHeight + 8 : 0.0);
-
-          void openDetails() {
+              next != null && extra >= buttonHeight + (spacious ? 120 : 42);
+          final artRoom = extra - (showNext ? buttonHeight + 9 : 0);
+          final art = artRoom < 58
+              ? 0.0
+              : math.min(spacious ? 192.0 : 110.0, artRoom);
+          final paired = action != null && hasDetails;
+          final fullWidth =
+              (action == null ? 0 : primaryLabelWidth + iconInset) +
+              (paired ? gap : 0) +
+              (hasDetails ? detailLabelWidth + iconInset : 0);
+          final labelOnlyWidth =
+              (action == null ? 0 : primaryLabelWidth + textInset) +
+              (paired ? gap : 0) +
+              (hasDetails ? detailLabelWidth + textInset : 0);
+          final withGlyphs = !compact && fullWidth <= width;
+          final useWordBreak = paired && wraps;
+          final withLabels =
+              !compact && (labelOnlyWidth <= width || useWordBreak);
+          final inset = withGlyphs ? iconInset : textInset;
+          final style = ButtonStyle(
+            minimumSize: WidgetStatePropertyAll(Size(48, buttonHeight)),
+            padding: WidgetStatePropertyAll(
+              JournalInsets.symmetric(horizontal: withGlyphs ? 14 : 6),
+            ),
+            textStyle: WidgetStatePropertyAll(labelStyle),
+          );
+          void showDetails() {
             showAdaptiveSheet<void>(
               context,
               (context) => SheetScaffold(
@@ -141,88 +207,118 @@ class ScheduleStatePanel extends StatelessWidget {
             );
           }
 
-          Widget mainAction(ScheduleStateAction value) {
-            final available = width - (more ? 56 : 0);
-            final oneLine = textHeight(
-              value.label,
-              labelStyle,
-              available - 62,
-              maxLines: 1,
+          Widget control({
+            required IconData glyph,
+            required String label,
+            required VoidCallback run,
+            required bool primary,
+          }) {
+            final key = ValueKey(
+              primary ? 'schedule-state-primary' : 'schedule-state-details',
             );
-            final fits =
-                available >= 132 &&
-                textHeight(value.label, labelStyle, available - 62) <= oneLine;
-            if (!fits) {
-              return Tooltip(
-                message: value.label,
-                child: IconButton.filled(
-                  onPressed: value.run,
-                  icon: Icon(value.icon),
+            if (withLabels) {
+              // Prioritize visible words over decorative icons for wide fonts.
+              final text = Text(
+                primary ? label : 'Подробнее',
+                semanticsLabel: label,
+                maxLines: useWordBreak ? 2 : 1,
+                softWrap: useWordBreak,
+                textAlign: TextAlign.center,
+                style: labelStyle.copyWith(
+                  color: primary ? cs.onPrimary : cs.primary,
                 ),
               );
+              return SizedBox(
+                width: useWordBreak
+                    ? halfWidth
+                    : math.max(
+                        48,
+                        (primary ? primaryLabelWidth : detailLabelWidth) +
+                            inset,
+                      ),
+                child: primary
+                    ? withGlyphs
+                          ? FilledButton.icon(
+                              key: key,
+                              style: style,
+                              onPressed: run,
+                              icon: Icon(glyph),
+                              label: text,
+                            )
+                          : FilledButton(
+                              key: key,
+                              style: style,
+                              onPressed: run,
+                              child: text,
+                            )
+                    : withGlyphs
+                    ? OutlinedButton.icon(
+                        key: key,
+                        style: style,
+                        onPressed: run,
+                        icon: Icon(glyph),
+                        label: text,
+                      )
+                    : OutlinedButton(
+                        key: key,
+                        style: style,
+                        onPressed: run,
+                        child: text,
+                      ),
+              );
             }
-            return Flexible(
-              child: FilledButton.icon(
-                onPressed: value.run,
-                icon: Icon(value.icon),
-                label: Text(value.label, maxLines: 1),
-              ),
+            final iconStyle = IconButton.styleFrom(
+              minimumSize: const Size.square(48),
+            );
+            return Tooltip(
+              message: label,
+              child: primary
+                  ? IconButton.filled(
+                      key: key,
+                      onPressed: run,
+                      icon: Icon(glyph),
+                      style: iconStyle,
+                    )
+                  : IconButton.outlined(
+                      key: key,
+                      onPressed: run,
+                      icon: Icon(glyph),
+                      style: iconStyle,
+                    ),
             );
           }
 
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              if (height >= 180)
-                PositionedDirectional(
-                  top: -55,
-                  end: -46,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: spacious ? 190 : 128,
-                      height: spacious ? 190 : 128,
-                      decoration: ShapeDecoration(
-                        color: ink.withValues(alpha: .055),
-                        shape: shape,
-                      ),
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: JournalInsets.all(padding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: showMeta
-                            ? AlignmentDirectional.topStart
-                            : AlignmentDirectional.centerStart,
+          return Padding(
+            padding: JournalInsets.fromLTRB(16, 8, 16, bottom),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ScheduleDateHeading(date: date),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: art > 0
+                        ? MainAxisAlignment.spaceEvenly
+                        : MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (art > 0)
+                        SizedBox(
+                          height: art,
+                          child: _SolarFan(icon: icon),
+                        ),
+                      Flexible(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (spacious) ...[
-                              Container(
-                                width: 58,
-                                height: 58,
-                                alignment: Alignment.center,
-                                decoration: ShapeDecoration(
-                                  color: marker,
-                                  shape: shape,
-                                ),
-                                child: Icon(icon, size: 28, color: markerInk),
-                              ),
-                              const SizedBox(height: 16),
-                            ],
                             if (showMeta) ...[
                               Text(
-                                meta,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                eyebrow!,
                                 style: metaStyle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 5),
                             ],
                             Flexible(
                               child: Semantics(
@@ -230,11 +326,9 @@ class ScheduleStatePanel extends StatelessWidget {
                                 liveRegion: loading,
                                 child: Text(
                                   title,
-                                  maxLines: height - actionsSpace < titleHeight
-                                      ? 2
-                                      : 3,
-                                  overflow: TextOverflow.ellipsis,
                                   style: titleStyle,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                             ),
@@ -245,48 +339,142 @@ class ScheduleStatePanel extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ),
-                    if (showNext)
-                      SizedBox(
-                        height: buttonsHeight,
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: TextButton.icon(
-                            onPressed: next!.run,
-                            icon: Icon(next!.icon),
-                            label: Text(
-                              next!.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (showActions)
-                      SizedBox(
-                        height: math.min(buttonsHeight, height),
-                        child: Row(
-                          children: [
-                            if (action != null) mainAction(action!),
-                            if (action != null && more)
-                              const SizedBox(width: 8),
-                            if (more)
-                              Tooltip(
-                                message: 'Подробности дня',
-                                child: IconButton.filledTonal(
-                                  onPressed: openDetails,
-                                  icon: const Icon(Icons.info_outline_rounded),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                if (showNext) ...[
+                  const Divider(height: 1),
+                  SizedBox(
+                    height: buttonHeight,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: next!.run,
+                        icon: const Icon(Icons.calendar_today_outlined),
+                        label: Text(
+                          next!.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (showActions)
+                  SizedBox(
+                    height: buttonHeight,
+                    child: Row(
+                      children: [
+                        if (action case final item?)
+                          control(
+                            glyph: item.icon,
+                            label: item.label,
+                            run: item.run,
+                            primary: true,
+                          ),
+                        if (action != null && hasDetails)
+                          const SizedBox(width: 8),
+                        if (hasDetails)
+                          control(
+                            glyph: Icons.info_outline_rounded,
+                            label: 'Подробности дня',
+                            run: showDetails,
+                            primary: false,
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Material 3 Expressive Flower, Clover, Puffy Diamond and four-sided Cookie.
+/// The silhouettes stay visibly distinct around the status emblem.
+class _SolarFan extends StatelessWidget {
+  const _SolarFan({required this.icon});
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    Widget petal(
+      double x,
+      double y,
+      double size,
+      double angle,
+      MaterialShapeBorder shape,
+      Color fill,
+    ) => Positioned(
+      left: x,
+      top: y,
+      child: Transform.rotate(
+        angle: angle,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(color: fill, shape: shape),
+          child: SizedBox.square(dimension: size),
+        ),
+      ),
+    );
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: FittedBox(
+          key: const ValueKey('schedule-solar-fan'),
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: 256,
+            height: 164,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                petal(
+                  24,
+                  39,
+                  108,
+                  -.19,
+                  MaterialShapeBorder(shape: MaterialShapes.flower),
+                  cs.secondaryContainer,
+                ),
+                petal(
+                  118,
+                  60,
+                  94,
+                  .15,
+                  MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+                  cs.primaryContainer,
+                ),
+                petal(
+                  164,
+                  22,
+                  70,
+                  .18,
+                  MaterialShapeBorder(shape: MaterialShapes.puffyDiamond),
+                  cs.tertiaryContainer,
+                ),
+                Positioned(
+                  left: 91,
+                  top: 53,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: cs.primary,
+                      shape: MaterialShapeBorder(
+                        shape: MaterialShapes.cookie4Sided,
+                      ),
+                    ),
+                    child: SizedBox.square(
+                      dimension: 69,
+                      child: Icon(icon, size: 33, color: cs.onPrimary),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
