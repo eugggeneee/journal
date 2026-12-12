@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 import json
+import os
 import re
 import struct
 import sys
@@ -68,6 +69,31 @@ while i<len(raw)-9:
 else: raise AssertionError('JPEG missing dimensions')
 release=json.loads((DIST/'release.json').read_text())
 assert re.fullmatch(r'v\d+\.\d+\.\d+(?:\.a[1-9]\d*)?',release['tag'])
+gallery=json.loads((DIST/'gallery.json').read_text())
+assert gallery['schema']=='journal-site-gallery/v1'
+if os.environ.get('JOURNAL_REQUIRE_SITE_GALLERY')=='1':
+    assert gallery['tag']==release['tag']
+    assert re.fullmatch(r'[0-9a-f]{40}',gallery['commit'])
+    assert len(gallery['palettes'])==20
+generated=set()
+for seed, variants in gallery['palettes'].items():
+    assert gallery['tag']==release['tag'] and re.fullmatch(r'[0-9A-F]{6}',seed)
+    assert set(variants)=={'light','dark'}
+    for mode, entry in variants.items():
+        assert set(entry['screens'])=={'home-default','schedule','grades'}
+        assert len(entry['wordmark'])==7
+        refs=list(entry['screens'].values())+entry['wordmark']
+        assert len(set(refs))==10
+        for path in refs:
+            assert re.fullmatch(rf'assets/gallery/{seed}/{mode}/[\w-]+\.webp',path,re.ASCII),path
+            with (DIST/path).open('rb') as image:
+                head=image.read(12)
+            assert head[:4]==b'RIFF' and head[8:]==b'WEBP',path
+            generated.add(path)
+if gallery['palettes']:
+    assert len(generated)==400
+    assert {p.relative_to(DIST).as_posix() for p in (DIST/'assets'/'gallery').glob('*/*/*.webp')}==generated
+asset_paths.add('gallery.json')
 feed=json.loads((DIST/'altstore.json').read_text())
 app,=feed['apps']
 assert app['bundleIdentifier']=='eugggeneee.journal'
