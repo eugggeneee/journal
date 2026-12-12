@@ -11,6 +11,7 @@ from threading import Thread
 
 from landscape_spec import PROFILES, device as landscape_device
 from frame_orientation import NativeFrame
+from rotate_device import prepare_rotation, rotate_device
 
 
 def run(*args):
@@ -53,13 +54,16 @@ def create_device(model):
 
 
 def capture(app, output, profile=None):
+    if profile == 'ipad':
+        prepare_rotation()
     device, info = create_device(PROFILES[profile]['model'] if profile else 'iPhone 17')
     if profile:
         info = landscape_device(profile)
     output.mkdir(parents=True, exist_ok=True)
     (output/'device.json').write_text(json.dumps(info, ensure_ascii=False), encoding='utf-8')
 
-    orientation = NativeFrame((info['width'], info['height'])) if profile else None
+    orientation = (NativeFrame((info['width'], info['height']), verify_display_edges=profile == 'ipad')
+                   if profile else None)
 
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -73,13 +77,16 @@ def capture(app, output, profile=None):
                     orientation.confirm_view(self.headers.get('x-journal-view'))
                 dest.parent.mkdir(exist_ok=True)
                 # Дождаться композиции SpringBoard после последнего Flutter-кадра.
-                time.sleep(.25)
-                run('xcrun', 'simctl', 'io', device, 'screenshot', str(dest))
-                if orientation:
-                    if probe:
-                        orientation.calibrate(dest)
-                        dest.unlink()
-                    else:
+                def take():
+                    subprocess.run(['xcrun', 'simctl', 'io', device, 'screenshot', str(dest)],
+                                   check=True, timeout=25 if probe else 130)
+                if probe:
+                    rotate = (lambda: rotate_device(device)) if profile == 'ipad' and orientation.raw_size is None else None
+                    orientation.capture_probe(dest, take, rotate=rotate)
+                else:
+                    time.sleep(.25)
+                    take()
+                    if orientation:
                         orientation.normalize(dest)
                 self.send_response(204)
                 self.end_headers()
@@ -109,10 +116,12 @@ if __name__ == '__main__':
     parser.add_argument('app', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--landscape', action='store_true')
+    parser.add_argument('--profile', choices=PROFILES, help='Capture one landscape model without reshooting portrait')
     args = parser.parse_args()
-    capture(args.app.resolve(), args.output.resolve())
+    if not args.profile:
+        capture(args.app.resolve(), args.output.resolve())
 
-    if args.landscape:
+    if args.landscape or args.profile:
         app = args.app.resolve()
         import shutil
         import plistlib
@@ -131,5 +140,5 @@ if __name__ == '__main__':
         preferences['UIRequiresFullScreen'] = True
         with config.open('wb') as file:
             plistlib.dump(preferences, file)
-        for profile in PROFILES:
+        for profile in ([args.profile] if args.profile else PROFILES):
             capture(app, args.output.resolve() / 'landscape' / profile, profile)

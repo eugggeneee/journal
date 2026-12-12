@@ -14,6 +14,7 @@ from threading import Thread
 from landscape_spec import PROFILES, device as landscape_device
 from record import create_device
 from frame_orientation import NativeFrame
+from rotate_device import prepare_rotation, rotate_device
 
 
 def replace(text, old, new):
@@ -77,6 +78,8 @@ def native_size(path):
 
 def capture(app, output, palettes, model, landscape):
     began = time.monotonic()
+    if landscape and model == 'ipad':
+        prepare_rotation()
     udid, info = create_device(PROFILES[model]['model'])
     portrait = model == 'iphone'
     roots = {palette: output / palette for palette in palettes}
@@ -89,7 +92,8 @@ def capture(app, output, palettes, model, landscape):
             folder.mkdir(parents=True, exist_ok=True)
             (folder / 'device.json').write_text(json.dumps(landscape_device(model)), encoding='utf-8')
     durations = []
-    orientation = NativeFrame((PROFILES[model]['width'], PROFILES[model]['height'])) if landscape else None
+    orientation = (NativeFrame((PROFILES[model]['width'], PROFILES[model]['height']),
+                               verify_display_edges=model == 'ipad') if landscape else None)
 
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -111,13 +115,15 @@ def capture(app, output, palettes, model, landscape):
                 dest.parent.mkdir(exist_ok=True)
                 start = time.monotonic()
                 # Allow SpringBoard to present the frame signalled by Flutter.
-                time.sleep(.25)
-                subprocess.run(['xcrun', 'simctl', 'io', udid, 'screenshot', str(dest)],
-                               check=True, timeout=130)
+                def take():
+                    subprocess.run(['xcrun', 'simctl', 'io', udid, 'screenshot', str(dest)],
+                                   check=True, timeout=25 if probe else 130)
                 if probe:
-                    orientation.calibrate(dest)
-                    dest.unlink()
+                    rotate = (lambda: rotate_device(udid)) if model == 'ipad' and orientation.raw_size is None else None
+                    orientation.capture_probe(dest, take, rotate=rotate)
                 else:
+                    time.sleep(.25)
+                    take()
                     if wide:
                         orientation.normalize(dest)
                     if native_size(dest) != size:
