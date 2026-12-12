@@ -86,6 +86,11 @@ def materialize(archive_path, entry, tag, commit, seed, destination):
             fail(group['source']['model'] == 'iPhone 17' and
                  (group['source']['width'], group['source']['height']) == (1206,2622),
                  'Unexpected source geometry')
+            # The original neutral black shell is two pixels taller.
+            finish = group['finish']
+            fail(finish in {'black', 'white', 'mist-blue', 'sage', 'lavender'},
+                 'Unknown iPhone 17 finish')
+            frame_size = (1367,2759 if finish == 'black' else 2757)
             scenes = {x['id']:x for x in group['scenes']}
             fail(len(scenes) == len(group['scenes']) == 46, 'Missing portrait scenes')
             folder = base / mode
@@ -97,7 +102,7 @@ def materialize(archive_path, entry, tag, commit, seed, destination):
                 src = scenes[scene]['framed']
                 fail(src.startswith(f'ios/{mode}/'), 'Framed theme mismatch')
                 with Image.open(io.BytesIO(file_data(z,manifest,src))) as image:
-                    fail(image.size == (1367,2757), 'Framed portrait geometry mismatch')
+                    fail(image.size == frame_size, 'Framed portrait geometry mismatch')
                     write_webp(image,folder/filename,(720,1453),'RGBA',86)
                 screens[key] = f'{prefix}/{filename}'
             raw = {}
