@@ -119,14 +119,18 @@ def poster(pack, logo, mode, channel, palette='default', *, layers=None, destina
     field, ink = scheme['surface'], scheme['onSurface']
     canvas = Image.new('RGB', POSTER_SIZE, field)
     draw = ImageDraw.Draw(canvas)
-    with Image.open(logo) as image:
-        brand(canvas, image.convert('RGBA'), (112,99), ink, scheme['primaryContainer'],
-              scheme['onPrimaryContainer'], channel == 'beta')
-    headline(draw, (112,257), 'Расписание', 166, ink)
-    headline(draw, (112,414), 'на широком', 166, ink)
-    headline(draw, (112,571), 'экране', 166, ink)
-    draw.text((120, 795), 'iPad и iPhone\nв альбомной ориентации',
-              font=font(52,'medium'), fill=ink)
+    if layers is None:
+        with Image.open(logo) as image:
+            brand(canvas, image.convert('RGBA'), (112,99), ink, scheme['primaryContainer'],
+                  scheme['onPrimaryContainer'], channel == 'beta')
+        headline(draw, (112,257), 'Расписание', 166, ink)
+        headline(draw, (112,414), 'на широком', 166, ink)
+        headline(draw, (112,571), 'экране', 166, ink)
+        draw.text((120, 795), 'iPad и iPhone\nв альбомной ориентации',
+                  font=font(52,'medium'), fill=ink)
+    else:
+        headline(draw, (112,326), 'Landscape', 155, ink)
+        headline(draw, (112,480), '- режим', 155, ink)
     draw.rounded_rectangle((1235,108,2430,1390), 300, fill=scheme['primaryContainer'])
     draw.rounded_rectangle((110,1000,1118,1502), 206, fill=scheme['secondaryContainer'])
 
@@ -146,9 +150,10 @@ def poster(pack, logo, mode, channel, palette='default', *, layers=None, destina
 
     install('ipad', 'schedule', (913, 539), (1485, 1070))
     install('iphone', 'home', (117, 1028), (1210, 620))
-    draw = ImageDraw.Draw(canvas)
-    draw.text((127, 1650), 'iPhone 17', font=font(36,'bold'), fill=ink)
-    draw.text((2410, 1650), 'iPad (A16)', font=font(36,'bold'), fill=ink, anchor='ra')
+    if layers is None:
+        draw = ImageDraw.Draw(canvas)
+        draw.text((127, 1650), 'iPhone 17', font=font(36,'bold'), fill=ink)
+        draw.text((2410, 1650), 'iPad (A16)', font=font(36,'bold'), fill=ink, anchor='ra')
     canvas.save(pack / (destination or f'mockups/landscape-{mode}.webp'), quality=94, method=4)
 
 
