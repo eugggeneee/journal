@@ -1,6 +1,6 @@
 {
-  "commit": "f4d037a46ecaf4b7350fa4b13d4a238a4d998d47",
-  "date": "2026-12-12T05:57:05+01:00",
+  "commit": "dff968679532079cfa478476b6194ab26d8b400e",
+  "date": "2026-12-12T06:09:08+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -60,7 +60,7 @@
     ".github/releases/v1.0.4-beta.8.md": "d5cdf4b3e360b54537ccab6e73e90ff83ebae142",
     ".github/releases/v1.0.4-beta.9.md": "7abd63152a938a5a28fc81596dbbc2d342d73323",
     ".github/releases/v1.1.0.md": "605565a105d6f3c818b21ff2d124a4f8f3be6722",
-    ".github/releases/v1.1.1-beta.1.md": "5acce459880e0e0631daefd9064b8c584ecafe52",
+    ".github/releases/v1.1.1-beta.1.md": "a754fe02e5b35c720dd39b2cbeacc82da2687944",
     ".github/workflows/ci.yml": "34b40d3cc0fb217e7f824e3d6f74d40f6392c42a",
     ".github/workflows/graph.yml": "dffb2a53dfc0568303dbce4e38a26ce436e91082",
     ".github/workflows/journal-pages.yml": "291a4b78da4b822fc37bf4858fd7710afc68b622",
@@ -71,7 +71,7 @@
     ".github/workflows/upgrade.yml": "45a3f86872fc553e14b7bef5bcd78ffa407c5444",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
     "AGENTS.md": "fd1422607b63d6d4f65982f9759376056d72abe5",
-    "CHANGELOG.md": "b37b3a2b14ac5cd45ef6190c870568f9790b574c",
+    "CHANGELOG.md": "2c5263cc72d070d66e1507117cfd885904b40696",
     "CONTRIBUTING.md": "002cf6f9aa90a7b80e983c72160449918d36792c",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "README.md": "b4d13bd9d699848db976b8746e36699f89630501",
@@ -598,7 +598,7 @@
     "lib/ui/schedule/rest_day.dart": "9b6c64b57d68cb5f3011e7a526f23c4ebe5546b3",
     "lib/ui/schedule/schedule_date_heading.dart": "69fa7432ceddd70135055f4ce0b407d1efeeb928",
     "lib/ui/schedule/schedule_page.dart": "963bf573dad3e71d4f9f036c1a8ab22369abf2e9",
-    "lib/ui/schedule/schedule_state_panel.dart": "46520c3f3eef23db98201893a288a25685148611",
+    "lib/ui/schedule/schedule_state_panel.dart": "79ec5fc9d16d8c92d0f3155e8c6695102b38f1ab",
     "lib/ui/schedule/teacher_schedule_page.dart": "1015164d93426f760fc84fb4a02069bb62bd2ae9",
     "lib/ui/schedule/week_view.dart": "c36d0b59807a027604e11426dd1d8d18321ab22e",
     "lib/ui/settings/absence_settings.dart": "f80e533473c6e25e0583b13fc6bc8ac31c080644",
@@ -620,7 +620,7 @@
     "lib/ui/theme/app_theme.dart": "70da8272c3f5e40211eaed56ba8c9edbb9374107",
     "lib/ui/theme/page_transitions.dart": "304135d7f8e5fe1ee3ff138d1c6ea3a87c9abaf5",
     "pubspec.lock": "dc80040db8a6a80248987de20fe063af720e0e70",
-    "pubspec.yaml": "f9eecf74ea5bed437f3dbb44e15462017a19b085",
+    "pubspec.yaml": "dbfe29916722fbea6d7a6021afbd6ef29dac1c25",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
     "scripts/icons/check_iphone.sh": "53379e288b9fda0a7250c75db41be88a1898b7dd",
     "scripts/icons/check_launcher.sh": "2456dd4098e72958e1698b3e6c1a211bb5022134",
@@ -753,6 +753,6 @@
     "website/scripts/check_site.py": "79270b596dd433fad892c9d4afa2965585bbbfe8",
     "website/scripts/refresh_release.py": "a2e1815fb866b9e4bd40747093f501b714c09f84"
   },
-  "treeSHA256": "130441714aa291edadcbd05c19f81ffb565e4376f49f50cf613240a9ebe8cdc2",
-  "graphSHA256": "357b3b0090aaf8ca8c0b7d83c9a7b5e4b0b13c3530a963ab3567b7640a5ee1c9"
+  "treeSHA256": "2b9b8b60b7676383b3c3cf539bea00debec82ec4e475b1e4d78f99939f384453",
+  "graphSHA256": "86591629578cbbf394cd22502bf04db232e115f06dfd2083a9fd416d4586d4dc"
 }
