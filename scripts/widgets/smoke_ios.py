@@ -52,8 +52,34 @@ def verify_location(container, reported):
     return shared
 
 
+def local_simulator_app_data(udid, *, home=None):
+    # The disposable CI simulator uses the default device set. Inspect only its
+    # container metadata, not content from other simulators or app containers.
+    if not isinstance(udid, str) or not re.fullmatch(
+            r'[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}', udid):
+        raise ValueError('Invalid native Simulator identifier')
+    root = Path(home or Path.home()) / 'Library/Developer/CoreSimulator/Devices'
+    application = (root / udid / 'data/Containers/Data/Application').resolve()
+    if not application.is_relative_to(root.resolve()):
+        raise ValueError('Simulator private containers escaped default device set')
+    found = []
+    for path in application.glob('*/.com.apple.mobile_container_manager.metadata.plist'):
+        if path.is_symlink() or path.parent.is_symlink() or path.parent.resolve().parent != application:
+            continue
+        try:
+            if path.stat().st_size <= 65_536 and plistlib.loads(path.read_bytes()).get('MCMMetadataIdentifier') == APP_ID:
+                found.append(path.parent)
+        except (OSError, ValueError, AttributeError, plistlib.InvalidFileException):
+            continue
+    return found[0] if len(found) == 1 else None
+
+
 def witness_path(udid):
-    data = Path(sim('get_app_container', udid, APP_ID, 'data'))
+    # On a slow CoreSimulator service, even the documented data lookup may
+    # time out. Find the exact app in the known local device set first.
+    data = local_simulator_app_data(udid)
+    if data is None:
+        data = Path(sim('get_app_container', udid, APP_ID, 'data'))
     if not data.is_dir():
         raise ValueError('Simulator did not expose a private app data directory')
     return data, data / 'Library' / 'Caches' / WITNESS
@@ -111,7 +137,7 @@ def run(bundle, output, springboard=False):
                     [sys.executable, str(Path(__file__).with_name('springboard_probe.py')),
                      '--udid', udid, '--output', str(output / 'springboard'),
                      '--commit', extension['JournalWidgetBuildSHA'], '--attempt-home-clip'],
-                    check=True, timeout=360,
+                    check=True, timeout=720,
                 )
             except (subprocess.SubprocessError, OSError) as error:
                 # The build/install/native Foundation check has passed. A

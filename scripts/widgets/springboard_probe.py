@@ -300,15 +300,19 @@ def main(args):
     with tempfile.TemporaryDirectory(prefix='journal-springboard-') as tmp:
         probe = Probe(install_tool(Path(tmp)), args.udid, args.output)
         results = {}
-        for label, fn in (
-            ('home', lambda: probe.home(args.attempt_home_clip)),
-            ('lock', probe.lock),
-        ):
+        def stage(label, fn):
             try:
                 fn()
                 results[label] = 'inventory reached'
             except (UnexpectedUI, subprocess.SubprocessError, ValueError, OSError) as exc:
                 results[label] = f'Stopped safely: {type(exc).__name__}: {exc}'
+
+        stage('home', lambda: probe.home(args.attempt_home_clip))
+        if args.attempt_home_clip and not any(
+                row.get('screen') == 'home' for row in probe.native_recordings):
+            from springboard_vision_fallback import VisionCapture
+            stage('homeVisionFallback', lambda: VisionCapture(probe, Path(tmp)).record_add())
+        stage('lock', probe.lock)
         summary = {
             'schema':'journal-widgetkit-springboard-probe/v1', 'commit':commit,
             'model':'iPhone 17', 'os':'26.2', 'environment':'iOS Simulator',
