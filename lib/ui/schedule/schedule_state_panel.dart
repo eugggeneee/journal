@@ -69,7 +69,11 @@ class ScheduleStatePanel extends StatelessWidget {
             int? lines,
           }) {
             final p = TextPainter(
-              text: TextSpan(text: text, style: style),
+              text: TextSpan(
+                text: text,
+                style: DefaultTextStyle.of(context).style.merge(style),
+              ),
+              locale: Localizations.maybeLocaleOf(context),
               textDirection: Directionality.of(context),
               textScaler: scale,
               maxLines: lines,
@@ -82,12 +86,13 @@ class ScheduleStatePanel extends StatelessWidget {
           final header =
               8.0 +
               measure(
-                longDate(date),
+                ScheduleDateHeading.labelOf(context, date, width),
                 ScheduleDateHeading.styleOf(context),
                 width,
-                lines: compact ? 1 : null,
+                lines: ScheduleDateHeading.maxLinesOf(context),
               ).height;
-          final labelHeight = scale.scale(labelStyle.fontSize!) * 1.35 + 18;
+          final labelHeight =
+              measure('Подробнее', labelStyle, width, lines: 1).height + 14;
           final buttonHeight = compact ? 48.0 : math.max(48.0, labelHeight);
           final titleHeight = measure(
             title,
@@ -126,26 +131,33 @@ class ScheduleStatePanel extends StatelessWidget {
           final art = artRoom < 58
               ? 0.0
               : math.min(spacious ? 192.0 : 110.0, artRoom);
-          final primaryWidth = action == null
+          const gap = 8.0;
+          const iconInset = 62.0;
+          const textInset = 16.0;
+          final primaryLabelWidth = action == null
               ? 0.0
-              : measure(action!.label, labelStyle, 900).width + 62;
-          final primaryText =
-              !compact &&
-              action != null &&
-              primaryWidth <= width - (hasDetails ? 56 : 0);
-          final detailWidth = measure('Подробнее', labelStyle, 900).width + 62;
-          final detailText =
-              !compact &&
-              hasDetails &&
-              detailWidth <=
-                  width -
-                      (action == null
-                          ? 0
-                          : (primaryText ? primaryWidth : 48) + 8);
+              : measure(action!.label, labelStyle, double.infinity).width;
+          final detailLabelWidth = measure(
+            'Подробнее',
+            labelStyle,
+            double.infinity,
+          ).width;
+          final paired = action != null && hasDetails;
+          final fullWidth =
+              (action == null ? 0 : primaryLabelWidth + iconInset) +
+              (paired ? gap : 0) +
+              (hasDetails ? detailLabelWidth + iconInset : 0);
+          final labelOnlyWidth =
+              (action == null ? 0 : primaryLabelWidth + textInset) +
+              (paired ? gap : 0) +
+              (hasDetails ? detailLabelWidth + textInset : 0);
+          final withGlyphs = !compact && fullWidth <= width;
+          final withLabels = !compact && labelOnlyWidth <= width;
+          final inset = withGlyphs ? iconInset : textInset;
           final style = ButtonStyle(
             minimumSize: WidgetStatePropertyAll(Size(48, buttonHeight)),
-            padding: const WidgetStatePropertyAll(
-              JournalInsets.symmetric(horizontal: 14),
+            padding: WidgetStatePropertyAll(
+              JournalInsets.symmetric(horizontal: withGlyphs ? 14 : 6),
             ),
             textStyle: WidgetStatePropertyAll(labelStyle),
           );
@@ -171,46 +183,55 @@ class ScheduleStatePanel extends StatelessWidget {
             required String label,
             required VoidCallback run,
             required bool primary,
-            required bool useText,
           }) {
             final key = ValueKey(
               primary ? 'schedule-state-primary' : 'schedule-state-details',
             );
-            if (useText) {
-              // Each action keeps the width of its own label. Equal flex could
-              // wrap a longer label although both controls fit together.
-              return SizedBox(
-                width: primary ? primaryWidth : detailWidth,
-                child: Tooltip(
-                  message: label,
-                  excludeFromSemantics: true,
-                  child: primary
-                      ? FilledButton.icon(
-                          key: key,
-                          style: style,
-                          onPressed: run,
-                          icon: Icon(glyph),
-                          label: Text(
-                            label,
-                            maxLines: 1,
-                            softWrap: false,
-                            style: labelStyle.copyWith(color: cs.onPrimary),
-                          ),
-                        )
-                      : OutlinedButton.icon(
-                          key: key,
-                          style: style,
-                          onPressed: run,
-                          icon: Icon(glyph),
-                          label: Text(
-                            'Подробнее',
-                            semanticsLabel: 'Подробности дня',
-                            softWrap: false,
-                            maxLines: 1,
-                            style: labelStyle.copyWith(color: cs.primary),
-                          ),
-                        ),
+            if (withLabels) {
+              // Prioritize visible words over decorative icons for wide fonts.
+              final text = Text(
+                primary ? label : 'Подробнее',
+                semanticsLabel: label,
+                maxLines: 1,
+                softWrap: false,
+                style: labelStyle.copyWith(
+                  color: primary ? cs.onPrimary : cs.primary,
                 ),
+              );
+              return SizedBox(
+                width: math.max(
+                  48,
+                  (primary ? primaryLabelWidth : detailLabelWidth) + inset,
+                ),
+                child: primary
+                    ? withGlyphs
+                          ? FilledButton.icon(
+                              key: key,
+                              style: style,
+                              onPressed: run,
+                              icon: Icon(glyph),
+                              label: text,
+                            )
+                          : FilledButton(
+                              key: key,
+                              style: style,
+                              onPressed: run,
+                              child: text,
+                            )
+                    : withGlyphs
+                    ? OutlinedButton.icon(
+                        key: key,
+                        style: style,
+                        onPressed: run,
+                        icon: Icon(glyph),
+                        label: text,
+                      )
+                    : OutlinedButton(
+                        key: key,
+                        style: style,
+                        onPressed: run,
+                        child: text,
+                      ),
               );
             }
             final iconStyle = IconButton.styleFrom(
@@ -317,7 +338,6 @@ class ScheduleStatePanel extends StatelessWidget {
                             label: item.label,
                             run: item.run,
                             primary: true,
-                            useText: primaryText,
                           ),
                         if (action != null && hasDetails)
                           const SizedBox(width: 8),
@@ -327,7 +347,6 @@ class ScheduleStatePanel extends StatelessWidget {
                             label: 'Подробности дня',
                             run: showDetails,
                             primary: false,
-                            useText: detailText,
                           ),
                       ],
                     ),
