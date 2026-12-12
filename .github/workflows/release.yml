@@ -298,6 +298,9 @@ jobs:
           set -euo pipefail
           mkdir -p Payload dist
           cp -R build/ios_build/Build/Products/Release-iphoneos/Runner.app Payload/Runner.app
+          if [ -f scripts/widgets/prepare_ios_archive.py ]; then
+            python3 scripts/widgets/prepare_ios_archive.py Payload/Runner.app ios/JournalWidgets/JournalWidgetGroups.entitlements
+          fi
           zip -qry "dist/Journal-${TAG}-ios.ipa" Payload
           ls -lh dist
 

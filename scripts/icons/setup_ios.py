@@ -5,6 +5,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ICONS = os.path.join(ROOT, 'assets', 'icons')
@@ -121,6 +123,9 @@ def main():
         install_icons(json.load(f))
     if not patch_delegate():
         raise RuntimeError('Не удалось подключить канал в AppDelegate.swift')
+    widget_setup = os.path.join(ROOT, 'scripts', 'widgets', 'setup_ios.py')
+    if os.path.isfile(widget_setup):
+        subprocess.run([sys.executable, widget_setup], check=True)
 
 
 if __name__ == '__main__':

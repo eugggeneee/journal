@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/haptics.dart';
 import 'core/palette.dart';
 import 'ui/app/icon_sync.dart';
+import 'ui/app/widget_bridge.dart';
 import 'data/store.dart';
 import 'logic/schedule/schedule_service.dart';
 import 'ui/app/scope.dart';
@@ -18,13 +19,25 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final store = await AppStore.load();
-  runApp(JournalApp(store: store, repo: ScheduleRepo(store)));
+  runApp(
+    JournalApp(
+      store: store,
+      repo: ScheduleRepo(store),
+      enableWidgetBridge: hasNativeWidgetBridge,
+    ),
+  );
 }
 
 class JournalApp extends StatefulWidget {
-  const JournalApp({super.key, required this.store, required this.repo});
+  const JournalApp({
+    super.key,
+    required this.store,
+    required this.repo,
+    this.enableWidgetBridge = false,
+  });
   final AppStore store;
   final ScheduleRepo repo;
+  final bool enableWidgetBridge;
 
   @override
   State<JournalApp> createState() => _JournalAppState();
@@ -34,6 +47,8 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   AppStore get store => widget.store;
   late final AppLifecycleListener _lifecycle;
   late bool _foreground;
+  final _widgetAction = ValueNotifier<String?>(null);
+  JournalWidgetBridge? _widgetBridge;
 
   static bool _isForeground(AppLifecycleState? state) =>
       state == null ||
@@ -45,6 +60,13 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
+    if (widget.enableWidgetBridge) {
+      _widgetBridge = JournalWidgetBridge(store, (action) {
+        if (mounted && store.onboarded && store.hasGroup) {
+          _widgetAction.value = action;
+        }
+      })..start();
+    }
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         if (state == AppLifecycleState.hidden ||
@@ -53,7 +75,10 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
           store.flushScheduleCache();
         }
         final foreground = _isForeground(state);
-        if (_foreground != foreground) setState(() => _foreground = foreground);
+        if (_foreground != foreground) {
+          _widgetBridge?.setForeground(foreground);
+          setState(() => _foreground = foreground);
+        }
       },
     );
   }
@@ -67,6 +92,8 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
+    _widgetBridge?.dispose();
+    _widgetAction.dispose();
     super.dispose();
   }
 
@@ -102,7 +129,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   Widget _home() => ListenableBuilder(
     listenable: store,
     builder: (context, _) => store.onboarded && store.hasGroup
-        ? const Shell()
+        ? Shell(widgetAction: widget.enableWidgetBridge ? _widgetAction : null)
         : const OnboardingFlow(),
   );
 
@@ -110,11 +137,14 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return DynamicColorBuilder(
       builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-        // Цвета обоев (Android 12+): их можно выбрать в настройках темы, а по умолчанию они и используются.
-        AppTheme.setDynamic(
-          lightDynamic?.harmonized(),
-          darkDynamic?.harmonized(),
-        );
+        final light = lightDynamic?.harmonized();
+        final dark = darkDynamic?.harmonized();
+        final changed =
+            AppTheme.dynamicFor(Brightness.light) != light ||
+            AppTheme.dynamicFor(Brightness.dark) != dark;
+        // Цвета обоев (Android 12+): их можно выбрать в настройках темы, а если их нет — используется стандартная тема.
+        AppTheme.setDynamic(light, dark);
+        if (changed) _widgetBridge?.queue();
         return ListenableBuilder(
           listenable: store,
           builder: (context, _) {

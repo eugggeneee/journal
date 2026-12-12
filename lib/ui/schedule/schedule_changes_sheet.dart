@@ -10,6 +10,25 @@ import '../kit/sheets/sheet.dart';
 import 'calendar_grid.dart';
 import 'lesson_card.dart';
 
+Future<void> showScheduleChanges(
+  BuildContext context, {
+  required DaySchedule schedule,
+  required AppStore store,
+}) async {
+  final before = schedule.previousSlots;
+  if (before == null) return;
+  final changes = compareScheduleSlots(before, schedule.slots);
+  if (changes.isEmpty) return;
+  await showAdaptiveSheet<void>(
+    context,
+    (_) => _ScheduleChangesSheet(
+      schedule: schedule,
+      store: store,
+      changes: changes,
+    ),
+  );
+}
+
 class ScheduleChangesButton extends StatelessWidget {
   const ScheduleChangesButton({
     super.key,
@@ -29,14 +48,8 @@ class ScheduleChangesButton extends StatelessWidget {
     final changes = compareScheduleSlots(before, schedule.slots);
     if (changes.isEmpty) return const SizedBox.shrink();
     final cs = context.cs;
-    void open() => showAdaptiveSheet<void>(
-      context,
-      (context) => _ScheduleChangesSheet(
-        schedule: schedule,
-        store: store,
-        changes: changes,
-      ),
-    );
+    void open() =>
+        showScheduleChanges(context, schedule: schedule, store: store);
     final count = changes.length.toString();
     return Semantics(
       button: true,

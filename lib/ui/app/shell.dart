@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
+import '../../logic/widgets/snapshot.dart';
+import '../../core/dates.dart';
 import '../absences/absence_sheet.dart';
 import '../absences/absences_page.dart';
 import '../grades/grade_sheet.dart';
@@ -11,6 +13,11 @@ import '../kit/components/fab_scope.dart';
 import '../kit/components/feedback.dart';
 import '../home/home_page.dart';
 import '../schedule/schedule_page.dart';
+import '../schedule/marks.dart';
+import '../schedule/schedule_changes_sheet.dart';
+import '../schedule/teacher_schedule_page.dart';
+import '../tasks/tasks_page.dart';
+import 'current_lesson.dart';
 import '../settings/settings_button.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
@@ -20,7 +27,8 @@ import 'release_link.dart';
 /// Оболочка: нижняя панель навигации на телефоне, боковая NavigationRail на планшете и ПК.
 /// На вкладках с данными справа внизу одна кнопка добавления: любое действие занимает не больше трёх шагов.
 class Shell extends StatefulWidget {
-  const Shell({super.key});
+  const Shell({super.key, this.widgetAction});
+  final ValueNotifier<String?>? widgetAction;
   @override
   State<Shell> createState() => _ShellState();
 }
@@ -40,11 +48,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
       AppLifecycleState.resumed;
   bool _prefetched = false;
+  bool _widgetActionScheduled = false;
+  bool _widgetSheetOpen = false;
   late final AppLifecycleListener _lifecycle;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.widgetAction?.addListener(_scheduleWidgetAction);
+    _scheduleWidgetAction();
     _lifecycle = AppLifecycleListener(onResume: _checkRelease);
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkRelease());
   }
@@ -89,6 +101,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    widget.widgetAction?.removeListener(_scheduleWidgetAction);
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _sched.dispose();
@@ -99,6 +112,83 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final active = state == AppLifecycleState.resumed;
     if (active != _appActive && mounted) setState(() => _appActive = active);
+  }
+
+  void _scheduleWidgetAction() {
+    if (_widgetActionScheduled ||
+        _widgetSheetOpen ||
+        widget.widgetAction?.value == null)
+      return;
+    _widgetActionScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _widgetActionScheduled = false;
+      if (!mounted || _widgetSheetOpen) return;
+      final action = widget.widgetAction?.value;
+      if (action == null) return;
+      widget.widgetAction!.value = null;
+      _widgetSheetOpen = true;
+      try {
+        final now = journalNow();
+        final date = dateOnly(now);
+        switch (action) {
+          case 'home':
+            _select(0);
+          case 'schedule':
+            _openDay(date);
+          case 'grades':
+            _select(2);
+          case 'absences':
+            _select(3);
+          case 'tasks':
+            await Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
+          case 'teacher':
+            final next = journalWidgetTeacher(StoreScope.of(context), now);
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => TeacherSchedulePage(
+                  initialTeacher: next?.teacher,
+                  initialDate: next?.date,
+                ),
+              ),
+            );
+          case 'changes':
+            _openDay(date);
+            final store = StoreScope.of(context);
+            final schedule = store.cachedSchedule(store.settings.group, date);
+            if (schedule != null) {
+              await showScheduleChanges(
+                context,
+                schedule: schedule,
+                store: store,
+              );
+            }
+          case 'add-grade':
+            _select(2);
+            await showGradeSheet(context);
+          case 'add-absence':
+            _select(3);
+            await showAbsenceSheet(context);
+          case 'add-note':
+            _select(0);
+            final active = currentLessonForForm(context, now);
+            final lesson = active?.slot.number ?? 0;
+            final store = StoreScope.of(context);
+            await showMarkSheet(
+              context,
+              date,
+              lesson: lesson,
+              edit: store.markFor(date, lesson),
+              customEntry: true,
+            );
+        }
+      } finally {
+        _widgetSheetOpen = false;
+        if (mounted) _scheduleWidgetAction();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _select(int i) {

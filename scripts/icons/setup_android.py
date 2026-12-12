@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sys
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ICONS = os.path.join(ROOT, 'assets', 'icons')
@@ -89,6 +90,10 @@ def patch_manifest(ids):
 KOTLIN = '''package %(pkg)s
 
 import android.content.ComponentName
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
+import eugggeneee.journal.widgets.JournalWidgets
 import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -96,6 +101,41 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val iconIds = listOf(%(ids)s)
+    private var widgetChannel: MethodChannel? = null
+    private var widgetConsumerReady = false
+    private var pendingWidgetAction: String? = null
+    private var widgetsNightMode = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        pendingWidgetAction = JournalWidgets.consume(intent)
+            ?: savedInstanceState?.getString("journal-widget-action")
+        widgetsNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("journal-widget-action", pendingWidgetAction)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        val action = JournalWidgets.consume(intent)
+        super.onNewIntent(intent)
+        if (action != null && widgetConsumerReady && widgetChannel != null) {
+            widgetChannel?.invokeMethod("open", action)
+        } else if (action != null) {
+            pendingWidgetAction = action
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val nightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (nightMode != widgetsNightMode) {
+            widgetsNightMode = nightMode
+            JournalWidgets.refresh(this)
+        }
+    }
 
     private fun component(id: String) = ComponentName(packageName, "%(pkg)s.Icon_$id")
 
@@ -122,6 +162,24 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val widget = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, JournalWidgets.CHANNEL)
+        widgetChannel = widget
+        widget.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "sync" -> {
+                    val snapshot = call.arguments as? String
+                    if (snapshot == null) result.success(false)
+                    else JournalWidgets.sync(this, snapshot) { saved -> result.success(saved) }
+                }
+                "initialAction" -> {
+                    widgetConsumerReady = true
+                    val action = pendingWidgetAction
+                    pendingWidgetAction = null
+                    result.success(action)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "eugggeneee.journal/app_icon")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -162,7 +220,10 @@ def main():
     # Манифест правим только если получилось подготовить и код, и ресурсы — иначе значок пропадёт.
     copy_resources(ids)
     if patch_activity(ids) and patch_manifest(ids):
-        print(f'Смена значка настроена: {len(ids)} значков')
+        sys.path.insert(0, os.path.join(ROOT, 'scripts', 'widgets', 'android'))
+        from setup import install as install_widgets
+        install_widgets(Path(ANDROID), 'eugggeneee.journal')
+        print(f'Смена значка настроена: {len(ids)} значков; виджеты Journal подключены')
     else:
         raise RuntimeError('Не удалось подключить смену значка')
     return 0

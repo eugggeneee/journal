@@ -1,0 +1,51 @@
+name: WidgetKit на iPhone
+on:
+  pull_request:
+    paths:
+      - 'scripts/widgets/**'
+      - 'scripts/icons/setup_ios.py'
+      - 'lib/**'
+      - '.github/workflows/widgetkit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  widgetkit:
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+      - name: Подготовить WidgetKit таргет
+        run: |
+          set -euo pipefail
+          bash scripts/icons/select_xcode.sh
+          python3 scripts/project/create_native.py --platforms ios
+          python3 scripts/icons/setup_ios.py
+          python3 scripts/icons/setup_ios.py
+          flutter pub get --enforce-lockfile
+          xcodebuild -project ios/Runner.xcodeproj -list -json
+      - name: Собрать нативное приложение и расширение
+        run: |
+          set -euo pipefail
+          flutter build ios --simulator --debug --no-codesign --no-pub
+          python3 scripts/widgets/prepare_ios_archive.py build/ios/iphonesimulator/Runner.app ios/JournalWidgets/JournalWidgetGroups.entitlements
+      - name: Установить на iPhone 17 и проверить групповой снимок
+        run: |
+          set -euo pipefail
+          python3 scripts/widgets/smoke_ios.py build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/widgetkit-proof"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: always()
+        with:
+          name: widgetkit-iphone17-proof
+          path: ${{ runner.temp }}/widgetkit-proof
+          if-no-files-found: warn
+          retention-days: 7

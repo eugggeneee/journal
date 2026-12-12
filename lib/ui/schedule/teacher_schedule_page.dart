@@ -17,7 +17,9 @@ import 'schedule_date_heading.dart';
 /// группы. Важно: группировка выполняется после загрузки страницы целиком, поэтому
 /// в результат попадают все группы, а не только выбранная пользователем.
 class TeacherSchedulePage extends StatefulWidget {
-  const TeacherSchedulePage({super.key});
+  const TeacherSchedulePage({super.key, this.initialTeacher, this.initialDate});
+  final String? initialTeacher;
+  final DateTime? initialDate;
 
   @override
   State<TeacherSchedulePage> createState() => _TeacherSchedulePageState();
@@ -37,9 +39,14 @@ class _TeacherLesson {
 }
 
 class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
-  late DateTime _from = addDays(today(), 1 - today().weekday);
+  late DateTime _from = _initialWeek();
+  DateTime _initialWeek() {
+    final date = widget.initialDate ?? today();
+    return addDays(date, 1 - date.weekday);
+  }
+
   late DateTime _to = addDays(_from, 6);
-  String _teacher = '';
+  late String _teacher = widget.initialTeacher?.trim() ?? '';
   List<String> _teachers = const [];
   // Полный снимок загруженных пар. Каждый выбор преподавателя фильтруется
   // только из него, поэтому последовательность A → B → A восстанавливается.
