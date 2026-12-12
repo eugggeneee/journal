@@ -11,6 +11,7 @@ import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/calendar_picker.dart';
 import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart' show infoDialog;
+import 'schedule_date_heading.dart';
 
 /// Расписание одного преподавателя, собранное из тех же строк, что и расписание
 /// группы. Важно: группировка выполняется после загрузки страницы целиком, поэтому
@@ -244,6 +245,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       context,
       title: 'Период',
       subtitle: 'Какие дни показывать',
+      adaptiveChrome: ScheduleDateHeading.shortLandscapeOf(context),
       value: selected,
       options: [
         for (var i = 0; i < choices.length; i++) MenuOption(i, choices[i].$1),
@@ -281,6 +283,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       context,
       title: 'Преподаватель',
       subtitle: 'Чьи занятия показывать',
+      adaptiveChrome: ScheduleDateHeading.shortLandscapeOf(context),
       value: _teacher,
       options: [
         for (final name in _teachers)
@@ -304,17 +307,108 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     return {for (final date in chronological) date: result[date]!};
   }
 
+  Widget _teacherPicker({required bool compact}) {
+    final cs = context.cs;
+    final pick = _loading || _teachers.isEmpty ? null : _pickTeacher;
+    final name = Text(
+      _teacher.isEmpty ? 'Выбрать преподавателя' : _teacher,
+      style: compact
+          ? context.tt.titleMedium?.copyWith(fontWeight: JournalType.heading)
+          : context.tt.headlineLarge,
+      maxLines: compact ? 1 : null,
+      overflow: TextOverflow.ellipsis,
+    );
+    final button = FilledButton.tonal(
+      key: const ValueKey('teacher-picker'),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(0, JournalLayout.touchTarget),
+        backgroundColor: const Color(0x00000000),
+        foregroundColor: cs.onSurface,
+        padding: JournalInsets.zero,
+      ),
+      onPressed: pick,
+      child: compact
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: name),
+                if (pick != null) ...[
+                  const SizedBox(width: 4),
+                  const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+                ],
+              ],
+            )
+          : name,
+    );
+    return compact
+        ? Tooltip(message: 'Выбрать преподавателя', child: button)
+        : button;
+  }
+
+  String get _compactPeriodLabel {
+    if (sameDay(_from, _to)) return shortDate(_from);
+    if (_from.year == _to.year && _from.month == _to.month) {
+      return [_from.day, shortDate(_to)].join('–');
+    }
+    String numeric(DateTime date) => [two(date.day), two(date.month)].join('.');
+    return [numeric(_from), numeric(_to)].join('–');
+  }
+
+  Widget _landscapePeriod(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final onPressed = _loading ? null : _periodMenu;
+    const key = ValueKey('teacher-compact-period');
+    if (width < 620 || scale > 1.15) {
+      return IconButton(
+        key: key,
+        tooltip: 'Выбрать период · $_periodLabel',
+        onPressed: onPressed,
+        icon: const Icon(Icons.calendar_today_outlined),
+      );
+    }
+    return Padding(
+      padding: const JournalInsets.symmetric(horizontal: 4),
+      child: Tooltip(
+        message: 'Выбрать период · $_periodLabel',
+        child: FilledButton.tonalIcon(
+          key: key,
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, JournalLayout.touchTarget),
+            padding: const JournalInsets.symmetric(horizontal: 12),
+          ),
+          onPressed: onPressed,
+          icon: const Icon(Icons.calendar_today_outlined, size: 18),
+          label: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: Text(
+              _compactPeriodLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final byDay = _byDay;
     final store = StoreScope.of(context);
     final cs = context.cs;
-    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final safe = MediaQuery.paddingOf(context);
+    final compact = ScheduleDateHeading.shortLandscapeOf(context);
     final currentGroup = store.settings.group;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Расписание преподавателя', style: context.tt.labelLarge),
+        toolbarHeight: compact ? JournalLayout.touchTarget : null,
+        titleSpacing: compact ? 8 : null,
+        title: compact
+            ? _teacherPicker(compact: true)
+            : Text('Расписание преподавателя', style: context.tt.labelLarge),
         actions: [
+          if (compact) _landscapePeriod(context),
           IconButton(
             tooltip: 'Обновить',
             onPressed: _loading ? null : () => _load(force: true),
@@ -326,59 +420,51 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         onRefresh: () => _load(force: true),
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: JournalInsets.fromLTRB(16, 8, 16, 24 + safeBottom),
+          padding: JournalInsets.fromLTRB(
+            16 + (compact ? safe.left : 0),
+            compact ? 0 : 8,
+            16 + (compact ? safe.right : 0),
+            (compact ? 12 : 24) + safe.bottom,
+          ),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: FilledButton.tonal(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                        backgroundColor: const Color(0x00000000),
-                        foregroundColor: cs.onSurface,
-                        padding: JournalInsets.zero,
-                      ),
-                      onPressed: _loading || _teachers.isEmpty
-                          ? null
-                          : _pickTeacher,
-                      child: Text(
-                        _teacher.isEmpty ? 'Выбрать преподавателя' : _teacher,
-                        style: context.tt.headlineLarge,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+            if (!compact) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _teacherPicker(compact: false),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'Выбрать период',
-                  onPressed: _loading ? null : _periodMenu,
-                  icon: CookieIcon(
-                    icon: Icons.filter_list_rounded,
-                    size: 44,
-                    bg: cs.primaryContainer,
-                    fg: cs.onPrimaryContainer,
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: 'Выбрать период',
+                    onPressed: _loading ? null : _periodMenu,
+                    icon: CookieIcon(
+                      icon: Icons.filter_list_rounded,
+                      size: 44,
+                      bg: cs.primaryContainer,
+                      fg: cs.onPrimaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  padding: const JournalInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            FilledButton.tonalIcon(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(0, 48),
-                padding: const JournalInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
+                onPressed: _loading ? null : _periodMenu,
+                icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                label: Text(_periodLabel, textAlign: TextAlign.center),
               ),
-              onPressed: _loading ? null : _periodMenu,
-              icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: Text(_periodLabel, textAlign: TextAlign.center),
-            ),
+            ],
             if (_loading) ...[
-              const SizedBox(height: 20),
+              SizedBox(height: compact ? 8 : 20),
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: const LinearProgressIndicator(minHeight: 6),
@@ -440,7 +526,12 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
               ),
             for (final entry in byDay.entries) ...[
               Padding(
-                padding: const JournalInsets.fromLTRB(4, 24, 4, 8),
+                padding: JournalInsets.fromLTRB(
+                  4,
+                  compact ? 12 : 24,
+                  4,
+                  compact ? 4 : 8,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -465,7 +556,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                   index: i,
                   count: entry.value.length,
                   child: Padding(
-                    padding: const JournalInsets.fromLTRB(16, 14, 16, 14),
+                    padding: JournalInsets.symmetric(
+                      horizontal: 16,
+                      vertical: compact ? 10 : 14,
+                    ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

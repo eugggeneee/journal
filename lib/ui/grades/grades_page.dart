@@ -15,6 +15,7 @@ import '../kit/components/overview.dart';
 import '../kit/components/record_list.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../kit/foundation/window_layout.dart';
 import '../settings/settings_button.dart';
 import '../kit/sheets/select_sheet.dart';
 import 'grade_calculator_sheet.dart';
@@ -67,7 +68,21 @@ class _GradesPageState extends State<GradesPage> {
     }
     return LargePage(
       title: 'Отметки',
-      actions: const [SettingsButton(), SizedBox(width: 4)],
+      actions: [
+        if (isShortLandscape(MediaQuery.sizeOf(context)))
+          IconButton.filledTonal(
+            key: const ValueKey('landscape-add-grade'),
+            tooltip: 'Добавить отметку',
+            visualDensity: VisualDensity.standard,
+            onPressed: () {
+              Haptics.selection();
+              showGradeSheet(context);
+            },
+            icon: const Icon(Icons.add_rounded),
+          ),
+        const SettingsButton(),
+        const SizedBox(width: 4),
+      ],
       slivers: [
         Inset(
           children: [
@@ -253,95 +268,117 @@ class GradesHero extends StatelessWidget {
     final tt = context.tt;
     final fg = cs.onPrimaryContainer;
     final highest = stats.distribution.fold<int>(0, (a, b) => a > b ? a : b);
+    final summary = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        LayoutBuilder(
+          builder: (context, box) {
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            return Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Средний балл',
+                    style: tt.labelMedium?.copyWith(color: fg),
+                  ),
+                ),
+                if (onCalculator != null)
+                  Tooltip(
+                    message: gradeCalculatorActionLabel,
+                    child: box.maxWidth / scale < 264
+                        ? IconButton.filledTonal(
+                            visualDensity: VisualDensity.standard,
+                            onPressed: onCalculator,
+                            icon: const Icon(Icons.calculate_outlined),
+                          )
+                        : FilledButton.tonalIcon(
+                            onPressed: onCalculator,
+                            icon: const Icon(
+                              Icons.calculate_outlined,
+                              size: 20,
+                            ),
+                            label: const Text('Калькулятор'),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              padding: const JournalInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                            ),
+                          ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: AnimatedNumber(
+            value: stats.average ?? 0,
+            format: fmtAvg,
+            style: tt.displayMedium?.copyWith(
+              color: fg,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          (details ??
+                  [
+                    gradesText(stats.count),
+                    subjectsText(stats.subjects.length),
+                  ])
+              .join(' · '),
+          style: tt.labelLarge?.copyWith(color: fg),
+        ),
+      ],
+    );
+    final chart = Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: 'Распределение отметок',
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var i = 0; i < stats.distribution.length; i++)
+            Expanded(
+              child: _DistributionBar(
+                grade: i + 1,
+                count: stats.distribution[i],
+                highest: highest,
+                color: fg,
+              ),
+            ),
+        ],
+      ),
+    );
     return HeroCard(
       tone: primaryTone(cs),
       expressive: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LayoutBuilder(
-            builder: (context, box) {
-              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              return Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Средний балл',
-                      style: tt.labelMedium?.copyWith(color: fg),
-                    ),
-                  ),
-                  if (onCalculator != null)
-                    Tooltip(
-                      message: gradeCalculatorActionLabel,
-                      child: box.maxWidth / scale < 264
-                          ? IconButton.filledTonal(
-                              visualDensity: VisualDensity.standard,
-                              onPressed: onCalculator,
-                              icon: const Icon(Icons.calculate_outlined),
-                            )
-                          : FilledButton.tonalIcon(
-                              onPressed: onCalculator,
-                              icon: const Icon(
-                                Icons.calculate_outlined,
-                                size: 20,
-                              ),
-                              label: const Text('Калькулятор'),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                padding: const JournalInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                              ),
-                            ),
-                    ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: AnimatedNumber(
-              value: stats.average ?? 0,
-              format: fmtAvg,
-              style: tt.displayMedium?.copyWith(
-                color: fg,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            (details ??
-                    [
-                      gradesText(stats.count),
-                      subjectsText(stats.subjects.length),
-                    ])
-                .join(' · '),
-            style: tt.labelLarge?.copyWith(color: fg),
-          ),
-          const SizedBox(height: 12),
-          Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: 'Распределение отметок',
-            child: Row(
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          if (isShortLandscape(MediaQuery.sizeOf(context)) &&
+              bounds.maxWidth >= 500 &&
+              scale <= 1.55) {
+            return Row(
+              key: const ValueKey('grades-landscape-summary'),
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                for (var i = 0; i < stats.distribution.length; i++)
-                  Expanded(
-                    child: _DistributionBar(
-                      grade: i + 1,
-                      count: stats.distribution[i],
-                      highest: highest,
-                      color: fg,
-                    ),
-                  ),
+                Expanded(flex: 4, child: summary),
+                const SizedBox(width: 20),
+                Expanded(flex: 5, child: chart),
               ],
-            ),
-          ),
-        ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [summary, const SizedBox(height: 12), chart],
+          );
+        },
       ),
     );
   }

@@ -16,6 +16,7 @@ import '../kit/components/overview.dart';
 import '../kit/components/record_list.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../kit/foundation/window_layout.dart';
 import '../settings/settings_button.dart';
 import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart';
@@ -107,33 +108,74 @@ class _AbsencesPageState extends State<AbsencesPage>
 
     return LargePage(
       title: 'Пропуски',
-      actions: const [SettingsButton(), SizedBox(width: 4)],
+      actions: [
+        if (isShortLandscape(MediaQuery.sizeOf(context)))
+          IconButton.filledTonal(
+            key: const ValueKey('landscape-add-absence'),
+            tooltip: 'Добавить пропуск',
+            visualDensity: VisualDensity.standard,
+            onPressed: () {
+              Haptics.selection();
+              showAbsenceSheet(context);
+            },
+            icon: const Icon(Icons.add_rounded),
+          ),
+        const SettingsButton(),
+        const SizedBox(width: 4),
+      ],
       subtitle: '${hoursText(stats.totalHours)} пропущено',
       slivers: [
         Inset(children: [switcher, const SizedBox(height: 8)]),
         if (_mode == 0) ...[
           Inset(
             children: [
-              LimitCounters(
-                monthHours: monthHours,
-                semesterHours: semesterHours,
-                semester: semester,
-                onSemesterTap: () =>
-                    _openSemester(context, semester, semesterHours),
-              ),
-              const SizedBox(height: 8),
-              LimitBanners(
-                monthHours: monthHours,
-                semesterHours: semesterHours,
-                semester: semester,
-              ),
-              AbsencesHero(stats: stats),
-              const SizedBox(height: 4),
-              AbsenceHeatmap(
-                store: store,
-                recordsToken: records,
-                initialMonth: _calendarMonth,
-                onMonthChanged: (month) => _calendarMonth = month,
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+                  final summary = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LimitCounters(
+                        monthHours: monthHours,
+                        semesterHours: semesterHours,
+                        semester: semester,
+                        onSemesterTap: () =>
+                            _openSemester(context, semester, semesterHours),
+                      ),
+                      const SizedBox(height: 8),
+                      LimitBanners(
+                        monthHours: monthHours,
+                        semesterHours: semesterHours,
+                        semester: semester,
+                      ),
+                      AbsencesHero(stats: stats),
+                      const SizedBox(height: 4),
+                    ],
+                  );
+                  final heatMap = AbsenceHeatmap(
+                    store: store,
+                    recordsToken: records,
+                    initialMonth: _calendarMonth,
+                    onMonthChanged: (month) => _calendarMonth = month,
+                  );
+                  if (isShortLandscape(MediaQuery.sizeOf(context)) &&
+                      bounds.maxWidth >= 640 &&
+                      scale <= 1.35) {
+                    return Row(
+                      key: const ValueKey('absence-landscape-overview'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 6, child: summary),
+                        const SizedBox(width: 14),
+                        Expanded(flex: 5, child: heatMap),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [summary, heatMap],
+                  );
+                },
               ),
             ],
           ),

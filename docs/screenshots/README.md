@@ -1,4 +1,4 @@
-# Галереи Journal для iPhone
+# Галереи Journal для iPhone и iPad
 
 [Открыть галереи](https://github.com/eugggeneee/journal/tree/screenshots/pack) · [Скачать общий ZIP](https://github.com/eugggeneee/journal/archive/refs/heads/screenshots.zip) · [GitHub Actions](https://github.com/eugggeneee/journal/actions/workflows/screenshots.yml)
 
@@ -41,3 +41,22 @@
 Модель, версия iOS, SHA приложения, канал, идентификаторы и SHA-256 сценария и фикстуры, разрешение и суммы файлов записаны в manifest.json внутри каждой подпапки.
 
 Корневой README показывает светлые кадры в светлом корпусе (`*-framed-light.webp`) из `pack/stable/ios/light/` по полным адресам ветки screenshots. Путь сцены и имя файла остаются постоянными. При пересборке заменяются изображения и `build.json` соответствующего канала. В файле указаны версия, CFBundleVersion опубликованного IPA, SHA приложения и время пересборки UTC.
+
+## Альбомные кадры для новых выпусков
+
+Начиная с тега, содержащего рецепт `landscape-v1`, Release автоматически добавляет
+к портретному паку обоих каналов 20 альбомных кадров (четыре вкладки и расписание преподавателя, две темы и
+два устройства), 20 версий в корпусе, четыре прозрачные рамки и два фирменных мокапа.
+Имя устройства, направление поворота и размер записываются отдельно в `manifest.json`.
+Устаревшие теги мастер-галерея не переснимает автоматически в новом формате.
+
+- `ios-landscape/iphone/`: iPhone 17, 2622 × 1206 px; развёрнута штатная рамка.
+- `ios-landscape/ipad/`: iPad (A16), 2360 × 1640 px; авторская рамка по
+  [чертежу iPad (A16)](https://developer.apple.com/download/files/accessories/dimensional-drawings/ipad-a16.pdf).
+  Корпус, экран, камера и кнопки соответствуют этой модели; фактура металла, тени и
+  небольшие скругления воссозданы для мокапа, это не фото устройства и не ассет Apple.
+- `mockups/landscape-light.webp` и `mockups/landscape-dark.webp`: одна композиция
+  из исходных экранов (2560 × 1740 px).
+- Исходники переиспользуемого корпуса и сетки: [геометрия iPad](../../scripts/screenshots/frames/ipad-a16.json),
+  [рендерер](../../scripts/screenshots/landscape.py) и [контракт](../../scripts/screenshots/landscape_spec.py).
+  Ввиду зависимости от точной геометрии сборка не подменяет устройство и не растягивает чужие кадры.

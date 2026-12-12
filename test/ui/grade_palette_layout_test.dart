@@ -20,10 +20,13 @@ double _contrast(Color a, Color b) {
   return (levels.last + .05) / (levels.first + .05);
 }
 
+double _warmHue(Color color) {
+  final hue = HSLColor.fromColor(color).hue;
+  return hue > 300 ? hue - 360 : hue;
+}
+
 void main() {
-  testWidgets('у каждой отметки свой контрастный цвет; пропуски общие', (
-    tester,
-  ) async {
+  testWidgets('Красно-зелёная шкала с контрастом', (tester) async {
     for (final brightness in Brightness.values) {
       for (final theme in AppPalette.choices) {
         await tester.pumpWidget(
@@ -33,9 +36,16 @@ void main() {
               builder: (context) {
                 final backgrounds = <Color>{};
                 final highlights = <Color>{};
+                final hues = <double>[];
+                final accentHues = <double>[];
+                final chartHues = <double>[];
                 for (var n = 1; n <= 10; n++) {
                   final tone = gradeTone(context, n);
                   final highlight = gradeAccent(context, n);
+                  final chart = gradeChartFill(context, n);
+                  hues.add(_warmHue(tone.bg));
+                  accentHues.add(_warmHue(highlight));
+                  chartHues.add(_warmHue(chart));
                   final variant = '${theme.id} / $brightness / $n';
                   expect(backgrounds.add(tone.bg), isTrue, reason: variant);
                   expect(highlights.add(highlight), isTrue, reason: variant);
@@ -55,13 +65,24 @@ void main() {
                     reason: variant,
                   );
                   expect(
-                    _contrast(
-                      gradeChartFill(context, n),
-                      context.cs.primaryContainer,
-                    ),
+                    _contrast(chart, context.cs.primaryContainer),
                     greaterThanOrEqualTo(3),
                     reason: variant,
                   );
+                }
+                for (final ramp in [hues, accentHues, chartHues]) {
+                  final reason = '${theme.id} / $brightness: $ramp';
+                  expect(ramp.first, inInclusiveRange(-20, 10), reason: reason);
+                  expect(ramp[3], inInclusiveRange(32, 54), reason: reason);
+                  expect(ramp[5], inInclusiveRange(60, 82), reason: reason);
+                  expect(ramp.last, inInclusiveRange(125, 170), reason: reason);
+                  for (var i = 1; i < ramp.length; i++) {
+                    expect(
+                      ramp[i] - ramp[i - 1],
+                      inInclusiveRange(8, 34),
+                      reason: reason,
+                    );
+                  }
                 }
                 for (final (excused, n) in [(false, 1), (true, 10)]) {
                   final mark = gradeTone(context, n);

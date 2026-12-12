@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../foundation/journal_theme.dart';
+import '../foundation/window_layout.dart';
 import 'widgets.dart';
 
 enum EmptyRecordsKind { grades, absences }
@@ -25,7 +26,7 @@ class EmptyRecordsPage extends StatelessWidget {
     final grades = kind == EmptyRecordsKind.grades;
     return ContentFrame(
       child: SafeArea(
-        bottom: false,
+        bottom: isShortLandscape(MediaQuery.sizeOf(context)),
         left: false,
         right: false,
         child: LayoutBuilder(
@@ -33,7 +34,9 @@ class EmptyRecordsPage extends StatelessWidget {
             children: [
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  minHeight: box.maxHeight < 320 ? 56 : kHeaderHeight,
+                  minHeight: box.maxHeight < 320
+                      ? kCompactHeaderHeight
+                      : pageToolbarHeight(context),
                 ),
                 child: Padding(
                   padding: const JournalInsets.fromLTRB(16, 0, 4, 0),
@@ -83,13 +86,24 @@ class EmptyRecords extends StatelessWidget {
   Widget build(BuildContext context) {
     final grades = kind == EmptyRecordsKind.grades;
     final cs = context.cs;
+    final landscape = isShortLandscape(MediaQuery.sizeOf(context));
     return Align(
       alignment: AlignmentDirectional.topCenter,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
+        constraints: BoxConstraints(maxWidth: landscape ? 720 : 520),
         child: LayoutBuilder(
           builder: (context, box) {
             final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            if (landscape &&
+                box.maxWidth >= 520 &&
+                box.maxHeight >= 178 &&
+                scale <= 1.5) {
+              return _EmptyRecordsLandscape(
+                kind: kind,
+                onAdd: onAdd,
+                onDetails: onDetails,
+              );
+            }
             final compact = box.maxHeight < 450 || box.maxWidth / scale < 235;
             final hasArt = box.maxHeight >= (compact ? 420 : 450);
             final inset = box.maxWidth < 300 ? 16.0 : 24.0;
@@ -235,6 +249,95 @@ class EmptyRecords extends StatelessWidget {
   }
 }
 
+class _EmptyRecordsLandscape extends StatelessWidget {
+  const _EmptyRecordsLandscape({
+    required this.kind,
+    required this.onAdd,
+    this.onDetails,
+  });
+  final EmptyRecordsKind kind;
+  final VoidCallback onAdd;
+  final VoidCallback? onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final grades = kind == EmptyRecordsKind.grades;
+    return Padding(
+      padding: const JournalInsets.fromLTRB(20, 4, 20, 12),
+      child: Row(
+        key: const ValueKey('empty-records-landscape'),
+        children: [
+          Expanded(
+            flex: 2,
+            child: Padding(
+              padding: const JournalInsets.symmetric(
+                horizontal: 12,
+                vertical: 14,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _RecordIllustration(kind: kind),
+              ),
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            flex: 3,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            grades ? 'Пока нет отметок' : 'Пропусков нет',
+                            style: context.tt.headlineMedium,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          grades
+                              ? 'Запишите первую отметку.'
+                              : 'Здесь появится остаток часов.',
+                          style: context.tt.bodyMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    FilledButton(
+                      onPressed: onAdd,
+                      child: Text(grades ? 'Добавить отметку' : 'Пропуск'),
+                    ),
+                    if (onDetails != null)
+                      TextButton(
+                        onPressed: onDetails,
+                        child: const Text('Подробнее о семестре'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Как на стартовых экранах, все формы стоят на общей опорной сетке:
 /// крупная тема, один поясняющий спутник и лёгкие встречные акценты.
 class _RecordIllustration extends StatelessWidget {
@@ -251,13 +354,17 @@ class _RecordIllustration extends StatelessWidget {
         ? gradeTone(context, 9)
         : absenceTone(context, excused: true);
     final warm = gradeTone(context, 4);
-    final soft = grades ? secondaryTone(cs) : gradeTone(context, 8);
+    final soft = grades ? secondaryTone(cs) : absenceEmptyArtTone(context);
     final orbit = cs.primary.withValues(alpha: context.isDark ? .44 : .36);
     final contour = MaterialShapeBorder(
-      shape: grades ? MaterialShapes.cookie9Sided : MaterialShapes.cookie12Sided,
+      shape: grades
+          ? MaterialShapes.cookie9Sided
+          : MaterialShapes.cookie12Sided,
     );
     final anchor = MaterialShapeBorder(
-      shape: grades ? MaterialShapes.cookie7Sided : MaterialShapes.cookie12Sided,
+      shape: grades
+          ? MaterialShapes.cookie7Sided
+          : MaterialShapes.cookie12Sided,
     );
     final satellite = MaterialShapeBorder(
       shape: grades ? MaterialShapes.clover4Leaf : MaterialShapes.cookie6Sided,
@@ -322,7 +429,9 @@ class _RecordIllustration extends StatelessWidget {
                 diameter: 99,
                 shape: satellite,
                 tone: companion,
-                icon: grades ? Icons.show_chart_rounded : Icons.schedule_rounded,
+                icon: grades
+                    ? Icons.show_chart_rounded
+                    : Icons.schedule_rounded,
                 iconSize: 45,
                 angle: grades ? .12 : -.1,
               ),
@@ -365,7 +474,9 @@ class _RecordIllustration extends StatelessWidget {
         painter: _RecordForm(shape, fill: tone?.bg, outline: outline),
         child: icon == null
             ? null
-            : Center(child: Icon(icon, size: iconSize, color: tone?.fg)),
+            : Center(
+                child: Icon(icon, size: iconSize, color: tone?.fg),
+              ),
       ),
     ),
   );

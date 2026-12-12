@@ -1,0 +1,105 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:journal/main.dart';
+import 'package:journal/ui/schedule/teacher_schedule_page.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'journal_screens_test.dart' show DemoRepo, fixture;
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Пак Journal · landscape', (tester) async {
+    final store = await fixture();
+    final repo = DemoRepo(store);
+    final client = HttpClient();
+    addTearDown(client.close);
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeRight,
+    ]);
+    addTearDown(() => SystemChrome.setPreferredOrientations([]));
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    }
+
+    Future<void> shot(String mode, String name) async {
+      final request = await client.postUrl(
+        Uri.http('127.0.0.1:8765', '/$mode/$name'),
+      );
+      final response = await request.close().timeout(
+        const Duration(seconds: 30),
+      );
+      await response.drain<void>();
+      expect(response.statusCode, 204, reason: '$mode/$name');
+    }
+
+    const names = ['home', 'schedule', 'grades', 'absences'];
+    const labels = ['Главная', 'Расписание', 'Отметки', 'Пропуски'];
+    for (final (mode, theme) in [('light', 1), ('dark', 2)]) {
+      store.setThemeMode(theme);
+      await tester.pumpWidget(JournalApp(store: store, repo: repo));
+      final view = tester.view;
+      for (
+        var attempt = 0;
+        attempt < 100 && view.physicalSize.width <= view.physicalSize.height;
+        attempt++
+      ) {
+        // Rotation is an asynchronous request to the actual UIKit window scene.
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+      }
+      expect(
+        view.physicalSize.width,
+        greaterThan(view.physicalSize.height),
+        reason: 'UIKit did not rotate the Simulator into landscape.',
+      );
+      await settle();
+      for (var i = 0; i < names.length; i++) {
+        final rail = find.byType(NavigationRail);
+        final bar = find.byType(NavigationBar);
+        final compact = find.byKey(ValueKey('compact-phone-rail-$i'));
+        if (rail.evaluate().isNotEmpty) {
+          final destination = find.descendant(
+            of: rail,
+            matching: find.text(labels[i]),
+          );
+          await tester.tap(destination);
+        } else if (compact.evaluate().isNotEmpty) {
+          await tester.tap(compact);
+        } else {
+          await tester.tap(find.byType(NavigationDestination).at(i));
+        }
+        await settle();
+        if (rail.evaluate().isNotEmpty) {
+          expect(tester.widget<NavigationRail>(rail).selectedIndex, i);
+        } else if (compact.evaluate().isNotEmpty) {
+          expect(tester.widget<Semantics>(compact).properties.selected, isTrue);
+        } else {
+          expect(tester.widget<NavigationBar>(bar).selectedIndex, i);
+        }
+        expect(tester.takeException(), isNull, reason: '$mode/${names[i]}');
+        await shot(mode, names[i]);
+        if (names[i] == 'schedule') {
+          final teachers = find.byKey(const ValueKey('open-teacher-schedule'));
+          expect(teachers, findsOneWidget);
+          await tester.ensureVisible(teachers);
+          await tester.tap(teachers);
+          await settle();
+          final page = find.byType(TeacherSchedulePage);
+          expect(page, findsOneWidget);
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '$mode/teacher-schedule',
+          );
+          await shot(mode, 'teacher-schedule');
+          Navigator.of(tester.element(page)).pop();
+          await settle();
+        }
+      }
+    }
+  });
+}

@@ -87,18 +87,43 @@ class DayToolbar extends StatelessWidget {
       if (hours > 0) 'пропущено ${hoursText(hours)}',
       if (shortDay) kShortDayMark,
     ];
+    final shortLandscape = ScheduleDateHeading.shortLandscapeOf(context);
+    final summary = details.join(' · ');
+    final summaryStyle = tt.bodySmall?.copyWith(color: cs.onSurfaceVariant);
     return Padding(
-      padding: const JournalInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ScheduleDateHeading(date: date),
-          const SizedBox(height: 4),
-          Text(
-            details.join(' · '),
-            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-          ),
-        ],
+      padding: JournalInsets.only(bottom: shortLandscape ? 8 : 16),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          if (shortLandscape && box.maxWidth >= 520) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 5, child: ScheduleDateHeading(date: date)),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 6,
+                  child: Padding(
+                    padding: const JournalInsets.only(top: 8),
+                    child: Text(
+                      summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: summaryStyle,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ScheduleDateHeading(date: date),
+              const SizedBox(height: 4),
+              Text(summary, style: summaryStyle),
+            ],
+          );
+        },
       ),
     );
   }

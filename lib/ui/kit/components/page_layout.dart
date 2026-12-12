@@ -22,6 +22,12 @@ class ContentFrame extends StatelessWidget {
 
 /// Высота шапки страницы: у всех вкладок заголовок стоит на одном и том же месте — вверху.
 const double kHeaderHeight = 72;
+const double kCompactHeaderHeight = 56;
+
+double pageToolbarHeight(BuildContext context) =>
+    hasCompactLandscapeHeight(MediaQuery.sizeOf(context))
+    ? kCompactHeaderHeight
+    : kHeaderHeight;
 
 /// Заголовок страницы: крупное название и маленькая подпись под ним.
 class PageTitle extends StatelessWidget {
@@ -90,7 +96,7 @@ class SubHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverAppBar(
     pinned: true,
-    toolbarHeight: kHeaderHeight,
+    toolbarHeight: pageToolbarHeight(context),
     titleSpacing: 0,
     backgroundColor: context.cs.surface,
     title: PageTitle(title, subtitle: subtitle, maxLines: maxLines),
@@ -121,10 +127,13 @@ class PageScroll extends StatelessWidget {
         SliverToBoxAdapter(
           child: SizedBox(
             height:
-                bottomGap ??
-                (FabScope.of(context)
-                    ? kFabClearance
-                    : JournalLayout.sectionGap),
+                (bottomGap ??
+                    (FabScope.of(context)
+                        ? kFabClearance
+                        : JournalLayout.sectionGap)) +
+                (isShortLandscape(MediaQuery.sizeOf(context))
+                    ? MediaQuery.paddingOf(context).bottom
+                    : 0),
           ),
         ),
       ],
@@ -162,7 +171,7 @@ class LargePage extends StatelessWidget {
       onRefresh: onRefresh,
       header: SliverAppBar(
         pinned: true,
-        toolbarHeight: kHeaderHeight,
+        toolbarHeight: pageToolbarHeight(context),
         titleSpacing: JournalLayout.gutter,
         backgroundColor: cs.surface,
         title: PageTitle(title, subtitle: subtitle),

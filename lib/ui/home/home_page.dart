@@ -20,6 +20,7 @@ import '../kit/components/feedback.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../kit/foundation/window_layout.dart';
 import '../schedule/marks.dart';
 import '../settings/settings_button.dart';
 import '../settings/group_picker.dart';
@@ -253,66 +254,113 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     final bodyColor = context.cs.surface;
     return ContentFrame(
       child: LayoutBuilder(
-        builder: (context, viewport) => AnimatedBuilder(
-          animation: _scroll,
-          builder: (context, child) {
-            final pulling = _scroll.hasClients && _scroll.offset < 0;
-            final background = pulling ? heroColor : bodyColor;
-            return AnnotatedRegion<SystemUiOverlayStyle>(
-              value: overlayForSurface(background),
-              child: ColoredBox(color: background, child: child),
-            );
-          },
-          child: RefreshIndicator(
+        builder: (context, viewport) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          final landscape = isShortLandscape(MediaQuery.sizeOf(context));
+          final split =
+              landscape &&
+              viewport.maxWidth >= 660 &&
+              scale <= 1.35 &&
+              sections.isNotEmpty;
+          final physics = const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          );
+          Widget sectionsSliver() => DecoratedSliver(
+            decoration: BoxDecoration(color: bodyColor),
+            sliver: SliverPadding(
+              padding: JournalInsets.fromLTRB(
+                JournalLayout.inset,
+                split ? MediaQuery.paddingOf(context).top + 8 : 12,
+                JournalLayout.inset,
+                24 + (landscape ? MediaQuery.paddingOf(context).bottom : 0),
+              ),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  for (var i = 0; i < sections.length; i++)
+                    Appear(index: i + 1, child: sections[i]),
+                ]),
+              ),
+            ),
+          );
+          final primary = RefreshIndicator(
             edgeOffset: MediaQuery.paddingOf(context).top,
             onRefresh: () => _load(force: true),
+            child: CustomScrollView(
+              // A single primary scroll state survives rotation. The
+              // secondary pane never adopts this controller.
+              controller: _scroll,
+              physics: physics,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: ColoredBox(
+                    color: bodyColor,
+                    child: ValueListenableBuilder<DateTime>(
+                      valueListenable: _clock,
+                      builder: (context, now, _) =>
+                          _hero(context, store, day, now, viewport.maxHeight),
+                    ),
+                  ),
+                ),
+                if (!split) sectionsSliver(),
+                if (split)
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: MediaQuery.paddingOf(context).bottom + 8,
+                    ),
+                  ),
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  fillOverscroll: true,
+                  child: ColoredBox(color: bodyColor),
+                ),
+              ],
+            ),
+          );
+          return AnimatedBuilder(
+            animation: _scroll,
+            builder: (context, child) {
+              final pulling = _scroll.hasClients && _scroll.offset < 0;
+              final background = pulling ? heroColor : bodyColor;
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: overlayForSurface(background),
+                child: ColoredBox(color: background, child: child),
+              );
+            },
             child: ScrollConfiguration(
               behavior: ScrollConfiguration.of(context)
                   .copyWith(overscroll: false),
-              child: CustomScrollView(
-                controller: _scroll,
-
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: ColoredBox(
-                      color: bodyColor,
-                      child: ValueListenableBuilder<DateTime>(
-                        valueListenable: _clock,
-                        builder: (context, now, _) =>
-                            _hero(context, store, day, now, viewport.maxHeight),
+              child: Row(
+                children: [
+                  Expanded(
+                    key: const ValueKey('home-primary-pane'),
+                    flex: 11,
+                    child: primary,
+                  ),
+                  if (split) ...[
+                    VerticalDivider(
+                      width: 1,
+                      thickness: 1,
+                      color: context.cs.outlineVariant,
+                    ),
+                    Expanded(
+                      key: const ValueKey('home-overview-pane'),
+                      flex: 9,
+                      child: ColoredBox(
+                        color: bodyColor,
+                        child: CustomScrollView(
+                          key: const PageStorageKey('home-secondary-scroll'),
+                          primary: false,
+                          physics: physics,
+                          slivers: [sectionsSliver()],
+                        ),
                       ),
                     ),
-                  ),
-                  DecoratedSliver(
-                    decoration: BoxDecoration(color: bodyColor),
-                    sliver: SliverPadding(
-                      padding: const JournalInsets.fromLTRB(
-                        JournalLayout.inset,
-                        12,
-                        JournalLayout.inset,
-                        24,
-                      ),
-                      sliver: SliverList(
-                        delegate: SliverChildListDelegate([
-                          for (var i = 0; i < sections.length; i++)
-                            Appear(index: i + 1, child: sections[i]),
-                        ]),
-                      ),
-                    ),
-                  ),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    fillOverscroll: true,
-                    child: ColoredBox(color: bodyColor),
-                  ),
+                  ],
                 ],
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -637,11 +685,20 @@ class _Tomorrow extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          title,
-                          style: tt.headlineLarge?.copyWith(
-                            color: cs.onSurface,
-                          ),
+                        LayoutBuilder(
+                          builder: (context, box) {
+                            final narrowPane =
+                                isShortLandscape(MediaQuery.sizeOf(context)) &&
+                                box.maxWidth < 260;
+                            return Text(
+                              title,
+                              style:
+                                  (narrowPane
+                                          ? tt.headlineSmall
+                                          : tt.headlineLarge)
+                                      ?.copyWith(color: cs.onSurface),
+                            );
+                          },
                         ),
                         Text(
                           sub,
