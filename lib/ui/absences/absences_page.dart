@@ -80,6 +80,13 @@ class _AbsencesPageState extends State<AbsencesPage>
       _freshSubjects.sync(stats.bySubjectHours.keys);
     }
 
+    if (empty) {
+      return EmptyRecordsPage(
+        kind: EmptyRecordsKind.absences,
+        onAdd: () => showAbsenceSheet(context),
+        onDetails: () => _openSemester(context, semester, semesterHours),
+      );
+    }
     final switcher = ExpressiveSwitch<int>(
       segments: const [
         ButtonSegment(
@@ -100,53 +107,39 @@ class _AbsencesPageState extends State<AbsencesPage>
     return LargePage(
       title: 'Пропуски',
       actions: const [SettingsButton(), SizedBox(width: 4)],
-      subtitle: empty
-          ? 'Посещаемость'
-          : '${hoursText(stats.totalHours)} пропущено',
-      bottomGap: empty ? 0 : null,
-      slivers: empty
-          ? [
-              SliverToBoxAdapter(
-                child: EmptyRecords(
-                  kind: EmptyRecordsKind.absences,
-                  onAdd: () => showAbsenceSheet(context),
-                  onDetails: () =>
-                      _openSemester(context, semester, semesterHours),
-                ),
+      subtitle: '${hoursText(stats.totalHours)} пропущено',
+      slivers: [
+        Inset(children: [switcher, const SizedBox(height: 8)]),
+        if (_mode == 0) ...[
+          Inset(
+            children: [
+              LimitCounters(
+                monthHours: monthHours,
+                semesterHours: semesterHours,
+                semester: semester,
+                onSemesterTap: () =>
+                    _openSemester(context, semester, semesterHours),
               ),
-            ]
-          : [
-              Inset(children: [switcher, const SizedBox(height: 8)]),
-              if (_mode == 0) ...[
-                Inset(
-                  children: [
-                    LimitCounters(
-                      monthHours: monthHours,
-                      semesterHours: semesterHours,
-                      semester: semester,
-                      onSemesterTap: () =>
-                          _openSemester(context, semester, semesterHours),
-                    ),
-                    const SizedBox(height: 8),
-                    LimitBanners(
-                      monthHours: monthHours,
-                      semesterHours: semesterHours,
-                      semester: semester,
-                    ),
-                    AbsencesHero(stats: stats),
-                    const SizedBox(height: 4),
-                    AbsenceHeatmap(
-                      store: store,
-                      recordsToken: records,
-                      initialMonth: _calendarMonth,
-                      onMonthChanged: (month) => _calendarMonth = month,
-                    ),
-                  ],
-                ),
-                ..._subjects(records),
-              ] else
-                ..._journal(context, store, records),
+              const SizedBox(height: 8),
+              LimitBanners(
+                monthHours: monthHours,
+                semesterHours: semesterHours,
+                semester: semester,
+              ),
+              AbsencesHero(stats: stats),
+              const SizedBox(height: 4),
+              AbsenceHeatmap(
+                store: store,
+                recordsToken: records,
+                initialMonth: _calendarMonth,
+                onMonthChanged: (month) => _calendarMonth = month,
+              ),
             ],
+          ),
+          ..._subjects(records),
+        ] else
+          ..._journal(context, store, records),
+      ],
     );
   }
 
@@ -604,26 +597,49 @@ class _SemesterSheet extends StatelessWidget {
     final period = semester.upcoming
         ? 'Начнётся ${fullDate(semester.start)}'
         : '${fullDate(semester.start)} — ${semester.number == 1 && !StoreScope.of(context).settings.semesterSplits.containsKey('${semester.year}') ? 'до конца 1-го семестра' : fullDate(semester.end)}';
+    final media = MediaQuery.of(context);
+    final scale = media.textScaler.scale(16) / 16;
+    final viewport =
+        media.size.height - media.viewInsets.bottom - media.padding.vertical;
+    final compact =
+        media.size.width / scale < 250 || viewport < 360 + 64 * scale;
+
+    void openSettings() {
+      final nav = Navigator.of(context);
+      nav.pop();
+      nav.push(
+        MaterialPageRoute<void>(builder: (_) => const AbsenceSettingsPage()),
+      );
+    }
+
+    const settingsLabel = 'Настройки семестра';
+    final settings = SizedBox(
+      width: double.infinity,
+      child: compact
+          ? FilledButton.tonal(
+              onPressed: openSettings,
+              style: FilledButton.styleFrom(
+                textStyle: context.tt.labelLarge,
+                padding: const JournalInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+              ),
+              child: const Text(settingsLabel, textAlign: TextAlign.center),
+            )
+          : FilledButton.tonalIcon(
+              icon: const Icon(Icons.tune_rounded),
+              label: const Text(settingsLabel),
+              onPressed: openSettings,
+            ),
+    );
+
     return SheetScaffold(
+      scrollHeader: compact,
       title: semester.title,
       subtitle: 'Учебный год ${semester.years}',
       leading: IconBox(icon: Icons.school_rounded, size: 52),
-      footer: SizedBox(
-        width: double.infinity,
-        child: FilledButton.tonalIcon(
-          icon: const Icon(Icons.tune_rounded),
-          label: const Text('Настройки семестра'),
-          onPressed: () {
-            final nav = Navigator.of(context);
-            nav.pop();
-            nav.push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AbsenceSettingsPage(),
-              ),
-            );
-          },
-        ),
-      ),
+      footer: compact ? null : settings,
       children: [
         _row(context, Icons.event_rounded, 'Период', period),
         _row(
@@ -651,6 +667,7 @@ class _SemesterSheet extends StatelessWidget {
             ),
           ),
         ),
+        if (compact) ...[const SizedBox(height: 12), settings],
       ],
     );
   }

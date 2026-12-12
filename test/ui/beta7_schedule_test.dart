@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
@@ -398,6 +399,20 @@ void main() {
         expect(button.hitTestable(), findsOneWidget);
         expect(tester.getSize(button).width, greaterThanOrEqualTo(48));
         expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      }
+      if (showFan) {
+        for (final label in ['Добавить пометку', 'Подробнее']) {
+          final visible = find.text(label).hitTestable();
+          expect(visible, findsOneWidget);
+          expect(
+            tester
+                .renderObject<RenderParagraph>(
+                  find.descendant(of: visible, matching: find.byType(RichText)),
+                )
+                .didExceedMaxLines,
+            isFalse,
+          );
+        }
       }
       expect(tester.takeException(), isNull);
     }

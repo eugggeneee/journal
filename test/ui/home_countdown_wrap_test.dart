@@ -12,7 +12,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _slots = [
   LessonSlot(
     number: 1,
-    entries: [LessonEntry(subject: 'Математика', room: '204', teacher: '')],
+    entries: [
+      LessonEntry(
+        subject: 'Технология обслуживания торгового оборудования',
+        room: '302',
+        teacher: 'Семенова Александра Дмитриевна',
+      ),
+    ],
   ),
   LessonSlot(
     number: 2,
@@ -87,10 +93,10 @@ void main() {
         ),
         home: Scaffold(
           body: SingleChildScrollView(
-            child: ValueListenableBuilder(
-              valueListenable: time,
-              builder: (_, now, _) => DayCard(
-                now: now,
+            child: ListenableBuilder(
+              listenable: Listenable.merge([time, store]),
+              builder: (_, _) => DayCard(
+                now: time.value,
                 slots: _slots,
                 profile: _bells,
                 store: store,
@@ -238,4 +244,117 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  for (final (width, height, scale) in [
+    (393.0, 852.0, 1.0),
+    (320.0, 640.0, 2.0),
+  ]) {
+    for (final brightness in Brightness.values) {
+      testWidgets('свёрнутая карточка: читабельные отступы и бесшовный реверс '
+          '${width.toInt()} ${brightness.name}', (tester) async {
+        addTearDown(tester.view.reset);
+        await loadFonts(tester);
+        for (final (now, phase) in [
+          (DateTime(2026, 11, 18, 9, 11), 'до начала'),
+          (_atElevenMinutes, 'до перерыва'),
+        ]) {
+          time.value = now;
+          store.setDayCardFolded(true);
+          await mount(
+            tester,
+            width: width,
+            height: height,
+            scale: scale,
+            brightness: brightness,
+            reduce: false,
+          );
+          final summary = find.byKey(const ValueKey('home-lesson-summary'));
+          final chip = find.byKey(const ValueKey('home-compact-countdown'));
+          final timeline = find.byKey(const ValueKey('home-timeline-track'));
+          final node = find.byKey(const ValueKey('home-day-node-1'));
+          final day = find.byType(DayCard);
+          final initial = tester.getSize(day).height;
+          final anchor = tester.getRect(summary);
+          final fold = find.byTooltip('Свернуть карточку');
+          final unfold = find.byTooltip('Развернуть карточку');
+          final control = tester.getRect(unfold);
+          expect(tester.getTopLeft(chip).dy - anchor.bottom, 12);
+          expect(
+            tester.getTopLeft(timeline).dy - tester.getBottomLeft(chip).dy,
+            8,
+          );
+          expect(tester.getTopLeft(chip).dx, tester.getTopLeft(timeline).dx);
+          expect(tester.getSize(node).height, 48);
+          expect(tester.getTopLeft(node).dx, tester.getTopLeft(timeline).dx);
+          expect(tester.getRect(chip).right, lessThan(width));
+          final semantics = find.bySemanticsLabel(RegExp('$phase в'));
+          expect(semantics, findsOneWidget);
+
+          await tester.tap(unfold);
+          await tester.pump();
+          expect(tester.getSize(day).height, initial);
+          await tester.pump(const Duration(milliseconds: 48));
+          final first = tester.getSize(day).height;
+          expect(first, greaterThan(initial));
+          expect(tester.getRect(summary), anchor);
+          expect(tester.getRect(fold), control);
+          expect(semantics, findsOneWidget);
+
+          await tester.tap(fold);
+          await tester.pump();
+          expect(tester.getSize(day).height, closeTo(first, .01));
+          await tester.pump(const Duration(milliseconds: 48));
+          final reversing = tester.getSize(day).height;
+          expect(reversing, inExclusiveRange(initial, first));
+          expect(tester.getRect(summary), anchor);
+
+          await tester.tap(unfold);
+          await tester.pump();
+          expect(tester.getSize(day).height, closeTo(reversing, .01));
+          await tester.pumpAndSettle();
+          expect(tester.getSize(day).height, greaterThan(first));
+          expect(tester.getRect(summary), anchor);
+          expect(tester.getRect(fold), control);
+          expect(find.byKey(_clockKey), findsOneWidget);
+          expect(chip, findsNothing);
+          expectWholeWords(tester, phase, '$width $scale $brightness');
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(fold);
+          await tester.pumpAndSettle();
+          expect(tester.getSize(day).height, closeTo(initial, .01));
+          expect(chip, findsOneWidget);
+        }
+      });
+    }
+  }
+
+  for (final (level, systemReduce) in [(1, false), (2, false), (0, true)]) {
+    testWidgets('сворачивание уважает режим движения $level/$systemReduce', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      Motion.level = level;
+      await mount(
+        tester,
+        width: 393,
+        height: 852,
+        scale: 1,
+        brightness: Brightness.light,
+        reduce: systemReduce,
+      );
+      await tester.tap(find.byTooltip('Свернуть карточку'));
+      await tester.pump();
+      final chip = find.byKey(const ValueKey('home-compact-countdown'));
+      if (level == 1) {
+        expect(chip, findsNothing);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(_clockKey), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 110));
+      }
+      expect(chip, findsOneWidget);
+      expect(find.byKey(_clockKey), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

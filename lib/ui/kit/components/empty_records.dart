@@ -1,9 +1,70 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../settings/settings_button.dart';
 import '../foundation/journal_theme.dart';
 import 'shapes.dart';
+import 'widgets.dart';
 
 enum EmptyRecordsKind { grades, absences }
+
+/// У пустого экрана нет прокрутки: действия и настройки всегда на странице.
+class EmptyRecordsPage extends StatelessWidget {
+  const EmptyRecordsPage({
+    super.key,
+    required this.kind,
+    required this.onAdd,
+    this.onDetails,
+  });
+
+  final EmptyRecordsKind kind;
+  final VoidCallback onAdd;
+  final VoidCallback? onDetails;
+
+  @override
+  Widget build(BuildContext context) {
+    final grades = kind == EmptyRecordsKind.grades;
+    return ContentFrame(
+      child: SafeArea(
+        bottom: false,
+        left: false,
+        right: false,
+        child: LayoutBuilder(
+          builder: (context, box) => Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: box.maxHeight < 320 ? 56 : kHeaderHeight,
+                ),
+                child: Padding(
+                  padding: const JournalInsets.fromLTRB(16, 0, 4, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: PageTitle(
+                          grades ? 'Отметки' : 'Пропуски',
+                          subtitle: grades ? null : 'Посещаемость',
+                        ),
+                      ),
+                      const SettingsButton(),
+                      const SizedBox(width: 4),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: EmptyRecords(
+                  kind: kind,
+                  onAdd: onAdd,
+                  onDetails: onDetails,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Первый шаг в журнале. Иллюстрация и текст лежат прямо на фоне страницы.
 class EmptyRecords extends StatelessWidget {
@@ -26,61 +87,145 @@ class EmptyRecords extends StatelessWidget {
       alignment: AlignmentDirectional.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: Padding(
-          padding: const JournalInsets.fromLTRB(24, 28, 24, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: _RecordIllustration(kind: kind),
-              ),
-              const SizedBox(height: 22),
-              Text(
-                grades ? 'Шкала от 1 до 10' : 'Запас часов не тронут',
-                style: context.tt.labelLarge?.copyWith(color: cs.primary),
-              ),
-              const SizedBox(height: 8),
-              Semantics(
-                header: true,
-                child: Text(
-                  grades ? 'Пока нет отметок' : 'Пропусков нет',
-                  style: context.tt.displaySmall?.copyWith(
-                    color: cs.onSurface,
-                    height: 1.08,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                grades
-                    ? 'Запишите первую отметку. Здесь появятся средний балл и динамика по предметам.'
-                    : 'Если пропустите занятие, запишите его здесь. Journal посчитает часы и остаток за семестр.',
-                style: context.tt.bodyLarge?.copyWith(
-                  color: cs.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 22),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FilledButton.icon(
-                    icon: const Icon(Icons.add_rounded),
-                    label: Text(grades ? 'Добавить отметку' : 'Пропуск'),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            final compact = box.maxHeight < 450 || box.maxWidth / scale < 235;
+            final hasArt = box.maxHeight >= (compact ? 420 : 450);
+            final inset = box.maxWidth < 300 ? 16.0 : 24.0;
+            final action = grades ? 'Добавить отметку' : 'Пропуск';
+            Widget compactLabel(String text) =>
+                Text(text, textAlign: TextAlign.center);
+            final buttonPadding = const JournalInsets.symmetric(
+              horizontal: 10,
+              vertical: 6,
+            );
+            final add = compact
+                ? FilledButton(
                     onPressed: onAdd,
-                  ),
-                  if (onDetails case final details?)
-                    TextButton.icon(
-                      icon: const Icon(Icons.school_outlined),
-                      label: const Text('Подробнее о семестре'),
-                      onPressed: details,
+                    style: FilledButton.styleFrom(
+                      textStyle: context.tt.labelLarge,
+                      padding: buttonPadding,
                     ),
+                    child: compactLabel(action),
+                  )
+                : FilledButton.icon(
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(action),
+                    onPressed: onAdd,
+                  );
+            final details = onDetails;
+            const detailsLabel = 'Подробнее о семестре';
+            return Padding(
+              padding: JournalInsets.fromLTRB(
+                inset,
+                compact ? 12 : 28,
+                inset,
+                compact ? 8 : 24,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Иллюстрация и подпись первыми уступают место тексту.
+                  // Только в очень коротком окне FittedBox уменьшает сам
+                  // редакционный блок; кнопки остаются при полном масштабе.
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.topStart,
+                      child: SizedBox(
+                        width: box.maxWidth - inset * 2,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (hasArt) ...[
+                              if (compact)
+                                SizedBox(
+                                  width: 110,
+                                  height: 74,
+                                  child: FittedBox(
+                                    child: _RecordIllustration(kind: kind),
+                                  ),
+                                )
+                              else
+                                _RecordIllustration(kind: kind),
+                              SizedBox(height: compact ? 10 : 22),
+                            ],
+                            if (!compact) ...[
+                              Text(
+                                grades
+                                    ? 'Шкала от 1 до 10'
+                                    : 'Запас часов не тронут',
+                                style: context.tt.labelLarge?.copyWith(
+                                  color: cs.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                grades ? 'Пока нет отметок' : 'Пропусков нет',
+                                style:
+                                    (compact
+                                            ? context.tt.headlineSmall
+                                            : context.tt.displaySmall)
+                                        ?.copyWith(
+                                          color: cs.onSurface,
+                                          height: 1.08,
+                                        ),
+                              ),
+                            ),
+                            SizedBox(height: compact ? 6 : 10),
+                            Text(
+                              compact
+                                  ? (grades
+                                        ? 'Запишите первую отметку.'
+                                        : 'Здесь появятся пропуски и остаток часов.')
+                                  : (grades
+                                        ? 'Запишите первую отметку. Здесь появятся средний балл и динамика по предметам.'
+                                        : 'Если пропустите занятие, запишите его здесь. Journal посчитает часы и остаток за семестр.'),
+                              style:
+                                  (compact
+                                          ? context.tt.bodyMedium
+                                          : context.tt.bodyLarge)
+                                      ?.copyWith(color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: compact ? 8 : 22),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: compact ? 4 : 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      add,
+                      if (details != null)
+                        if (compact)
+                          TextButton(
+                            onPressed: details,
+                            style: TextButton.styleFrom(
+                              textStyle: context.tt.labelLarge,
+                              padding: buttonPadding,
+                            ),
+                            child: compactLabel(detailsLabel),
+                          )
+                        else
+                          TextButton.icon(
+                            icon: const Icon(Icons.school_outlined),
+                            label: const Text(detailsLabel),
+                            onPressed: details,
+                          ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
@@ -199,7 +344,9 @@ class _Emblem extends StatelessWidget {
     child: DecoratedBox(
       decoration: ShapeDecoration(
         color: tone.bg,
-        shape: expressiveShape(shape),
+        shape: shape == JournalShape.pill
+            ? MaterialShapeBorder(shape: MaterialShapes.pill)
+            : expressiveShape(shape),
       ),
       child: icon == null
           ? null

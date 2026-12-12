@@ -46,49 +46,45 @@ class _GradesPageState extends State<GradesPage> {
       _freshSubjects.sync(stats.subjects.map((s) => s.subject));
     }
 
+    if (empty) {
+      return EmptyRecordsPage(
+        kind: EmptyRecordsKind.grades,
+        onAdd: () => showGradeSheet(context),
+      );
+    }
     return LargePage(
       title: 'Отметки',
       actions: const [SettingsButton(), SizedBox(width: 4)],
-      bottomGap: empty ? 0 : null,
-      slivers: empty
-          ? [
-              SliverToBoxAdapter(
-                child: EmptyRecords(
-                  kind: EmptyRecordsKind.grades,
-                  onAdd: () => showGradeSheet(context),
+      slivers: [
+        Inset(
+          children: [
+            GradesHero(stats: stats),
+            const SizedBox(height: 16),
+            ExpressiveSwitch<int>(
+              segments: const [
+                ButtonSegment(
+                  value: 0,
+                  icon: Icon(Icons.menu_book_outlined),
+                  label: Text('Предметы'),
                 ),
-              ),
-            ]
-          : [
-              Inset(
-                children: [
-                  GradesHero(stats: stats),
-                  const SizedBox(height: 16),
-                  ExpressiveSwitch<int>(
-                    segments: const [
-                      ButtonSegment(
-                        value: 0,
-                        icon: Icon(Icons.menu_book_outlined),
-                        label: Text('Предметы'),
-                      ),
-                      ButtonSegment(
-                        value: 1,
-                        icon: Icon(Icons.history_rounded),
-                        label: Text('Журнал'),
-                      ),
-                    ],
-                    value: _mode,
-                    onChanged: (m) => setState(() => _mode = m),
-                  ),
-                ],
-              ),
-              FadeInSlivers(
-                key: ValueKey('grades-mode-$_mode'),
-                slivers: _mode == 0
-                    ? _subjects(records)
-                    : _journal(context, store, records),
-              ),
-            ],
+                ButtonSegment(
+                  value: 1,
+                  icon: Icon(Icons.history_rounded),
+                  label: Text('Журнал'),
+                ),
+              ],
+              value: _mode,
+              onChanged: (m) => setState(() => _mode = m),
+            ),
+          ],
+        ),
+        FadeInSlivers(
+          key: ValueKey('grades-mode-$_mode'),
+          slivers: _mode == 0
+              ? _subjects(records)
+              : _journal(context, store, records),
+        ),
+      ],
     );
   }
 

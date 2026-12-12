@@ -57,7 +57,12 @@ Future<AppStore> _mountApp(WidgetTester tester, {int mode = 0}) async {
   return store;
 }
 
-Finder _shownTab(int i) => find.byKey(ValueKey('tab-$i')).hitTestable();
+// Frameless empty tabs can have a blank centre. Verify the switcher's
+// actual work/input state rather than hit-testing an arbitrary screen pixel.
+Finder _shownTab(int i) => find.ancestor(
+  of: find.byWidgetPredicate((w) => w is TabWorkMode && w.active),
+  matching: find.byKey(ValueKey('tab-$i')),
+);
 
 void main() {
   tearDown(() => Motion.level = 0);
@@ -264,6 +269,10 @@ void main() {
       await tester.pump();
       expect(_shownTab(3), findsOneWidget);
       expect(_shownTab(1), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, 'Пропуск').hitTestable(),
+        findsOneWidget,
+      );
       expect(tester.getRect(bar), initial);
       final arrival = tester.getRect(_shownTab(3));
       await tester.pump(const Duration(milliseconds: 400));
@@ -448,7 +457,22 @@ void main() {
       await tester.pump();
       final context = tester.element(find.byType(TabSwitcher));
       expect(MediaQuery.disableAnimationsOf(context), isTrue);
-      expect(_shownTab(1), findsOneWidget);
+      expect(
+        tester.widget<Offstage>(find.byKey(const ValueKey('tab-1'))).offstage,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<Offstage>(
+              find.byKey(const ValueKey('tab-0'), skipOffstage: false),
+            )
+            .offstage,
+        isTrue,
+      );
+      expect(
+        _shownTab(1),
+        findsNothing,
+      ); // Drawn, but no live work in background.
       expect(_shownTab(0), findsNothing);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);

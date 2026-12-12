@@ -144,6 +144,10 @@ class ScheduleStatePanel extends StatelessWidget {
                           : (primaryText ? primaryWidth : 48) + 8);
           final style = ButtonStyle(
             minimumSize: WidgetStatePropertyAll(Size(48, buttonHeight)),
+            padding: const WidgetStatePropertyAll(
+              JournalInsets.symmetric(horizontal: 14),
+            ),
+            textStyle: WidgetStatePropertyAll(labelStyle),
           );
           void showDetails() {
             showAdaptiveSheet<void>(
@@ -173,7 +177,10 @@ class ScheduleStatePanel extends StatelessWidget {
               primary ? 'schedule-state-primary' : 'schedule-state-details',
             );
             if (useText) {
-              return Flexible(
+              // Each action keeps the width of its own label. Equal flex could
+              // wrap a longer label although both controls fit together.
+              return SizedBox(
+                width: primary ? primaryWidth : detailWidth,
                 child: Tooltip(
                   message: label,
                   excludeFromSemantics: true,
@@ -183,16 +190,24 @@ class ScheduleStatePanel extends StatelessWidget {
                           style: style,
                           onPressed: run,
                           icon: Icon(glyph),
-                          label: Text(label, maxLines: 1),
+                          label: Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: labelStyle.copyWith(color: cs.onPrimary),
+                          ),
                         )
                       : OutlinedButton.icon(
                           key: key,
                           style: style,
                           onPressed: run,
                           icon: Icon(glyph),
-                          label: const Text(
+                          label: Text(
                             'Подробнее',
                             semanticsLabel: 'Подробности дня',
+                            softWrap: false,
+                            maxLines: 1,
+                            style: labelStyle.copyWith(color: cs.primary),
                           ),
                         ),
                 ),

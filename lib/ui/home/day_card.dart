@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -130,62 +132,75 @@ class DayCard extends StatelessWidget {
       fontWeight: JournalType.heading,
     );
     final place = focus != null ? _place(focus) : '';
-    // Высоту больше не измеряем в build: LayoutBuilder/Flexible ниже сами
-    // ужимают длинные названия, поэтому DayCard не запускает TextPainter на
-    // каждом кадре таймера.
-    final compact = folded || availableHeight < scale.scale(560);
-    final detailsBelow =
-        !folded && reason.isNotEmpty && availableHeight < scale.scale(440);
-    final summaryFg = detailsBelow ? cs.onSurface : fg;
-    final summaryBg = detailsBelow ? cs.surface : tone.bg;
+    final dense = availableHeight < scale.scale(560);
     final summary = Row(
+      key: const ValueKey('home-lesson-summary'),
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (focus != null) ...[
-          CookieIcon(
-            size: compact ? 48 : 56,
-            bg: summaryFg,
-            glyph: Text(
-              '${focus.number}',
-              style: tt.headlineSmall?.copyWith(
-                color: summaryBg,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-        ],
         Expanded(
           child: InkWell(
             onTap: focus == null
                 ? onOpenDay
                 : () => showLessonSheet(context, now, focus),
             borderRadius: BorderRadius.circular(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(caption, style: tt.labelLarge?.copyWith(color: summaryFg)),
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: titleStyle.copyWith(color: summaryFg),
+                if (focus != null) ...[
+                  CookieIcon(
+                    size: 48,
+                    bg: fg,
+                    glyph: Text(
+                      '${focus.number}',
+                      style: tt.headlineSmall?.copyWith(
+                        color: tone.bg,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: JournalLayout.space3),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(caption, style: tt.labelLarge?.copyWith(color: fg)),
+                      const SizedBox(height: JournalLayout.space1),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: titleStyle.copyWith(color: fg),
+                      ),
+                      if (place.isNotEmpty) ...[
+                        const SizedBox(height: JournalLayout.space1),
+                        Text(
+                          place,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.bodyMedium?.copyWith(color: fg),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-                if (place.isNotEmpty)
-                  Text(place, style: tt.bodyMedium?.copyWith(color: summaryFg)),
               ],
             ),
           ),
         ),
+        const SizedBox(width: JournalLayout.space2),
         IconButton(
           tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
-          color: summaryFg,
+          color: fg,
           style: IconButton.styleFrom(
-            backgroundColor: summaryFg.withValues(alpha: .09),
+            backgroundColor: fg.withValues(alpha: .09),
           ),
-          icon: Icon(
-            folded
-                ? Icons.keyboard_double_arrow_down_rounded
-                : Icons.keyboard_double_arrow_up_rounded,
+          icon: TweenAnimationBuilder<double>(
+            tween: Tween(end: folded ? .5 : 0),
+            duration: context.motion(Motion.medium),
+            curve: Motion.standard,
+            builder: (_, turns, icon) =>
+                Transform.rotate(angle: turns * 2 * math.pi, child: icon),
+            child: const Icon(Icons.keyboard_double_arrow_up_rounded),
           ),
           onPressed: () {
             Haptics.selection();
@@ -397,7 +412,7 @@ class DayCard extends StatelessWidget {
                 child: _CountdownDigits(
                   value: showHours ? '$hours:$minuteDigits' : minuteDigits,
                   style: digits,
-                  compact: compact,
+                  compact: dense,
                 ),
               ),
             ),
@@ -412,250 +427,306 @@ class DayCard extends StatelessWidget {
         );
       },
     );
-    final timer = Semantics(
-      label: '$spokenDuration $reason в $endTime',
-      excludeSemantics: true,
-      child: constrainedVertically
-          ? LayoutBuilder(
-              builder: (context, box) => ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 92),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: SizedBox(width: box.maxWidth, child: timerRow),
+    final timer = constrainedVertically
+        ? LayoutBuilder(
+            builder: (context, box) => ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 92),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(width: box.maxWidth, child: timerRow),
+              ),
+            ),
+          )
+        : timerRow;
+    final compactTimer = Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: DecoratedBox(
+        key: const ValueKey('home-compact-countdown'),
+        decoration: BoxDecoration(
+          color: fg,
+          borderRadius: BorderRadius.circular(100),
+        ),
+        child: Padding(
+          padding: const JournalInsets.symmetric(
+            horizontal: JournalLayout.space3,
+            vertical: 6,
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$durationLabel $reason',
+              style: tt.labelMedium?.copyWith(color: tone.bg),
+            ),
+          ),
+        ),
+      ),
+    );
+    final timelineHeading = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: JournalLayout.space2,
+      children: [
+        Text(
+          'Ход дня',
+          style: tt.labelLarge?.copyWith(
+            color: fg,
+            fontWeight: JournalType.emphasis,
+          ),
+        ),
+        Text(
+          remaining > 0
+              ? 'ещё ${pairsText(remaining)} · до ${fmtMin(end ?? 0)}'
+              : 'Последний звонок в ${fmtMin(end ?? 0)}',
+          style: tt.labelLarge?.copyWith(color: fg),
+        ),
+      ],
+    );
+    final expandedMetrics = metrics?.call(tone, dense);
+    final foldedMetrics = metrics?.call(tone, false);
+    final expandedExtra = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!completeTimes && slots.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: cs.onSurface),
+              icon: const Icon(Icons.schedule_rounded),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => BellsPage(initialKey: store.bellKeyOn(now)),
                 ),
               ),
-            )
-          : timerRow,
+              label: const Text('Выбрать звонки'),
+            ),
+          ),
+        if (inLesson && next != null) ...[
+          const SizedBox(height: 16),
+          Material(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => showLessonSheet(context, now, next),
+              child: Padding(
+                padding: const JournalInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            [
+                              'Следующая пара',
+                              if (profile[next.number] case final upcoming?)
+                                fmtMin(upcoming.start),
+                            ].join(' · '),
+                            style: tt.labelMedium?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _title(next),
+                            style: tt.titleLarge?.copyWith(color: cs.onSurface),
+                          ),
+                          if (_place(next).isNotEmpty)
+                            Text(
+                              _place(next),
+                              style: tt.bodySmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    CookieIcon(
+                      icon: Icons.chevron_right_rounded,
+                      size: 40,
+                      bg: cs.surfaceContainerHigh,
+                      fg: cs.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
-    Widget heroContent() {
-      if (folded || reason.isEmpty) return summary;
-      if (detailsBelow) return timer;
-      if (sideBySide) {
-        return Row(
-          children: [
-            Expanded(child: summary),
-            const SizedBox(width: 16),
-            Expanded(child: timer),
-          ],
-        );
-      }
+    final duration = context.motion(Motion.medium);
+    Widget layout(double open) {
+      // A single accessible countdown survives the visual handoff. The
+      // treatments briefly overlap only at very low opacity, not full strength.
+      const showCompact = Interval(0, .56);
+      const showExpanded = Interval(.42, 1);
+      final compactLabel = 1 - showCompact.transform(open);
+      final expandedLabel = showExpanded.transform(open);
+      Widget countdown() => reason.isEmpty
+          ? const SizedBox.shrink()
+          : Semantics(
+              label: '$spokenDuration $reason в $endTime',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: JournalLayout.space3),
+                  _DayReveal(
+                    amount: 1 - open,
+                    opacity: compactLabel,
+                    child: compactTimer,
+                  ),
+                  _DayReveal(
+                    amount: open,
+                    opacity: expandedLabel,
+                    child: timer,
+                  ),
+                ],
+              ),
+            );
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [summary, timer],
+        children: [
+          HeroSurface(
+            tone: tone,
+            expansion: open,
+            tight: dense,
+            header: (fg) => header(fg, inLesson && current != null),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (sideBySide && reason.isNotEmpty)
+                  Row(
+                    children: [
+                      Expanded(child: summary),
+                      const SizedBox(width: JournalLayout.space4),
+                      Expanded(child: countdown()),
+                    ],
+                  )
+                else ...[
+                  summary,
+                  countdown(),
+                ],
+                if (end != null) ...[
+                  const SizedBox(height: JournalLayout.space2),
+                  if (!dense)
+                    _DayReveal(
+                      amount: open,
+                      child: Padding(
+                        padding: const JournalInsets.only(
+                          bottom: JournalLayout.space2,
+                        ),
+                        child: timelineHeading,
+                      ),
+                    ),
+                  DayBar(
+                    slots: slots,
+                    profile: profile,
+                    minute: minute,
+                    fg: fg,
+                    bg: tone.bg,
+                    expansion: dense ? 0 : open,
+                    onOpen: (slot) => showLessonSheet(context, now, slot),
+                  ),
+                ],
+                if (expandedMetrics != null)
+                  _DayReveal(
+                    amount: open,
+                    opacity: expandedLabel,
+                    child: Padding(
+                      padding: const JournalInsets.only(
+                        top: JournalLayout.space3,
+                      ),
+                      child: expandedMetrics,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const JournalInsets.symmetric(
+              horizontal: JournalLayout.inset,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (foldedMetrics != null)
+                  _DayReveal(
+                    amount: 1 - open,
+                    opacity: compactLabel,
+                    child: Padding(
+                      padding: const JournalInsets.only(
+                        top: JournalLayout.space3,
+                      ),
+                      child: foldedMetrics,
+                    ),
+                  ),
+                if (inLesson && current != null) ...[
+                  const SizedBox(height: 16),
+                  _LessonActions(date: now, slot: current, store: store),
+                  if (store.markFor(now, current.number) case final mark?)
+                    Padding(
+                      padding: const JournalInsets.only(top: 8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Pill(
+                          mark.label,
+                          tone: neutralTone(context),
+                          icon: markIcon(mark.label),
+                        ),
+                      ),
+                    ),
+                ],
+                _DayReveal(amount: open, child: expandedExtra),
+              ],
+            ),
+          ),
+        ],
       );
     }
 
-    final overview = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (end != null) ...[
-          if (!folded) SizedBox(height: compact ? 8 : 12),
-          if (!compact)
-            Padding(
-              padding: const JournalInsets.only(bottom: 8),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                children: [
-                  Text(
-                    'Ход дня',
-                    style: tt.labelLarge?.copyWith(
-                      color: fg,
-                      fontWeight: JournalType.emphasis,
-                    ),
-                  ),
-                  Text(
-                    remaining > 0
-                        ? 'ещё ${pairsText(remaining)} · до ${fmtMin(end)}'
-                        : 'Последний звонок в ${fmtMin(end)}',
-                    style: tt.labelLarge?.copyWith(color: fg),
-                  ),
-                ],
-              ),
-            ),
-          if (folded && reason.isNotEmpty) ...[
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: fg,
-                  borderRadius: BorderRadius.circular(100),
-                ),
-                padding: const JournalInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                child: Semantics(
-                  label: '$spokenDuration $reason в $endTime',
-                  excludeSemantics: true,
-                  child: Text(
-                    '$durationLabel $reason',
-                    style: tt.labelMedium?.copyWith(color: tone.bg),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-          ],
-          DayBar(
-            slots: slots,
-            profile: profile,
-            minute: minute,
-            fg: fg,
-            bg: tone.bg,
-            compact: compact,
-            onOpen: (slot) => showLessonSheet(context, now, slot),
-          ),
-        ],
-        if (metrics != null && !folded) ...[
-          SizedBox(height: compact ? 8 : 12),
-          metrics!(tone, compact),
-        ],
-      ],
-    );
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        HeroSurface(
-          tone: tone,
-          compact: folded,
-          tight: compact,
-          header: (fg) => header(fg, inLesson && current != null),
-          child: sideBySide && detailsBelow
-              ? Row(
-                  children: [
-                    Expanded(child: timer),
-                    const SizedBox(width: 16),
-                    Expanded(child: overview),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [heroContent(), overview],
-                ),
-        ),
-        Padding(
-          padding: const JournalInsets.symmetric(
-            horizontal: JournalLayout.inset,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (folded && metrics != null) ...[
-                const SizedBox(height: 12),
-                metrics!(tone, false),
-              ],
-              if (inLesson && current != null) ...[
-                const SizedBox(height: 16),
-                _LessonActions(date: now, slot: current, store: store),
-                if (store.markFor(now, current.number) case final mark?)
-                  Padding(
-                    padding: const JournalInsets.only(top: 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Pill(
-                        mark.label,
-                        tone: neutralTone(context),
-                        icon: markIcon(mark.label),
-                      ),
-                    ),
-                  ),
-              ],
-              if (detailsBelow) ...[const SizedBox(height: 12), summary],
-              if (!folded) ...[
-                if (!completeTimes && slots.isNotEmpty)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: cs.onSurface,
-                      ),
-                      icon: const Icon(Icons.schedule_rounded),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              BellsPage(initialKey: store.bellKeyOn(now)),
-                        ),
-                      ),
-                      label: const Text('Выбрать звонки'),
-                    ),
-                  ),
-                if (inLesson && next != null) ...[
-                  const SizedBox(height: 16),
-                  Material(
-                    color: cs.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(
-                      JournalLayout.cardRadius,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => showLessonSheet(context, now, next),
-                      child: Padding(
-                        padding: const JournalInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    [
-                                      'Следующая пара',
-                                      if (profile[next.number]
-                                          case final upcoming?)
-                                        fmtMin(upcoming.start),
-                                    ].join(' · '),
-                                    style: tt.labelMedium?.copyWith(
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _title(next),
-                                    style: tt.titleLarge?.copyWith(
-                                      color: cs.onSurface,
-                                    ),
-                                  ),
-                                  if (_place(next).isNotEmpty)
-                                    Text(
-                                      _place(next),
-                                      style: tt.bodySmall?.copyWith(
-                                        color: cs.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            CookieIcon(
-                              icon: Icons.chevron_right_rounded,
-                              size: 40,
-                              bg: cs.surfaceContainerHigh,
-                              fg: cs.onSurfaceVariant,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-    return MotionSize(
-      duration: Motion.medium,
-      curve: Motion.standard,
-      alignment: Alignment.topCenter,
-      child: content,
-    );
+    return duration == Duration.zero
+        ? layout(folded ? 0 : 1)
+        : TweenAnimationBuilder<double>(
+            tween: Tween(end: folded ? 0 : 1),
+            duration: duration,
+            curve: Motion.standard,
+            builder: (_, open, _) => layout(open),
+          );
   }
+}
+
+/// Reveals the existing child from its start edge instead of substituting an
+/// instant layout and stretching the outer card around the new snapshot.
+class _DayReveal extends StatelessWidget {
+  const _DayReveal({required this.amount, required this.child, this.opacity});
+
+  final double amount;
+  final double? opacity;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => amount == 0
+      ? const SizedBox.shrink()
+      : ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: amount,
+            child: IgnorePointer(
+              ignoring: amount < 1,
+              child: ExcludeSemantics(
+                excluding: amount < 1,
+                child: Opacity(opacity: opacity ?? amount, child: child),
+              ),
+            ),
+          ),
+        );
 }
 
 /// Меняются только новые цифры, без копии старого счётчика, промежуточных

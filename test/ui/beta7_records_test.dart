@@ -85,11 +85,8 @@ void main() {
         final body = find.byType(EmptyRecords);
         expect(body, findsOneWidget);
         expect(find.byType(ExpressiveState), findsNothing);
-        expect(find.text(heading), findsOneWidget);
-        expect(
-          find.descendant(of: body, matching: find.byIcon(illustration)),
-          findsOneWidget,
-        );
+        expect(find.text(heading).hitTestable(), findsOneWidget);
+        expect(find.byType(Scrollable), findsNothing);
         expect(
           find.descendant(
             of: body,
@@ -99,12 +96,18 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         final add = find.descendant(of: body, matching: find.text(action));
-        await Scrollable.ensureVisible(tester.element(add), alignment: .5);
-        await tester.pumpAndSettle();
         expect(add.hitTestable(), findsOneWidget);
         await tester.tap(add);
         await tester.pumpAndSettle();
         expect(find.text(dialog), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await open(tester, page, brightness: brightness);
+        expect(find.byType(Scrollable), findsNothing);
+        expect(
+          find.descendant(of: body, matching: find.byIcon(illustration)),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       }
     }
@@ -113,17 +116,32 @@ void main() {
   testWidgets('empty absence journal still opens semester details', (
     tester,
   ) async {
-    await open(tester, const AbsencesPage(), width: 320, height: 480, scale: 2);
-    final details = find.text('Подробнее о семестре');
-    await Scrollable.ensureVisible(tester.element(details), alignment: .5);
-    await tester.pumpAndSettle();
-    expect(details.hitTestable(), findsOneWidget);
-    await tester.tap(details);
-    await tester.pumpAndSettle();
-    expect(find.byType(EmptyRecords), findsOneWidget);
-    expect(find.text('Подробнее о семестре').hitTestable(), findsNothing);
-    expect(find.text('Настройки семестра'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    for (final brightness in Brightness.values) {
+      for (final height in [480.0, 380.0]) {
+        await open(
+          tester,
+          const AbsencesPage(),
+          brightness: brightness,
+          width: 320,
+          height: height,
+          scale: 2,
+        );
+        final details = find.text('Подробнее о семестре');
+        expect(details.hitTestable(), findsOneWidget);
+        expect(find.byType(Scrollable), findsNothing);
+        await tester.tap(details);
+        await tester.pumpAndSettle();
+        expect(find.byType(EmptyRecords), findsOneWidget);
+        expect(find.text('Период'), findsOneWidget);
+        expect(details.hitTestable(), findsNothing);
+        final settings = find.text('Настройки семестра');
+        expect(settings, findsOneWidget);
+        await Scrollable.ensureVisible(tester.element(settings), alignment: .5);
+        await tester.pumpAndSettle();
+        expect(settings.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
   });
 
   testWidgets('empty tasks keep their existing presentation', (tester) async {
