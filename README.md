@@ -11,7 +11,6 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 <p>
   <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.0"><img src="docs/readme/stable.svg" alt="Стабильная версия 1.1.0"></a>
   <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.3"><img src="docs/readme/beta.svg" alt="Бета-версия 1.1.1-beta.3"></a>
-  <a href="https://eugggeneee.github.io/journal/"><img src="docs/readme/website.svg" alt="Сайт Journal"></a>
 </p>
 <!-- release-badges:end -->
 
@@ -34,7 +33,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 ## Установка
 
-Две плашки релизов вверху показывают актуальные версии. «Сайт Journal» открывает страницу проекта с установкой и справкой.
+Две плашки релизов вверху показывают актуальные версии.
 
 Выберите [стабильный выпуск](https://github.com/eugggeneee/journal/releases/latest) или [бета-версию](https://github.com/eugggeneee/journal/releases?q=beta&expanded=true). Файлы находятся в **Assets** выбранного релиза.
 
