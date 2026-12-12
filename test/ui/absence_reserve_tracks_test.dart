@@ -7,6 +7,8 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
 import 'package:journal/ui/absences/absence_limit.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
+import 'package:journal/ui/kit/components/overview.dart';
+import 'package:journal/ui/kit/foundation/journal_theme.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -64,6 +66,17 @@ void main() {
       final monthly = _row('month');
       expect(Theme.of(tester.element(monthly)).brightness, brightness);
       expect(find.text('Запас часов'), findsOneWidget);
+      final hero = find.byKey(const ValueKey('reserve-hero'));
+      expect(tester.widget<HeroCard>(hero).expressive, isTrue);
+      final clip = find.descendant(of: hero, matching: find.byType(ClipRRect));
+      expect(
+        tester.widget<ClipRRect>(clip.first).borderRadius,
+        JournalLayout.heroShape,
+      );
+      expect(
+        find.descendant(of: monthly, matching: find.text('4 из 10 ч')),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: monthly, matching: find.text('6 ч')),
         findsOneWidget,
@@ -78,11 +91,21 @@ void main() {
       final period = store.semesterOn(today());
       final expected = period.upcoming ? 72 : 68;
       expect(_value(tester, 'semester'), expected / 72);
+      expect(
+        tester.getSize(_fill('month')).width / .6,
+        closeTo(tester.getSize(_fill('semester')).width / (expected / 72), .01),
+      );
       await tester.tap(
         find.descendant(of: semester, matching: find.text('За семестр')),
       );
       await tester.pumpAndSettle();
-      expect(find.text(period.title), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(period.title),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Настройки семестра'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -97,49 +120,54 @@ void main() {
     tester.view.physicalSize = const Size(320, 480);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.themeFor('auto', Brightness.dark),
-        builder: (context, navigator) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: const TextScaler.linear(2),
-            disableAnimations: true,
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(brightness),
+          theme: AppTheme.themeFor('auto', brightness),
+          builder: (context, navigator) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2),
+              disableAnimations: true,
+            ),
+            child: navigator!,
           ),
-          child: navigator!,
-        ),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: LimitCounters(
-              monthHours: 7,
-              semesterHours: 75,
-              semester: semesterFor(today(), {}),
-              onSemesterTap: () {},
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: LimitCounters(
+                monthHours: 7,
+                semesterHours: 75,
+                semester: semesterFor(today(), {}),
+                onSemesterTap: () {},
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Близко к лимиту'), findsOneWidget);
-    expect(find.text('Превышено на 3 часа'), findsOneWidget);
-    expect(find.text('3 ч'), findsOneWidget);
-    expect(find.text('0 ч'), findsOneWidget);
-    expect(_value(tester, 'month'), .3);
-    expect(_value(tester, 'semester'), 1);
-    expect(
-      find.ancestor(
-        of: _fill('month'),
-        matching: find.byWidgetPredicate(
-          (w) => w is TweenAnimationBuilder<double>,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Близко к лимиту'), findsOneWidget);
+      expect(find.text('Превышено на 3 часа'), findsOneWidget);
+      expect(find.text('3 ч'), findsOneWidget);
+      expect(find.text('0 ч'), findsOneWidget);
+      expect(find.text('7 из 10 ч'), findsOneWidget);
+      expect(find.text('75 из 72 ч'), findsOneWidget);
+      expect(_value(tester, 'month'), .3);
+      expect(_value(tester, 'semester'), 1);
+      expect(
+        find.ancestor(
+          of: _fill('month'),
+          matching: find.byWidgetPredicate(
+            (w) => w is TweenAnimationBuilder<double>,
+          ),
         ),
-      ),
-      findsNothing,
-    );
-    final termTitle = find.text('За семестр');
-    await tester.ensureVisible(termTitle);
-    await tester.pumpAndSettle();
-    expect(termTitle.hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
+        findsNothing,
+      );
+      final termTitle = find.text('За семестр');
+      await tester.ensureVisible(termTitle);
+      await tester.pumpAndSettle();
+      expect(termTitle.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets(

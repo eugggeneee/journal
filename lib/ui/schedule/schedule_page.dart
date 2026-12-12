@@ -19,6 +19,7 @@ import 'calendar_grid.dart';
 import 'day_actions.dart';
 import 'marks.dart';
 import 'day_view.dart';
+import 'schedule_date_heading.dart';
 import 'week_view.dart';
 import 'teacher_schedule_page.dart';
 
@@ -393,6 +394,7 @@ class _SchedulePageState extends State<SchedulePage>
       });
     }
     final cs = context.cs;
+    final compact = ScheduleDateHeading.compactOf(context);
     final header = SafeArea(
       bottom: false,
       child: Padding(
@@ -413,12 +415,13 @@ class _SchedulePageState extends State<SchedulePage>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Расписание · ${store.settings.group}',
-                          style: context.tt.labelMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
+                        if (!compact)
+                          Text(
+                            'Расписание · ${store.settings.group}',
+                            style: context.tt.labelMedium?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
                           ),
-                        ),
                         Row(
                           children: [
                             Flexible(
@@ -426,9 +429,13 @@ class _SchedulePageState extends State<SchedulePage>
                                 fit: BoxFit.scaleDown,
                                 child: Text(
                                   week ? _weekTitle : monthYear(_selected),
-                                  style: context.tt.headlineLarge?.copyWith(
-                                    fontWeight: JournalType.heading,
-                                  ),
+                                  style:
+                                      (compact
+                                              ? context.tt.titleMedium
+                                              : context.tt.headlineLarge)
+                                          ?.copyWith(
+                                            fontWeight: JournalType.heading,
+                                          ),
                                 ),
                               ),
                             ),
@@ -493,7 +500,7 @@ class _SchedulePageState extends State<SchedulePage>
     );
 
     final strip = SizedBox(
-      height: 76,
+      height: compact ? 60 : 76,
       child: PageView.builder(
         controller: _strip,
         itemCount: _weekIndex(_total - 1) + 1,

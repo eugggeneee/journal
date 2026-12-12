@@ -42,12 +42,21 @@ class _ClockProbeState extends State<_ClockProbe>
 
 void main() {
   testWidgets(
-    'при handoff часы меняются один раз, скрытые вкладки не просыпаются',
+    'на первом интерактивном кадре время свежее, скрытые вкладки не просыпаются',
     (tester) async {
       final a = _ClockLog();
       final b = _ClockLog();
       final c = _ClockLog();
-      final tabs = [_ClockProbe(a), _ClockProbe(b), _ClockProbe(c)];
+      final tapTimes = <DateTime?>[];
+      final tabs = [
+        _ClockProbe(a),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => tapTimes.add(b.wakes.lastOrNull?.$1),
+          child: _ClockProbe(b),
+        ),
+        _ClockProbe(c),
+      ];
       late StateSetter update;
       var selected = 0;
       await tester.pumpWidget(
@@ -83,8 +92,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 45));
       expect(b.wakes, isEmpty);
       b.now = DateTime(2026, 12, 12, 0, 3);
-      await tester.pump(const Duration(milliseconds: 80));
+      final incoming = find.byKey(const ValueKey('tab-1')).hitTestable();
+      // Время меняется в движении, но входящая вкладка ещё не получает
+      // ввод и её таймер не работает — даже непосредственно перед финишем.
+      await tester.pump(Motion.dayPage - const Duration(milliseconds: 46));
+      expect(b.wakes, isEmpty);
+      expect(incoming, findsNothing);
+      final center = tester.getCenter(find.byType(TabSwitcher));
+      await tester.tapAt(center);
+      expect(tapTimes, isEmpty);
+      expect(a.wakes, hasLength(3));
+
+      // Первый кадр после срока перелистывания одновременно включает ввод
+      // и считывает свежую дату. Один запоздалый тик не считается успехом.
+      await tester.pump(const Duration(milliseconds: 2));
+      expect(incoming, findsOneWidget);
       expect(b.wakes, [(b.now, false)]);
+      await tester.tapAt(center);
+      expect(tapTimes, [b.now]);
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       expect(a.wakes, hasLength(3));

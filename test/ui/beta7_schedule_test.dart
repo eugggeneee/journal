@@ -6,6 +6,7 @@ import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/schedule/day_view.dart';
+import 'package:journal/ui/schedule/schedule_date_heading.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_card.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
@@ -34,6 +35,7 @@ class _Repo extends ScheduleRepo {
   _Repo(super.store);
   DayStatus status = DayStatus.ok;
   bool cachedOffline = false;
+  bool empty = false;
   Completer<void>? wait;
   final refreshed = <DateTime>[];
 
@@ -49,7 +51,7 @@ class _Repo extends ScheduleRepo {
       schedule: DaySchedule(
         date: date,
         group: store.settings.group,
-        slots: _slots,
+        slots: empty ? const [] : _slots,
         fetchedAt: date,
       ),
     );
@@ -202,9 +204,16 @@ void main() {
           final expected = status == DayStatus.archiveUnavailable && scale == 1
               ? 'Старое расписание не сохранено на устройстве, а сайт его больше не публикует.'
               : action;
+          final control = find.byKey(
+            ValueKey(
+              expected == 'Подробности дня'
+                  ? 'schedule-state-details'
+                  : 'schedule-state-primary',
+            ),
+          );
           expect(
             find.text(expected).hitTestable().evaluate().isNotEmpty ||
-                find.byTooltip(expected).hitTestable().evaluate().isNotEmpty,
+                control.hitTestable().evaluate().isNotEmpty,
             isTrue,
             reason: '$status at $size and text ×$scale',
           );
@@ -247,7 +256,7 @@ void main() {
       );
       expect(find.text('Выходной').hitTestable(), findsOneWidget);
       expect(find.text('Данные расписания дня'), findsNothing);
-      final details = find.byTooltip('Подробности дня');
+      final details = find.byKey(const ValueKey('schedule-state-details'));
       expect(details.hitTestable(), findsOneWidget);
       await tester.tap(details);
       await tester.pumpAndSettle();
@@ -281,6 +290,121 @@ void main() {
     },
   );
 
+  testWidgets(
+    'дата и её геометрия совпадают у всех состояний и заполненного дня',
+    (tester) async {
+      final controller = ScheduleController();
+      final heading = find.descendant(
+        of: find.byType(ScheduleDateHeading),
+        matching: find.byType(Text),
+      );
+      for (final (size, scale) in [
+        (const Size(402, 874), 1.0),
+        (const Size(320, 568), 2.0),
+        (const Size(480, 320), 2.0),
+      ]) {
+        for (final brightness in Brightness.values) {
+          Rect? baseline;
+          TextStyle? style;
+          for (final (status, empty) in [
+            (DayStatus.ok, false),
+            (DayStatus.ok, true),
+            (DayStatus.dayOff, true),
+            (DayStatus.notPublished, true),
+            (DayStatus.noGroup, true),
+            (DayStatus.archiveUnavailable, true),
+            (DayStatus.offline, true),
+            (DayStatus.error, true),
+          ]) {
+            repo.status = status;
+            repo.empty = empty;
+            await screen(
+              tester,
+              SchedulePage(
+                key: ValueKey((status, empty, size, brightness)),
+                controller: controller,
+              ),
+              size: size,
+              scale: scale,
+              brightness: brightness,
+              bottomNavigationBar: const SizedBox(height: 56),
+            );
+            final text = tester.widget<Text>(heading);
+            final rect = tester.getRect(heading);
+            if (!empty) {
+              baseline = rect;
+              style = text.style;
+            } else {
+              expect(
+                rect,
+                baseline,
+                reason: '$status at $size with ×$scale text',
+              );
+              expect(text.style, style);
+              expect(
+                find.byKey(const ValueKey('fixed-schedule-panel')),
+                findsOneWidget,
+              );
+              if (scale == 1) {
+                expect(
+                  find.byKey(const ValueKey('schedule-solar-fan')),
+                  findsOneWidget,
+                );
+              }
+            }
+            expect(tester.takeException(), isNull);
+          }
+        }
+      }
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
+
+  testWidgets('декор уступает место кнопкам 48 dp на коротком экране', (
+    tester,
+  ) async {
+    repo.status = DayStatus.dayOff;
+    final controller = ScheduleController();
+    store.putSchedule(
+      DaySchedule(
+        date: DateTime(2026, 11, 19),
+        group: store.settings.group,
+        slots: _slots,
+        fetchedAt: date,
+      ),
+    );
+    for (final (size, scale, showFan) in [
+      (const Size(402, 874), 1.0, true),
+      (const Size(320, 480), 2.0, false),
+      (const Size(480, 320), 2.0, false),
+    ]) {
+      await screen(
+        tester,
+        SchedulePage(controller: controller),
+        size: size,
+        scale: scale,
+        brightness: Brightness.dark,
+        bottomNavigationBar: const SizedBox(height: 56),
+      );
+      controller.jumpTo(date);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('schedule-solar-fan')),
+        showFan ? findsOneWidget : findsNothing,
+      );
+      for (final key in ['schedule-state-primary', 'schedule-state-details']) {
+        final button = find.byKey(ValueKey(key));
+        expect(button.hitTestable(), findsOneWidget);
+        expect(tester.getSize(button).width, greaterThanOrEqualTo(48));
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+      }
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
   testWidgets('загрузка не выдаёт ожидание за отсутствие пар', (tester) async {
     final gate = repo.wait = Completer<void>();
     await screen(
@@ -289,6 +413,8 @@ void main() {
       brightness: Brightness.dark,
     );
     expect(find.text('Загружаем расписание дня…'), findsOneWidget);
+    expect(find.byType(ScheduleDateHeading), findsOneWidget);
+    expect(find.byKey(const ValueKey('schedule-solar-fan')), findsOneWidget);
     expect(find.text('Ещё не готово'), findsNothing);
     expect(find.byType(LessonCard), findsNothing);
     gate.complete();
