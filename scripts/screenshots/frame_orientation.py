@@ -3,7 +3,7 @@ from pathlib import Path
 import time
 
 MARKS = ((237,25,25), (33,233,52), (35,73,237), (230,212,43))
-POSITIONS = ((.23,.23), (.77,.23), (.23,.77), (.77,.77))
+POSITIONS = ((.10,.14), (.90,.14), (.10,.86), (.90,.86))
 
 
 class NativeFrame:

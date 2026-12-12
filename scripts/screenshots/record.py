@@ -11,6 +11,7 @@ from threading import Thread
 
 from landscape_spec import PROFILES, device as landscape_device
 from frame_orientation import NativeFrame
+from rotate_device import prepare_rotation, rotate_device
 
 
 def run(*args):
@@ -53,6 +54,8 @@ def create_device(model):
 
 
 def capture(app, output, profile=None):
+    if profile:
+        prepare_rotation()
     device, info = create_device(PROFILES[profile]['model'] if profile else 'iPhone 17')
     if profile:
         info = landscape_device(profile)
@@ -76,6 +79,8 @@ def capture(app, output, profile=None):
                 def take():
                     run('xcrun', 'simctl', 'io', device, 'screenshot', str(dest))
                 if probe:
+                    if orientation.raw_size is None:
+                        rotate_device(device)
                     orientation.capture_probe(dest, take)
                 else:
                     time.sleep(.25)

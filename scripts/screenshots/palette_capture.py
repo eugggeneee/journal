@@ -14,6 +14,7 @@ from threading import Thread
 from landscape_spec import PROFILES, device as landscape_device
 from record import create_device, run
 from frame_orientation import NativeFrame
+from rotate_device import prepare_rotation, rotate_device
 
 
 def replace(text, old, new):
@@ -74,6 +75,8 @@ def native_size(path):
 
 def capture(app, output, palettes, model, landscape):
     began = time.monotonic()
+    if landscape:
+        prepare_rotation()
     udid, info = create_device(PROFILES[model]['model'])
     portrait = model == 'iphone'
     roots = {palette: output / palette for palette in palettes}
@@ -111,6 +114,8 @@ def capture(app, output, palettes, model, landscape):
                 def take():
                     run('xcrun', 'simctl', 'io', udid, 'screenshot', str(dest))
                 if probe:
+                    if orientation.raw_size is None:
+                        rotate_device(udid)
                     orientation.capture_probe(dest, take)
                 else:
                     time.sleep(.25)
