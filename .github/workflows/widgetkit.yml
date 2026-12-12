@@ -43,7 +43,15 @@ jobs:
           set -euo pipefail
           flutter build ios --simulator --debug --no-codesign --no-pub
           python3 scripts/widgets/prepare_ios_archive.py build/ios/iphonesimulator/Runner.app ios/JournalWidgets/JournalWidgetGroups.entitlements
+      - name: Подготовить распознавание кадров без нагрузки симулятора
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 -c 'import subprocess,sys; subprocess.run(sys.argv[1:],check=True,timeout=240)' \
+            xcrun swiftc -Onone scripts/widgets/ios/SpringBoardVision.swift -o "$RUNNER_TEMP/springboard-vision"
       - name: Установить на iPhone 17 и проверить групповой снимок
+        env:
+          JOURNAL_SPRINGBOARD_VISION: ${{ runner.temp }}/springboard-vision
         run: |
           set -euo pipefail
           python3 scripts/widgets/smoke_ios.py build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/widgetkit-proof" --springboard

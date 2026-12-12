@@ -1,5 +1,6 @@
 """Opt-in real Home placement after AX failure; never counts a preview as a placement."""
 import json
+import os
 import signal
 import subprocess
 import time
@@ -79,9 +80,16 @@ def safe_home_background(data):
 class VisionCapture:
     def __init__(self, tool_probe, compiler_folder):
         self.shared = tool_probe
-        self.binary = compiler_folder/'springboard-vision'
-        swift = Path(__file__).with_name('ios')/'SpringBoardVision.swift'
-        subprocess.run(['xcrun','swiftc','-O',str(swift),'-o',str(self.binary)],check=True,timeout=70)
+        prebuilt = os.environ.get('JOURNAL_SPRINGBOARD_VISION')
+        if prebuilt:
+            self.binary = Path(prebuilt)
+            if not self.binary.is_file() or not os.access(self.binary, os.X_OK):
+                raise UnexpectedNativeDisplay('Native Vision precompile did not produce an executable')
+        else:
+            self.binary = compiler_folder/'springboard-vision'
+            swift = Path(__file__).with_name('ios')/'SpringBoardVision.swift'
+            subprocess.run(['xcrun','swiftc','-Onone',str(swift),'-o',str(self.binary)],
+                           check=True,timeout=240)
 
     def visit(self, label):
         n = len(self.shared.visits)
