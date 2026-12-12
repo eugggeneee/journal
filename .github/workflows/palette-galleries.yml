@@ -90,10 +90,10 @@ jobs:
         name: Снять, собрать и упаковать палитры
         run: |
           set -euo pipefail
-          flags=()
-          if [[ "$LANDSCAPE" == true ]]; then flags+=(--landscape); fi
+          set --
+          if [[ "$LANDSCAPE" == true ]]; then set -- --landscape; fi
           if [[ -n "$PALETTES" ]]; then
-            time python3 scripts/screenshots/palette_capture.py capture-app "$RUNNER_TEMP/native" "$PALETTES" "${flags[@]}"
+            time python3 scripts/screenshots/palette_capture.py capture-app "$RUNNER_TEMP/native" "$PALETTES" "$@"
           fi
           python3 -m venv "$RUNNER_TEMP/gallery-venv"
           export PATH="$RUNNER_TEMP/gallery-venv/bin:$PATH"
@@ -106,8 +106,8 @@ jobs:
               cp "$FLUTTER_ROOT/bin/cache/artifacts/material_fonts/Roboto-$face.ttf" "$JOURNAL_FONT_DIR/roboto-$lower.ttf"
             done
           fi
-          if [[ "$FRAMES" == true ]]; then flags+=(--standalone-frames); fi
-          time python3 scripts/screenshots/palette_archive.py "$RUNNER_TEMP/native" "$RUNNER_TEMP/archives" capture-app "$TAG" "$SOURCE_SHA" "$GALLERY_CHANNEL" "$PALETTES" "${flags[@]}"
+          if [[ "$FRAMES" == true ]]; then set -- "$@" --standalone-frames; fi
+          time python3 scripts/screenshots/palette_archive.py "$RUNNER_TEMP/native" "$RUNNER_TEMP/archives" capture-app "$TAG" "$SOURCE_SHA" "$GALLERY_CHANNEL" "$PALETTES" "$@"
       - if: matrix.palettes != '' || matrix.frames
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
