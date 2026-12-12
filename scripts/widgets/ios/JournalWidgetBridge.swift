@@ -28,9 +28,9 @@ enum JournalWidgetBridge {
         let messenger = FlutterMethodChannel(name: "journal/widgets", binaryMessenger: registrar.messenger())
         channel = messenger
         dartReady = false
-        if fixtureEnabled, let bytes = try? JSONEncoder().encode(JournalWidgetSnapshot.sample(at: Date())) {
-            _ = write(bytes)
-        }
+#if targetEnvironment(simulator)
+        if fixtureEnabled { seedSimulatorFixture() }
+#endif
         messenger.setMethodCallHandler { call, result in
             switch call.method {
             case "initialAction":
@@ -53,6 +53,35 @@ enum JournalWidgetBridge {
             }
         }
     }
+
+#if targetEnvironment(simulator)
+    private static func seedSimulatorFixture() {
+        guard let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        else { return }
+        let witness = cache.appendingPathComponent("journal-widget-fixture-report.json")
+        var report: [String: Any] = ["schema": "journal-widget-fixture-witness/v1"]
+        defer {
+            try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+            if let bytes = try? JSONSerialization.data(withJSONObject: report) {
+                try? bytes.write(to: witness, options: .atomic)
+            }
+        }
+        guard let file = JournalWidgetSnapshot.file() else {
+            report["status"] = "app-group-unavailable"
+            return
+        }
+        report["snapshotPath"] = file.path
+        guard let bytes = try? JSONEncoder().encode(JournalWidgetSnapshot.sample(at: Date())) else {
+            report["status"] = "fixture-encode-failed"
+            return
+        }
+        guard write(bytes) else {
+            report["status"] = "app-group-write-failed"
+            return
+        }
+        report["status"] = (try? Data(contentsOf: file)) == bytes ? "written-and-read" : "app-group-read-failed"
+    }
+#endif
 
     private static func write(_ data: Data) -> Bool {
         guard let destination = JournalWidgetSnapshot.file() else { return false }

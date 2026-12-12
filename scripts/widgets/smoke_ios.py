@@ -3,6 +3,7 @@
 import hashlib
 import json
 import plistlib
+import re
 import subprocess
 import sys
 import time
@@ -21,12 +22,55 @@ def sim(*arguments):
                                    text=True, timeout=180).strip()
 
 
-def group_container(udid):
-    text = sim('get_app_container', udid, APP_ID, GROUP)
-    folder = Path(text)
-    if not folder.is_dir():
-        raise ValueError(f'No simulator App Group for {APP_ID}')
-    return folder
+SNAPSHOT = 'widget-snapshot-v1.json'
+WITNESS = 'journal-widget-fixture-report.json'
+WITNESS_SCHEMA = 'journal-widget-fixture-witness/v1'
+
+
+def verify_location(container, reported):
+    # The app declares a real OS-returned Group container. Map the verified
+    # suffix into this exact simulator, never use arbitrary paths from the app.
+    if not isinstance(reported, str):
+        raise ValueError('Foundation did not report an App Group location')
+    candidate = Path(reported)
+    parts = candidate.parts
+    if (not candidate.is_absolute() or len(parts) < 6
+            or parts[-5:-2] != ('Containers', 'Shared', 'AppGroup') or parts[-1] != SNAPSHOT
+            or not re.fullmatch(r'[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}', parts[-2])):
+        raise ValueError('Foundation location is not a shared AppGroup snapshot')
+    if container.parts[-4:-1] != ('Containers', 'Data', 'Application'):
+        raise ValueError('Unrecognized Simulator private app-data path')
+    sim_root = container.parents[3].resolve()
+    shared = (sim_root / 'Containers' / 'Shared' / 'AppGroup' / parts[-2] / SNAPSHOT).resolve()
+    if not shared.is_relative_to(sim_root / 'Containers' / 'Shared' / 'AppGroup'):
+        raise ValueError('App Group path escaped the Simulator')
+    # Simulator normally provides the host absolute path. A translated iOS
+    # mobile path is accepted only through the verified suffix on this device.
+    if candidate.resolve() != shared and not any(
+            candidate.is_relative_to(Path(prefix)) for prefix in ('/var/mobile', '/private/var/mobile')):
+        raise ValueError('App Group belongs to another Simulator')
+    return shared
+
+
+def witness_path(udid):
+    data = Path(sim('get_app_container', udid, APP_ID, 'data'))
+    if not data.is_dir():
+        raise ValueError('Simulator did not expose a private app data directory')
+    return data, data / 'Library' / 'Caches' / WITNESS
+
+
+def read_fixture(udid):
+    data, witness = witness_path(udid)
+    end = time.monotonic() + 100
+    while not witness.is_file() and time.monotonic() < end:
+        time.sleep(.5)
+    if not witness.is_file():
+        raise ValueError('Runner did not produce the simulator app-group witness')
+    report = json.loads(witness.read_bytes())
+    status = report.get('status')
+    if report.get('schema') != WITNESS_SCHEMA or status != 'written-and-read':
+        raise ValueError(f'Native Foundation App Group check failed: {status}')
+    return verify_location(data.resolve(), report.get('snapshotPath')).read_bytes()
 
 
 def run(bundle, output, springboard=False):
@@ -40,11 +84,7 @@ def run(bundle, output, springboard=False):
         stage = 'launch fixture'
         sim('launch', udid, APP_ID, '--journal-widget-fixture')
         stage = 'read App Group fixture'
-        snapshot = group_container(udid) / 'widget-snapshot-v1.json'
-        started = time.monotonic()
-        while not snapshot.is_file() and time.monotonic() - started < 60:
-            time.sleep(.5)
-        raw = snapshot.read_bytes()
+        raw = read_fixture(udid)
         value = json.loads(raw)
         assert value['v'] == 1 and value['configured'] and len(value['days']) == 7
         assert value['validUntil'] > value['generatedAt']
