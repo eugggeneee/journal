@@ -37,6 +37,14 @@ class WeekView extends StatefulWidget {
 
 class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   final _states = <DateTime, DayState>{};
+  final _horizontal = ScrollController();
+
+  @override
+  void dispose() {
+    _horizontal.dispose();
+    super.dispose();
+  }
+
   (DateTime, String, int)? _request;
   late DateTime _clock = journalNow();
   int _generation = 0;
@@ -268,109 +276,171 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
               ),
             ],
           ),
-          SizedBox(
-            height: pairGrid ? 52 : 64,
-            child: Row(
-              children: [
-                if (!pairGrid) const SizedBox(width: calendarGutter),
-                for (final d in days)
-                  Expanded(
-                    child: pairGrid
-                        ? _WeekPill(
-                            date: d,
-                            selected: sameDay(d, widget.selected),
-                            onTap: () => widget.onOpenDay(d),
-                          )
-                        : CalendarDate(
-                            date: d,
-                            selected: sameDay(d, widget.selected),
-                            onTap: () => widget.onOpenDay(d),
-                          ),
-                  ),
-              ],
-            ),
-          ),
-          const CalendarDateDivider(),
           Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (!pairGrid)
-                        SizedBox(
-                          width: calendarGutter,
-                          child: Padding(
-                            padding: const JournalInsets.only(top: 6),
-                            child: Text(
-                              'День',
-                              style: context.tt.labelSmall?.copyWith(
-                                color: cs.onSurfaceVariant,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                // Keep all seven readable/tappable on a phone. Scroll the
+                // headings and grid together instead of shrinking the cells.
+                final minimum =
+                    (pairGrid ? 0.0 : calendarGutter) +
+                    7 * math.max(92.0, 70 * scale);
+                final width = math.max(box.maxWidth, minimum);
+                return Scrollbar(
+                  controller: _horizontal,
+                  thumbVisibility: width > box.maxWidth,
+                  notificationPredicate: (n) =>
+                      n.metrics.axis == Axis.horizontal,
+                  child: SingleChildScrollView(
+                    key: const ValueKey('weekly-horizontal-grid'),
+                    controller: _horizontal,
+                    primary: false,
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: width,
+                      height: box.maxHeight,
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: pairGrid ? 52 : 64,
+                            child: Row(
+                              children: [
+                                if (!pairGrid)
+                                  const SizedBox(width: calendarGutter),
+                                for (final d in days)
+                                  Expanded(
+                                    child: pairGrid
+                                        ? _WeekPill(
+                                            date: d,
+                                            selected: sameDay(
+                                              d,
+                                              widget.selected,
+                                            ),
+                                            onTap: () => widget.onOpenDay(d),
+                                          )
+                                        : CalendarDate(
+                                            date: d,
+                                            selected: sameDay(
+                                              d,
+                                              widget.selected,
+                                            ),
+                                            onTap: () => widget.onOpenDay(d),
+                                          ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const CalendarDateDivider(),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (!pairGrid)
+                                        SizedBox(
+                                          width: calendarGutter,
+                                          child: Padding(
+                                            padding: const JournalInsets.only(
+                                              top: 6,
+                                            ),
+                                            child: Text(
+                                              'День',
+                                              style: context.tt.labelSmall
+                                                  ?.copyWith(
+                                                    color: cs.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      for (var i = 0; i < 7; i++)
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: extras(i),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  if (pairGrid)
+                                    for (final number in numbers)
+                                      IntrinsicHeight(
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            for (
+                                              var i = 0;
+                                              i < days.length;
+                                              i++
+                                            )
+                                              Expanded(
+                                                child: Builder(
+                                                  builder: (context) {
+                                                    final slot = slots[i]
+                                                        .where(
+                                                          (slot) =>
+                                                              slot.number ==
+                                                              number,
+                                                        )
+                                                        .firstOrNull;
+                                                    final bell = slot == null
+                                                        ? null
+                                                        : store.bellFor(
+                                                            days[i],
+                                                            number,
+                                                          );
+                                                    if (slot == null ||
+                                                        bell == null)
+                                                      return const SizedBox.shrink();
+                                                    final date = days[i];
+                                                    return _WeekGridEvent(
+                                                      date: date,
+                                                      slot: slot,
+                                                      start: bell.start,
+                                                      live:
+                                                          i == todayIndex &&
+                                                          minute >=
+                                                              bell.start &&
+                                                          minute < bell.end,
+                                                      store: store,
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      )
+                                  else
+                                    CalendarBand(
+                                      start: start,
+                                      end: end,
+                                      columns: 7,
+                                      minute: minute,
+                                      todayColumn: todayIndex,
+                                      pixelsPerMinute: scale,
+                                      child: Row(
+                                        children: [
+                                          for (var i = 0; i < 7; i++)
+                                            dayColumn(i),
+                                        ],
+                                      ),
+                                    ),
+                                  const SizedBox(height: 16),
+                                ],
                               ),
                             ),
                           ),
-                        ),
-                      for (var i = 0; i < 7; i++)
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: extras(i),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (pairGrid)
-                    for (final number in numbers)
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < days.length; i++)
-                              Expanded(
-                                child: Builder(
-                                  builder: (context) {
-                                    final slot = slots[i]
-                                        .where((slot) => slot.number == number)
-                                        .firstOrNull;
-                                    final bell = slot == null
-                                        ? null
-                                        : store.bellFor(days[i], number);
-                                    if (slot == null || bell == null)
-                                      return const SizedBox.shrink();
-                                    final date = days[i];
-                                    return _WeekGridEvent(
-                                      date: date,
-                                      slot: slot,
-                                      start: bell.start,
-                                      live:
-                                          i == todayIndex &&
-                                          minute >= bell.start &&
-                                          minute < bell.end,
-                                      store: store,
-                                    );
-                                  },
-                                ),
-                              ),
-                          ],
-                        ),
-                      )
-                  else
-                    CalendarBand(
-                      start: start,
-                      end: end,
-                      columns: 7,
-                      minute: minute,
-                      todayColumn: todayIndex,
-                      pixelsPerMinute: scale,
-                      child: Row(
-                        children: [for (var i = 0; i < 7; i++) dayColumn(i)],
+                        ],
                       ),
                     ),
-                  const SizedBox(height: 16),
-                ],
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ],

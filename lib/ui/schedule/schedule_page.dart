@@ -6,7 +6,6 @@ import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
-import '../kit/components/expressive.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
@@ -78,15 +77,16 @@ class _SchedulePageState extends State<SchedulePage>
   int get _total => dayDiff(_last, _first) + 1;
   int _refresh = 0;
   Timer? _midnight;
-  bool _wasWide = false;
   bool _wasWeek = false;
-  double _wideDrag = 0;
   int _pageTrip = 0;
   int? _requestedPage;
   int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
 
   late DateTime _base = today();
-  late PageController _pc = PageController(keepPage: false, initialPage: _back);
+  late final PageController _pc = PageController(
+    keepPage: false,
+    initialPage: _back,
+  );
   final _stripKey = GlobalKey(debugLabel: 'schedule-week-strip');
   late final _strip = PageController(
     keepPage: false,
@@ -101,7 +101,7 @@ class _SchedulePageState extends State<SchedulePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.controller.attach(_jumpTo);
+    widget.controller.attach(_openLinkedDay);
     _scheduleMidnight();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -145,11 +145,6 @@ class _SchedulePageState extends State<SchedulePage>
     if (followedToday) _jumpTo(current);
   }
 
-  /// Ровно та же граница используется в build для переключателя «День / Неделя».
-  bool get _wideLayout =>
-      MediaQuery.sizeOf(context).width >= 720 &&
-      !ScheduleDateHeading.shortLandscapeOf(context);
-
   /// После возврата к одному дню страница и лента дат снова ставятся на выбранный день.
   void _restoreDayPage() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -176,12 +171,19 @@ class _SchedulePageState extends State<SchedulePage>
     StoreScope.of(context).setWeekView(false);
   }
 
+  void _openLinkedDay(DateTime d) {
+    if (!mounted) return;
+    final store = StoreScope.of(context);
+    if (store.settings.weekView) store.setWeekView(false);
+    _jumpTo(d);
+  }
+
   void _jumpTo(DateTime d) {
     if (!mounted) return;
     final idx = _indexOf(d);
     if (_indexOf(_selected) != idx) Haptics.selection();
     _selectDate(idx);
-    if (_wideLayout) return;
+    if (StoreScope.of(context).settings.weekView) return;
     final trip = ++_pageTrip;
     _requestedPage = idx;
     if (_pc.hasClients) {
@@ -308,6 +310,12 @@ class _SchedulePageState extends State<SchedulePage>
         () => showBellsSheet(context, date),
       ),
       (
+        store.settings.weekView ? 'Показать день' : 'Показать неделю',
+        Icons.view_week_outlined,
+        'Расписание',
+        () => store.setWeekView(!store.settings.weekView),
+      ),
+      (
         'Обновить расписание',
         Icons.refresh_rounded,
         'Расписание',
@@ -406,14 +414,11 @@ class _SchedulePageState extends State<SchedulePage>
     final store = StoreScope.of(context);
     final marked = <String>{for (final a in store.absences) ymd(a.date)};
     final noted = <String>{for (final m in store.marks) ymd(m.date)};
-    final isToday = sameDay(_selected, today());
-    final wide = _wideLayout;
-    final week = wide && store.settings.weekView;
-    if ((_wasWide && !wide) || (_wasWeek && !week)) _restoreDayPage();
-    _wasWide = wide;
+    final week = store.settings.weekView;
+    if (_wasWeek && !week) _restoreDayPage();
     _wasWeek = week;
     final target = _requestedPage;
-    if (!wide && context.reduceMotion && target != null) {
+    if (!week && context.reduceMotion && target != null) {
       final trip = _pageTrip;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && trip == _pageTrip && _requestedPage == target) {
@@ -527,48 +532,17 @@ class _SchedulePageState extends State<SchedulePage>
                   const SizedBox(width: 6),
                 ] else
                   Expanded(child: monthSelector),
-                if (!isToday && wide)
-                  IconButton(
-                    tooltip: 'Сегодня',
-                    icon: const Icon(Icons.today_rounded),
-                    onPressed: () => _jumpTo(today()),
+                IconButton(
+                  tooltip: 'Календарь',
+                  padding: shortLandscape ? JournalInsets.zero : null,
+                  onPressed: _pickDate,
+                  icon: CookieIcon(
+                    icon: Icons.calendar_month_outlined,
+                    size: shortLandscape ? 36 : 44,
+                    bg: cs.primaryContainer,
+                    fg: cs.onPrimaryContainer,
                   ),
-                if (wide)
-                  SizedBox(
-                    width: 176,
-                    child: ExpressiveSwitch<bool>(
-                      segments: const [
-                        ButtonSegment(
-                          value: false,
-                          label: Tooltip(
-                            message: 'Показать день',
-                            child: Text('День'),
-                          ),
-                        ),
-                        ButtonSegment(
-                          value: true,
-                          label: Tooltip(
-                            message: 'Показать неделю',
-                            child: Text('Неделя'),
-                          ),
-                        ),
-                      ],
-                      value: week,
-                      onChanged: store.setWeekView,
-                    ),
-                  )
-                else
-                  IconButton(
-                    tooltip: 'Календарь',
-                    padding: shortLandscape ? JournalInsets.zero : null,
-                    onPressed: _pickDate,
-                    icon: CookieIcon(
-                      icon: Icons.calendar_month_outlined,
-                      size: shortLandscape ? 36 : 44,
-                      bg: cs.primaryContainer,
-                      fg: cs.onPrimaryContainer,
-                    ),
-                  ),
+                ),
                 _teacherAction(label: teacherLabel, compact: shortLandscape),
                 _menu(compact: shortLandscape),
               ],
@@ -601,21 +575,14 @@ class _SchedulePageState extends State<SchedulePage>
     );
 
     return ContentFrame(
-      maxWidth: wide ? 1440 : 840,
       child: LayoutBuilder(
         builder: (context, box) {
           final safe = MediaQuery.paddingOf(context);
           final chromeWidth = box.maxWidth - safe.left - safe.right;
-          final inline = shortLandscape && chromeWidth >= 670;
+          final inline = !week && shortLandscape && chromeWidth >= 670;
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
           final teacherLabel =
-              chromeWidth >=
-                  (inline
-                      ? 760
-                      : wide
-                      ? 780
-                      : 530) &&
-              scale <= 1.15;
+              chromeWidth >= (inline ? 760 : 530) && scale <= 1.15;
           return Column(
             children: [
               header(inline: inline, teacherLabel: teacherLabel),
@@ -630,48 +597,9 @@ class _SchedulePageState extends State<SchedulePage>
                 )
               else ...[
                 // The same swipeable date strip stays pinned above the list.
-                if (!inline)
-                  if (wide)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: strip(inline: false),
-                      ),
-                    )
-                  else
-                    strip(inline: false),
+                if (!inline) strip(inline: false),
                 const CalendarDateDivider(),
-                Expanded(
-                  child: wide
-                      // A wide day has two independently scrollable columns.
-                      // A horizontal Scrollable surrounding both would consume
-                      // focus's ensureVisible and open the next date.
-                      ? GestureDetector(
-                          onHorizontalDragStart: (_) => _wideDrag = 0,
-                          onHorizontalDragUpdate: (details) =>
-                              _wideDrag += details.primaryDelta ?? 0,
-                          onHorizontalDragEnd: (details) {
-                            final velocity = details.primaryVelocity ?? 0;
-                            final drag = _wideDrag.abs() >= 42
-                                ? _wideDrag
-                                : velocity.abs() >= 350
-                                ? velocity
-                                : 0;
-                            if (drag == 0) return;
-                            _jumpTo(addDays(_selected, drag < 0 ? 1 : -1));
-                          },
-                          child: DayView(
-                            key: ValueKey(
-                              '${ymd(_selected)}|${store.settings.group}',
-                            ),
-                            date: _selected,
-                            refresh: _refresh,
-                            onJump: _jumpTo,
-                          ),
-                        )
-                      : pages,
-                ),
+                Expanded(child: pages),
               ],
             ],
           );

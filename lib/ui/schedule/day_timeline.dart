@@ -15,22 +15,18 @@ class DayTimeline extends StatelessWidget {
     required this.slots,
     required this.store,
     required this.now,
-    this.selectedLesson,
-    this.onOpenLesson,
     this.cachedWarning = false,
   });
   final DateTime date;
   final List<LessonSlot> slots;
   final AppStore store;
   final DateTime now;
-  final int? selectedLesson;
-  final ValueChanged<LessonSlot>? onOpenLesson;
   final bool cachedWarning;
 
   @override
   Widget build(BuildContext context) {
     final profile = store.bellProfileFor(date);
-    final compact = onOpenLesson != null || cachedWarning;
+    final compact = cachedWarning;
     final minute = !cachedWarning && sameDay(date, now)
         ? now.hour * 60 + now.minute
         : null;
@@ -76,8 +72,6 @@ class DayTimeline extends StatelessWidget {
         darker: darker.contains(slot.number),
         minute: minute,
         next: slot == next,
-        selected: selectedLesson == slot.number,
-        onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
       );
       rows.add(
         compact
@@ -115,8 +109,6 @@ class DayTimeline extends StatelessWidget {
             date: date,
             store: store,
             darker: darker.contains(slot.number),
-            selected: selectedLesson == slot.number,
-            onOpen: onOpenLesson == null ? null : () => onOpenLesson!(slot),
           ),
         ),
       );
