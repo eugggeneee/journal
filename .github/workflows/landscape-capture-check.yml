@@ -1,0 +1,61 @@
+name: Проверка альбомной съёмки Journal
+on:
+  pull_request:
+    paths:
+      - .github/workflows/landscape-capture-check.yml
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: Опубликованный тег Journal с поддержкой альбомной съёмки
+        required: true
+        default: v1.1.1-beta.3
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: macos-26-intel
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [iphone, ipad]
+    env:
+      TAG: ${{ inputs.source_tag || 'v1.1.1-beta.3' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: capture-app
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: true
+      - name: Снять тестовые кадры без пересъёмки портретов
+        run: |
+          set -euo pipefail
+          bash scripts/icons/select_xcode.sh
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          export PATH="$RUNNER_TEMP/gallery-venv/bin:$PATH"
+          python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
+          python3 -m unittest discover -s test/project -p native_frame_orientation_test.py
+          cd capture-app
+          [[ "$(git show HEAD:scripts/screenshots/landscape-layout.txt)" == landscape-v1 ]]
+          git rev-parse HEAD >> "$GITHUB_STEP_SUMMARY"
+          flutter create --platforms=ios --org eugggeneee --project-name journal .
+          python3 scripts/icons/setup_ios.py
+          JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 scripts/screenshots/prepare.py "$PWD"
+          flutter pub get
+          cd ..
+          python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/landscape-test" --profile "${{ matrix.profile }}"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: always()
+        with:
+          name: landscape-check-${{ matrix.profile }}
+          path: ${{ runner.temp }}/landscape-test
+          retention-days: 7
+          if-no-files-found: warn

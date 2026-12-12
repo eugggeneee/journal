@@ -44,3 +44,26 @@ class NativeFrameOrientationTest(unittest.TestCase):
                         write(Image.new('RGB', size, 'white'))
                         with self.assertRaises(ValueError):
                             NativeFrame(size).calibrate(path)
+
+    def test_probe_retries_transient_compositor_frame(self):
+        from unittest.mock import patch
+        from frame_orientation import MARKS, NativeFrame
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = (2622, 1206)
+            path = Path(tmp) / 'probe.png'
+            frame = Image.new('RGB', target)
+            draw = ImageDraw.Draw(frame)
+            for i, rgba in enumerate(MARKS):
+                x = (i % 2) * (target[0] // 2)
+                y = (i // 2) * (target[1] // 2)
+                draw.rectangle((x, y, x + target[0] // 2 - 1, y + target[1] // 2 - 1),
+                               fill=rgba)
+            attempts = iter([Image.new('RGB', target), frame])
+            detector = NativeFrame(target)
+            with patch('frame_orientation.time.sleep'):
+                detector.capture_probe(path, lambda: next(attempts).save(path))
+                self.assertFalse(path.exists())
+                with self.assertRaisesRegex(ValueError, 'did not converge'):
+                    detector.capture_probe(path, lambda: Image.new('RGB', target).save(path))
+                self.assertTrue(path.exists())

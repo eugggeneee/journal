@@ -73,13 +73,14 @@ def capture(app, output, profile=None):
                     orientation.confirm_view(self.headers.get('x-journal-view'))
                 dest.parent.mkdir(exist_ok=True)
                 # Дождаться композиции SpringBoard после последнего Flutter-кадра.
-                time.sleep(.25)
-                run('xcrun', 'simctl', 'io', device, 'screenshot', str(dest))
-                if orientation:
-                    if probe:
-                        orientation.calibrate(dest)
-                        dest.unlink()
-                    else:
+                def take():
+                    run('xcrun', 'simctl', 'io', device, 'screenshot', str(dest))
+                if probe:
+                    orientation.capture_probe(dest, take)
+                else:
+                    time.sleep(.25)
+                    take()
+                    if orientation:
                         orientation.normalize(dest)
                 self.send_response(204)
                 self.end_headers()
@@ -109,10 +110,12 @@ if __name__ == '__main__':
     parser.add_argument('app', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--landscape', action='store_true')
+    parser.add_argument('--profile', choices=PROFILES, help='Capture one landscape model without reshooting portrait')
     args = parser.parse_args()
-    capture(args.app.resolve(), args.output.resolve())
+    if not args.profile:
+        capture(args.app.resolve(), args.output.resolve())
 
-    if args.landscape:
+    if args.landscape or args.profile:
         app = args.app.resolve()
         import shutil
         import plistlib
@@ -131,5 +134,5 @@ if __name__ == '__main__':
         preferences['UIRequiresFullScreen'] = True
         with config.open('wb') as file:
             plistlib.dump(preferences, file)
-        for profile in PROFILES:
+        for profile in ([args.profile] if args.profile else PROFILES):
             capture(app, args.output.resolve() / 'landscape' / profile, profile)

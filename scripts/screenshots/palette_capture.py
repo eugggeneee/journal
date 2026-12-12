@@ -108,12 +108,13 @@ def capture(app, output, palettes, model, landscape):
                 dest.parent.mkdir(exist_ok=True)
                 start = time.monotonic()
                 # Allow SpringBoard to present the frame signalled by Flutter.
-                time.sleep(.25)
-                run('xcrun', 'simctl', 'io', udid, 'screenshot', str(dest))
+                def take():
+                    run('xcrun', 'simctl', 'io', udid, 'screenshot', str(dest))
                 if probe:
-                    orientation.calibrate(dest)
-                    dest.unlink()
+                    orientation.capture_probe(dest, take)
                 else:
+                    time.sleep(.25)
+                    take()
                     if wide:
                         orientation.normalize(dest)
                     if native_size(dest) != size:
