@@ -6,8 +6,13 @@ on:
         description: Точный уже опубликованный тег Journal
         type: string
         required: true
+      recover_stable_1_1_0:
+        description: Доснять только 4 отсутствующие темы пакета v1.1.0 из запуска 48958241850
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: palette-galleries-${{ inputs.tag }}
   cancel-in-progress: false
@@ -29,6 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_TAG: ${{ inputs.tag }}
+          RECOVER_STABLE: ${{ inputs.recover_stable_1_1_0 }}
         run: |
           set -euo pipefail
           [[ "$REQUESTED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.a[0-9]+|-beta\.[0-9]+)?$ ]]
@@ -122,6 +128,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.plan.outputs.tag }}
@@ -140,6 +147,14 @@ jobs:
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           pattern: palette-archives-*
+          merge-multiple: true
+          path: archives
+      - if: inputs.recover_stable_1_1_0
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48958241850
+          pattern: palette-archives-[0-3]
           merge-multiple: true
           path: archives
       - name: Проверить точный тег и коллекцию, добавить архивы без замены APK/IPA
