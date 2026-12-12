@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../foundation/journal_theme.dart';
-import 'shapes.dart';
 import 'widgets.dart';
 
 enum EmptyRecordsKind { grades, absences }
@@ -141,16 +140,19 @@ class EmptyRecords extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (hasArt) ...[
-                              if (compact)
-                                SizedBox(
-                                  width: 110,
-                                  height: 74,
+                              Align(
+                                child: SizedBox(
+                                  height: compact
+                                      ? 74
+                                      : (box.maxHeight * .31)
+                                            .clamp(138.0, 218.0)
+                                            .toDouble(),
                                   child: FittedBox(
+                                    fit: BoxFit.contain,
                                     child: _RecordIllustration(kind: kind),
                                   ),
-                                )
-                              else
-                                _RecordIllustration(kind: kind),
+                                ),
+                              ),
                               SizedBox(height: compact ? 10 : 22),
                             ],
                             if (!compact) ...[
@@ -233,8 +235,8 @@ class EmptyRecords extends StatelessWidget {
   }
 }
 
-/// Статичная композиция: раскрытый журнал и метки оценок / календарь и часы.
-/// Фигуры декоративные: не получают фокус и не озвучиваются как реальные записи.
+/// Как на стартовых экранах, все формы стоят на общей опорной сетке:
+/// крупная тема, один поясняющий спутник и лёгкие встречные акценты.
 class _RecordIllustration extends StatelessWidget {
   const _RecordIllustration({required this.kind});
 
@@ -244,75 +246,97 @@ class _RecordIllustration extends StatelessWidget {
   Widget build(BuildContext context) {
     final grades = kind == EmptyRecordsKind.grades;
     final cs = context.cs;
-    final base = primaryTone(cs);
+    final main = primaryTone(cs);
     final companion = grades
         ? gradeTone(context, 9)
         : absenceTone(context, excused: true);
-    final accent = grades ? gradeTone(context, 4) : secondaryTone(cs);
+    final warm = gradeTone(context, 4);
+    final soft = grades ? secondaryTone(cs) : gradeTone(context, 8);
+    final orbit = cs.primary.withValues(alpha: context.isDark ? .44 : .36);
+    final contour = MaterialShapeBorder(
+      shape: grades ? MaterialShapes.cookie9Sided : MaterialShapes.cookie12Sided,
+    );
+    final anchor = MaterialShapeBorder(
+      shape: grades ? MaterialShapes.cookie7Sided : MaterialShapes.cookie12Sided,
+    );
+    final satellite = MaterialShapeBorder(
+      shape: grades ? MaterialShapes.clover4Leaf : MaterialShapes.cookie6Sided,
+    );
     return ExcludeSemantics(
       child: IgnorePointer(
         child: SizedBox(
-          width: 184,
-          height: 124,
+          width: 326,
+          height: 224,
           child: Stack(
-            clipBehavior: Clip.none,
             children: [
-              PositionedDirectional(
-                start: 5,
-                bottom: 10,
-                child: Transform.rotate(
-                  angle: grades ? -.18 : -.36,
-                  child: _Emblem(
-                    width: 124,
-                    height: 72,
-                    shape: grades ? JournalShape.pill : JournalShape.softCookie,
-                    tone: companion,
-                  ),
-                ),
+              _piece(
+                at: const Offset(152, 108),
+                diameter: 212,
+                shape: contour,
+                outline: orbit,
               ),
-              PositionedDirectional(
-                top: 0,
-                end: 22,
-                child: _Emblem(
-                  width: grades ? 30 : 36,
-                  height: grades ? 30 : 36,
-                  shape: grades ? JournalShape.clover : JournalShape.squircle,
-                  tone: accent,
-                ),
+              _piece(
+                at: const Offset(152, 108),
+                diameter: 195,
+                shape: contour,
+                outline: orbit.withValues(alpha: .19),
               ),
-              PositionedDirectional(
-                start: 29,
-                top: 8,
-                child: Transform.rotate(
-                  angle: grades ? -.16 : .12,
-                  child: _Emblem(
-                    width: 92,
-                    height: 92,
-                    shape: grades ? JournalShape.squircle : JournalShape.clover,
-                    tone: base,
-                    icon: grades
-                        ? Icons.menu_book_rounded
-                        : Icons.calendar_month_rounded,
-                    iconSize: 41,
-                  ),
-                ),
+              _piece(
+                at: const Offset(56, 49),
+                diameter: 50,
+                shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+                tone: warm,
               ),
-              PositionedDirectional(
-                end: 2,
-                bottom: 7,
-                child: Transform.rotate(
-                  angle: grades ? -.12 : .12,
-                  child: _Emblem(
-                    width: 55,
-                    height: 55,
-                    shape: grades ? JournalShape.softCookie : JournalShape.pill,
-                    tone: companion,
-                    icon: grades
-                        ? Icons.show_chart_rounded
-                        : Icons.schedule_rounded,
-                    iconSize: 28,
-                  ),
-                ),
+              _piece(
+                at: const Offset(271, 44),
+                diameter: 42,
+                shape: MaterialShapeBorder(shape: MaterialShapes.cookie4Sided),
+                outline: orbit,
+              ),
+              _piece(
+                at: const Offset(51, 166),
+                diameter: 49,
+                shape: MaterialShapeBorder(shape: MaterialShapes.cookie6Sided),
+                tone: soft,
+              ),
+              _piece(
+                at: const Offset(152, 108),
+                diameter: 172,
+                shape: anchor,
+                tone: main,
+                icon: grades
+                    ? Icons.menu_book_rounded
+                    : Icons.calendar_month_rounded,
+                iconSize: 74,
+                angle: grades ? -.12 : .08,
+              ),
+              _piece(
+                at: const Offset(246, 153),
+                diameter: 112,
+                shape: satellite,
+                tone: Tone(cs.surface, cs.onSurface),
+                angle: grades ? .12 : -.1,
+              ),
+              _piece(
+                at: const Offset(246, 153),
+                diameter: 99,
+                shape: satellite,
+                tone: companion,
+                icon: grades ? Icons.show_chart_rounded : Icons.schedule_rounded,
+                iconSize: 45,
+                angle: grades ? .12 : -.1,
+              ),
+              _piece(
+                at: const Offset(301, 101),
+                diameter: 30,
+                shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+                tone: soft,
+              ),
+              _piece(
+                at: const Offset(109, 200),
+                diameter: 33,
+                shape: MaterialShapeBorder(shape: MaterialShapes.cookie4Sided),
+                outline: orbit,
               ),
             ],
           ),
@@ -320,40 +344,57 @@ class _RecordIllustration extends StatelessWidget {
       ),
     );
   }
-}
 
-class _Emblem extends StatelessWidget {
-  const _Emblem({
-    required this.width,
-    required this.height,
-    required this.shape,
-    required this.tone,
-    this.icon,
-    this.iconSize,
-  });
-
-  final double width, height;
-  final JournalShape shape;
-  final Tone tone;
-  final IconData? icon;
-  final double? iconSize;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: width,
-    height: height,
-    child: DecoratedBox(
-      decoration: ShapeDecoration(
-        color: tone.bg,
-        shape: shape == JournalShape.pill
-            ? MaterialShapeBorder(shape: MaterialShapes.pill)
-            : expressiveShape(shape),
+  Widget _piece({
+    required Offset at,
+    required double diameter,
+    required ShapeBorder shape,
+    Tone? tone,
+    Color? outline,
+    IconData? icon,
+    double? iconSize,
+    double angle = 0,
+  }) => Positioned(
+    left: at.dx - diameter / 2,
+    top: at.dy - diameter / 2,
+    width: diameter,
+    height: diameter,
+    child: Transform.rotate(
+      angle: angle,
+      child: CustomPaint(
+        painter: _RecordForm(shape, fill: tone?.bg, outline: outline),
+        child: icon == null
+            ? null
+            : Center(child: Icon(icon, size: iconSize, color: tone?.fg)),
       ),
-      child: icon == null
-          ? null
-          : Center(
-              child: Icon(icon, size: iconSize, color: tone.fg),
-            ),
     ),
   );
+}
+
+class _RecordForm extends CustomPainter {
+  const _RecordForm(this.shape, {this.fill, this.outline});
+
+  final ShapeBorder shape;
+  final Color? fill, outline;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = shape.getOuterPath(Offset.zero & size);
+    if (fill case final color?) {
+      canvas.drawPath(path, Paint()..color = color);
+    }
+    if (outline case final color?) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..strokeWidth = 1.6
+          ..style = PaintingStyle.stroke,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RecordForm old) =>
+      old.shape != shape || old.fill != fill || old.outline != outline;
 }

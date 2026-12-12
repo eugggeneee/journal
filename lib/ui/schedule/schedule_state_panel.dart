@@ -393,7 +393,8 @@ class ScheduleStatePanel extends StatelessWidget {
   }
 }
 
-/// Authentic Material 3 Expressive Fan, Slanted, Oval and four-sided Cookie.
+/// Material 3 Expressive Flower, Clover, Puffy Diamond and four-sided Cookie.
+/// The silhouettes stay visibly distinct around the status emblem.
 class _SolarFan extends StatelessWidget {
   const _SolarFan({required this.icon});
   final IconData icon;
@@ -404,8 +405,7 @@ class _SolarFan extends StatelessWidget {
     Widget petal(
       double x,
       double y,
-      double w,
-      double h,
+      double size,
       double angle,
       MaterialShapeBorder shape,
       Color fill,
@@ -416,7 +416,7 @@ class _SolarFan extends StatelessWidget {
         angle: angle,
         child: DecoratedBox(
           decoration: ShapeDecoration(color: fill, shape: shape),
-          child: SizedBox(width: w, height: h),
+          child: SizedBox.square(dimension: size),
         ),
       ),
     );
@@ -432,31 +432,28 @@ class _SolarFan extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 petal(
-                  21,
-                  80,
-                  124,
-                  60,
-                  -.65,
-                  MaterialShapeBorder(shape: MaterialShapes.oval, squash: 1),
+                  24,
+                  39,
+                  108,
+                  -.19,
+                  MaterialShapeBorder(shape: MaterialShapes.flower),
                   cs.secondaryContainer,
                 ),
                 petal(
-                  102,
-                  33,
-                  133,
-                  61,
-                  -.47,
-                  MaterialShapeBorder(shape: MaterialShapes.slanted, squash: 1),
-                  cs.tertiaryContainer,
+                  118,
+                  60,
+                  94,
+                  .15,
+                  MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+                  cs.primaryContainer,
                 ),
                 petal(
-                  64,
-                  72,
                   164,
-                  80,
-                  .24,
-                  MaterialShapeBorder(shape: MaterialShapes.fan, squash: 1),
-                  cs.primaryContainer,
+                  22,
+                  70,
+                  .18,
+                  MaterialShapeBorder(shape: MaterialShapes.puffyDiamond),
+                  cs.tertiaryContainer,
                 ),
                 Positioned(
                   left: 91,
