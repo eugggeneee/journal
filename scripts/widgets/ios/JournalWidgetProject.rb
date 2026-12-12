@@ -78,6 +78,18 @@ embed ||= runner.new_copy_files_build_phase('Embed Journal Widgets')
 embed.dst_subfolder_spec = '13'
 embed.dst_path = ''
 embed.add_file_reference(product, true).settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+
+# Flutter's assembly/embed scripts depend on Runner.app/Info.plist and traverse
+# its contents. Copy .appex first to keep Xcode's build graph acyclic.
+# https://docs.flutter.dev/platform-integration/ios/app-extensions
+runner.build_phases.delete(embed)
+flutter_script_index = runner.build_phases.find_index do |phase|
+  phase.isa == 'PBXShellScriptBuildPhase' &&
+    (phase.name == 'Thin Binary' || phase.shell_script.to_s.include?('xcode_backend.sh'))
+end
+abort 'Generated Flutter build phase is missing' unless flutter_script_index
+runner.build_phases.insert(flutter_script_index, embed)
+
 [runner, widget].each do |target|
   project.root_object.attributes['TargetAttributes'] ||= {}
   attributes = project.root_object.attributes['TargetAttributes'][target.uuid] ||= {}
