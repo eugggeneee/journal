@@ -12,6 +12,7 @@ import '../../data/store.dart';
 import '../bounded_http.dart';
 import 'cp1251.dart';
 import 'day_rules.dart';
+import 'schedule_changes.dart';
 import 'schedule_parser.dart';
 
 enum FetchStatus { ok, notPublished, noGroup, offline, error }
@@ -438,10 +439,16 @@ class ScheduleRepo {
             note: 'Сайт не подтвердил дату расписания',
           );
         }
+        // Read after the fetch, not from the baseline captured when starting
+        // it. Failed or ambiguous results do not replace verified snapshots.
+        final verified = recordVerifiedSchedule(
+          loaded,
+          store.cachedSchedule(group, date),
+        );
         if (store.settings.group == group) {
-          store.putSchedule(loaded, deferCacheWrite: background);
+          store.putSchedule(verified, deferCacheWrite: background);
         }
-        return DayState(DayStatus.ok, schedule: loaded);
+        return DayState(DayStatus.ok, schedule: verified);
       case FetchStatus.noGroup:
         if (cached != null) {
           return DayState(

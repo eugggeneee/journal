@@ -25,6 +25,7 @@ class RestDay extends StatelessWidget {
     this.eyebrow,
     this.onChooseGroup,
     this.recap = false,
+    this.topAction,
   });
   final DateTime date;
   final AppStore store;
@@ -34,6 +35,7 @@ class RestDay extends StatelessWidget {
   final String message;
   final String? eyebrow;
   final VoidCallback? onChooseGroup;
+  final Widget? topAction;
 
   /// Показывать итоги прошедшей недели (для воскресенья).
   final bool recap;
@@ -119,6 +121,7 @@ class RestDay extends StatelessWidget {
       title: title,
       message: message,
       eyebrow: eyebrow,
+      topAction: topAction,
       action: onChooseGroup == null
           ? markAction
           : (

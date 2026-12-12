@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
+import '../app/current_lesson.dart';
 import '../app/scope.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
@@ -18,16 +19,23 @@ Future<void> showTaskSheet(
   int lesson = 0,
   String? subject,
   bool homework = true,
-}) => showAdaptiveSheet<void>(
-  context,
-  (_) => _TaskForm(
-    edit: edit,
-    lessonDate: lessonDate,
-    lesson: lesson,
-    subject: subject,
-    homework: homework,
-  ),
-);
+}) {
+  final now = journalNow();
+  final slot =
+      edit == null && lessonDate == null && lesson == 0 && subject == null
+      ? currentLessonForForm(context, now)?.slot
+      : null;
+  return showAdaptiveSheet<void>(
+    context,
+    (_) => _TaskForm(
+      edit: edit,
+      lessonDate: lessonDate ?? (slot == null ? null : dateOnly(now)),
+      lesson: slot?.number ?? lesson,
+      subject: subject ?? slot?.subject,
+      homework: homework,
+    ),
+  );
+}
 
 class _TaskForm extends StatefulWidget {
   const _TaskForm({

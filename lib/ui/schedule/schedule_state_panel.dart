@@ -23,6 +23,7 @@ class ScheduleStatePanel extends StatelessWidget {
     this.loading = false,
     this.next,
     this.details = const [],
+    this.topAction,
   });
 
   final DateTime date;
@@ -34,6 +35,7 @@ class ScheduleStatePanel extends StatelessWidget {
   final bool loading;
   final ScheduleStateAction? next;
   final List<Widget> details;
+  final Widget? topAction;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +49,15 @@ class ScheduleStatePanel extends StatelessWidget {
           final compact = ScheduleDateHeading.compactOf(context);
           final bottom = compact ? 8.0 : 16.0;
           final width = math.max(0.0, box.maxWidth - 32);
-          final available = math.max(0.0, box.maxHeight - 8 - bottom);
+          const topActionHeight = JournalLayout.touchTarget + 8;
+          final topActionInline = topAction != null && box.maxHeight < 240;
+          final available = math.max(
+            0.0,
+            box.maxHeight -
+                8 -
+                bottom -
+                (topAction == null || topActionInline ? 0 : topActionHeight),
+          );
           final scale = MediaQuery.textScalerOf(context);
           final spacious = available >= 400 && scale.scale(16) <= 23;
           final titleStyle =
@@ -154,7 +164,7 @@ class ScheduleStatePanel extends StatelessWidget {
               next != null ||
               (message.isNotEmpty &&
                   (!showBody || (action == null && !loading)));
-          final showActions = action != null || hasDetails;
+          final showActions = action != null || hasDetails || topActionInline;
           final extra =
               available -
               header -
@@ -181,7 +191,9 @@ class ScheduleStatePanel extends StatelessWidget {
           final withGlyphs = !compact && fullWidth <= width;
           final useWordBreak = paired && wraps;
           final withLabels =
-              !compact && (labelOnlyWidth <= width || useWordBreak);
+              !compact &&
+              !topActionInline &&
+              (labelOnlyWidth <= width || useWordBreak);
           final inset = withGlyphs ? iconInset : textInset;
           final style = ButtonStyle(
             minimumSize: WidgetStatePropertyAll(Size(48, buttonHeight)),
@@ -294,6 +306,14 @@ class ScheduleStatePanel extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ScheduleDateHeading(date: date),
+                if (topAction != null && !topActionInline)
+                  SizedBox(
+                    height: topActionHeight,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: topAction,
+                    ),
+                  ),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: art > 0
@@ -381,6 +401,10 @@ class ScheduleStatePanel extends StatelessWidget {
                             run: showDetails,
                             primary: false,
                           ),
+                        if (topActionInline) ...[
+                          const SizedBox(width: 8),
+                          Flexible(child: topAction!),
+                        ],
                       ],
                     ),
                   ),

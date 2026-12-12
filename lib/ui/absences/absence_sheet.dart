@@ -4,6 +4,7 @@ import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
+import '../app/current_lesson.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
@@ -23,9 +24,17 @@ Future<void> showAbsenceSheet(
   int? lesson,
 }) {
   if (edit != null) return showAbsenceForm(context, edit: edit);
+  final now = journalNow();
+  final active = date == null && lesson == null
+      ? currentLessonForForm(context, now)
+      : null;
   return showAdaptiveSheet<void>(
     context,
-    (_) => _QuickAbsence(date: date ?? today(), lesson: lesson),
+    (_) => _QuickAbsence(
+      date: date ?? dateOnly(now),
+      lesson: lesson ?? active?.slot.number,
+      initialSchedule: active?.schedule,
+    ),
   );
 }
 
@@ -77,8 +86,10 @@ class _QuickAbsence extends StatefulWidget {
     this.fixedSlots,
     this.wholeDay = false,
     this.lesson,
+    this.initialSchedule,
   });
   final DateTime date;
+  final DaySchedule? initialSchedule;
 
   /// Если задано — пары уже известны (нажали на пару или «Весь день»), выбор пар скрыт.
   final List<LessonSlot>? fixedSlots;
@@ -91,6 +102,7 @@ class _QuickAbsence extends StatefulWidget {
 
 class _QuickAbsenceState extends State<_QuickAbsence> {
   late DateTime date = widget.date;
+  late DaySchedule? _initialSchedule = widget.initialSchedule;
   late int hours = StoreScope.of(context).settings.absenceHours;
   bool whole = true;
   final Set<int> picked = {};
@@ -110,6 +122,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
   }
 
   DaySchedule? _schedule() {
+    if (_initialSchedule case final schedule?) return schedule;
     final store = StoreScope.of(context);
     final s = store.cachedSchedule(store.settings.group, date);
     return (s == null || s.slots.isEmpty) ? null : s;
@@ -262,6 +275,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
             date: date,
             onChanged: (d) => setState(() {
               date = d;
+              _initialSchedule = null;
               whole = true;
               picked.clear();
               manualSubject = '';

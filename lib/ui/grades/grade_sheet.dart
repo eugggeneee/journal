@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
+import '../app/current_lesson.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/feedback.dart';
@@ -29,10 +30,17 @@ Future<void> showGradeSheet(
   Grade? edit,
   String? subject,
   DateTime? date,
-}) => showAdaptiveSheet<void>(
-  context,
-  (_) => _GradeForm(edit: edit, subject: subject, date: date),
-);
+}) {
+  final now = journalNow();
+  final day = date ?? dateOnly(now);
+  final slot = edit == null && subject == null && sameDay(day, now)
+      ? currentLessonForForm(context, now)?.slot
+      : null;
+  return showAdaptiveSheet<void>(
+    context,
+    (_) => _GradeForm(edit: edit, subject: subject ?? slot?.subject, date: day),
+  );
+}
 
 class _GradeForm extends StatefulWidget {
   const _GradeForm({this.edit, this.subject, this.date});
@@ -52,36 +60,8 @@ class _GradeFormState extends State<_GradeForm> {
     text: widget.edit?.note ?? '',
   );
   int _added = 0;
-  bool _seeded = false;
 
   bool get _canSave => subject.isNotEmpty && value != null;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_seeded) return;
-    _seeded = true;
-    // Новая отметка: предмет уже выбран (идущая или последняя пара дня, иначе предмет прошлой отметки),
-    // поэтому нужно только нажать отметку и «Сохранить».
-    if (widget.edit == null && subject.isEmpty) subject = _guessSubject();
-  }
-
-  String _guessSubject() {
-    final store = StoreScope.of(context);
-    final day = widget.date ?? today();
-    final sched = store.cachedSchedule(store.settings.group, day);
-    if (sched != null && sched.slots.isNotEmpty && sameDay(day, today())) {
-      final now = journalNow();
-      final minute = now.hour * 60 + now.minute;
-      LessonSlot? best;
-      for (final s in sched.slots) {
-        final bell = store.bellFor(day, s.number);
-        if (bell != null && bell.start <= minute) best = s;
-      }
-      if (best != null) return best.subject;
-    }
-    return store.grades.isEmpty ? '' : store.grades.last.subject;
-  }
 
   @override
   void dispose() {

@@ -55,17 +55,36 @@ class DaySchedule {
     required this.group,
     required this.slots,
     required this.fetchedAt,
+    this.previousSlots,
   });
   final DateTime date;
   final String group;
   final List<LessonSlot> slots;
   final DateTime fetchedAt;
 
+  /// Previous different verified snapshot for this date and group. Null is
+  /// no comparison, unlike an empty schedule.
+  final List<LessonSlot>? previousSlots;
+
+  DaySchedule withPreviousSlots(List<LessonSlot>? previous) => DaySchedule(
+    date: date,
+    group: group,
+    slots: slots,
+    fetchedAt: fetchedAt,
+    previousSlots: previous,
+  );
+
+  static List<LessonSlot> _readSlots(List raw) => raw
+      .map((e) => LessonSlot.fromJson(Map<String, dynamic>.from(e as Map)))
+      .toList();
+
   Map<String, dynamic> toJson() => {
         'd': ymd(date),
         'g': group,
         'f': fetchedAt.millisecondsSinceEpoch,
         'slots': slots.map((s) => s.toJson()).toList(),
+        if (previousSlots case final previous?)
+          'previousSlots': previous.map((s) => s.toJson()).toList(),
       };
 
   static DaySchedule? tryFromJson(Object? raw) {
@@ -73,13 +92,17 @@ class DaySchedule {
       final j = Map<String, dynamic>.from(raw as Map);
       final d = parseYmd(_str(j['d']));
       if (d == null) return null;
+      List<LessonSlot>? previous;
+      // A damaged comparison should not discard the current offline schedule.
+      try {
+        if (j['previousSlots'] case final List raw) previous = _readSlots(raw);
+      } catch (_) {}
       return DaySchedule(
         date: d,
         group: _str(j['g']),
         fetchedAt: DateTime.fromMillisecondsSinceEpoch(_int(j['f'], 0)),
-        slots: ((j['slots'] as List?) ?? const [])
-            .map((e) => LessonSlot.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList(),
+        slots: _readSlots((j['slots'] as List?) ?? const []),
+        previousSlots: previous,
       );
     } catch (_) {
       return null;
