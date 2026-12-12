@@ -67,3 +67,19 @@ class NativeFrameOrientationTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'did not converge'):
                     detector.capture_probe(path, lambda: Image.new('RGB', target).save(path))
                 self.assertTrue(path.exists())
+
+    def test_ipad_proof_rejects_app_window_inside_portrait_springboard(self):
+        from frame_orientation import MARKS, POSITIONS, NativeFrame
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = (2360, 1640)
+            path = Path(tmp) / 'nested-window.png'
+            frame = Image.new('RGB', target)
+            draw = ImageDraw.Draw(frame)
+            for (x, y), color in zip(POSITIONS, MARKS):
+                px, py = round(x * (target[0] - 1)), round(y * (target[1] - 1))
+                draw.rectangle((px - 32, py - 32, px + 32, py + 32), fill=color)
+            frame.save(path)
+            NativeFrame(target).calibrate(path)
+            with self.assertRaisesRegex(ValueError, 'Could not prove native orientation'):
+                NativeFrame(target, verify_display_edges=True).calibrate(path)

@@ -54,7 +54,7 @@ def create_device(model):
 
 
 def capture(app, output, profile=None):
-    if profile:
+    if profile == 'ipad':
         prepare_rotation()
     device, info = create_device(PROFILES[profile]['model'] if profile else 'iPhone 17')
     if profile:
@@ -62,7 +62,8 @@ def capture(app, output, profile=None):
     output.mkdir(parents=True, exist_ok=True)
     (output/'device.json').write_text(json.dumps(info, ensure_ascii=False), encoding='utf-8')
 
-    orientation = NativeFrame((info['width'], info['height'])) if profile else None
+    orientation = (NativeFrame((info['width'], info['height']), verify_display_edges=profile == 'ipad')
+                   if profile else None)
 
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -79,7 +80,7 @@ def capture(app, output, profile=None):
                 def take():
                     run('xcrun', 'simctl', 'io', device, 'screenshot', str(dest))
                 if probe:
-                    if orientation.raw_size is None:
+                    if profile == 'ipad' and orientation.raw_size is None:
                         rotate_device(device)
                     orientation.capture_probe(dest, take)
                 else:

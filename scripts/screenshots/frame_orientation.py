@@ -3,12 +3,14 @@ from pathlib import Path
 import time
 
 MARKS = ((237,25,25), (33,233,52), (35,73,237), (230,212,43))
-POSITIONS = ((.10,.14), (.90,.14), (.10,.86), (.90,.86))
+POSITIONS = ((.23,.23), (.77,.23), (.23,.77), (.77,.77))
+FULLSCREEN_POSITIONS = ((.10,.14), (.90,.14), (.10,.86), (.90,.86))
 
 
 class NativeFrame:
-    def __init__(self, target):
+    def __init__(self, target, *, verify_display_edges=False):
         self.target = target
+        self.positions = FULLSCREEN_POSITIONS if verify_display_edges else POSITIONS
         self.raw_size = None
         self.rotation = None
 
@@ -33,7 +35,7 @@ class NativeFrame:
                 rgb = frame.convert('RGB')
                 observed[turn] = [
                     rgb.getpixel((round(x*(rgb.width-1)), round(y*(rgb.height-1))))
-                    for x, y in POSITIONS
+                    for x, y in self.positions
                 ]
             results = [turn for turn, colors in observed.items()
                        if all(max(abs(a-b) for a,b in zip(actual, expected)) <= 45

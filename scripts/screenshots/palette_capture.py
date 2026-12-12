@@ -75,7 +75,7 @@ def native_size(path):
 
 def capture(app, output, palettes, model, landscape):
     began = time.monotonic()
-    if landscape:
+    if landscape and model == 'ipad':
         prepare_rotation()
     udid, info = create_device(PROFILES[model]['model'])
     portrait = model == 'iphone'
@@ -89,7 +89,8 @@ def capture(app, output, palettes, model, landscape):
             folder.mkdir(parents=True, exist_ok=True)
             (folder / 'device.json').write_text(json.dumps(landscape_device(model)), encoding='utf-8')
     durations = []
-    orientation = NativeFrame((PROFILES[model]['width'], PROFILES[model]['height'])) if landscape else None
+    orientation = (NativeFrame((PROFILES[model]['width'], PROFILES[model]['height']),
+                               verify_display_edges=model == 'ipad') if landscape else None)
 
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -114,7 +115,7 @@ def capture(app, output, palettes, model, landscape):
                 def take():
                     run('xcrun', 'simctl', 'io', udid, 'screenshot', str(dest))
                 if probe:
-                    if orientation.raw_size is None:
+                    if model == 'ipad' and orientation.raw_size is None:
                         rotate_device(udid)
                     orientation.capture_probe(dest, take)
                 else:
