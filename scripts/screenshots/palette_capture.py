@@ -13,6 +13,7 @@ from threading import Thread
 
 from landscape_spec import PROFILES, device as landscape_device
 from record import create_device, run
+from frame_orientation import NativeFrame
 
 
 def replace(text, old, new):
@@ -85,6 +86,7 @@ def capture(app, output, palettes, model, landscape):
             folder.mkdir(parents=True, exist_ok=True)
             (folder / 'device.json').write_text(json.dumps(landscape_device(model)), encoding='utf-8')
     durations = []
+    orientation = NativeFrame((PROFILES[model]['width'], PROFILES[model]['height'])) if landscape else None
 
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -97,7 +99,10 @@ def capture(app, output, palettes, model, landscape):
             size = (PROFILES[model]['width'], PROFILES[model]['height']) if wide else (1206, 2622)
             base = roots[palette]
             dest = (base / 'landscape' / model if wide else base) / mode / f'{name}.png'
+            probe = bool(wide and name == 'orientation-probe')
             try:
+                if wide:
+                    orientation.confirm_view(self.headers.get('x-journal-view'))
                 if dest.exists():
                     raise ValueError(f'Duplicate capture: {dest}')
                 dest.parent.mkdir(exist_ok=True)
@@ -105,9 +110,15 @@ def capture(app, output, palettes, model, landscape):
                 # Allow SpringBoard to present the frame signalled by Flutter.
                 time.sleep(.25)
                 run('xcrun', 'simctl', 'io', udid, 'screenshot', str(dest))
-                if native_size(dest) != size:
-                    raise ValueError(f'{PROFILES[model]["model"]} capture is not {size}')
-                durations.append(time.monotonic() - start)
+                if probe:
+                    orientation.calibrate(dest)
+                    dest.unlink()
+                else:
+                    if wide:
+                        orientation.normalize(dest)
+                    if native_size(dest) != size:
+                        raise ValueError(f'{PROFILES[model]["model"]} capture is not {size}')
+                    durations.append(time.monotonic() - start)
                 self.send_response(204)
                 self.end_headers()
             except (OSError, ValueError, subprocess.SubprocessError) as error:

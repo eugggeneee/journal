@@ -4,13 +4,13 @@ import json
 import os
 import re
 import subprocess
-import struct
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
 from landscape_spec import PROFILES, device as landscape_device
+from frame_orientation import NativeFrame
 
 
 def run(*args):
@@ -54,27 +54,31 @@ def capture(app, output, profile=None):
     output.mkdir(parents=True, exist_ok=True)
     (output/'device.json').write_text(json.dumps(info, ensure_ascii=False), encoding='utf-8')
 
+    orientation = NativeFrame((info['width'], info['height'])) if profile else None
+
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
             if not re.fullmatch(r'/(light|dark)/[A-Za-z0-9-]+', self.path):
                 self.send_error(400)
                 return
             dest = output / (self.path[1:] + '.png')
+            probe = orientation is not None and dest.stem == 'orientation-probe'
             try:
+                if orientation:
+                    orientation.confirm_view(self.headers.get('x-journal-view'))
                 dest.parent.mkdir(exist_ok=True)
                 # Дождаться композиции SpringBoard после последнего Flutter-кадра.
                 time.sleep(.25)
                 run('xcrun', 'simctl', 'io', device, 'screenshot', str(dest))
-                if profile:
-                    with dest.open('rb') as image:
-                        header = image.read(24)
-                    target = (info['width'], info['height'])
-                    if (len(header) != 24 or header[:8] != b'\x89PNG\r\n\x1a\n'
-                            or header[12:16] != b'IHDR' or struct.unpack('>II', header[16:]) != target):
-                        raise OSError(f"{info['model']} simulator did not capture native landscape {target}")
+                if orientation:
+                    if probe:
+                        orientation.calibrate(dest)
+                        dest.unlink()
+                    else:
+                        orientation.normalize(dest)
                 self.send_response(204)
                 self.end_headers()
-            except (OSError, subprocess.SubprocessError) as exc:
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 self.send_error(500, str(exc))
 
     server = HTTPServer(('127.0.0.1',8765), Capture)

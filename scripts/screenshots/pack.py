@@ -58,7 +58,7 @@ def recipe_hashes(scenes):
         spec.update(hashlib.sha256(data).digest())
     if LANDSCAPE:
         for file in [FRAME_SOURCE, *(tool / f for f in (
-                'landscape.py', 'landscape_spec.py', 'landscape.dart.in', 'landscape-layout.txt'))]:
+                'landscape.py', 'landscape_spec.py', 'landscape.dart.in', 'landscape-layout.txt', 'frame_orientation.py'))]:
             spec.update(hashlib.sha256(file.read_bytes().replace(b'\r\n', b'\n')).digest())
     spec.update(json.dumps(scenes).encode())
     fixture = (tool / 'scenes.dart.in').read_text(encoding='utf-8')

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:journal/main.dart';
@@ -29,13 +30,48 @@ void main() {
       final request = await client.postUrl(
         Uri.http('127.0.0.1:8765', '/$mode/$name'),
       );
+      final size = tester.view.physicalSize;
+      request.headers.set('x-journal-view', '${size.width.round()}x${size.height.round()}');
       final response = await request.close().timeout(
-        const Duration(seconds: 30),
+        const Duration(seconds: 75),
       );
       await response.drain<void>();
       expect(response.statusCode, 204, reason: '$mode/$name');
     }
 
+    // A non-public probe distinguishes the native display's pixel order
+    // from Flutter's actual landscape viewport. It is never packaged.
+    Future<void> calibrate(String mode) async {
+      const corners = [
+        (Alignment(-.6, -.6), Color(0xffed1919)),
+        (Alignment(.6, -.6), Color(0xff21e934)),
+        (Alignment(-.6, .6), Color(0xff2349ed)),
+        (Alignment(.6, .6), Color(0xffe6d42b)),
+      ];
+      await tester.pumpWidget(
+        ColoredBox(
+          color: const Color(0xff000000),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              for (final (alignment, color) in corners)
+                Align(
+                  alignment: alignment,
+                  child: SizedBox(
+                    width: 72,
+                    height: 72,
+                    child: ColoredBox(color: color),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      await settle();
+      await shot(mode, 'orientation-probe');
+    }
+
+    var calibrated = false;
     const names = ['home', 'schedule', 'grades', 'absences'];
     const labels = ['Главная', 'Расписание', 'Отметки', 'Пропуски'];
     for (final (mode, theme) in [('light', 1), ('dark', 2)]) {
@@ -56,6 +92,11 @@ void main() {
         greaterThan(view.physicalSize.height),
         reason: 'UIKit did not rotate the Simulator into landscape.',
       );
+      if (!calibrated) {
+        await calibrate(mode);
+        calibrated = true;
+        await tester.pumpWidget(JournalApp(store: store, repo: repo));
+      }
       await settle();
       for (var i = 0; i < names.length; i++) {
         final rail = find.byType(NavigationRail);
