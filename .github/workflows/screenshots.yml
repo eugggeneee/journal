@@ -38,6 +38,7 @@ jobs:
       ready: ${{ steps.release.outputs.ready }}
       compatible: ${{ steps.release.outputs.compatible }}
       sha: ${{ steps.release.outputs.sha }}
+      landscape: ${{ steps.release.outputs.landscape }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - id: release
@@ -50,6 +51,11 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           sha=$(git rev-parse "$tag^{commit}")
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          landscape=false
+          if [[ "$(git show "$tag:scripts/screenshots/landscape-layout.txt" 2>/dev/null || true)" == landscape-v1 ]]; then
+            landscape=true
+          fi
+          echo "landscape=$landscape" >> "$GITHUB_OUTPUT"
           # Never re-label an older release with the current onboarding recipe.
           layout=$(git show "$tag:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
           if [[ "$layout" != overview-v2 ]]; then
@@ -72,7 +78,11 @@ jobs:
           if [[ "${{ inputs.force_rebuild }}" != true ]] && git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
             git clone --quiet --depth 1 --branch screenshots "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/previous"
             git show "$tag:assets/icons/icons.json" > "$RUNNER_TEMP/palette.json"
-            ready=$(CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py check "$RUNNER_TEMP/previous/pack/$GALLERY_CHANNEL" "$tag" "$RUNNER_TEMP/palette.json" "$sha")
+            if [[ "$landscape" == true ]]; then
+              ready=$(LANDSCAPE=true CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py check "$RUNNER_TEMP/previous/pack/$GALLERY_CHANNEL" "$tag" "$RUNNER_TEMP/palette.json" "$sha")
+            else
+              ready=$(CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py check-legacy "$RUNNER_TEMP/previous/pack/$GALLERY_CHANNEL" "$tag" "$sha")
+            fi
           fi
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
           if [[ "$ready" == true ]]; then
@@ -84,9 +94,10 @@ jobs:
     # Keep the iPhone 17/iOS 26.2 capture contract; use Intel by default
     # so contention for the standard ARM runner does not stop publication.
     runs-on: ${{ inputs.ios_runner || 'macos-26-intel' }}
-    timeout-minutes: 80
+    timeout-minutes: 105
     env:
       TAG: ${{ needs.plan.outputs.tag }}
+      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -107,12 +118,18 @@ jobs:
           JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 "$GITHUB_WORKSPACE/capture-app/scripts/screenshots/prepare.py" "$GITHUB_WORKSPACE/capture-app"
           cd "$GITHUB_WORKSPACE/capture-app"
           flutter pub get
-      - name: Снять экраны iPhone
+      - name: Снять экраны iPhone и iPad
         run: |
           bash scripts/icons/select_xcode.sh
-          python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/frames"
+          flags=()
+          if [[ "$LANDSCAPE" == true ]]; then flags+=(--landscape); fi
+          python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/frames" "${flags[@]}"
           mkdir -p "$RUNNER_TEMP/frames/fonts"
-          cp "$FLUTTER_ROOT"/bin/cache/artifacts/material_fonts/roboto-{black,bold,medium}.ttf "$RUNNER_TEMP/frames/fonts/"
+          font_dir="$FLUTTER_ROOT/bin/cache/artifacts/material_fonts"
+          for face in Black Bold Medium; do
+            lower=$(printf '%s' "$face" | tr '[:upper:]' '[:lower:]')
+            cp "$font_dir/Roboto-$face.ttf" "$RUNNER_TEMP/frames/fonts/roboto-$lower.ttf"
+          done
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: capture-ios
@@ -126,6 +143,7 @@ jobs:
       contents: read
     env:
       TAG: ${{ needs.plan.outputs.tag }}
+      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -140,12 +158,13 @@ jobs:
         with:
           name: capture-ios
           path: frames
-      - name: Собрать и проверить кадры iPhone, рамки и макеты
+      - name: Собрать и проверить кадры, рамки и макеты
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
+          python3 -m unittest discover -s test/project -p landscape_gallery_test.py
           CHANNEL="$GALLERY_CHANNEL" JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
           CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
@@ -164,6 +183,7 @@ jobs:
       contents: write
     env:
       TAG: ${{ needs.plan.outputs.tag }}
+      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -207,7 +227,7 @@ jobs:
           fi
           mkdir -p pack
           cp -R "$RUNNER_TEMP/new-pack" "pack/$GALLERY_CHANNEL"
-          echo '# Галереи Journal для iPhone' > pack/README.md
+          echo '# Галереи Journal для iOS и iPadOS' > pack/README.md
           for channel in stable beta; do
             if [[ -f pack/$channel/manifest.json ]]; then
               echo >> pack/README.md

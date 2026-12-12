@@ -124,7 +124,10 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
         builder: (context, box) {
           // Размер колонки определяется после вычета боковой навигации и
           // безопасных областей, а не только по ширине окна.
-          if (box.maxWidth < 720) return _dayList(store, st!, schedule);
+          if (box.maxWidth < 720 ||
+              ScheduleDateHeading.shortLandscapeOf(context)) {
+            return _dayList(store, st!, schedule);
+          }
           final now = _sampled;
           final mins = now.hour * 60 + now.minute;
           final active = sameDay(widget.date, now)

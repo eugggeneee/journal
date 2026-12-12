@@ -152,6 +152,7 @@ Future<void> showSelectSheet<T>(
   List<MenuAction> actions = const [],
   MenuAction? footerAction,
   Widget? leading,
+  bool adaptiveChrome = false,
 }) => showAdaptiveSheet<void>(
   context,
   (ctx) => _SelectSheet<T>(
@@ -162,6 +163,7 @@ Future<void> showSelectSheet<T>(
     actions: actions,
     footerAction: footerAction,
     leading: leading,
+    adaptiveChrome: adaptiveChrome,
     onSelected: (v) {
       Navigator.of(ctx).pop();
       onSelected(v);
@@ -182,6 +184,7 @@ class _SelectSheet<T> extends StatefulWidget {
     required this.actions,
     this.footerAction,
     this.leading,
+    required this.adaptiveChrome,
     required this.onSelected,
     required this.onAction,
   });
@@ -192,6 +195,7 @@ class _SelectSheet<T> extends StatefulWidget {
   final List<MenuAction> actions;
   final MenuAction? footerAction;
   final Widget? leading;
+  final bool adaptiveChrome;
   final ValueChanged<T> onSelected;
   final ValueChanged<MenuAction> onAction;
 
@@ -292,6 +296,7 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
       title: widget.title,
       subtitle: widget.subtitle,
       leading: widget.leading,
+      adaptiveChrome: widget.adaptiveChrome,
       fill: fill,
       footer: footerAction == null
           ? null

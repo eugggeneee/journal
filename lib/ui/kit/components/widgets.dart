@@ -8,6 +8,7 @@ import '../../../core/haptics.dart';
 import '../animation/motion.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
+import '../foundation/window_layout.dart';
 import 'expressive.dart';
 import 'fab_scope.dart';
 import 'shapes.dart';

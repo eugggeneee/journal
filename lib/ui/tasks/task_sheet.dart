@@ -139,8 +139,23 @@ class _TaskFormState extends State<_TaskForm> {
         !sameDay(due, addDays(t, 1)) &&
         !sameDay(due, addDays(t, 7));
 
+    final media = MediaQuery.of(context);
+    final viewport =
+        media.size.height - media.viewInsets.bottom - media.padding.vertical;
+    final scale = media.textScaler.scale(16) / 16;
+    final compactFooter = viewport < 210 + (scale - 1) * 55;
+    final actions = SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        icon: const Icon(Icons.check_rounded, size: 22),
+        onPressed: _canSave ? _commit : null,
+        label: Text(editing ? 'Готово' : 'Сохранить'),
+      ),
+    );
     return SheetScaffold(
       title: editing ? 'Изменить задание' : 'Новое задание',
+      scrollHeader:
+          viewport < 380 + 65 * scale || media.size.width / scale < 250,
       subtitle: lesson > 0 && lessonDate != null
           ? '$lesson пара · ${shortDate(lessonDate)}'
           : 'Со сроком и напоминанием на главной',
@@ -161,14 +176,7 @@ class _TaskFormState extends State<_TaskForm> {
               onPressed: _delete,
             )
           : null,
-      footer: SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          icon: const Icon(Icons.check_rounded, size: 22),
-          onPressed: _canSave ? _commit : null,
-          label: Text(editing ? 'Готово' : 'Сохранить'),
-        ),
-      ),
+      footer: compactFooter ? null : actions,
       children: [
         TextField(
           controller: text,
@@ -258,6 +266,7 @@ class _TaskFormState extends State<_TaskForm> {
           label: 'Предмет (необязательно)',
           onSelect: (s) => setState(() => subject = s),
         ),
+        if (compactFooter) ...[const SizedBox(height: 16), actions],
       ],
     );
   }

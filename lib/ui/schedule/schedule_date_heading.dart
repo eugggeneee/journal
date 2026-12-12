@@ -2,13 +2,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../kit/foundation/window_layout.dart';
 
 /// The shared calendar heading is identical on scheduled and status days.
 class ScheduleDateHeading extends StatelessWidget {
   const ScheduleDateHeading({super.key, required this.date});
   final DateTime date;
 
+  /// Short landscape is a phone-sized height, not a tablet split just
+  /// because the rotated screen happens to be wide.
+  static bool shortLandscapeOf(BuildContext context) =>
+      hasCompactLandscapeHeight(MediaQuery.sizeOf(context));
+
   static bool compactOf(BuildContext context) =>
+      shortLandscapeOf(context) ||
       MediaQuery.sizeOf(context).height < 380 ||
       MediaQuery.textScalerOf(context).scale(16) >= 24;
 

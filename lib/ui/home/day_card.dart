@@ -11,6 +11,7 @@ import '../absences/absence_actions.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../kit/foundation/window_layout.dart';
 import '../schedule/lesson_card.dart';
 import '../schedule/lesson_sheet.dart';
 import '../grades/grade_sheet.dart';
@@ -445,8 +446,13 @@ class DayCard extends StatelessWidget {
 
     // Keep the summary, countdown, timeline and metrics on the same surface
     // above navigation on short phones without changing the user’s type scale.
+    final shortPane =
+        isShortLandscape(MediaQuery.sizeOf(context)) &&
+        availableHeight < 450 &&
+        !sideBySide;
     final constrainedVertically =
-        availableHeight < 520 && scale.scale(1) >= 1.5;
+        shortPane || (availableHeight < 520 && scale.scale(1) >= 1.5);
+    final timerHeight = shortPane && scale.scale(1) < 1.5 ? 102.0 : 80.0;
     final timerRow = LayoutBuilder(
       builder: (context, bounds) {
         // Keep the original maximum width of the clock, but offer its unused
@@ -484,7 +490,7 @@ class DayCard extends StatelessWidget {
     final timer = constrainedVertically
         ? LayoutBuilder(
             builder: (context, box) => ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 80),
+              constraints: BoxConstraints(maxHeight: timerHeight),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,

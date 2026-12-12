@@ -4,17 +4,20 @@ import json
 import os
 import re
 import subprocess
+import struct
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
+
+from landscape_spec import PROFILES, device as landscape_device
 
 
 def run(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
-def iphone():
+def create_device(model):
     inventory = json.loads(run('xcrun', 'simctl', 'list', '--json'))
     types = {row['identifier']: row['name'] for row in inventory['devicetypes']}
     choices = []
@@ -24,10 +27,10 @@ def iphone():
         for device in runtime.get('supportedDeviceTypes', []):
             ident = device['identifier']
             name = types.get(ident, device['name'])
-            if name == 'iPhone 17' and runtime['version'] == '26.2':
+            if name == model and runtime['version'] == '26.2':
                 choices.append((ident, runtime['identifier'], name, runtime['version']))
     if not choices:
-        raise RuntimeError('gallery-v1 требует симулятор iPhone 17 с iOS 26.2')
+        raise RuntimeError(f'Галерея требует симулятор {model} с iOS 26.2')
     typ, runtime, name, version = choices[0]
     udid = run('xcrun', 'simctl', 'create', 'Journal pack', typ, runtime)
     run('xcrun', 'simctl', 'boot', udid)
@@ -38,13 +41,16 @@ def iphone():
     run('xcrun', 'simctl', 'spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLocale', 'ru_BY')
     os.environ['TZ'] = 'Europe/Minsk'
     os.environ['SIMCTL_CHILD_TZ'] = 'Europe/Minsk'
+    signal = ('--cellularBars', '4') if model.startswith('iPhone') else ()
     run('xcrun', 'simctl', 'status_bar', udid, 'override', '--time', '11:10', '--batteryState',
-        'discharging', '--batteryLevel', '100', '--cellularBars', '4', '--wifiBars', '3')
+        'discharging', '--batteryLevel', '100', '--wifiBars', '3', *signal)
     return udid, {'model': name, 'environment': 'iOS Simulator', 'os': version}
 
 
-def capture(app, output):
-    device, info = iphone()
+def capture(app, output, profile=None):
+    device, info = create_device(PROFILES[profile]['model'] if profile else 'iPhone 17')
+    if profile:
+        info = landscape_device(profile)
     output.mkdir(parents=True, exist_ok=True)
     (output/'device.json').write_text(json.dumps(info, ensure_ascii=False), encoding='utf-8')
 
@@ -59,6 +65,13 @@ def capture(app, output):
                 # Дождаться композиции SpringBoard после последнего Flutter-кадра.
                 time.sleep(.25)
                 run('xcrun', 'simctl', 'io', device, 'screenshot', str(dest))
+                if profile:
+                    with dest.open('rb') as image:
+                        header = image.read(24)
+                    target = (info['width'], info['height'])
+                    if (len(header) != 24 or header[:8] != b'\x89PNG\r\n\x1a\n'
+                            or header[12:16] != b'IHDR' or struct.unpack('>II', header[16:]) != target):
+                        raise OSError(f"{info['model']} simulator did not capture native landscape {target}")
                 self.send_response(204)
                 self.end_headers()
             except (OSError, subprocess.SubprocessError) as exc:
@@ -68,7 +81,8 @@ def capture(app, output):
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        target = 'integration_test/journal_screens_test.dart'
+        target = ('integration_test/journal_landscape_test.dart' if profile
+                  else 'integration_test/journal_screens_test.dart')
         version = '--dart-define=JOURNAL_VERSION=' + os.environ['TAG'][1:]
         # Intel runners need time for a cold Xcode build before the screenshot test starts.
         subprocess.run(['flutter','test','--no-pub','-d',device,'--reporter','expanded',version,
@@ -85,5 +99,28 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('app', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--landscape', action='store_true')
     args = parser.parse_args()
     capture(args.app.resolve(), args.output.resolve())
+
+    if args.landscape:
+        app = args.app.resolve()
+        import shutil
+        import plistlib
+
+        shutil.copyfile(Path(__file__).with_name('landscape.dart.in'),
+                        app / 'integration_test/journal_landscape_test.dart')
+        # Startup must permit rotation for iPhone, and iPad must be full screen
+        # for the UIKit orientation API. Only adjust the capture checkout.
+        config = app / 'ios/Runner/Info.plist'
+        with config.open('rb') as file:
+            preferences = plistlib.load(file)
+        for key in ('UISupportedInterfaceOrientations', 'UISupportedInterfaceOrientations~ipad'):
+            directions = preferences.setdefault(key, [])
+            if 'UIInterfaceOrientationLandscapeRight' not in directions:
+                directions.append('UIInterfaceOrientationLandscapeRight')
+        preferences['UIRequiresFullScreen'] = True
+        with config.open('wb') as file:
+            plistlib.dump(preferences, file)
+        for profile in PROFILES:
+            capture(app, args.output.resolve() / 'landscape' / profile, profile)

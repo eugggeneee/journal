@@ -5,11 +5,33 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/dates.dart';
 import '../animation/motion.dart';
 import '../foundation/journal_theme.dart';
+import '../foundation/window_layout.dart';
 import '../components/widgets.dart';
 import '../components/shapes.dart';
 import '../inputs/calendar_picker.dart';
 
 const double _wideBreakpoint = 700;
+
+bool _usesDialog(Size size) =>
+    size.width >= _wideBreakpoint || isShortLandscape(size);
+
+/// A route retains its original presentation when rotating mid-edit; don't
+/// double-inset a dialog after it becomes narrow or under-inset a sheet
+/// after it becomes wide.
+class _SheetPresentation extends InheritedWidget {
+  const _SheetPresentation({required this.dialog, required super.child});
+  final bool dialog;
+
+  static bool dialogOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_SheetPresentation>()
+          ?.dialog ??
+      _usesDialog(MediaQuery.sizeOf(context));
+
+  @override
+  bool updateShouldNotify(_SheetPresentation oldWidget) =>
+      oldWidget.dialog != dialog;
+}
 
 /// На телефоне — модальная шторка снизу, на планшете и ПК — диалог по центру.
 Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
@@ -22,22 +44,31 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
           curve: Motion.decelerate,
           reverseCurve: Motion.standard,
         );
-  if (size.width >= _wideBreakpoint) {
+  if (_usesDialog(size)) {
     return showDialog<T>(
       animationStyle: timing,
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: ctx.cs.surfaceContainerLow,
-        clipBehavior: Clip.antiAlias,
-        insetPadding: const JournalInsets.all(24),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 560,
-            maxHeight: size.height * 0.9,
+      builder: (ctx) {
+        final current = MediaQuery.sizeOf(ctx);
+        final compact = isShortLandscape(current);
+        return Dialog(
+          backgroundColor: ctx.cs.surfaceContainerLow,
+          clipBehavior: Clip.antiAlias,
+          insetPadding: compact
+              ? const JournalInsets.symmetric(horizontal: 20, vertical: 8)
+              : const JournalInsets.all(24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 560,
+              maxHeight: current.height * (compact ? .96 : .9),
+            ),
+            child: _SheetPresentation(
+              dialog: true,
+              child: Builder(builder: builder),
+            ),
           ),
-          child: builder(ctx),
-        ),
-      ),
+        );
+      },
     );
   }
   return showModalBottomSheet<T>(
@@ -47,12 +78,13 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
     constraints: const BoxConstraints(maxWidth: 640),
     // Шторка выезжает быстро и мягко останавливается, а уходит плавным разгоном.
     sheetAnimationStyle: timing,
-    builder: builder,
+    builder: (context) =>
+        _SheetPresentation(dialog: false, child: Builder(builder: builder)),
   );
 }
 
 /// Каркас шторки: заголовок, прокручиваемое содержимое и закреплённая нижняя панель.
-class SheetScaffold extends StatelessWidget {
+class SheetScaffold extends StatefulWidget {
   const SheetScaffold({
     super.key,
     required this.title,
@@ -87,8 +119,33 @@ class SheetScaffold extends StatelessWidget {
   final bool scrollHeader;
 
   @override
+  State<SheetScaffold> createState() => _SheetScaffoldState();
+}
+
+class _SheetScaffoldState extends State<SheetScaffold> {
+  // The actual controls survive a portrait/landscape change and keep the
+  // FocusNode already attached to the platform keyboard.
+  final _fieldsKey = GlobalKey();
+  final _searchKey = GlobalKey();
+
+  @override
   Widget build(BuildContext context) {
-    final wide = context.screen.width >= _wideBreakpoint;
+    final SheetScaffold(
+      :title,
+      :subtitle,
+      :leading,
+      :trailing,
+      :footer,
+      :pinned,
+      :children,
+      :fill,
+      :adaptiveChrome,
+      :scrollHeader,
+    ) = widget;
+    final size = MediaQuery.sizeOf(context);
+    final short = isShortLandscape(size);
+    final wide = _SheetPresentation.dialogOf(context);
+    final pinnedLayout = adaptiveChrome;
     final keyboard = wide ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
     final safe = wide ? 0.0 : MediaQuery.paddingOf(context).bottom;
     // Клавиатура сдвигает всю шторку. Нижняя безопасная зона (жест «домой») остаётся внутри
@@ -96,61 +153,71 @@ class SheetScaffold extends StatelessWidget {
     // а последний пункт останавливается над ним.
     final tail = keyboard > 0 ? 0.0 : safe;
     final hasFooter = footer != null;
-    Widget heading({bool compact = false}) => Padding(
-      padding: compact
-          ? const JournalInsets.fromLTRB(16, 4, 12, 6)
-          : JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
-      child: Row(
-        children: [
-          if (leading != null && !compact) ...[
-            leading!,
-            const SizedBox(width: 14),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    style: compact
-                        ? context.tt.titleMedium
-                        : context.tt.headlineMedium,
-                  ),
-                ),
-                if (subtitle != null && !compact)
-                  Padding(
-                    padding: const JournalInsets.only(top: 4),
-                    child: Text(
-                      subtitle!,
-                      style: context.tt.bodyMedium?.copyWith(
-                        color: context.cs.onSurfaceVariant,
+    Widget heading({bool compact = false, bool preserveSubtitle = false}) =>
+        Padding(
+          padding: compact
+              ? const JournalInsets.fromLTRB(16, 4, 12, 6)
+              : JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
+          child: Row(
+            children: [
+              if (leading != null && !compact) ...[
+                leading,
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: compact
+                            ? context.tt.titleMedium
+                            : context.tt.headlineMedium,
                       ),
                     ),
-                  ),
-              ],
-            ),
+                    if (subtitle != null && (!compact || preserveSubtitle))
+                      Padding(
+                        padding: const JournalInsets.only(top: 4),
+                        child: Text(
+                          subtitle,
+                          style: context.tt.bodyMedium?.copyWith(
+                            color: context.cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              ?trailing,
+            ],
           ),
-          ?trailing,
-        ],
-      ),
-    );
+        );
     Widget search({bool compact = false}) => Padding(
       padding: compact
           ? const JournalInsets.fromLTRB(16, 4, 16, 4)
           : const JournalInsets.fromLTRB(24, 4, 24, 8),
-      child: pinned,
+      child: KeyedSubtree(
+        key: _searchKey,
+        child: pinned ?? const SizedBox.shrink(),
+      ),
     );
     final fields = Padding(
-      padding: JournalInsets.fromLTRB(24, 12, 24, hasFooter ? 16 : 16 + tail),
+      key: _fieldsKey,
+      padding: JournalInsets.fromLTRB(
+        short ? 16 : 24,
+        short ? 6 : 12,
+        short ? 16 : 24,
+        (short ? 8 : 16) + (hasFooter ? 0 : tail),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
       ),
     );
-    final inlineHeading = scrollHeader && !adaptiveChrome;
+    final inlineHeading = scrollHeader && !pinnedLayout;
     final result = EdgeFade(
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -159,8 +226,8 @@ class SheetScaffold extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 8),
-                  heading(),
-                  if (pinned != null) search(),
+                  heading(compact: short),
+                  if (pinned != null) search(compact: short),
                   fields,
                 ],
               )
@@ -182,13 +249,14 @@ class SheetScaffold extends StatelessWidget {
       child: footer,
     );
 
-    return Padding(
+    Widget content() => Padding(
       padding: JournalInsets.only(bottom: keyboard),
-      child: adaptiveChrome
+      child: pinnedLayout
           ? LayoutBuilder(
               builder: (context, limits) {
                 final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
                 final compact =
+                    short ||
                     limits.maxHeight < 210 + 54 * scale ||
                     limits.maxWidth / scale < 210;
                 return CustomMultiChildLayout(
@@ -236,9 +304,27 @@ class SheetScaffold extends StatelessWidget {
                   fit: fill ? FlexFit.tight : FlexFit.loose,
                   child: result,
                 ),
-                if (hasFooter) bottom(),
+                if (hasFooter) bottom(compact: short),
               ],
             ),
+    );
+    if (!short || adaptiveChrome) return content();
+    // In landscape, keep the same scroll subtree while the keyboard opens
+    // and closes. An adaptive reparent would discard a focused field.
+    return Padding(
+      padding: JournalInsets.only(bottom: keyboard),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            heading(compact: true, preserveSubtitle: true),
+            if (pinned != null) search(compact: true),
+            fields,
+            if (hasFooter) bottom(compact: true),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -335,11 +421,14 @@ class SheetHeight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final wide = size.width >= _wideBreakpoint;
+    final wide = _SheetPresentation.dialogOf(context);
     final keyboard = wide ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
     final base = (size.height * 0.74).clamp(380.0, 680.0).toDouble();
     return SizedBox(
-      height: math.min(base + keyboard, size.height - 80),
+      height: math.min(
+        base + keyboard,
+        math.max(0, size.height - (isShortLandscape(size) ? 30 : 80)),
+      ),
       child: child,
     );
   }

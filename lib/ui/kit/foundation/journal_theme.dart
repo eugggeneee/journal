@@ -259,10 +259,11 @@ class JournalAccents extends ThemeExtension<JournalAccents> {
 Tone iconTone(ColorScheme scheme) =>
     JournalAccents.fromScheme(scheme).primary.tone;
 
-// Один семантический цвет на каждое значение. Они не зависят от seed темы:
-// 1 и 10 также обозначают обычный и уважительный пропуск соответственно.
-// Поверхности светлые/глубокие, а выделение сохраняет мягкий контраст.
-const _gradeHues = <double>[347, 11, 28, 42, 57, 91, 131, 203, 259, 163];
+// Одна шкала для формы, журнала, графиков и прогноза независимо от seed темы:
+// от красного через янтарь и жёлто-зелёный к зелёному. 347° — красный
+// перед переходом через 0°. Крайние оттенки также обозначают виды пропуска;
+// янтарный тон 4 сохраняет цвет предупреждения о запасе часов.
+const _gradeHues = <double>[347, 7, 24, 42, 55, 70, 89, 109, 134, 163];
 
 final _gradeLight = [for (final hue in _gradeHues) _gradePastel(hue, false)];
 final _gradeDark = [for (final hue in _gradeHues) _gradePastel(hue, true)];
@@ -312,6 +313,11 @@ Tone absenceTone(BuildContext context, {required bool excused}) =>
     gradeTone(context, excused ? 10 : 1);
 Color absenceAccent(BuildContext context, {required bool excused}) =>
     gradeAccent(context, excused ? 10 : 1);
+
+// Голубая форма в иллюстрации пустого экрана — не значение шкалы отметок.
+Tone absenceEmptyArtTone(BuildContext context) =>
+    _gradePastel(203, context.isDark).tone;
+
 Tone warnTone(BuildContext context) => context.accents.sun.tone;
 Color warnAccent(BuildContext context) =>
     context.accents.sun.strong ?? context.accents.sun.fg;

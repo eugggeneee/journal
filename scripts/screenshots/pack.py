@@ -18,7 +18,10 @@ SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-sched
           'welcome-3-ready weekend-strip weekend-strip-selected').split()
 SCENES += ['intro-schedule', 'intro-records']
 SCENE_COUNT = 65
-SCHEMA = 'gallery-v4'
+from landscape_spec import FRAME_SOURCE, PROFILES, device as landscape_device, landscape_media
+
+LANDSCAPE = os.environ.get('LANDSCAPE') == 'true'
+SCHEMA = 'gallery-v5' if LANDSCAPE else 'gallery-v4'
 FIXTURE = 'trade-0000-v2'
 
 
@@ -53,6 +56,10 @@ def recipe_hashes(scenes):
         if file.suffix == '.py':
             data = data.replace(b'\r\n', b'\n')
         spec.update(hashlib.sha256(data).digest())
+    if LANDSCAPE:
+        for file in [FRAME_SOURCE, *(tool / f for f in (
+                'landscape.py', 'landscape_spec.py', 'landscape.dart.in', 'landscape-layout.txt'))]:
+            spec.update(hashlib.sha256(file.read_bytes().replace(b'\r\n', b'\n')).digest())
     spec.update(json.dumps(scenes).encode())
     fixture = (tool / 'scenes.dart.in').read_text(encoding='utf-8')
     return {'specSHA256': spec.hexdigest(), 'fixtureSHA256': hashlib.sha256(fixture.encode()).hexdigest()}
@@ -67,7 +74,15 @@ def media_names(scenes):
     return ({f'ios/{mode}/{scene}-{kind}.webp' for mode in MODES
              for scene in scenes for kind in kinds}
             | {f'frames/iphone-{finish}.png' for finish in FINISHES}
-            | {poster_path(name, mode) for name in POSTERS for mode in MODES})
+            | {poster_path(name, mode) for name in POSTERS for mode in MODES}
+            | (landscape_media() if LANDSCAPE else set()))
+
+
+def all_devices():
+    portrait = {'model': 'iPhone 17', 'environment': 'iOS Simulator',
+                'os': '26.2', 'width': 1206, 'height': 2622}
+    return {'ios': portrait, **({model + '-landscape': landscape_device(model)
+                                 for model in PROFILES} if LANDSCAPE else {})}
 
 
 def complete(root, tag, scenes, commit):
@@ -82,9 +97,8 @@ def complete(root, tag, scenes, commit):
                 and build['buildNumber'].isdigit() and datetime.fromisoformat(build['rebuiltAt']).tzinfo is not None
                 and manifest.get('channel') == os.environ['CHANNEL']
                 and all(manifest.get(k) == v for k, v in recipe_hashes(scenes).items())
-                and manifest.get('spec') == SCHEMA and manifest.get('fixture') == FIXTURE and set(manifest['devices']) == {'ios'}
-                and manifest['devices']['ios'] == {'model': 'iPhone 17', 'environment': 'iOS Simulator',
-                    'os': '26.2', 'width': 1206, 'height': 2622}
+                and manifest.get('spec') == SCHEMA and manifest.get('fixture') == FIXTURE
+                and manifest.get('devices') == all_devices()
                 and manifest.get('group') == '0000' and manifest['scenes'] == scenes and set(files) == expected
                 and {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()}
                 == expected | {'manifest.json', 'build.json', 'README.md'}
@@ -104,7 +118,12 @@ def readme(tag, device):
              'В папке frames пять отдельных рамок iPhone 17: White, Black, Lavender, Sage и Mist Blue.', '',
              '[Персонализация: светлый постер](mockups/personalization.webp) · [Тёмный постер](mockups/personalization-dark.webp)', '',
              '[Первый запуск: светлый постер](mockups/first-run.webp) · [Тёмный постер](mockups/first-run-dark.webp)', '',
-             '![Journal — расписание, главная и отметки](mockups/overview.webp)', ''])
+             '![Journal — расписание, главная и отметки](mockups/overview.webp)', '',
+             *(['## Альбомная ориентация', '',
+               'iPhone 17 (2622 × 1206 px) и iPad (A16) (2360 × 1640 px), iOS 26.2 Simulator.', '',
+               '[Кадры iPhone](ios-landscape/iphone/) · [Кадры iPad](ios-landscape/ipad/) · '
+               '[Светлый мокап](mockups/landscape-light.webp) · [Тёмный мокап](mockups/landscape-dark.webp)', '']
+               if LANDSCAPE else [])])
 
 def validate_publication(root, tag, ids, commit):
     # Never decode images on the write-enabled runner. Check layout before hashing.
@@ -171,7 +190,7 @@ def check_legacy(root, tag, commit):
         build = json.loads((root / 'build.json').read_text(encoding='utf-8'))
         files = manifest.get('files')
         if (
-            manifest.get('spec') not in ('gallery-v2', 'gallery-v3')
+            manifest.get('spec') not in ('gallery-v2', 'gallery-v3', 'gallery-v4')
             or manifest.get('channel') != os.environ.get('CHANNEL')
             or manifest.get('tag') != tag or manifest.get('commit') != commit
             or build.get('version') != tag[1:] or build.get('commit') != commit
@@ -242,9 +261,12 @@ def make(source, output, app, tag, commit):
             if frame.mode != 'RGBA' or frame.getpixel((0, 0))[3] or frame.getchannel('A').getextrema() != (0, 255):
                 raise ValueError(f'Рамка {finish} должна иметь прозрачные поля')
     posters(output, app / 'docs/logo.png', os.environ['CHANNEL'])
+    if LANDSCAPE:
+        from landscape import build as build_landscape
+        build_landscape(source, output, app / 'docs/logo.png', os.environ['CHANNEL'])
     files = {key: digest(output / key) for key in sorted(media_names(scenes))}
     manifest = {**recipe_hashes(scenes), 'buildSHA256': record_build(output, tag, commit), 'spec': SCHEMA, 'fixture': FIXTURE, 'channel': os.environ['CHANNEL'], 'tag': tag, 'commit': commit, 'group': '0000', 'scenes': scenes,
-                'devices': {'ios': device}, 'files': files}
+                'devices': {**all_devices(), 'ios': device}, 'files': files}
     (output / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (output / 'README.md').write_text(readme(tag, device), encoding='utf-8')
     if not complete(output, tag, scenes, commit):

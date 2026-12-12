@@ -208,10 +208,12 @@ class CalendarDate extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.marked = false,
+    this.compact = false,
   });
   final DateTime date;
   final bool selected;
   final bool marked;
+  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -233,7 +235,10 @@ class CalendarDate extends StatelessWidget {
           '${isToday ? 'Сегодня, ' : ''}${longDate(date)}${marked ? ', есть записи' : ''}',
       excludeSemantics: true,
       child: Padding(
-        padding: const JournalInsets.symmetric(horizontal: 2, vertical: 2),
+        padding: JournalInsets.symmetric(
+          horizontal: 2,
+          vertical: compact ? 0 : 2,
+        ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
@@ -242,7 +247,9 @@ class CalendarDate extends StatelessWidget {
             child: AnimatedContainer(
               duration: duration,
               curve: Motion.standard,
-              margin: JournalInsets.symmetric(vertical: selected ? 0 : 6),
+              margin: JournalInsets.symmetric(
+                vertical: compact ? (selected ? 2 : 5) : (selected ? 0 : 6),
+              ),
               decoration: BoxDecoration(
                 color: selected ? cs.primary : cs.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(48),
@@ -260,15 +267,18 @@ class CalendarDate extends StatelessWidget {
                           fontWeight: JournalType.emphasis,
                         ),
                       ),
-                      const SizedBox(height: 2),
+                      SizedBox(height: compact ? 0 : 2),
                       Text(
                         '${date.day}',
                         style: context.tt.titleMedium?.copyWith(
                           fontWeight: JournalType.emphasis,
                           color: dayColor,
+                          fontSize: compact
+                              ? context.tt.labelLarge?.fontSize
+                              : null,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      SizedBox(height: compact ? 1 : 3),
                       AnimatedContainer(
                         duration: duration,
                         curve: Motion.standard,

@@ -87,6 +87,7 @@ class _SchedulePageState extends State<SchedulePage>
 
   late DateTime _base = today();
   late PageController _pc = PageController(keepPage: false, initialPage: _back);
+  final _stripKey = GlobalKey(debugLabel: 'schedule-week-strip');
   late final _strip = PageController(
     keepPage: false,
     initialPage: _weekIndex(_back),
@@ -145,7 +146,9 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   /// Ровно та же граница используется в build для переключателя «День / Неделя».
-  bool get _wideLayout => MediaQuery.sizeOf(context).width >= 720;
+  bool get _wideLayout =>
+      MediaQuery.sizeOf(context).width >= 720 &&
+      !ScheduleDateHeading.shortLandscapeOf(context);
 
   /// После возврата к одному дню страница и лента дат снова ставятся на выбранный день.
   void _restoreDayPage() {
@@ -258,7 +261,7 @@ class _SchedulePageState extends State<SchedulePage>
       _strip.jumpToPage(week);
   }
 
-  Widget _menu() {
+  Widget _menu({required bool compact}) {
     final store = StoreScope.of(context);
     final date = _selected;
     final slots =
@@ -311,16 +314,6 @@ class _SchedulePageState extends State<SchedulePage>
         () => setState(() => _refresh++),
       ),
       (
-        'Расписание преподавателя',
-        Icons.person_search_rounded,
-        'Расписание',
-        () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const TeacherSchedulePage()),
-          );
-        },
-      ),
-      (
         'Сменить группу',
         Icons.groups_outlined,
         'Расписание',
@@ -333,7 +326,8 @@ class _SchedulePageState extends State<SchedulePage>
       color: context.cs.surfaceContainerHigh,
       surfaceTintColor: const Color(0x00000000),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      icon: const CookieIcon(icon: Icons.more_vert_rounded, size: 44),
+      padding: compact ? JournalInsets.zero : const JournalInsets.all(8),
+      icon: CookieIcon(icon: Icons.more_vert_rounded, size: compact ? 36 : 44),
       onSelected: (i) => options[i].$4(),
       itemBuilder: (context) => [
         for (var i = 0; i < options.length; i++) ...[
@@ -357,6 +351,40 @@ class _SchedulePageState extends State<SchedulePage>
           ),
         ],
       ],
+    );
+  }
+
+  Widget _teacherAction({required bool label, required bool compact}) {
+    const key = ValueKey('open-teacher-schedule');
+    final cs = context.cs;
+    void open() => Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const TeacherSchedulePage()));
+    if (!label) {
+      return IconButton(
+        key: key,
+        tooltip: 'Преподаватели',
+        padding: JournalInsets.zero,
+        onPressed: open,
+        icon: CookieIcon(
+          icon: Icons.person_search_rounded,
+          size: compact ? 36 : 44,
+          bg: cs.secondaryContainer,
+          fg: cs.onSecondaryContainer,
+        ),
+      );
+    }
+    return Padding(
+      padding: const JournalInsets.symmetric(horizontal: 4),
+      child: FilledButton.tonalIcon(
+        key: key,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, JournalLayout.touchTarget),
+          padding: const JournalInsets.symmetric(horizontal: 12),
+        ),
+        onPressed: open,
+        icon: const Icon(Icons.person_search_rounded, size: 20),
+        label: const Text('Преподаватели'),
+      ),
     );
   }
 
@@ -395,113 +423,54 @@ class _SchedulePageState extends State<SchedulePage>
     }
     final cs = context.cs;
     final compact = ScheduleDateHeading.compactOf(context);
-    final header = SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const JournalInsets.fromLTRB(16, 8, 8, 4),
-        child: Row(
-          children: [
-            Expanded(
-              child: Tooltip(
-                message: 'Выбрать дату',
-                child: InkWell(
-                  onTap: _pickDate,
-                  borderRadius: BorderRadius.circular(16),
-                  child: Padding(
-                    padding: const JournalInsets.symmetric(
-                      vertical: 4,
-                      horizontal: 4,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!compact)
-                          Text(
-                            'Расписание · ${store.settings.group}',
-                            style: context.tt.labelMedium?.copyWith(
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  week ? _weekTitle : monthYear(_selected),
-                                  style:
-                                      (compact
-                                              ? context.tt.titleMedium
-                                              : context.tt.headlineLarge)
-                                          ?.copyWith(
-                                            fontWeight: JournalType.heading,
-                                          ),
-                                ),
-                              ),
-                            ),
-                            if (!week)
-                              const Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 22,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
+    final shortLandscape = ScheduleDateHeading.shortLandscapeOf(context);
+    final monthSelector = Tooltip(
+      message: 'Выбрать дату',
+      child: InkWell(
+        onTap: _pickDate,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const JournalInsets.symmetric(vertical: 4, horizontal: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!compact)
+                Text(
+                  'Расписание · ${store.settings.group}',
+                  style: context.tt.labelMedium?.copyWith(
+                    color: cs.onSurfaceVariant,
                   ),
                 ),
-              ),
-            ),
-            if (!isToday && wide)
-              IconButton(
-                tooltip: 'Сегодня',
-                icon: const Icon(Icons.today_rounded),
-                onPressed: () => _jumpTo(today()),
-              ),
-            if (wide)
-              SizedBox(
-                width: 176,
-                child: ExpressiveSwitch<bool>(
-                  segments: const [
-                    ButtonSegment(
-                      value: false,
-                      label: Tooltip(
-                        message: 'Показать день',
-                        child: Text('День'),
+              Row(
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        week ? _weekTitle : monthYear(_selected),
+                        style:
+                            (compact
+                                    ? context.tt.titleMedium
+                                    : context.tt.headlineLarge)
+                                ?.copyWith(fontWeight: JournalType.heading),
                       ),
                     ),
-                    ButtonSegment(
-                      value: true,
-                      label: Tooltip(
-                        message: 'Показать неделю',
-                        child: Text('Неделя'),
-                      ),
-                    ),
-                  ],
-                  value: week,
-                  onChanged: store.setWeekView,
-                ),
-              )
-            else
-              IconButton(
-                tooltip: 'Календарь',
-                onPressed: _pickDate,
-                icon: CookieIcon(
-                  icon: Icons.calendar_month_outlined,
-                  size: 44,
-                  bg: cs.primaryContainer,
-                  fg: cs.onPrimaryContainer,
-                ),
+                  ),
+                  if (!week)
+                    const Icon(Icons.keyboard_arrow_down_rounded, size: 22),
+                ],
               ),
-            _menu(),
-          ],
+            ],
+          ),
         ),
       ),
     );
 
-    final strip = SizedBox(
-      height: compact ? 60 : 76,
+    Widget strip({required bool inline}) => SizedBox(
+      key: const ValueKey('schedule-week-strip'),
+      height: shortLandscape ? 48 : (compact ? 60 : 76),
       child: PageView.builder(
+        key: _stripKey,
         controller: _strip,
         itemCount: _weekIndex(_total - 1) + 1,
         onPageChanged: (w) {
@@ -510,7 +479,7 @@ class _SchedulePageState extends State<SchedulePage>
           _jumpTo(_dateAt(index.clamp(0, _total - 1)));
         },
         itemBuilder: (context, w) => Padding(
-          padding: const JournalInsets.symmetric(horizontal: 16),
+          padding: JournalInsets.symmetric(horizontal: inline ? 0 : 16),
           child: Row(
             children: [
               for (var i = 0; i < 7; i++)
@@ -523,6 +492,7 @@ class _SchedulePageState extends State<SchedulePage>
                       final d = _dateAt(index);
                       return CalendarDate(
                         date: d,
+                        compact: shortLandscape,
                         selected: sameDay(d, _selected),
                         marked:
                             marked.contains(ymd(d)) || noted.contains(ymd(d)),
@@ -536,6 +506,75 @@ class _SchedulePageState extends State<SchedulePage>
         ),
       ),
     );
+
+    Widget header({required bool inline, required bool teacherLabel}) =>
+        SafeArea(
+          bottom: false,
+          child: Padding(
+            key: const ValueKey('schedule-chrome-header'),
+            padding: JournalInsets.fromLTRB(
+              16,
+              shortLandscape ? 0 : 8,
+              8,
+              shortLandscape ? 0 : 4,
+            ),
+            child: Row(
+              children: [
+                if (inline) ...[
+                  SizedBox(width: 134, child: monthSelector),
+                  const SizedBox(width: 6),
+                  Expanded(child: strip(inline: true)),
+                  const SizedBox(width: 6),
+                ] else
+                  Expanded(child: monthSelector),
+                if (!isToday && wide)
+                  IconButton(
+                    tooltip: 'Сегодня',
+                    icon: const Icon(Icons.today_rounded),
+                    onPressed: () => _jumpTo(today()),
+                  ),
+                if (wide)
+                  SizedBox(
+                    width: 176,
+                    child: ExpressiveSwitch<bool>(
+                      segments: const [
+                        ButtonSegment(
+                          value: false,
+                          label: Tooltip(
+                            message: 'Показать день',
+                            child: Text('День'),
+                          ),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          label: Tooltip(
+                            message: 'Показать неделю',
+                            child: Text('Неделя'),
+                          ),
+                        ),
+                      ],
+                      value: week,
+                      onChanged: store.setWeekView,
+                    ),
+                  )
+                else
+                  IconButton(
+                    tooltip: 'Календарь',
+                    padding: shortLandscape ? JournalInsets.zero : null,
+                    onPressed: _pickDate,
+                    icon: CookieIcon(
+                      icon: Icons.calendar_month_outlined,
+                      size: shortLandscape ? 36 : 44,
+                      bg: cs.primaryContainer,
+                      fg: cs.onPrimaryContainer,
+                    ),
+                  ),
+                _teacherAction(label: teacherLabel, compact: shortLandscape),
+                _menu(compact: shortLandscape),
+              ],
+            ),
+          ),
+        );
 
     final pages = NotificationListener<ScrollStartNotification>(
       onNotification: _takeOverDaySwipe,
@@ -563,63 +602,80 @@ class _SchedulePageState extends State<SchedulePage>
 
     return ContentFrame(
       maxWidth: wide ? 1440 : 840,
-      child: Column(
-        children: [
-          header,
-          if (week)
-            Expanded(
-              child: WeekView(
-                refresh: _refresh,
-                selected: _selected,
-                onShift: _shiftWeek,
-                onOpenDay: _openFromWeek,
-              ),
-            )
-          else ...[
-            // Лента дат всегда на виду: прокрутка дня её не трогает.
-            if (wide)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: strip,
-                ),
-              )
-            else
-              strip,
-            const CalendarDateDivider(),
-            Expanded(
-              child: wide
-                  // A wide day has two independently scrollable columns.
-                  // A horizontal Scrollable surrounding both would consume
-                  // focus's ensureVisible and open the next date.
-                  ? GestureDetector(
-                      onHorizontalDragStart: (_) => _wideDrag = 0,
-                      onHorizontalDragUpdate: (details) =>
-                          _wideDrag += details.primaryDelta ?? 0,
-                      onHorizontalDragEnd: (details) {
-                        final velocity = details.primaryVelocity ?? 0;
-                        final drag = _wideDrag.abs() >= 42
-                            ? _wideDrag
-                            : velocity.abs() >= 350
-                            ? velocity
-                            : 0;
-                        if (drag == 0) return;
-                        _jumpTo(addDays(_selected, drag < 0 ? 1 : -1));
-                      },
-                      child: DayView(
-                        key: ValueKey(
-                          '${ymd(_selected)}|${store.settings.group}',
-                        ),
-                        date: _selected,
-                        refresh: _refresh,
-                        onJump: _jumpTo,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final safe = MediaQuery.paddingOf(context);
+          final chromeWidth = box.maxWidth - safe.left - safe.right;
+          final inline = shortLandscape && chromeWidth >= 670;
+          final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final teacherLabel =
+              chromeWidth >=
+                  (inline
+                      ? 760
+                      : wide
+                      ? 780
+                      : 530) &&
+              scale <= 1.15;
+          return Column(
+            children: [
+              header(inline: inline, teacherLabel: teacherLabel),
+              if (week)
+                Expanded(
+                  child: WeekView(
+                    refresh: _refresh,
+                    selected: _selected,
+                    onShift: _shiftWeek,
+                    onOpenDay: _openFromWeek,
+                  ),
+                )
+              else ...[
+                // The same swipeable date strip stays pinned above the list.
+                if (!inline)
+                  if (wide)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: strip(inline: false),
                       ),
                     )
-                  : pages,
-            ),
-          ],
-        ],
+                  else
+                    strip(inline: false),
+                const CalendarDateDivider(),
+                Expanded(
+                  child: wide
+                      // A wide day has two independently scrollable columns.
+                      // A horizontal Scrollable surrounding both would consume
+                      // focus's ensureVisible and open the next date.
+                      ? GestureDetector(
+                          onHorizontalDragStart: (_) => _wideDrag = 0,
+                          onHorizontalDragUpdate: (details) =>
+                              _wideDrag += details.primaryDelta ?? 0,
+                          onHorizontalDragEnd: (details) {
+                            final velocity = details.primaryVelocity ?? 0;
+                            final drag = _wideDrag.abs() >= 42
+                                ? _wideDrag
+                                : velocity.abs() >= 350
+                                ? velocity
+                                : 0;
+                            if (drag == 0) return;
+                            _jumpTo(addDays(_selected, drag < 0 ? 1 : -1));
+                          },
+                          child: DayView(
+                            key: ValueKey(
+                              '${ymd(_selected)}|${store.settings.group}',
+                            ),
+                            date: _selected,
+                            refresh: _refresh,
+                            onJump: _jumpTo,
+                          ),
+                        )
+                      : pages,
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
