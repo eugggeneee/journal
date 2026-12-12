@@ -39,6 +39,6 @@ def rotate_device(udid):
     tool = Path(_tool_dir.name) / 'sim-use'
     result = subprocess.run(
         [str(tool), 'ios', 'rotate', 'landscape-right', '--device', udid, '--json'],
-        check=True, capture_output=True, timeout=25, text=True,
+        check=True, capture_output=True, timeout=50, text=True,
     )
     print(f'Simulator rotation: {result.stdout.strip()}', flush=True)

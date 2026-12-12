@@ -78,11 +78,11 @@ def capture(app, output, profile=None):
                 dest.parent.mkdir(exist_ok=True)
                 # Дождаться композиции SpringBoard после последнего Flutter-кадра.
                 def take():
-                    run('xcrun', 'simctl', 'io', device, 'screenshot', str(dest))
+                    subprocess.run(['xcrun', 'simctl', 'io', device, 'screenshot', str(dest)],
+                                   check=True, timeout=25 if probe else 130)
                 if probe:
-                    if profile == 'ipad' and orientation.raw_size is None:
-                        rotate_device(device)
-                    orientation.capture_probe(dest, take)
+                    rotate = (lambda: rotate_device(device)) if profile == 'ipad' and orientation.raw_size is None else None
+                    orientation.capture_probe(dest, take, rotate=rotate)
                 else:
                     time.sleep(.25)
                     take()

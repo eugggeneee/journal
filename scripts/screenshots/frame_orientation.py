@@ -1,5 +1,6 @@
 """Normalize simctl display pixels only after a real landscape viewport proves them."""
 from pathlib import Path
+import subprocess
 import time
 
 MARKS = ((237,25,25), (33,233,52), (35,73,237), (230,212,43))
@@ -49,17 +50,25 @@ class NativeFrame:
         print(f'Landscape pixel order: {self.raw_size} → {self.target}, '
               f'{self.rotation.name if self.rotation else "identity"}', flush=True)
 
-    def capture_probe(self, path, take):
-        for delay in (.25, .6, 1.2):
-            time.sleep(delay)
-            take()
-            try:
-                self.calibrate(path)
-            except ValueError as exc:
-                print(str(exc), flush=True)
-                continue
-            path.unlink()
-            return
+    def capture_probe(self, path, take, *, rotate=None):
+        # Only iPad needs to change the hardware orientation. The helper can
+        # time out after posting the rotation; independently prove the result.
+        for _ in range(2 if rotate else 1):
+            if rotate:
+                try:
+                    rotate()
+                except subprocess.SubprocessError as exc:
+                    print(f'Simulator rotation not confirmed: {exc}; checking live framebuffer', flush=True)
+            for delay in (.25, .6, 1.2):
+                time.sleep(delay)
+                try:
+                    take()
+                    self.calibrate(path)
+                except (ValueError, subprocess.SubprocessError) as exc:
+                    print(str(exc), flush=True)
+                    continue
+                path.unlink()
+                return
         raise ValueError('Native landscape probe did not converge. See RGB samples and probe PNG.')
 
     def normalize(self, path: Path):

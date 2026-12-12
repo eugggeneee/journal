@@ -117,11 +117,10 @@ def capture(app, output, palettes, model, landscape):
                 # Allow SpringBoard to present the frame signalled by Flutter.
                 def take():
                     subprocess.run(['xcrun', 'simctl', 'io', udid, 'screenshot', str(dest)],
-                                   check=True, timeout=130)
+                                   check=True, timeout=25 if probe else 130)
                 if probe:
-                    if model == 'ipad' and orientation.raw_size is None:
-                        rotate_device(udid)
-                    orientation.capture_probe(dest, take)
+                    rotate = (lambda: rotate_device(udid)) if model == 'ipad' and orientation.raw_size is None else None
+                    orientation.capture_probe(dest, take, rotate=rotate)
                 else:
                     time.sleep(.25)
                     take()

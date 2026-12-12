@@ -33,7 +33,7 @@ void main() {
       final size = tester.view.physicalSize;
       request.headers.set('x-journal-view', '${size.width.round()}x${size.height.round()}');
       final response = await request.close().timeout(
-        const Duration(seconds: 75),
+        Duration(seconds: name == 'orientation-probe' ? 285 : 150),
       );
       await response.drain<void>();
       expect(response.statusCode, 204, reason: '$mode/$name');
