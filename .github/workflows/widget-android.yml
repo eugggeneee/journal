@@ -40,7 +40,14 @@ jobs:
       - name: Build exact app and separate test host
         run: |
           set -euo pipefail
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdk_bin="$sdk_root/cmdline-tools/latest/bin"
+          test -x "$sdk_bin/sdkmanager"
+          export ANDROID_HOME="$sdk_root" ANDROID_SDK_ROOT="$sdk_root"
+          export PATH="$sdk_bin:$sdk_root/platform-tools:$PATH"
+          printf '%s\n' "ANDROID_HOME=$sdk_root" "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+          printf '%s\n' "$sdk_bin" "$sdk_root/platform-tools" >> "$GITHUB_PATH"
+          "$sdk_bin/sdkmanager" --sdk_root="$sdk_root" 'platforms;android-36' 'build-tools;36.0.0'
           python3 scripts/project/create_native.py --platforms=android
           python3 scripts/icons/setup_android.py
           flutter pub get --enforce-lockfile

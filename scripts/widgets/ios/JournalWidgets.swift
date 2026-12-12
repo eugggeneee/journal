@@ -665,6 +665,10 @@ private struct JournalLockWidget: View {
 private struct JournalNativeWidget: Widget {
     let kind: JournalWidgetKind
 
+    init() { self.init(kind: .timer) }
+
+    init(kind: JournalWidgetKind) { self.kind = kind }
+
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind.id, provider: JournalWidgetProvider(lockScreen: kind.locked)) { entry in
             if kind.locked {
