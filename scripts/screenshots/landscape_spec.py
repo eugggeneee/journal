@@ -24,3 +24,17 @@ def landscape_media():
             | {f'frames/{profile}-landscape-{mode}.png'
                for profile in PROFILES for mode in MODES}
             | {f'mockups/landscape-{mode}.webp' for mode in MODES})
+
+# Original portrait gallery plus one combined landscape poster.
+COMPACT_SCENES = {'iphone': 'home', 'ipad': 'schedule'}
+COMPACT_MODE = 'dark'
+COMPACT_POSTER = 'mockups/landscape.webp'
+IPAD_FINISHES = {'silver': 'light', 'blue': 'dark', 'pink': 'pink', 'yellow': 'yellow'}
+IPAD_FRAME_ROOT = 'frames/ipad-a16'
+
+
+def compact_landscape_media():
+    return {COMPACT_POSTER, f'{IPAD_FRAME_ROOT}/manifest.json'} | {
+        f'{IPAD_FRAME_ROOT}/{orientation}/{finish}.png'
+        for orientation in ('portrait', 'landscape') for finish in IPAD_FINISHES
+    }

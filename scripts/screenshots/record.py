@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
-from landscape_spec import PROFILES, device as landscape_device
+from landscape_spec import COMPACT_SCENES, PROFILES, device as landscape_device
 from frame_orientation import NativeFrame
 from rotate_device import prepare_rotation, rotate_device
 
@@ -53,7 +53,7 @@ def create_device(model):
     return udid, {'model': name, 'environment': 'iOS Simulator', 'os': version}
 
 
-def capture(app, output, profile=None):
+def capture(app, output, profile=None, *, compact=False):
     if profile == 'ipad':
         prepare_rotation()
     device, info = create_device(PROFILES[profile]['model'] if profile else 'iPhone 17')
@@ -101,8 +101,10 @@ def capture(app, output, profile=None):
                   else 'integration_test/journal_screens_test.dart')
         version = '--dart-define=JOURNAL_VERSION=' + os.environ['TAG'][1:]
         # Intel runners need time for a cold Xcode build before the screenshot test starts.
+        only = ([f'--dart-define=JOURNAL_LANDSCAPE_POSTER_SCENE={COMPACT_SCENES[profile]}']
+                if compact and profile else [])
         subprocess.run(['flutter','test','--no-pub','-d',device,'--reporter','expanded',version,
-                        '--dart-define=JOURNAL_CLOCK=2026-11-18T11:10:00',target],
+                        '--dart-define=JOURNAL_CLOCK=2026-11-18T11:10:00',*only,target],
                        cwd=app,check=True,timeout=3600)
     finally:
         server.shutdown()
@@ -141,4 +143,5 @@ if __name__ == '__main__':
         with config.open('wb') as file:
             plistlib.dump(preferences, file)
         for profile in ([args.profile] if args.profile else PROFILES):
-            capture(app, args.output.resolve() / 'landscape' / profile, profile)
+            capture(app, args.output.resolve() / 'landscape' / profile, profile,
+                    compact=args.landscape and not args.profile)

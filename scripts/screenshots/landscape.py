@@ -1,12 +1,16 @@
 """Reproducible landscape hardware and product composition; no screenshots embedded."""
 import json
 from math import sqrt
+from hashlib import sha256
 from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
-from landscape_spec import FRAME_SOURCE, MODES, POSTER_SIZE, PROFILES, SCENES, device
+from landscape_spec import (
+    COMPACT_MODE, COMPACT_POSTER, COMPACT_SCENES, FRAME_SOURCE, IPAD_FINISHES,
+    IPAD_FRAME_ROOT, MODES, POSTER_SIZE, PROFILES, SCENES, device,
+)
 from mockups import artwork_palettes, brand, font, frame_layers, headline
 
 PAD = 26
@@ -110,7 +114,7 @@ def framed(raw, model, finish):
     return Image.alpha_composite(crop, housing)
 
 
-def poster(pack, logo, mode, channel, palette='default'):
+def poster(pack, logo, mode, channel, palette='default', *, layers=None, destination=None):
     scheme = artwork_palettes()[palette][mode]
     field, ink = scheme['surface'], scheme['onSurface']
     canvas = Image.new('RGB', POSTER_SIZE, field)
@@ -127,9 +131,12 @@ def poster(pack, logo, mode, channel, palette='default'):
     draw.rounded_rectangle((110,1000,1118,1502), 206, fill=scheme['secondaryContainer'])
 
     def install(model, scene, location, limits):
-        path = pack / f'ios-landscape/{model}/{mode}/{scene}-framed.webp'
-        with Image.open(path) as frame:
-            layer = ImageOps.contain(frame.convert('RGBA'), limits, Image.Resampling.LANCZOS)
+        if layers is None:
+            path = pack / f'ios-landscape/{model}/{mode}/{scene}-framed.webp'
+            with Image.open(path) as frame:
+                layer = ImageOps.contain(frame.convert('RGBA'), limits, Image.Resampling.LANCZOS)
+        else:
+            layer = ImageOps.contain(layers[model], limits, Image.Resampling.LANCZOS)
         x,y = location
         shadow = Image.new('L', canvas.size)
         shadow.paste(layer.getchannel('A'), (x+5,y+22))
@@ -142,7 +149,7 @@ def poster(pack, logo, mode, channel, palette='default'):
     draw = ImageDraw.Draw(canvas)
     draw.text((127, 1650), 'iPhone 17', font=font(36,'bold'), fill=ink)
     draw.text((2410, 1650), 'iPad (A16)', font=font(36,'bold'), fill=ink, anchor='ra')
-    canvas.save(pack / f'mockups/landscape-{mode}.webp', quality=94, method=4)
+    canvas.save(pack / (destination or f'mockups/landscape-{mode}.webp'), quality=94, method=4)
 
 
 def build(source, output, logo, channel):
@@ -168,3 +175,44 @@ def build(source, output, logo, channel):
                 layer.save(target / f'{scene}-framed.webp', quality=94, method=3)
     for mode in MODES:
         poster(output, logo, mode, channel)
+
+
+
+def build_compact(source, output, logo, channel):
+    layers, captures = {}, {}
+    for model, scene in COMPACT_SCENES.items():
+        directory = source / 'landscape' / model
+        if json.loads((directory / 'device.json').read_text(encoding='utf-8')) != device(model):
+            raise ValueError(f'Некорректная нативная метка устройства: {model}')
+        source_png = directory / COMPACT_MODE / f'{scene}.png'
+        with Image.open(source_png) as png:
+            if png.format != 'PNG':
+                raise ValueError(f'Требуется исходный снимок Simulator: {model}')
+            raw = png.convert('RGB')
+        if raw.getbbox() is None:
+            raise ValueError(f'Пустой альбомный снимок: {model}/{scene}')
+        layers[model] = framed(raw, model, COMPACT_MODE)
+        captures[model] = {'scene': scene, 'sha256': sha256(source_png.read_bytes()).hexdigest()}
+    (output / 'mockups').mkdir(parents=True, exist_ok=True)
+    poster(output, logo, COMPACT_MODE, channel, layers=layers, destination=COMPACT_POSTER)
+    frame_dir = output / IPAD_FRAME_ROOT
+    entries = {}
+    for finish, original in IPAD_FINISHES.items():
+        shell, _, (x, y) = ipad_layers(original)
+        w, h = PROFILES['ipad']['width'], PROFILES['ipad']['height']
+        for orientation, image, opening in (
+            ('landscape', shell, (x, y, w, h)),
+            ('portrait', shell.transpose(Image.Transpose.ROTATE_270), (shell.height-y-h, x, h, w)),
+        ):
+            target = frame_dir / orientation / f'{finish}.png'
+            target.parent.mkdir(parents=True, exist_ok=True)
+            image.save(target, optimize=True)
+            entries[target.relative_to(frame_dir).as_posix()] = {
+                'canvas': list(image.size), 'aperture': list(opening),
+                'sha256': sha256(target.read_bytes()).hexdigest(),
+            }
+    geometry = json.loads(FRAME_SOURCE.read_text(encoding='utf-8'))
+    manifest = {'model': geometry['model'], 'specification': geometry['specification'],
+                'dimensionalDrawing': geometry['dimensionalDrawing'], 'files': entries}
+    (frame_dir / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
+    return {'mode': COMPACT_MODE, 'captures': captures}
