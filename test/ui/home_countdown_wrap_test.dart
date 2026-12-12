@@ -275,6 +275,17 @@ void main() {
           final day = find.byType(DayCard);
           final initial = tester.getSize(day).height;
           final anchor = tester.getRect(summary);
+          if (scale == 2) {
+            final title = tester.getRect(find.text(_slots.first.subject));
+            expect(title.width, greaterThan(anchor.width * .9));
+            expect(
+              find.descendant(
+                of: summary,
+                matching: find.bySemanticsLabel(RegExp(_slots.first.subject)),
+              ),
+              findsOneWidget,
+            );
+          }
           final fold = find.byTooltip('Свернуть карточку');
           final unfold = find.byTooltip('Развернуть карточку');
           final control = tester.getRect(unfold);

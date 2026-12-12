@@ -281,6 +281,32 @@ void main() {
     },
   );
 
+  testWidgets('на 320 dp подписи навигации не переносятся при 200%', (
+    tester,
+  ) async {
+    await _mountApp(tester);
+    tester.view.physicalSize = const Size(320, 568);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    final scheduleLabel = find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('Расписание'),
+    );
+    final rect = tester.getRect(scheduleLabel);
+    final paragraph = tester.renderObject<RenderParagraph>(scheduleLabel);
+    final boxes = paragraph.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 10),
+    );
+    expect(boxes, isNotEmpty);
+    expect(boxes.map((box) => box.top).toSet().length, 1);
+    expect(boxes.last.right, lessThanOrEqualTo(rect.width + .5));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Расписание'));
+    await tester.pumpAndSettle();
+    expect(_shownTab(1), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('из настроек назад в выбранную вкладку, затем на главную', (
     tester,
   ) async {

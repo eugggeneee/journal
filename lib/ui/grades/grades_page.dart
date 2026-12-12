@@ -48,6 +48,7 @@ class _GradesPageState extends State<GradesPage> {
 
     if (empty) {
       return EmptyRecordsPage(
+        settingsAction: const SettingsButton(),
         kind: EmptyRecordsKind.grades,
         onAdd: () => showGradeSheet(context),
       );

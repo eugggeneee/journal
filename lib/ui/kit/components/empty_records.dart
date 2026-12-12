@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../settings/settings_button.dart';
 import '../foundation/journal_theme.dart';
 import 'shapes.dart';
 import 'widgets.dart';
@@ -13,11 +12,13 @@ class EmptyRecordsPage extends StatelessWidget {
     super.key,
     required this.kind,
     required this.onAdd,
+    required this.settingsAction,
     this.onDetails,
   });
 
   final EmptyRecordsKind kind;
   final VoidCallback onAdd;
+  final Widget settingsAction;
   final VoidCallback? onDetails;
 
   @override
@@ -45,7 +46,7 @@ class EmptyRecordsPage extends StatelessWidget {
                           subtitle: grades ? null : 'Посещаемость',
                         ),
                       ),
-                      const SettingsButton(),
+                      settingsAction,
                       const SizedBox(width: 4),
                     ],
                   ),

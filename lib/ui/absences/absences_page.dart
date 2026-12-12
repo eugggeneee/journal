@@ -82,6 +82,7 @@ class _AbsencesPageState extends State<AbsencesPage>
 
     if (empty) {
       return EmptyRecordsPage(
+        settingsAction: const SettingsButton(),
         kind: EmptyRecordsKind.absences,
         onAdd: () => showAbsenceSheet(context),
         onDetails: () => _openSemester(context, semester, semesterHours),

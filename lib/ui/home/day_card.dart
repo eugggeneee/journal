@@ -133,82 +133,134 @@ class DayCard extends StatelessWidget {
     );
     final place = focus != null ? _place(focus) : '';
     final dense = availableHeight < scale.scale(560);
-    final summary = Row(
-      key: const ValueKey('home-lesson-summary'),
+    // At large type on a narrow phone, keeping the badge and chevron next
+    // to the lesson name cuts the useful text column almost in half.
+    final stackedSummary =
+        width < 420 && scale.scale(1) >= 1.5 && focus != null;
+    final captionText = Text(
+      caption,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: tt.labelLarge?.copyWith(color: fg),
+    );
+    final lessonText = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: InkWell(
-            onTap: focus == null
-                ? onOpenDay
-                : () => showLessonSheet(context, now, focus),
-            borderRadius: BorderRadius.circular(12),
-            child: Row(
-              children: [
-                if (focus != null) ...[
-                  CookieIcon(
-                    size: 48,
-                    bg: fg,
-                    glyph: Text(
-                      '${focus.number}',
-                      style: tt.headlineSmall?.copyWith(
-                        color: tone.bg,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: JournalLayout.space3),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(caption, style: tt.labelLarge?.copyWith(color: fg)),
-                      const SizedBox(height: JournalLayout.space1),
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: titleStyle.copyWith(color: fg),
-                      ),
-                      if (place.isNotEmpty) ...[
-                        const SizedBox(height: JournalLayout.space1),
-                        Text(
-                          place,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.bodyMedium?.copyWith(color: fg),
-                        ),
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: stackedSummary
+              ? tt.titleLarge?.copyWith(
+                  color: fg,
+                  height: 1.1,
+                  fontWeight: JournalType.heading,
+                )
+              : titleStyle.copyWith(color: fg),
+        ),
+        if (place.isNotEmpty) ...[
+          const SizedBox(height: JournalLayout.space1),
+          Text(
+            place,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tt.bodyMedium?.copyWith(color: fg),
+          ),
+        ],
+      ],
+    );
+    final lessonBadge = focus == null
+        ? null
+        : CookieIcon(
+            size: 48,
+            bg: fg,
+            glyph: Text(
+              '${focus.number}',
+              style: tt.headlineSmall?.copyWith(
+                color: tone.bg,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          );
+    final foldButton = IconButton(
+      tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
+      color: fg,
+      style: IconButton.styleFrom(backgroundColor: fg.withValues(alpha: .09)),
+      icon: TweenAnimationBuilder<double>(
+        tween: Tween(end: folded ? .5 : 0),
+        duration: context.motion(Motion.medium),
+        curve: Motion.standard,
+        builder: (_, turns, icon) =>
+            Transform.rotate(angle: turns * 2 * math.pi, child: icon),
+        child: const Icon(Icons.keyboard_double_arrow_up_rounded),
+      ),
+      onPressed: () {
+        Haptics.selection();
+        store.setDayCardFolded(!folded);
+      },
+    );
+    Widget openLesson(Widget child) => InkWell(
+      onTap: focus == null
+          ? onOpenDay
+          : () => showLessonSheet(context, now, focus),
+      borderRadius: BorderRadius.circular(12),
+      child: child,
+    );
+    final summary = stackedSummary
+        ? Stack(
+            key: const ValueKey('home-lesson-summary'),
+            alignment: AlignmentDirectional.topEnd,
+            children: [
+              openLesson(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        lessonBadge!,
+                        const SizedBox(width: JournalLayout.space2),
+                        Expanded(child: captionText),
+                        const SizedBox(width: 56),
                       ],
+                    ),
+                    const SizedBox(height: JournalLayout.space1),
+                    lessonText,
+                  ],
+                ),
+              ),
+              foldButton,
+            ],
+          )
+        : Row(
+            key: const ValueKey('home-lesson-summary'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: openLesson(
+                  Row(
+                    children: [
+                      if (lessonBadge != null) ...[
+                        lessonBadge,
+                        const SizedBox(width: JournalLayout.space3),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            captionText,
+                            const SizedBox(height: JournalLayout.space1),
+                            lessonText,
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: JournalLayout.space2),
-        IconButton(
-          tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
-          color: fg,
-          style: IconButton.styleFrom(
-            backgroundColor: fg.withValues(alpha: .09),
-          ),
-          icon: TweenAnimationBuilder<double>(
-            tween: Tween(end: folded ? .5 : 0),
-            duration: context.motion(Motion.medium),
-            curve: Motion.standard,
-            builder: (_, turns, icon) =>
-                Transform.rotate(angle: turns * 2 * math.pi, child: icon),
-            child: const Icon(Icons.keyboard_double_arrow_up_rounded),
-          ),
-          onPressed: () {
-            Haptics.selection();
-            store.setDayCardFolded(!folded);
-          },
-        ),
-      ],
-    );
+              ),
+              const SizedBox(width: JournalLayout.space2),
+              foldButton,
+            ],
+          );
     final endTime = fmtMin(minute + left);
     final showHours = left > 60;
     final hours = left ~/ 60;

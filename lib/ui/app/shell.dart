@@ -146,6 +146,38 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     }
   }
 
+  double _navLabelScaleCeiling(BuildContext context) {
+    final media = MediaQuery.of(context);
+    if (media.size.width >= 360) return double.infinity;
+    final slot = (media.size.width - media.padding.horizontal) / _items.length;
+    final theme = NavigationBarTheme.of(context);
+    final resolve = theme.labelTextStyle;
+    var longest = 0.0;
+    for (final (_, _, label) in _items) {
+      for (final states in [
+        <WidgetState>{},
+        {WidgetState.selected},
+      ]) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style:
+                resolve?.resolve(states) ??
+                Theme.of(context).textTheme.labelMedium,
+          ),
+          textDirection: Directionality.of(context),
+          maxLines: 1,
+        )..layout();
+        if (painter.width > longest) longest = painter.width;
+        painter.dispose();
+      }
+    }
+    final padding =
+        theme.labelPadding?.resolve(Directionality.of(context)).horizontal ?? 0;
+    if (longest == 0) return double.infinity;
+    return ((slot - padding - 4) / longest).clamp(.65, 1.3).toDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final reduced = !_appActive || context.reduceMotion;
@@ -228,19 +260,24 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         ),
         bottomNavigationBar: wide
             ? null
-            : NavigationBar(
-                key: ValueKey(reduced),
-                animationDuration: reduced ? Duration.zero : Motion.medium,
-                selectedIndex: _tab,
-                onDestinationSelected: _select,
-                destinations: [
-                  for (final (idle, selected, label) in _items)
-                    NavigationDestination(
-                      icon: Icon(idle),
-                      selectedIcon: Icon(selected),
-                      label: label,
-                    ),
-                ],
+            : MediaQuery.withClampedTextScaling(
+                // Labels share four fixed touch targets. Only the compact bar
+                // gets a lower ceiling; larger text on the page is unchanged.
+                maxScaleFactor: _navLabelScaleCeiling(context),
+                child: NavigationBar(
+                  key: ValueKey(reduced),
+                  animationDuration: reduced ? Duration.zero : Motion.medium,
+                  selectedIndex: _tab,
+                  onDestinationSelected: _select,
+                  destinations: [
+                    for (final (idle, selected, label) in _items)
+                      NavigationDestination(
+                        icon: Icon(idle),
+                        selectedIcon: Icon(selected),
+                        label: label,
+                      ),
+                  ],
+                ),
               ),
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
         // Постоянный внешний узел: Scaffold не добавляет свою
