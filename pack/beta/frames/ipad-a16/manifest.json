@@ -1,0 +1,111 @@
+{
+  "model": "iPad (A16)",
+  "specification": "https://support.apple.com/en-us/122240",
+  "dimensionalDrawing": "https://developer.apple.com/download/files/accessories/dimensional-drawings/ipad-a16.pdf",
+  "files": {
+    "landscape/silver.png": {
+      "canvas": [
+        2625,
+        1904
+      ],
+      "aperture": [
+        132,
+        132,
+        2360,
+        1640
+      ],
+      "sha256": "3a920313327ac53d57b699c164ae2d3c87fb98b10a4c7ae3e7d3d632cb783b21"
+    },
+    "portrait/silver.png": {
+      "canvas": [
+        1904,
+        2625
+      ],
+      "aperture": [
+        132,
+        132,
+        1640,
+        2360
+      ],
+      "sha256": "bb8657a5d3ee06cc9658fb0e4341df145ad9b986b91ae2d843d4cf37524db1d8"
+    },
+    "landscape/blue.png": {
+      "canvas": [
+        2625,
+        1904
+      ],
+      "aperture": [
+        132,
+        132,
+        2360,
+        1640
+      ],
+      "sha256": "c34ba402f19689921a4339c2808114ddbb7a09627295b8fed96ded1c5a48e6ee"
+    },
+    "portrait/blue.png": {
+      "canvas": [
+        1904,
+        2625
+      ],
+      "aperture": [
+        132,
+        132,
+        1640,
+        2360
+      ],
+      "sha256": "040ed4ba23cfcf9028299a3c0daa3b52ddd513efe70ddedce2c879c9de5644a4"
+    },
+    "landscape/pink.png": {
+      "canvas": [
+        2625,
+        1904
+      ],
+      "aperture": [
+        132,
+        132,
+        2360,
+        1640
+      ],
+      "sha256": "1f4efceda08b4b2db31d94448f61e099dcd5d3ab8e36ad7e6e836b85c42fd0c2"
+    },
+    "portrait/pink.png": {
+      "canvas": [
+        1904,
+        2625
+      ],
+      "aperture": [
+        132,
+        132,
+        1640,
+        2360
+      ],
+      "sha256": "f85249cead0f02476a34014648a04c7903936a9ba537f9c25c26a4002b47bae0"
+    },
+    "landscape/yellow.png": {
+      "canvas": [
+        2625,
+        1904
+      ],
+      "aperture": [
+        132,
+        132,
+        2360,
+        1640
+      ],
+      "sha256": "f7674e60a47df9fa3577da935a38df695009694c1e8bb0be4551ae508dce0e5d"
+    },
+    "portrait/yellow.png": {
+      "canvas": [
+        1904,
+        2625
+      ],
+      "aperture": [
+        132,
+        132,
+        1640,
+        2360
+      ],
+      "sha256": "ad49da8cffe612e82c0ba5de3ee6d068831883dda19799a8b3914d68279ee7e3"
+    }
+  }
+}

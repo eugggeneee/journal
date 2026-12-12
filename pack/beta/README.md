@@ -20,4 +20,6 @@ raw — исходный кадр. framed-light и framed-dark — белый и
 
 iPhone 17 (2622 × 1206 px) и iPad (A16) (2360 × 1640 px), iOS 26.2 Simulator.
 
-[Кадры iPhone](ios-landscape/iphone/) · [Кадры iPad](ios-landscape/ipad/) · [Светлый мокап](mockups/landscape-light.webp) · [Тёмный мокап](mockups/landscape-dark.webp)
+![Journal в альбомной ориентации](mockups/landscape.webp)
+
+[Рамки iPad (A16): портрет](frames/ipad-a16/portrait/) · [альбом](frames/ipad-a16/landscape/) · [параметры](frames/ipad-a16/manifest.json)
