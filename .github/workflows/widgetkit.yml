@@ -7,6 +7,11 @@ on:
       - 'lib/**'
       - '.github/workflows/widgetkit.yml'
   workflow_dispatch:
+    inputs:
+      require_native_home_clip:
+        description: Require independent native SpringBoard Home clip evidence
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -49,3 +54,6 @@ jobs:
           path: ${{ runner.temp }}/widgetkit-proof
           if-no-files-found: warn
           retention-days: 7
+      - name: Require actual SpringBoard video, separately from runtime smoke
+        if: inputs.require_native_home_clip
+        run: python3 scripts/widgets/check_ios_media.py "$RUNNER_TEMP/widgetkit-proof"

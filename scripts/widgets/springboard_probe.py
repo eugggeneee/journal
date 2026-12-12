@@ -138,8 +138,12 @@ class Probe:
         self.limit -= 1
         # v0.16.1 exposes long-press as a top-level alias but not under `ios`.
         namespace = [] if args[0] == 'long-press' else ['ios']
+        # A stuck AX request previously left the per-device daemon unable to
+        # service later HID requests. Isolate calls; the pinned tool keeps
+        # successful @alias snapshots on disk, not only in daemon memory.
+        env = {**os.environ, 'SIM_USE_NO_DAEMON': '1', 'SIM_USE_NO_CRASH_DETECT': '1'}
         completed = subprocess.run([str(self.tool), *namespace, *args, '--device', self.udid, '--json'],
-                                   check=True, capture_output=True, timeout=22, text=True)
+                                   check=True, capture_output=True, timeout=35, text=True, env=env)
         if len(completed.stdout) > 400_000:
             raise UnexpectedUI('Accessibility output too large')
         envelope = json.loads(completed.stdout)
@@ -149,16 +153,25 @@ class Probe:
         return result if isinstance(result, dict) else {}
 
     def inspect(self, checkpoint, *, required=True):
-        # --no-raw records only the accessible screen summary of the disposable simulator.
-        data = self.ios('ui', '--no-raw')
-        destination = self.directory / f'{len(self.visits):02}-{checkpoint}.json'
-        destination.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
-        native = self.directory / f'{len(self.visits):02}-{checkpoint}.png'
+        ordinal = len(self.visits)
+        native = self.directory / f'{ordinal:02}-{checkpoint}.png'
+        # Native screen capture works independently of accessibility; preserve
+        # the actual state for diagnosis even if this stage's AX service hangs.
         sim('io', self.udid, 'screenshot', str(native))
         if png_size(native) != DIMENSIONS:
             raise UnexpectedUI('Unexpected screenshot geometry')
-        self.visits.append({'checkpoint': checkpoint, 'ax': destination.name, 'png': native.name,
-                            'pngSHA256': digest(native), 'springboard': is_springboard(data)})
+        record = {'checkpoint': checkpoint, 'png': native.name,
+                  'pngSHA256': digest(native), 'springboard': False}
+        self.visits.append(record)
+        try:
+            # Reduce blind-zone recovery on dense SpringBoard surfaces.
+            data = self.ios('ui', '--no-raw', '--max-probes', '24')
+        except (subprocess.SubprocessError, OSError, ValueError) as error:
+            record['axError'] = type(error).__name__
+            raise
+        destination = self.directory / f'{ordinal:02}-{checkpoint}.json'
+        destination.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+        record.update(ax=destination.name, springboard=is_springboard(data))
         if required and not is_springboard(data):
             raise UnexpectedUI(f'{checkpoint}: foreground is not verified SpringBoard')
         return data

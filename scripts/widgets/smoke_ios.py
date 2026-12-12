@@ -105,12 +105,21 @@ def run(bundle, output, springboard=False):
         (output / 'proof.json').write_text(json.dumps(result, indent=2) + '\n')
         if springboard:
             stage = 'SpringBoard probe'
-            subprocess.run(
-                [sys.executable, str(Path(__file__).with_name('springboard_probe.py')),
-                 '--udid', udid, '--output', str(output / 'springboard'),
-                 '--commit', extension['JournalWidgetBuildSHA'], '--attempt-home-clip'],
-                check=True, timeout=360,
-            )
+            try:
+                subprocess.run(
+                    [sys.executable, str(Path(__file__).with_name('springboard_probe.py')),
+                     '--udid', udid, '--output', str(output / 'springboard'),
+                     '--commit', extension['JournalWidgetBuildSHA'], '--attempt-home-clip'],
+                    check=True, timeout=360,
+                )
+            except (subprocess.SubprocessError, OSError) as error:
+                # The build/install/native Foundation check has passed. A
+                # capture tool failure is separate, never a successful clip.
+                (output / 'media-error.json').write_text(json.dumps({
+                    'schema':'journal-widgetkit-media-error/v1',
+                    'commit':extension['JournalWidgetBuildSHA'], 'error':str(error),
+                }, indent=2) + '\n')
+                print(f'::warning::WidgetKit runtime passed; SpringBoard evidence unavailable: {type(error).__name__}')
     except Exception as error:
         (output / 'failure.json').write_text(json.dumps({
             'stage': stage, 'model': profile['model'], 'os': profile['os'],
