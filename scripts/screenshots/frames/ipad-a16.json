@@ -57,6 +57,50 @@
         196,
         213
       ]
+    ],
+    "pink": [
+      [
+        113,
+        63,
+        82
+      ],
+      [
+        225,
+        162,
+        183
+      ],
+      [
+        178,
+        105,
+        135
+      ],
+      [
+        245,
+        193,
+        211
+      ]
+    ],
+    "yellow": [
+      [
+        126,
+        94,
+        49
+      ],
+      [
+        226,
+        201,
+        138
+      ],
+      [
+        178,
+        148,
+        89
+      ],
+      [
+        244,
+        222,
+        174
+      ]
     ]
   },
   "dimensionalDrawing": "https://developer.apple.com/download/files/accessories/dimensional-drawings/ipad-a16.pdf",

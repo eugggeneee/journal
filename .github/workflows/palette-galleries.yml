@@ -1,0 +1,150 @@
+name: Полная галерея Journal
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Точный уже опубликованный тег Journal
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: palette-galleries-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      channel: ${{ steps.plan.outputs.channel }}
+      landscape: ${{ steps.plan.outputs.landscape }}
+      ready: ${{ steps.plan.outputs.ready }}
+      has_archives: ${{ steps.plan.outputs.has_archives }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.a[0-9]+|-beta\.[0-9]+)?$ ]]
+          git fetch --depth=1 origin "refs/tags/$REQUESTED_TAG:refs/tags/$REQUESTED_TAG"
+          SOURCE_SHA=$(git rev-parse "$REQUESTED_TAG^{commit}")
+          export SOURCE_SHA
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$REQUESTED_TAG" > "$RUNNER_TEMP/release.json"
+          git show "$REQUESTED_TAG:assets/icons/icons.json" > "$RUNNER_TEMP/palettes.json"
+          [[ "$(git show "$REQUESTED_TAG:scripts/screenshots/startup-layout.txt")" == overview-v2 ]]
+          landscape=$(git show "$REQUESTED_TAG:scripts/screenshots/landscape-layout.txt" 2>/dev/null || true)
+          LANDSCAPE=$([[ "$landscape" == landscape-v1 ]] && echo true || echo false)
+          export LANDSCAPE
+          python3 scripts/screenshots/palette_publish.py plan "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/palettes.json" >> "$GITHUB_OUTPUT"
+  capture:
+    needs: plan
+    if: needs.plan.outputs.ready == 'false'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: macos-26-intel
+    timeout-minutes: 175
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+      GALLERY_CHANNEL: ${{ needs.plan.outputs.channel }}
+      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
+      PALETTES: ${{ matrix.palettes }}
+      FRAMES: ${{ matrix.frames }}
+    steps:
+      - if: matrix.palettes != '' || matrix.frames
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - if: matrix.palettes != '' || matrix.frames
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: capture-app
+          persist-credentials: false
+      - if: matrix.palettes != ''
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: true
+      - if: matrix.palettes != ''
+        name: Подготовить только исходники точного тега
+        run: |
+          set -euo pipefail
+          bash scripts/icons/select_xcode.sh
+          cd capture-app
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          flutter create --platforms=ios --org eugggeneee --project-name journal .
+          python3 scripts/icons/setup_ios.py
+          JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 scripts/screenshots/prepare.py "$PWD"
+          flutter pub get
+      - if: matrix.palettes != '' || matrix.frames
+        name: Снять, собрать и упаковать палитры
+        run: |
+          set -euo pipefail
+          flags=()
+          if [[ "$LANDSCAPE" == true ]]; then flags+=(--landscape); fi
+          if [[ -n "$PALETTES" ]]; then
+            time python3 scripts/screenshots/palette_capture.py capture-app "$RUNNER_TEMP/native" "$PALETTES" "${flags[@]}"
+          fi
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          export PATH="$RUNNER_TEMP/gallery-venv/bin:$PATH"
+          python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
+          export JOURNAL_FONT_DIR="$RUNNER_TEMP/fonts"
+          mkdir -p "$JOURNAL_FONT_DIR"
+          if [[ -n "$PALETTES" ]]; then
+            for face in Black Bold Medium; do
+              lower=$(printf '%s' "$face" | tr '[:upper:]' '[:lower:]')
+              cp "$FLUTTER_ROOT/bin/cache/artifacts/material_fonts/Roboto-$face.ttf" "$JOURNAL_FONT_DIR/roboto-$lower.ttf"
+            done
+          fi
+          if [[ "$FRAMES" == true ]]; then flags+=(--standalone-frames); fi
+          time python3 scripts/screenshots/palette_archive.py "$RUNNER_TEMP/native" "$RUNNER_TEMP/archives" capture-app "$TAG" "$SOURCE_SHA" "$GALLERY_CHANNEL" "$PALETTES" "${flags[@]}"
+      - if: matrix.palettes != '' || matrix.frames
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: palette-archives-${{ matrix.shard }}
+          path: ${{ runner.temp }}/archives
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: [plan, capture]
+    if: needs.plan.outputs.ready == 'false' && needs.capture.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: capture-app
+          persist-credentials: false
+      - if: needs.plan.outputs.has_archives == 'true'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: palette-archives-*
+          merge-multiple: true
+          path: archives
+      - name: Проверить точный тег и коллекцию, добавить архивы без замены APK/IPA
+        run: |
+          set -euo pipefail
+          test "$(git -C capture-app rev-parse HEAD)" = "$SOURCE_SHA"
+          mkdir -p archives
+          time python3 scripts/screenshots/palette_publish.py publish archives capture-app/assets/icons/icons.json

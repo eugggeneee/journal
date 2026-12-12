@@ -1,7 +1,5 @@
 """Фирменный постер Journal из экранов первого запуска."""
-import json
 import math
-from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw
 
@@ -81,12 +79,11 @@ def first_run(pack, mode, surface, field, accent, tones):
     return canvas, 'Первый запуск', (100, 191), 157
 
 
-def journeys(pack, logo, channel):
-    from mockups import MODES, brand, headline, poster_path
-    palettes = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
-    palette = json.loads(palettes.read_text(encoding='utf-8'))
+def journeys(pack, logo, channel, palette_id='default'):
+    from mockups import artwork_palettes, MODES, brand, headline, poster_path
+    palette = artwork_palettes()
     for mode in MODES:
-        ui = palette['default'][mode]
+        ui = palette[palette_id][mode]
         surface, ink = ui['surface'], ui['onSurface']
         field, accent = ui['primaryContainer'], ui['primary']
         # Borrow small accents from the palettes Journal already uses.
