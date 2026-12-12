@@ -6,6 +6,7 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/absences/absences_page.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/grades/grades_page.dart';
+import 'package:journal/ui/kit/components/empty_records.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
 import 'package:journal/ui/tasks/tasks_page.dart';
 import 'package:journal/ui/theme/app_theme.dart';
@@ -27,9 +28,10 @@ void main() {
     Brightness brightness = Brightness.light,
     double scale = 1,
     double width = 402,
+    double height = 874,
   }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = Size(width, 874);
+    tester.view.physicalSize = Size(width, height);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
@@ -52,27 +54,84 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('empty records use full panels in both themes and at 200%', (
+  testWidgets('empty marks and absences are open on both themes at 200%', (
     tester,
   ) async {
     for (final brightness in Brightness.values) {
-      for (final item in [
-        (const GradesPage(), 'Отметок пока нет'),
-        (const AbsencesPage(), 'Пропусков нет'),
-        (const TasksPage(), 'Всё сделано'),
+      for (final (page, heading, illustration, action, dialog) in [
+        (
+          const GradesPage(),
+          'Пока нет отметок',
+          Icons.menu_book_rounded,
+          'Добавить отметку',
+          'Новая отметка',
+        ),
+        (
+          const AbsencesPage(),
+          'Пропусков нет',
+          Icons.calendar_month_rounded,
+          'Пропуск',
+          'Новый пропуск',
+        ),
       ]) {
         await open(
           tester,
-          item.$1,
+          page,
           brightness: brightness,
           scale: 2,
           width: 320,
+          height: 480,
         );
-        expect(find.byType(ExpressiveState), findsOneWidget);
-        expect(find.text(item.$2), findsOneWidget);
+        final body = find.byType(EmptyRecords);
+        expect(body, findsOneWidget);
+        expect(find.byType(ExpressiveState), findsNothing);
+        expect(find.text(heading), findsOneWidget);
+        expect(
+          find.descendant(of: body, matching: find.byIcon(illustration)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: body,
+            matching: find.byIcon(Icons.star_outline_rounded),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+        final add = find.descendant(of: body, matching: find.text(action));
+        await Scrollable.ensureVisible(tester.element(add), alignment: .5);
+        await tester.pumpAndSettle();
+        expect(add.hitTestable(), findsOneWidget);
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        expect(find.text(dialog), findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     }
+  });
+
+  testWidgets('empty absence journal still opens semester details', (
+    tester,
+  ) async {
+    await open(tester, const AbsencesPage(), width: 320, height: 480, scale: 2);
+    final details = find.text('Подробнее о семестре');
+    await Scrollable.ensureVisible(tester.element(details), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(details.hitTestable(), findsOneWidget);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    expect(find.byType(EmptyRecords), findsOneWidget);
+    expect(find.text('Подробнее о семестре').hitTestable(), findsNothing);
+    expect(find.text('Настройки семестра'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('empty tasks keep their existing presentation', (tester) async {
+    await open(tester, const TasksPage(), width: 320, height: 480, scale: 2);
+    expect(find.byType(ExpressiveState), findsOneWidget);
+    expect(find.byType(EmptyRecords), findsNothing);
+    expect(find.text('Всё сделано'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('grade journal can edit a mark and subject goal can be set', (

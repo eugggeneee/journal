@@ -8,11 +8,11 @@ import '../../logic/stats.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
+import '../kit/components/empty_records.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
 import '../kit/components/record_list.dart';
-import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/settings_button.dart';
@@ -52,21 +52,10 @@ class _GradesPageState extends State<GradesPage> {
       bottomGap: empty ? 0 : null,
       slivers: empty
           ? [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: ExpressiveState(
-                  startAligned: true,
-                  highlighted: true,
-                  icon: Icons.star_outline_rounded,
-                  eyebrow: 'Средний балл',
-                  shape: JournalShape.cookie,
-                  title: 'Отметок пока нет',
-                  message: 'Добавляйте оценки по 10-балльной шкале — средний балл и динамика появятся здесь.',
-                  action: FilledButton.icon(
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Добавить отметку'),
-                    onPressed: () => showGradeSheet(context),
-                  ),
+              SliverToBoxAdapter(
+                child: EmptyRecords(
+                  kind: EmptyRecordsKind.grades,
+                  onAdd: () => showGradeSheet(context),
                 ),
               ),
             ]

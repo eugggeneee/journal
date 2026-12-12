@@ -9,6 +9,7 @@ import '../../logic/stats.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
+import '../kit/components/empty_records.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
@@ -105,31 +106,13 @@ class _AbsencesPageState extends State<AbsencesPage>
       bottomGap: empty ? 0 : null,
       slivers: empty
           ? [
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: ExpressiveState(
-                  startAligned: true,
-                  highlighted: true,
-                  icon: Icons.verified_user_outlined,
-                  eyebrow: 'Запас часов не тронут',
-                  title: 'Пропусков нет',
-                  message: 'Так держать! Если пропустите пару — отметьте её, и здесь появится статистика.',
-                  action: FilledButton.icon(
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Пропуск'),
-                    onPressed: () => showAbsenceSheet(context),
-                  ),
+              SliverToBoxAdapter(
+                child: EmptyRecords(
+                  kind: EmptyRecordsKind.absences,
+                  onAdd: () => showAbsenceSheet(context),
+                  onDetails: () =>
+                      _openSemester(context, semester, semesterHours),
                 ),
-              ),
-              Inset(
-                children: [
-                  TextButton.icon(
-                    onPressed: () =>
-                        _openSemester(context, semester, semesterHours),
-                    icon: const Icon(Icons.school_outlined),
-                    label: const Text('Подробнее о семестре'),
-                  ),
-                ],
               ),
             ]
           : [

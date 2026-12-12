@@ -129,6 +129,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           label: const Text('Отметка'),
         );
       case 3:
+        if (StoreScope.of(context).absences.isEmpty)
+          return const SizedBox.shrink();
         return FloatingActionButton.extended(
           key: const ValueKey('fab-absence'),
           heroTag: null,
@@ -150,7 +152,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final wide = MediaQuery.sizeOf(context).width >= _wide;
     final body = FabScope(
       hasFab:
-          (_tab == 2 && StoreScope.of(context).grades.isNotEmpty) || _tab == 3,
+          (_tab == 2 && StoreScope.of(context).grades.isNotEmpty) ||
+          (_tab == 3 && StoreScope.of(context).absences.isNotEmpty),
       child: TabSwitcher(index: _tab, enabled: _appActive, children: _pages),
     );
     return PopScope(
