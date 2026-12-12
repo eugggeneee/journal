@@ -10,7 +10,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 <!-- release-badges:start -->
 <p>
   <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.0"><img src="docs/readme/stable.svg" alt="Стабильная версия 1.1.0"></a>
-  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.2"><img src="docs/readme/beta.svg" alt="Бета-версия 1.1.1-beta.2"></a>
+  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.3"><img src="docs/readme/beta.svg" alt="Бета-версия 1.1.1-beta.3"></a>
   <a href="https://eugggeneee.github.io/journal/"><img src="docs/readme/website.svg" alt="Сайт Journal"></a>
 </p>
 <!-- release-badges:end -->
