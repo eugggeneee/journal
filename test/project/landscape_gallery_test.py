@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/screenshots'))
 
-from landscape_spec import MODES, PROFILES, device, landscape_media
+from landscape_spec import (COMPACT_MODE, COMPACT_POSTER, COMPACT_SCENES, MODES,
+                            PROFILES, compact_landscape_media, device, landscape_media)
 import pack
 
 try:
@@ -27,8 +28,19 @@ class LandscapeContractTest(unittest.TestCase):
             portrait = pack.media_names(['example'])
             self.assertEqual(set(pack.all_devices()), {'ios'})
         with patch.object(pack, 'LANDSCAPE', True):
-            self.assertEqual(pack.media_names(['example']) - portrait, landscape_media())
+            added = pack.media_names(['example']) - portrait
+            self.assertEqual(added, compact_landscape_media())
+            self.assertEqual(len(added), 10)
+            self.assertEqual({name for name in added if name.startswith('mockups/')}, {COMPACT_POSTER})
+            self.assertFalse(any(name.startswith('ios-landscape/') for name in added))
             self.assertEqual(set(pack.all_devices()), {'ios', 'iphone-landscape', 'ipad-landscape'})
+        self.assertEqual(set(COMPACT_SCENES), set(PROFILES))
+        self.assertEqual(COMPACT_MODE, 'dark')
+        proof = {'mode': COMPACT_MODE, 'captures': {model: {'scene': scene, 'sha256': 'a'*64}
+                                                     for model, scene in COMPACT_SCENES.items()}}
+        self.assertTrue(pack.compact_provenance(proof))
+        proof['captures']['ipad']['scene'] = 'grades'
+        self.assertFalse(pack.compact_provenance(proof))
 
     @unittest.skipIf(Image is None, 'Pillow is required for frame geometry')
     def test_frames_keep_real_native_panels_and_transparent_edges(self):

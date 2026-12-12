@@ -1,13 +1,17 @@
 """Reproducible landscape hardware and product composition; no screenshots embedded."""
 import json
 from math import sqrt
+from hashlib import sha256
 from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
-from landscape_spec import FRAME_SOURCE, MODES, POSTER_SIZE, PROFILES, SCENES, device
-from mockups import artwork_palettes, brand, font, frame_layers, headline
+from landscape_spec import (
+    COMPACT_MODE, COMPACT_POSTER, COMPACT_SCENES, FRAME_SOURCE, IPAD_FINISHES,
+    IPAD_FRAME_ROOT, MODES, POSTER_SIZE, PROFILES, SCENES, device,
+)
+from mockups import artwork_palettes, brand, font, frame_layers, headline, shape
 
 PAD = 26
 
@@ -110,26 +114,46 @@ def framed(raw, model, finish):
     return Image.alpha_composite(crop, housing)
 
 
-def poster(pack, logo, mode, channel, palette='default'):
+def poster(pack, logo, mode, channel, palette='default', *, layers=None, destination=None):
     scheme = artwork_palettes()[palette][mode]
     field, ink = scheme['surface'], scheme['onSurface']
     canvas = Image.new('RGB', POSTER_SIZE, field)
     draw = ImageDraw.Draw(canvas)
-    with Image.open(logo) as image:
-        brand(canvas, image.convert('RGBA'), (112,99), ink, scheme['primaryContainer'],
-              scheme['onPrimaryContainer'], channel == 'beta')
-    headline(draw, (112,257), 'Расписание', 166, ink)
-    headline(draw, (112,414), 'на широком', 166, ink)
-    headline(draw, (112,571), 'экране', 166, ink)
-    draw.text((120, 795), 'iPad и iPhone\nв альбомной ориентации',
-              font=font(52,'medium'), fill=ink)
-    draw.rounded_rectangle((1235,108,2430,1390), 300, fill=scheme['primaryContainer'])
-    draw.rounded_rectangle((110,1000,1118,1502), 206, fill=scheme['secondaryContainer'])
+    if layers is None:
+        with Image.open(logo) as image:
+            brand(canvas, image.convert('RGBA'), (112,99), ink, scheme['primaryContainer'],
+                  scheme['onPrimaryContainer'], channel == 'beta')
+        headline(draw, (112,257), 'Расписание', 166, ink)
+        headline(draw, (112,414), 'на широком', 166, ink)
+        headline(draw, (112,571), 'экране', 166, ink)
+        draw.text((120, 795), 'iPad и iPhone\nв альбомной ориентации',
+                  font=font(52,'medium'), fill=ink)
+        draw.rounded_rectangle((1235,108,2430,1390), 300, fill=scheme['primaryContainer'])
+        draw.rounded_rectangle((110,1000,1118,1502), 206, fill=scheme['secondaryContainer'])
+    else:
+        # Same two soft sweeps and colour roles as the overview artwork,
+        # widened to hold the side-by-side landscape devices.
+        shape(draw, (-16, 1040), [
+            (515, 1048, 586, 455, 1330, 455),
+            (1850, 455, 2204, 800, 2576, 630),
+        ], [(2576, 1756), (-16, 1756)], scheme['primaryContainer'])
+        shape(draw, (1002, 1756), [
+            (1398, 1756, 1540, 1525, 1805, 1488),
+            (2112, 1410, 2376, 1472, 2576, 1184),
+        ], [(2576, 1756)], scheme['primary'])
+        dark_logo = logo.with_name('logo-dark.png')
+        with Image.open(dark_logo if mode == 'dark' and dark_logo.is_file() else logo) as image:
+            brand(canvas, image.convert('RGBA'), (112,99), ink, scheme['primaryContainer'],
+                  scheme['onPrimaryContainer'], channel == 'beta')
+        headline(draw, (112,246), 'Landscape - режим', 184, ink)
 
     def install(model, scene, location, limits):
-        path = pack / f'ios-landscape/{model}/{mode}/{scene}-framed.webp'
-        with Image.open(path) as frame:
-            layer = ImageOps.contain(frame.convert('RGBA'), limits, Image.Resampling.LANCZOS)
+        if layers is None:
+            path = pack / f'ios-landscape/{model}/{mode}/{scene}-framed.webp'
+            with Image.open(path) as frame:
+                layer = ImageOps.contain(frame.convert('RGBA'), limits, Image.Resampling.LANCZOS)
+        else:
+            layer = ImageOps.contain(layers[model], limits, Image.Resampling.LANCZOS)
         x,y = location
         shadow = Image.new('L', canvas.size)
         shadow.paste(layer.getchannel('A'), (x+5,y+22))
@@ -137,12 +161,17 @@ def poster(pack, logo, mode, channel, palette='default'):
         canvas.paste((11,13,24), mask=shadow)
         canvas.paste(layer, (x,y), layer)
 
-    install('ipad', 'schedule', (913, 539), (1485, 1070))
-    install('iphone', 'home', (117, 1028), (1210, 620))
-    draw = ImageDraw.Draw(canvas)
-    draw.text((127, 1650), 'iPhone 17', font=font(36,'bold'), fill=ink)
-    draw.text((2410, 1650), 'iPad (A16)', font=font(36,'bold'), fill=ink, anchor='ra')
-    canvas.save(pack / f'mockups/landscape-{mode}.webp', quality=94, method=4)
+    if layers is None:
+        install('ipad', 'schedule', (913, 539), (1485, 1070))
+        install('iphone', 'home', (117, 1028), (1210, 620))
+    else:
+        install('ipad', 'schedule', (972, 505), (1460, 1040))
+        install('iphone', 'home', (124, 962), (1280, 600))
+    if layers is None:
+        draw = ImageDraw.Draw(canvas)
+        draw.text((127, 1650), 'iPhone 17', font=font(36,'bold'), fill=ink)
+        draw.text((2410, 1650), 'iPad (A16)', font=font(36,'bold'), fill=ink, anchor='ra')
+    canvas.save(pack / (destination or f'mockups/landscape-{mode}.webp'), quality=94, method=4)
 
 
 def build(source, output, logo, channel):
@@ -168,3 +197,44 @@ def build(source, output, logo, channel):
                 layer.save(target / f'{scene}-framed.webp', quality=94, method=3)
     for mode in MODES:
         poster(output, logo, mode, channel)
+
+
+
+def build_compact(source, output, logo, channel):
+    layers, captures = {}, {}
+    for model, scene in COMPACT_SCENES.items():
+        directory = source / 'landscape' / model
+        if json.loads((directory / 'device.json').read_text(encoding='utf-8')) != device(model):
+            raise ValueError(f'Некорректная нативная метка устройства: {model}')
+        source_png = directory / COMPACT_MODE / f'{scene}.png'
+        with Image.open(source_png) as png:
+            if png.format != 'PNG':
+                raise ValueError(f'Требуется исходный снимок Simulator: {model}')
+            raw = png.convert('RGB')
+        if raw.getbbox() is None:
+            raise ValueError(f'Пустой альбомный снимок: {model}/{scene}')
+        layers[model] = framed(raw, model, COMPACT_MODE)
+        captures[model] = {'scene': scene, 'sha256': sha256(source_png.read_bytes()).hexdigest()}
+    (output / 'mockups').mkdir(parents=True, exist_ok=True)
+    poster(output, logo, COMPACT_MODE, channel, layers=layers, destination=COMPACT_POSTER)
+    frame_dir = output / IPAD_FRAME_ROOT
+    entries = {}
+    for finish, original in IPAD_FINISHES.items():
+        shell, _, (x, y) = ipad_layers(original)
+        w, h = PROFILES['ipad']['width'], PROFILES['ipad']['height']
+        for orientation, image, opening in (
+            ('landscape', shell, (x, y, w, h)),
+            ('portrait', shell.transpose(Image.Transpose.ROTATE_270), (shell.height-y-h, x, h, w)),
+        ):
+            target = frame_dir / orientation / f'{finish}.png'
+            target.parent.mkdir(parents=True, exist_ok=True)
+            image.save(target, optimize=True)
+            entries[target.relative_to(frame_dir).as_posix()] = {
+                'canvas': list(image.size), 'aperture': list(opening),
+                'sha256': sha256(target.read_bytes()).hexdigest(),
+            }
+    geometry = json.loads(FRAME_SOURCE.read_text(encoding='utf-8'))
+    manifest = {'model': geometry['model'], 'specification': geometry['specification'],
+                'dimensionalDrawing': geometry['dimensionalDrawing'], 'files': entries}
+    (frame_dir / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
+    return {'mode': COMPACT_MODE, 'captures': captures}

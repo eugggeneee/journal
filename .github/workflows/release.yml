@@ -423,11 +423,6 @@ jobs:
             require_release_sha
           fi
 
-      - name: Собрать галерею опубликованного релиза или беты
-        if: ${{ !contains(needs.meta.outputs.tag, '-rc.') }}
-        run: |
-          set -euo pipefail
-          channel=stable
-          if [[ "$TAG" == *-beta.* ]]; then channel=beta; fi
-          gh workflow run screenshots.yml --ref main -f "channel=$channel"
-          gh workflow run palette-galleries.yml --ref main -f "tag=$TAG"
+      - name: Собрать галерею стабильного релиза
+        if: ${{ !contains(needs.meta.outputs.tag, '-') }}
+        run: gh workflow run screenshots.yml --ref main -f channel=stable

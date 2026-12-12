@@ -118,7 +118,7 @@ jobs:
           JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 "$GITHUB_WORKSPACE/capture-app/scripts/screenshots/prepare.py" "$GITHUB_WORKSPACE/capture-app"
           cd "$GITHUB_WORKSPACE/capture-app"
           flutter pub get
-      - name: Снять экраны iPhone и iPad
+      - name: Снять портретный пак и два кадра для альбомного мокапа
         run: |
           bash scripts/icons/select_xcode.sh
           python3 -m venv "$RUNNER_TEMP/gallery-venv"
