@@ -430,3 +430,4 @@ jobs:
           channel=stable
           if [[ "$TAG" == *-beta.* ]]; then channel=beta; fi
           gh workflow run screenshots.yml --ref main -f "channel=$channel"
+          gh workflow run palette-galleries.yml --ref main -f "tag=$TAG"

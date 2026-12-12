@@ -115,7 +115,7 @@ def shape(draw, start, curves, corners, fill):
     draw.polygon(points + corners, fill=fill)
 
 
-def posters(pack, logo, channel):
+def posters(pack, logo, channel, palette='default', single_palette=False):
     (pack / 'mockups').mkdir(exist_ok=True)
     # Each composition shares a 16 px grid and a single upright headline.
     # Position fields as (x, y) centres to keep phone pairs optically balanced.
@@ -135,7 +135,7 @@ def posters(pack, logo, channel):
             ('teacher-schedule-picker', (1330, 828), 760)]),
     }
     palettes = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
-    standard = json.loads(palettes.read_text(encoding='utf-8'))['default']
+    standard = json.loads(palettes.read_text(encoding='utf-8'))[palette]
     for mode in MODES:
         alternate = logo.with_name('logo-dark.png')
         with Image.open(alternate if mode == 'dark' and alternate.is_file() else logo) as source:
@@ -194,5 +194,5 @@ def posters(pack, logo, channel):
             canvas.save(pack / poster_path(name, mode), quality=94, method=4)
 
     from personalization import personalization
-    personalization(pack, logo, channel)
-    journeys(pack, logo, channel)
+    personalization(pack, logo, channel, palette, single_palette)
+    journeys(pack, logo, channel, palette)

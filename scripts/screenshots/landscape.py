@@ -16,7 +16,7 @@ def mix(a, b, step):
     return tuple(round(left + (right-left)*step) for left, right in zip(a, b))
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=5)
 def ipad_layers(finish):
     geometry = json.loads(FRAME_SOURCE.read_text(encoding='utf-8'))
     w, h = geometry['panelPixels']
@@ -80,7 +80,7 @@ def ipad_layers(finish):
     return housing, opening, (left,top)
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=5)
 def iphone_layers(finish):
     # The established frame was created for portrait. Rotate the exact same
     # opening, hardware controls and Dynamic Island so they stay aligned.
@@ -110,9 +110,9 @@ def framed(raw, model, finish):
     return Image.alpha_composite(crop, housing)
 
 
-def poster(pack, logo, mode, channel):
+def poster(pack, logo, mode, channel, palette='default'):
     scheme_path = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
-    scheme = json.loads(scheme_path.read_text(encoding='utf-8'))['default'][mode]
+    scheme = json.loads(scheme_path.read_text(encoding='utf-8'))[palette][mode]
     field, ink = scheme['surface'], scheme['onSurface']
     canvas = Image.new('RGB', POSTER_SIZE, field)
     draw = ImageDraw.Draw(canvas)

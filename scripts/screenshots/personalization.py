@@ -22,7 +22,7 @@ def mix(first, second, amount):
     return tuple(round(x + (y - x) * amount) for x, y in zip(a, b))
 
 
-def personalization(pack, logo, channel):
+def personalization(pack, logo, channel, palette_id='default', single_palette=False):
     # Call-time import keeps the individual poster builder usable on its own.
     from mockups import brand, headline, phone, poster_path, shape
 
@@ -30,7 +30,7 @@ def personalization(pack, logo, channel):
     palette = json.loads(palette_path.read_text(encoding='utf-8'))
     (pack / 'mockups').mkdir(exist_ok=True)
     for mode in ('light', 'dark'):
-        ui = palette['default'][mode]
+        ui = palette[palette_id][mode]
         surface, ink = ui['surface'], ui['onSurface']
         field, accent = ui['primaryContainer'], ui['primary']
         violet = palette['purple'][mode]['primaryContainer']
@@ -61,7 +61,11 @@ def personalization(pack, logo, channel):
             (1844, 1042, 2040, 1168, 2104, 1132),
         ], [(2104, 1354)], sage)
 
-        for finish, fixed_mode, theme, center, height, angle in DEVICES:
+        devices = ((
+            ('light', 'light', 'default', (785, 816), 810, 8),
+            ('dark', 'dark', 'default', (1305, 794), 805, -8),
+        ) if single_palette else DEVICES)
+        for finish, fixed_mode, theme, center, height, angle in devices:
             source_mode = fixed_mode or mode
             phone(canvas, pack, f'{source_mode}/home-{theme}', finish,
                   center, height, rotation=angle)
