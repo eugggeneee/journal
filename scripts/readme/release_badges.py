@@ -1,4 +1,4 @@
-"""Обновляет плашки релизов README и сохраняет ссылку на сайт Journal."""
+"""Обновляет плашки релизов README."""
 from __future__ import annotations
 
 import argparse
@@ -186,10 +186,6 @@ def readme_block(repository: str, tags: dict[str, str]) -> str:
         version = versions[channel]
         name = 'Стабильная версия' if channel == 'stable' else 'Бета-версия'
         lines.append(f'  <a href="https://github.com/{repository}/releases/tag/{tag}"><img src="docs/readme/{channel}.svg" alt="{name} {version}"></a>')
-    if repository.lower() == 'eugggeneee/journal':
-        if stack:
-            lines.append('  <br>')
-        lines.append('  <a href="https://eugggeneee.github.io/journal/"><img src="docs/readme/website.svg" alt="Сайт Journal"></a>')
     return '\n'.join([*lines, '</p>', END])
 
 
