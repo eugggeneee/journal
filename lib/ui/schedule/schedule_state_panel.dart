@@ -91,9 +91,47 @@ class ScheduleStatePanel extends StatelessWidget {
                 width,
                 lines: ScheduleDateHeading.maxLinesOf(context),
               ).height;
-          final labelHeight =
-              measure('Подробнее', labelStyle, width, lines: 1).height + 14;
-          final buttonHeight = compact ? 48.0 : math.max(48.0, labelHeight);
+          const gap = 8.0;
+          const iconInset = 62.0;
+          const textInset = 16.0;
+          final primaryLabelWidth = action == null
+              ? 0.0
+              : measure(action!.label, labelStyle, double.infinity).width;
+          final detailLabelWidth = measure(
+            'Подробнее',
+            labelStyle,
+            double.infinity,
+          ).width;
+
+          // Wide fallback fonts can make the labels exceed one row even
+          // without icons. Keep the two visible labels on a single action row,
+          // allowing a natural word break before replacing them with icons.
+          final halfWidth = math.max(0.0, (width - gap) / 2);
+          final wraps =
+              !compact &&
+              action != null &&
+              halfWidth >= 48 &&
+              primaryLabelWidth + detailLabelWidth + 2 * textInset + gap >
+                  width &&
+              detailLabelWidth + textInset <= halfWidth &&
+              action!.label
+                  .split(' ')
+                  .every(
+                    (word) =>
+                        measure(word, labelStyle, double.infinity).width +
+                            textInset <=
+                        halfWidth,
+                  ) &&
+              action!.label.split(' ').length <= 2;
+          final labelHeight = measure(
+            'Подробнее',
+            labelStyle,
+            width,
+            lines: 1,
+          ).height;
+          final buttonHeight = compact
+              ? 48.0
+              : math.max(48.0, wraps ? labelHeight * 2 + 8 : labelHeight + 14);
           final titleHeight = measure(
             title,
             titleStyle,
@@ -131,17 +169,6 @@ class ScheduleStatePanel extends StatelessWidget {
           final art = artRoom < 58
               ? 0.0
               : math.min(spacious ? 192.0 : 110.0, artRoom);
-          const gap = 8.0;
-          const iconInset = 62.0;
-          const textInset = 16.0;
-          final primaryLabelWidth = action == null
-              ? 0.0
-              : measure(action!.label, labelStyle, double.infinity).width;
-          final detailLabelWidth = measure(
-            'Подробнее',
-            labelStyle,
-            double.infinity,
-          ).width;
           final paired = action != null && hasDetails;
           final fullWidth =
               (action == null ? 0 : primaryLabelWidth + iconInset) +
@@ -152,7 +179,9 @@ class ScheduleStatePanel extends StatelessWidget {
               (paired ? gap : 0) +
               (hasDetails ? detailLabelWidth + textInset : 0);
           final withGlyphs = !compact && fullWidth <= width;
-          final withLabels = !compact && labelOnlyWidth <= width;
+          final useWordBreak = paired && wraps;
+          final withLabels =
+              !compact && (labelOnlyWidth <= width || useWordBreak);
           final inset = withGlyphs ? iconInset : textInset;
           final style = ButtonStyle(
             minimumSize: WidgetStatePropertyAll(Size(48, buttonHeight)),
@@ -192,17 +221,21 @@ class ScheduleStatePanel extends StatelessWidget {
               final text = Text(
                 primary ? label : 'Подробнее',
                 semanticsLabel: label,
-                maxLines: 1,
-                softWrap: false,
+                maxLines: useWordBreak ? 2 : 1,
+                softWrap: useWordBreak,
+                textAlign: TextAlign.center,
                 style: labelStyle.copyWith(
                   color: primary ? cs.onPrimary : cs.primary,
                 ),
               );
               return SizedBox(
-                width: math.max(
-                  48,
-                  (primary ? primaryLabelWidth : detailLabelWidth) + inset,
-                ),
+                width: useWordBreak
+                    ? halfWidth
+                    : math.max(
+                        48,
+                        (primary ? primaryLabelWidth : detailLabelWidth) +
+                            inset,
+                      ),
                 child: primary
                     ? withGlyphs
                           ? FilledButton.icon(

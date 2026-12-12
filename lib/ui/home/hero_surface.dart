@@ -84,6 +84,8 @@ class HeroSurface extends StatelessWidget {
                       SizedBox(
                         height: expansion == null
                             ? JournalLayout.space2
+                            : tight
+                            ? JournalLayout.space3
                             : JournalLayout.space4,
                       ),
                     ],

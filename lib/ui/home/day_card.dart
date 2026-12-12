@@ -443,6 +443,8 @@ class DayCard extends StatelessWidget {
       },
     );
 
+    // Keep the summary, countdown, timeline and metrics on the same surface
+    // above navigation on short phones without changing the user’s type scale.
     final constrainedVertically =
         availableHeight < 520 && scale.scale(1) >= 1.5;
     final timerRow = LayoutBuilder(
@@ -482,7 +484,7 @@ class DayCard extends StatelessWidget {
     final timer = constrainedVertically
         ? LayoutBuilder(
             builder: (context, box) => ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 92),
+              constraints: const BoxConstraints(maxHeight: 80),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
@@ -666,7 +668,11 @@ class DayCard extends StatelessWidget {
                   countdown(),
                 ],
                 if (end != null) ...[
-                  const SizedBox(height: JournalLayout.space2),
+                  SizedBox(
+                    height: constrainedVertically
+                        ? JournalLayout.space1
+                        : JournalLayout.space2,
+                  ),
                   if (!dense)
                     _DayReveal(
                       amount: open,
@@ -692,8 +698,10 @@ class DayCard extends StatelessWidget {
                     amount: open,
                     opacity: expandedLabel,
                     child: Padding(
-                      padding: const JournalInsets.only(
-                        top: JournalLayout.space3,
+                      padding: JournalInsets.only(
+                        top: dense
+                            ? JournalLayout.space2
+                            : JournalLayout.space3,
                       ),
                       child: expandedMetrics,
                     ),
