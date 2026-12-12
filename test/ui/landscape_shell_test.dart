@@ -7,6 +7,9 @@ import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
+import 'package:journal/ui/schedule/lesson_card.dart';
+import 'package:journal/ui/schedule/lesson_sheet.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -173,14 +176,82 @@ void main() {
     tester.view.physicalSize = const Size(1024, 768);
     await tester.pumpAndSettle();
     expect(_key('compact-phone-rail'), findsNothing);
-    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(
-      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       3,
     );
     expect(tester.takeException(), isNull);
     semantics.dispose();
   });
+
+  for (final (platform, dark) in [
+    (TargetPlatform.iOS, false),
+    (TargetPlatform.android, true),
+  ]) {
+    testWidgets('same routes, lesson actions and four tabs on phone and tablet '
+        '${platform.name}', (tester) async {
+      final store = await _mount(
+        tester,
+        platform: platform,
+        dark: dark,
+        scale: 1,
+        padding: const FakeViewPadding(),
+      );
+      for (final size in [
+        const Size(393, 853),
+        const Size(540, 853), // narrow iPad/Android split window
+        const Size(820, 1180),
+        const Size(1180, 820),
+        const Size(1280, 800),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
+        tester.view.viewPadding = tester.view.padding;
+        await tester.pumpAndSettle();
+        final destinations = find.byType(NavigationDestination);
+        expect(destinations, findsNWidgets(4), reason: 'tabs at $size');
+        expect(
+          find.byType(NavigationRail),
+          findsNothing,
+          reason: 'rail at $size',
+        );
+        expect(
+          tester.getSize(find.byType(NavigationBar)).width,
+          lessThanOrEqualTo(840),
+        );
+        Finder modal() => find.byType(LessonDetails);
+        await tester.tap(destinations.at(1));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Календарь'), findsOneWidget);
+        expect(_key('open-teacher-schedule'), findsOneWidget);
+        expect(find.byTooltip('Ещё'), findsOneWidget);
+        expect(modal(), findsNothing, reason: 'no preopened lesson at $size');
+        final slot = find.byType(LessonCard).hitTestable().first;
+        await tester.tap(slot);
+        await tester.pumpAndSettle();
+        expect(modal(), findsOneWidget);
+        expect(
+          find.text('Добавить отметку по предмету').hitTestable(),
+          findsOneWidget,
+        );
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await tester.pumpAndSettle();
+        expect(modal(), findsNothing);
+
+        await tester.tap(destinations.at(2));
+        await tester.pumpAndSettle();
+        expect(_key('fab-grade').hitTestable(), findsOneWidget);
+        await tester.tap(destinations.at(3));
+        await tester.pumpAndSettle();
+        expect(_key('fab-absence').hitTestable(), findsOneWidget);
+        expect(store.grades, hasLength(10));
+        expect(store.absences, hasLength(1));
+        expect(tester.takeException(), isNull, reason: 'layout at $size');
+      }
+    });
+  }
 
   testWidgets('200 процентов: Android, разделы и калькулятор с клавиатурой', (
     tester,

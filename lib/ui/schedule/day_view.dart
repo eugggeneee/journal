@@ -13,7 +13,6 @@ import '../kit/animation/visible_clock.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/group_picker.dart';
-import 'lesson_sheet.dart';
 import 'day_actions.dart';
 import 'day_timeline.dart';
 import 'marks.dart';
@@ -47,7 +46,6 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   bool _started = false;
   int _gen = 0;
   late DateTime _sampled = journalNow();
-  int? _selectedLesson;
 
   @override
   bool get clockContentVisible => widget.visible;
@@ -119,65 +117,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     if (st?.status == DayStatus.ok &&
         schedule != null &&
         schedule.slots.isNotEmpty) {
-      final slots = schedule.slots;
-      return LayoutBuilder(
-        builder: (context, box) {
-          // Размер колонки определяется после вычета боковой навигации и
-          // безопасных областей, а не только по ширине окна.
-          if (box.maxWidth < 720 ||
-              ScheduleDateHeading.shortLandscapeOf(context)) {
-            return _dayList(store, st!, schedule);
-          }
-          final now = _sampled;
-          final mins = now.hour * 60 + now.minute;
-          final active = sameDay(widget.date, now)
-              ? slots.where((slot) {
-                  final bell = store.bellFor(widget.date, slot.number);
-                  return bell != null && mins >= bell.start && mins < bell.end;
-                }).firstOrNull
-              : null;
-          final selected =
-              slots
-                  .where((slot) => slot.number == _selectedLesson)
-                  .firstOrNull ??
-              active ??
-              slots.first;
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                flex: 11,
-                child: _dayList(
-                  store,
-                  st!,
-                  schedule,
-                  selectedLesson: selected.number,
-                  onOpenLesson: (slot) {
-                    setState(() => _selectedLesson = slot.number);
-                  },
-                ),
-              ),
-              Expanded(
-                flex: 9,
-                child: Padding(
-                  padding: const JournalInsets.fromLTRB(0, 12, 16, 16),
-                  child: Material(
-                    color: context.cs.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(28),
-                    clipBehavior: Clip.antiAlias,
-                    child: LessonDetails(
-                      key: ValueKey('detail-${selected.number}'),
-                      date: widget.date,
-                      slot: selected,
-                      inline: true,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      );
+      return _dayList(store, st!, schedule);
     }
 
     return RefreshIndicator(
@@ -204,13 +144,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     );
   }
 
-  Widget _dayList(
-    AppStore store,
-    DayState st,
-    DaySchedule schedule, {
-    int? selectedLesson,
-    ValueChanged<LessonSlot>? onOpenLesson,
-  }) {
+  Widget _dayList(AppStore store, DayState st, DaySchedule schedule) {
     final date = widget.date;
     final slots = schedule.slots;
     final cachedWarning = st.fromCache && st.note != null;
@@ -243,8 +177,6 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             slots: slots,
             store: store,
             now: _sampled,
-            selectedLesson: selectedLesson,
-            onOpenLesson: onOpenLesson,
             cachedWarning: cachedWarning,
           ),
           Padding(

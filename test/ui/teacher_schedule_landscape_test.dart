@@ -225,10 +225,10 @@ void main() {
   );
 
   testWidgets(
-    'tall tablet retains split day details and a labeled teacher action',
+    'tall tablet uses phone details flow and a labeled teacher action',
     (tester) async {
       await start(tester, size: const Size(1024, 768), side: true);
-      expect(find.byType(LessonDetails), findsOneWidget);
+      expect(find.byType(LessonDetails), findsNothing);
       expect(find.text('Преподаватели'), findsOneWidget);
       expect(tester.getSize(find.byKey(_weekStrip)).height, 76);
       expect(tester.takeException(), isNull);

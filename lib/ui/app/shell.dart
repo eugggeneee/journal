@@ -17,7 +17,7 @@ import '../kit/foundation/window_layout.dart';
 import 'scope.dart';
 import 'release_link.dart';
 
-/// Оболочка: нижняя панель навигации на телефоне, боковая NavigationRail на планшете и ПК.
+/// Единая навигация: нижняя панель или компактная панель в низком альбомном окне.
 /// На вкладках с данными справа внизу одна кнопка добавления: любое действие занимает не больше трёх шагов.
 class Shell extends StatefulWidget {
   const Shell({super.key});
@@ -26,8 +26,6 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
-  static const _wide = 640.0;
-
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Главная'),
     (Icons.calendar_month_outlined, Icons.calendar_month_rounded, 'Расписание'),
@@ -184,7 +182,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final reduced = !_appActive || context.reduceMotion;
     final size = MediaQuery.sizeOf(context);
     final compactRail = isShortLandscape(size);
-    final wide = compactRail || size.width >= _wide;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final body = FabScope(
       hasFab:
@@ -202,67 +199,18 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       child: Scaffold(
         body: Row(
           children: [
-            if (wide)
+            if (compactRail)
               ColoredBox(
                 color: context.cs.surfaceContainer,
                 child: SafeArea(
                   left: !rtl,
                   right: rtl,
-                  child: compactRail
-                      ? _ShortRail(
-                          items: _items,
-                          selected: _tab,
-                          onSelected: _select,
-                          duration: reduced ? Duration.zero : Motion.short,
-                        )
-                      : SizedBox(
-                          width: 80,
-                          height: double.infinity,
-                          child: Column(
-                            children: [
-                              const SizedBox(height: 16),
-                              Image.asset(
-                                'assets/icons/preview/brand-${context.isDark ? 'dark' : 'light'}.png',
-                                width: 48,
-                                height: 48,
-                                semanticLabel: 'Journal',
-                              ),
-                              const SizedBox(height: 12),
-                              Expanded(
-                                child: SingleChildScrollView(
-                                  child: SizedBox(
-                                    height: 304,
-                                    child: NavigationRail(
-                                      // Recreate the selection immediately when
-                                      // animations are disabled.
-                                      key: ValueKey(reduced ? _tab : -1),
-                                      minWidth: 80,
-                                      selectedIndex: _tab,
-                                      onDestinationSelected: _select,
-                                      labelType: NavigationRailLabelType.all,
-                                      destinations: [
-                                        for (var i = 0; i < _items.length; i++)
-                                          NavigationRailDestination(
-                                            icon: Icon(_items[i].$1),
-                                            selectedIcon: Icon(_items[i].$2),
-                                            label: SizedBox(
-                                              width: 64,
-                                              child: FittedBox(
-                                                fit: BoxFit.scaleDown,
-                                                child: Text(_items[i].$3),
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SettingsButton(),
-                              const SizedBox(height: 8),
-                            ],
-                          ),
-                        ),
+                  child: _ShortRail(
+                    items: _items,
+                    selected: _tab,
+                    onSelected: _select,
+                    duration: reduced ? Duration.zero : Motion.short,
+                  ),
                 ),
               )
             else
@@ -273,32 +221,45 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               key: const ValueKey('shell-page-area'),
               child: MediaQuery.removePadding(
                 context: context,
-                removeLeft: wide && !rtl,
-                removeRight: wide && rtl,
+                removeLeft: compactRail && !rtl,
+                removeRight: compactRail && rtl,
                 child: body,
               ),
             ),
           ],
         ),
-        bottomNavigationBar: wide
+        bottomNavigationBar: compactRail
             ? null
-            : MediaQuery.withClampedTextScaling(
-                // Labels share four fixed touch targets. Only the compact bar
-                // gets a lower ceiling; larger text on the page is unchanged.
-                maxScaleFactor: _navLabelScaleCeiling(context),
-                child: NavigationBar(
-                  key: ValueKey(reduced),
-                  animationDuration: reduced ? Duration.zero : Motion.medium,
-                  selectedIndex: _tab,
-                  onDestinationSelected: _select,
-                  destinations: [
-                    for (final (idle, selected, label) in _items)
-                      NavigationDestination(
-                        icon: Icon(idle),
-                        selectedIcon: Icon(selected),
-                        label: label,
+            : ColoredBox(
+                color:
+                    NavigationBarTheme.of(context).backgroundColor ??
+                    context.cs.surfaceContainer,
+                child: Align(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 840),
+                    child: MediaQuery.withClampedTextScaling(
+                      // Labels share four fixed touch targets. Keep the text
+                      // ceiling local to the bar, not the page content.
+                      maxScaleFactor: _navLabelScaleCeiling(context),
+                      child: NavigationBar(
+                        key: ValueKey(reduced),
+                        animationDuration: reduced
+                            ? Duration.zero
+                            : Motion.medium,
+                        selectedIndex: _tab,
+                        onDestinationSelected: _select,
+                        destinations: [
+                          for (final (idle, selected, label) in _items)
+                            NavigationDestination(
+                              icon: Icon(idle),
+                              selectedIcon: Icon(selected),
+                              label: label,
+                            ),
+                        ],
                       ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,

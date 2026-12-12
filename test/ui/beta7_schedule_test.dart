@@ -10,6 +10,7 @@ import 'package:journal/ui/schedule/day_view.dart';
 import 'package:journal/ui/schedule/schedule_date_heading.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_card.dart';
+import 'package:journal/ui/kit/sheets/sheet.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
 import 'package:journal/ui/schedule/week_view.dart';
@@ -262,7 +263,10 @@ void main() {
       await tester.tap(details);
       await tester.pumpAndSettle();
       expect(find.text('Не забыть конспект'), findsOneWidget);
-      final later = find.textContaining('Дальше:');
+      final later = find.descendant(
+        of: find.byType(SheetScaffold),
+        matching: find.textContaining('Дальше:'),
+      );
       await tester.ensureVisible(later);
       await tester.tap(later);
       await tester.pumpAndSettle();
@@ -303,6 +307,8 @@ void main() {
         (const Size(402, 874), 1.0),
         (const Size(320, 568), 2.0),
         (const Size(480, 320), 2.0),
+        (const Size(820, 1180), 1.0),
+        (const Size(1180, 820), 2.0),
       ]) {
         for (final brightness in Brightness.values) {
           Rect? baseline;
@@ -440,7 +446,7 @@ void main() {
   });
 
   testWidgets(
-    'широкое расписание меняет детали без закрытия страницы и сохраняет пропуск',
+    'широкое расписание открывает ту же форму пары и сохраняет пропуск',
     (tester) async {
       final controller = ScheduleController();
       await screen(
@@ -450,20 +456,18 @@ void main() {
       );
       controller.jumpTo(date);
       await tester.pumpAndSettle();
-      final inline = find.byWidgetPredicate(
-        (w) => w is LessonDetails && w.inline,
-      );
-      expect(inline, findsOneWidget);
+      final details = find.byType(LessonDetails);
+      expect(details, findsNothing);
       final second = find.descendant(
         of: find.byType(LessonCard),
         matching: find.text('Физика'),
       );
       await tester.tap(second.hitTestable());
       await tester.pumpAndSettle();
-      expect(tester.widget<LessonDetails>(inline).slot.number, 2);
+      expect(tester.widget<LessonDetails>(details).slot.number, 2);
       expect(controller.selected, date);
       final cause = find.descendant(
-        of: inline,
+        of: details,
         matching: find.text('По уважительной'),
       );
       await tester.ensureVisible(cause);
@@ -471,16 +475,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.absenceFor(date, 2)?.excused, isTrue);
       final undo = find.descendant(
-        of: inline,
+        of: details,
         matching: find.text('Снять пропуск'),
       );
       await tester.ensureVisible(undo);
       await tester.tap(undo);
       await tester.pumpAndSettle();
       expect(store.absenceFor(date, 2), isNull);
+      expect(details, findsNothing);
       expect(find.byType(SchedulePage), findsOneWidget);
       expect(controller.selected, date);
-      expect(inline, findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();

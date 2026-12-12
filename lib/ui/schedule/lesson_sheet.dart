@@ -29,17 +29,11 @@ Future<void> showLessonSheet(
   (_) => LessonDetails(date: date, slot: slot),
 );
 
-/// Shared by the phone sheet and the wide schedule detail column.
+/// Одна форма подробностей занятия во всех размерах окна.
 class LessonDetails extends StatefulWidget {
-  const LessonDetails({
-    super.key,
-    required this.date,
-    required this.slot,
-    this.inline = false,
-  });
+  const LessonDetails({super.key, required this.date, required this.slot});
   final DateTime date;
   final LessonSlot slot;
-  final bool inline;
   @override
   State<LessonDetails> createState() => _LessonDetailsState();
 }
@@ -88,7 +82,7 @@ class _LessonDetailsState extends State<LessonDetails> {
       final before = store.snapshotDay(date);
       store.deleteAbsence(absence!.id);
       Haptics.light();
-      if (!widget.inline) Navigator.of(context).pop();
+      Navigator.of(context).pop();
       showUndo(m, 'Пропуск снят', () => store.restoreDay(date, before));
     }
 
@@ -190,7 +184,6 @@ class _LessonDetailsState extends State<LessonDetails> {
     ];
 
     BuildContext openAction() {
-      if (widget.inline) return context;
       final nav = Navigator.of(context);
       final host = nav.context;
       nav.pop();
@@ -198,7 +191,6 @@ class _LessonDetailsState extends State<LessonDetails> {
     }
 
     return SheetScaffold(
-      fill: widget.inline,
       title: slot.subjects.join(' / '),
       subtitle: '${slot.number} пара · ${dayCaption(date)}',
       leading: const CookieIcon(icon: Icons.menu_book_outlined, size: 48),

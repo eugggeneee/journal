@@ -780,7 +780,9 @@ void main() {
     expect(fills[3], isNot(fills[2]));
   });
 
-  testWidgets('свайп недели и смена ширины сохраняют выбранный день', (tester) async {
+  testWidgets('свайп недели и смена ширины сохраняют выбранный день', (
+    tester,
+  ) async {
     final controller = ScheduleController();
     await screen(tester, SchedulePage(controller: controller), scroll: false);
     final distant = DateTime(2031, 3, 5);
@@ -789,18 +791,36 @@ void main() {
     await tester.drag(find.byType(PageView).first, const Offset(-320, 0));
     await tester.pumpAndSettle();
     expect(controller.selected, addDays(distant, 7));
+    await tester.tap(find.byTooltip('Ещё'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Показать неделю'));
+    await tester.pumpAndSettle();
+    final grid = find.byKey(const ValueKey('weekly-horizontal-grid'));
+    expect(grid, findsOneWidget);
+    final horizontal = tester.widget<SingleChildScrollView>(grid).controller!;
+    expect(horizontal.position.maxScrollExtent, greaterThan(0));
+    await tester.drag(grid, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(horizontal.offset, greaterThan(0));
     tester.view.physicalSize = const Size(900, 812);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Показать неделю'));
-    await tester.pumpAndSettle();
+    expect(find.byType(WeekView), findsOneWidget);
     await tester.tap(find.byTooltip('Следующая неделя'));
     await tester.pumpAndSettle();
     tester.view.physicalSize = const Size(360, 812);
     await tester.pumpAndSettle();
+    expect(find.byType(WeekView), findsOneWidget);
+    await tester.tap(find.byTooltip('Ещё'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Показать день'));
+    await tester.pumpAndSettle();
     final selected = addDays(distant, 14);
     expect(controller.selected, selected);
     final dateChip = find
-        .descendant(of: find.byType(PageView).first, matching: find.text('${selected.day}'))
+        .descendant(
+          of: find.byType(PageView).first,
+          matching: find.text('${selected.day}'),
+        )
         .hitTestable();
     expect(dateChip, findsOneWidget);
     expect(find.text(longDate(selected)), findsOneWidget);
