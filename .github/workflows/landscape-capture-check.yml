@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/landscape-capture-check.yml
+      - 'scripts/screenshots/**'
+      - test/project/native_frame_orientation_test.py
   workflow_dispatch:
     inputs:
       source_tag:
@@ -24,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
