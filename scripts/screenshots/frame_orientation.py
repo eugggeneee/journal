@@ -1,8 +1,6 @@
 """Normalize simctl display pixels only after a real landscape viewport proves them."""
 from pathlib import Path
 
-from PIL import Image
-
 MARKS = ((237,25,25), (33,233,52), (35,73,237), (230,212,43))
 POSITIONS = ((.23,.23), (.77,.23), (.23,.77), (.77,.77))
 
@@ -19,6 +17,8 @@ class NativeFrame:
             raise ValueError(f'Native Flutter viewport is {header!r}, expected {width}x{height}')
 
     def calibrate(self, path: Path):
+        from PIL import Image
+
         with Image.open(path) as raw:
             if raw.size == self.target:
                 candidates = [(None, raw)]
@@ -43,6 +43,8 @@ class NativeFrame:
               f'{self.rotation.name if self.rotation else "identity"}', flush=True)
 
     def normalize(self, path: Path):
+        from PIL import Image
+
         with Image.open(path) as raw:
             if self.raw_size is None or raw.size != self.raw_size:
                 raise ValueError(f'Unexpected framebuffer {raw.size}; calibrated {self.raw_size}')
