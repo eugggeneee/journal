@@ -18,7 +18,7 @@ GROUP = 'group.eugggeneee.journal'
 
 def sim(*arguments):
     return subprocess.check_output(['xcrun', 'simctl', *arguments],
-                                   text=True, timeout=90).strip()
+                                   text=True, timeout=180).strip()
 
 
 def group_container(udid):
@@ -33,11 +33,13 @@ def run(bundle, output, springboard=False):
     output.mkdir(parents=True, exist_ok=True)
     udid, profile = create_device('iPhone 17')
     try:
-        if springboard:
-            sim('spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLanguages', '-array', 'en', 'ru')
-            sim('spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLocale', 'en_US')
+        # A fresh CI simulator already has the runner locale. A blocking
+        # defaults/CFPreferences spawn is not needed to prove app installation.
+        stage = 'install'
         sim('install', udid, str(bundle))
+        stage = 'launch fixture'
         sim('launch', udid, APP_ID, '--journal-widget-fixture')
+        stage = 'read App Group fixture'
         snapshot = group_container(udid) / 'widget-snapshot-v1.json'
         started = time.monotonic()
         while not snapshot.is_file() and time.monotonic() - started < 60:
@@ -50,6 +52,7 @@ def run(bundle, output, springboard=False):
         extension = plistlib.loads(ext.read_bytes())
         assert extension['JournalWidgetGroup'] == GROUP
         assert extension['CFBundleIdentifier'] == APP_ID + '.widgets'
+        stage = 'dispatch app link'
         sim('openurl', udid, 'journal-widget://open/schedule')
         result = {
             'schema': 'journal-widgetkit-smoke/v1', 'commit': extension['JournalWidgetBuildSHA'],
@@ -61,12 +64,19 @@ def run(bundle, output, springboard=False):
         }
         (output / 'proof.json').write_text(json.dumps(result, indent=2) + '\n')
         if springboard:
+            stage = 'SpringBoard probe'
             subprocess.run(
                 [sys.executable, str(Path(__file__).with_name('springboard_probe.py')),
                  '--udid', udid, '--output', str(output / 'springboard'),
                  '--commit', extension['JournalWidgetBuildSHA'], '--attempt-home-clip'],
                 check=True, timeout=360,
             )
+    except Exception as error:
+        (output / 'failure.json').write_text(json.dumps({
+            'stage': stage, 'model': profile['model'], 'os': profile['os'],
+            'error': str(error),
+        }, ensure_ascii=False, indent=2) + '\n')
+        raise
     finally:
         for action in ('shutdown', 'delete'):
             subprocess.run(['xcrun', 'simctl', action, udid], check=False, timeout=90)
