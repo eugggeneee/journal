@@ -94,7 +94,7 @@ jobs:
     # Keep the iPhone 17/iOS 26.2 capture contract; use Intel by default
     # so contention for the standard ARM runner does not stop publication.
     runs-on: ${{ inputs.ios_runner || 'macos-26-intel' }}
-    timeout-minutes: 105
+    timeout-minutes: ${{ needs.plan.outputs.landscape == 'true' && 140 || 105 }}
     env:
       TAG: ${{ needs.plan.outputs.tag }}
       LANDSCAPE: ${{ needs.plan.outputs.landscape }}
@@ -121,9 +121,12 @@ jobs:
       - name: Снять экраны iPhone и iPad
         run: |
           bash scripts/icons/select_xcode.sh
-          flags=()
-          if [[ "$LANDSCAPE" == true ]]; then flags+=(--landscape); fi
-          python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/frames" "${flags[@]}"
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          export PATH="$RUNNER_TEMP/gallery-venv/bin:$PATH"
+          python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
+          set --
+          if [[ "$LANDSCAPE" == true ]]; then set -- --landscape; fi
+          python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/frames" "$@"
           mkdir -p "$RUNNER_TEMP/frames/fonts"
           font_dir="$FLUTTER_ROOT/bin/cache/artifacts/material_fonts"
           for face in Black Bold Medium; do
