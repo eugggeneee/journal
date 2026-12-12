@@ -11,7 +11,7 @@ from landscape_spec import (
     COMPACT_MODE, COMPACT_POSTER, COMPACT_SCENES, FRAME_SOURCE, IPAD_FINISHES,
     IPAD_FRAME_ROOT, MODES, POSTER_SIZE, PROFILES, SCENES, device,
 )
-from mockups import artwork_palettes, brand, font, frame_layers, headline
+from mockups import artwork_palettes, brand, font, frame_layers, headline, shape
 
 PAD = 26
 
@@ -128,11 +128,24 @@ def poster(pack, logo, mode, channel, palette='default', *, layers=None, destina
         headline(draw, (112,571), 'экране', 166, ink)
         draw.text((120, 795), 'iPad и iPhone\nв альбомной ориентации',
                   font=font(52,'medium'), fill=ink)
+        draw.rounded_rectangle((1235,108,2430,1390), 300, fill=scheme['primaryContainer'])
+        draw.rounded_rectangle((110,1000,1118,1502), 206, fill=scheme['secondaryContainer'])
     else:
-        headline(draw, (112,326), 'Landscape', 155, ink)
-        headline(draw, (112,480), '- режим', 155, ink)
-    draw.rounded_rectangle((1235,108,2430,1390), 300, fill=scheme['primaryContainer'])
-    draw.rounded_rectangle((110,1000,1118,1502), 206, fill=scheme['secondaryContainer'])
+        # Same two soft sweeps and colour roles as the overview artwork,
+        # widened to hold the side-by-side landscape devices.
+        shape(draw, (-16, 1040), [
+            (515, 1048, 586, 455, 1330, 455),
+            (1850, 455, 2204, 800, 2576, 630),
+        ], [(2576, 1756), (-16, 1756)], scheme['primaryContainer'])
+        shape(draw, (1002, 1756), [
+            (1398, 1756, 1540, 1525, 1805, 1488),
+            (2112, 1410, 2376, 1472, 2576, 1184),
+        ], [(2576, 1756)], scheme['primary'])
+        dark_logo = logo.with_name('logo-dark.png')
+        with Image.open(dark_logo if mode == 'dark' and dark_logo.is_file() else logo) as image:
+            brand(canvas, image.convert('RGBA'), (112,99), ink, scheme['primaryContainer'],
+                  scheme['onPrimaryContainer'], channel == 'beta')
+        headline(draw, (112,246), 'Landscape - режим', 184, ink)
 
     def install(model, scene, location, limits):
         if layers is None:
@@ -148,8 +161,12 @@ def poster(pack, logo, mode, channel, palette='default', *, layers=None, destina
         canvas.paste((11,13,24), mask=shadow)
         canvas.paste(layer, (x,y), layer)
 
-    install('ipad', 'schedule', (913, 539), (1485, 1070))
-    install('iphone', 'home', (117, 1028), (1210, 620))
+    if layers is None:
+        install('ipad', 'schedule', (913, 539), (1485, 1070))
+        install('iphone', 'home', (117, 1028), (1210, 620))
+    else:
+        install('ipad', 'schedule', (972, 505), (1460, 1040))
+        install('iphone', 'home', (124, 962), (1280, 600))
     if layers is None:
         draw = ImageDraw.Draw(canvas)
         draw.text((127, 1650), 'iPhone 17', font=font(36,'bold'), fill=ink)
