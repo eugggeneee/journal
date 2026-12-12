@@ -33,17 +33,22 @@ def create_device(model):
         raise RuntimeError(f'Галерея требует симулятор {model} с iOS 26.2')
     typ, runtime, name, version = choices[0]
     udid = run('xcrun', 'simctl', 'create', 'Journal pack', typ, runtime)
-    run('xcrun', 'simctl', 'boot', udid)
-    run('open', '-a', run('xcode-select', '-p') + '/Applications/Simulator.app',
-        '--args', '-CurrentDeviceUDID', udid)
-    subprocess.run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], timeout=360, check=True)
-    run('xcrun', 'simctl', 'spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLanguages', '-array', 'ru', 'en')
-    run('xcrun', 'simctl', 'spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLocale', 'ru_BY')
-    os.environ['TZ'] = 'Europe/Minsk'
-    os.environ['SIMCTL_CHILD_TZ'] = 'Europe/Minsk'
-    signal = ('--cellularBars', '4') if model.startswith('iPhone') else ()
-    run('xcrun', 'simctl', 'status_bar', udid, 'override', '--time', '11:10', '--batteryState',
-        'discharging', '--batteryLevel', '100', '--wifiBars', '3', *signal)
+    try:
+        run('xcrun', 'simctl', 'boot', udid)
+        run('open', '-a', run('xcode-select', '-p') + '/Applications/Simulator.app',
+            '--args', '-CurrentDeviceUDID', udid)
+        subprocess.run(['xcrun', 'simctl', 'bootstatus', udid, '-b'], timeout=720, check=True)
+        run('xcrun', 'simctl', 'spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLanguages', '-array', 'ru', 'en')
+        run('xcrun', 'simctl', 'spawn', udid, 'defaults', 'write', 'NSGlobalDomain', 'AppleLocale', 'ru_BY')
+        os.environ['TZ'] = 'Europe/Minsk'
+        os.environ['SIMCTL_CHILD_TZ'] = 'Europe/Minsk'
+        signal = ('--cellularBars', '4') if model.startswith('iPhone') else ()
+        run('xcrun', 'simctl', 'status_bar', udid, 'override', '--time', '11:10', '--batteryState',
+            'discharging', '--batteryLevel', '100', '--wifiBars', '3', *signal)
+    except (OSError, subprocess.SubprocessError):
+        for action in ('shutdown', 'delete'):
+            subprocess.run(['xcrun', 'simctl', action, udid], check=False)
+        raise
     return udid, {'model': name, 'environment': 'iOS Simulator', 'os': version}
 
 
