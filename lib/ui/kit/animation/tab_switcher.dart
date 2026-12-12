@@ -1,5 +1,3 @@
-import 'dart:ui' show lerpDouble;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
@@ -16,8 +14,8 @@ class TabWorkMode extends InheritedWidget {
   bool updateShouldNotify(TabWorkMode oldWidget) => active != oldWidget.active;
 }
 
-/// Fade-through для независимых разделов. Рисуется ровно одна вкладка,
-/// а под ней всегда поверхность темы. Вкладки остаются смонтированными.
+/// Горизонтальная передача кадра, как при перелистывании дней расписания.
+/// Вкладки остаются смонтированными, но в переходе не получают ввод.
 class TabSwitcher extends StatefulWidget {
   const TabSwitcher({
     super.key,
@@ -36,44 +34,31 @@ class TabSwitcher extends StatefulWidget {
 
 class _TabSwitcherState extends State<TabSwitcher>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    value: 1,
-  )..addListener(_onFrame);
-  late int _paintedIndex = widget.index;
-  int? _outgoing;
-  double _fromOpacity = 1;
-  double _handoff = 0;
+  late final AnimationController _controller = AnimationController(vsync: this)
+    ..addStatusListener(_onStatus);
+  late Map<int, double> _start = {widget.index: 0};
+  double _travel = 0;
+  bool _moving = false;
 
-  bool get _canAnimate => widget.enabled && !context.reduceMotion;
+  bool get _canAnimate =>
+      widget.enabled &&
+      TickerMode.valuesOf(context).enabled &&
+      !context.reduceMotion;
 
-  ({int index, double opacity}) _sample(int target) {
-    final t = _controller.value;
-    if (_outgoing case final int previous when t < _handoff) {
-      final progress = Curves.easeIn.transform(t / _handoff);
-      return (index: previous, opacity: _fromOpacity * (1 - progress));
+  double get _shift =>
+      _travel * Motion.dayPageCurve.transform(_controller.value);
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && _moving) {
+      setState(_settle);
     }
-    final progress = Motion.decelerate.transform(
-      ((t - _handoff) / (1 - _handoff)).clamp(0.0, 1.0),
-    );
-    return (
-      index: target,
-      opacity: lerpDouble(_outgoing == null ? _fromOpacity : 0, 1, progress)!,
-    );
-  }
-
-  void _onFrame() {
-    final visible = _sample(widget.index).index;
-    if (visible == _paintedIndex) return;
-    setState(() => _paintedIndex = visible);
   }
 
   void _settle() {
-    _outgoing = null;
-    _fromOpacity = 1;
-    _handoff = 0;
-    if (_controller.value != 1) _controller.value = 1;
-    _paintedIndex = widget.index;
+    _controller.stop();
+    _moving = false;
+    _travel = 0;
+    _start = {widget.index: 0};
   }
 
   @override
@@ -91,18 +76,33 @@ class _TabSwitcherState extends State<TabSwitcher>
     }
     if (widget.index == oldWidget.index) return;
 
-    // На повторном тапе стартуем с уже видимой страницы и её прозрачности.
-    // Если пользователь вернулся к ней, просто восстанавливаем её видимость.
-    final previous = _sample(oldWidget.index);
-    final returning = previous.index == widget.index || previous.opacity == 0;
-    _outgoing = returning ? null : previous.index;
-    _fromOpacity = previous.opacity;
-    final exit = returning ? 0 : (100 * previous.opacity).round().clamp(1, 100);
-    final enter = returning
-        ? (225 * (1 - previous.opacity)).round().clamp(1, 225)
-        : 225;
-    _handoff = exit / (exit + enter);
-    _controller.duration = Motion.ms(exit + enter);
+    // На новом тапе сохранить геометрию уже видимых страниц. Если цель ещё
+    // не видна, поместить её сразу рядом с видимым краем без показа других
+    // разделов. При возврате к уже видимой вкладке она разворачивается
+    // со своей текущей позиции.
+    final previousShift = _shift;
+    final offsets = {
+      for (final entry in _start.entries)
+        if ((entry.value - previousShift).abs() < 1)
+          entry.key: entry.value - previousShift,
+    };
+    if (offsets.isEmpty) offsets[oldWidget.index] = 0;
+    if (!offsets.containsKey(widget.index)) {
+      final forward = widget.index > oldWidget.index;
+      final edge = offsets.values.reduce(
+        (a, b) => forward ? (a > b ? a : b) : (a < b ? a : b),
+      );
+      offsets[widget.index] = edge + (forward ? 1 : -1);
+    }
+    final travel = offsets[widget.index]!;
+    if (travel == 0) {
+      _settle();
+      return;
+    }
+    _start = offsets;
+    _travel = travel;
+    _moving = true;
+    _controller.duration = Motion.dayPage;
     _controller.forward(from: 0);
   }
 
@@ -113,50 +113,50 @@ class _TabSwitcherState extends State<TabSwitcher>
   }
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Theme.of(context).scaffoldBackgroundColor,
-    child: ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (var i = 0; i < widget.children.length; i++)
-            Offstage(
-              key: ValueKey('tab-$i'),
-              offstage: i != _paintedIndex,
-              child: TabWorkMode(
-                active:
-                    widget.enabled && i == widget.index && i == _paintedIndex,
-                child: TickerMode(
-                  // Сроки и правила TickerMode остаются прежними: видимость
-                  // работы часов не откладывает подготовку самой анимации.
-                  enabled: widget.enabled && i == widget.index,
-                  child: ExcludeFocus(
-                    excluding: i != widget.index,
-                    child: ExcludeSemantics(
-                      excluding: i != widget.index || i != _paintedIndex,
-                      child: IgnorePointer(
-                        ignoring: i != widget.index || i != _paintedIndex,
-                        child: AnimatedBuilder(
-                          animation: i == _paintedIndex
-                              ? _controller
-                              : kAlwaysDismissedAnimation,
-                          builder: (context, child) {
-                            final sample = _sample(widget.index);
-                            return Opacity(
-                              opacity: i == sample.index ? sample.opacity : 0,
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var i = 0; i < widget.children.length; i++)
+              Offstage(
+                key: ValueKey('tab-$i'),
+                offstage: !_start.containsKey(i),
+                child: TabWorkMode(
+                  active: widget.enabled && i == widget.index && !_moving,
+                  child: TickerMode(
+                    enabled: widget.enabled && i == widget.index,
+                    child: ExcludeFocus(
+                      excluding: i != widget.index || _moving,
+                      child: ExcludeSemantics(
+                        excluding: i != widget.index || _moving,
+                        child: IgnorePointer(
+                          ignoring: i != widget.index || _moving,
+                          child: AnimatedBuilder(
+                            animation: _moving && _start.containsKey(i)
+                                ? _controller
+                                : kAlwaysDismissedAnimation,
+                            builder: (context, child) => FractionalTranslation(
+                              translation: Offset(
+                                ((_start[i] ?? 0) - _shift) * direction,
+                                0,
+                              ),
                               child: child,
-                            );
-                          },
-                          child: RepaintBoundary(child: widget.children[i]),
+                            ),
+                            child: RepaintBoundary(child: widget.children[i]),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
