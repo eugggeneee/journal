@@ -24,6 +24,7 @@ class LessonCard extends StatelessWidget {
     this.next = false,
     this.darker = false,
     this.selected = false,
+    this.readOnly = false,
     this.onOpen,
   });
 
@@ -34,6 +35,7 @@ class LessonCard extends StatelessWidget {
   final bool next;
   final bool darker;
   final bool selected;
+  final bool readOnly;
   final VoidCallback? onOpen;
 
   static String roomText(String r) =>
@@ -43,16 +45,18 @@ class LessonCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final bell = store.bellFor(date, slot.number);
-    final m = minute;
+    final m = readOnly ? null : minute;
     final live = m != null && bell != null && m >= bell.start && m < bell.end;
     final past = m != null && bell != null && m >= bell.end;
     final inner =
         live && bell.hasBreak && m >= bell.breakStart! && m < bell.breakEnd!;
-    final highlighted = selected || (onOpen == null && live);
+    final highlighted = !readOnly && (selected || (onOpen == null && live));
     final cs = context.cs;
-    final absence = store.absenceFor(date, slot.number);
-    final mark = store.markFor(date, slot.number);
-    final tasks = store.tasksForLesson(date, slot.number);
+    final absence = readOnly ? null : store.absenceFor(date, slot.number);
+    final mark = readOnly ? null : store.markFor(date, slot.number);
+    final tasks = readOnly
+        ? const <Task>[]
+        : store.tasksForLesson(date, slot.number);
     final fg = highlighted ? cs.onPrimaryContainer : cs.onSurface;
     final muted = highlighted ? cs.onPrimaryContainer : cs.onSurfaceVariant;
     final state = inner
@@ -64,7 +68,7 @@ class LessonCard extends StatelessWidget {
         : null;
 
     return Semantics(
-      selected: selected ? true : null,
+      selected: !readOnly && selected ? true : null,
       child: SegmentCard(
         index: 0,
         count: 1,
@@ -72,16 +76,20 @@ class LessonCard extends StatelessWidget {
         color: highlighted
             ? cs.primaryContainer
             : lessonSurface(context, darker),
-        onTap: () {
-          if (onOpen case final open?) {
-            open();
-          } else {
-            showLessonSheet(context, date, slot);
-          }
-        },
-        onLongPress: () {
-          toggleLessonAbsence(context, store, date, slot);
-        },
+        onTap: readOnly
+            ? null
+            : () {
+                if (onOpen case final open?) {
+                  open();
+                } else {
+                  showLessonSheet(context, date, slot);
+                }
+              },
+        onLongPress: readOnly
+            ? null
+            : () {
+                toggleLessonAbsence(context, store, date, slot);
+              },
         child: Padding(
           padding: const JournalInsets.fromLTRB(12, 12, 4, 12),
           child: Row(
@@ -222,18 +230,35 @@ class LessonCard extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: absence == null ? 'Отметить пропуск' : 'Снять пропуск',
-                color: muted,
-                icon: Icon(
-                  absence == null
-                      ? Icons.event_busy_outlined
-                      : Icons.event_available_rounded,
-                  size: 20,
+              if (readOnly)
+                // Keep the timetable card layout without recording actions
+                // against an old or compared snapshot.
+                SizedBox(
+                  width: JournalLayout.touchTarget,
+                  height: JournalLayout.touchTarget,
+                  child: ExcludeSemantics(
+                    child: Icon(
+                      Icons.event_busy_outlined,
+                      size: 20,
+                      color: muted,
+                    ),
+                  ),
+                )
+              else
+                IconButton(
+                  tooltip: absence == null
+                      ? 'Отметить пропуск'
+                      : 'Снять пропуск',
+                  color: muted,
+                  icon: Icon(
+                    absence == null
+                        ? Icons.event_busy_outlined
+                        : Icons.event_available_rounded,
+                    size: 20,
+                  ),
+                  onPressed: () =>
+                      toggleLessonAbsence(context, store, date, slot),
                 ),
-                onPressed: () =>
-                    toggleLessonAbsence(context, store, date, slot),
-              ),
             ],
           ),
         ),

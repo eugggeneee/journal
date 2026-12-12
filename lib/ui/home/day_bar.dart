@@ -1,16 +1,15 @@
-import 'dart:ui' show lerpDouble;
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../kit/animation/motion.dart';
-import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 
-/// Шкала дня: усиленный узел текущей пары, волна пройденного времени и
-/// прямой участок оставшегося времени. Все позиции вычисляются в минутах.
+/// Сегменты пар и настоящих перерывов. При смене состояния границы и зоны
+/// нажатия неподвижны: меняются только очертание, цвет и заполнение сегмента.
 class DayBar extends StatelessWidget {
   const DayBar({
     super.key,
@@ -23,6 +22,7 @@ class DayBar extends StatelessWidget {
     double? expansion,
     bool compact = false,
   }) : expansion = expansion ?? (compact ? 0 : 1);
+
   final List<LessonSlot> slots;
   final BellProfile profile;
   final int minute;
@@ -33,202 +33,95 @@ class DayBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final timed = [
-      for (final slot in slots)
-        if (profile[slot.number] case final bell?) (slot, bell),
-    ]..sort((a, b) => a.$2.start.compareTo(b.$2.start));
-    if (timed.isEmpty) return const SizedBox.shrink();
-    final start = timed.first.$2.start;
-    final end = timed.map((x) => x.$2.end).reduce(math.max);
-    if (end <= start) return const SizedBox.shrink();
-    final markerVisible = minute >= start && minute < end;
-    final active = timed.indexWhere(
-      (x) => minute >= x.$2.start && minute < x.$2.end,
+    final parts = _parts(slots, profile);
+    if (parts.isEmpty) return const SizedBox.shrink();
+    final open = expansion.clamp(0.0, 1.0).toDouble();
+    final end = parts.map((p) => p.end).reduce(math.max);
+    final currentIndex = parts.indexWhere(
+      (part) => minute >= part.start && minute < part.end,
     );
-    final trackY = lerpDouble(24, markerVisible ? 48 : 28, expansion)!;
-    final height = trackY + lerpDouble(24, 44, expansion)!;
-    final cs = context.cs;
-    final tt = context.tt;
-    final duration = context.motion(Motion.medium);
-
+    final current = currentIndex < 0 ? null : parts[currentIndex];
+    final internalPause = current?.innerPause;
+    final isInternalPause = internalPause?.contains(minute) ?? false;
+    final status = switch (current) {
+      final _Part _ when isInternalPause =>
+        '${internalPause!.label} · ${internalPause.end - internalPause.start} мин',
+      final _Part p when p.slot == null => '${p.pause} · ${p.duration} мин',
+      final _Part p =>
+        '${p.slot!.number} пара · до ${fmtMin(internalPause != null && minute < internalPause.start ? internalPause.start : p.end)}',
+      _ when minute < parts.first.start =>
+        'Начало в ${fmtMin(parts.first.start)}',
+      _ when minute >= end => 'День завершён',
+      _ => '${fmtMin(parts.first.start)}–${fmtMin(end)}',
+    };
+    final duration = context.motion(Motion.ms(320));
+    final pauseTone = tertiaryTone(context.cs);
+    final fillTone = _safeFill(bg, fg);
     return Semantics(
       label:
-          'Ход дня, с ${fmtMin(start)} до ${fmtMin(end)}${markerVisible && expansion > 0 ? ', сейчас ${fmtMin(minute)}' : ''}',
+          'Ход дня, с ${fmtMin(parts.first.start)} до ${fmtMin(end)}. $status'
+          '${current == null ? '' : '. Сейчас ${fmtMin(minute)}'}',
       container: true,
+      explicitChildNodes: true,
       child: LayoutBuilder(
-        builder: (context, box) {
-          final width = box.maxWidth;
-          if (width <= 0) return const SizedBox.shrink();
-          final target = math.min(48.0, width / timed.length);
-          final pad = target / 2;
-          // Первая и последняя пары занимают крайние позиции полосы,
-          // даже если последняя пара длиннее остальных. Между ними сохраняем
-          // реальную последовательность звонков и не пересекаем зоны нажатия.
-          final lastStart = timed.last.$2.start;
-          final startRange = math.max(1, lastStart - start);
-          final nodes = <double>[];
-          for (var i = 0; i < timed.length; i++) {
-            final lower = i == 0 ? pad : nodes.last + target;
-            final upper = width - pad - (timed.length - i - 1) * target;
-            final natural = switch (i) {
-              _ when timed.length == 1 => width / 2,
-              0 => pad,
-              _ when i == timed.length - 1 => width - pad,
-              _ =>
-                pad +
-                    (timed[i].$2.start - start) / startRange * (width - target),
-            };
-            nodes.add(natural.clamp(math.min(lower, upper), upper).toDouble());
-          }
-
-          // Интерполируем по фактическим центрам: метка не уходит вперёд,
-          // когда плотные соседние пары пришлось раздвинуть.
-          double currentPosition() {
-            if (minute < start) return 0;
-            if (minute >= end) return width;
-            for (var i = 1; i < timed.length; i++) {
-              final next = timed[i].$2.start;
-              if (minute < next) {
-                final prev = timed[i - 1].$2.start;
-                return nodes[i - 1] +
-                    (nodes[i] - nodes[i - 1]) * (minute - prev) / (next - prev);
-              }
-            }
-            return nodes.last +
-                (width - nodes.last) *
-                    (minute - lastStart) /
-                    math.max(1, end - lastStart);
-          }
-
-          final progress = currentPosition();
-          final labelWidth = math.min(50.0, width / timed.length);
-          Widget animateProgress(
-            double end,
-            Widget Function(double value, Widget? child) paint, {
-            Widget? child,
-          }) => duration == Duration.zero
-              ? paint(end, child)
-              : TweenAnimationBuilder<double>(
-                  tween: Tween(end: end),
-                  duration: duration,
-                  curve: Motion.standard,
-                  builder: (_, value, stableChild) => paint(value, stableChild),
-                  child: child,
-                );
-
-          return SizedBox(
-            height: height,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: RepaintBoundary(
-                      child: animateProgress(
-                        progress,
-                        (done, _) => CustomPaint(
-                          key: const ValueKey('home-timeline-track'),
-                          painter: _TimelineWave(
-                            from: 1.5,
-                            to: width - 1.5,
-                            done: done,
-                            y: trackY,
-                            line: fg,
-                            showProgress: minute > start,
-                            amplitude: lerpDouble(2, 3.2, expansion)!,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                if (markerVisible && expansion > 0)
-                  Positioned(
-                    key: const ValueKey('home-current-time'),
-                    left: 0,
-                    top: 0,
-                    height: 24,
-                    width: math.min(width, 50.0),
-                    child: animateProgress(
-                      ((active < 0 ? progress : nodes[active]) - 25)
-                          .clamp(0, math.max(0, width - 50))
-                          .toDouble(),
-                      (x, child) => Transform.translate(
-                        offset: Offset(x, 0),
-                        child: child,
-                      ),
-                      child: Opacity(
-                        opacity: const Interval(.4, 1).transform(expansion),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: cs.inverseSurface,
-                            borderRadius: BorderRadius.circular(100),
-                          ),
-                          child: Padding(
-                            padding: const JournalInsets.symmetric(
-                              horizontal: 4,
-                            ),
-                            child: Center(
-                              child: FittedBox(
-                                child: Text(
-                                  fmtMin(minute),
-                                  style: tt.labelMedium?.copyWith(
-                                    color: cs.onInverseSurface,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                for (var i = 0; i < timed.length; i++) ...[
-                  Positioned(
-                    key: ValueKey('home-day-node-${timed[i].$1.number}'),
-                    left: nodes[i] - pad,
-                    top: trackY - 24,
-                    width: target,
-                    height: 48,
-                    child: _DayNode(
-                      slot: timed[i].$1,
-                      bell: timed[i].$2,
-                      active: i == active,
-                      passed: minute >= timed[i].$2.end,
-                      foreground: fg,
-                      background: bg,
-                      target: target,
-                      expansion: expansion,
-                      onOpen: onOpen,
-                    ),
-                  ),
-                  if (expansion > 0)
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          if (!width.isFinite || width <= 0) return const SizedBox.shrink();
+          final boxes = _bounds(parts, width);
+          final hasPauses = parts.any(
+            (part) => part.slot == null || part.innerPause != null,
+          );
+          return RepaintBoundary(
+            key: const ValueKey('home-timeline-track'),
+            child: SizedBox(
+              width: width,
+              height: 48 + 28 * open,
+              child: Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  for (var i = 0; i < parts.length; i++)
                     Positioned(
-                      left: (nodes[i] - labelWidth / 2)
-                          .clamp(0, width - labelWidth)
-                          .toDouble(),
-                      top: trackY + lerpDouble(24, 28, expansion)!,
-                      width: labelWidth,
-                      height: 16 * expansion,
+                      key: parts[i].widgetKey,
+                      left: boxes[i].$1,
+                      width: boxes[i].$2,
+                      top: 0,
+                      height: 48,
+                      child: _DaySegment(
+                        part: parts[i],
+                        selected: i == currentIndex,
+                        minute: minute,
+                        first: i == 0,
+                        last: i == parts.length - 1,
+                        expansion: open,
+                        duration: duration,
+                        bg: bg,
+                        fg: fg,
+                        pauseTone: pauseTone,
+                        fillTone: fillTone,
+                        onOpen: onOpen,
+                      ),
+                    ),
+                  if (open > 0)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 48,
+                      height: 28 * open,
                       child: ExcludeSemantics(
                         child: Opacity(
-                          opacity: expansion,
-                          child: Center(
-                            child: FittedBox(
-                              child: Text(
-                                fmtMin(timed[i].$2.start),
-                                style: tt.labelMedium?.copyWith(color: fg),
-                              ),
-                            ),
+                          opacity: const Interval(.35, 1).transform(open),
+                          child: _RailLabels(
+                            status: status,
+                            clock: current == null ? null : fmtMin(minute),
+                            hasPauses: hasPauses,
+                            foreground: fg,
+                            pauseColor: Color.lerp(bg, pauseTone.bg, .69)!,
                           ),
                         ),
                       ),
                     ),
                 ],
-              ],
+              ),
             ),
           );
         },
@@ -237,139 +130,578 @@ class DayBar extends StatelessWidget {
   }
 }
 
-class _DayNode extends StatelessWidget {
-  const _DayNode({
-    required this.slot,
-    required this.bell,
-    required this.active,
-    required this.passed,
+class _InnerPause {
+  const _InnerPause(this.start, this.end, this.label);
+  final int start;
+  final int end;
+  final String label;
+  bool contains(int minute) => minute >= start && minute < end;
+}
+
+class _Part {
+  const _Part({
+    required this.start,
+    required this.end,
+    this.slot,
+    this.innerPause,
+    this.pause,
+  });
+  final int start;
+  final int end;
+  final LessonSlot? slot;
+  final _InnerPause? innerPause;
+  final String? pause;
+
+  int get duration => end - start;
+
+  ValueKey<String> get widgetKey => ValueKey(
+    slot == null
+        ? 'home-day-pause-$start-$end'
+        : 'home-day-node-${slot!.number}',
+  );
+}
+
+List<_Part> _parts(List<LessonSlot> slots, BellProfile profile) {
+  final seen = <int>{};
+  final timed = [
+    for (final slot in slots)
+      if (seen.add(slot.number))
+        if (profile[slot.number] case final bell? when bell.valid) (slot, bell),
+  ]..sort((a, b) => a.$2.start.compareTo(b.$2.start));
+  final result = <_Part>[];
+  BellSlot? prior;
+  int? priorNumber;
+  for (final (slot, bell) in timed) {
+    if (prior case final previous? when previous.end < bell.start) {
+      final missingPair = profile.slots.values.any(
+        (candidate) =>
+            candidate.start < bell.start && candidate.end > previous.end,
+      );
+      result.add(
+        _Part(
+          start: previous.end,
+          end: bell.start,
+          pause: missingPair
+              ? 'Окно'
+              : priorNumber != null && profile.isLunchAfter(priorNumber)
+              ? 'Обед'
+              : 'Перерыв',
+        ),
+      );
+    }
+    final recess = bell.breakStart;
+    final resumes = bell.breakEnd;
+    // A conflicting custom class still occupies time; don't mark any of
+    // that interval as a pause on its account.
+    final split =
+        recess != null &&
+        resumes != null &&
+        !timed.any(
+          (entry) =>
+              entry.$1.number != slot.number &&
+              entry.$2.start < resumes &&
+              entry.$2.end > recess,
+        );
+    result.add(
+      _Part(
+        start: bell.start,
+        end: bell.end,
+        slot: slot,
+        innerPause: split
+            ? _InnerPause(
+                recess,
+                resumes,
+                bell.lunchInside ? 'Обед' : 'Перерыв',
+              )
+            : null,
+      ),
+    );
+    if (prior == null || bell.end > prior.end) {
+      prior = bell;
+      priorNumber = slot.number;
+    }
+  }
+  return result;
+}
+
+List<(double, double)> _bounds(List<_Part> parts, double width) {
+  final lessonCount = parts.where((p) => p.slot != null).length;
+  final gap = math.min(3.0, width / (parts.length * 9));
+  final available = width - gap * (parts.length - 1);
+  // A 30-minute pause is visibly longer than a short pause. With a dense
+  // schedule, scale pause widths together rather than sacrificing an entire
+  // lesson hit target to one gap.
+  final pauses = [
+    for (final part in parts)
+      part.slot == null
+          ? (7 + .48 * part.duration).clamp(9.0, 25.0).toDouble()
+          : 0.0,
+  ];
+  final pauseWanted = pauses.fold(0.0, (a, b) => a + b);
+  final pauseBudget = math.min(
+    pauseWanted,
+    math.max(available * .12, available - lessonCount * 48),
+  );
+  final usableForLessons = available - pauseBudget;
+  final minimum = math.min(48.0, usableForLessons / lessonCount);
+  final flex = math.max(0.0, usableForLessons - minimum * lessonCount);
+  final weights = [
+    for (final part in parts)
+      part.slot == null ? 0 : part.duration.clamp(12, 120),
+  ];
+  final sum = weights.fold(0, (a, b) => a + b);
+  final boxes = <(double, double)>[];
+  var left = 0.0;
+  for (var i = 0; i < parts.length; i++) {
+    final size = i == parts.length - 1
+        ? width - left
+        : parts[i].slot == null
+        ? pauses[i] * pauseBudget / pauseWanted
+        : minimum + flex * weights[i] / sum;
+    boxes.add((left, size));
+    left += size + gap;
+  }
+  return boxes;
+}
+
+// Keep numbered segments readable even at full fill, including custom themes.
+Color _safeFill(Color background, Color foreground) {
+  final label = foreground.computeLuminance();
+  var lo = 0.0;
+  var hi = .38;
+  for (var i = 0; i < 9; i++) {
+    final t = (lo + hi) / 2;
+    final value = Color.lerp(background, foreground, t)!.computeLuminance();
+    final contrast =
+        (math.max(label, value) + .05) / (math.min(label, value) + .05);
+    if (contrast >= 4.5) {
+      lo = t;
+    } else {
+      hi = t;
+    }
+  }
+  return Color.lerp(background, foreground, lo)!;
+}
+
+class _RailLabels extends StatelessWidget {
+  const _RailLabels({
+    required this.status,
+    required this.clock,
+    required this.hasPauses,
     required this.foreground,
-    required this.background,
-    required this.onOpen,
-    required this.target,
-    required this.expansion,
+    required this.pauseColor,
   });
 
-  final LessonSlot slot;
-  final BellSlot bell;
-  final bool active;
-  final bool passed;
+  final String status;
+  final String? clock;
+  final bool hasPauses;
   final Color foreground;
-  final Color background;
-  final ValueChanged<LessonSlot> onOpen;
-  final double target;
-  final double expansion;
+  final Color pauseColor;
 
   @override
   Widget build(BuildContext context) {
-    final size = math.min(
-      target,
-      active ? lerpDouble(32, 48, expansion)! : lerpDouble(24, 36, expansion)!,
-    );
-    final color = active || passed
-        ? foreground
-        : Color.alphaBlend(foreground.withValues(alpha: .13), background);
-    final onColor = active || passed ? background : foreground;
-    final status = active
-        ? ', идёт сейчас'
-        : passed
-        ? ', завершена'
-        : '';
-    void open() => onOpen(slot);
-
-    return Semantics(
-      button: true,
-      selected: active,
-      label:
-          '${slot.number} пара, ${slot.subjects.join(' / ')}, ${fmtMin(bell.start)}$status',
-      onTap: open,
-      excludeSemantics: true,
-      child: InkResponse(
-        containedInkWell: true,
-        radius: 24,
-        onTap: open,
-        child: Center(
-          child: SizedBox.square(
-            dimension: size,
-            child: AnimatedContainer(
-              duration: Motion.level == 0
-                  ? context.motion(Motion.shape)
-                  : Duration.zero,
-              curve: Motion.standard,
-              decoration: ShapeDecoration(
-                color: color,
-                shape: active || passed
-                    ? expressiveShape(JournalShape.cookie)
-                    : const CircleBorder(),
-              ),
-              alignment: Alignment.center,
-              child: FittedBox(
-                child: passed
-                    ? Icon(Icons.check_rounded, color: onColor, size: 14)
-                    : Text(
-                        '${slot.number}',
-                        style: context.tt.labelLarge?.copyWith(color: onColor),
+    final style = context.tt.labelMedium?.copyWith(color: foreground);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          flex: 3,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(status, style: style, maxLines: 1),
+          ),
+        ),
+        if (clock case final current?) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(current, style: style, maxLines: 1),
+            ),
+          ),
+        ],
+        if (hasPauses) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            flex: 2,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 9,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: pauseColor,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(2),
+                        topRight: Radius.circular(4),
+                        bottomLeft: Radius.circular(4),
+                        bottomRight: Radius.circular(2),
                       ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text('перерывы', style: style, maxLines: 1),
+                ],
               ),
             ),
           ),
+        ],
+      ],
+    );
+  }
+}
+
+class _DaySegment extends StatelessWidget {
+  const _DaySegment({
+    required this.part,
+    required this.selected,
+    required this.minute,
+    required this.first,
+    required this.last,
+    required this.expansion,
+    required this.duration,
+    required this.bg,
+    required this.fg,
+    required this.pauseTone,
+    required this.fillTone,
+    required this.onOpen,
+  });
+
+  final _Part part;
+  final bool selected;
+  final int minute;
+  final bool first;
+  final bool last;
+  final double expansion;
+  final Duration duration;
+  final Color bg;
+  final Color fg;
+  final Tone pauseTone;
+  final Color fillTone;
+  final ValueChanged<LessonSlot> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final slot = part.slot;
+    final pause = slot == null;
+    final completed = minute >= part.end;
+    final insetPause = part.innerPause;
+    final insetActive = insetPause?.contains(minute) ?? false;
+    final target = _Frame(
+      focus: selected ? 1 : 0,
+      progress: ((minute - part.start) / part.duration)
+          .clamp(0.0, 1.0)
+          .toDouble(),
+      complete: completed ? 1 : 0,
+      inset: insetActive ? 1 : 0,
+      // Finite motion on the existing visible clock; no extra timer/ticker,
+      // and the phase is never reset on a lesson/pause boundary.
+      phase: duration == Duration.zero ? 0 : minute * math.pi / 5,
+    );
+    final label = pause
+        ? '${part.pause}, ${fmtMin(part.start)}–${fmtMin(part.end)}, ${part.duration} мин'
+        : '${slot.number} пара, ${slot.subjects.join(' / ')}, ${fmtMin(part.start)}'
+              '${insetPause == null ? '' : ', ${insetPause.label.toLowerCase()} внутри пары, ${fmtMin(insetPause.start)}–${fmtMin(insetPause.end)}'}';
+    return Semantics(
+      label:
+          '$label${insetActive
+              ? ', сейчас на перерыве'
+              : selected
+              ? ', сейчас'
+              : completed
+              ? ', завершено'
+              : ''}',
+      button: !pause,
+      selected: selected,
+      onTap: pause ? null : () => onOpen(slot),
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<_Frame>(
+        tween: _FrameTween(end: target),
+        duration: duration,
+        curve: Curves.easeInOutCubic,
+        builder: (context, frame, child) {
+          final segment = CustomPaint(
+            painter: _SegmentPainter(
+              frame: frame,
+              pause: pause,
+              first: first,
+              last: last,
+              expansion: expansion,
+              bg: bg,
+              fg: fg,
+              pauseTone: pauseTone,
+              fillTone: fillTone,
+              inset: insetPause == null
+                  ? null
+                  : (
+                      (insetPause.start - part.start) / part.duration,
+                      (insetPause.end - part.start) / part.duration,
+                    ),
+            ),
+            child: child,
+          );
+          return pause
+              ? segment
+              : InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => onOpen(slot),
+                  child: segment,
+                );
+        },
+        child: SizedBox.expand(
+          child: pause
+              ? null
+              : Center(
+                  child: SizedBox(
+                    height: 20,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${slot.number}',
+                        maxLines: 1,
+                        style: context.tt.labelLarge?.copyWith(
+                          color: fg,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
         ),
       ),
     );
   }
 }
 
-class _TimelineWave extends CustomPainter {
-  const _TimelineWave({
-    required this.from,
-    required this.to,
-    required this.done,
-    required this.y,
-    required this.line,
-    required this.showProgress,
-    required this.amplitude,
+class _Frame {
+  const _Frame({
+    required this.focus,
+    required this.progress,
+    required this.complete,
+    required this.inset,
+    required this.phase,
   });
-  final double from;
-  final double to;
-  final double done;
-  final double y;
-  final Color line;
-  final bool showProgress;
-  final double amplitude;
+
+  final double focus;
+  final double progress;
+  final double complete;
+  final double inset;
+  final double phase;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Frame &&
+      focus == other.focus &&
+      progress == other.progress &&
+      complete == other.complete &&
+      inset == other.inset &&
+      phase == other.phase;
+
+  @override
+  int get hashCode => Object.hash(focus, progress, complete, inset, phase);
+}
+
+class _FrameTween extends Tween<_Frame> {
+  _FrameTween({required super.end});
+
+  @override
+  _Frame lerp(double t) {
+    final x = begin!;
+    final y = end!;
+    return _Frame(
+      focus: lerpDouble(x.focus, y.focus, t)!,
+      progress: lerpDouble(x.progress, y.progress, t)!,
+      complete: lerpDouble(x.complete, y.complete, t)!,
+      inset: lerpDouble(x.inset, y.inset, t)!,
+      phase: lerpDouble(x.phase, y.phase, t)!,
+    );
+  }
+}
+
+class _SegmentPainter extends CustomPainter {
+  const _SegmentPainter({
+    required this.frame,
+    required this.pause,
+    required this.first,
+    required this.last,
+    required this.expansion,
+    required this.bg,
+    required this.fg,
+    required this.pauseTone,
+    required this.fillTone,
+    this.inset,
+  });
+
+  final _Frame frame;
+  final bool pause;
+  final bool first;
+  final bool last;
+  final double expansion;
+  final Color bg;
+  final Color fg;
+  final Tone pauseTone;
+  final Color fillTone;
+  final (double, double)? inset;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (to <= from) return;
-    final track = Paint()
-      ..color = line.withValues(alpha: .35)
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(from, y), Offset(to, y), track);
-    if (!showProgress) return;
-    final path = Path()..moveTo(from, y);
-    final end = done.clamp(from, to);
-    for (double x = from; x < end; x += 2) {
-      path.lineTo(x, y + amplitude * math.sin((x - from) * math.pi / 10));
-    }
-    path.lineTo(end.toDouble(), y);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = line
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..style = PaintingStyle.stroke,
+    if (size.width <= 0) return;
+    final f = frame.focus;
+    final h = pause
+        ? lerpDouble(13, 16, expansion)! + 5 * f
+        : lerpDouble(23, 28, expansion)! + 5 * f;
+    final box = Rect.fromCenter(
+      center: size.center(Offset.zero),
+      width: size.width,
+      height: h,
     );
+    Radius radius(double a, double b) =>
+        Radius.circular(math.min(size.width / 2, lerpDouble(a, b, f)!));
+    final shape = RRect.fromRectAndCorners(
+      box,
+      topLeft: radius(
+        pause
+            ? 5
+            : first
+            ? 16
+            : 11,
+        pause ? 7 : 16,
+      ),
+      topRight: radius(
+        pause
+            ? 9
+            : last
+            ? 16
+            : 6,
+        pause ? 11 : 9,
+      ),
+      bottomRight: radius(
+        pause
+            ? 5
+            : last
+            ? 16
+            : 6,
+        pause ? 7 : 13,
+      ),
+      bottomLeft: radius(
+        pause
+            ? 9
+            : first
+            ? 16
+            : 11,
+        pause ? 11 : 9,
+      ),
+    ).scaleRadii();
+    final quiet = Color.lerp(bg, fillTone, .53)!;
+    final done = Color.lerp(bg, fillTone, .84)!;
+    final breakBg = Color.lerp(bg, pauseTone.bg, .74)!;
+    final base = Color.lerp(pause ? breakBg : quiet, done, frame.complete)!;
+    final fill = pause ? Color.lerp(breakBg, pauseTone.fg, .25)! : fillTone;
+    canvas.drawRRect(shape, Paint()..color = base);
+    if (f > .001 && frame.progress > .001) {
+      canvas.save();
+      canvas.clipRRect(shape);
+      final x = size.width * frame.progress;
+      final amp = math.min(2.0, math.min(x, size.width - x) * .28) * f;
+      final face = Path()
+        ..moveTo(0, box.top)
+        ..lineTo(x, box.top);
+      for (var i = 1; i <= 18; i++) {
+        final p = i / 18;
+        final ripple =
+            math.sin(p * math.pi) * math.sin(p * math.pi * 1.1 + frame.phase);
+        face.lineTo(x + amp * ripple, box.top + h * p);
+      }
+      face
+        ..lineTo(0, box.bottom)
+        ..close();
+      canvas.drawPath(face, Paint()..color = Color.lerp(base, fill, f)!);
+      if (size.width > 12) {
+        canvas.clipPath(face);
+        final ribbon = Path();
+        for (var i = 0; i <= 20; i++) {
+          final p = i / 20;
+          final y =
+              box.center.dy +
+              h * .17 +
+              math.sin(p * 2 * math.pi - frame.phase) * 1.25 * f;
+          if (i == 0) {
+            ribbon.moveTo(0, y);
+          } else {
+            ribbon.lineTo(size.width * p, y);
+          }
+        }
+        ribbon
+          ..lineTo(size.width, box.bottom)
+          ..lineTo(0, box.bottom)
+          ..close();
+        canvas.drawPath(
+          ribbon,
+          Paint()..color = Color.lerp(base, fill, f * .64)!,
+        );
+      }
+      canvas.restore();
+    }
+    if (inset case (final start, final end) when size.width >= 12) {
+      // The internal break belongs to the lesson, not another pill or tap
+      // target. Put a short inset on the lower edge so the number stays clear.
+      final center = ((start + end) / 2 * size.width)
+          .clamp(5.5, size.width - 5.5)
+          .toDouble();
+      final markWidth = math.min(
+        size.width - 4,
+        (((end - start) * size.width).clamp(5.0, 19.0) + frame.inset * 3),
+      );
+      final mark = Rect.fromCenter(
+        center: Offset(center, box.bottom - 3.8),
+        width: markWidth,
+        height: 2.5 + frame.inset * 1.1,
+      );
+      final quietPause = Color.lerp(base, pauseTone.bg, .79)!;
+      final activePause = Color.lerp(pauseTone.bg, fg, .31)!;
+      canvas.save();
+      canvas.clipRRect(shape);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(mark, const Radius.circular(2)),
+        Paint()..color = Color.lerp(quietPause, activePause, frame.inset)!,
+      );
+      canvas.restore();
+    }
+    if (f > .001 && size.width >= 4) {
+      final ring = pause ? Color.lerp(pauseTone.bg, fg, .45)! : fg;
+      canvas.drawRRect(
+        shape.deflate(.65),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3
+          ..color = ring.withValues(alpha: .82 * f),
+      );
+    }
+    if (pause) {
+      canvas.drawCircle(
+        size.center(Offset.zero),
+        math.min(1.5, size.width / 5),
+        Paint()..color = Color.lerp(pauseTone.fg, fg, frame.complete * .36)!,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(_TimelineWave old) =>
-      from != old.from ||
-      to != old.to ||
-      done != old.done ||
-      y != old.y ||
-      line != old.line ||
-      showProgress != old.showProgress ||
-      amplitude != old.amplitude;
+  bool shouldRepaint(_SegmentPainter oldDelegate) =>
+      oldDelegate.frame != frame ||
+      oldDelegate.pause != pause ||
+      oldDelegate.first != first ||
+      oldDelegate.last != last ||
+      oldDelegate.expansion != expansion ||
+      oldDelegate.bg != bg ||
+      oldDelegate.fg != fg ||
+      oldDelegate.fillTone != fillTone ||
+      oldDelegate.inset != inset ||
+      oldDelegate.pauseTone.bg != pauseTone.bg ||
+      oldDelegate.pauseTone.fg != pauseTone.fg;
 }

@@ -713,6 +713,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Добавить отметку'));
     await tester.pumpAndSettle();
+    // Вне однозначной текущей пары приложение не угадывает предмет.
+    final subjectPicker = find.byType(SubjectPicker);
+    expect(tester.widget<SubjectPicker>(subjectPicker).selected, isEmpty);
+    await tester.ensureVisible(subjectPicker);
+    await tester.tap(subjectPicker);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('История'));
+    await tester.tap(find.text('История'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('9').last);
     await tester.tap(find.text('9').last);
     await tester.pumpAndSettle();
@@ -720,6 +729,7 @@ void main() {
     await tester.tap(find.text('Сохранить'));
     await tester.pumpAndSettle();
     expect(store.grades.single.value, 9);
+    expect(store.grades.single.subject, 'История');
     expect(tester.takeException(), isNull);
     // Сначала проверяем обратную связь и доступность отмены на этом размере.
     expect(find.text('Отменить').hitTestable(), findsOneWidget);

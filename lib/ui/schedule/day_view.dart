@@ -18,6 +18,8 @@ import 'day_actions.dart';
 import 'day_timeline.dart';
 import 'marks.dart';
 import 'rest_day.dart';
+import 'schedule_changes_sheet.dart';
+import 'schedule_date_heading.dart';
 import 'schedule_state_panel.dart';
 
 /// Один день расписания: панель дня, лента пар и состояния без пар.
@@ -102,7 +104,17 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final st = _st;
+    final observed = _st;
+    final cached = store.cachedSchedule(store.settings.group, widget.date);
+    // Warm refreshes can finish while this page stays mounted. Follow the
+    // latest verified cache, even when the previous visible state was empty.
+    final previous = observed?.schedule;
+    final st =
+        cached != null &&
+            (previous == null || !identical(cached, previous)) &&
+            (previous == null || !cached.fetchedAt.isBefore(previous.fetchedAt))
+        ? DayState(DayStatus.ok, schedule: cached)
+        : observed;
     final schedule = st?.schedule;
     if (st?.status == DayStatus.ok &&
         schedule != null &&
@@ -214,6 +226,14 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           ),
           if (cachedWarning)
             _CacheBanner(offline: st.note!.startsWith('Нет сети')),
+          if (schedule.previousSlots != null)
+            Padding(
+              padding: const JournalInsets.only(bottom: 8),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ScheduleChangesButton(schedule: schedule, store: store),
+              ),
+            ),
           MarksSection(date: date, store: store, slots: slots),
           DayTimeline(
             date: date,
@@ -264,6 +284,13 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           icon: Icons.event_available_outlined,
           title: 'Занятий нет',
           message: 'В расписании на этот день нет пар.',
+          topAction: st.schedule?.previousSlots == null
+              ? null
+              : ScheduleChangesButton(
+                  schedule: st.schedule!,
+                  store: store,
+                  compact: ScheduleDateHeading.compactOf(context),
+                ),
         );
       case DayStatus.dayOff:
         final inferred = st.reason == RestReason.deadline;

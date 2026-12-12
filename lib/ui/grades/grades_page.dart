@@ -17,6 +17,7 @@ import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/settings_button.dart';
 import '../kit/sheets/select_sheet.dart';
+import 'grade_calculator_sheet.dart';
 import 'grade_sheet.dart';
 import 'subject_page.dart';
 
@@ -48,7 +49,18 @@ class _GradesPageState extends State<GradesPage> {
 
     if (empty) {
       return EmptyRecordsPage(
-        settingsAction: const SettingsButton(),
+        settingsAction: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton.filledTonal(
+              tooltip: gradeCalculatorActionLabel,
+              icon: const Icon(Icons.calculate_outlined),
+              onPressed: () => showGradeCalculator(context),
+            ),
+            const SizedBox(width: 4),
+            const SettingsButton(),
+          ],
+        ),
         kind: EmptyRecordsKind.grades,
         onAdd: () => showGradeSheet(context),
       );
@@ -59,7 +71,10 @@ class _GradesPageState extends State<GradesPage> {
       slivers: [
         Inset(
           children: [
-            GradesHero(stats: stats),
+            GradesHero(
+              stats: stats,
+              onCalculator: () => showGradeCalculator(context),
+            ),
             const SizedBox(height: 16),
             ExpressiveSwitch<int>(
               segments: const [
@@ -222,9 +237,15 @@ class _GradeRow extends _GradeJournalEntry {
 
 /// Итоговая карточка: средний балл и распределение по 10-балльной шкале.
 class GradesHero extends StatelessWidget {
-  const GradesHero({super.key, required this.stats, this.details});
+  const GradesHero({
+    super.key,
+    required this.stats,
+    this.details,
+    this.onCalculator,
+  });
   final GradeStats stats;
   final List<String>? details;
+  final VoidCallback? onCalculator;
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +259,45 @@ class GradesHero extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Средний балл', style: tt.labelMedium?.copyWith(color: fg)),
+          LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              return Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Средний балл',
+                      style: tt.labelMedium?.copyWith(color: fg),
+                    ),
+                  ),
+                  if (onCalculator != null)
+                    Tooltip(
+                      message: gradeCalculatorActionLabel,
+                      child: box.maxWidth / scale < 264
+                          ? IconButton.filledTonal(
+                              visualDensity: VisualDensity.standard,
+                              onPressed: onCalculator,
+                              icon: const Icon(Icons.calculate_outlined),
+                            )
+                          : FilledButton.tonalIcon(
+                              onPressed: onCalculator,
+                              icon: const Icon(
+                                Icons.calculate_outlined,
+                                size: 20,
+                              ),
+                              label: const Text('Калькулятор'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const JournalInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                            ),
+                    ),
+                ],
+              );
+            },
+          ),
           const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
