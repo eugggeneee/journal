@@ -1,6 +1,6 @@
 {
-  "commit": "d1df15b079ac7349f9c57c498b1513d908f60c49",
-  "date": "2026-12-12T11:03:20+01:00",
+  "commit": "a92cde19aacf33b91eb7036b4abccb35e202271a",
+  "date": "2026-12-12T14:33:22+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -67,7 +67,7 @@
     ".github/workflows/graph.yml": "dffb2a53dfc0568303dbce4e38a26ce436e91082",
     ".github/workflows/journal-pages.yml": "291a4b78da4b822fc37bf4858fd7710afc68b622",
     ".github/workflows/native-icons.yml": "524967e0a92d898fe86de8d1b1a77b5ad25d7978",
-    ".github/workflows/palette-galleries.yml": "499ab64874eb333ce97cebed06abb913cd100bfb",
+    ".github/workflows/palette-galleries.yml": "190df4cb4e8865c85fd06f3a414ce317be10c1a9",
     ".github/workflows/readme-badges.yml": "a2bde4072de759e2df22d8162eb7671b70300e8e",
     ".github/workflows/release.yml": "18696f34f41822300d4cda0c7bb69b5739e2767f",
     ".github/workflows/screenshots.yml": "d99fdf645d83f2c8c8e3a6a9c7ff633ddcf53f95",
@@ -667,8 +667,8 @@
     "scripts/screenshots/mockups.py": "fd54b1ebbf3f8a8501048c50295caa3076509a02",
     "scripts/screenshots/pack.py": "d7c8de8016070d9e9742f80f7fa89dc49f2e727c",
     "scripts/screenshots/palette_archive.py": "1a0c23cad824a6aab7e2ea3371d7b6c946dcba7b",
-    "scripts/screenshots/palette_capture.py": "7e9613aca0c0ccf4dadae6f2807560ce33298da9",
-    "scripts/screenshots/palette_publish.py": "aceacd71581dedcd7303b52276352d585ac4d93a",
+    "scripts/screenshots/palette_capture.py": "1c7b09e8d86ecfaa3c139e0e71fbfdea7eda2f7e",
+    "scripts/screenshots/palette_publish.py": "79b4c37e8f3ab49b57eef4d50edee4bb0eacd39a",
     "scripts/screenshots/personalization.py": "271fa1432a285445ab6a821cf48bc2654669b36d",
     "scripts/screenshots/prepare.py": "8c0433517149316c92e28350b465eadc49c0c6e8",
     "scripts/screenshots/record.py": "5b8ed5a79ead0589222a87b488cafe8fb9294d61",
@@ -704,7 +704,7 @@
     "test/project/ipa_info_test.py": "462ce5d701db824821058a1df48a6f720fa43db9",
     "test/project/landscape_gallery_test.py": "5555fd557ad69b53e4c6f376887ddebcc5500eca",
     "test/project/native_frame_orientation_test.py": "2ae581092313dbe618ec83369b6ce0b567eeaa93",
-    "test/project/palette_gallery_test.py": "142d82461813957906d4115c8ab261f9a85558b5",
+    "test/project/palette_gallery_test.py": "1684896bb2bc420e67d62ea2b8f725f9e235cab2",
     "test/project/release_badges_test.py": "89da318e1114b12b505c0fd1c0bf951eec32ef76",
     "test/project/release_policy_test.py": "9fbcf00bb2ca02403f1ac73dda67a5082992ce02",
     "test/project/version_test.dart": "0ed8a20b12581a9a23788d688ead0c2ccff8422a",
@@ -784,6 +784,6 @@
     "website/scripts/check_site.py": "79270b596dd433fad892c9d4afa2965585bbbfe8",
     "website/scripts/refresh_release.py": "a2e1815fb866b9e4bd40747093f501b714c09f84"
   },
-  "treeSHA256": "1cbe54a1627300d04f2e46f9bc47d330dfc2ce695556ec76652af0f90c4d3f64",
-  "graphSHA256": "90942bf6b37ceac9bebe98ac88ee73a2e3630f7c21eecfe5ec6afb0a24295a20"
+  "treeSHA256": "afd31ae616b10957d5d82bec1ed92820cb1de2578e9cd220a24d0e1894bc35c3",
+  "graphSHA256": "e37458beeda540d5d6f359df185512d79ff6b63ae6e06600404413db30944ed3"
 }

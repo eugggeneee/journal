@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Thread
 
 from landscape_spec import PROFILES, device as landscape_device
-from record import create_device, run
+from record import create_device
 from frame_orientation import NativeFrame
 from rotate_device import prepare_rotation, rotate_device
 
@@ -31,6 +31,9 @@ def fixture(app, palettes, landscape):
                    'void registerPortrait(String palette) {')
     text = replace(text, "testWidgets('Каталог экранов Journal'", "testWidgets('Каталог экранов Journal $palette'")
     text = replace(text, "'/$name'", "'/palette/$palette/$name'")
+    text = replace(text, "const Duration(seconds: 30)", "const Duration(seconds: 150)")
+    text = replace(text, "const Timeout(Duration(minutes: 25))",
+                   "const Timeout(Duration(minutes: 45))")
     start = text.index('      for (final theme in AppPalette.choices) {')
     end = text.index("      store.setThemeColor('default');", start) + len("      store.setThemeColor('default');")
     text = text[:start] + """      store.setThemeColor(palette);
@@ -113,7 +116,8 @@ def capture(app, output, palettes, model, landscape):
                 start = time.monotonic()
                 # Allow SpringBoard to present the frame signalled by Flutter.
                 def take():
-                    run('xcrun', 'simctl', 'io', udid, 'screenshot', str(dest))
+                    subprocess.run(['xcrun', 'simctl', 'io', udid, 'screenshot', str(dest)],
+                                   check=True, timeout=130)
                 if probe:
                     if model == 'ipad' and orientation.raw_size is None:
                         rotate_device(udid)

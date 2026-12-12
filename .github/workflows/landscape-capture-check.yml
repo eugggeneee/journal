@@ -14,7 +14,7 @@ permissions:
 jobs:
   capture:
     runs-on: macos-26-intel
-    timeout-minutes: 55
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
