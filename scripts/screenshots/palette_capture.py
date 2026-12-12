@@ -35,6 +35,8 @@ def fixture(app, palettes, landscape):
       await shot('$brightness/home-default');""" + text[end:]
     text = replace(text, "..themeColor = 'default'\n        ..followThemeIcon",
                           '..themeColor = palette\n        ..followThemeIcon')
+    if 'AppPalette' not in text:
+        text = text.replace("import 'package:journal/core/palette.dart';\n", '')
     entries = [f'  registerPortrait({json.dumps(p)});' for p in palettes]
     if landscape:
         source = Path(__file__).with_name('landscape.dart.in').read_text(encoding='utf-8')

@@ -115,6 +115,12 @@ def shape(draw, start, curves, corners, fill):
     draw.polygon(points + corners, fill=fill)
 
 
+def artwork_palettes():
+    original = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
+    source = Path(os.environ.get('JOURNAL_ARTWORK_PALETTES', str(original)))
+    return json.loads(source.read_text(encoding='utf-8'))
+
+
 def posters(pack, logo, channel, palette='default', single_palette=False):
     (pack / 'mockups').mkdir(exist_ok=True)
     # Each composition shares a 16 px grid and a single upright headline.
@@ -134,8 +140,7 @@ def posters(pack, logo, channel, palette='default', single_palette=False):
             ('teacher-schedule-range', (900, 828), 760),
             ('teacher-schedule-picker', (1330, 828), 760)]),
     }
-    palettes = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
-    standard = json.loads(palettes.read_text(encoding='utf-8'))[palette]
+    standard = artwork_palettes()[palette]
     for mode in MODES:
         alternate = logo.with_name('logo-dark.png')
         with Image.open(alternate if mode == 'dark' and alternate.is_file() else logo) as source:

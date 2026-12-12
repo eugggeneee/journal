@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from landscape_spec import FRAME_SOURCE, MODES, POSTER_SIZE, PROFILES, SCENES, device
-from mockups import brand, font, frame_layers, headline
+from mockups import artwork_palettes, brand, font, frame_layers, headline
 
 PAD = 26
 
@@ -111,8 +111,7 @@ def framed(raw, model, finish):
 
 
 def poster(pack, logo, mode, channel, palette='default'):
-    scheme_path = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
-    scheme = json.loads(scheme_path.read_text(encoding='utf-8'))[palette][mode]
+    scheme = artwork_palettes()[palette][mode]
     field, ink = scheme['surface'], scheme['onSurface']
     canvas = Image.new('RGB', POSTER_SIZE, field)
     draw = ImageDraw.Draw(canvas)

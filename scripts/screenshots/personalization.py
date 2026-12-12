@@ -1,6 +1,4 @@
 """One expressive five-finish composition built from Journal home captures."""
-import json
-from pathlib import Path
 
 from PIL import Image, ImageColor, ImageDraw
 
@@ -24,10 +22,9 @@ def mix(first, second, amount):
 
 def personalization(pack, logo, channel, palette_id='default', single_palette=False):
     # Call-time import keeps the individual poster builder usable on its own.
-    from mockups import brand, headline, phone, poster_path, shape
+    from mockups import artwork_palettes, brand, headline, phone, poster_path, shape
 
-    palette_path = Path(__file__).resolve().parents[1] / 'icons/artwork_palettes.json'
-    palette = json.loads(palette_path.read_text(encoding='utf-8'))
+    palette = artwork_palettes()
     (pack / 'mockups').mkdir(exist_ok=True)
     for mode in ('light', 'dark'):
         ui = palette[palette_id][mode]

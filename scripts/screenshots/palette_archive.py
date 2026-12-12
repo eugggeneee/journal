@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import tempfile
 import time
@@ -183,6 +184,7 @@ if __name__ == '__main__':
     p.add_argument('--standalone-frames', action='store_true')
     a = p.parse_args()
     a.output.mkdir(parents=True, exist_ok=True)
+    os.environ['JOURNAL_ARTWORK_PALETTES'] = str(a.app.resolve() / 'scripts/icons/artwork_palettes.json')
     if a.standalone_frames:
         pack_frames(a.output, a.tag, a.landscape)
     for palette in filter(None, a.palettes.split(',')):
