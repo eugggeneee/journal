@@ -212,10 +212,10 @@ private struct StudyView: View {
     }
 }
 
-private struct CardWidget: Widget {
+private struct CardWidget {
     let key: String
     let title: String
-    var body: some WidgetConfiguration {
+    @MainActor var configuration: some WidgetConfiguration {
         let lock = ["bell","finish","deadline","add","addGrade"].contains(key)
         let home: [WidgetFamily] = [.systemSmall,.systemMedium,.systemLarge]
         return StaticConfiguration(kind: "Journal." + key, provider: Schedule(key: key, title: title)) {

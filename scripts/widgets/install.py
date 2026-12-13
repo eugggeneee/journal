@@ -63,7 +63,17 @@ def ios():
     swift = (HERE / 'JournalWidgets.swift').read_text()
     # WidgetBundleBuilder on earlier SDKs has a limited number of children.
     keys = list(CARDS.items())
-    widgets = [f'        CardWidget(key: "{key}", title: "{title}")' for key,title in keys]
+    widgets = []
+    for key, title in keys:
+        name = 'Journal' + key[0].upper() + key[1:]
+        swift += f"""
+private struct {name}: Widget {{
+    var body: some WidgetConfiguration {{
+        CardWidget(key: "{key}", title: "{title}").configuration
+    }}
+}}
+"""
+        widgets.append(f'        {name}()')
     for i in reversed(range(0,len(keys),4)):
         name = 'JournalBundle' + str(i)
         swift += ('\n@main\n' if not i else '\n') + f'struct {name}: WidgetBundle {{\n    var body: some Widget {{\n'
