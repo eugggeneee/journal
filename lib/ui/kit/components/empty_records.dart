@@ -26,7 +26,7 @@ class EmptyRecordsPage extends StatelessWidget {
     final grades = kind == EmptyRecordsKind.grades;
     return ContentFrame(
       child: SafeArea(
-        bottom: isShortLandscape(MediaQuery.sizeOf(context)),
+        bottom: usesLandscapeLayout(context),
         left: false,
         right: false,
         child: LayoutBuilder(
@@ -86,7 +86,7 @@ class EmptyRecords extends StatelessWidget {
   Widget build(BuildContext context) {
     final grades = kind == EmptyRecordsKind.grades;
     final cs = context.cs;
-    final landscape = isShortLandscape(MediaQuery.sizeOf(context));
+    final landscape = usesLandscapeLayout(context);
     return Align(
       alignment: AlignmentDirectional.topCenter,
       child: ConstrainedBox(

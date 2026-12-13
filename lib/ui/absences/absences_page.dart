@@ -109,7 +109,7 @@ class _AbsencesPageState extends State<AbsencesPage>
     return LargePage(
       title: 'Пропуски',
       actions: [
-        if (isShortLandscape(MediaQuery.sizeOf(context)))
+        if (usesLandscapeLayout(context))
           IconButton.filledTonal(
             key: const ValueKey('landscape-add-absence'),
             tooltip: 'Добавить пропуск',
@@ -158,7 +158,7 @@ class _AbsencesPageState extends State<AbsencesPage>
                     initialMonth: _calendarMonth,
                     onMonthChanged: (month) => _calendarMonth = month,
                   );
-                  if (isShortLandscape(MediaQuery.sizeOf(context)) &&
+                  if (usesLandscapeLayout(context) &&
                       bounds.maxWidth >= 640 &&
                       scale <= 1.35) {
                     return Row(

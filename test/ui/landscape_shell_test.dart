@@ -175,13 +175,19 @@ void main() {
 
     tester.view.physicalSize = const Size(1024, 768);
     await tester.pumpAndSettle();
-    expect(_key('compact-phone-rail'), findsNothing);
+    expect(_key('compact-phone-rail'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
     expect(find.byType(NavigationRail), findsNothing);
-    expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(
-      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-      3,
+      tester
+          .getSemantics(_key('compact-phone-rail-3'))
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
     );
+    expect(_key('landscape-add-absence'), findsOneWidget);
+    expect(_key('fab-absence'), findsNothing);
     expect(tester.takeException(), isNull);
     semantics.dispose();
   });
@@ -210,23 +216,46 @@ void main() {
         tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
         tester.view.viewPadding = tester.view.padding;
         await tester.pumpAndSettle();
-        final destinations = find.byType(NavigationDestination);
-        expect(destinations, findsNWidgets(4), reason: 'tabs at $size');
-        expect(
-          find.byType(NavigationRail),
-          findsNothing,
-          reason: 'rail at $size',
-        );
-        expect(
-          tester.getSize(find.byType(NavigationBar)).width,
-          lessThanOrEqualTo(840),
-        );
+        final landscape =
+            platform == TargetPlatform.iOS && size.width > size.height;
+        Finder destination(int index) => landscape
+            ? _key('compact-phone-rail-$index')
+            : find.byType(NavigationDestination).at(index);
+        expect(find.byType(NavigationRail), findsNothing);
+        if (landscape) {
+          expect(find.byType(NavigationBar), findsNothing);
+          expect(tester.getSize(_key('compact-phone-rail')).width, 56);
+          for (var index = 0; index < 4; index++) {
+            expect(destination(index).hitTestable(), findsOneWidget);
+          }
+          await tester.tap(destination(0));
+          await tester.pumpAndSettle();
+          final primary = tester.getRect(_key('home-primary-pane'));
+          final secondary = tester.getRect(_key('home-overview-pane'));
+          expect(primary.right + 1, closeTo(secondary.left, .01));
+          expect(primary.top, secondary.top);
+          expect(primary.left, greaterThanOrEqualTo(56));
+          expect(secondary.right - primary.left, closeTo(1120, .01));
+        } else {
+          expect(find.byType(NavigationDestination), findsNWidgets(4));
+          expect(_key('compact-phone-rail'), findsNothing);
+          expect(
+            tester.getSize(find.byType(NavigationBar)).width,
+            lessThanOrEqualTo(840),
+          );
+        }
         Finder modal() => find.byType(LessonDetails);
-        await tester.tap(destinations.at(1));
+        await tester.tap(destination(1));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Календарь'), findsOneWidget);
         expect(_key('open-teacher-schedule'), findsOneWidget);
         expect(find.byTooltip('Ещё'), findsOneWidget);
+        if (landscape) {
+          final strip = tester.getRect(_key('schedule-week-strip'));
+          final header = tester.getRect(_key('schedule-chrome-header'));
+          expect(strip.height, 48);
+          expect(strip.bottom, lessThanOrEqualTo(header.bottom));
+        }
         expect(modal(), findsNothing, reason: 'no preopened lesson at $size');
         final slot = find.byType(LessonCard).hitTestable().first;
         await tester.tap(slot);
@@ -240,12 +269,27 @@ void main() {
         await tester.pumpAndSettle();
         expect(modal(), findsNothing);
 
-        await tester.tap(destinations.at(2));
+        await tester.tap(destination(2));
         await tester.pumpAndSettle();
-        expect(_key('fab-grade').hitTestable(), findsOneWidget);
-        await tester.tap(destinations.at(3));
+        expect(
+          _key(landscape ? 'landscape-add-grade' : 'fab-grade').hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          _key('grades-landscape-summary'),
+          landscape ? findsOneWidget : findsNothing,
+        );
+        await tester.tap(destination(3));
         await tester.pumpAndSettle();
-        expect(_key('fab-absence').hitTestable(), findsOneWidget);
+        expect(
+          _key(landscape ? 'landscape-add-absence' : 'fab-absence')
+              .hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          _key('absence-landscape-overview'),
+          landscape ? findsOneWidget : findsNothing,
+        );
         expect(store.grades, hasLength(10));
         expect(store.absences, hasLength(1));
         expect(tester.takeException(), isNull, reason: 'layout at $size');
@@ -301,6 +345,33 @@ void main() {
     expect(find.text('Календарь'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'iPad 200%: боковая панель остаётся, содержимое в одной колонке',
+    (tester) async {
+      await _mount(
+        tester,
+        platform: TargetPlatform.iOS,
+        dark: true,
+        scale: 2,
+        padding: const FakeViewPadding(top: 24, bottom: 20),
+      );
+      tester.view.physicalSize = const Size(1180, 820);
+      await tester.pumpAndSettle();
+      expect(_key('compact-phone-rail'), findsOneWidget);
+      expect(_key('home-overview-pane'), findsNothing);
+      await tester.tap(_key('compact-phone-rail-3'));
+      await tester.pumpAndSettle();
+      expect(_key('absence-landscape-overview'), findsNothing);
+      expect(_key('landscape-add-absence').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(500, 480);
+      await tester.pumpAndSettle();
+      expect(_key('compact-phone-rail'), findsNothing);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('пустые записи используют ширину, кнопки остаются рабочими', (
     tester,

@@ -28,7 +28,7 @@
    git tag v1.1.0-beta.1
    git push origin main v1.1.0-beta.1
    ```
-5. Проверить APK, IPA и SHA256SUMS в Assets на GitHub. При публикации через Release workflow сам запускает съёмку `channel=beta`. Если бета опубликована вне этого workflow или автоматический запуск не состоялся, открыть «Пак скриншотов Journal» и запустить `channel=beta` вручную. Обычное событие публикации запускает только стабильный канал. Сверить тег и обе темы [галереи](screenshots/README.md), затем передать тестировщикам постоянную страницу тега. Для RC использовать [GitHub Releases](https://github.com/eugggeneee/journal/releases): галерея RC не предусмотрена. Установка и проверка файлов: как в [RELEASING.md](RELEASING.md).
+5. Проверить APK, IPA и SHA256SUMS в Assets на GitHub. Галерея беты не запускается автоматически. Если нужен публичный пак, отдельно запустить «Пак скриншотов Journal» с `channel=beta` и сверить тег и обе темы [галереи](screenshots/README.md). Передать тестировщикам постоянную страницу тега. Для RC использовать [GitHub Releases](https://github.com/eugggeneee/journal/releases): галерея RC не предусмотрена. Установка и проверка файлов: как в [RELEASING.md](RELEASING.md).
 6. Собирать замечания в issues с меткой `beta`, указывая версию тестовой сборки.
 7. Исправления выпускать как `beta.2`, `beta.3`; после стабилизации перейти на `rc.1`.
 

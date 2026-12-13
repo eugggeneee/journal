@@ -428,7 +428,7 @@ class _SchedulePageState extends State<SchedulePage>
     }
     final cs = context.cs;
     final compact = ScheduleDateHeading.compactOf(context);
-    final shortLandscape = ScheduleDateHeading.shortLandscapeOf(context);
+    final landscapeChrome = ScheduleDateHeading.landscapeChromeOf(context);
     final monthSelector = Tooltip(
       message: 'Выбрать дату',
       child: InkWell(
@@ -473,7 +473,7 @@ class _SchedulePageState extends State<SchedulePage>
 
     Widget strip({required bool inline}) => SizedBox(
       key: const ValueKey('schedule-week-strip'),
-      height: shortLandscape ? 48 : (compact ? 60 : 76),
+      height: landscapeChrome ? 48 : (compact ? 60 : 76),
       child: PageView.builder(
         key: _stripKey,
         controller: _strip,
@@ -497,7 +497,7 @@ class _SchedulePageState extends State<SchedulePage>
                       final d = _dateAt(index);
                       return CalendarDate(
                         date: d,
-                        compact: shortLandscape,
+                        compact: landscapeChrome,
                         selected: sameDay(d, _selected),
                         marked:
                             marked.contains(ymd(d)) || noted.contains(ymd(d)),
@@ -519,9 +519,9 @@ class _SchedulePageState extends State<SchedulePage>
             key: const ValueKey('schedule-chrome-header'),
             padding: JournalInsets.fromLTRB(
               16,
-              shortLandscape ? 0 : 8,
+              landscapeChrome ? 0 : 8,
               8,
-              shortLandscape ? 0 : 4,
+              landscapeChrome ? 0 : 4,
             ),
             child: Row(
               children: [
@@ -534,17 +534,17 @@ class _SchedulePageState extends State<SchedulePage>
                   Expanded(child: monthSelector),
                 IconButton(
                   tooltip: 'Календарь',
-                  padding: shortLandscape ? JournalInsets.zero : null,
+                  padding: landscapeChrome ? JournalInsets.zero : null,
                   onPressed: _pickDate,
                   icon: CookieIcon(
                     icon: Icons.calendar_month_outlined,
-                    size: shortLandscape ? 36 : 44,
+                    size: landscapeChrome ? 36 : 44,
                     bg: cs.primaryContainer,
                     fg: cs.onPrimaryContainer,
                   ),
                 ),
-                _teacherAction(label: teacherLabel, compact: shortLandscape),
-                _menu(compact: shortLandscape),
+                _teacherAction(label: teacherLabel, compact: landscapeChrome),
+                _menu(compact: landscapeChrome),
               ],
             ),
           ),
@@ -579,7 +579,7 @@ class _SchedulePageState extends State<SchedulePage>
         builder: (context, box) {
           final safe = MediaQuery.paddingOf(context);
           final chromeWidth = box.maxWidth - safe.left - safe.right;
-          final inline = !week && shortLandscape && chromeWidth >= 670;
+          final inline = !week && landscapeChrome && chromeWidth >= 670;
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
           final teacherLabel =
               chromeWidth >= (inline ? 760 : 530) && scale <= 1.15;

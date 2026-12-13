@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/dates.dart';
 import 'package:journal/data/models.dart';
@@ -223,6 +224,40 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('iPad: день и период преподавателя остаются при повороте', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await start(tester, size: const Size(1180, 820), side: true);
+    final strip = tester.getRect(find.byKey(_weekStrip));
+    final chrome = tester.getRect(find.byKey(_chrome));
+    expect(strip.height, 48);
+    expect(strip.bottom, lessThanOrEqualTo(chrome.bottom));
+    expect(controller.selected, _date);
+    await tester.tap(find.byKey(_openTeacher));
+    await tester.pumpAndSettle();
+    expect(find.byType(TeacherSchedulePage), findsOneWidget);
+    expect(find.byKey(_period).hitTestable(), findsOneWidget);
+    expect(find.byKey(_picker).hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(_period));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Эта неделя'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byTooltip(RegExp(r'Выбрать период · Эта неделя')),
+      findsOneWidget,
+    );
+    tester.view.physicalSize = const Size(820, 1180);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_period), findsNothing);
+    expect(find.byKey(_picker).hitTestable(), findsOneWidget);
+    expect(find.byType(TeacherSchedulePage), findsOneWidget);
+    expect(find.textContaining('Эта неделя ·').hitTestable(), findsOneWidget);
+    expect(controller.selected, _date);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'tall tablet uses phone details flow and a labeled teacher action',
