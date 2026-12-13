@@ -245,7 +245,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       context,
       title: 'Период',
       subtitle: 'Какие дни показывать',
-      adaptiveChrome: ScheduleDateHeading.shortLandscapeOf(context),
+      adaptiveChrome: ScheduleDateHeading.landscapeChromeOf(context),
       value: selected,
       options: [
         for (var i = 0; i < choices.length; i++) MenuOption(i, choices[i].$1),
@@ -283,7 +283,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       context,
       title: 'Преподаватель',
       subtitle: 'Чьи занятия показывать',
-      adaptiveChrome: ScheduleDateHeading.shortLandscapeOf(context),
+      adaptiveChrome: ScheduleDateHeading.landscapeChromeOf(context),
       value: _teacher,
       options: [
         for (final name in _teachers)
@@ -398,7 +398,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     final store = StoreScope.of(context);
     final cs = context.cs;
     final safe = MediaQuery.paddingOf(context);
-    final compact = ScheduleDateHeading.shortLandscapeOf(context);
+    final compact = ScheduleDateHeading.landscapeChromeOf(context);
     final currentGroup = store.settings.group;
     return Scaffold(
       appBar: AppBar(

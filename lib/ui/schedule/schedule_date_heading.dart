@@ -9,13 +9,13 @@ class ScheduleDateHeading extends StatelessWidget {
   const ScheduleDateHeading({super.key, required this.date});
   final DateTime date;
 
-  /// Short landscape is a phone-sized height, not a tablet split just
-  /// because the rotated screen happens to be wide.
-  static bool shortLandscapeOf(BuildContext context) =>
+  /// В альбомном iPad действия и даты стоят на тех же местах, что на iPhone.
+  static bool landscapeChromeOf(BuildContext context) =>
+      usesLandscapeLayout(context) ||
       hasCompactLandscapeHeight(MediaQuery.sizeOf(context));
 
   static bool compactOf(BuildContext context) =>
-      shortLandscapeOf(context) ||
+      landscapeChromeOf(context) ||
       MediaQuery.sizeOf(context).height < 380 ||
       MediaQuery.textScalerOf(context).scale(16) >= 24;
 

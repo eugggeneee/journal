@@ -69,7 +69,7 @@ class _GradesPageState extends State<GradesPage> {
     return LargePage(
       title: 'Отметки',
       actions: [
-        if (isShortLandscape(MediaQuery.sizeOf(context)))
+        if (usesLandscapeLayout(context))
           IconButton.filledTonal(
             key: const ValueKey('landscape-add-grade'),
             tooltip: 'Добавить отметку',
@@ -361,7 +361,7 @@ class GradesHero extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, bounds) {
           final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-          if (isShortLandscape(MediaQuery.sizeOf(context)) &&
+          if (usesLandscapeLayout(context) &&
               bounds.maxWidth >= 500 &&
               scale <= 1.55) {
             return Row(

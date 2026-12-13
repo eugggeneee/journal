@@ -87,14 +87,14 @@ class DayToolbar extends StatelessWidget {
       if (hours > 0) 'пропущено ${hoursText(hours)}',
       if (shortDay) kShortDayMark,
     ];
-    final shortLandscape = ScheduleDateHeading.shortLandscapeOf(context);
+    final landscapeChrome = ScheduleDateHeading.landscapeChromeOf(context);
     final summary = details.join(' · ');
     final summaryStyle = tt.bodySmall?.copyWith(color: cs.onSurfaceVariant);
     return Padding(
-      padding: JournalInsets.only(bottom: shortLandscape ? 8 : 16),
+      padding: JournalInsets.only(bottom: landscapeChrome ? 8 : 16),
       child: LayoutBuilder(
         builder: (context, box) {
-          if (shortLandscape && box.maxWidth >= 520) {
+          if (landscapeChrome && box.maxWidth >= 520) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

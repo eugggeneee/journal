@@ -2,9 +2,9 @@ part of 'widgets.dart';
 
 /// Ограничивает ширину содержимого на планшетах и учитывает боковые вырезы экрана.
 class ContentFrame extends StatelessWidget {
-  const ContentFrame({super.key, required this.child, this.maxWidth = 840});
+  const ContentFrame({super.key, required this.child, this.maxWidth});
   final Widget child;
-  final double maxWidth;
+  final double? maxWidth;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -13,7 +13,10 @@ class ContentFrame extends StatelessWidget {
     child: Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
+        constraints: BoxConstraints(
+          maxWidth:
+              maxWidth ?? (usesExpandedIosLandscape(context) ? 1120 : 840),
+        ),
         child: child,
       ),
     ),
@@ -25,7 +28,8 @@ const double kHeaderHeight = 72;
 const double kCompactHeaderHeight = 56;
 
 double pageToolbarHeight(BuildContext context) =>
-    hasCompactLandscapeHeight(MediaQuery.sizeOf(context))
+    usesLandscapeLayout(context) ||
+        hasCompactLandscapeHeight(MediaQuery.sizeOf(context))
     ? kCompactHeaderHeight
     : kHeaderHeight;
 
@@ -131,7 +135,7 @@ class PageScroll extends StatelessWidget {
                     (FabScope.of(context)
                         ? kFabClearance
                         : JournalLayout.sectionGap)) +
-                (isShortLandscape(MediaQuery.sizeOf(context))
+                (usesLandscapeLayout(context)
                     ? MediaQuery.paddingOf(context).bottom
                     : 0),
           ),

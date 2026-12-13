@@ -180,12 +180,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final reduced = !_appActive || context.reduceMotion;
-    final size = MediaQuery.sizeOf(context);
-    final compactRail = isShortLandscape(size);
+    final sideRail = usesLandscapeLayout(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final body = FabScope(
       hasFab:
-          !compactRail &&
+          !sideRail &&
           ((_tab == 2 && StoreScope.of(context).grades.isNotEmpty) ||
               (_tab == 3 && StoreScope.of(context).absences.isNotEmpty)),
       child: TabSwitcher(index: _tab, enabled: _appActive, children: _pages),
@@ -199,13 +198,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       child: Scaffold(
         body: Row(
           children: [
-            if (compactRail)
+            if (sideRail)
               ColoredBox(
                 color: context.cs.surfaceContainer,
                 child: SafeArea(
                   left: !rtl,
                   right: rtl,
-                  child: _ShortRail(
+                  child: _LandscapeRail(
                     items: _items,
                     selected: _tab,
                     onSelected: _select,
@@ -221,14 +220,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               key: const ValueKey('shell-page-area'),
               child: MediaQuery.removePadding(
                 context: context,
-                removeLeft: compactRail && !rtl,
-                removeRight: compactRail && rtl,
+                removeLeft: sideRail && !rtl,
+                removeRight: sideRail && rtl,
                 child: body,
               ),
             ),
           ],
         ),
-        bottomNavigationBar: compactRail
+        bottomNavigationBar: sideRail
             ? null
             : ColoredBox(
                 color:
@@ -265,7 +264,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
         // Постоянный внешний узел: Scaffold не добавляет свою
         // анимацию появления поверх нашей смены кнопок.
-        floatingActionButton: compactRail
+        floatingActionButton: sideRail
             ? null
             : SizedBox(
                 child: reduced
@@ -296,11 +295,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 }
 
-/// A real phone rail: the whole 56×48 area is interactive; only the
-/// selected indicator and icon are painted, not tablet branding/labels.
-/// Labels remain available to assistive technology, mouse and long press.
-class _ShortRail extends StatelessWidget {
-  const _ShortRail({
+/// Общая боковая панель iPhone и iPad. Подписи доступны скринридерам,
+/// при наведении и долгом нажатии, не занимая места рядом с иконками.
+class _LandscapeRail extends StatelessWidget {
+  const _LandscapeRail({
     required this.items,
     required this.selected,
     required this.onSelected,

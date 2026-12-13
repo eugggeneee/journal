@@ -256,7 +256,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       child: LayoutBuilder(
         builder: (context, viewport) {
           final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-          final landscape = isShortLandscape(MediaQuery.sizeOf(context));
+          final landscape = usesLandscapeLayout(context);
           final split =
               landscape &&
               viewport.maxWidth >= 660 &&
@@ -688,7 +688,7 @@ class _Tomorrow extends StatelessWidget {
                         LayoutBuilder(
                           builder: (context, box) {
                             final narrowPane =
-                                isShortLandscape(MediaQuery.sizeOf(context)) &&
+                                usesLandscapeLayout(context) &&
                                 box.maxWidth < 260;
                             return Text(
                               title,
