@@ -34,6 +34,20 @@ class AppStore extends ChangeNotifier {
     return false;
   }
 
+  // Локальные настройки лаунчера не переносятся на другое устройство.
+  String get widgetTheme => _prefs.getString('widgetTheme') ?? '';
+  bool get widgetArt => _prefs.getBool('widgetArt') ?? true;
+  bool get widgetPrivate => _prefs.getBool('widgetPrivate') ?? false;
+  bool get widgetRooms => _prefs.getBool('widgetRooms') ?? true;
+
+  void setWidgets({String? theme, bool? art, bool? personal, bool? rooms}) {
+    if (theme != null) unawaited(_prefs.setString('widgetTheme', theme));
+    if (art != null) unawaited(_prefs.setBool('widgetArt', art));
+    if (personal != null) unawaited(_prefs.setBool('widgetPrivate', personal));
+    if (rooms != null) unawaited(_prefs.setBool('widgetRooms', rooms));
+    notifyListeners();
+  }
+
   Settings settings = Settings();
   List<Grade> grades = [];
   List<Absence> absences = [];

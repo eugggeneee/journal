@@ -1,0 +1,105 @@
+"""Install native providers after generating the platform projects and launcher icons."""
+from pathlib import Path
+import plistlib
+import re
+import shutil
+import sys
+
+HERE = Path(__file__).parent
+ROOT = HERE.parent.parent
+CARDS = {
+    'now': 'Текущая пара', 'bell': 'До звонка', 'next': 'Следующий кабинет',
+    'day': 'Расписание', 'finish': 'До конца занятий', 'tomorrow': 'Завтра',
+    'tasks': 'Задания', 'deadline': 'Сдать сегодня', 'note': 'Пометки',
+    'grades': 'Средний балл', 'recent': 'Последние отметки', 'goal': 'Прогноз',
+    'limits': 'Пропуски', 'calendar': 'Дни с пропусками',
+    'add': 'Новое задание', 'addGrade': 'Новая отметка',
+}
+
+
+def android():
+    root = ROOT / 'android/app/src/main'
+    activity = next((root / 'kotlin').rglob('MainActivity.kt'))
+    code = activity.read_text()
+    hook = 'super.configureFlutterEngine(flutterEngine)'
+    if hook not in code:
+        raise RuntimeError('Сначала настройте значки Android')
+    if 'Widgets.bind' not in code:
+        activity.write_text(code.replace(hook, hook + '\n        Widgets.bind(this, flutterEngine)'))
+    manifest = root / 'AndroidManifest.xml'
+    xml = re.sub(r'\s*<!-- JournalWidgets -->.*?<!-- /JournalWidgets -->', '', manifest.read_text(), flags=re.S)
+    res = root / 'res'
+    for folder in ('layout', 'xml'):
+        (res / folder).mkdir(exist_ok=True)
+    shutil.copy(HERE / 'widget.xml', res / 'layout/journal_widget.xml')
+    classes = []
+    receivers = []
+    for key, title in CARDS.items():
+        name = 'Journal' + key[0].upper() + key[1:]
+        width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tasks') else (4,2) if key == 'now' else (2,2)
+        (res / f'xml/journal_{key.lower()}.xml').write_text(f'''<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="{width * 70 - 30}dp" android:minHeight="{height * 70 - 30}dp"
+    android:targetCellWidth="{width}" android:targetCellHeight="{height}"
+    android:minResizeWidth="40dp" android:minResizeHeight="40dp"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen|keyguard"
+    android:updatePeriodMillis="1800000" android:initialLayout="@layout/journal_widget" />''')
+        classes.append(f'class {name} : JournalProvider()')
+        receivers.append(f'''        <receiver android:name=".{name}" android:label="{title}" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/journal_{key.lower()}"/>
+        </receiver>''')
+    entries = '\n'.join(f'    {cl.split()[1]}::class.java to "{key}",' for cl,key in zip(classes,CARDS))
+    (activity.parent/'Widgets.kt').write_text((HERE/'Widgets.kt').read_text() + '\n'.join(classes) +
+        '\nval providers = mapOf(\n' + entries + '\n)\n')
+    block = '\n        <!-- JournalWidgets -->\n'+'\n'.join(receivers)+'\n        <!-- /JournalWidgets -->\n    '
+    manifest.write_text(xml.replace('</application>', block+'</application>'))
+
+
+def ios():
+    root = ROOT / 'ios'
+    runner = root / 'Runner'
+    folder = root / 'JournalWidgets'
+    folder.mkdir(exist_ok=True)
+    swift = (HERE / 'JournalWidgets.swift').read_text()
+    # WidgetBundleBuilder on earlier SDKs has a limited number of children.
+    keys = list(CARDS.items())
+    widgets = [f'        CardWidget(key: "{key}", title: "{title}")' for key,title in keys]
+    for i in reversed(range(0,len(keys),4)):
+        name = 'JournalBundle' + str(i)
+        swift += ('\n@main\n' if not i else '\n') + f'struct {name}: WidgetBundle {{\n    var body: some Widget {{\n'
+        swift += '\n'.join(widgets[i:i+4]) + '\n'
+        if i+4 < len(keys):
+            swift += f'        JournalBundle{i+4}().body\n'
+        swift += '    }\n}\n'
+    (folder/'JournalWidgets.swift').write_text(swift)
+    group = {'com.apple.security.application-groups':['group.eugggeneee.journal']}
+    for directory in (runner,folder):
+        (directory/'Widgets.entitlements').write_bytes(plistlib.dumps(group))
+    info = dict(CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
+                CFBundlePackageType='XPC!', CFBundleExecutable='$(EXECUTABLE_NAME)',
+                CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion='6.0',
+                CFBundleShortVersionString='$(FLUTTER_BUILD_NAME)', CFBundleVersion='$(FLUTTER_BUILD_NUMBER)',
+                NSExtension={'NSExtensionPointIdentifier':'com.apple.widgetkit-extension'})
+    (folder/'Info.plist').write_bytes(plistlib.dumps(info))
+    path = runner/'Info.plist'
+    info = plistlib.loads(path.read_bytes())
+    url = dict(CFBundleURLSchemes=['journal-study'],CFBundleTypeRole='Viewer')
+    types = info.setdefault('CFBundleURLTypes',[])
+    if url not in types:
+        types.append(url)
+    info['FlutterDeepLinkingEnabled'] = False
+    path.write_bytes(plistlib.dumps(info))
+    delegate = runner/'AppDelegate.swift'
+    code = delegate.read_text()
+    hook = 'AppIconChannel.register(with: engineBridge.pluginRegistry)'
+    if hook not in code:
+        raise RuntimeError('Сначала настройте значки iOS')
+    if 'WidgetBridge.register' not in code:
+        delegate.write_text(code.replace(hook,hook+'\n    WidgetBridge.register(engineBridge.pluginRegistry)') +
+                            (HERE/'Bridge.swift').read_text())
+    from project import embed
+    embed(root/'Runner.xcodeproj/project.pbxproj')
+
+
+if __name__ == '__main__':
+    {'android':android, 'ios':ios}[sys.argv[1]]()

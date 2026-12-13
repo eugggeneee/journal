@@ -15,6 +15,14 @@ import '../settings/settings_button.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
 import 'scope.dart';
+import 'widget_sync.dart';
+import '../../core/dates.dart';
+import '../tasks/tasks_page.dart';
+import '../tasks/task_sheet.dart';
+
+import 'package:flutter/services.dart'
+    show MissingPluginException, PlatformException;
+
 import 'release_link.dart';
 
 /// Единая навигация: нижняя панель или компактная панель в низком альбомном окне.
@@ -34,6 +42,40 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   ];
 
   int _tab = 0;
+  final _widgets = WidgetSync();
+
+  Future<void> _openWidget() async {
+    String? key;
+    try {
+      key = await WidgetSync.channel.invokeMethod<String>('open');
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+    if (!mounted || key == null || ModalRoute.of(context)?.isCurrent != true)
+      return;
+    switch (key) {
+      case 'grades' || 'goal' || 'recent':
+        _select(2);
+      case 'limits' || 'calendar':
+        _select(3);
+      case 'tasks' || 'deadline':
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
+      case 'add':
+        showTaskSheet(context);
+      case 'addGrade':
+        showGradeSheet(context);
+      case 'tomorrow':
+        _openDay(addDays(today(), 1));
+      case 'day' || 'next' || 'note':
+        _openDay(today());
+      default:
+        _select(0);
+    }
+  }
+
   bool _appActive =
       (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
       AppLifecycleState.resumed;
@@ -43,7 +85,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _lifecycle = AppLifecycleListener(onResume: _checkRelease);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _widgets.schedule(StoreScope.of(context));
+        _openWidget();
+        _checkRelease();
+      },
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openWidget();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkRelease());
   }
 
@@ -79,6 +130,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    Theme.of(context);
+    _widgets.schedule(StoreScope.of(context));
     if (!_prefetched) {
       _prefetched = true;
       StoreScope.repoOf(context).prefetch();
@@ -89,6 +142,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
+    _widgets.dispose();
     _sched.dispose();
     super.dispose();
   }

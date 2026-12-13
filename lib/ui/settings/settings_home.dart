@@ -14,6 +14,7 @@ import 'home_layout_page.dart';
 import 'settings_pages.dart';
 import '../theme/app_theme.dart';
 import 'theme_page.dart';
+import 'widget_settings.dart';
 
 /// Настройки: сверху группа, ниже разделы в том же стиле, что и пары в расписании. Цветом выделяется только карточка группы или доступное действие.
 /// Открываются кнопкой с шестерёнкой в шапке любой вкладки.
@@ -63,6 +64,12 @@ class SettingsHomePage extends StatelessWidget {
             ? 'Все блоки показаны'
             : 'Скрыто блоков: ${s.homeHidden.length}',
         page: const HomeLayoutPage(),
+      ),
+      const _Section(
+        icon: Icons.widgets_rounded,
+        title: 'Виджеты',
+        subtitle: 'Цвета, рисунки и личные данные',
+        page: WidgetSettingsPage(),
       ),
     ];
     final study = <_Section>[

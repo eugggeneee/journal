@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -165,6 +166,7 @@ def main():
         print(f'Смена значка настроена: {len(ids)} значков')
     else:
         raise RuntimeError('Не удалось подключить смену значка')
+    subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'widgets', 'install.py'), 'android'], check=True)
     return 0
 
 
