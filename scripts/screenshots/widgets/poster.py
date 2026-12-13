@@ -66,7 +66,7 @@ def build():
                 (root/'raw').mkdir(exist_ok=True)
                 shutil.copyfile(capture/name,root/'raw'/name)
         poster(mode,'-beta.' in Path('pubspec.yaml').read_text())
-    manifest=dict(ref=os.environ.get('GITHUB_REF_NAME'),commit=os.environ.get('GITHUB_SHA'),source='Native widget gallery hosts, demo data, fixed readings',
+    manifest=dict(ref=os.environ.get('GALLERY_TAG'),commit=os.environ.get('GALLERY_SHA'),source='Native widget gallery hosts, demo data, fixed readings',
                   android='Pixel 10 display profile, Android Emulator 36',ios='iPhone 17, iOS Simulator 26.2',
                   avd=(capture/'avd.txt').read_text().strip(),
                   files={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()

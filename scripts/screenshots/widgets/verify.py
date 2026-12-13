@@ -29,4 +29,4 @@ def verify(root, commit):
 
 
 if __name__=='__main__':
-    verify(Path(sys.argv[1]),os.environ['GITHUB_SHA'])
+    verify(Path(sys.argv[1]),os.environ['GALLERY_SHA'])

@@ -1,17 +1,38 @@
 name: Виджеты Journal · Pixel 10 и iPhone 17
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/journal-widgets]
-    paths:
-      - '.github/workflows/widget-gallery.yml'
-      - 'scripts/screenshots/widgets/**'
-  release:
-    types: [published]
+    inputs:
+      tag:
+        description: 'Опубликованный тег для съёмки с main. Без тега на ветке только проверка.'
+        type: string
+        required: false
 permissions:
   contents: read
+env:
+  GALLERY_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha="$GITHUB_SHA"
+          if [[ -n "$GALLERY_TAG" ]]; then
+            [[ "$GALLERY_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+(-beta[.][0-9]+)?$ ]]
+            gh release view "$GALLERY_TAG" --json isDraft --jq '.isDraft' | grep -Fx false
+            git fetch --depth=1 origin "refs/tags/$GALLERY_TAG:refs/tags/$GALLERY_TAG"
+            sha=$(git rev-parse "$GALLERY_TAG^{commit}")
+            git diff --exit-code "$sha" HEAD -- scripts/widgets scripts/icons assets lib pubspec.yaml pubspec.lock .fvmrc
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
   pixel:
+    needs: source
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -35,6 +56,8 @@ jobs:
           target: google_apis
           profile: ${{ steps.profile.outputs.device }}
           avd-name: Pixel_10
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
           disable-animations: true
           script: bash scripts/screenshots/widgets/pixel.sh
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
@@ -43,7 +66,8 @@ jobs:
           path: capture/
           if-no-files-found: error
   iphone:
-    runs-on: macos-26-intel
+    needs: source
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -59,7 +83,9 @@ jobs:
           path: capture/
           if-no-files-found: error
   poster:
-    needs: [pixel, iphone]
+    needs: [source, pixel, iphone]
+    env:
+      GALLERY_SHA: ${{ needs.source.outputs.sha }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -76,8 +102,10 @@ jobs:
           path: gallery/
           if-no-files-found: error
   publish:
-    needs: poster
-    if: github.ref_type == 'tag' && github.event_name == 'workflow_dispatch'
+    needs: [source, poster]
+    if: github.ref_type == 'tag' || (github.ref == 'refs/heads/main' && inputs.tag != '')
+    env:
+      GALLERY_SHA: ${{ needs.source.outputs.sha }}
     runs-on: ubuntu-latest
     concurrency:
       group: publish-screenshot-pack
@@ -98,8 +126,8 @@ jobs:
         run: |
           set -euo pipefail
           channel=stable
-          if [[ "$GITHUB_REF_NAME" == *-beta.* ]]; then channel=beta; fi
-          [[ "$(python3 scripts/screenshots/latest.py "$channel")" == "$GITHUB_REF_NAME" ]]
+          if [[ "$GALLERY_TAG" == *-beta.* ]]; then channel=beta; fi
+          [[ "$(python3 scripts/screenshots/latest.py "$channel")" == "$GALLERY_TAG" ]]
           python3 scripts/screenshots/widgets/verify.py gallery
           gh auth setup-git
           git clone --quiet --single-branch --depth=1 --branch screenshots "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/archive"
@@ -109,7 +137,7 @@ jobs:
           cd "$RUNNER_TEMP/archive"
           git add -- "$dest"
           if git diff --cached --quiet; then exit 0; fi
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "docs(widgets): сохранить снимки $GITHUB_REF_NAME"
-          [[ "$(python3 "$GITHUB_WORKSPACE/scripts/screenshots/latest.py" "$channel")" == "$GITHUB_REF_NAME" ]]
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "docs(widgets): сохранить снимки $GALLERY_TAG"
+          [[ "$(python3 "$GITHUB_WORKSPACE/scripts/screenshots/latest.py" "$channel")" == "$GALLERY_TAG" ]]
           git push origin HEAD:refs/heads/screenshots
-          echo "[Виджеты $GITHUB_REF_NAME](https://github.com/$GITHUB_REPOSITORY/tree/screenshots/$dest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Виджеты $GALLERY_TAG](https://github.com/$GITHUB_REPOSITORY/tree/screenshots/$dest)" >> "$GITHUB_STEP_SUMMARY"
