@@ -1,0 +1,77 @@
+name: Виджеты Journal · Pixel 10 и iPhone 17
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/journal-widgets]
+    paths:
+      - '.github/workflows/widget-gallery.yml'
+      - 'scripts/screenshots/widgets/**'
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  pixel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+      - name: Собрать приложение для съёмки и подготовить Pixel 10
+        id: profile
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          bash scripts/screenshots/widgets/android.sh
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: ${{ steps.profile.outputs.device }}
+          avd-name: Pixel_10
+          disable-animations: true
+          script: bash scripts/screenshots/widgets/pixel.sh
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: pixel-10
+          path: capture/
+          if-no-files-found: error
+  iphone:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - run: |
+          bash scripts/icons/select_xcode.sh
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python3 -m pip install -r scripts/screenshots/requirements.txt
+          python3 scripts/screenshots/widgets/iphone.py
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: iphone-17
+          path: capture/
+          if-no-files-found: error
+  poster:
+    needs: [pixel, iphone]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          path: capture
+          merge-multiple: true
+      - run: |
+          python3 -m pip install -r scripts/screenshots/requirements.txt
+          JOURNAL_FONT_DIR=capture/fonts python3 scripts/screenshots/widgets/poster.py
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: journal-widgets
+          path: gallery/
+          if-no-files-found: error

@@ -1,0 +1,6 @@
+Pixel 10 device art, Copyright The Android Open Source Project.
+Android Studio artwork, Apache License 2.0. Original indigo.webp is back.webp,
+Git blob 987d8ed56e656466c6ee7f2bbfc7c5a9dc696192.
+https://android.googlesource.com/platform/tools/adt/idea/+/mirror-goog-studio-main/artwork/resources/device-art-resources/pixel_10/
+The PNG derivatives have modified studio lighting and approximate anodized finishes.
+https://store.google.com/us/product/pixel_10_specs?hl=en-US
