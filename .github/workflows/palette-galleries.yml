@@ -49,8 +49,10 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: macos-26-intel
-    timeout-minutes: 175
+    # Standalone frame recovery uses Pillow only; save the scarce simulator
+    # runners for shards that actually have app screens to capture.
+    runs-on: ${{ matrix.palettes != '' && 'macos-26-intel' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ matrix.palettes != '' && 175 || 15 }}
     env:
       TAG: ${{ needs.plan.outputs.tag }}
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}

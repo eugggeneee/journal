@@ -39,6 +39,7 @@ jobs:
       compatible: ${{ steps.release.outputs.compatible }}
       sha: ${{ steps.release.outputs.sha }}
       landscape: ${{ steps.release.outputs.landscape }}
+      profiles: ${{ steps.release.outputs.profiles }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - id: release
@@ -56,6 +57,11 @@ jobs:
             landscape=true
           fi
           echo "landscape=$landscape" >> "$GITHUB_OUTPUT"
+          if [[ "$landscape" == true ]]; then
+            echo 'profiles=["portrait","iphone","ipad"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'profiles=["portrait"]' >> "$GITHUB_OUTPUT"
+          fi
           # Never re-label an older release with the current onboarding recipe.
           layout=$(git show "$tag:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
           if [[ "$layout" != overview-v2 ]]; then
@@ -94,10 +100,15 @@ jobs:
     # Keep the iPhone 17/iOS 26.2 capture contract; use Intel by default
     # so contention for the standard ARM runner does not stop publication.
     runs-on: ${{ inputs.ios_runner || 'macos-26-intel' }}
-    timeout-minutes: ${{ needs.plan.outputs.landscape == 'true' && 140 || 105 }}
+    timeout-minutes: 105
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(needs.plan.outputs.profiles) }}
     env:
       TAG: ${{ needs.plan.outputs.tag }}
-      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
+      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+      CAPTURE_PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -113,30 +124,46 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/capture-app"
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
           flutter create --platforms=ios --org eugggeneee --project-name journal .
           python3 scripts/icons/setup_ios.py
           JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 "$GITHUB_WORKSPACE/capture-app/scripts/screenshots/prepare.py" "$GITHUB_WORKSPACE/capture-app"
           cd "$GITHUB_WORKSPACE/capture-app"
           flutter pub get
-      - name: Снять портретный пак и два кадра для альбомного мокапа
+      - name: Снять кадры на симуляторе
         run: |
+          set -euo pipefail
           bash scripts/icons/select_xcode.sh
           python3 -m venv "$RUNNER_TEMP/gallery-venv"
           export PATH="$RUNNER_TEMP/gallery-venv/bin:$PATH"
           python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
-          set --
-          if [[ "$LANDSCAPE" == true ]]; then set -- --landscape; fi
-          python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/frames" "$@"
-          mkdir -p "$RUNNER_TEMP/frames/fonts"
-          font_dir="$FLUTTER_ROOT/bin/cache/artifacts/material_fonts"
-          for face in Black Bold Medium; do
-            lower=$(printf '%s' "$face" | tr '[:upper:]' '[:lower:]')
-            cp "$font_dir/Roboto-$face.ttf" "$RUNNER_TEMP/frames/fonts/roboto-$lower.ttf"
-          done
+          stage="$RUNNER_TEMP/frames"
+          if [[ "$CAPTURE_PROFILE" == portrait ]]; then
+            time python3 scripts/screenshots/record.py capture-app "$stage"
+            mkdir -p "$stage/fonts"
+            font_dir="$FLUTTER_ROOT/bin/cache/artifacts/material_fonts"
+            for face in Black Bold Medium; do
+              lower=$(printf '%s' "$face" | tr '[:upper:]' '[:lower:]')
+              cp "$font_dir/Roboto-$face.ttf" "$stage/fonts/roboto-$lower.ttf"
+            done
+          else
+            # Keep the native orientation probe and the model-specific recipe.
+            # Only the required frame and its model metadata enter the pack.
+            time python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/wide" --profile "$CAPTURE_PROFILE"
+            scene=$(python3 -c 'from landscape_spec import COMPACT_SCENES; import sys; print(COMPACT_SCENES[sys.argv[1]])' "$CAPTURE_PROFILE")
+            mode=$(python3 -c 'from landscape_spec import COMPACT_MODE; print(COMPACT_MODE)')
+            part="landscape/$CAPTURE_PROFILE"
+            mkdir -p "$stage/$part/$mode"
+            cp "$RUNNER_TEMP/wide/$part/device.json" "$stage/$part/device.json"
+            cp "$RUNNER_TEMP/wide/$part/$mode/$scene.png" "$stage/$part/$mode/$scene.png"
+          fi
+        env:
+          PYTHONPATH: scripts/screenshots
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: capture-ios
+          name: capture-ios-${{ matrix.profile }}
           path: ${{ runner.temp }}/frames
+          compression-level: 0 # PNGs are already compressed.
           retention-days: 3
           if-no-files-found: error
   assemble:
@@ -159,7 +186,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          name: capture-ios
+          pattern: capture-ios-*
+          merge-multiple: true
           path: frames
       - name: Собрать и проверить кадры, рамки и макеты
         env:

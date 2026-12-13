@@ -3,7 +3,15 @@ on:
   pull_request:
     paths:
       - .github/workflows/landscape-capture-check.yml
-      - 'scripts/screenshots/**'
+      # The app itself is checked out from the exact published source tag.
+      # Only tooling used by this native test needs a cold simulator build.
+      - scripts/icons/select_xcode.sh
+      - scripts/screenshots/record.py
+      - scripts/screenshots/landscape.dart.in
+      - scripts/screenshots/landscape_spec.py
+      - scripts/screenshots/frame_orientation.py
+      - scripts/screenshots/rotate_device.py
+      - scripts/screenshots/requirements.txt
       - test/project/native_frame_orientation_test.py
   workflow_dispatch:
     inputs:
@@ -38,7 +46,7 @@ jobs:
           flutter-version-file: capture-app/.fvmrc
           channel: stable
           cache: true
-      - name: Снять тестовые кадры без пересъёмки портретов
+      - name: Подготовить точные исходники и зависимости симулятора
         run: |
           set -euo pipefail
           bash scripts/icons/select_xcode.sh
@@ -53,8 +61,12 @@ jobs:
           python3 scripts/icons/setup_ios.py
           JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 scripts/screenshots/prepare.py "$PWD"
           flutter pub get
-          cd ..
-          python3 scripts/screenshots/record.py capture-app "$RUNNER_TEMP/landscape-test" --profile "${{ matrix.profile }}"
+      - name: Снять тестовые кадры без пересъёмки портретов
+        env:
+          CAPTURE_PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          time "$RUNNER_TEMP/gallery-venv/bin/python" scripts/screenshots/record.py capture-app "$RUNNER_TEMP/landscape-test" --profile "$CAPTURE_PROFILE"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         if: always()
         with:
