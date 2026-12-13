@@ -182,7 +182,7 @@ class DataSettingsPage extends StatelessWidget {
         Padding(
           padding: const JournalInsets.fromLTRB(12, 16, 12, 0),
           child: Text(
-            'Отметки, пропуски и пометки хранятся только на этом устройстве. Расписание берётся с сайта bseumtc.by.',
+            'Отметки, пропуски и пометки Journal хранит локально и не синхронизирует. Системная копия зависит от настроек устройства. Файл и текст копии не защищены паролем.',
             style: context.tt.bodySmall?.copyWith(
               color: context.cs.onSurfaceVariant,
               height: 1.4,
