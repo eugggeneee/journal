@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 pkg=eugggeneee.journal
-adb shell wm size 1080x2424
+adb shell wm size | grep -F "Physical size: 1080x2424"
 adb shell wm density 420
 adb shell wm size
 adb shell wm density

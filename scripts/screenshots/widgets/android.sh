@@ -11,11 +11,13 @@ sed -i 's|</application>|<activity android:name=".GalleryActivity" android:theme
 for name in Medium Bold Black; do cp "$FLUTTER_ROOT/bin/cache/artifacts/material_fonts/Roboto-$name.ttf" "capture/fonts/roboto-${name,,}.ttf"; done
 flutter pub get --enforce-lockfile
 flutter build apk --debug --no-pub --target-platform android-x64
-devices=$("$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" list device)
-echo "$devices" | grep -i pixel
-if grep -q '"pixel_10"' <<< "$devices"; then
-  echo 'device=pixel_10' >> "$GITHUB_OUTPUT"
-else
-  echo '::notice::Using the Pixel 10 display profile at 1080 × 2424 with a generic hardware definition'
-  echo 'device=' >> "$GITHUB_OUTPUT"
+manager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+devices=$("$manager" list device)
+if ! grep -q '"pixel_10"' <<< "$devices"; then
+  mkdir -p "$HOME/.android"
+  test ! -f "$HOME/.android/devices.xml"
+  cp "$tool/pixel-10.xml" "$HOME/.android/devices.xml"
+  devices=$("$manager" list device)
 fi
+grep -A2 '"pixel_10"' <<< "$devices"
+echo 'device=pixel_10' >> "$GITHUB_OUTPUT"

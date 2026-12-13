@@ -4,3 +4,9 @@ Git blob 987d8ed56e656466c6ee7f2bbfc7c5a9dc696192.
 https://android.googlesource.com/platform/tools/adt/idea/+/mirror-goog-studio-main/artwork/resources/device-art-resources/pixel_10/
 The PNG derivatives have modified studio lighting and approximate anodized finishes.
 https://store.google.com/us/product/pixel_10_specs?hl=en-US
+
+Device profile: Android Open Source Project, SDK nexus.xml,
+Git blob 3ae553b24a12375af35e210de249f282d8b39957. Extracted the Pixel 10
+record and adapted API version, schema, ABI, graphics extensions and RAM
+for a hosted x86_64 emulator. Display dimensions and density are unchanged.
+https://android.googlesource.com/platform/tools/base/+/mirror-goog-studio-main/sdklib/src/main/resources/com/android/sdklib/devices/nexus.xml

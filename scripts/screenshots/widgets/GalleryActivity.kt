@@ -28,13 +28,13 @@ class GalleryActivity : Activity() {
         host.deleteHost()
         host.startListening()
         window.setDecorFitsSystemWindows(false)
-        val appearance=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-        window.insetsController?.setSystemBarsAppearance(if(dark) 0 else appearance,appearance)
         val root=FrameLayout(this)
         val colors=data.getJSONArray(if(dark)"dark" else "light")
         fun color(i:Int)=colors.getLong(i).toInt()
         root.background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(color(4),color(0),color(2)))
         setContentView(root)
+        val appearance=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+        window.insetsController?.setSystemBarsAppearance(if(dark) 0 else appearance,appearance)
         val density=resources.displayMetrics.density
         fun dp(n:Int)=(n*density).toInt()
         val badge=TextView(this)
