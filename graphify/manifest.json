@@ -1,6 +1,6 @@
 {
-  "commit": "150c6f281f1b7dab2b23c9f1a7bdda3e4438073d",
-  "date": "2026-12-13T16:35:50Z",
+  "commit": "01a72abcbe1879fa061ce2e5bd5994d44d88db0d",
+  "date": "2026-12-13T16:43:38Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -75,7 +75,7 @@
     ".github/workflows/release.yml": "0a56fe14dd2e1fd0086281f5cf786c9556844bb7",
     ".github/workflows/screenshots.yml": "c2bc6f8e3fc3d28d1305911f9b7b8d631f9e9896",
     ".github/workflows/upgrade.yml": "45a3f86872fc553e14b7bef5bcd78ffa407c5444",
-    ".github/workflows/widget-gallery.yml": "2080e7bfde2ecf96362172922d8a230324264371",
+    ".github/workflows/widget-gallery.yml": "d29e243cd53ff877fa14878fb10e35badaf4da0b",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
     "AGENTS.md": "fd1422607b63d6d4f65982f9759376056d72abe5",
     "CHANGELOG.md": "cd25ca47e79839590e9a31c01c017ff962123078",
@@ -500,7 +500,7 @@
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
     "docs/readme/beta.svg": "ddefb74a6cdc114fad0c3422853eec576518aae7",
     "docs/readme/stable.svg": "1006f09457993a1a9d59f9704a462ac45684db4a",
-    "docs/screenshots/README.md": "8ae95ebce40a68905cdd0c6922eba1c0239f48a0",
+    "docs/screenshots/README.md": "81b95dbda2fc195aa5d46b126da3564c4d1e7bbc",
     "graphify/README.md": "8e57dea09dab98ff650843f3e8f46f9cfeb96e1e",
     "graphify/index.html": "d98e4569d127c35dd3ce76223d4136643f47ff81",
     "lib/core/app_icons.dart": "b23aa98d7ba46f489595024e2231cc8e21adf23e",
@@ -664,14 +664,14 @@
     "scripts/screenshots/startup-layout.txt": "906de5ac676b91e0689587bb1c4dc2bf7fcde46c",
     "scripts/screenshots/widgets/Gallery.swift": "431c2c4dde46d71281901ebcd408376203054277",
     "scripts/screenshots/widgets/GalleryActivity.kt": "fb9100b537c13b9d0b24353445ed6072e884f1dd",
-    "scripts/screenshots/widgets/android.sh": "0d178471197157b188eed50277bbb4d5c1e625a1",
+    "scripts/screenshots/widgets/android.sh": "00d5f6d4fa5a5504d77c1e023b34df5503c88da1",
     "scripts/screenshots/widgets/iphone.py": "e6169061a47bde4377347bb60c8fbaaf41ee2fe2",
     "scripts/screenshots/widgets/pixel-10.xml": "d44895da95e9a2e1da3576d4e409ae83c60ca39e",
     "scripts/screenshots/widgets/pixel.sh": "0af983b742bceb97a82d57fc40efa741f55d7794",
     "scripts/screenshots/widgets/pixel_frames.py": "cdb11720553f70865e1f0b0da0b34f0ef6f51037",
-    "scripts/screenshots/widgets/poster.py": "4052ae0c9c0d6fd7b46e69a536232ce211f55b49",
+    "scripts/screenshots/widgets/poster.py": "6d4050d1db89d915964fee93151ee3f5568bbe73",
     "scripts/screenshots/widgets/sample.json": "e1ad13948b2b52fb1fed026c052326b5e317d86e",
-    "scripts/screenshots/widgets/verify.py": "e685ecb54621c1cf76ac12a9581b6458250dbeae",
+    "scripts/screenshots/widgets/verify.py": "13e6ca3fe8521125393f66719868f78c96dd9a6f",
     "scripts/widgets/Bridge.swift": "04fd4882fcc50f751136188ba6d4615124589e98",
     "scripts/widgets/JournalWidgets.swift": "be9dad9b76ac50f9c1e139a682bce849490e420a",
     "scripts/widgets/Widgets.kt": "f7661ad13fcf737e145d1f4e4da6f02bbc4b56e5",
@@ -749,6 +749,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6"
   },
-  "treeSHA256": "a6b0bc06f5e51c95473cb70881b1922c41b785dc878535f6bbb906969f63ff3f",
-  "graphSHA256": "aac3373df5d8c3bf716199750d033fb8f4e5129bfc615e7603cc2848187c0e90"
+  "treeSHA256": "f271bf6c301952fdf123155c4cefd06fcb4d3c45dead860417cf8cf31b519a28",
+  "graphSHA256": "d5dc09f726f4c58c7bbc50d54acc1e8f742cbeff55ebaf04072434c104c9f6e4"
 }
