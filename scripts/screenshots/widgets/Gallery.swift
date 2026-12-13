@@ -16,7 +16,7 @@ private struct Board: View {
         let key = keys[page][n]
         let entry = Entry(date:Date(),key:key,lines:sample.frames[0].cards[key]!,end:nil,snapshot:sample)
         return VStack(spacing: 5) {
-            StudyView(entry:entry, family:small ? .systemSmall : .systemMedium)
+            StudyView(family:small ? .systemSmall : .systemMedium, entry:entry)
                 .frame(maxWidth:.infinity)
                 .frame(height:169)
                 .clipShape(RoundedRectangle(cornerRadius:27,style:.continuous))

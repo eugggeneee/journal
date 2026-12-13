@@ -20,7 +20,7 @@ bundle.mkdir(exist_ok=True)
     LSRequiresIPhoneOS=True,MinimumOSVersion='17.0',UIDeviceFamily=[1],UILaunchScreen={})))
 # WidgetKit supplies the family and container outside the view in production.
 swift = (here.parents[1]/'widgets/JournalWidgets.swift').read_text()
-swift = swift.split('private struct CardWidget:')[0]
+swift = swift.split('private struct CardWidget')[0]
 swift = swift.replace(r'@Environment(\.widgetFamily) private var family', 'let family: WidgetFamily')
 swift = swift.replace('.containerBackground(for: .widget) { color(role) }','.padding(16).background(color(role))')
 swift = swift.replace('s.mode == 2 || (s.mode == 0 && scheme == .dark)','scheme == .dark')

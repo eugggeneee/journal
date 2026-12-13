@@ -75,3 +75,41 @@ jobs:
           name: journal-widgets
           path: gallery/
           if-no-files-found: error
+  publish:
+    needs: poster
+    if: github.ref_type == 'tag' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: publish-screenshot-pack
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: journal-widgets
+          path: gallery
+      - name: Проверить хеши и опубликовать только комплект виджетов
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          channel=stable
+          if [[ "$GITHUB_REF_NAME" == *-beta.* ]]; then channel=beta; fi
+          [[ "$(python3 scripts/screenshots/latest.py "$channel")" == "$GITHUB_REF_NAME" ]]
+          python3 scripts/screenshots/widgets/verify.py gallery
+          gh auth setup-git
+          git clone --quiet --single-branch --depth=1 --branch screenshots "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/archive"
+          dest="pack/widgets/$channel"
+          mkdir -p "$RUNNER_TEMP/archive/$dest"
+          cp -R gallery/. "$RUNNER_TEMP/archive/$dest/"
+          cd "$RUNNER_TEMP/archive"
+          git add -- "$dest"
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "docs(widgets): сохранить снимки $GITHUB_REF_NAME"
+          [[ "$(python3 "$GITHUB_WORKSPACE/scripts/screenshots/latest.py" "$channel")" == "$GITHUB_REF_NAME" ]]
+          git push origin HEAD:refs/heads/screenshots
+          echo "[Виджеты $GITHUB_REF_NAME](https://github.com/$GITHUB_REPOSITORY/tree/screenshots/$dest)" >> "$GITHUB_STEP_SUMMARY"
