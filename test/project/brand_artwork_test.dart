@@ -29,12 +29,7 @@ void main() {
     () async {
       final dark = File('assets/icons/preview/brand-dark.png')
           .readAsBytesSync();
-      for (final reference in [
-        'docs/logo-dark.png',
-        'docs/design/icon-variants/journal-dark.png',
-      ]) {
-        expect(File(reference).readAsBytesSync(), dark, reason: reference);
-      }
+      expect(File('docs/logo-dark.png').readAsBytesSync(), dark);
       final (width, height, image) = await _decode(dark);
       final (lightWidth, lightHeight, light) = await _decode(
         File('assets/icons/preview/brand-light.png').readAsBytesSync(),

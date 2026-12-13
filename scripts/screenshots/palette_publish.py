@@ -86,15 +86,6 @@ def plan(release, ids):
     need_frames = frames_name(tag) not in existing
     for row in shards:
         row['frames'] = need_frames and row['shard'] == 0
-    if os.getenv('RECOVER_STABLE') == 'true':
-        exact = os.environ['SOURCE_SHA'] == '007c3efcec2b79f11f93aa5964d01253cf65dcfd'
-        if tag != 'v1.1.0' or not exact or os.environ['LANDSCAPE'] != 'false':
-            raise ValueError('Этот режим восстановления применяется только к исходному v1.1.0')
-        expected_last = ['orange', 'deepOrange', 'brown', 'blueGrey']
-        if len(ids) != 20 or list(ids)[16:] != expected_last:
-            raise ValueError('Исходный порядок тем v1.1.0 изменён')
-        shards = [{'shard':4,'palettes':','.join(p for p in expected_last if p in missing),
-                   'frames':False}]
     return {'tag':tag,'sha':os.environ['SOURCE_SHA'],'channel':channel(tag),
             'landscape':os.environ['LANDSCAPE'],'ready':str(ready).lower(),
             'has_archives':str(bool(missing) or need_frames).lower(),

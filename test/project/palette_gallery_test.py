@@ -56,21 +56,20 @@ class PaletteGalleryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plan(remote, ids)
 
-    def test_recovery_only_recaptures_missing_final_shard_of_exact_stable(self):
+    def test_plan_captures_only_missing_palettes_and_keeps_frames(self):
         ids = json.loads((ROOT / 'assets/icons/icons.json').read_text())
-        env = {'REQUESTED_TAG':'v1.1.0', 'SOURCE_SHA':'007c3efcec2b79f11f93aa5964d01253cf65dcfd',
-               'LANDSCAPE':'false', 'RECOVER_STABLE':'true'}
-        remote = {'tag_name':env['REQUESTED_TAG'], 'draft':False, 'prerelease':False,
-                  'assets':[], 'immutable':False}
+        env = {'REQUESTED_TAG':'v1.1.0', 'SOURCE_SHA':'1'*40, 'LANDSCAPE':'false'}
+        tag = env['REQUESTED_TAG']
+        missing = {ids[0], ids[-1]}
+        names = [f'Journal-{tag}-{p}-screenshots-v1.zip' for p in ids if p not in missing]
+        names.append(f'Journal-{tag}-device-frames-v1.zip')
+        remote = {'tag_name':tag, 'draft':False, 'prerelease':False,
+                  'assets':[{'name':name} for name in names], 'immutable':False}
         with patch.dict(os.environ,env):
             result = plan(remote, ids)
             self.assertEqual(json.loads(result['matrix'])['include'],
-                [{'shard':4, 'palettes':'orange,deepOrange,brown,blueGrey','frames':False}])
+                [{'shard':0, 'palettes':f'{ids[0]},{ids[-1]}', 'frames':False}])
             self.assertEqual(result['has_archives'], 'true')
-            with patch.dict(os.environ, {'SOURCE_SHA':'1'*40}), self.assertRaises(ValueError):
-                plan(remote, ids)
-            with self.assertRaises(ValueError):
-                plan(remote, ids[::-1])
 
     @unittest.skipUnless(importlib.util.find_spec('PIL'), 'Optional Pillow')
     def test_physical_finishes_change_metal_not_display(self):

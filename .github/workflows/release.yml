@@ -66,6 +66,19 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ ((inputs.create_beta || inputs.create_stable || inputs.ios_preflight) && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+          persist-credentials: false
+      - name: Подтвердить происхождение исходников выпуска
+        if: ${{ !inputs.ios_preflight }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source="$(git rev-parse HEAD)"
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$source...main" --jq .status)"
+          if [[ "$status" != ahead && "$status" != identical ]]; then
+            echo 'Исходники выпуска должны входить в историю main.' >&2
+            exit 1
+          fi
       - id: v
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
