@@ -167,37 +167,70 @@ object Widgets {
             val radius=min(30f,min(w,h)*.46f)
             ink.color=colors[role]
             canvas.drawRoundRect(0f,0f,w,h,radius,radius,ink)
-            val rows=min((lines.size-3).coerceAtLeast(0),((h-121)/37).toInt().coerceAtLeast(0))
-            val top=h-rows*37
-            val tiny=w<104 || top<90
-            val available=w-2*pad
-            val icon=if (art && w>=204 && !tiny) min(47f,min(top*.31f,w*.135f)) else 0f
-            if(icon>0) flower(w-pad-icon,top*.49f,icon,key)
-            val span=available-icon*2.15f
-            val y=if (tiny) top*.67f else top*.63f
-            val time=timer>System.currentTimeMillis() && w>=125 && android.os.Build.VERSION.SDK_INT>=24
-            if(!tiny) {
-                text(lines[0],pad,top*.24f,min(19f,top*.15f),span,fg)
-                text(lines[2],pad,top*.87f,min(16f,top*.13f),available,fg)
-            }
-            if(time) {
-                val base=SystemClock.elapsedRealtime()+timer-System.currentTimeMillis()
-                rv.setChronometerCountDown(R.id.countdown,true)
-                rv.setChronometer(R.id.countdown,base,null,true)
-                rv.setTextColor(R.id.countdown,fg)
-                rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,min(top*.36f,span/4.5f))
-                val density=c.resources.displayMetrics.density
-                rv.setViewPadding(R.id.countdown,(pad*density).toInt(),0,0,(rows*37*density).toInt())
+            val list = key in listOf("day","tasks","tomorrow","calendar","note") &&
+                w>=205 && h>=122 && lines.size>3 && lines[1]!="•••"
+            val compact = w<104 || h<90
+            if(list) {
+                val offset=if(key=="tasks" || key=="calendar") 3 else 2
+                val count=min(lines.size-offset,((h-58)/35).toInt()).coerceAtLeast(1)
+                val step=min(50f,(h-61)/count)
+                text(lines[0],pad,35f,19f,w-125,fg)
+                ink.color=colors[2]
+                val pill=if(lines[1].length>3) 87f else 49f
+                canvas.drawRoundRect(w-pad-pill,12f,w-pad,44f,16f,16f,ink)
+                val length=lines[1].length
+                text(lines[1],w-pad-pill/2-length*4.7f,34f,16f,pill,colors[3])
+                for(i in 0 until count){
+                    val label=lines[offset+i]
+                    val selected=label.startsWith("▸")
+                    val y=52+i*step
+                    ink.color=colors[if(selected) 2 else 0]
+                    canvas.drawRoundRect(12f,y,w-12,y+step-4,15f,15f,ink)
+                    text(label,24f,y+step/2+3,min(16f,w*.049f),w-47,colors[if(selected) 3 else 1])
+                }
+                rv.setViewVisibility(R.id.countdown,View.GONE)
+            } else if(compact && key.startsWith("add")){
+                flower(w/2,h/2,min(w,h)*.43f,key)
+                rv.setViewVisibility(R.id.countdown,View.GONE)
             } else {
-                val size=min(min(64f,top*.46f),span/(max(1,lines[1].length)*.66f))
-                text(lines[1],pad,y,size,span,fg)
-            }
-            rv.setViewVisibility(R.id.countdown,if(time) View.VISIBLE else View.GONE)
-            for(j in 0 until rows) {
-                val offset=top+j*37
-                ink.color=colors[0]
-                canvas.drawRoundRect(10f,offset-6,w-10,offset+27,15f,15f,ink)
-                text(lines[3+j],19f,offset+16,14f,w-38,colors[1])
+                val rows=if(w<104) 0 else min((lines.size-3).coerceAtLeast(0),((h-121)/37).toInt().coerceAtLeast(0))
+                val top=h-rows*37
+                val tiny=compact
+                val available=w-2*pad
+                val icon=if (art && w>=204 && !tiny) min(47f,min(top*.31f,w*.135f)) else 0f
+                if(icon>0) flower(w-pad-icon,top*.49f,icon,key)
+                val span=available-icon*2.15f
+                val y=if(tiny && w>=185) top*.85f else if (tiny) top*.67f else top*.63f
+                val time=timer>System.currentTimeMillis() && w>=125 && android.os.Build.VERSION.SDK_INT>=24
+                if(tiny && w>=185 && !time){
+                    text(lines[0],pad,top*.38f,min(14f,top*.24f),span,fg)
+                } else if(!tiny) {
+                    text(lines[0],pad,top*.24f,min(19f,top*.15f),span,fg)
+                    text(lines[2],pad,top*.87f,min(16f,top*.13f),available,fg)
+                }
+                if(time) {
+                    val base=SystemClock.elapsedRealtime()+timer-System.currentTimeMillis()
+                    rv.setChronometerCountDown(R.id.countdown,true)
+                    rv.setChronometer(R.id.countdown,base,null,true)
+                    rv.setTextColor(R.id.countdown,fg)
+                    rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,min(top*.36f,span/4.5f))
+                    val density=c.resources.displayMetrics.density
+                    rv.setViewPadding(R.id.countdown,(pad*density).toInt(),0,0,(rows*37*density).toInt())
+                } else {
+                    val size=min(min(64f,if(tiny && w>=185) top*.41f else top*.46f),span/(max(1,lines[1].length)*.66f))
+                    if(art && !tiny && key in listOf("next","grades","recent","goal","limits","addGrade","add")){
+                        ink.typeface=Typeface.create("sans-serif-black",Typeface.NORMAL)
+                        if (w<204 && lines[1].length<=2) flower(w-35f,top*.53f,24f,key)
+                    }
+                    text(lines[1],pad,y,size,span,fg)
+                }
+                rv.setViewVisibility(R.id.countdown,if(time) View.VISIBLE else View.GONE)
+                for(j in 0 until rows) {
+                    val offset=top+j*37
+                    ink.color=colors[0]
+                    canvas.drawRoundRect(10f,offset-6,w-10,offset+27,15f,15f,ink)
+                    text(lines[3+j],19f,offset+16,14f,w-38,colors[1])
+                }
             }
             rv.setImageViewBitmap(R.id.card_art,image)
             rv.setContentDescription(R.id.card_art,lines.joinToString(". "))

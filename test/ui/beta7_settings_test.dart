@@ -76,6 +76,29 @@ Future<void> _reveal(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('Виджеты при 200% · $brightness', (tester) async {
+      final store = await _mount(tester, size: const Size(320, 740),
+          brightness: brightness, textScale: 2);
+      Future<void> tap(String title) async {
+        final target = find.text(title);
+        await _reveal(tester, target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await tap('Виджеты');
+      expect(store.widgetTheme, isEmpty);
+      expect(store.widgetPrivate, isFalse);
+      await tap('Иллюстрации');
+      expect(store.widgetArt, isFalse);
+      await tap('Кабинеты');
+      expect(store.widgetRooms, isFalse);
+      await tap('Личные данные');
+      expect(store.widgetPrivate, isTrue);
+    });
+  }
+
   testWidgets(
     'цвет и режим выбираются в оформлении, каталог сохраняет все прежние палитры',
     (tester) async {
