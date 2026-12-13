@@ -313,7 +313,7 @@ jobs:
     needs: [meta, android, ios]
     runs-on: ubuntu-latest
     permissions:
-      actions: write         # запустить галерею после публикации
+      actions: write         # обновить источник AltStore и запустить галерею
       contents: write        # создать релиз и загрузить файлы
       id-token: write        # подпись-аттестация сборок
       attestations: write
@@ -368,6 +368,7 @@ jobs:
           cat notes.md
 
       - name: Создать релиз и приложить файлы
+        id: publication
         env:
           GH_REPO: ${{ github.repository }}
           CREATE_TAG: ${{ needs.meta.outputs.create_tag }}
@@ -423,6 +424,10 @@ jobs:
             require_release_sha
           fi
 
+      - name: Обновить источник AltStore после стабильного релиза
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
+        run: gh workflow run altstore-feed.yml --ref main
+
       - name: Собрать галерею стабильного релиза
-        if: ${{ !contains(needs.meta.outputs.tag, '-') }}
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
         run: gh workflow run screenshots.yml --ref main -f channel=stable

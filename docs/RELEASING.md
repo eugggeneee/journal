@@ -84,7 +84,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 Сборка без подписи Apple, платный аккаунт разработчика не нужен. Перед установкой подпишите IPA. App Store и TestFlight таким способом недоступны.
 
-После публикации проверьте Assets тега на GitHub: APK, IPA и SHA256SUMS. Workflow Release запускает съёмку стабильной галереи после загрузки файлов. Проверка и пересъёмка: [галереи Journal](screenshots/README.md).
+После публикации проверьте Assets тега на GitHub: APK, IPA и SHA256SUMS. После успешной публикации стабильного релиза workflow Release отдельно запускает обновление источника AltStore и съёмку галереи. Для беты эти запуски не выполняются. Источник AltStore также обновляется по своему расписанию раз в шесть часов. Проверка и пересъёмка: [галереи Journal](screenshots/README.md).
 
 ## Если релиз содержит ошибку
 

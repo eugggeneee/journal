@@ -158,6 +158,27 @@ esac
                 self.assertEqual(result.returncode == 0,ok,result.stderr)
                 self.assertEqual(list(runner.iterdir()),[])
 
+    def test_post_publication_dispatches_are_independent_and_stable_only(self):
+        publication, post_steps = WORKFLOW.split(
+            '      - name: Создать релиз и приложить файлы\n        id: publication\n', 1)
+        self.assertNotIn('gh workflow run altstore-feed.yml', publication)
+        self.assertNotIn('gh workflow run screenshots.yml', publication)
+        dispatches = [step for step in post_steps.split('\n      - name: ')[1:]
+                      if 'gh workflow run ' in step]
+        self.assertEqual(len(dispatches), 2)
+        commands = {'gh workflow run altstore-feed.yml --ref main',
+                    'gh workflow run screenshots.yml --ref main -f channel=stable'}
+        stable_gate = ("if: ${{ !cancelled() && steps.publication.outcome == 'success'"
+                       " && !contains(needs.meta.outputs.tag, '-') }}")
+        for dispatch in dispatches:
+            with self.subTest(dispatch=dispatch.splitlines()[0]):
+                self.assertIn(stable_gate, dispatch)
+                run, = (line.strip().removeprefix('run: ')
+                        for line in dispatch.splitlines() if line.strip().startswith('run: '))
+                self.assertIn(run, commands)
+                commands.remove(run)
+        self.assertFalse(commands)
+
     def test_static_certificate_and_secret_handling(self):
         self.assertIn(CERT,step('Подпись APK'))
         self.assertIn(CERT,SCRIPT)
