@@ -1,6 +1,6 @@
 {
-  "commit": "f4cf7eef14e2ea57c72dcda9abda13d46b1cf94f",
-  "date": "2026-12-14T07:44:15Z",
+  "commit": "f207f5267b7dfc854069e32e75a22280be665a3c",
+  "date": "2026-12-14T07:44:42Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -607,7 +607,7 @@
     "lib/ui/settings/settings_pages.dart": "b6e8e3296f49c9b23439196cf60af1a7b58d1847",
     "lib/ui/settings/theme_page.dart": "133c7da2d7452f4b1e84bde779a9a27f0d8ac89d",
     "lib/ui/settings/theme_widgets.dart": "95fd1e77afa2faef8b3b26d0de266c61f84ec4c6",
-    "lib/ui/settings/widget_settings.dart": "aee9910b3e017699fec14545650cb680ea5cc128",
+    "lib/ui/settings/widget_settings.dart": "891aaf844625934f9d15a0499400d214857c2fc9",
     "lib/ui/tasks/task_sheet.dart": "3778a2146aea1f6a5a68a035ab27c3f3b6915447",
     "lib/ui/tasks/task_tile.dart": "e96e8a5eed423bec90ca108dd99e8c3b053b5006",
     "lib/ui/tasks/tasks_page.dart": "6c4934f8eb0610543415ffa99553f13af6b9030c",
@@ -753,6 +753,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6"
   },
-  "treeSHA256": "f963cda093c8c57eccab6c9f2aed6039df132720e242c08f407d337420cede9a",
-  "graphSHA256": "2ee934b562d051b6597778c7b95f41d80fe44d9866ce9794d6714f5adf684487"
+  "treeSHA256": "8470acee2f01bc6643771b4b4fee246191872088de891a9251e6d335cd964372",
+  "graphSHA256": "88c89946a876cee32dc84e90d1f3c4fde0dbca0e6ebf55968af0229a38e423e3"
 }
