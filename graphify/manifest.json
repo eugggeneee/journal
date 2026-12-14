@@ -1,6 +1,6 @@
 {
-  "commit": "ba4e3e05b9b21e30bd732e8ae5680632c97b1ce6",
-  "date": "2026-12-14T07:29:01Z",
+  "commit": "0a5cd8a044a19e8ac4be89387f9e5f7e0e059f42",
+  "date": "2026-12-14T07:34:33Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -476,6 +476,7 @@
     "assets/icons/preview/red.png": "bb16e026f08f8fb4ee8ff991db6b8c5045159881",
     "assets/icons/preview/teal.png": "8ba879033ecb44d9074d97d3d0a620bd9974209c",
     "assets/icons/preview/yellow.png": "b956037b1d12ffef5fcdd9f5768045d13f4f4111",
+    "assets/widgets/countdown.json": "58313c6f7ecc63b62a7de9fcd431118eb6e70368",
     "docs/ARCHITECTURE.md": "46e317687a7f495cf6dd9a87abe09f6ebf87a137",
     "docs/COMMITS.md": "c611686bee1b3e163cc224da4de1140c5fe584f7",
     "docs/GRAPHIFY-AI.md": "b1d6b4940cf2d764c1f6c03ffdb7c20b182ab75f",
@@ -606,14 +607,14 @@
     "lib/ui/settings/settings_pages.dart": "b6e8e3296f49c9b23439196cf60af1a7b58d1847",
     "lib/ui/settings/theme_page.dart": "133c7da2d7452f4b1e84bde779a9a27f0d8ac89d",
     "lib/ui/settings/theme_widgets.dart": "3dbe2446b98e2872f57ad9114b3e0879464b08b0",
-    "lib/ui/settings/widget_settings.dart": "c76622995900aea42117754012f7d736903e77d5",
+    "lib/ui/settings/widget_settings.dart": "f607aa599b6d232ffe5d63923b574f0ba528edee",
     "lib/ui/tasks/task_sheet.dart": "3778a2146aea1f6a5a68a035ab27c3f3b6915447",
     "lib/ui/tasks/task_tile.dart": "e96e8a5eed423bec90ca108dd99e8c3b053b5006",
     "lib/ui/tasks/tasks_page.dart": "6c4934f8eb0610543415ffa99553f13af6b9030c",
     "lib/ui/theme/app_theme.dart": "70da8272c3f5e40211eaed56ba8c9edbb9374107",
     "lib/ui/theme/page_transitions.dart": "304135d7f8e5fe1ee3ff138d1c6ea3a87c9abaf5",
     "pubspec.lock": "dc80040db8a6a80248987de20fe063af720e0e70",
-    "pubspec.yaml": "2e9a9dc145e54e53245fa42153d09a21537f88a7",
+    "pubspec.yaml": "17c1f6db0a3f1c974978eeab8a59a487c09f454b",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
     "scripts/icons/check_iphone.sh": "53379e288b9fda0a7250c75db41be88a1898b7dd",
     "scripts/icons/check_launcher.sh": "2456dd4098e72958e1698b3e6c1a211bb5022134",
@@ -697,7 +698,7 @@
     "test/logic/schedule_changes_test.dart": "6075cf7b72755c5bdf01e1ae709a3f070790e903",
     "test/logic/schedule_network_perf_test.dart": "39602f6ef148198d7922417c8cfe44dec3dfd364",
     "test/logic/schedule_repo_test.dart": "502ed39b0a17b5b7697b35f858d585b4aca730e0",
-    "test/logic/widget_timeline_test.dart": "bf0cbdb10742040dd3a91af0931040210021f0b4",
+    "test/logic/widget_timeline_test.dart": "1d16a5343ae245d8d321b09b80c16f6bafdb120e",
     "test/project/agent_skills_test.py": "9c5ac70d19d34c9e68c20c27f862be4e4eb59a5b",
     "test/project/altstore_feed_test.py": "417de262fb430c752c4548e80edfc1595b559499",
     "test/project/android_launcher_test.dart": "ee3db695f31fbdb779c7a4ad94e05b1e8ed7f7eb",
@@ -715,6 +716,7 @@
     "test/project/release_badges_test.py": "ad7cec278059826eb334d53b56d26223b6856cb8",
     "test/project/release_policy_test.py": "98b79c11b6faa09b2bbdd59188d01ea177376013",
     "test/project/version_test.dart": "0ed8a20b12581a9a23788d688ead0c2ccff8422a",
+    "test/project/widget_art_test.py": "596b1be6e2f2cb99968adb19a1391ada6946cdd2",
     "test/ui/absence_reserve_tracks_test.dart": "fec2cf84fff192cd1eb6b0c7960b6802d8a9f524",
     "test/ui/absence_sheet_layout_test.dart": "cd642437ac209927db0b2e53b2b451270ddfd730",
     "test/ui/backup_share_test.dart": "bd064406265e054c12d8db8f64688db7358d4743",
@@ -751,6 +753,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6"
   },
-  "treeSHA256": "cd28389af1ffa3748b07ecf279a9b564ed68986c926122334d57ea4bdf8195a4",
-  "graphSHA256": "8c6a0063a98d172f866d15fac949ef2403d69f6570050371f220141c8f5f116b"
+  "treeSHA256": "545aeef5842afc4d23dc88b3875f748420f6d516b16127fe925917f5a9bde55e",
+  "graphSHA256": "0fcbe0d2afe4d0267d49d31a48bc0ee1df9565e25a4a04ea6973644b9f4503f4"
 }
