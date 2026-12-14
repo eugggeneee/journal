@@ -58,16 +58,16 @@ class Motion {
 
   /// Перелистывание дней и основных разделов использует одну пару токенов.
   static Duration get dayPage => page;
-  static const Curve dayPageCurve = standard;
+  static const Curve dayPageCurve = Cubic(0.26, 0.12, 0.30, 1);
 
   /// Обычное движение: мгновенный отклик и очень мягкая остановка (стандартная кривая Material 3).
-  static const Curve standard = Cubic(0.2, 0.0, 0.0, 1.0);
+  static const Curve standard = Cubic(0.25, 0.08, 0.30, 1);
 
   /// Выразительное движение Material 3 для крупных переходов: плавный разгон и плавная остановка.
   static const Curve emphasized = Curves.easeInOutCubicEmphasized;
 
   /// Появление крупных элементов (шторки, карточки): быстрый старт и очень мягкая остановка.
-  static const Curve decelerate = Cubic(0.05, 0.7, 0.1, 1.0);
+  static const Curve decelerate = Cubic(0.22, 0.24, 0.26, 1);
 
   // У полноэкранной шторки большой путь. Плавные края нужны и при
   // быстром возврате, когда Flutter проигрывает текущую кривую назад.
@@ -91,7 +91,7 @@ class Motion {
       level == 1 ? standard : const Cubic(0.24, 1.13, 0.39, 1.0);
 
   /// Выразительное движение «эффектов» (цвет, прозрачность): быстрое и без перелёта.
-  static const Curve effects = Cubic(0.2, 0.75, 0.25, 1.0);
+  static const Curve effects = Cubic(0.25, 0.20, 0.25, 1.0);
 
   /// Смена формы элемента (капсула → мягкий прямоугольник при нажатии).
   static Duration get shape => ms(200);

@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/store.dart';
+import 'package:journal/data/models.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/onboarding/onboarding.dart';
+import 'package:journal/ui/kit/components/feedback.dart';
 import 'package:journal/ui/settings/bells_page.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -90,6 +92,42 @@ void _visibleActions(
 }
 
 void main() {
+  for (final (size, scale) in [
+    (const Size(393, 852), 1.0),
+    (const Size(320, 568), 2.0),
+  ]) {
+    testWidgets('Сообщение о звонках выше кнопки продолжения · $size', (
+      tester,
+    ) async {
+      final store = await _mount(
+        tester,
+        size: size,
+        group: '101',
+        safe: const FakeViewPadding(top: 44, bottom: 34),
+        textScale: scale,
+      );
+      store.settings.confirmedBells.addAll([kBellWeek, kBellSat, kBellShort]);
+      store.setThemeMode(2);
+      final next = find.widgetWithText(FilledButton, 'Продолжить');
+      var undone = false;
+      showUndo(
+        ScaffoldMessenger.of(tester.element(next)),
+        'Суббота без обеда применено',
+        () => undone = true,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(find.byType(SnackBar)).dy,
+        lessThanOrEqualTo(tester.getTopLeft(next).dy),
+      );
+      expect(next.hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Отменить'));
+      await tester.pumpAndSettle();
+      expect(undone, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('быстрое повторное нажатие не пролистывает два шага', (
     tester,
   ) async {

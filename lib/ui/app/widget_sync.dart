@@ -13,10 +13,21 @@ import '../theme/app_theme.dart';
 class WidgetSync {
   static const channel = MethodChannel('eugggeneee.journal/widgets');
   static final available = ValueNotifier<bool?>(null);
+  static String? failure;
   String? _last;
+  int _revision = 0;
   Timer? _timer;
 
-  void dispose() => _timer?.cancel();
+  void dispose() {
+    _timer?.cancel();
+    _revision++;
+  }
+
+  void retry(AppStore store) {
+    _last = null;
+    available.value = null;
+    schedule(store, immediate: true);
+  }
 
   void schedule(AppStore store, {bool immediate = false}) {
     _timer?.cancel();
@@ -52,17 +63,22 @@ class WidgetSync {
         'art': store.widgetArt,
       });
       if (data == _last) return;
+      final revision = ++_revision;
+      _last = data;
+      String? issue;
       try {
-        _last = data;
-        final ok = await channel.invokeMethod<bool>('sync', data);
-        if (_last == data) available.value = ok == true;
+        if (await channel.invokeMethod<bool>('sync', data) != true) {
+          issue = 'sync';
+        }
       } on MissingPluginException {
-        if (_last == data) available.value = false;
-      } on PlatformException {
-        if (_last == data) available.value = false;
-      } finally {
-        if (_last == data && available.value != true) _last = null;
+        issue = 'plugin';
+      } on PlatformException catch (error) {
+        issue = error.code;
       }
+      if (_revision != revision) return;
+      if (issue != null) _last = null;
+      failure = issue;
+      available.value = issue == null;
     }
 
     if (immediate) {

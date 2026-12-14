@@ -289,14 +289,18 @@ class _FadeInSliversState extends State<FadeInSlivers>
     CurveTween(curve: Curves.easeOut),
   );
 
+  bool _started = false;
+
   @override
-  void initState() {
-    super.initState();
-    if (Motion.off) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled) {
       _c.value = 1;
-    } else {
-      _c.forward();
+    } else if (!_started) {
+      _c.duration = Motion.short;
+      _c.forward(from: .25);
     }
+    _started = true;
   }
 
   @override

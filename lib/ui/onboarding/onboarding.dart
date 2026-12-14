@@ -89,7 +89,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       final transition = _controller.animateToPage(
         index,
         duration: duration,
-        curve: Motion.emphasized,
+        curve: Motion.dayPageCurve,
       );
       unawaited(
         transition.whenComplete(() {
@@ -157,62 +157,68 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         // шторка поиска, а экран под ней не сжимает закреплённые действия.
         resizeToAvoidBottomInset: false,
         body: SafeArea(
+          bottom: false,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              child: Column(
+              child: PageView(
+                controller: _controller,
+                physics: const NeverScrollableScrollPhysics(),
+                onPageChanged: (i) => setState(() => _page = i),
                 children: [
-                  Expanded(
-                    child: PageView(
-                      controller: _controller,
-                      physics: const NeverScrollableScrollPhysics(),
-                      onPageChanged: (i) => setState(() => _page = i),
+                  _welcome(context),
+                  _features(context),
+                  _scheduleIntro(),
+                  _recordsIntro(),
+                  _group(context, store),
+                  _look(context, store),
+                ],
+              ),
+            ),
+          ),
+        ),
+        // Scaffold reserves this height before positioning floating messages.
+        bottomNavigationBar: SafeArea(
+          top: false,
+          maintainBottomViewPadding: true,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Padding(
+                padding: const JournalInsets.fromLTRB(16, 8, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_page == 0) ...[
+                      _privacyNotice(context),
+                      const SizedBox(height: 12),
+                    ],
+                    StartProgress(index: _page, count: _count),
+                    const SizedBox(height: 16),
+                    Row(
                       children: [
-                        _welcome(context),
-                        _features(context),
-                        _scheduleIntro(),
-                        _recordsIntro(),
-                        _group(context, store),
-                        _look(context, store),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const JournalInsets.fromLTRB(16, 8, 16, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_page == 0) ...[
-                          _privacyNotice(context),
-                          const SizedBox(height: 12),
+                        if (_page > 0) ...[
+                          _back(context),
+                          const SizedBox(width: 12),
                         ],
-                        StartProgress(index: _page, count: _count),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            if (_page > 0) ...[
-                              _back(context),
-                              const SizedBox(width: 12),
-                            ],
-                            Expanded(
-                              child: FilledButton(
-                                style: footerButton,
-                                onPressed: canNext ? _next : null,
-                                child: Text(
-                                  _page == _lookPage
-                                      ? 'Открыть Journal'
-                                      : 'Продолжить',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
+                        Expanded(
+                          child: FilledButton(
+                            style: footerButton,
+                            onPressed: canNext ? _next : null,
+                            child: Text(
+                              _page == _lookPage
+                                  ? 'Открыть Journal'
+                                  : 'Продолжить',
+                              textAlign: TextAlign.center,
                             ),
-                          ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

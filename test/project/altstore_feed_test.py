@@ -10,13 +10,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/release'))
 import altstore_feed as feed
 
 
-def fixture(*, bundle=feed.BUNDLE, version='1.1.0', tag='v1.1.0', sum_override=None):
+def fixture(*, bundle=feed.BUNDLE, version='1.1.0', tag='v1.1.0', sum_override=None, with_widgets=False):
     marker = io.BytesIO()
     with zipfile.ZipFile(marker, 'w') as archive:
         archive.writestr('Payload/Runner.app/Info.plist', plistlib.dumps({
             'CFBundleIdentifier': bundle, 'CFBundleShortVersionString': version,
             'CFBundleVersion': '64', 'MinimumOSVersion': '15.0',
         }))
+        if with_widgets:
+            archive.writestr('Payload/Runner.app/PlugIns/JournalWidgets.appex/Info.plist', plistlib.dumps({}))
     ipa = marker.getvalue()
     name = f'Journal-{tag}-ios.ipa'
     expected = hashlib.sha256(ipa).hexdigest() if sum_override is None else sum_override
@@ -31,6 +33,12 @@ def fixture(*, bundle=feed.BUNDLE, version='1.1.0', tag='v1.1.0', sum_override=N
 
 
 class AltStoreFeedTest(unittest.TestCase):
+    def test_widget_permissions(self):
+        for present in (True, False):
+            app, = feed.refresh(*fixture(with_widgets=present))['apps']
+            self.assertEqual(app['appPermissions']['entitlements'],
+                             ['com.apple.security.application-groups'] if present else [])
+
     def test_exact_stable_metadata(self):
         actual = feed.refresh(*fixture())
         self.assertNotIn('website', actual)

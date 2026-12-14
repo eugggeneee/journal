@@ -21,9 +21,9 @@ import java.util.concurrent.Executors
 import kotlin.math.*
 
 open class JournalProvider : AppWidgetProvider() {
-    private fun enqueue(context: Context) {
+    private fun enqueue(context: Context, previousFrame: Long = -1L) {
         val pending = goAsync()
-        Widgets.enqueue(context) { pending.finish() }
+        Widgets.enqueue(context,previousFrame) { pending.finish() }
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
@@ -31,7 +31,7 @@ open class JournalProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
         enqueue(context)
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == "journal.tick") enqueue(context)
+        if (intent.action == "journal.tick") enqueue(context,intent.getLongExtra("frame",-1L))
         else super.onReceive(context, intent)
     }
 }
@@ -43,10 +43,10 @@ object Widgets {
     // Rendering both orientations and themes must not stall Flutter or race a timer update.
     private val worker = Executors.newSingleThreadExecutor()
 
-    fun enqueue(context: Context, complete: (Boolean) -> Unit) {
+    fun enqueue(context: Context, previousFrame: Long = -1L, complete: (Boolean) -> Unit) {
         val app = context.applicationContext
         worker.execute {
-            complete(runCatching { refresh(app); true }.getOrDefault(false))
+            complete(runCatching { refresh(app,previousFrame); true }.getOrDefault(false))
         }
     }
 
@@ -68,7 +68,7 @@ object Widgets {
             }
     }
 
-    fun refresh(c: Context) {
+    private fun refresh(c: Context, previousFrame: Long) {
         val mgr = AppWidgetManager.getInstance(c)
         val data = JSONObject(prefs(c).getString("data", null) ?: "{}")
         val frames = data.optJSONArray("frames")
@@ -81,6 +81,10 @@ object Widgets {
             if (at > now) { next = at; break }
             frame = item
         }
+        // An in-phase minute tick changes just the day counter. Any delayed
+        // delivery across a bell or midnight must refresh the entire set.
+        val currentFrame = frame?.optLong("at") ?: -1L
+        val minuteOnly = previousFrame >= 0L && previousFrame == currentFrame
         val config = c.resources.configuration
         val dark = when (data.optInt("mode")) {
             1 -> false
@@ -109,6 +113,7 @@ object Widgets {
                     continue
                 }
                 active = true
+                if (minuteOnly && key != "countdown") continue
                 val card = frame?.optJSONObject("cards")?.optJSONArray(key)
                 val until=frame?.optLong("until") ?: 0L
                 val lines = when {
@@ -150,7 +155,8 @@ object Widgets {
             }
         }
         val alarm = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val tick = PendingIntent.getBroadcast(c,0,Intent(c,JournalNow::class.java).setAction("journal.tick"),PendingIntent.FLAG_IMMUTABLE)
+        val intent = Intent(c,JournalNow::class.java).setAction("journal.tick").putExtra("frame",currentFrame)
+        val tick = PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         when {
             !active || next<=now -> alarm.cancel(tick)
             android.os.Build.VERSION.SDK_INT<31 || alarm.canScheduleExactAlarms() ->

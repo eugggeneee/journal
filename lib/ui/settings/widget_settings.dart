@@ -99,12 +99,15 @@ class WidgetSettingsPage extends StatelessWidget {
                   child: SegmentCard(
                     index: 0,
                     count: 1,
+                    onTap: StoreScope.retryWidgetsOf(context),
                     child: SettingsTile(
                       icon: Icons.sync_problem_rounded,
                       title: 'Нет связи с виджетами',
-                      subtitle: apple
-                          ? 'Откройте Journal ещё раз. При подписи сохраните расширение и общую группу приложений.'
-                          : 'Откройте Journal ещё раз и проверьте, обновились ли виджеты.',
+                      subtitle: switch (WidgetSync.failure) {
+                        'extension' => 'Нет расширения JournalWidgets. В AltStore выберите сохранение расширений при установке.',
+                        'group' => 'Нет доступа к общей группе Journal. Проверьте права приложения и расширения в AltStore. Нажмите, чтобы повторить.',
+                        _ => 'Нажмите, чтобы отправить данные виджетам повторно.',
+                      },
                     ),
                   ),
                 )

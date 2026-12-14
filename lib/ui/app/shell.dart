@@ -42,7 +42,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   ];
 
   int _tab = 0;
-  final _widgets = WidgetSync();
 
   Future<void> _openWidget() async {
     String? key;
@@ -86,9 +85,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
-      onInactive: () => _widgets.schedule(StoreScope.of(context), immediate: true),
       onResume: () {
-        _widgets.schedule(StoreScope.of(context));
         _openWidget();
         _checkRelease();
       },
@@ -131,8 +128,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    Theme.of(context);
-    _widgets.schedule(StoreScope.of(context));
     if (!_prefetched) {
       _prefetched = true;
       StoreScope.repoOf(context).prefetch();
@@ -143,7 +138,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
-    _widgets.dispose();
     _sched.dispose();
     super.dispose();
   }

@@ -43,11 +43,9 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                 final selected = item.value == value;
                 const outer = Radius.circular(100);
                 const inner = Radius.circular(JournalLayout.joinedRadius);
-                final leading = selected || i == 0 ? outer : inner;
-                final trailing = selected || i == segments.length - 1
-                    ? outer
-                    : inner;
-                final radius = vertical
+                final leading = i == 0 ? outer : inner;
+                final trailing = i == segments.length - 1 ? outer : inner;
+                final joined = vertical
                     ? BorderRadius.vertical(top: leading, bottom: trailing)
                     : BorderRadiusDirectional.only(
                         topStart: leading,
@@ -55,59 +53,86 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                         topEnd: trailing,
                         bottomEnd: trailing,
                       ).resolve(Directionality.of(context));
-                final fg = selected ? cs.onPrimary : cs.onSurface;
-                final content = Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 4,
-                  runSpacing: 0,
-                  children: [
-                    if (item.icon != null)
-                      IconTheme.merge(
-                        data: IconThemeData(color: fg, size: 18),
-                        child: item.icon!,
-                      ),
-                    if (item.label != null) item.label!,
-                  ],
-                );
-                Widget button = AnimatedContainer(
+                Widget button = TweenAnimationBuilder<double>(
                   duration: context.motion(Motion.shape),
-                  curve: Motion.effects,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: selected ? cs.primary : cs.surfaceContainerHigh,
-                    borderRadius: radius,
-                  ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      onTap: item.enabled
-                          ? () {
-                              if (!selected) {
-                                Haptics.selection();
-                                onChanged(item.value);
-                              }
-                            }
-                          : null,
-                      borderRadius: radius,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: minimumHeight),
-                        child: Padding(
-                          padding: const JournalInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 6,
+                  curve: Motion.standard,
+                  tween: Tween(end: selected ? 1.0 : 0.0),
+                  builder: (context, amount, _) {
+                    // Switch ink at the contrast crossover, never interpolate
+                    // two opposite foreground/background pairs through gray.
+                    final bg = Color.lerp(
+                      cs.surfaceContainerHigh,
+                      cs.primary,
+                      amount,
+                    )!;
+                    final luminance = bg.computeLuminance() + .05;
+                    double contrast(Color color) {
+                      final other = color.computeLuminance() + .05;
+                      return math.max(luminance, other) /
+                          math.min(luminance, other);
+                    }
+
+                    final fg = contrast(cs.onPrimary) > contrast(cs.onSurface)
+                        ? cs.onPrimary
+                        : cs.onSurface;
+                    final shape = BorderRadius.lerp(
+                      joined,
+                      BorderRadius.circular(100),
+                      amount,
+                    )!;
+                    final content = Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 4,
+                      runSpacing: 0,
+                      children: [
+                        if (item.icon != null)
+                          IconTheme.merge(
+                            data: IconThemeData(color: fg, size: 18),
+                            child: item.icon!,
                           ),
-                          child: Center(
-                            child: DefaultTextStyle(
-                              textAlign: TextAlign.center,
-                              style: context.tt.labelLarge!.copyWith(color: fg),
-                              child: content,
+                        if (item.label != null) item.label!,
+                      ],
+                    );
+                    return Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(color: bg, borderRadius: shape),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          onTap: item.enabled
+                              ? () {
+                                  if (!selected) {
+                                    Haptics.selection();
+                                    onChanged(item.value);
+                                  }
+                                }
+                              : null,
+                          borderRadius: shape,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: minimumHeight,
+                            ),
+                            child: Padding(
+                              padding: const JournalInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 6,
+                              ),
+                              child: Center(
+                                child: DefaultTextStyle(
+                                  textAlign: TextAlign.center,
+                                  style: context.tt.labelLarge!.copyWith(
+                                    color: fg,
+                                  ),
+                                  child: content,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 );
                 if (item.tooltip case final tooltip?) {
                   button = Tooltip(message: tooltip, child: button);

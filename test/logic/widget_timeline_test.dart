@@ -120,6 +120,23 @@ void main() {
     await check('green', Brightness.dark);
   });
 
+  test('Последняя отметка совпадает с журналом при совпадении дат', () {
+    store.grades.addAll([
+      Grade(id: 'a', subject: 'Алгебра', value: 5, date: day),
+      Grade(id: 'b', subject: 'Химия', value: 9, date: day),
+    ]);
+    store.setWidgets(personal: true);
+    final frames = widgetTimeline(store, day);
+    for (final frame in frames.take(frames.length - 1)) {
+      final cards = frame['cards'] as WidgetCards;
+      expect(cards['recent']!.sublist(1, 3), ['9', 'Химия']);
+      expect(cards['grades']![1], '7,00');
+      expect(cards.length, 15);
+      expect(cards.values.every((v) => v.length >= 3), isTrue);
+    }
+    store.setWidgets(personal: false);
+    expect(jsonEncode(widgetTimeline(store, day)), isNot(contains('Химия')));
+  });
   test('Скрытые данные не попадают в общий файл', () {
     store.tasks.add(
       Task(id: 'идентификатор', text: 'Личное задание', due: day),

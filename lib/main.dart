@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/haptics.dart';
 import 'core/palette.dart';
 import 'ui/app/icon_sync.dart';
+import 'ui/app/widget_sync.dart';
 import 'data/store.dart';
 import 'logic/schedule/schedule_service.dart';
 import 'ui/app/scope.dart';
@@ -34,6 +35,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   AppStore get store => widget.store;
   late final AppLifecycleListener _lifecycle;
   late bool _foreground;
+  final _widgets = WidgetSync();
 
   static bool _isForeground(AppLifecycleState? state) =>
       state == null ||
@@ -46,6 +48,8 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
     _lifecycle = AppLifecycleListener(
+      onInactive: () => _widgets.schedule(store, immediate: true),
+      onResume: () => _widgets.schedule(store),
       onStateChange: (state) {
         if (state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused ||
@@ -59,6 +63,9 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   }
 
   @override
+  void didChangePlatformBrightness() => _widgets.schedule(store);
+
+  @override
   void didChangeAccessibilityFeatures() {
     if (mounted) setState(() {});
   }
@@ -67,6 +74,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
+    _widgets.dispose();
     super.dispose();
   }
 
@@ -91,6 +99,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
           child: StoreScope(
             store: store,
             repo: widget.repo,
+            retryWidgets: () => _widgets.retry(store),
             child: child ?? const SizedBox.shrink(),
           ),
         ),
@@ -118,6 +127,9 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
         return ListenableBuilder(
           listenable: store,
           builder: (context, _) {
+            // This remains mounted when a reset removes the group. Publish
+            // an empty snapshot then, including while onboarding is visible.
+            _widgets.schedule(store);
             Haptics.enabled = store.settings.haptics;
             Motion.level = store.settings.motion;
             final color = store.settings.themeColor;

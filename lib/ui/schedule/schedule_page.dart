@@ -213,7 +213,7 @@ class _SchedulePageState extends State<SchedulePage>
       } else {
         await _pc.animateToPage(
           target,
-          duration: Motion.dayPage,
+          duration: Motion.dayPage * (0.5 + (target - current).abs() * 0.5),
           curve: Motion.dayPageCurve,
         );
       }

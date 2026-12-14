@@ -102,7 +102,10 @@ class _TabSwitcherState extends State<TabSwitcher>
     _start = offsets;
     _travel = travel;
     _moving = true;
-    _controller.duration = Motion.dayPage;
+    // A reversal can cover just a few pixels. A third, new destination
+    // can be almost two widths away. Keep either from crawling or jumping.
+    _controller.duration =
+        Motion.dayPage * (0.50 + travel.abs() * 0.50).clamp(0.52, 1.50);
     _controller.forward(from: 0);
   }
 

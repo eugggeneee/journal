@@ -5,7 +5,6 @@ import 'bells.dart';
 import 'forecast.dart';
 import 'limits.dart';
 import 'schedule/day_rules.dart';
-import 'stats.dart';
 
 // Строки карточки: заголовок, показатель, подпись, затем подробности.
 // В общий контейнер не попадают идентификаторы, преподаватели и весь журнал.
@@ -26,9 +25,8 @@ String _room(LessonSlot slot, bool show) => show
       )
     : '';
 
-WidgetCards _summary(AppStore store, DateTime day) {
+WidgetCards _summary(AppStore store, DateTime day, List<Task> open) {
   final tomorrow = addDays(day, 1);
-  final open = store.openTasks;
   final due = open.where((task) => sameDay(task.due, tomorrow)).length;
   final late = open.where((task) => dateOnly(task.due).isBefore(day)).length;
   final cards = <String, List<String>>{
@@ -59,28 +57,11 @@ WidgetCards _summary(AppStore store, DateTime day) {
     }
     return cards;
   }
-  final average = GradeStats.of(store.grades).average;
   final hours = monthUnexcusedHours(store.absences, day);
   final semester = semesterUnexcusedHours(
     store.absences,
     store.semesterOn(day),
   );
-  final recent = [...store.grades]..sort((a, b) => b.date.compareTo(a.date));
-  final entries = [
-    for (final g in recent.take(5)) '${g.value}  ·  ${_short(g.subject)}',
-  ];
-  cards['grades'] = [
-    'Средний балл',
-    average == null ? '—' : fmtAvg(average),
-    'Отметок: ${recent.length}',
-    ...entries,
-  ];
-  cards['recent'] = [
-    'Последняя отметка',
-    recent.isEmpty ? '—' : '${recent.first.value}',
-    recent.isEmpty ? 'Нет отметок' : _short(recent.first.subject),
-    ...entries.skip(1),
-  ];
   cards['limits'] = [
     'Пропуски · месяц',
     '$hours ч',
@@ -89,9 +70,7 @@ WidgetCards _summary(AppStore store, DateTime day) {
   ];
   final byDay = <int, int>{};
   for (final a in store.absences) {
-    if (a.date.month == day.month &&
-        a.date.year == day.year &&
-        monthUnexcusedHours([a], day) > 0) {
+    if (a.date.month == day.month && a.date.year == day.year && !a.excused) {
       byDay[a.date.day] = (byDay[a.date.day] ?? 0) + a.hours;
     }
   }
@@ -110,6 +89,39 @@ WidgetCards _summary(AppStore store, DateTime day) {
     for (final m in notes.take(5))
       '${m.lesson == 0 ? 'Весь день' : m.lesson} · ${_short(m.label)}',
   ];
+  return cards;
+}
+
+// The same marks and forecast appear throughout the timeline. Compute them
+// once, with the journal's id tie-breaker for grades on the same day.
+WidgetCards _grades(AppStore store) {
+  if (!store.widgetPrivate) return {};
+  final cards = <String, List<String>>{};
+  final grades = store.grades;
+  final average = grades.isEmpty
+      ? null
+      : grades.fold<int>(0, (total, grade) => total + grade.value) /
+            grades.length;
+  final recent = [...store.grades]
+    ..sort((a, b) {
+      final date = b.date.compareTo(a.date);
+      return date != 0 ? date : b.id.compareTo(a.id);
+    });
+  final entries = [
+    for (final g in recent.take(5)) '${g.value}  ·  ${_short(g.subject)}',
+  ];
+  cards['grades'] = [
+    'Средний балл',
+    average == null ? '—' : fmtAvg(average),
+    'Отметок: ${recent.length}',
+    ...entries,
+  ];
+  cards['recent'] = [
+    'Последняя отметка',
+    recent.isEmpty ? '—' : '${recent.first.value}',
+    recent.isEmpty ? 'Нет отметок' : _short(recent.first.subject),
+    ...entries.skip(1),
+  ];
   final goals = store.settings.goals.entries;
   cards['goal'] = goals.isEmpty
       ? ['Цель', '—', 'Задайте цель в отметках']
@@ -124,6 +136,8 @@ WidgetCards _summary(AppStore store, DateTime day) {
 
 List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
   final frames = <Map<String, Object>>[];
+  final open = store.openTasks;
+  final grades = _grades(store);
   for (var d = 0; d < 4; d++) {
     final day = addDays(dateOnly(now), d);
     final tomorrow = addDays(day, 1);
@@ -132,7 +146,7 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
           ..sort((a, b) => a.number.compareTo(b.number));
     final lessons = slots(day);
     final nextDay = slots(tomorrow);
-    final base = _summary(store, day);
+    final base = _summary(store, day, open)..addAll(grades);
     String start(DateTime date, LessonSlot s) {
       final bell = store.bellFor(date, s.number);
       return bell == null || !bell.valid ? '№ ${s.number}' : fmtMin(bell.start);

@@ -1,13 +1,18 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show MethodCall, StandardMethodCodec;
+import 'package:flutter/services.dart'
+    show MethodCall, StandardMethodCodec, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
+import 'package:journal/ui/app/scope.dart';
+import 'package:journal/ui/app/widget_sync.dart';
+import 'package:journal/ui/theme/app_theme.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/kit/animation/tab_switcher.dart';
 import 'package:journal/ui/settings/settings_home.dart';
@@ -66,6 +71,82 @@ Finder _shownTab(int i) => find.ancestor(
 
 void main() {
   tearDown(() => Motion.level = 0);
+
+  testWidgets('Сбой группы, повторная отправка и смена темы из приложения', (
+    tester,
+  ) async {
+    final sent = <Map<String, dynamic>>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var ready = false;
+    messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+      if (call.method != 'sync') return null;
+      sent.add(jsonDecode(call.arguments as String));
+      if (!ready) throw PlatformException(code: 'group');
+      return true;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+    );
+    final store = await _mountApp(tester, mode: 2);
+    Future<void> flush() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pumpAndSettle();
+    }
+
+    await flush();
+    expect(WidgetSync.failure, 'group');
+    expect(WidgetSync.available.value, false);
+    ready = true;
+    StoreScope.retryWidgetsOf(tester.element(find.byType(TabSwitcher)))!();
+    await flush();
+    expect(WidgetSync.available.value, true);
+    expect(WidgetSync.failure, isNull);
+    store.setThemeColor('red');
+    store.setThemeMode(2);
+    await flush();
+    expect(sent.last['mode'], 2);
+    expect(
+      sent.last['dark'][0],
+      AppTheme.schemeFor('red', Brightness.dark).primaryContainer.toARGB32(),
+    );
+    store.setWidgets(theme: 'green', art: false);
+    await flush();
+    expect(sent.last['art'], false);
+    expect(
+      sent.last['dark'][0],
+      AppTheme.schemeFor('green', Brightness.dark).primaryContainer.toARGB32(),
+    );
+    store.settings.group = '';
+    store.setWidgets(theme: '');
+    await flush();
+    expect(sent.last['frames'], isEmpty);
+  });
+
+  test('Кривые движения без скачков на экранах 60 и 120 Гц', () {
+    for (final hz in [60, 120]) {
+      for (final curve in [
+        Motion.dayPageCurve,
+        Motion.standard,
+        Motion.decelerate,
+        Motion.sheet,
+        Motion.effects,
+      ]) {
+        final count = (hz * .3).round();
+        var previous = 0.0;
+        for (var n = 1; n <= count; n++) {
+          final next = curve.transform(n / count);
+          expect(
+            next - previous,
+            inInclusiveRange(0, .145 * 60 / hz),
+            reason: '$hz $curve, кадр $n',
+          );
+          previous = next;
+        }
+        expect(previous, 1);
+      }
+    }
+  });
 
   testWidgets(
     'вкладки перелистываются как дни, без смешивания и скачка при прерывании',
