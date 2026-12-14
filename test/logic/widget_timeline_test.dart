@@ -67,6 +67,59 @@ void main() {
     expect(at(1440)['now']!.first, 'Нет данных');
     expect(at(5760), isEmpty);
   });
+  test('В пометках есть весь день и отдельные пары с учётом приватности', () {
+    store.saveMark(DayMark(id: '1', date: day, lesson: 0, label: 'ОКР'));
+    store.saveMark(DayMark(id: '2', date: day, lesson: 2, label: 'Практика'));
+    List<String> notes() =>
+        (widgetTimeline(store, day).first['cards'] as WidgetCards)['note']!;
+    expect(notes()[1], '•••');
+    store.setWidgets(personal: true);
+    expect(notes().skip(1), ['2', 'Весь день · ОКР', '2 · Практика']);
+    store.deleteMark('1');
+    expect(notes().skip(1), ['1', '2 · Практика']);
+    store.setWidgets(personal: false);
+    expect(jsonEncode(widgetTimeline(store, day)), isNot(contains('Практика')));
+  });
+
+  testWidgets('Автоцвет следует за Journal, включая смену яркости Android', (
+    tester,
+  ) async {
+    final sync = WidgetSync();
+    addTearDown(sync.dispose);
+    final platform = tester.binding.platformDispatcher;
+    addTearDown(platform.clearPlatformBrightnessTestValue);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final sent = <Map<String, dynamic>>[];
+    messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+      sent.add(jsonDecode(call.arguments as String));
+      return true;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+    );
+    Future<void> check(String expected, Brightness brightness) async {
+      platform.platformBrightnessTestValue = brightness;
+      sync.schedule(store, immediate: true);
+      await tester.pump();
+      expect(sent.last['systemDark'], brightness == Brightness.dark);
+      expect(
+        sent.last[brightness.name][0],
+        AppTheme.schemeFor(expected, brightness).primaryContainer.toARGB32(),
+      );
+    }
+
+    store.settings.themeColor = 'red';
+    await check('red', Brightness.light);
+    await check('red', Brightness.dark);
+    expect(sent.length, 2);
+    store.settings.themeColor = 'green';
+    await check('green', Brightness.dark);
+    store.setWidgets(theme: 'red');
+    await check('red', Brightness.dark);
+    store.setWidgets(theme: '');
+    await check('green', Brightness.dark);
+  });
+
   test('Скрытые данные не попадают в общий файл', () {
     store.tasks.add(
       Task(id: 'идентификатор', text: 'Личное задание', due: day),

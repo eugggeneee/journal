@@ -5,6 +5,7 @@ import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/absences/absences_page.dart';
 import 'package:journal/ui/app/scope.dart';
+import 'package:journal/ui/grades/grade_sheet.dart';
 import 'package:journal/ui/grades/grades_page.dart';
 import 'package:journal/ui/kit/components/empty_records.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
@@ -150,6 +151,57 @@ void main() {
     expect(find.byType(EmptyRecords), findsNothing);
     expect(find.text('Всё сделано'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Редактор отметки открывается и закрывается без скачков', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 780);
+    addTearDown(tester.view.reset);
+    final grade = Grade(id: 'g1', subject: 'Алгебра', value: 6, date: today());
+    store.saveGrade(grade);
+    await tester.pumpWidget(
+      StoreScope(
+        store: store,
+        repo: ScheduleRepo(store),
+        child: MaterialApp(
+          theme: AppTheme.themeFor('auto', Brightness.dark),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showGradeSheet(context, edit: grade),
+                child: const Text('Правка'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final sheet = find.byType(BottomSheet);
+    double top() =>
+        sheet.evaluate().isEmpty ? 780 : tester.getTopLeft(sheet).dy;
+    Future<void> track(bool opening, int frames) async {
+      await tester.pump();
+      var prev = top();
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final y = top();
+        final step = opening ? prev - y : y - prev;
+        expect(step, inInclusiveRange(-0.1, 115.0), reason: 'Кадр $i');
+        prev = y;
+      }
+    }
+
+    for (final frames in [26, 10]) {
+      await tester.tap(find.text('Правка'));
+      await track(true, frames);
+      expect(find.text('Изменить отметку'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await track(false, 23);
+      expect(sheet, findsNothing);
+      expect(store.grades.single.value, 6);
+    }
   });
 
   testWidgets('grade journal can edit a mark and subject goal can be set', (

@@ -36,15 +36,16 @@ class _SheetPresentation extends InheritedWidget {
 /// На телефоне — модальная шторка снизу, на планшете и ПК — диалог по центру.
 Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
   final size = MediaQuery.sizeOf(context);
+  final dialog = _usesDialog(size);
   final timing = context.reduceMotion
       ? AnimationStyle.noAnimation
       : AnimationStyle(
           duration: Motion.page,
           reverseDuration: Motion.medium,
-          curve: Motion.decelerate,
-          reverseCurve: Motion.standard,
+          curve: dialog ? Motion.decelerate : Motion.sheet,
+          reverseCurve: dialog ? Motion.standard : Motion.sheet,
         );
-  if (_usesDialog(size)) {
+  if (dialog) {
     return showDialog<T>(
       animationStyle: timing,
       context: context,
@@ -76,7 +77,6 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 640),
-    // Шторка выезжает быстро и мягко останавливается, а уходит плавным разгоном.
     sheetAnimationStyle: timing,
     builder: (context) =>
         _SheetPresentation(dialog: false, child: Builder(builder: builder)),

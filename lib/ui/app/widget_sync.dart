@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,6 +43,12 @@ class WidgetSync {
         'light': palette(Brightness.light),
         'dark': palette(Brightness.dark),
         'mode': store.settings.themeMode,
+        // Даже при прежних цветах старым лаунчерам нужен новый растр.
+        if (defaultTargetPlatform == TargetPlatform.android &&
+            store.settings.themeMode == 0)
+          'systemDark':
+              WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+              Brightness.dark,
         'art': store.widgetArt,
       });
       if (data == _last) return;

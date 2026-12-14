@@ -102,12 +102,13 @@ WidgetCards _summary(AppStore store, DateTime day) {
     for (final d in (byDay.keys.toList()..sort()).reversed.take(5))
       '${two(d)}.${two(day.month)}  ·  ${byDay[d]} ч',
   ];
-  final notes = store.marksOn(day).where((m) => m.lesson > 0);
+  final notes = store.marksOn(day);
   cards['note'] = [
     'Пометки на сегодня',
     '${notes.length}',
     if (notes.isEmpty) 'Нет пометок',
-    for (final m in notes.take(5)) '${m.lesson} · ${_short(m.label)}',
+    for (final m in notes.take(5))
+      '${m.lesson == 0 ? 'Весь день' : m.lesson} · ${_short(m.label)}',
   ];
   final goals = store.settings.goals.entries;
   cards['goal'] = goals.isEmpty

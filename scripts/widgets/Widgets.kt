@@ -6,6 +6,7 @@ import android.appwidget.*
 import android.content.*
 import android.content.res.Configuration
 import android.graphics.*
+import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.os.SystemClock
 import android.text.TextPaint
@@ -16,15 +17,21 @@ import android.widget.RemoteViews
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.util.concurrent.Executors
 import kotlin.math.*
 
 open class JournalProvider : AppWidgetProvider() {
+    private fun enqueue(context: Context) {
+        val pending = goAsync()
+        Widgets.enqueue(context) { pending.finish() }
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        Widgets.refresh(context)
+        enqueue(context)
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
-        Widgets.refresh(context)
+        enqueue(context)
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == "journal.tick") Widgets.refresh(context)
+        if (intent.action == "journal.tick") enqueue(context)
         else super.onReceive(context, intent)
     }
 }
@@ -33,13 +40,23 @@ object Widgets {
     private const val route = "journal.widget"
     private fun prefs(c: Context) = c.getSharedPreferences("journal.widgets", Context.MODE_PRIVATE)
 
+    // Rendering both orientations and themes must not stall Flutter or race a timer update.
+    private val worker = Executors.newSingleThreadExecutor()
+
+    fun enqueue(context: Context, complete: (Boolean) -> Unit) {
+        val app = context.applicationContext
+        worker.execute {
+            complete(runCatching { refresh(app); true }.getOrDefault(false))
+        }
+    }
+
     fun bind(activity: MainActivity, engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, "eugggeneee.journal/widgets")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "sync" -> {
                         prefs(activity).edit().putString("data", call.arguments as String).apply()
-                        result.success(runCatching { refresh(activity); true }.getOrDefault(false))
+                        enqueue(activity) { result.success(it) }
                     }
                     "open" -> {
                         val key = activity.intent?.getStringExtra(route)
@@ -70,7 +87,14 @@ object Widgets {
             2 -> true
             else -> (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
-        val palette = data.optJSONArray(if (dark) "dark" else "light")
+        fun colors(night: Boolean): IntArray {
+            val palette = data.optJSONArray(if (night) "dark" else "light")
+            return IntArray(8) { palette?.optLong(it)?.toInt() ?: if (it%2 == 0) Color.LTGRAY else Color.BLACK }
+        }
+        // Android 12+ resolves the pair whenever the launcher reapplies the RemoteViews.
+        val adaptive = android.os.Build.VERSION.SDK_INT >= 31 && data.optInt("mode") == 0
+        val primary = colors(!adaptive && dark)
+        val night = if (adaptive) colors(true) else null
         var active = false
         for ((provider, key) in providers) {
             for (id in mgr.getAppWidgetIds(ComponentName(c, provider))) {
@@ -100,13 +124,25 @@ object Widgets {
                     card == null -> listOf("Journal", "↗", "Откройте приложение")
                     else -> List(card.length()) { card.getString(it) }
                 }
-                val colors = IntArray(8) { palette?.optLong(it)?.toInt() ?: if (it%2 == 0) Color.LTGRAY else Color.BLACK }
                 val timer = if (key == "bell" || key == "now") frame?.optLong("until") ?: 0L else 0L
                 val dm=c.resources.displayMetrics
-                val budget=dm.widthPixels.toFloat()*dm.heightPixels*.68f
+                val budget=dm.widthPixels.toFloat()*dm.heightPixels*(if(adaptive) .34f else .68f)
                 fun view(width: Int, height: Int): RemoteViews {
-                    val renderer = Panel(width.coerceIn(44,540),height.coerceIn(44,660),colors,budget,dm.density)
-                    return renderer.draw(c,key,lines,data.optBoolean("art",true),timer)
+                    fun panel(palette: IntArray) =
+                        Panel(width.coerceIn(44,540),height.coerceIn(44,660),palette,budget,dm.density)
+                    val day = panel(primary)
+                    val art = data.optBoolean("art",true)
+                    val result = day.draw(c,key,lines,art,timer)
+                    if (android.os.Build.VERSION.SDK_INT >= 31 && night != null) {
+                        val darkPanel = panel(night)
+                        darkPanel.draw(c,key,lines,art,timer)
+                        result.setIcon(R.id.card_art,"setImageIcon",
+                            Icon.createWithBitmap(day.image),Icon.createWithBitmap(darkPanel.image))
+                        result.setColorInt(R.id.countdown,"setTextColor",day.foreground,darkPanel.foreground)
+                    } else {
+                        result.setImageViewBitmap(R.id.card_art,day.image)
+                    }
+                    return result
                 }
                 val portrait = view(options.getInt("appWidgetMinWidth",160),options.getInt("appWidgetMaxHeight",140))
                 val landscape = view(options.getInt("appWidgetMaxWidth",180),options.getInt("appWidgetMinHeight",110))
@@ -136,6 +172,7 @@ object Widgets {
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
+        var foreground = Color.BLACK
         val bold=Typeface.create("sans-serif",Typeface.BOLD)
         val black=Typeface.create("sans-serif-black",Typeface.NORMAL)
         val pad=min(24f,min(w,h)*.123f)
@@ -199,6 +236,7 @@ object Widgets {
                 else -> 0
             }
             val fg=colors[role+1]
+            foreground=fg
             val accent=if(role==2) 0 else 2
             val radius=min(42f,min(w,h)*.23f)
             ink.color=colors[role]
@@ -296,7 +334,6 @@ object Widgets {
                 label(item.removePrefix("▸ "),pad+18,y,min(18f,step*.42f),span-19,colors[fill+1])
             }
             rv.setViewVisibility(R.id.panel,View.VISIBLE)
-            rv.setImageViewBitmap(R.id.card_art,image)
             rv.setContentDescription(R.id.card_art,lines.joinToString(". "))
             val intent=Intent(c,MainActivity::class.java).putExtra(route,key)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
