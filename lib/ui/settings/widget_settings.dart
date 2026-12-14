@@ -49,98 +49,7 @@ class WidgetSettingsPage extends StatelessWidget {
     return SettingsScaffold(
       title: 'Виджеты',
       children: [
-        ExcludeSemantics(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: SettingsHeroArtwork.radius,
-            ),
-            child: SettingsHeroArtwork(
-              color: scheme.primary,
-              child: Padding(
-                padding: const JournalInsets.all(20),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'до обеда',
-                            style: context.tt.titleMedium?.copyWith(
-                              color: scheme.onPrimaryContainer,
-                            ),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              children: [
-                                Text(
-                                  '40',
-                                  style: TextStyle(
-                                    fontFamily: 'JournalTimerDigits',
-                                    fontSize: 82,
-                                    height: 1,
-                                    color: scheme.onPrimaryContainer,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'мин',
-                                  style: context.tt.titleMedium?.copyWith(
-                                    color: scheme.onPrimaryContainer,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: DecoratedBox(
-                              decoration: ShapeDecoration(
-                                color: scheme.primary,
-                                shape: const StadiumBorder(),
-                              ),
-                              child: Padding(
-                                padding: const JournalInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                child: Text(
-                                  'Пара № 2 · 11:50',
-                                  style: context.tt.labelLarge?.copyWith(
-                                    color: scheme.onPrimary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (store.widgetArt)
-                      Flexible(
-                        flex: 2,
-                        child: FutureBuilder(
-                          future: _ClockArt.paths,
-                          builder: (_, snapshot) => AspectRatio(
-                            aspectRatio: 1,
-                            child: CustomPaint(
-                              painter: _ClockArt(
-                                scheme,
-                                snapshot.data ?? const [],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+        _WidgetPreview(scheme: scheme, illustrated: store.widgetArt),
         const SectionHeader('Цвет'),
         const ThemeColorField(forWidgets: true),
         const SizedBox(height: 12),
@@ -198,6 +107,123 @@ class WidgetSettingsPage extends StatelessWidget {
               : const SizedBox.shrink(),
         ),
       ],
+    );
+  }
+}
+
+// Геометрия среднего виджета совпадает с Gallery.swift и GalleryActivity.kt.
+// Масштабируется весь образец, включая радиусы. Основные настройки под ним
+// по-прежнему используют системный масштаб текста.
+class _WidgetPreview extends StatelessWidget {
+  const _WidgetPreview({required this.scheme, required this.illustrated});
+  final ColorScheme scheme;
+  final bool illustrated;
+
+  @override
+  Widget build(BuildContext context) {
+    final apple = Theme.of(context).platform == TargetPlatform.iOS;
+    final width = apple ? 358.0 : 370.0;
+    final height = apple ? 169.0 : 212.0;
+    final pad = apple ? 21.0 : 24.0;
+    final radius = BorderRadius.circular(apple ? 27 : 42);
+    final side = apple ? 152.0 : 159.0;
+    final ink = scheme.onPrimaryContainer;
+    final body = ColoredBox(
+      color: scheme.primaryContainer,
+      child: Stack(
+        children: [
+          if (illustrated)
+            Positioned(
+              right: 8,
+              top: height * .49 - side / 2,
+              width: side,
+              height: side,
+              child: FutureBuilder(
+                future: _ClockArt.paths,
+                builder: (_, snapshot) => CustomPaint(
+                  painter: _ClockArt(scheme, snapshot.data ?? const []),
+                ),
+              ),
+            ),
+          Positioned(
+            left: pad,
+            top: 0,
+            height: height * .35,
+            child: Center(
+              child: Text(
+                'до обеда',
+                style: context.tt.titleLarge?.copyWith(
+                  fontSize: apple ? 21 : 23,
+                  color: ink,
+                  fontWeight: JournalType.heading,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: pad,
+            top: height * .25,
+            height: height * .46,
+            child: Row(
+              children: [
+                Text(
+                  '40',
+                  style: TextStyle(
+                    fontFamily: 'JournalTimerDigits',
+                    fontSize: height * (apple ? .46 : .49),
+                    height: 1,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'мин',
+                  style: context.tt.titleMedium?.copyWith(color: ink),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            left: pad,
+            bottom: height * .07,
+            height: apple ? 34 : 36,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: scheme.primary,
+                shape: const StadiumBorder(),
+              ),
+              child: Padding(
+                padding: const JournalInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: Text(
+                    'Пара № 2 · 11:50',
+                    style: context.tt.titleMedium?.copyWith(
+                      color: scheme.onPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return ExcludeSemantics(
+      child: MediaQuery.withNoTextScaling(
+        child: AspectRatio(
+          key: const ValueKey('widget-native-preview'),
+          aspectRatio: width / height,
+          child: FittedBox(
+            child: SizedBox(
+              width: width,
+              height: height,
+              child: apple
+                  ? ClipRSuperellipse(borderRadius: radius, child: body)
+                  : ClipRRect(borderRadius: radius, child: body),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

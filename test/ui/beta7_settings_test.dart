@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -76,6 +77,26 @@ Future<void> _reveal(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('Форма среднего виджета · $platform', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        await _mount(tester);
+        await tester.tap(find.text('Виджеты'));
+        await tester.pumpAndSettle();
+        final sample = find.byKey(const ValueKey('widget-native-preview'));
+        final apple = platform == TargetPlatform.iOS;
+        expect(tester.getSize(sample).aspectRatio, closeTo(apple ? 358 / 169 : 370 / 212, .001));
+        final clip = find.descendant(of: sample, matching: find.byType(apple ? ClipRSuperellipse : ClipRRect));
+        final radius = apple ? tester.widget<ClipRSuperellipse>(clip).borderRadius
+            : tester.widget<ClipRRect>(clip).borderRadius;
+        expect(radius, BorderRadius.circular(apple ? 27 : 42));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
+
   for (final brightness in Brightness.values) {
     testWidgets('Виджеты при 200% · $brightness', (tester) async {
       final store = await _mount(tester, size: const Size(320, 740),
