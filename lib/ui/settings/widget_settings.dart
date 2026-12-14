@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/palette.dart';
@@ -54,6 +57,7 @@ class WidgetSettingsPage extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
+                flex: 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -77,41 +81,50 @@ class WidgetSettingsPage extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Chip(
-                            label: Text(
-                              'мин',
-                              style: TextStyle(color: scheme.onPrimary),
+                          Text(
+                            'мин',
+                            style: context.tt.titleMedium?.copyWith(
+                              color: scheme.onPrimaryContainer,
                             ),
-                            backgroundColor: scheme.primary,
-                            side: BorderSide.none,
                           ),
                         ],
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: scheme.primary,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Padding(
+                          padding: const JournalInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            'Пара № 2 · 11:50',
+                            style: context.tt.labelLarge?.copyWith(
+                              color: scheme.onPrimary,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               if (store.widgetArt)
-                Transform.rotate(
-                  angle: 0.21,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Icon(
-                        Icons.brightness_7_rounded,
-                        size: 86,
-                        color: scheme.primary,
+                Flexible(
+                  flex: 2,
+                  child: FutureBuilder(
+                    future: _ClockArt.paths,
+                    builder: (_, snapshot) => AspectRatio(
+                      aspectRatio: 1,
+                      child: CustomPaint(
+                        painter: _ClockArt(scheme, snapshot.data ?? const []),
                       ),
-                      CircleAvatar(
-                        radius: 24,
-                        backgroundColor: scheme.tertiaryContainer,
-                        child: Icon(
-                          Icons.schedule_rounded,
-                          size: 44,
-                          color: scheme.onTertiaryContainer,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
             ],
@@ -123,7 +136,14 @@ class WidgetSettingsPage extends StatelessWidget {
           runSpacing: 4,
           children: [
             ChoiceChip(
-              label: const Text('Как в Journal'),
+              label: Text(
+                'Как в Journal',
+                style: context.tt.labelLarge?.copyWith(
+                  color: theme.isEmpty
+                      ? context.cs.onSecondaryContainer
+                      : context.cs.onSurface,
+                ),
+              ),
               selected: theme.isEmpty,
               onSelected: (_) => store.setWidgets(theme: ''),
             ),
@@ -174,4 +194,68 @@ class WidgetSettingsPage extends StatelessWidget {
       ],
     );
   }
+}
+
+// Те же контуры, что в WidgetKit и RemoteViews. См. scripts/widgets/art.py.
+class _ClockArt extends CustomPainter {
+  const _ClockArt(this.scheme, this.shapes);
+  final ColorScheme scheme;
+  final List<List<double>> shapes;
+  static final paths = rootBundle
+      .loadString('assets/widgets/countdown.json')
+      .then(
+        (text) => (jsonDecode(text) as List)
+            .map(
+              (row) =>
+                  (row as List).cast<num>().map((v) => v.toDouble()).toList(),
+            )
+            .toList(),
+      );
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final colors = [
+      scheme.primaryContainer,
+      scheme.onPrimaryContainer,
+      scheme.primary,
+      scheme.onPrimary,
+      scheme.tertiaryContainer,
+      scheme.onTertiaryContainer,
+    ];
+    canvas.save();
+    canvas.scale(size.width / 120, size.height / 120);
+    for (final a in shapes) {
+      final paint = Paint()..color = colors[a.first.toInt()];
+      if (a[1] < 0) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(a[2], a[3]),
+            width: a[4] * 2,
+            height: a[5] * 2,
+          ),
+          paint,
+        );
+        continue;
+      }
+      final path = Path()..moveTo(a[2], a[3]);
+      for (var i = 4; i < a.length; i += 2) {
+        path.lineTo(a[i], a[i + 1]);
+      }
+      if (a[1] == 0) {
+        path.close();
+      } else {
+        paint
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = a[1];
+      }
+      canvas.drawPath(path, paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ClockArt oldDelegate) =>
+      scheme != oldDelegate.scheme || shapes != oldDelegate.shapes;
 }

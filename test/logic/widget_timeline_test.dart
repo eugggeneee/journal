@@ -177,4 +177,70 @@ void main() {
     expect(reloaded.widgetTheme, '');
     reloaded.dispose();
   });
+
+  test('Все сочетания приватности и кабинетов переживают перезапуск', () async {
+    store.tasks.add(Task(id: 'abc', text: 'Текст задания', due: day));
+    for (final art in [true, false]) {
+      for (final rooms in [true, false]) {
+        for (final personal in [true, false]) {
+          store.setWidgets(
+            theme: 'red',
+            art: art,
+            rooms: rooms,
+            personal: personal,
+          );
+          final cards =
+              widgetTimeline(store, day).first['cards'] as WidgetCards;
+          expect(jsonEncode(cards).contains('Аудитория'), rooms);
+          expect(jsonEncode(cards).contains('Текст задания'), personal);
+          for (final key in [
+            'grades',
+            'recent',
+            'goal',
+            'note',
+            'limits',
+            'calendar',
+          ]) {
+            expect(cards[key]![1] == '•••', !personal, reason: key);
+          }
+          final restored = await AppStore.load();
+          expect(restored.widgetTheme, 'red');
+          expect(restored.widgetArt, art);
+          expect(restored.widgetRooms, rooms);
+          expect(restored.widgetPrivate, personal);
+          restored.dispose();
+        }
+      }
+    }
+  });
+
+  test('Обед внутри пары, продолжение и обед между парами', () {
+    store.setBellProfile(
+      kBellWeek,
+      const BellProfile(
+        lunchAfter: 1,
+        slots: {
+          1: BellSlot(start: 480, end: 600, breakStart: 525, breakEnd: 555),
+          2: BellSlot(start: 630, end: 730),
+        },
+      ),
+    );
+    final frames = widgetTimeline(store, day);
+    for (final (minute, reason, target) in [
+      (480, 'до обеда', '08:45'),
+      (525, 'до продолжения', '09:15'),
+      (555, 'до обеда', '10:00'),
+      (600, 'до пары', '10:30'),
+    ]) {
+      final frame = frames.firstWhere(
+        (f) =>
+            f['at'] ==
+            day.add(Duration(minutes: minute)).millisecondsSinceEpoch,
+      );
+      expect((frame['cards'] as WidgetCards)['countdown']!.take(2), [
+        reason,
+        target,
+      ]);
+    }
+  });
 }
