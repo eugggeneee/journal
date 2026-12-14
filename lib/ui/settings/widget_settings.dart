@@ -162,8 +162,8 @@ class _WidgetPreview extends StatelessWidget {
           ),
           Positioned(
             left: pad,
-            top: height * .25,
-            height: height * .46,
+            top: height * .16,
+            height: height * .60,
             child: Row(
               children: [
                 Text(
