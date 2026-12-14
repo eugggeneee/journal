@@ -27,6 +27,7 @@ private struct Schedule: TimelineProvider {
 
     func placeholder(in context: Context) -> Entry {
         let examples = [
+            "countdown": ["до обеда", "40", "Пара № 2 · 11:50"],
             "now": ["Математика", "11:50", "каб. 214 · до 11:50", "12:20 · Экономика · 305"],
             "bell": ["До звонка", "11:50", "Пара № 2"],
             "day": ["Сегодня","4","08:20 · Английский","10:10 · Математика","12:20 · Экономика","14:10 · Информатика"],
@@ -48,17 +49,38 @@ private struct Schedule: TimelineProvider {
             .appendingPathComponent("widgets.json")
         let data = url.flatMap { try? Data(contentsOf: $0) }
         let snapshot = data.flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
+        let style = snapshot.map { Snapshot(light: $0.light, dark: $0.dark, mode: $0.mode, art: $0.art, frames: []) }
         var entries: [Entry] = []
         func make(_ date: Date, _ frame: Snapshot.Frame?) -> Entry {
             let time = Date(timeIntervalSince1970: (frame?.until ?? 0) / 1000)
             let countdown = (key == "bell" || key == "now") && time > date
             let fallback = key.hasPrefix("add") ? [title,"+","Добавить"] : ["Journal","↗","Откройте приложение"]
-            return Entry(date: date, key: key, lines: frame?.cards[key] ?? fallback,
-                         end: countdown ? time : nil, snapshot: snapshot)
+            var lines = frame?.cards[key] ?? fallback
+            if key == "countdown", time > date, frame?.cards[key] != nil {
+                let left = Int(ceil(time.timeIntervalSince(date) / 60))
+                lines[1] = left > 60 ? String(format: "%d:%02d", left / 60, left % 60) : String(left)
+            }
+            return Entry(date: date, key: key, lines: lines,
+                         end: countdown ? time : nil, snapshot: style)
         }
         let frames = snapshot?.frames ?? []
         let ms = now.timeIntervalSince1970 * 1000
-        entries.append(make(now, frames.last { $0.at <= ms }))
+        let current = frames.last { $0.at <= ms }
+        entries.append(make(now, current))
+        if key == "countdown" {
+            // Minute-aligned entries preserve the home card's 61 → 1:01, 60 → 60 rule.
+            for frame in frames where frame.at > ms || frame.at == current?.at {
+                let start = max(ms, frame.at)
+                if start > ms { entries.append(make(Date(timeIntervalSince1970: start / 1000), frame)) }
+                var tick = (floor(start / 60000) + 1) * 60000
+                while tick < frame.until && entries.count < 150 {
+                    entries.append(make(Date(timeIntervalSince1970: tick / 1000), frame))
+                    tick += 60000
+                }
+                if entries.count >= 150 { break }
+            }
+            return entries
+        }
         for frame in frames where frame.at > ms {
             let entry = make(Date(timeIntervalSince1970: frame.at / 1000), frame)
             if let last = entries.last, entry.lines == last.lines && entry.end == last.end { continue }
@@ -72,21 +94,46 @@ private struct Schedule: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        completion(Timeline(entries: timeline(), policy: .atEnd))
+        let entries = timeline()
+        let policy: TimelineReloadPolicy = key == "countdown" && entries.count >= 150
+            ? .after(entries[entries.count - 20].date) : .atEnd
+        completion(Timeline(entries: entries, policy: policy))
     }
 }
 
-private struct Rosette: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        for i in 0...200 {
-            let angle = Double(i) * .pi / 100
-            let radius = min(rect.width, rect.height) * (0.46 + 0.04 * cos(angle * 10))
-            let point = CGPoint(x: rect.midX + cos(angle) * radius, y: rect.midY + sin(angle) * radius)
-            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
-        }
-        path.closeSubpath()
-        return path
+private struct PaperArt: View {
+    let key: String
+    let color: (Int) -> Color
+    private static let library: [String: [[CGFloat]]] = {
+        guard let url = Bundle.main.url(forResource: "journal-art", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: [[CGFloat]]].self, from: data)) ?? [:]
+    }()
+
+    var body: some View {
+        Canvas { context, size in
+            context.scaleBy(x: size.width / 120, y: size.height / 120)
+            for a in Self.library[key] ?? [] {
+                let paint = GraphicsContext.Shading.color(color(Int(a[0])))
+                if a[1] < 0 {
+                    let box = CGRect(x: a[2]-a[4], y: a[3]-a[5], width: a[4]*2, height: a[5]*2)
+                    context.fill(Path(ellipseIn: box), with: paint)
+                } else {
+                    var path = Path()
+                    path.move(to: CGPoint(x: a[2], y: a[3]))
+                    for i in stride(from: 4, to: a.count, by: 2) {
+                        path.addLine(to: CGPoint(x: a[i], y: a[i+1]))
+                    }
+                    if a[1] == 0 {
+                        path.closeSubpath()
+                        context.fill(path, with: paint)
+                    } else {
+                        context.stroke(path, with: paint,
+                            style: StrokeStyle(lineWidth: a[1], lineCap: .round, lineJoin: .round))
+                    }
+                }
+            }
+        }.accessibilityHidden(true)
     }
 }
 
@@ -98,18 +145,27 @@ private struct StudyView: View {
 
     private var role: Int {
         switch entry.key {
-        case "grades","recent","calendar","addGrade": return 2
+        case "grades","recent","calendar","addGrade","bell": return 2
         case "tasks","note","goal","deadline","add": return 4
         case "day","tomorrow","limits": return 6
         default: return 0
         }
     }
+    private var accent: Int { role == 2 ? 0 : 2 }
     private var full: Bool { rendering == .fullColor }
+    private var illustrated: Bool { entry.snapshot?.art ?? true }
+    private var countdown: Bool { entry.key == "countdown" && entry.lines[1].first?.isNumber == true }
+    private var minutes: Bool { countdown && !entry.lines[1].contains(":") }
     private func color(_ index: Int) -> Color {
-        guard full, let s = entry.snapshot else {
-            return index % 2 == 0 ? .indigo.opacity(0.19) : .primary
+        guard full else {
+            return index % 2 == 0 ? .primary.opacity(0.16) : .primary
         }
-        let palette = s.mode == 2 || (s.mode == 0 && scheme == .dark) ? s.dark : s.light
+        let palette: [UInt32]
+        if let s = entry.snapshot {
+            palette = s.mode == 2 || (s.mode == 0 && scheme == .dark) ? s.dark : s.light
+        } else {
+            palette = [4291613942,4281811833,4283390866,4294967295,4294957043,4284235094,4294703359,4279966497]
+        }
         guard palette.indices.contains(index) else { return .primary }
         let rgb = palette[index]
         return Color(red: Double(rgb >> 16 & 255) / 255, green: Double(rgb >> 8 & 255) / 255,
@@ -117,6 +173,7 @@ private struct StudyView: View {
     }
     private var symbol: String {
         switch entry.key {
+        case "countdown": return "clock"
         case "now","bell","finish": return "alarm.fill"
         case "next": return "door.left.hand.open"
         case "tasks","deadline","add": return "checklist"
@@ -126,7 +183,23 @@ private struct StudyView: View {
         default: return "star.fill"
         }
     }
-    private var timer: some View {
+
+    private func drawing(_ size: CGFloat) -> some View {
+        Group {
+            if full { PaperArt(key: entry.key, color: color) }
+            else {
+                // In accented and clear modes overlapping opaque fills fuse into a single silhouette.
+                ZStack {
+                    Circle().strokeBorder(.primary.opacity(0.6), style: StrokeStyle(
+                        lineWidth: size*0.055, lineCap: .round, dash: [1, size*0.122]))
+                    Image(systemName: symbol).resizable().scaledToFit().padding(size*0.22)
+                        .rotationEffect(.degrees(12))
+                }
+            }
+        }.frame(width: size, height: size).widgetAccentable().accessibilityHidden(true)
+    }
+
+    private func value(_ size: CGFloat) -> some View {
         Group {
             if let end = entry.end {
                 Text(timerInterval: entry.date...end, countsDown: true).monospacedDigit()
@@ -134,76 +207,120 @@ private struct StudyView: View {
                 Text(entry.lines[1])
             }
         }
-        .lineLimit(1).minimumScaleFactor(0.36)
+        .font(countdown ? .custom("JournalTimerDigits-Regular", fixedSize: size) :
+            .system(size: size, weight: .black, design: .rounded))
+        .lineLimit(1).minimumScaleFactor(0.24).widgetAccentable()
     }
-    private var emblem: some View {
-        ZStack {
-            if full { Rosette().fill(color(role == 2 ? 0 : 2)) }
-            else { Rosette().stroke(Color.primary.opacity(0.65), lineWidth: 2) }
-            Image(systemName: symbol).resizable().scaledToFit()
-                .foregroundStyle(color(role == 2 ? 1 : 3))
-                .padding(15).rotationEffect(.degrees(12))
+
+    private func rows(_ labels: [String], height: CGFloat) -> some View {
+        ForEach(labels.indices, id: \.self) { i in
+            let current = labels[i].hasPrefix("▸ ")
+            let fill = current ? 2 : (role == 0 ? 6 : 0)
+            HStack(spacing: 9) {
+                Circle().fill(color(current ? 4 : 2)).frame(width: 7,height: 7)
+                Text(current ? String(labels[i].dropFirst(2)) : labels[i])
+                    .font(.system(size: min(17,height*0.46), weight: .semibold, design: .rounded))
+                    .lineLimit(1).minimumScaleFactor(0.72)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(color(fill+1)).padding(.horizontal,13)
+            .frame(height: height).background(color(fill), in: Capsule())
         }
-        .frame(width: 66, height: 66)
-        .widgetAccentable()
     }
+
     private var regular: some View {
         let small = family == .systemSmall
-        let large = family == .systemLarge
-        let list = ["tasks","day","tomorrow","recent","calendar","note"].contains(entry.key)
+        let large = family == .systemLarge || family == .systemExtraLarge
+        let list = ["tasks","day","tomorrow","calendar","note"].contains(entry.key)
             && entry.lines.count > 3 && !small
-        let offset = list && entry.key != "tasks" ? 2 : 3
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(entry.lines[0]).font(.headline).lineLimit(1).minimumScaleFactor(0.65)
-                Spacer(minLength: 2)
-                if (entry.snapshot?.art ?? true) && (small || list) {
-                    Image(systemName: symbol).widgetAccentable()
+        let offset = list && !["tasks","calendar"].contains(entry.key) ? 2 : 3
+        let labels = Array(entry.lines.dropFirst(offset).prefix(large ? 6 : (list ? 3 : 0)))
+        return GeometryReader { geo in
+            let h = geo.size.height
+            let w = geo.size.width
+            let step: CGFloat = min(large ? 44.0 : 33.0, (h - (list ? 68 : 154)) / CGFloat(max(1,labels.count)))
+            let top = h - step * CGFloat(labels.count)
+            let short = entry.lines[1].count <= 3 && entry.end == nil
+            let corner = small && !short
+            let side: CGFloat = !illustrated ? 0 : list ? min(top*0.82, 72) :
+                small ? (corner ? w*0.26 : w*0.43) : min(top*0.90,w*0.43)
+            let pad = min(w*0.105, 21)
+            let space = w - pad*2
+            let span = space - (corner ? 0 : max(0,side-pad*0.48))
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    if illustrated {
+                        drawing(side)
+                            .position(x: list ? pad*0.64+side/2 : w-pad*0.35-side/2,
+                                      y: corner ? side/2+6 : top*0.49)
+                    }
+                    if list {
+                        HStack {
+                            Text(entry.lines[0]).font(.system(size: 20,weight: .bold,design:.rounded))
+                            Spacer(minLength: 3)
+                            Text(entry.lines[1]).font(.headline.bold())
+                                .foregroundStyle(color(accent+1))
+                                .padding(.horizontal,14).padding(.vertical,5)
+                                .background(color(accent),in:Capsule()).widgetAccentable()
+                        }.lineLimit(1).minimumScaleFactor(0.6)
+                            .padding(.leading,pad+side).padding(.trailing,pad).frame(height:top)
+                    } else {
+                        Text(entry.lines[0])
+                            .font(.system(size: min(top*0.125,small ? 16 : 21), weight: .bold, design:.rounded))
+                            .lineLimit(1).minimumScaleFactor(0.65)
+                            .frame(width:small && short ? space : space-max(0,side-pad*0.48),
+                                   height:top*0.35,alignment:.leading).padding(.leading,pad)
+                        HStack(spacing: 4) {
+                            value(top*(countdown ? 0.53 : 0.43))
+                            if minutes && span > 110 {
+                                Text("мин").font(.subheadline.bold()).fixedSize()
+                            }
+                        }.frame(width:span,height:top,alignment:.leading).padding(.leading,pad)
+                        Text(entry.lines[2])
+                            .font(.system(size:min(16,top*0.096),weight:.bold,design:.rounded))
+                            .lineLimit(1).minimumScaleFactor(0.66)
+                            .foregroundStyle(color(accent+1))
+                            .padding(.horizontal,11).frame(height:min(36,top*0.20))
+                            .background(color(accent),in:Capsule())
+                            .frame(width:small ? space : span+side*0.22,height:top*0.34,alignment:.leading)
+                            .offset(x:pad,y:top*0.66)
+                    }
+                }.frame(width:w,height:top,alignment:.topLeading)
+                if !labels.isEmpty {
+                    VStack(spacing:4) { rows(labels,height:step-4) }
+                        .padding(.horizontal,13).offset(y:-6)
                 }
-                if list { Text(entry.lines[1]).font(.headline.bold()).widgetAccentable() }
             }
-            if !list {
-                HStack(spacing: 5) {
-                    timer.font(.system(size: small ? 48 : 58, weight: .black, design: .rounded))
-                        .widgetAccentable()
-                    Spacer(minLength: 0)
-                    if !small && (entry.snapshot?.art ?? true) { emblem }
-                }
-                Text(entry.lines[2]).font(.subheadline.bold()).lineLimit(2).minimumScaleFactor(0.73)
-            }
-            if large || list {
-                let rows = Array(entry.lines.dropFirst(offset).prefix(large ? 6 : 2))
-                ForEach(rows.indices, id: \.self) { i in
-                    Text(rows[i]).font(.subheadline.weight(.semibold))
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                        .background(color(role + 1).opacity(0.09), in: Capsule())
-                }
-            }
-            Spacer(minLength: 0)
         }
-        .foregroundStyle(color(role + 1))
-        .privacySensitive(!["bell","finish","add","addGrade"].contains(entry.key))
+        .foregroundStyle(color(role+1))
+        .privacySensitive(!["countdown","bell","finish","add","addGrade"].contains(entry.key))
     }
     var body: some View {
         Group {
             switch family {
             case .accessoryInline:
-                Label("\(entry.lines[0]) · \(entry.lines[1])", systemImage: symbol)
+                Text("\(entry.lines[1])\(minutes ? " мин" : "") · \(entry.lines[0])")
             case .accessoryCircular:
                 ZStack {
                     AccessoryWidgetBackground()
-                    VStack(spacing: 1) {
-                        Image(systemName: symbol).font(.caption2)
-                        timer.font(.headline.bold()).multilineTextAlignment(.center)
-                    }.padding(4)
+                    VStack(spacing: 0) {
+                        if illustrated && !countdown { Image(systemName: symbol).font(.caption2) }
+                        value(countdown ? 34 : 19).multilineTextAlignment(.center)
+                        if minutes { Text("мин").font(.caption2.bold()) }
+                    }.padding(5)
                 }
             case .accessoryRectangular:
-                VStack(alignment: .leading) {
-                    Label(entry.lines[0], systemImage: symbol).font(.headline)
-                    timer.font(.headline.bold())
-                    Text(entry.lines[2]).font(.caption)
-                }.lineLimit(1).minimumScaleFactor(0.75)
+                VStack(alignment:.leading,spacing:0) {
+                    HStack(spacing:4) {
+                        if illustrated { Image(systemName:symbol).widgetAccentable() }
+                        Text(entry.lines[0])
+                    }.font(.caption.bold())
+                    HStack(spacing:4) {
+                        value(countdown ? 36 : 24)
+                        if minutes { Text("мин").font(.caption.bold()) }
+                    }
+                    if !countdown { Text(entry.lines[2]).font(.caption2) }
+                }.lineLimit(1).minimumScaleFactor(0.70).frame(maxWidth:.infinity,alignment:.leading)
             default: regular
             }
         }
@@ -216,11 +333,12 @@ private struct CardWidget {
     let key: String
     let title: String
     @MainActor var configuration: some WidgetConfiguration {
-        let lock = ["bell","finish","deadline","add","addGrade"].contains(key)
-        let home: [WidgetFamily] = [.systemSmall,.systemMedium,.systemLarge]
+        let lock = ["countdown","bell","finish","deadline","add","addGrade"].contains(key)
+        let home: [WidgetFamily] = [.systemSmall,.systemMedium,.systemLarge,.systemExtraLarge]
         return StaticConfiguration(kind: "Journal." + key, provider: Schedule(key: key, title: title)) {
             StudyView(entry: $0)
         }
+        .contentMarginsDisabled()
         .configurationDisplayName(Text(title))
         .description(Text("Journal · " + title))
         .supportedFamilies(lock ? home + [.accessoryInline,.accessoryCircular,.accessoryRectangular] : home)

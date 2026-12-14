@@ -1,6 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/core/palette.dart';
+import 'package:journal/ui/app/widget_sync.dart';
+import 'package:journal/ui/theme/app_theme.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/widget_timeline.dart';
@@ -79,5 +83,98 @@ void main() {
     }
     store.setWidgets(personal: true);
     expect(jsonEncode(widgetTimeline(store, day)), contains('Личное задание'));
+  });
+  test('Отсчёт дня совпадает с карточкой до и после границы', () {
+    final frames = widgetTimeline(store, day);
+    for (final (minute, reason, target) in [
+      (499, 'до начала', 500),
+      (500, 'до перерыва', 545),
+      (544, 'до перерыва', 545),
+      (545, 'до продолжения', 555),
+      (555, 'до конца пары', 600),
+      (600, 'до пары', 610),
+      (610, 'до конца занятий', 710),
+      (710, 'Пары окончены', 0),
+    ]) {
+      final frame = frames.lastWhere(
+        (f) =>
+            (f['at'] as int) <=
+            day.add(Duration(minutes: minute)).millisecondsSinceEpoch,
+      );
+      final card = (frame['cards'] as WidgetCards)['countdown']!;
+      expect(card.first, reason);
+      expect(
+        frame['until'],
+        target == 0
+            ? 0
+            : day.add(Duration(minutes: target)).millisecondsSinceEpoch,
+      );
+      expect(card.join(), isNot(contains('Предмет')));
+      expect(card.join(), isNot(contains('Аудитория')));
+    }
+  });
+
+  testWidgets('Палитры, режим, настройки и повторная синхронизация', (
+    tester,
+  ) async {
+    final sync = WidgetSync();
+    addTearDown(sync.dispose);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final sent = <Map<String, dynamic>>[];
+    bool ok = false;
+    messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+      sent.add(jsonDecode(call.arguments as String));
+      return ok;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+    );
+    store.settings.themeColor = 'red';
+    sync.schedule(store, immediate: true);
+    await tester.pump();
+    expect(WidgetSync.available.value, false);
+    ok = true;
+    sync.schedule(store, immediate: true);
+    await tester.pump();
+    expect(sent.length, 2);
+    expect(WidgetSync.available.value, true);
+    for (final choice in [...AppPalette.choices.map((e) => e.id), '']) {
+      store.setWidgets(theme: choice);
+      for (final mode in [0, 1, 2]) {
+        store.settings.themeMode = mode;
+        store.setWidgets(art: mode != 1, rooms: mode == 2, personal: mode == 0);
+        sync.schedule(store);
+        sync.schedule(store, immediate: true);
+        await tester.pump();
+        final payload = sent.last;
+        expect(payload['art'], mode != 1);
+        expect(payload['mode'], mode);
+        for (final brightness in Brightness.values) {
+          final s = AppTheme.schemeFor(
+            choice.isEmpty ? 'red' : choice,
+            brightness,
+          );
+          expect(
+            payload[brightness.name],
+            [
+              s.primaryContainer,
+              s.onPrimaryContainer,
+              s.primary,
+              s.onPrimary,
+              s.tertiaryContainer,
+              s.onTertiaryContainer,
+              s.surface,
+              s.onSurface,
+            ].map((c) => c.toARGB32()).toList(),
+          );
+        }
+      }
+    }
+    final reloaded = await AppStore.load();
+    expect(reloaded.widgetArt, true);
+    expect(reloaded.widgetPrivate, false);
+    expect(reloaded.widgetRooms, true);
+    expect(reloaded.widgetTheme, '');
+    reloaded.dispose();
   });
 }

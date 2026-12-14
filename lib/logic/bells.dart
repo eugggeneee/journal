@@ -228,3 +228,35 @@ String? gapBetween(BellProfile p, int from, int to) {
   if (minutes == null) return null;
   return '${p.isLunchAfter(from) ? 'Обед' : 'Перерыв'} ${spanText(minutes)}';
 }
+
+/// Единая граница отсчёта для главной карточки и виджетов.
+/// На первой половине пары считаем до паузы, а не до конца второй.
+({int left, String reason}) dayCountdown(
+  BellProfile profile,
+  DayClock clock,
+  int minute, {
+  required bool hasNext,
+}) {
+  final bell = clock.pair == null ? null : profile[clock.pair!];
+  if (clock.phase == DayPhase.lesson &&
+      bell != null &&
+      bell.hasBreak &&
+      minute < bell.breakStart!) {
+    return (
+      left: bell.breakStart! - minute,
+      reason: bell.lunchInside ? 'до обеда' : 'до перерыва',
+    );
+  }
+  return (
+    left: clock.left,
+    reason: switch (clock.phase) {
+      DayPhase.lesson when !hasNext => 'до конца занятий',
+      DayPhase.lesson =>
+        profile.isLunchAfter(clock.pair!) ? 'до обеда' : 'до конца пары',
+      DayPhase.innerBreak => 'до продолжения',
+      DayPhase.gap => 'до пары',
+      DayPhase.before => 'до начала',
+      _ => '',
+    },
+  );
+}

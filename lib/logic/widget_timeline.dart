@@ -1,6 +1,7 @@
 import '../core/dates.dart';
 import '../data/models.dart';
 import '../data/store.dart';
+import 'bells.dart';
 import 'forecast.dart';
 import 'limits.dart';
 import 'schedule/day_rules.dart';
@@ -163,6 +164,7 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
         if (b.hasBreak) ...[b.breakStart!, b.breakEnd!],
       ]);
     }
+    final numbers = lessons.map((s) => s.number).toList();
     for (final minute in (times.toList()..sort())) {
       final date = DateTime(day.year, day.month, day.day, 0, minute);
       final cards = {...base};
@@ -186,13 +188,19 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
           : 'Пары окончены';
       int until = 0;
       if (first != null && bell != null) {
-        final end = split
-            ? bell.breakEnd!
-            : !live
-            ? bell.start
-            : bell.hasBreak && minute < bell.breakStart!
-            ? bell.breakStart!
-            : bell.end;
+        final clock = dayClock(bells, numbers, minute);
+        final countdown = dayCountdown(
+          bells,
+          clock,
+          minute,
+          hasNext: numbers.any((n) => n > (clock.pair ?? 0)),
+        );
+        final end = minute + countdown.left;
+        cards['countdown'] = [
+          countdown.reason,
+          fmtMin(end),
+          'Пара № ${first.number} · ${fmtMin(end)}',
+        ];
         until = DateTime(
           day.year,
           day.month,
@@ -228,6 +236,7 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
               ? 'Расписание'
               : 'Завтра в ${start(tomorrow, nextDay.first)}',
         ];
+        cards['countdown'] = [rest, '—', 'Journal'];
         cards['bell'] = [rest, '—', 'Journal'];
       }
       cards['next'] = next == null

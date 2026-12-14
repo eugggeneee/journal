@@ -5,9 +5,12 @@ import re
 import shutil
 import sys
 
+from art import resources
+
 HERE = Path(__file__).parent
 ROOT = HERE.parent.parent
 CARDS = {
+    'countdown': 'Отсчёт дня',
     'now': 'Текущая пара', 'bell': 'До звонка', 'next': 'Следующий кабинет',
     'day': 'Расписание', 'finish': 'До конца занятий', 'tomorrow': 'Завтра',
     'tasks': 'Задания', 'deadline': 'Сдать сегодня', 'note': 'Пометки',
@@ -19,6 +22,7 @@ CARDS = {
 
 def android():
     root = ROOT / 'android/app/src/main'
+    resources(root / 'assets', CARDS)
     activity = next((root / 'kotlin').rglob('MainActivity.kt'))
     code = activity.read_text()
     hook = 'super.configureFlutterEngine(flutterEngine)'
@@ -36,7 +40,7 @@ def android():
     receivers = []
     for key, title in CARDS.items():
         name = 'Journal' + key[0].upper() + key[1:]
-        width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tasks') else (4,2) if key == 'now' else (2,2)
+        width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tasks') else (4,2) if key in ('now', 'countdown') else (2,2)
         (res / f'xml/journal_{key.lower()}.xml').write_text(f'''<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="{width * 70 - 30}dp" android:minHeight="{height * 70 - 30}dp"
     android:targetCellWidth="{width}" android:targetCellHeight="{height}"
@@ -60,6 +64,7 @@ def ios():
     runner = root / 'Runner'
     folder = root / 'JournalWidgets'
     folder.mkdir(exist_ok=True)
+    resources(folder, CARDS)
     swift = (HERE / 'JournalWidgets.swift').read_text()
     # WidgetBundleBuilder on earlier SDKs has a limited number of children.
     keys = list(CARDS.items())
@@ -85,7 +90,7 @@ private struct {name}: Widget {{
     group = {'com.apple.security.application-groups':['group.eugggeneee.journal']}
     for directory in (runner,folder):
         (directory/'Widgets.entitlements').write_bytes(plistlib.dumps(group))
-    info = dict(CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
+    info = dict(UIAppFonts=['JournalTimerDigits-Regular.ttf'], CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
                 CFBundlePackageType='XPC!', CFBundleExecutable='$(EXECUTABLE_NAME)',
                 CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion='6.0',
                 CFBundleShortVersionString='$(FLUTTER_BUILD_NAME)', CFBundleVersion='$(FLUTTER_BUILD_NUMBER)',

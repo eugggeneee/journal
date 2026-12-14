@@ -17,9 +17,9 @@ class WidgetSync {
 
   void dispose() => _timer?.cancel();
 
-  void schedule(AppStore store) {
+  void schedule(AppStore store, {bool immediate = false}) {
     _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 150), () async {
+    Future<void> sync() async {
       final theme = store.widgetTheme.isEmpty
           ? store.settings.themeColor
           : store.widgetTheme;
@@ -46,13 +46,22 @@ class WidgetSync {
       });
       if (data == _last) return;
       try {
-        available.value = await channel.invokeMethod<bool>('sync', data);
-        if (available.value == true) _last = data;
+        _last = data;
+        final ok = await channel.invokeMethod<bool>('sync', data);
+        if (_last == data) available.value = ok == true;
       } on MissingPluginException {
-        available.value = false;
+        if (_last == data) available.value = false;
       } on PlatformException {
-        available.value = false;
+        if (_last == data) available.value = false;
+      } finally {
+        if (_last == data && available.value != true) _last = null;
       }
-    });
+    }
+
+    if (immediate) {
+      unawaited(sync());
+    } else {
+      _timer = Timer(const Duration(milliseconds: 150), sync);
+    }
   }
 }

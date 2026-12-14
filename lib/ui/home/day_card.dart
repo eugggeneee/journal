@@ -85,23 +85,12 @@ class DayCard extends StatelessWidget {
         clock.phase == DayPhase.lesson || clock.phase == DayPhase.innerBreak;
     final focus = inLesson ? current : next;
     final bell = current == null ? null : profile[current.number];
-    final beforeBreak =
-        clock.phase == DayPhase.lesson &&
-        bell != null &&
-        bell.hasBreak &&
-        minute < bell.breakStart!;
-    final left = beforeBreak ? bell.breakStart! - minute : clock.left;
-    final reason = switch (clock.phase) {
-      DayPhase.lesson when beforeBreak =>
-        bell.lunchInside ? 'до обеда' : 'до перерыва',
-      DayPhase.lesson when next == null => 'до конца занятий',
-      DayPhase.lesson =>
-        profile.isLunchAfter(current!.number) ? 'до обеда' : 'до конца пары',
-      DayPhase.innerBreak => 'до продолжения',
-      DayPhase.gap => 'до пары',
-      DayPhase.before => 'до начала',
-      _ => '',
-    };
+    final (:left, :reason) = dayCountdown(
+      profile,
+      clock,
+      minute,
+      hasNext: next != null,
+    );
     final caption = switch (clock.phase) {
       DayPhase.lesson => 'Идёт сейчас',
       DayPhase.innerBreak =>

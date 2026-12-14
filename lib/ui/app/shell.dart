@@ -86,6 +86,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _lifecycle = AppLifecycleListener(
+      onInactive: () => _widgets.schedule(StoreScope.of(context), immediate: true),
       onResume: () {
         _widgets.schedule(StoreScope.of(context));
         _openWidget();

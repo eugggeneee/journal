@@ -58,19 +58,34 @@ class WidgetSettingsPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'До звонка',
+                      'до обеда',
                       style: context.tt.titleMedium?.copyWith(
                         color: scheme.onPrimaryContainer,
                       ),
                     ),
                     FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        '40 мин',
-                        style: context.tt.displaySmall?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          color: scheme.primary,
-                        ),
+                      child: Row(
+                        children: [
+                          Text(
+                            '40',
+                            style: TextStyle(
+                              fontFamily: 'JournalTimerDigits',
+                              fontSize: 82,
+                              height: 1,
+                              color: scheme.onPrimaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Chip(
+                            label: Text(
+                              'мин',
+                              style: TextStyle(color: scheme.onPrimary),
+                            ),
+                            backgroundColor: scheme.primary,
+                            side: BorderSide.none,
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -79,10 +94,24 @@ class WidgetSettingsPage extends StatelessWidget {
               if (store.widgetArt)
                 Transform.rotate(
                   angle: 0.21,
-                  child: Icon(
-                    Icons.alarm_rounded,
-                    size: 64,
-                    color: scheme.primary,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(
+                        Icons.brightness_7_rounded,
+                        size: 86,
+                        color: scheme.primary,
+                      ),
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor: scheme.tertiaryContainer,
+                        child: Icon(
+                          Icons.schedule_rounded,
+                          size: 44,
+                          color: scheme.onTertiaryContainer,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],
@@ -132,7 +161,7 @@ class WidgetSettingsPage extends StatelessWidget {
           ),
         const SectionHeader('Как добавить'),
         const Text(
-          'Удерживайте свободное место на главном экране и выберите Journal в галерее виджетов. На экране блокировки доступность зависит от системы. В режиме тонирования iPhone цвет выбирает iOS.',
+          'Для отсчёта как на главной выберите «Отсчёт дня». Система может задерживать обновления. Удерживайте свободное место на главном экране и выберите Journal в галерее виджетов. На экране блокировки доступность зависит от системы. В режиме тонирования iPhone цвет выбирает iOS.',
         ),
         ValueListenableBuilder<bool?>(
           valueListenable: WidgetSync.available,

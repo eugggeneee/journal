@@ -12,7 +12,7 @@ adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 111
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 adb shell appwidget grantbind --package "$pkg" --user 0
 for mode in light dark; do
-  for page in 0 1 2 3; do
+  for page in 0 1 2 3 4; do
     adb logcat -c
     adb shell am start -S -W -n "$pkg/.GalleryActivity" --ei page "$page" --es mode "$mode"
     for i in {1..25}; do

@@ -7,7 +7,8 @@ struct WidgetGallery: App {
 
 private struct Board: View {
     private let keys = [["now","grades","next","tasks"],["day","recent","note","finish"],
-                        ["tomorrow","deadline","limits","goal"],["bell","add","addGrade","calendar"]]
+                        ["tomorrow","deadline","limits","goal"],["bell","add","addGrade","calendar"],
+                        Array(repeating:"countdown",count:4)]
     private let page = UserDefaults.standard.integer(forKey:"page")
     private let dark = UserDefaults.standard.string(forKey:"mode") == "dark"
     private let sample = try! JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: Bundle.main.url(forResource:"sample",withExtension:"json")!))
@@ -24,6 +25,12 @@ private struct Board: View {
         }
     }
 
+    private func lock(_ family: WidgetFamily) -> some View {
+        let entry = Entry(date:Date(),key:"countdown",lines:sample.frames[0].cards["countdown"]!,end:nil,snapshot:sample)
+        return StudyView(family:family,entry:entry)
+            .foregroundStyle(.white).frame(height:70)
+    }
+
     var body: some View {
         ZStack {
             LinearGradient(colors: dark ? [Color(red:0.36,green:0.24,blue:0.34),.black,.indigo] :
@@ -32,7 +39,16 @@ private struct Board: View {
             VStack(spacing:27) {
                 card(0)
                 HStack(spacing:20) { card(1,true);card(2,true) }
-                card(3)
+                if page == 4 {
+                    VStack(spacing:12) {
+                        Text("Экран блокировки").font(.headline)
+                        HStack(spacing:20) {
+                            lock(.accessoryCircular).frame(width:70).clipShape(Circle())
+                            lock(.accessoryRectangular).frame(width:166)
+                        }
+                        lock(.accessoryInline).font(.caption.bold())
+                    }.foregroundStyle(.white)
+                } else { card(3) }
             }.padding(.horizontal,22)
         }.preferredColorScheme(dark ? .dark : .light)
     }

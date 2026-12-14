@@ -78,9 +78,17 @@ object Widgets {
                 val options = mgr.getAppWidgetOptions(id)
                 val locked = options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) and
                     AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD != 0
-                val hidden = locked && key !in listOf("bell", "finish", "deadline", "add", "addGrade")
+                val hidden = locked && key !in listOf("countdown", "bell", "finish", "deadline", "add", "addGrade")
                 val card = frame?.optJSONObject("cards")?.optJSONArray(key)
+                val until=frame?.optLong("until") ?: 0L
                 val lines = when {
+                    key=="countdown" && card!=null && until>now -> {
+                        val left=(until-now+59999)/60000
+                        val value=if(left>60) "${left/60}:${(left%60).toString().padStart(2,'0')}" else "$left"
+                        val minute=(now/60000+1)*60000
+                        next=if(next>now) min(next,minute) else minute
+                        listOf(card.getString(0),value,card.getString(2))
+                    }
                     hidden -> listOf("Journal", "•••", "Разблокируйте")
                     key == "add" -> listOf("Задание", "+", "Добавить")
                     key == "addGrade" -> listOf("Отметка", "+", "Добавить")
@@ -89,8 +97,10 @@ object Widgets {
                 }
                 val colors = IntArray(8) { palette?.optLong(it)?.toInt() ?: if (it%2 == 0) Color.LTGRAY else Color.BLACK }
                 val timer = if (!hidden && (key == "bell" || key == "now")) frame?.optLong("until") ?: 0L else 0L
+                val dm=c.resources.displayMetrics
+                val budget=dm.widthPixels.toFloat()*dm.heightPixels*.68f
                 fun view(width: Int, height: Int): RemoteViews {
-                    val renderer = Panel(width.coerceIn(44,540),height.coerceIn(44,660),colors)
+                    val renderer = Panel(width.coerceIn(44,540),height.coerceIn(44,660),colors,budget,dm.density)
                     return renderer.draw(c,key,lines,data.optBoolean("art",true),timer)
                 }
                 val portrait = view(options.getInt("appWidgetMinWidth",160),options.getInt("appWidgetMaxHeight",140))
@@ -100,137 +110,174 @@ object Widgets {
         }
         val alarm = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val tick = PendingIntent.getBroadcast(c,0,Intent(c,JournalNow::class.java).setAction("journal.tick"),PendingIntent.FLAG_IMMUTABLE)
-        if (active && next > now) alarm.set(AlarmManager.RTC, next, tick) else alarm.cancel(tick)
+        when {
+            !active || next<=now -> alarm.cancel(tick)
+            android.os.Build.VERSION.SDK_INT<31 || alarm.canScheduleExactAlarms() ->
+                alarm.setExact(AlarmManager.RTC,next,tick)
+            else -> alarm.set(AlarmManager.RTC,next,tick)
+        }
     }
 
-    private class Panel(width: Int,height: Int,val colors: IntArray) {
+    private var drawings: JSONObject? = null
+    private var digits: Typeface? = null
+    private class Panel(width: Int,height: Int,val colors: IntArray, budget: Float, density: Float) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val scale = min(2.5f, sqrt(165000f / (w*h)))
+        // The binder limit applies to both orientations together (1.5 screens).
+        val scale = min(max(density, 3f), sqrt(budget / (w*h)))
         val image = Bitmap.createBitmap((w*scale).toInt(),(h*scale).toInt(),Bitmap.Config.ARGB_8888)
         val canvas = Canvas(image).apply { scale(scale,scale) }
-        val ink = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface=Typeface.create("sans-serif", Typeface.BOLD) }
-        val pad = min(18f,min(w,h)*.15f)
-        fun text(s:String,x:Float,y:Float,size:Float,maxWidth:Float,color:Int) {
+        val ink = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val bold=Typeface.create("sans-serif",Typeface.BOLD)
+        val black=Typeface.create("sans-serif-black",Typeface.NORMAL)
+        val pad=min(24f,min(w,h)*.123f)
+
+        fun label(s:String,x:Float,mid:Float,size:Float,span:Float,color:Int,
+                  face:Typeface=bold, floor:Float=.68f):Float {
+            ink.typeface=face
             ink.color=color
             ink.textSize=size
-            val label=TextUtils.ellipsize(s,ink,maxWidth.coerceAtLeast(1f),TextUtils.TruncateAt.END)
-            canvas.drawText(label.toString(),x,y,ink)
+            ink.textSize=size*(span/ink.measureText(s).coerceAtLeast(1f)).coerceIn(floor,1f)
+            val shown=TextUtils.ellipsize(s,ink,span.coerceAtLeast(1f),TextUtils.TruncateAt.END).toString()
+            val bounds=Rect()
+            ink.getTextBounds(shown,0,shown.length,bounds)
+            canvas.drawText(shown,x,mid-bounds.exactCenterY(),ink)
+            return ink.measureText(shown)
         }
-        fun flower(x:Float,y:Float,r:Float,key:String) {
+
+        fun capsule(x:Float,mid:Float,width:Float,height:Float,index:Int) {
+            ink.color=colors[index]
+            canvas.drawRoundRect(x,mid-height/2,x+width,mid+height/2,height/2,height/2,ink)
+        }
+
+        fun art(c:Context,key:String,x:Float,y:Float,side:Float) {
+            val library=drawings ?: JSONObject(c.assets.open("journal-art.json").bufferedReader().use { it.readText() })
+                .also { drawings=it }
+            val items=library.getJSONArray(key)
             canvas.save()
             canvas.translate(x,y)
-            canvas.rotate(13f)
-            ink.color=colors[2]
-            for (j in 0..9) {
-                canvas.rotate(36f)
-                canvas.drawCircle(0f,-r*.65f,r*.35f,ink)
-            }
-            canvas.drawCircle(0f,0f,r*.78f,ink)
-            ink.color=colors[3]
-            ink.strokeWidth=r*.1f
-            ink.strokeCap=Paint.Cap.ROUND
-            if (key in listOf("now","bell","finish","next","deadline")) {
-                canvas.drawCircle(0f,0f,r*.55f,ink)
-                canvas.drawLine(-r*.53f,-r*.43f,-r*.33f,-r*.6f,ink)
-                canvas.drawLine(r*.53f,-r*.43f,r*.33f,-r*.6f,ink)
-                ink.color=colors[2]
-                canvas.drawLine(0f,0f,-r*.18f,-r*.24f,ink)
-                canvas.drawLine(0f,0f,r*.28f,-r*.27f,ink)
-            } else if (key in listOf("tasks","note","add","day","tomorrow")) {
-                canvas.drawRoundRect(-r*.35f,-r*.49f,r*.35f,r*.49f,4f,4f,ink)
-                ink.color=colors[2]
-                for (j in -1..1) canvas.drawLine(-r*.16f,r*.2f*j,r*.16f,r*.2f*j,ink)
-            } else {
-                val path=Path()
-                for(j in 0..9) {
-                    val a=j*PI/5-PI/2
-                    val len=r*if(j%2==0) .59f else .29f
-                    val u=cos(a).toFloat()*len
-                    val v=sin(a).toFloat()*len
-                    if(j==0) path.moveTo(u,v) else path.lineTo(u,v)
+            canvas.scale(side/120,side/120)
+            for(i in 0 until items.length()){
+                val a=items.getJSONArray(i)
+                fun v(n:Int)=a.getDouble(n).toFloat()
+                ink.color=colors[a.getInt(0)]
+                val line=v(1)
+                if(line<0) {
+                    canvas.drawOval(v(2)-v(4),v(3)-v(5),v(2)+v(4),v(3)+v(5),ink)
+                } else {
+                    val path=Path()
+                    path.moveTo(v(2),v(3))
+                    for(j in 4 until a.length() step 2) path.lineTo(v(j),v(j+1))
+                    if(line==0f) path.close() else {
+                        ink.style=Paint.Style.STROKE
+                        ink.strokeWidth=line
+                    }
+                    canvas.drawPath(path,ink)
+                    ink.style=Paint.Style.FILL
                 }
-                canvas.drawPath(path,ink)
             }
             canvas.restore()
         }
 
-        fun draw(c:Context,key:String,lines:List<String>,art:Boolean,timer:Long):RemoteViews {
+        fun draw(c:Context,key:String,lines:List<String>,showArt:Boolean,timer:Long):RemoteViews {
             val rv=RemoteViews(c.packageName,R.layout.journal_widget)
             val role=when(key) {
-                "grades","calendar","recent","addGrade" -> 2
+                "grades","calendar","recent","addGrade","bell" -> 2
                 "tasks","goal","note","deadline","add" -> 4
                 "day","tomorrow","limits" -> 6
                 else -> 0
             }
             val fg=colors[role+1]
-            val radius=min(30f,min(w,h)*.46f)
+            val accent=if(role==2) 0 else 2
+            val radius=min(42f,min(w,h)*.23f)
             ink.color=colors[role]
             canvas.drawRoundRect(0f,0f,w,h,radius,radius,ink)
-            val list = key in listOf("day","tasks","tomorrow","calendar","note") &&
-                w>=205 && h>=122 && lines.size>3 && lines[1]!="•••"
-            val compact = w<104 || h<90
-            if(list) {
-                val offset=if(key=="tasks" || key=="calendar") 3 else 2
-                val count=min(lines.size-offset,((h-58)/35).toInt()).coerceAtLeast(1)
-                val step=min(50f,(h-61)/count)
-                text(lines[0],pad,35f,19f,w-125,fg)
-                ink.color=colors[2]
-                val pill=if(lines[1].length>3) 87f else 49f
-                canvas.drawRoundRect(w-pad-pill,12f,w-pad,44f,16f,16f,ink)
-                val length=lines[1].length
-                text(lines[1],w-pad-pill/2-length*4.7f,34f,16f,pill,colors[3])
-                for(i in 0 until count){
-                    val label=lines[offset+i]
-                    val selected=label.startsWith("▸")
-                    val y=52+i*step
-                    ink.color=colors[if(selected) 2 else 0]
-                    canvas.drawRoundRect(12f,y,w-12,y+step-4,15f,15f,ink)
-                    text(label,24f,y+step/2+3,min(16f,w*.049f),w-47,colors[if(selected) 3 else 1])
-                }
-                rv.setViewVisibility(R.id.countdown,View.GONE)
+            canvas.clipPath(Path().apply { addRoundRect(0f,0f,w,h,radius,radius,Path.Direction.CW) })
+            val compact=w<115 || h<94
+            val wide=w>=216 && w/h>1.18
+            val countdown=key=="countdown" && lines[1].firstOrNull()?.isDigit()==true
+            val list=key in listOf("day","tasks","tomorrow","calendar","note") &&
+                w>=214 && h>=122 && lines.size>3
+            val offset=if(list && key !in listOf("tasks","calendar")) 2 else 3
+            val rowCount=min((lines.size-offset).coerceAtLeast(0),
+                if(list) ((h-55)/32).toInt() else if(h>=235 && w>=172) ((h-155)/39).toInt() else 0)
+            val step=if(rowCount==0) 0f else min(if(list) 55f else 42f,(h-(if(list) 58 else 164))/rowCount)
+            val top=h-step*rowCount
+            val span=w-2*pad
+            val live=timer>System.currentTimeMillis() && w>=125 && android.os.Build.VERSION.SDK_INT>=24
+            if (list) {
+                val side=if(showArt) min(top*.83f,64f) else 0f
+                val mid=top*.5f
+                if(showArt) art(c,key,pad*.6f,mid-side/2,side)
+                val size=min(23f,top*.34f)
+                val chip=if(lines[1].length>3) 84f else 49f
+                capsule(w-pad-chip,mid,chip,size*1.65f,accent)
+                label(lines[1],w-pad-chip+if(chip>50) 9f else 15f,mid,size,chip-18,colors[accent+1],black)
+                label(lines[0],pad+side,mid,size,span-side-chip-6,fg,black)
             } else if(compact && key.startsWith("add")){
-                flower(w/2,h/2,min(w,h)*.43f,key)
-                rv.setViewVisibility(R.id.countdown,View.GONE)
+                val side=min(w,h)*.94f
+                if(showArt) art(c,key,(w-side)/2,(h-side)/2,side)
+                else label("+",w/2-side*.27f,h/2,side*.88f,side*.65f,fg,black)
             } else {
-                val rows=if(w<104) 0 else min((lines.size-3).coerceAtLeast(0),((h-121)/37).toInt().coerceAtLeast(0))
-                val top=h-rows*37
-                val tiny=compact
-                val available=w-2*pad
-                val icon=if (art && w>=204 && !tiny) min(47f,min(top*.31f,w*.135f)) else 0f
-                if(icon>0) flower(w-pad-icon,top*.49f,icon,key)
-                val span=available-icon*2.15f
-                val y=if(tiny && w>=185) top*.85f else if (tiny) top*.67f else top*.63f
-                val time=timer>System.currentTimeMillis() && w>=125 && android.os.Build.VERSION.SDK_INT>=24
-                if(tiny && w>=185 && !time){
-                    text(lines[0],pad,top*.38f,min(14f,top*.24f),span,fg)
-                } else if(!tiny) {
-                    text(lines[0],pad,top*.24f,min(19f,top*.15f),span,fg)
-                    text(lines[2],pad,top*.87f,min(16f,top*.13f),available,fg)
+                val short=lines[1].length<=3 && !live
+                val side=when {
+                    !showArt || compact -> 0f
+                    wide -> min(top*.9f,w*.43f)
+                    short -> min(top*.46f,w*.45f)
+                    else -> min(top*.27f,w*.26f)
                 }
-                if(time) {
+                val corner=!wide && !short
+                if(side>0) art(c,key,w-pad*.38f-side,if(corner) pad*.25f else top*.49f-side/2,side)
+                val midSpan=span-if(corner) 0f else max(0f,side-pad*.45f)
+                val titleSpan=span-if(!wide && short) 0f else max(0f,side-pad*.42f)
+                val tiny=compact && (w<135 || h<56)
+                if(!tiny) {
+                    label(lines[0],pad,top*(if(compact) .27f else .185f),
+                        min(23f,top*(if(compact) .24f else .137f)),titleSpan,fg)
+                }
+                if(!compact) {
+                    val chipHeight=min(36f,top*.205f)
+                    val font=chipHeight*.49f
+                    val limit=if(wide) midSpan+side*.22f else span
+                    ink.typeface=bold
+                    ink.textSize=font
+                    val chip=min(limit,ink.measureText(lines[2])+22)
+                    capsule(pad,top*.828f,chip,chipHeight,accent)
+                    label(lines[2],pad+11,top*.828f,font,chip-21,colors[accent+1])
+                }
+                if(live) {
                     val base=SystemClock.elapsedRealtime()+timer-System.currentTimeMillis()
                     rv.setChronometerCountDown(R.id.countdown,true)
                     rv.setChronometer(R.id.countdown,base,null,true)
                     rv.setTextColor(R.id.countdown,fg)
-                    rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,min(top*.36f,span/4.5f))
-                    val density=c.resources.displayMetrics.density
-                    rv.setViewPadding(R.id.countdown,(pad*density).toInt(),0,0,(rows*37*density).toInt())
+                    rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
+                        min(top*.36f,midSpan/(if(timer-System.currentTimeMillis()>=3600000) 3.9f else 2.95f)))
+                    val d=c.resources.displayMetrics.density
+                    rv.setViewPadding(R.id.countdown,(pad*d).toInt(),if(compact && !tiny) (h*.33f*d).toInt() else 0,0,(rowCount*step*d).toInt())
                 } else {
-                    val size=min(min(64f,if(tiny && w>=185) top*.41f else top*.46f),span/(max(1,lines[1].length)*.66f))
-                    if(art && !tiny && key in listOf("next","grades","recent","goal","limits","addGrade","add")){
-                        ink.typeface=Typeface.create("sans-serif-black",Typeface.NORMAL)
-                        if (w<204 && lines[1].length<=2) flower(w-35f,top*.53f,24f,key)
-                    }
-                    text(lines[1],pad,y,size,span,fg)
+                    val unit=countdown && !lines[1].contains(':') && midSpan>=110
+                    val face=if(countdown) digits ?: Typeface.createFromAsset(c.assets,"JournalTimerDigits-Regular.ttf")
+                        .also { digits=it } else black
+                    val mid=if(compact && !tiny) top*.67f else top*.50f
+                    val size=top*(if(tiny) .72f else if(compact) .47f else if(countdown) .54f else .45f)
+                    val length=label(lines[1],pad,mid,size,midSpan-if(unit) 37f else 0f,fg,face,.1f)
+                    if(unit) label("мин",pad+length+4,mid+min(size*.17f,17f),15f,33f,fg)
                 }
-                rv.setViewVisibility(R.id.countdown,if(time) View.VISIBLE else View.GONE)
-                for(j in 0 until rows) {
-                    val offset=top+j*37
-                    ink.color=colors[0]
-                    canvas.drawRoundRect(10f,offset-6,w-10,offset+27,15f,15f,ink)
-                    text(lines[3+j],19f,offset+16,14f,w-38,colors[1])
-                }
+            }
+            rv.setViewVisibility(R.id.countdown,if(live) View.VISIBLE else View.GONE)
+            for(i in 0 until rowCount) {
+                val item=lines[offset+i]
+                val selected=item.startsWith("▸")
+                val y=top+(i+.5f)*step-7f
+                val fill=if(selected) 2 else if(role==0) 6 else 0
+                capsule(pad*.59f,y,w-pad*1.18f,step-4,fill)
+                val dot=if(selected) 4 else 2
+                ink.color=colors[dot]
+                canvas.drawCircle(pad+5,y,if(selected) 5f else 3f,ink)
+                label(item.removePrefix("▸ "),pad+18,y,min(18f,step*.42f),span-19,colors[fill+1])
             }
             rv.setImageViewBitmap(R.id.card_art,image)
             rv.setContentDescription(R.id.card_art,lines.joinToString(". "))

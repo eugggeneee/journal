@@ -15,7 +15,7 @@ def verify(root, commit):
                     for finish in ['indigo','frost','lemongrass','obsidian'])
     expected.update(f'raw/{platform}-{mode}-{index}.png'
                     for platform in ['pixel','iphone']
-                    for mode in ['dark','light'] for index in range(4))
+                    for mode in ['dark','light'] for index in range(5))
     paths = list(root.rglob('*'))
     if root.is_symlink() or any(p.is_symlink() or (not p.is_dir() and not p.is_file()) for p in paths):
         raise ValueError('Invalid file type')

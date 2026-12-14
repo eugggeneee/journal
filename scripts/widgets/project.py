@@ -27,7 +27,12 @@ def embed(path: Path):
     obj('PBXSourcesBuildPhase',sources,f'buildActionMask = 2147483647; files = ({src_build}, ); runOnlyForDeploymentPostprocessing = 0;')
     obj('PBXCopyFilesBuildPhase',copy,f'buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = ({embed_build}, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0;')
     obj('PBXTargetDependency',dep,f'target = {target};')
-    obj('PBXNativeTarget',target,f'''buildConfigurationList = {configs}; buildPhases = ({sources}, );
+    for i, name in enumerate(('JournalTimerDigits-Regular.ttf','journal-art.json'), 13):
+        obj('PBXFileReference', uid(i), f'lastKnownFileType = file; path = "JournalWidgets/{name}"; sourceTree = SOURCE_ROOT;')
+        obj('PBXBuildFile', uid(i+2), f'fileRef = {uid(i)};')
+        before('				97C146F01CF9000F007C117D /* Runner */,','				'+uid(i)+',')
+    obj('PBXResourcesBuildPhase',uid(17),f'buildActionMask = 2147483647; files = ({uid(15)}, {uid(16)}, ); runOnlyForDeploymentPostprocessing = 0;')
+    obj('PBXNativeTarget',target,f'''buildConfigurationList = {configs}; buildPhases = ({sources}, {uid(17)}, );
             buildRules = (); dependencies = (); name = JournalWidgets; productName = JournalWidgets;
             productReference = {product}; productType = "com.apple.product-type.app-extension";''')
     for i,mode in enumerate(('Debug','Profile','Release'),10):

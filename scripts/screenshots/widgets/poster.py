@@ -1,4 +1,4 @@
-"""Build the two Journal posters from four device captures per theme, no drawn widget content."""
+"""Build the two Journal posters from five device captures per theme, no drawn widget content."""
 import hashlib
 import json
 import os
@@ -38,7 +38,7 @@ def poster(mode,beta):
     logo=Path('docs/logo-dark.png' if mode=='dark' else 'docs/logo.png')
     brand(canvas,Image.open(logo).convert('RGBA'),(144,80),ink,field,scheme['onPrimaryContainer'],beta)
     headline(draw,(135,303),'Виджеты',257,ink)
-    phones=[('pixel',1,456,1288),('iphone',0,1207,1460),('pixel',3,1995,1460),('iphone',2,2744,1288)]
+    phones=[('pixel',1,340,1140),('iphone',0,958,1260),('pixel',4,1600,1360),('iphone',2,2242,1260),('pixel',3,2860,1140)]
     for device,page,x,height in phones:
         screen=Image.open(capture/f'{device}-{mode}-{page}.png').convert('RGB')
         phone=(framed(screen,mode) if device=='iphone' else
@@ -58,7 +58,7 @@ def build():
     export(frames)
     for mode in ('light','dark'):
         for family,size in [('pixel',(1080,2424)),('iphone',(1206,2622))]:
-            for n in range(4):
+            for n in range(5):
                 name=f'{family}-{mode}-{n}.png'
                 with Image.open(capture/name) as image:
                     if image.size!=size or image.format!='PNG' or image.convert('L').getextrema()[1]-image.convert('L').getextrema()[0]<60:

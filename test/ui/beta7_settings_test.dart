@@ -90,6 +90,13 @@ void main() {
       await tap('Виджеты');
       expect(store.widgetTheme, isEmpty);
       expect(store.widgetPrivate, isFalse);
+      final red = find.byTooltip('Красная');
+      await _reveal(tester, red);
+      await tester.tap(red);
+      await tester.pumpAndSettle();
+      expect(store.widgetTheme, 'red');
+      await tap('Как в Journal');
+      expect(store.widgetTheme, isEmpty);
       await tap('Иллюстрации');
       expect(store.widgetArt, isFalse);
       await tap('Кабинеты');
