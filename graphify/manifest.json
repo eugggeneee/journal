@@ -1,6 +1,6 @@
 {
-  "commit": "8899fc606ab62914f1bcc95fb79300852e07ba68",
-  "date": "2026-12-14T14:17:31Z",
+  "commit": "4c3f5cef02a0533dc6190a6c9e6aac53bfc0b2a7",
+  "date": "2026-12-14T14:22:26Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -495,10 +495,11 @@
     "docs/design/icon-variants/journal-light-reference.png": "b4a3cf003cca254eeb54b5f4235942feb512a6c6",
     "docs/design/icon-variants/journal-tinted-reference.png": "1edcea84104270be0a249ade81235b293d07314b",
     "docs/design/icon-variants/journal-tinted.png": "813f6ffe5d5e99ce33e0f8c5eac86dcdf9acd52f",
-    "docs/designs/README.md": "5906dc56f85de029375cb0e7fe4d848bffad9247",
+    "docs/designs/README.md": "96139a4e35f37d7307ca30a6362fb019ee81402d",
+    "docs/designs/penpot/Journal-Update.png": "d4eb98ee48b52023e855b6bcbb19c02f3ce9b38d",
     "docs/designs/penpot/Journal-Widgets.png": "275a84e4ee7c77f30ca78eea65637b7e89b45cd2",
-    "docs/designs/penpot/Journal-beta.14-atlas.penpot": "73e0f8f0783033ceda3146cb234926cbf2be5086",
-    "docs/designs/penpot/README.md": "29fe79378e0452a190f1eff8f2b0158a5800be56",
+    "docs/designs/penpot/Journal-beta.14-atlas.penpot": "9339dbb9063329b74f1a05d9999bdb6ffdfe4c79",
+    "docs/designs/penpot/README.md": "6758678ef8c4c1efb0e3bdaa179132df646cc0e8",
     "docs/logo-dark.png": "f665020bfb118efd6ff10a7fe62d3f5d7555c34e",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
     "docs/readme/beta.svg": "39a6b267421aa8a8772b4a5ac472da9c65250488",
@@ -750,6 +751,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6"
   },
-  "treeSHA256": "5f2737fddf2f4e81935f3dd9918e0c5b6333fcb9e2cb644ae173060b94e03aff",
-  "graphSHA256": "3fa013e5bc75167a331aae39ed848ca6186caa85d68e18bbe069f5f8294c3a75"
+  "treeSHA256": "e507ee31920cecc4d45a996f8b7f548fca79000c77cc62c06377c417c6c74058",
+  "graphSHA256": "3f4841850a2557c5eb451d23c51be8e4a3bc7307d3162496775485749031635b"
 }
