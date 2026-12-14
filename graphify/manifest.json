@@ -1,6 +1,6 @@
 {
-  "commit": "a8461a13625db3b276a6a5ca227f2d6983e1a2d2",
-  "date": "2026-12-14T14:13:34Z",
+  "commit": "021ded460f37b603d8b04a1a02450639420032f5",
+  "date": "2026-12-14T14:16:58Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -638,7 +638,8 @@
     "scripts/release/altstore_feed.py": "4713b946e142836aeab1a5ff7c3c5a0e2e1ffdc8",
     "scripts/release/ipa_info.py": "64ca7e6d7b46c2e0d781d79277e78aa01d52d20c",
     "scripts/release/make-keystore.sh": "3529ae1f56216b990c032ea9eb0abb8cfe7a0236",
-    "scripts/release/prepare_ipa.sh": "8463c30f4e78ae2a2a0e6115eb5b41a8df2718e3",
+    "scripts/release/prepare_ipa.sh": "8cbe6b0ff29f008f6020cd9b0e560016b15b717d",
+    "scripts/release/verify_group.py": "937bbb6da55bc19422332f1c1e2f7e6bde03b50d",
     "scripts/screenshots/frame_finishes.py": "5042411a60008c7273bf2eef3df53c43db40be86",
     "scripts/screenshots/frame_orientation.py": "2b2c8964bb2665b7f037375b119b9a09e8104121",
     "scripts/screenshots/frames/ipad-a16.json": "f6e66b2ace730781b6cde2f1ba3d4f7a535cb9eb",
@@ -704,6 +705,7 @@
     "test/project/gallery_posters_test.py": "fe78acdbb8e6ec4b61d760346c4b7f093137ec80",
     "test/project/gallery_publication_test.py": "5e91e43e5dc468ec9bbd818afcbebb10d7dcd2d2",
     "test/project/ipa_info_test.py": "462ce5d701db824821058a1df48a6f720fa43db9",
+    "test/project/ipa_test.py": "7daeb115349b0d235748ab5606dec70d4f57fc30",
     "test/project/landscape_gallery_test.py": "7abb6be93408987bfd89ed8927bd405387dd941b",
     "test/project/native_frame_orientation_test.py": "635402e35db9091044167a0449c85cf5f4030eee",
     "test/project/palette_gallery_test.py": "a0df4332be2237ec9ae8aa770ee40af098670fad",
@@ -748,6 +750,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6"
   },
-  "treeSHA256": "8ec6a668c88aca3eba1aedf2cf7056148ee0bdc034a8af16c806207c2f05bcc0",
-  "graphSHA256": "7574515257fdfaef1d3beabc71d4acf5552bdb9b4f65223f159f621e3c80ab3c"
+  "treeSHA256": "5f2737fddf2f4e81935f3dd9918e0c5b6333fcb9e2cb644ae173060b94e03aff",
+  "graphSHA256": "9862dcb103a43c721b9850b8a71139028b37c9f300b16561307fa62425482fba"
 }
