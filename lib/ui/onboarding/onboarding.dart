@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/selectors.dart';
@@ -107,6 +108,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _finish();
       return;
     }
+    if (_page == _groupPage) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    }
     Haptics.selection();
     _go(_page + 1);
   }
@@ -170,7 +174,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                   _features(context),
                   _scheduleIntro(),
                   _recordsIntro(),
-                  _group(context, store),
+                  _aboveMessage(_group(context, store)),
                   _look(context, store),
                 ],
               ),
@@ -426,6 +430,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     ],
   );
 
+  Widget _aboveMessage(Widget child) => ValueListenableBuilder<double>(
+    valueListenable: feedbackHeight(context),
+    child: child,
+    builder: (context, occupied, child) => LayoutBuilder(
+      builder: (context, box) => AnimatedPadding(
+        duration: context.motion(Motion.short),
+        curve: Motion.standard,
+        padding: EdgeInsets.only(
+          bottom: math.min(occupied, math.max(0.0, box.maxHeight - 84)),
+        ),
+        child: child,
+      ),
+    ),
+  );
+
   Widget _group(BuildContext context, AppStore store) {
     final cs = context.cs;
     final group = store.settings.group;
@@ -438,10 +457,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             limits.maxWidth / scale < 210;
         // Низкий экран в альбомной ориентации: два обычных ряда
         // не помещаются из-за крупных подписей и системных полей.
-        final shortLandscape =
-            limits.maxHeight < 170 &&
-            limits.maxWidth >= 400 &&
-            limits.maxWidth < 440;
+        final shortLandscape = limits.maxHeight < 184;
         final sideBySide =
             compact && (limits.maxWidth >= 440 || shortLandscape);
         final actions = [
@@ -780,7 +796,7 @@ class _SetupTile extends StatelessWidget {
       color: onTap == null ? context.cs.onSurfaceVariant : context.cs.onSurface,
     );
     return SizedBox(
-      height: 88,
+      height: 68,
       child: Padding(
         padding: const JournalInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(

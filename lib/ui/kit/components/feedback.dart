@@ -1,8 +1,21 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';
 import '../foundation/journal_theme.dart';
+
+// Only screens with bottom-aligned controls subscribe. Measure the actual
+// content because the action moves onto a second line at large text sizes.
+class _FeedbackHeight extends ValueNotifier<double> {
+  _FeedbackHeight() : super(0);
+  int generation = 0;
+}
+
+final _heights = Expando<_FeedbackHeight>();
+
+ValueListenable<double> feedbackHeight(BuildContext context) =>
+    _heights[ScaffoldMessenger.of(context)] ??= _FeedbackHeight();
 
 enum FeedbackTone { info, success, problem }
 
@@ -61,7 +74,9 @@ void _showFeedback(
       : duration;
 
   messenger.clearSnackBars();
-  messenger.showSnackBar(
+  final height = _heights[messenger];
+  final generation = height == null ? null : ++height.generation;
+  final controller = messenger.showSnackBar(
     SnackBar(
       behavior: docked ? SnackBarBehavior.fixed : SnackBarBehavior.floating,
       width: wide ? 560 : null,
@@ -80,6 +95,13 @@ void _showFeedback(
       padding: const JournalInsets.symmetric(horizontal: 14, vertical: 8),
       content: LayoutBuilder(
         builder: (context, box) {
+          if (height != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (height.generation != generation || !context.mounted) return;
+              final measured = context.size?.height;
+              if (measured != null) height.value = measured + (wide ? 48 : 30);
+            });
+          }
           final effectiveWidth =
               box.maxWidth * 14 / MediaQuery.textScalerOf(context).scale(14);
           final content = Row(
@@ -156,6 +178,11 @@ void _showFeedback(
     ),
     snackBarAnimationStyle: _feedbackTiming(context),
   );
+  if (height != null) {
+    controller.closed.then((_) {
+      if (height.generation == generation) height.value = 0;
+    });
+  }
 }
 
 /// Сообщение с кнопкой «Отменить». Возвращает управление, пока действие обратимо.

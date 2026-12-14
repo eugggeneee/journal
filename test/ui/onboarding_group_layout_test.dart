@@ -121,6 +121,10 @@ void main() {
         lessThanOrEqualTo(tester.getTopLeft(next).dy),
       );
       expect(next.hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.byKey(_bellsKey)).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.byType(SnackBar)).dy),
+      );
       await tester.tap(find.text('Отменить'));
       await tester.pumpAndSettle();
       expect(undone, isTrue);
