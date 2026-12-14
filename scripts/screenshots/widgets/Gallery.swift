@@ -15,7 +15,8 @@ private struct Board: View {
 
     func card(_ n: Int, _ small: Bool = false) -> some View {
         let key = keys[page][n]
-        let entry = Entry(date:Date(),key:key,lines:sample.frames[0].cards[key]!,end:nil,snapshot:sample)
+        let lines = page == 4 && n == 2 ? ["до начала","1:05","Пара № 1 · 08:20"] : sample.frames[0].cards[key]!
+        let entry = Entry(date:Date(),key:key,lines:lines,end:nil,snapshot:sample)
         return VStack(spacing: 5) {
             StudyView(family:small ? .systemSmall : .systemMedium, entry:entry)
                 .frame(maxWidth:.infinity)

@@ -140,7 +140,10 @@ object Widgets {
             ink.typeface=face
             ink.color=color
             ink.textSize=size
-            ink.textSize=size*(span/ink.measureText(s).coerceAtLeast(1f)).coerceIn(floor,1f)
+            ink.textSize=size*((span-2f)/ink.measureText(s).coerceAtLeast(1f)).coerceIn(floor,1f)
+            if (ink.measureText(s)>span && ink.textSize>10f) {
+                ink.textSize=max(10f,ink.textSize*(span-2f)/ink.measureText(s))
+            }
             val shown=TextUtils.ellipsize(s,ink,span.coerceAtLeast(1f),TextUtils.TruncateAt.END).toString()
             val bounds=Rect()
             ink.getTextBounds(shown,0,shown.length,bounds)
@@ -224,29 +227,37 @@ object Widgets {
             } else {
                 val short=lines[1].length<=3 && !live
                 val side=when {
-                    !showArt || compact -> 0f
+                    !showArt -> 0f
+                    countdown && compact && w>=165 -> min(h*.92f,w*.34f)
+                    compact -> 0f
                     wide -> min(top*.9f,w*.43f)
                     short -> min(top*.46f,w*.45f)
                     else -> min(top*.27f,w*.26f)
                 }
-                val corner=!wide && !short
+                val corner=!wide && !short && !compact
                 if(side>0) art(c,key,w-pad*.38f-side,if(corner) pad*.25f else top*.49f-side/2,side)
                 val midSpan=span-if(corner) 0f else max(0f,side-pad*.45f)
                 val titleSpan=span-if(!wide && short) 0f else max(0f,side-pad*.42f)
                 val tiny=compact && (w<135 || h<56)
                 if(!tiny) {
-                    label(lines[0],pad,top*(if(compact) .27f else .185f),
+                    val title=if(!wide && lines[1]!="•••") when(lines[0]){
+                        "Последняя отметка" -> "Отметка"
+                        "Пометки на сегодня" -> "Пометки"
+                        "Средний балл" -> "Средний"
+                        else -> lines[0]
+                    } else lines[0]
+                    label(title,pad,top*(if(compact) .27f else .185f),
                         min(23f,top*(if(compact) .24f else .137f)),titleSpan,fg)
                 }
                 if(!compact) {
                     val chipHeight=min(36f,top*.205f)
                     val font=chipHeight*.49f
-                    val limit=if(wide) midSpan+side*.22f else span
+                    val limit=if(wide) midSpan+side*.25f else span
                     ink.typeface=bold
                     ink.textSize=font
                     val chip=min(limit,ink.measureText(lines[2])+22)
                     capsule(pad,top*.828f,chip,chipHeight,accent)
-                    label(lines[2],pad+11,top*.828f,font,chip-21,colors[accent+1])
+                    label(lines[2],pad+11,top*.828f,font,chip-21,colors[accent+1],bold,.57f)
                 }
                 if(live) {
                     val base=SystemClock.elapsedRealtime()+timer-System.currentTimeMillis()
@@ -258,11 +269,11 @@ object Widgets {
                     val d=c.resources.displayMetrics.density
                     rv.setViewPadding(R.id.countdown,(pad*d).toInt(),if(compact && !tiny) (h*.33f*d).toInt() else 0,0,(rowCount*step*d).toInt())
                 } else {
-                    val unit=countdown && !lines[1].contains(':') && midSpan>=110
+                    val unit=countdown && !lines[1].contains(':') && midSpan>=106
                     val face=if(countdown) digits ?: Typeface.createFromAsset(c.assets,"JournalTimerDigits-Regular.ttf")
                         .also { digits=it } else black
                     val mid=if(compact && !tiny) top*.67f else top*.50f
-                    val size=top*(if(tiny) .72f else if(compact) .47f else if(countdown) .54f else .45f)
+                    val size=top*(if(tiny) .72f else if(compact) .47f else if(countdown) .49f else .45f)
                     val length=label(lines[1],pad,mid,size,midSpan-if(unit) 37f else 0f,fg,face,.1f)
                     if(unit) label("мин",pad+length+4,mid+min(size*.17f,17f),15f,33f,fg)
                 }

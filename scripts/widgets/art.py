@@ -115,6 +115,13 @@ def illustration(key):
             disk(c,57,62,r)
         path(5,57,62,90,30,stroke=5)
         path(5,75,43,76,28,95,11,94,28,108,28,91,43)
+    elif key == 'deadline':
+        path(3, 35, 29, 86, 29, 82, 44, 66, 57, 82, 70, 87, 86, 35, 86, 40, 70, 56, 57, 40, 44)
+        path(4, 43, 41, 79, 41, 61, 56)
+        path(4, 43, 82, 61, 68, 79, 82)
+        path(5, 33, 27, 89, 27, stroke=7)
+        path(5, 33, 88, 89, 88, stroke=7)
+        path(4, 61, 54, 61, 64, stroke=2)
     elif key == 'limits':
         disk(paper,60,58,32)
         disk(base,60,58,22)

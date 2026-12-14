@@ -271,11 +271,11 @@ private struct StudyView: View {
                             .frame(width:small && short ? space : space-max(0,side-pad*0.48),
                                    height:top*0.35,alignment:.leading).padding(.leading,pad)
                         HStack(spacing: 4) {
-                            value(top*(countdown ? 0.53 : 0.43))
+                            value(top*(countdown ? 0.46 : 0.43))
                             if minutes && span > 110 {
                                 Text("мин").font(.subheadline.bold()).fixedSize()
                             }
-                        }.frame(width:span,height:top,alignment:.leading).padding(.leading,pad)
+                        }.frame(width:span,height:top,alignment:.leading).padding(.leading,pad).offset(y:countdown ? -top*0.025 : 0)
                         Text(entry.lines[2])
                             .font(.system(size:min(16,top*0.096),weight:.bold,design:.rounded))
                             .lineLimit(1).minimumScaleFactor(0.66)
