@@ -304,13 +304,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" build
 
-      - name: Упаковка неподписанного IPA
+      - name: Проверить общую группу Journal и переподпись AltStore
+        run: |
+          cat scripts/widgets/WidgetStore.swift test/project/widget_store.swift > "$RUNNER_TEMP/WidgetStoreTest.swift"
+          xcrun swift "$RUNNER_TEMP/WidgetStoreTest.swift"
+
+      - name: Упаковка IPA для переподписи
         env:
           TAG: ${{ needs.meta.outputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p Payload dist
           cp -R build/ios_build/Build/Products/Release-iphoneos/Runner.app Payload/Runner.app
+          bash scripts/release/prepare_ipa.sh Payload/Runner.app
           zip -qry "dist/Journal-${TAG}-ios.ipa" Payload
           ls -lh dist
 

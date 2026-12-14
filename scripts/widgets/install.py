@@ -68,7 +68,8 @@ def ios():
     folder = root / 'JournalWidgets'
     folder.mkdir(exist_ok=True)
     resources(folder, CARDS)
-    swift = (HERE / 'JournalWidgets.swift').read_text()
+    shared = (HERE / 'WidgetStore.swift').read_text()
+    swift = shared + (HERE / 'JournalWidgets.swift').read_text()
     # WidgetBundleBuilder on earlier SDKs has a limited number of children.
     keys = list(CARDS.items())
     widgets = []
@@ -112,9 +113,11 @@ private struct {name}: Widget {{
     hook = 'AppIconChannel.register(with: engineBridge.pluginRegistry)'
     if hook not in code:
         raise RuntimeError('Сначала настройте значки iOS')
+    marker = '// Journal widget bridge'
+    code = code.split(marker)[0].rstrip()
     if 'WidgetBridge.register' not in code:
-        delegate.write_text(code.replace(hook,hook+'\n    WidgetBridge.register(engineBridge.pluginRegistry)') +
-                            (HERE/'Bridge.swift').read_text())
+        code = code.replace(hook,hook+'\n    WidgetBridge.register(engineBridge.pluginRegistry)')
+    delegate.write_text(code+'\n'+marker+'\n'+shared+(HERE/'Bridge.swift').read_text())
     from project import embed
     embed(root/'Runner.xcodeproj/project.pbxproj')
 

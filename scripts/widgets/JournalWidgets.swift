@@ -45,8 +45,7 @@ private struct Schedule: TimelineProvider {
 
     private func timeline() -> [Entry] {
         let now = Date()
-        let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.eugggeneee.journal")?
-            .appendingPathComponent("widgets.json")
+        let url = WidgetStore.file
         let data = url.flatMap { try? Data(contentsOf: $0) }
         let snapshot = data.flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
         let style = snapshot.map { Snapshot(light: $0.light, dark: $0.dark, mode: $0.mode, art: $0.art, frames: []) }
@@ -55,8 +54,9 @@ private struct Schedule: TimelineProvider {
             let time = Date(timeIntervalSince1970: (frame?.until ?? 0) / 1000)
             let countdown = (key == "bell" || key == "now") && time > date
             let fallback = key.hasPrefix("add") ? [title,"+","Добавить"] : ["Journal","↗","Откройте приложение"]
-            var lines = frame?.cards[key] ?? fallback
-            if key == "countdown", time > date, frame?.cards[key] != nil {
+            let card = frame?.cards[key]
+            var lines = (card?.count ?? 0) >= 3 ? (card ?? fallback) : fallback
+            if key == "countdown", time > date, (card?.count ?? 0) >= 3 {
                 let left = Int(ceil(time.timeIntervalSince(date) / 60))
                 lines[1] = left > 60 ? String(format: "%d:%02d", left / 60, left % 60) : String(left)
             }
@@ -95,8 +95,14 @@ private struct Schedule: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let entries = timeline()
-        let policy: TimelineReloadPolicy = key == "countdown" && entries.count >= 150
-            ? .after(entries[entries.count - 20].date) : .atEnd
+        let policy: TimelineReloadPolicy
+        if entries.first?.snapshot == nil {
+            policy = .after(Date().addingTimeInterval(300))
+        } else if key == "countdown" && entries.count >= 150 {
+            policy = .after(entries[entries.count - 20].date)
+        } else {
+            policy = .atEnd
+        }
         completion(Timeline(entries: entries, policy: policy))
     }
 }
@@ -104,6 +110,7 @@ private struct Schedule: TimelineProvider {
 private struct PaperArt: View {
     let key: String
     let color: (Int) -> Color
+    let tinted: Bool
     private static let library: [String: [[CGFloat]]] = {
         guard let url = Bundle.main.url(forResource: "journal-art", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [:] }
@@ -113,8 +120,13 @@ private struct PaperArt: View {
     var body: some View {
         Canvas { context, size in
             context.scaleBy(x: size.width / 120, y: size.height / 120)
+            // The system recolors alpha masks. Replace covered pixels so the
+            // hands, cutouts and paper remain distinct even under Clear.
+            if tinted { context.blendMode = .copy }
+            let opacity: [Double] = [0.52, 0.13, 0.24, 1, 0.67, 0.11]
             for a in Self.library[key] ?? [] {
-                let paint = GraphicsContext.Shading.color(color(Int(a[0])))
+                let index = Int(a[0])
+                let paint = GraphicsContext.Shading.color(tinted ? Color.white.opacity(opacity[index]) : color(index))
                 if a[1] < 0 {
                     let box = CGRect(x: a[2]-a[4], y: a[3]-a[5], width: a[4]*2, height: a[5]*2)
                     context.fill(Path(ellipseIn: box), with: paint)
@@ -185,30 +197,29 @@ private struct StudyView: View {
     }
 
     private func drawing(_ size: CGFloat) -> some View {
-        Group {
-            if full { PaperArt(key: entry.key, color: color) }
-            else {
-                // In accented and clear modes overlapping opaque fills fuse into a single silhouette.
-                ZStack {
-                    Circle().strokeBorder(.primary.opacity(0.6), style: StrokeStyle(
-                        lineWidth: size*0.055, lineCap: .round, dash: [1, size*0.122]))
-                    Image(systemName: symbol).resizable().scaledToFit().padding(size*0.22)
-                        .rotationEffect(.degrees(12))
-                }
-            }
-        }.frame(width: size, height: size).widgetAccentable().accessibilityHidden(true)
+        PaperArt(key: entry.key, color: color, tinted: !full)
+            .frame(width: size, height: size)
+            .widgetAccentable()
+            .accessibilityHidden(true)
+    }
+
+    private func digits(_ size: CGFloat) -> Text {
+        Text(verbatim: entry.lines[1])
+            .font(.custom("JournalTimerDigits-Regular", fixedSize: size))
+            .tracking(-size * 2 / 134)
     }
 
     private func value(_ size: CGFloat) -> some View {
         Group {
-            if let end = entry.end {
+            if countdown {
+                digits(size)
+            } else if let end = entry.end {
                 Text(timerInterval: entry.date...end, countsDown: true).monospacedDigit()
+                    .font(.system(size: size, weight: .black, design: .rounded))
             } else {
-                Text(entry.lines[1])
+                Text(entry.lines[1]).font(.system(size: size, weight: .black, design: .rounded))
             }
         }
-        .font(countdown ? .custom("JournalTimerDigits-Regular", fixedSize: size) :
-            .system(size: size, weight: .black, design: .rounded))
         .lineLimit(1).minimumScaleFactor(0.24).widgetAccentable()
     }
 
@@ -299,7 +310,11 @@ private struct StudyView: View {
         Group {
             switch family {
             case .accessoryInline:
-                Text("\(entry.lines[1])\(minutes ? " мин" : "") · \(entry.lines[0])")
+                if countdown {
+                    Text("\(digits(16))\(minutes ? " мин" : "") · \(entry.lines[0])")
+                } else {
+                    Text("\(entry.lines[1]) · \(entry.lines[0])")
+                }
             case .accessoryCircular:
                 ZStack {
                     AccessoryWidgetBackground()
@@ -324,7 +339,9 @@ private struct StudyView: View {
             default: regular
             }
         }
-        .containerBackground(for: .widget) { color(role) }
+        .containerBackground(for: .widget) {
+            if full { color(role) } else { Color.clear }
+        }
         .widgetURL(URL(string: "journal-study://open/\(entry.key)"))
     }
 }

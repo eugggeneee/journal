@@ -57,6 +57,8 @@ def refresh(release, ipa_raw, checksums):
         if len(candidates) != 1 or file.getinfo(candidates[0]).file_size > 256_000:
             raise ValueError('Не найдены однозначные метаданные IPA')
         info = plistlib.loads(file.read(candidates[0]))
+        extension = candidates[0].removesuffix('Info.plist') + 'PlugIns/JournalWidgets.appex/Info.plist'
+        rights = ['com.apple.security.application-groups'] if extension in file.namelist() else []
     version = info['CFBundleShortVersionString']
     build = str(info['CFBundleVersion'])
     if (info['CFBundleIdentifier'] != BUNDLE or
@@ -84,7 +86,7 @@ def refresh(release, ipa_raw, checksums):
         'subtitle':'Расписание и личный журнал МГТЭК',
         'localizedDescription':'Расписание, отметки, пропуски и задания.',
         'iconURL':ICON,'tintColor':'4F5B92',
-        'category':'education','appPermissions':{'entitlements':[],'privacy':{}},
+        'category':'education','appPermissions':{'entitlements':rights,'privacy':{}},
         'versions':[entry],
       }],
       'news':[],

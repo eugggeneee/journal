@@ -19,6 +19,8 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
     }
 
     static var route: String?
+    private static let writes = DispatchQueue(label: "journal.widgets.write", qos: .userInitiated)
+    private static var firstSync = true
 
     static func register(_ registry: FlutterPluginRegistry) {
         guard let registrar = registry.registrar(forPlugin: "JournalWidgets") else { return }
@@ -31,18 +33,32 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                 result(key)
                 return
             }
-            guard call.method == "sync", let text = call.arguments as? String,
-                  let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.eugggeneee.journal")
-            else { result(false); return }
-            do {
-                let file = folder.appendingPathComponent("widgets.json")
-                let data = Data(text.utf8)
-                if (try? Data(contentsOf: file)) != data {
-                    try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                    WidgetCenter.shared.reloadAllTimelines()
+            guard call.method == "sync", let text = call.arguments as? String else {
+                result(FlutterMethodNotImplemented)
+                return
+            }
+            guard let plugins = Bundle.main.builtInPlugInsURL,
+                  FileManager.default.fileExists(atPath: plugins.appendingPathComponent("JournalWidgets.appex").path)
+            else {
+                result(FlutterError(code: "extension", message: nil, details: nil))
+                return
+            }
+            guard let file = WidgetStore.file else {
+                result(FlutterError(code: "group", message: nil, details: nil))
+                return
+            }
+            writes.async {
+                do {
+                    let changed = try WidgetStore.save(Data(text.utf8), to: file)
+                    if changed || firstSync {
+                        firstSync = false
+                        WidgetCenter.shared.reloadAllTimelines()
+                    }
+                    DispatchQueue.main.async { result(true) }
+                } catch {
+                    DispatchQueue.main.async { result(FlutterError(code: "write", message: nil, details: nil)) }
                 }
-                result(true)
-            } catch { result(false) }
+            }
         }
     }
 }
