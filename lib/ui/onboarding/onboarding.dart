@@ -437,7 +437,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       builder: (context, box) => AnimatedPadding(
         duration: context.motion(Motion.short),
         curve: Motion.standard,
-        padding: EdgeInsets.only(
+        padding: JournalInsets.only(
           bottom: math.min(occupied, math.max(0.0, box.maxHeight - 84)),
         ),
         child: child,
