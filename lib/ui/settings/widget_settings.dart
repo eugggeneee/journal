@@ -115,7 +115,7 @@ class WidgetSettingsPage extends StatelessWidget {
   }
 }
 
-// Геометрия среднего виджета совпадает с Gallery.swift и GalleryActivity.kt.
+// Средний виджет на iPhone и Pixel имеет разные пропорции и скругления.
 // Масштабируется весь образец, включая радиусы. Основные настройки под ним
 // по-прежнему используют системный масштаб текста.
 class _WidgetPreview extends StatelessWidget {

@@ -56,7 +56,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 На iOS 17 и новее при переподписи IPA нужно сохранить расширение JournalWidgets. Приложению и расширению требуется одна разрешённая группа `group.eugggeneee.journal`. При отсутствии права App Groups данные не будут доступны виджетам. В режимах прозрачности и тонирования iOS использует системную палитру.
 
-[Галерея виджетов для iPhone 17 и Pixel 10](https://github.com/eugggeneee/journal/tree/screenshots/pack/widgets/beta) · [Как устроена съёмка](docs/screenshots/README.md)
+[Виджеты и настройки в едином атласе Journal](docs/designs/penpot/README.md)
 
 ## Скриншоты интерфейса
 

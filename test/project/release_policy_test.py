@@ -165,9 +165,8 @@ esac
         self.assertNotIn('gh workflow run screenshots.yml', publication)
         dispatches = [step for step in post_steps.split('\n      - name: ')[1:]
                       if 'gh workflow run ' in step]
-        self.assertEqual(len(dispatches), 3)
-        commands = {'gh workflow run widget-gallery.yml --ref "$TAG"',
-                    'gh workflow run altstore-feed.yml --ref main',
+        self.assertEqual(len(dispatches), 2)
+        commands = {'gh workflow run altstore-feed.yml --ref main',
                     'gh workflow run screenshots.yml --ref main -f channel=stable'}
         stable_gate = ("if: ${{ !cancelled() && steps.publication.outcome == 'success'"
                        " && !contains(needs.meta.outputs.tag, '-') }}")

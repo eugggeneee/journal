@@ -444,8 +444,3 @@ jobs:
       - name: Собрать галерею стабильного релиза
         if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
         run: gh workflow run screenshots.yml --ref main -f channel=stable
-
-      - name: Снять виджеты опубликованной версии
-        if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
-        continue-on-error: true
-        run: gh workflow run widget-gallery.yml --ref "$TAG"
