@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/palette.dart';
+import '../../core/haptics.dart';
 import '../app/scope.dart';
 import '../app/widget_sync.dart';
 import '../kit/components/widgets.dart';
@@ -11,6 +11,7 @@ import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
 import '../theme/app_theme.dart';
 import 'settings_pages.dart';
+import 'theme_widgets.dart';
 
 class WidgetSettingsPage extends StatelessWidget {
   const WidgetSettingsPage({super.key});
@@ -48,130 +49,111 @@ class WidgetSettingsPage extends StatelessWidget {
     return SettingsScaffold(
       title: 'Виджеты',
       children: [
-        Container(
-          padding: const JournalInsets.all(20),
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer,
-            borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        ExcludeSemantics(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.primaryContainer,
+              borderRadius: SettingsHeroArtwork.radius,
+            ),
+            child: SettingsHeroArtwork(
+              color: scheme.primary,
+              child: Padding(
+                padding: const JournalInsets.all(20),
+                child: Row(
                   children: [
-                    Text(
-                      'до обеда',
-                      style: context.tt.titleMedium?.copyWith(
-                        color: scheme.onPrimaryContainer,
-                      ),
-                    ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '40',
-                            style: TextStyle(
-                              fontFamily: 'JournalTimerDigits',
-                              fontSize: 82,
-                              height: 1,
+                            'до обеда',
+                            style: context.tt.titleMedium?.copyWith(
                               color: scheme.onPrimaryContainer,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'мин',
-                            style: context.tt.titleMedium?.copyWith(
-                              color: scheme.onPrimaryContainer,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              children: [
+                                Text(
+                                  '40',
+                                  style: TextStyle(
+                                    fontFamily: 'JournalTimerDigits',
+                                    fontSize: 82,
+                                    height: 1,
+                                    color: scheme.onPrimaryContainer,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'мин',
+                                  style: context.tt.titleMedium?.copyWith(
+                                    color: scheme.onPrimaryContainer,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: scheme.primary,
+                                shape: const StadiumBorder(),
+                              ),
+                              child: Padding(
+                                padding: const JournalInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                child: Text(
+                                  'Пара № 2 · 11:50',
+                                  style: context.tt.labelLarge?.copyWith(
+                                    color: scheme.onPrimary,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          color: scheme.primary,
-                          shape: const StadiumBorder(),
-                        ),
-                        child: Padding(
-                          padding: const JournalInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            'Пара № 2 · 11:50',
-                            style: context.tt.labelLarge?.copyWith(
-                              color: scheme.onPrimary,
+                    if (store.widgetArt)
+                      Flexible(
+                        flex: 2,
+                        child: FutureBuilder(
+                          future: _ClockArt.paths,
+                          builder: (_, snapshot) => AspectRatio(
+                            aspectRatio: 1,
+                            child: CustomPaint(
+                              painter: _ClockArt(
+                                scheme,
+                                snapshot.data ?? const [],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
-              if (store.widgetArt)
-                Flexible(
-                  flex: 2,
-                  child: FutureBuilder(
-                    future: _ClockArt.paths,
-                    builder: (_, snapshot) => AspectRatio(
-                      aspectRatio: 1,
-                      child: CustomPaint(
-                        painter: _ClockArt(scheme, snapshot.data ?? const []),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
-        const SectionHeader('Палитра'),
-        Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          children: [
-            ChoiceChip(
-              label: Text(
-                'Как в Journal',
-                style: context.tt.labelLarge?.copyWith(
-                  color: theme.isEmpty
-                      ? context.cs.onSecondaryContainer
-                      : context.cs.onSurface,
-                ),
-              ),
-              selected: theme.isEmpty,
-              onSelected: (_) => store.setWidgets(theme: ''),
-            ),
-            for (final color in AppPalette.choices)
-              Tooltip(
-                message: color.name,
-                child: IconButton(
-                  onPressed: () => store.setWidgets(theme: color.id),
-                  icon: CircleAvatar(
-                    radius: 18,
-                    backgroundColor: AppTheme.schemeFor(
-                      color.id,
-                      context.cs.brightness,
-                    ).primary,
-                    child: theme == color.id
-                        ? Icon(Icons.check_rounded, color: scheme.onPrimary)
-                        : null,
-                  ),
-                ),
-              ),
-          ],
-        ),
+        const SectionHeader('Цвет'),
+        const ThemeColorField(forWidgets: true),
+        const SizedBox(height: 12),
+        const ThemeQuickColors(forWidgets: true),
         const SectionHeader('Содержимое'),
         for (final (i, option) in options.indexed)
           SegmentCard(
             index: i,
             count: options.length,
-            onTap: () => option.$5(!option.$4),
+            onTap: () {
+              Haptics.selection();
+              option.$5(!option.$4);
+            },
             child: SettingsTile(
               icon: option.$1,
               title: option.$2,
@@ -180,14 +162,38 @@ class WidgetSettingsPage extends StatelessWidget {
             ),
           ),
         const SectionHeader('Как добавить'),
-        const Text(
-          'Для отсчёта как на главной выберите «Отсчёт дня». Система может задерживать обновления. Удерживайте свободное место на главном экране и выберите Journal в галерее виджетов. На экране блокировки доступность зависит от системы. В режиме тонирования iPhone цвет выбирает iOS.',
+        const SegmentCard(
+          index: 0,
+          count: 2,
+          child: SettingsTile(
+            icon: Icons.widgets_rounded,
+            title: 'Главный экран',
+            subtitle: 'Удерживайте свободное место и выберите Journal в галерее виджетов. Для таймера с главной выберите «Отсчёт дня».',
+          ),
+        ),
+        const SegmentCard(
+          index: 1,
+          count: 2,
+          child: SettingsTile(
+            icon: Icons.lock_clock_rounded,
+            title: 'Экран блокировки',
+            subtitle: 'Доступность зависит от системы. Обновления могут запаздывать. На iPhone тонировкой управляет iOS.',
+          ),
         ),
         ValueListenableBuilder<bool?>(
           valueListenable: WidgetSync.available,
           builder: (_, ok, child) => ok == false
-              ? const Text(
-                  'Нет связи с виджетами. На iPhone при подписи сохраните расширение Journal и общую группу приложений.',
+              ? const Padding(
+                  padding: JournalInsets.only(top: 12),
+                  child: SegmentCard(
+                    index: 0,
+                    count: 1,
+                    child: SettingsTile(
+                      icon: Icons.sync_problem_rounded,
+                      title: 'Нет связи с виджетами',
+                      subtitle: 'Откройте Journal ещё раз. При подписи на iPhone сохраните расширение и общую группу приложений.',
+                    ),
+                  ),
                 )
               : const SizedBox.shrink(),
         ),
