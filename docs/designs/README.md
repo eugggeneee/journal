@@ -1,10 +1,10 @@
 # Макеты Journal
 
-Атлас интерфейса, дизайн-токены, логика и сценарии находятся в [каталоге Penpot](penpot/README.md). Источник фактических экранов и значений цветов — Flutter-код той версии, которая указана на обложке атласа.
+Атлас интерфейса, дизайн-токены, логика и сценарии находятся в [каталоге Penpot](penpot/README.md). Для каждой части атласа в каталоге указаны её версия и источники. [Страница 19](penpot/Journal-Widgets.png) объединяет виджеты iPhone и Pixel с настройками Flutter.
 
 Агентам: [работа в Penpot](../../.agents/skills/journal-penpot/SKILL.md) · [проверка полноты макетов](../../.agents/skills/journal-design-qa/SKILL.md) · [гайдлайны Journal](../STYLE.md).
 
-[Журнал сверки beta.7 Expressive](https://github.com/eugggeneee/journal/blob/fc233ba59cfb878e056d23861efb315e8dfbc901/docs/designs/penpot/beta.7.md) · [последний атлас, сохранённый в main (beta.14)](penpot/README.md) · [галереи более новых сборок](../screenshots/README.md). Атлас привязан к своей версии; версия текущего приложения может быть новее.
+[Журнал сверки beta.7 Expressive](https://github.com/eugggeneee/journal/blob/fc233ba59cfb878e056d23861efb315e8dfbc901/docs/designs/penpot/beta.7.md) · [единый атлас Journal](penpot/README.md) · [галереи более новых сборок](../screenshots/README.md). Версии отдельных страниц могут отличаться от текущей версии приложения.
 
 ## Правило полноты
 
