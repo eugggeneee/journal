@@ -19,11 +19,5 @@ for target in JournalWidgets Runner; do
 done
 for bundle in "$extension" "$app"; do
   codesign --verify --strict "$bundle"
-  codesign --display --entitlements - "$bundle" | python3 -c '
-import plistlib,sys
-rights = plistlib.loads(sys.stdin.buffer.read())
-if rights.get("com.apple.security.application-groups") != ["group.eugggeneee.journal"]:
-    raise SystemExit("Отсутствует общая группа Journal")
-print("App Group verified", sys.argv[1])
-' "$bundle"
+  python3 scripts/release/verify_group.py "$bundle"
 done
