@@ -82,7 +82,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 ## iOS
 
-Сборка без подписи Apple, платный аккаунт разработчика не нужен. Перед установкой подпишите IPA. App Store и TestFlight таким способом недоступны.
+Сборка без подписи Apple, платный аккаунт разработчика не нужен. Перед установкой подпишите IPA. После сборки Xcode [скрипт упаковки](../scripts/release/prepare_ipa.sh) ставит локальную подпись ad hoc с правом App Groups в Runner и JournalWidgets. Проверка обоих исполняемых файлов до упаковки обязательна для передачи группы в AltStore. При установке AltStore подписывает их заново и записывает разрешённые группы в `ALTAppGroups`. В приложении и расширении работает [один обработчик](../scripts/widgets/WidgetStore.swift). App Store и TestFlight таким способом недоступны.
 
 После публикации проверьте Assets тега на GitHub: APK, IPA и SHA256SUMS. После успешной публикации стабильного релиза workflow Release отдельно запускает обновление источника AltStore и съёмку галереи. Для беты эти запуски не выполняются. Источник AltStore также обновляется по своему расписанию раз в шесть часов. Проверка и пересъёмка: [галереи Journal](screenshots/README.md).
 
