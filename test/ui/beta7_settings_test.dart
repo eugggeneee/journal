@@ -91,6 +91,8 @@ void main() {
         final radius = apple ? tester.widget<ClipRSuperellipse>(clip).borderRadius
             : tester.widget<ClipRRect>(clip).borderRadius;
         expect(radius, BorderRadius.circular(apple ? 27 : 42));
+        await _reveal(tester, find.text('Главный экран'));
+        expect(find.text('Экран блокировки'), apple ? findsOneWidget : findsNothing);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

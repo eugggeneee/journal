@@ -18,6 +18,7 @@ class WidgetSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
+    final apple = Theme.of(context).platform == TargetPlatform.iOS;
     final theme = store.widgetTheme;
     final scheme = AppTheme.schemeFor(
       theme.isEmpty ? store.settings.themeColor : theme,
@@ -41,7 +42,7 @@ class WidgetSettingsPage extends StatelessWidget {
       (
         Icons.lock_outline_rounded,
         'Личные данные',
-        'Показывать отметки, пропуски, тексты заданий и пометки. На некоторых устройствах их видно без разблокировки.',
+        'Показывать отметки, пропуски, тексты заданий и пометки на главном экране.',
         store.widgetPrivate,
         (v) => store.setWidgets(personal: v),
       ),
@@ -71,36 +72,39 @@ class WidgetSettingsPage extends StatelessWidget {
             ),
           ),
         const SectionHeader('Как добавить'),
-        const SegmentCard(
+        SegmentCard(
           index: 0,
-          count: 2,
-          child: SettingsTile(
+          count: apple ? 2 : 1,
+          child: const SettingsTile(
             icon: Icons.widgets_rounded,
             title: 'Главный экран',
             subtitle: 'Удерживайте свободное место и выберите Journal в галерее виджетов. Для таймера с главной выберите «Отсчёт дня».',
           ),
         ),
-        const SegmentCard(
-          index: 1,
-          count: 2,
-          child: SettingsTile(
-            icon: Icons.lock_clock_rounded,
-            title: 'Экран блокировки',
-            subtitle: 'Доступность зависит от системы. Обновления могут запаздывать. На iPhone тонировкой управляет iOS.',
+        if (apple)
+          const SegmentCard(
+            index: 1,
+            count: 2,
+            child: SettingsTile(
+              icon: Icons.lock_clock_rounded,
+              title: 'Экран блокировки',
+              subtitle: 'Удерживайте экран, нажмите «Настроить» и добавьте Journal. Тонировкой управляет iOS.',
+            ),
           ),
-        ),
         ValueListenableBuilder<bool?>(
           valueListenable: WidgetSync.available,
           builder: (_, ok, child) => ok == false
-              ? const Padding(
-                  padding: JournalInsets.only(top: 12),
+              ? Padding(
+                  padding: const JournalInsets.only(top: 12),
                   child: SegmentCard(
                     index: 0,
                     count: 1,
                     child: SettingsTile(
                       icon: Icons.sync_problem_rounded,
                       title: 'Нет связи с виджетами',
-                      subtitle: 'Откройте Journal ещё раз. При подписи на iPhone сохраните расширение и общую группу приложений.',
+                      subtitle: apple
+                          ? 'Откройте Journal ещё раз. При подписи сохраните расширение и общую группу приложений.'
+                          : 'Откройте Journal ещё раз и проверьте, обновились ли виджеты.',
                     ),
                   ),
                 )

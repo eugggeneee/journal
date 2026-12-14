@@ -74,11 +74,17 @@ object Widgets {
         var active = false
         for ((provider, key) in providers) {
             for (id in mgr.getAppWidgetIds(ComponentName(c, provider))) {
-                active = true
                 val options = mgr.getAppWidgetOptions(id)
-                val locked = options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) and
-                    AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD != 0
-                val hidden = locked && key !in listOf("countdown", "bell", "finish", "deadline", "add", "addGrade")
+                val home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+                val host = options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,home)
+                if (host != home && host != 0) {
+                    // Clear any cached content if an older host retained the previous instance.
+                    val empty = RemoteViews(c.packageName,R.layout.journal_widget)
+                    empty.setViewVisibility(R.id.panel,View.GONE)
+                    mgr.updateAppWidget(id,empty)
+                    continue
+                }
+                active = true
                 val card = frame?.optJSONObject("cards")?.optJSONArray(key)
                 val until=frame?.optLong("until") ?: 0L
                 val lines = when {
@@ -89,14 +95,13 @@ object Widgets {
                         next=if(next>now) min(next,minute) else minute
                         listOf(card.getString(0),value,card.getString(2))
                     }
-                    hidden -> listOf("Journal", "•••", "Разблокируйте")
                     key == "add" -> listOf("Задание", "+", "Добавить")
                     key == "addGrade" -> listOf("Отметка", "+", "Добавить")
                     card == null -> listOf("Journal", "↗", "Откройте приложение")
-                    else -> List(if (locked) min(3, card.length()) else card.length()) { card.getString(it) }
+                    else -> List(card.length()) { card.getString(it) }
                 }
                 val colors = IntArray(8) { palette?.optLong(it)?.toInt() ?: if (it%2 == 0) Color.LTGRAY else Color.BLACK }
-                val timer = if (!hidden && (key == "bell" || key == "now")) frame?.optLong("until") ?: 0L else 0L
+                val timer = if (key == "bell" || key == "now") frame?.optLong("until") ?: 0L else 0L
                 val dm=c.resources.displayMetrics
                 val budget=dm.widthPixels.toFloat()*dm.heightPixels*.68f
                 fun view(width: Int, height: Int): RemoteViews {
@@ -290,6 +295,7 @@ object Widgets {
                 canvas.drawCircle(pad+5,y,if(selected) 5f else 3f,ink)
                 label(item.removePrefix("▸ "),pad+18,y,min(18f,step*.42f),span-19,colors[fill+1])
             }
+            rv.setViewVisibility(R.id.panel,View.VISIBLE)
             rv.setImageViewBitmap(R.id.card_art,image)
             rv.setContentDescription(R.id.card_art,lines.joinToString(". "))
             val intent=Intent(c,MainActivity::class.java).putExtra(route,key)

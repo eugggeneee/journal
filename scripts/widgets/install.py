@@ -38,6 +38,9 @@ def android():
     shutil.copy(HERE / 'widget.xml', res / 'layout/journal_widget.xml')
     classes = []
     receivers = []
+    # AppWidgetProviderInfo: home_screen (1) + explicit opt-out (8).
+    # The numerical mask also works with SDKs lacking the newer flag name.
+    home_only = 0x01 | 0x08
     for key, title in CARDS.items():
         name = 'Journal' + key[0].upper() + key[1:]
         width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tasks') else (4,2) if key in ('now', 'countdown') else (2,2)
@@ -45,7 +48,7 @@ def android():
     android:minWidth="{width * 70 - 30}dp" android:minHeight="{height * 70 - 30}dp"
     android:targetCellWidth="{width}" android:targetCellHeight="{height}"
     android:minResizeWidth="40dp" android:minResizeHeight="40dp"
-    android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen|keyguard"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="{home_only}"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/journal_widget" />''')
         classes.append(f'class {name} : JournalProvider()')
         receivers.append(f'''        <receiver android:name=".{name}" android:label="{title}" android:exported="false">

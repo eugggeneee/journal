@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
-import android.view.Gravity
 import android.view.WindowInsetsController
 import android.widget.*
 import org.json.JSONObject
@@ -21,7 +20,7 @@ class GalleryActivity : Activity() {
         val page=intent.getIntExtra("page",0)
         val keys=listOf(listOf("now","grades","next","tasks"),listOf("day","recent","note","finish"),
             listOf("tomorrow","deadline","limits","goal"),listOf("bell","add","addGrade","calendar"),
-            List(4){"countdown"})[page]
+            listOf("countdown","next","deadline","day"))[page]
         val data=JSONObject(assets.open("sample.json").bufferedReader().use { it.readText() })
         data.put("mode",if(dark) 2 else 1)
         getSharedPreferences("journal.widgets", MODE_PRIVATE).edit().putString("data",data.toString()).commit()
@@ -47,14 +46,13 @@ class GalleryActivity : Activity() {
         val ids=mutableListOf<Int>()
         for ((i,key) in keys.withIndex()) {
             val width=if(i==1||i==2) 176 else 370
-            val locked=page==4 && i>=2
-            val height=if(locked) 84 else if(i==1||i==2) 176 else 212
+            val height=if(i==1||i==2) 176 else 212
             val options=Bundle().apply {
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,width)
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,width)
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,height)
                 putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,height)
-                putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,if(locked) AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD else AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
             }
             val id=host.allocateAppWidgetId()
             val provider=ComponentName(this,providers.entries.first{it.value==key}.key)
@@ -64,16 +62,8 @@ class GalleryActivity : Activity() {
             view.setPadding(0,0,0,0)
             root.addView(view,FrameLayout.LayoutParams(dp(width),dp(height)).apply {
                 leftMargin=dp(if(i==2)215 else 21)
-                topMargin=dp(if(page==4 && i==2) 443 else listOf(160,396,396,596)[i])
+                topMargin=dp(listOf(160,396,396,596)[i])
             })
-        }
-        if(page==4) {
-            val caption=TextView(this)
-            caption.text="Экран блокировки"
-            caption.setTextColor(color(1))
-            caption.textSize=18f
-            caption.gravity=Gravity.CENTER
-            root.addView(caption,FrameLayout.LayoutParams(dp(370),dp(54)).apply {leftMargin=dp(21);topMargin=dp(699)})
         }
         Widgets.refresh(this)
         root.postDelayed({
