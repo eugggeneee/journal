@@ -21,6 +21,9 @@ class NotificationSync extends ChangeNotifier {
   final FlutterLocalNotificationsPlugin _plugin;
   AlertStatus status = AlertStatus.off;
   DateTime? next;
+  String? nextTitle;
+  int scheduled = 0;
+  int _retries = 0;
   String? _route;
   bool _disposed = false;
   bool _dirty = false;
@@ -100,6 +103,10 @@ class NotificationSync extends ChangeNotifier {
     if (_disposed) return;
     status = value;
     next = first;
+    if (first == null) {
+      nextTitle = null;
+      scheduled = 0;
+    }
     notifyListeners();
   }
 
@@ -123,8 +130,25 @@ class NotificationSync extends ChangeNotifier {
     }
   }
 
+  Future<bool> testDelivery() async {
+    if (!await request() || _disposed) return false;
+    try {
+      await _plugin.show(
+        id: 1,
+        title: 'Journal',
+        body: 'Пробное уведомление',
+        notificationDetails: _details(
+          store.taskAlerts && !store.lessonAlerts && !store.endAlerts,
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void _changed() {
-    if (_clean && !store.lessonAlerts && !store.taskAlerts) return;
+    if (_clean && !store.hasAlerts) return;
     refresh();
   }
 
@@ -146,6 +170,13 @@ class NotificationSync extends ChangeNotifier {
           if (!_disposed && !_dirty) await _sync();
         } catch (_) {
           _report(AlertStatus.failed);
+          // Не теряем очередь из-за разового отказа платформы.
+          if (!_disposed && !_dirty && _retries < 3) {
+            _timer = Timer(
+              Duration(seconds: [5, 30, 120][_retries++]),
+              refresh,
+            );
+          }
         }
       }
     } finally {
@@ -153,11 +184,23 @@ class NotificationSync extends ChangeNotifier {
     }
   }
 
+  NotificationDetails _details(bool tasks) => NotificationDetails(
+    android: tasks
+        ? const AndroidNotificationDetails('tasks', 'Задания')
+        : const AndroidNotificationDetails(
+            'lessons',
+            'Занятия',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+    iOS: const DarwinNotificationDetails(),
+  );
+
   String _payload(Reminder r, bool exact) =>
       'journal:${r.at.millisecondsSinceEpoch}:$exact:${r.route}';
 
   Future<void> _sync({bool approximate = false}) async {
-    final enabled = store.lessonAlerts || store.taskAlerts;
+    final enabled = store.hasAlerts;
     final allowed =
         enabled &&
         (await _android?.areNotificationsEnabled() ??
@@ -187,10 +230,15 @@ class NotificationSync extends ChangeNotifier {
         }
       }
     }
+    bool failed = false;
     for (final p in pending) {
       if (_disposed || _dirty) return;
       if (p.payload?.startsWith('journal:') == true && !ids.contains(p.id)) {
-        await _plugin.cancel(id: p.id);
+        try {
+          await _plugin.cancel(id: p.id);
+        } on PlatformException {
+          failed = true;
+        }
       }
     }
     for (final r in plan) {
@@ -212,26 +260,23 @@ class NotificationSync extends ChangeNotifier {
           androidScheduleMode: exact
               ? AndroidScheduleMode.exactAllowWhileIdle
               : AndroidScheduleMode.inexactAllowWhileIdle,
-          notificationDetails: NotificationDetails(
-            android: r.route == 'tasks'
-                ? const AndroidNotificationDetails('tasks', 'Задания')
-                : const AndroidNotificationDetails(
-                    'lessons',
-                    'Начало пар',
-                    importance: Importance.high,
-                    priority: Priority.high,
-                  ),
-            iOS: const DarwinNotificationDetails(),
-          ),
+          notificationDetails: _details(r.route == 'tasks'),
         );
       } on PlatformException catch (error) {
         // Разрешение могло измениться между проверкой и записью.
-        if (!exact || error.code != 'exact_alarms_not_permitted') rethrow;
-        return _sync(approximate: true);
+        if (exact && error.code == 'exact_alarms_not_permitted') {
+          return _sync(approximate: true);
+        }
+        // Продолжаем сохранять остальные события, повторим только пропущенные.
+        failed = true;
       }
     }
     if (_disposed || _dirty) return;
+    if (failed) throw StateError('Не все уведомления обновлены');
+    _retries = 0;
     _clean = !enabled;
+    nextTitle = plan.firstOrNull?.title;
+    scheduled = plan.length;
     final first = plan.firstOrNull?.at;
     if (first != null) {
       _timer = Timer(

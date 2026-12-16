@@ -3,6 +3,6 @@
     <ImageView android:id="@+id/card_art" android:layout_width="match_parent"
         android:layout_height="match_parent" android:scaleType="fitXY" android:contentDescription="Journal"/>
     <Chronometer android:id="@+id/countdown" android:layout_width="match_parent"
-        android:layout_height="match_parent" android:gravity="start|center_vertical"
+        android:layout_height="match_parent" android:gravity="center"
         android:fontFamily="sans-serif-black" android:singleLine="true" android:visibility="gone"/>
 </FrameLayout>

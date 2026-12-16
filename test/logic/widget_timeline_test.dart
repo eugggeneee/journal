@@ -49,6 +49,106 @@ void main() {
     );
   });
   tearDown(() => store.dispose());
+  test(
+    'Списки на сегодня и завтра не пропускают ни одной из семи пар',
+    () async {
+      store.setBellProfile(
+        kBellWeek,
+        BellProfile(
+          slots: {
+            for (int n = 1; n <= 7; n++)
+              n: BellSlot(start: 400 + n * 100, end: 490 + n * 100),
+          },
+        ),
+      );
+      for (final date in [day, day.add(const Duration(days: 1))]) {
+        store.putSchedule(
+          DaySchedule(
+            date: date,
+            group: '0000',
+            fetchedAt: day,
+            slots: [
+              for (int n = 7; n >= 1; n--)
+                LessonSlot(
+                  number: n,
+                  entries: [
+                    LessonEntry(
+                      subject: 'Предмет $n',
+                      room: 'Аудитория $n',
+                      teacher: '',
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      }
+      WidgetCards duringSecond() =>
+          widgetTimeline(store, day).lastWhere(
+                (f) =>
+                    (f['at'] as int) <=
+                    day
+                        .add(const Duration(minutes: 602))
+                        .millisecondsSinceEpoch,
+              )['cards']
+              as WidgetCards;
+      final cards = duringSecond();
+      for (final key in ['day', 'tomorrow']) {
+        final rows = cards[key]!.skip(2).toList();
+        expect(rows.length, 7);
+        for (int i = 0; i < 7; i++) {
+          expect(rows[i], contains('Предмет ${i + 1}'));
+        }
+      }
+      expect(cards['day']![3], startsWith('▸ 10:00'));
+      expect(cards['remaining']!.skip(3), cards['day']!.skip(3));
+      expect(cards['remaining']![1], '6');
+      expect(cards['first']![1], '08:20');
+      store.setWidgets(
+        times: false,
+        highlight: false,
+        digitsOnly: true,
+        rooms: false,
+      );
+      final compact = duringSecond();
+      expect(compact['day']![3], '№ 2 · Предмет 2');
+      expect(compact['tomorrow']!.last, '№ 7 · Предмет 7');
+      expect(compact['first']![1], '08:20');
+      expect(jsonEncode(compact), isNot(contains('Аудитория')));
+      final loaded = await AppStore.load();
+      expect(loaded.widgetTimes, isFalse);
+      expect(loaded.widgetHighlight, isFalse);
+      expect(loaded.widgetDigitsOnly, isTrue);
+      loaded.dispose();
+    },
+  );
+
+  test(
+    'Сроки переходят через полночь, закрытые задания и личные тексты скрыты',
+    () {
+      store.tasks.addAll([
+        Task(id: 'a', text: 'Личная запись', due: day),
+        Task(id: 'b', text: 'На завтра', due: day.add(const Duration(days: 1))),
+        Task(id: 'c', text: 'Готово', due: day, done: true),
+      ]);
+      WidgetCards at(DateTime d) =>
+          widgetTimeline(
+                store,
+                day,
+              ).firstWhere((f) => f['at'] == d.millisecondsSinceEpoch)['cards']
+              as WidgetCards;
+      expect(at(day)['overdue']![1], '0');
+      expect(at(day)['dueTomorrow']![1], '1');
+      final tomorrow = day.add(const Duration(days: 1));
+      expect(at(tomorrow)['deadline']![1], '1');
+      expect(at(tomorrow)['overdue']![1], '1');
+      expect(jsonEncode(at(tomorrow)), isNot(contains('Личная запись')));
+      store.setWidgets(personal: true);
+      expect(at(tomorrow)['overdue']!.last, contains('Личная запись'));
+      expect(jsonEncode(at(tomorrow)), isNot(contains('Готово')));
+    },
+  );
+
   test('Перерыв, перемена и конец дня не требуют запуска приложения', () {
     final frames = widgetTimeline(store, day);
     WidgetCards at(int minute) =>
@@ -131,7 +231,7 @@ void main() {
       final cards = frame['cards'] as WidgetCards;
       expect(cards['recent']!.sublist(1, 3), ['9', 'Химия']);
       expect(cards['grades']![1], '7,00');
-      expect(cards.length, 15);
+      expect(cards.length, 19);
       expect(cards.values.every((v) => v.length >= 3), isTrue);
     }
     store.setWidgets(personal: false);

@@ -17,9 +17,11 @@ class WidgetSync {
   String? _last;
   int _revision = 0;
   Timer? _timer;
+  Timer? _rollover;
 
   void dispose() {
     _timer?.cancel();
+    _rollover?.cancel();
     _revision++;
   }
 
@@ -49,8 +51,17 @@ class WidgetSync {
         ].map((c) => c.toARGB32()).toList();
       }
 
+      final now = journalNow();
+      _rollover?.cancel();
+      if (store.hasGroup &&
+          const String.fromEnvironment('JOURNAL_CLOCK').isEmpty) {
+        _rollover = Timer(
+          addDays(now, 1).difference(now),
+          () => schedule(store, immediate: true),
+        );
+      }
       final data = jsonEncode({
-        'frames': store.hasGroup ? widgetTimeline(store, journalNow()) : [],
+        'frames': store.hasGroup ? widgetTimeline(store, now) : [],
         'light': palette(Brightness.light),
         'dark': palette(Brightness.dark),
         'mode': store.settings.themeMode,
@@ -61,6 +72,7 @@ class WidgetSync {
               WidgetsBinding.instance.platformDispatcher.platformBrightness ==
               Brightness.dark,
         'art': store.widgetArt,
+        'digitsOnly': store.widgetDigitsOnly,
       });
       if (data == _last) return;
       final revision = ++_revision;

@@ -47,6 +47,21 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
         store.taskAlerts,
         (v) => _toggle(sync, v, (on) => store.setAlerts(tasks: on)),
       ),
+      (
+        Icons.flag_outlined,
+        'Конец занятий',
+        'После последней пары по расписанию',
+        store.endAlerts,
+        (v) => _toggle(sync, v, (on) => store.setAlerts(end: on)),
+      ),
+      if (store.lessonAlerts)
+        (
+          Icons.looks_one_outlined,
+          'Только первая пара',
+          'Пропускать остальные напоминания о начале пар',
+          store.firstOnly,
+          (v) => store.setAlerts(first: v),
+        ),
       if (store.lessonAlerts)
         (
           Icons.lock_outline_rounded,
@@ -54,6 +69,14 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           'Могут быть видны на заблокированном экране',
           store.alertDetails,
           (v) => store.setAlerts(details: v),
+        ),
+      if (store.taskAlerts)
+        (
+          Icons.wb_sunny_outlined,
+          'Повторить утром',
+          'Только если к сроку остались невыполненные задания',
+          store.morningAlerts,
+          (v) => store.setAlerts(morning: v),
         ),
     ];
     return SettingsScaffold(
@@ -76,7 +99,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           const SectionHeader('До начала пары'),
           ExpressiveSwitch<int>(
             segments: [
-              for (final m in [5, 10, 15, 30])
+              for (final m in [5, 10, 15, 30, 60])
                 ButtonSegment(value: m, label: Text('$m мин')),
             ],
             value: store.alertLead,
@@ -92,6 +115,17 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
             ],
             value: store.alertHour,
             onChanged: (v) => store.setAlerts(hour: v),
+          ),
+        ],
+        if (store.taskAlerts && store.morningAlerts) ...[
+          const SectionHeader('В день сдачи'),
+          ExpressiveSwitch<int>(
+            segments: [
+              for (final h in [6, 7, 8, 9, 10])
+                ButtonSegment(value: h, label: Text('$h:00')),
+            ],
+            value: store.morningHour,
+            onChanged: (v) => store.setAlerts(morningTime: v),
           ),
         ],
         const SizedBox(height: 16),
@@ -125,7 +159,9 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                 ),
                 AlertStatus.ready => (
                   'Напоминания включены',
-                  'Открывайте Journal для загрузки новых дней расписания.',
+                  first == null
+                      ? 'Пока нет предстоящих событий. Проверьте расписание и сроки заданий.'
+                      : 'В очереди: ${sync.scheduled}',
                   null,
                 ),
               };
@@ -139,10 +175,38 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                   title: title,
                   subtitle: first == null
                       ? subtitle
-                      : '$subtitle\nБлижайшее напоминание — ${shortDate(first)} в ${hhmm(first)}.',
+                      : '$subtitle\n${sync.nextTitle ?? 'Ближайшее напоминание'} — ${shortDate(first)} в ${hhmm(first)}.',
                 ),
               );
             },
+          ),
+        if (sync != null && store.hasAlerts)
+          Padding(
+            padding: const JournalInsets.only(top: 12),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.notifications_outlined),
+              label: const Text('Пробное уведомление'),
+              onPressed: _requesting
+                  ? null
+                  : () async {
+                      setState(() => _requesting = true);
+                      final ok = await sync.testDelivery();
+                      if (!mounted) return;
+                      setState(() => _requesting = false);
+                      final messenger = ScaffoldMessenger.of(this.context);
+                      if (ok) {
+                        showNote(
+                          messenger,
+                          'Проверьте центр уведомлений устройства',
+                        );
+                      } else {
+                        showProblem(
+                          messenger,
+                          'Проверьте разрешение на уведомления Journal',
+                        );
+                      }
+                    },
+            ),
           ),
       ],
     );

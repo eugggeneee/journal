@@ -9,7 +9,7 @@ typedef Reminder = ({
   String route,
 });
 
-/// Одна запись на пару (включая обе подгруппы) или на дату сдачи.
+/// Резервируем номера 1–7 под пары, 0 и 90 под вечер и утро, 91 под конец занятий.
 /// Идентификатор не зависит от порядка загрузки и текста уведомления.
 List<Reminder> reminders(AppStore store, DateTime now) {
   if (!store.onboarded || !store.hasGroup) return [];
@@ -27,14 +27,29 @@ List<Reminder> reminders(AppStore store, DateTime now) {
     result[id] = (id: id, at: at, title: title, body: body, route: route);
   }
 
-  if (store.lessonAlerts) {
+  if (store.lessonAlerts || store.endAlerts) {
     for (final schedule in store.schedulesFor(store.settings.group)) {
       final day = schedule.date;
       if (dayDiff(day, now) < 0 || schedule.slots.isEmpty) continue;
       final bells = store.bellProfileFor(day);
-      for (final slot in schedule.slots) {
+      final slots = schedule.slots.where((s) => s.entries.isNotEmpty).toList()
+        ..sort((a, b) => a.number.compareTo(b.number));
+      if (slots.isEmpty) continue;
+      final last = bells[slots.last.number];
+      if (store.endAlerts && last != null && last.valid) {
+        add(
+          day,
+          91,
+          DateTime(day.year, day.month, day.day, 0, last.end),
+          'Пары окончены',
+          'Сегодня в расписании ${pairsText(slots.length)}',
+          ymd(day),
+        );
+      }
+      if (!store.lessonAlerts) continue;
+      for (final slot in store.firstOnly ? slots.take(1) : slots) {
         final bell = bells[slot.number];
-        if (bell == null || !bell.valid || slot.entries.isEmpty) continue;
+        if (bell == null || !bell.valid) continue;
         final start = DateTime(day.year, day.month, day.day, 0, bell.start);
         final names = slot.entries
             .map(
@@ -58,8 +73,9 @@ List<Reminder> reminders(AppStore store, DateTime now) {
   if (store.taskAlerts) {
     final counts = <DateTime, int>{};
     for (final task in store.tasks) {
-      if (!task.done)
+      if (!task.done && dayDiff(task.due, now) >= 0) {
         counts.update(dateOnly(task.due), (n) => n + 1, ifAbsent: () => 1);
+      }
     }
     for (final MapEntry(key: day, value: count) in counts.entries) {
       add(
@@ -70,6 +86,16 @@ List<Reminder> reminders(AppStore store, DateTime now) {
         'Осталось выполнить: $count',
         'tasks',
       );
+      if (store.morningAlerts) {
+        add(
+          day,
+          90,
+          DateTime(day.year, day.month, day.day, store.morningHour),
+          'Сдать сегодня',
+          'Осталось выполнить: $count',
+          'tasks',
+        );
+      }
     }
   }
   final sorted = result.values.toList()

@@ -86,7 +86,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         _select(2);
       case 'limits' || 'calendar':
         _select(3);
-      case 'tasks' || 'deadline':
+      case 'tasks' || 'deadline' || 'overdue' || 'dueTomorrow':
         Navigator.of(context)
             .push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
       case 'add':
@@ -95,7 +95,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         showGradeSheet(context);
       case 'tomorrow':
         _openDay(addDays(today(), 1));
-      case 'day' || 'next' || 'note':
+      case 'day' || 'next' || 'note' || 'first' || 'remaining' || 'finish':
         _openDay(today());
       default:
         _select(0);

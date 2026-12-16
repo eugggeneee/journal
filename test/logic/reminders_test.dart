@@ -41,6 +41,64 @@ void main() {
   });
   tearDown(() => store.dispose());
 
+  test('Первая по факту, конец дня и перенос звонков', () {
+    store.setAlerts(lessons: true, first: true, end: true, lead: 60);
+    expect(reminders(store, day), hasLength(1)); // У последней пары нет звонка.
+    final slots = store.cachedSchedule('0000', day)!.slots;
+    store.putSchedule(
+      DaySchedule(
+        date: day,
+        group: '0000',
+        fetchedAt: day,
+        slots: [
+          LessonSlot(number: 4, entries: slots.first.entries),
+          slots.last,
+        ],
+      ),
+    );
+    store.setBellProfile(
+      kBellWeek,
+      const BellProfile(
+        slots: {
+          2: BellSlot(start: 600, end: 690),
+          4: BellSlot(start: 800, end: 880),
+        },
+      ),
+    );
+    final plan = reminders(store, day);
+    expect(plan.map((r) => r.at), [
+      DateTime(2026, 12, 16, 9),
+      DateTime(2026, 12, 16, 14, 40),
+    ]);
+    expect(plan.first.title, startsWith('2-я'));
+    expect(plan.last.title, 'Пары окончены');
+    expect(reminders(store, plan.first.at).single.id, plan.last.id);
+    store.setAlerts(lessons: false);
+    expect(reminders(store, day).single.id, plan.last.id);
+    store.setAlerts(end: false);
+    expect(reminders(store, day), isEmpty);
+  });
+
+  test(
+    'Вечер и утро независимы, выполнение после вечерней сводки отменяет повтор',
+    () {
+      store.setAlerts(tasks: true, morning: true, morningTime: 7);
+      store.saveTask(Task(id: '1', text: 'Скрыто', due: addDays(day, 1)));
+      final plan = reminders(store, day);
+      expect(plan.map((r) => r.at), [
+        DateTime(2026, 12, 16, 19),
+        DateTime(2026, 12, 17, 7),
+      ]);
+      expect(plan.first.id, isNot(plan.last.id));
+      expect(reminders(store, plan.first.at).single.title, 'Сдать сегодня');
+      store.toggleTask('1');
+      expect(reminders(store, plan.first.at), isEmpty);
+      store.toggleTask('1');
+      store.setAlerts(tasks: false);
+      expect(reminders(store, day), isEmpty);
+    },
+  );
+
   test('Изначально выключены, настройки остаются на устройстве', () async {
     expect(reminders(store, day), isEmpty);
     store.setAlerts(lessons: true, lead: 15);

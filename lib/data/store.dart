@@ -37,11 +37,23 @@ class AppStore extends ChangeNotifier {
   // Разрешения и видимость на заблокированном экране относятся к устройству.
   bool get lessonAlerts => _prefs.getBool('lessonAlerts') ?? false;
   bool get taskAlerts => _prefs.getBool('taskAlerts') ?? false;
+  bool get hasAlerts => lessonAlerts || endAlerts || taskAlerts;
+  bool get firstOnly => _prefs.getBool('firstOnly') ?? false;
+  bool get endAlerts => _prefs.getBool('endAlerts') ?? false;
+  bool get morningAlerts => _prefs.getBool('morningAlerts') ?? false;
+  int get morningHour => (_prefs.getInt('morningHour') ?? 8).clamp(6, 10);
   bool get alertDetails => _prefs.getBool('alertDetails') ?? false;
   int get alertLead => (_prefs.getInt('alertLead') ?? 10).clamp(1, 60);
   int get alertHour => (_prefs.getInt('alertHour') ?? 19).clamp(0, 23);
 
-  void setAlerts({bool? lessons, bool? tasks, bool? details, int? lead, int? hour}) {
+  void setAlerts({
+    bool? lessons, bool? tasks, bool? details, int? lead, int? hour,
+    bool? first, bool? end, bool? morning, int? morningTime,
+  }) {
+    if (first != null) unawaited(_prefs.setBool('firstOnly', first));
+    if (end != null) unawaited(_prefs.setBool('endAlerts', end));
+    if (morning != null) unawaited(_prefs.setBool('morningAlerts', morning));
+    if (morningTime != null) unawaited(_prefs.setInt('morningHour', morningTime.clamp(6, 10)));
     if (lessons != null) unawaited(_prefs.setBool('lessonAlerts', lessons));
     if (tasks != null) unawaited(_prefs.setBool('taskAlerts', tasks));
     if (details != null) unawaited(_prefs.setBool('alertDetails', details));
@@ -56,7 +68,17 @@ class AppStore extends ChangeNotifier {
   bool get widgetPrivate => _prefs.getBool('widgetPrivate') ?? false;
   bool get widgetRooms => _prefs.getBool('widgetRooms') ?? true;
 
-  void setWidgets({String? theme, bool? art, bool? personal, bool? rooms}) {
+  bool get widgetTimes => _prefs.getBool('widgetTimes') ?? true;
+  bool get widgetHighlight => _prefs.getBool('widgetHighlight') ?? true;
+  bool get widgetDigitsOnly => _prefs.getBool('widgetDigitsOnly') ?? false;
+
+  void setWidgets({
+    String? theme, bool? art, bool? personal, bool? rooms,
+    bool? times, bool? highlight, bool? digitsOnly,
+  }) {
+    if (times != null) unawaited(_prefs.setBool('widgetTimes', times));
+    if (highlight != null) unawaited(_prefs.setBool('widgetHighlight', highlight));
+    if (digitsOnly != null) unawaited(_prefs.setBool('widgetDigitsOnly', digitsOnly));
     if (theme != null) unawaited(_prefs.setString('widgetTheme', theme));
     if (art != null) unawaited(_prefs.setBool('widgetArt', art));
     if (personal != null) unawaited(_prefs.setBool('widgetPrivate', personal));

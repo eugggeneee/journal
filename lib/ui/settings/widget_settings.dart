@@ -28,7 +28,7 @@ class WidgetSettingsPage extends StatelessWidget {
       (
         Icons.auto_awesome_rounded,
         'Иллюстрации',
-        'Фигуры и рисунки в цвет виджета',
+        'Без рисунка показатели выравниваются по центру',
         store.widgetArt,
         (v) => store.setWidgets(art: v),
       ),
@@ -45,6 +45,27 @@ class WidgetSettingsPage extends StatelessWidget {
         'Показывать отметки, пропуски, тексты заданий и пометки на главном экране.',
         store.widgetPrivate,
         (v) => store.setWidgets(personal: v),
+      ),
+      (
+        Icons.schedule_rounded,
+        'Время в расписании',
+        'При отключении показываются номера пар',
+        store.widgetTimes,
+        (v) => store.setWidgets(times: v),
+      ),
+      (
+        Icons.play_circle_outline_rounded,
+        'Текущая пара',
+        'Выделять цветом в списке занятий',
+        store.widgetHighlight,
+        (v) => store.setWidgets(highlight: v),
+      ),
+      (
+        Icons.lock_clock_rounded,
+        'Только цифры',
+        'Убирать подписи у показателей на экране блокировки',
+        store.widgetDigitsOnly,
+        (v) => store.setWidgets(digitsOnly: v),
       ),
     ];
     return SettingsScaffold(
@@ -74,23 +95,24 @@ class WidgetSettingsPage extends StatelessWidget {
         const SectionHeader('Как добавить'),
         SegmentCard(
           index: 0,
-          count: apple ? 2 : 1,
+          count: 2,
           child: const SettingsTile(
             icon: Icons.widgets_rounded,
             title: 'Главный экран',
             subtitle: 'Удерживайте свободное место и выберите Journal в галерее виджетов. Для таймера с главной выберите «Отсчёт дня».',
           ),
         ),
-        if (apple)
-          const SegmentCard(
-            index: 1,
-            count: 2,
-            child: SettingsTile(
-              icon: Icons.lock_clock_rounded,
-              title: 'Экран блокировки',
-              subtitle: 'Удерживайте экран, нажмите «Настроить» и добавьте Journal. Тонировкой управляет iOS.',
-            ),
+        SegmentCard(
+          index: 1,
+          count: 2,
+          child: SettingsTile(
+            icon: Icons.lock_clock_rounded,
+            title: 'Экран блокировки',
+            subtitle: apple
+                ? 'Удерживайте экран, нажмите «Настроить» и добавьте Journal. Тонировкой управляет iOS.'
+                : 'Добавьте виджет в настройках экрана блокировки, если устройство поддерживает эту функцию.',
           ),
+        ),
         ValueListenableBuilder<bool?>(
           valueListenable: WidgetSync.available,
           builder: (_, ok, child) => ok == false
@@ -106,7 +128,8 @@ class WidgetSettingsPage extends StatelessWidget {
                       subtitle: switch (WidgetSync.failure) {
                         'extension' => 'Нет расширения JournalWidgets. В AltStore выберите сохранение расширений при установке.',
                         'group' => 'Нет доступа к общей группе Journal. Проверьте права приложения и расширения в AltStore. Нажмите, чтобы повторить.',
-                        _ => 'Нажмите, чтобы отправить данные виджетам повторно.',
+                        _ =>
+                          'Нажмите, чтобы отправить данные виджетам повторно.',
                       },
                     ),
                   ),
@@ -154,6 +177,7 @@ class _WidgetPreview extends StatelessWidget {
             ),
           Positioned(
             left: pad,
+            right: illustrated ? null : pad,
             top: 0,
             height: height * .35,
             child: Center(
@@ -169,15 +193,20 @@ class _WidgetPreview extends StatelessWidget {
           ),
           Positioned(
             left: pad,
+            right: illustrated ? null : pad,
             top: height * .16,
             height: height * .60,
             child: Row(
+              mainAxisAlignment: illustrated
+                  ? MainAxisAlignment.start
+                  : MainAxisAlignment.center,
               children: [
                 Text(
                   '40',
                   style: TextStyle(
                     fontFamily: 'JournalTimerDigits',
-                    fontSize: height * (apple ? .46 : .49),
+                    fontSize:
+                        height * (illustrated ? (apple ? .46 : .49) : .50),
                     height: 1,
                     color: ink,
                   ),
@@ -192,20 +221,25 @@ class _WidgetPreview extends StatelessWidget {
           ),
           Positioned(
             left: pad,
+            right: illustrated ? null : pad,
             bottom: height * .07,
             height: apple ? 34 : 36,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: scheme.primary,
-                shape: const StadiumBorder(),
-              ),
-              child: Padding(
-                padding: const JournalInsets.symmetric(horizontal: 12),
-                child: Center(
-                  child: Text(
-                    'Пара № 2 · 11:50',
-                    style: context.tt.titleMedium?.copyWith(
-                      color: scheme.onPrimary,
+            child: Align(
+              alignment: illustrated ? Alignment.centerLeft : Alignment.center,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: scheme.primary,
+                  shape: const StadiumBorder(),
+                ),
+                child: Padding(
+                  padding: const JournalInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      'Пара № 2 · 11:50',
+                      style: context.tt.titleMedium?.copyWith(
+                        color: scheme.onPrimary,
+                      ),
                     ),
                   ),
                 ),

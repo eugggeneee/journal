@@ -16,6 +16,8 @@ CARDS = {
     'tasks': 'Задания', 'deadline': 'Сдать сегодня', 'note': 'Пометки',
     'grades': 'Средний балл', 'recent': 'Последние отметки', 'goal': 'Прогноз',
     'limits': 'Пропуски', 'calendar': 'Дни с пропусками',
+    'first': 'Первая пара', 'remaining': 'Осталось пар',
+    'overdue': 'Просрочено', 'dueTomorrow': 'Сдать завтра',
     'add': 'Новое задание', 'addGrade': 'Новая отметка',
 }
 
@@ -41,14 +43,18 @@ def android():
     # AppWidgetProviderInfo: home_screen (1) + explicit opt-out (8).
     # The numerical mask also works with SDKs lacking the newer flag name.
     home_only = 0x01 | 0x08
+    # В этих карточках экран блокировки получает только заголовок и число.
+    lock_safe = {'countdown', 'bell', 'finish', 'first', 'remaining', 'day', 'tomorrow'}
     for key, title in CARDS.items():
         name = 'Journal' + key[0].upper() + key[1:]
-        width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tasks') else (4,2) if key in ('now', 'countdown') else (2,2)
+        category = 0x01 | 0x02 if key in lock_safe else home_only
+        min_width, min_height = (125, 120) if key in ('day','tomorrow','remaining') else (40, 40)
+        width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tomorrow','remaining','tasks') else (4,2) if key in ('now', 'countdown') else (2,2)
         (res / f'xml/journal_{key.lower()}.xml').write_text(f'''<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="{width * 70 - 30}dp" android:minHeight="{height * 70 - 30}dp"
     android:targetCellWidth="{width}" android:targetCellHeight="{height}"
-    android:minResizeWidth="40dp" android:minResizeHeight="40dp"
-    android:resizeMode="horizontal|vertical" android:widgetCategory="{home_only}"
+    android:minResizeWidth="{min_width}dp" android:minResizeHeight="{min_height}dp"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="{category}"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/journal_widget" />''')
         classes.append(f'class {name} : JournalProvider()')
         receivers.append(f'''        <receiver android:name=".{name}" android:label="{title}" android:exported="false">
@@ -69,28 +75,7 @@ def ios():
     folder.mkdir(exist_ok=True)
     resources(folder, CARDS)
     shared = (HERE / 'WidgetStore.swift').read_text()
-    swift = shared + (HERE / 'JournalWidgets.swift').read_text()
-    # WidgetBundleBuilder on earlier SDKs has a limited number of children.
-    keys = list(CARDS.items())
-    widgets = []
-    for key, title in keys:
-        name = 'Journal' + key[0].upper() + key[1:]
-        swift += f"""
-private struct {name}: Widget {{
-    var body: some WidgetConfiguration {{
-        CardWidget(key: "{key}", title: "{title}").configuration
-    }}
-}}
-"""
-        widgets.append(f'        {name}()')
-    for i in reversed(range(0,len(keys),4)):
-        name = 'JournalBundle' + str(i)
-        swift += ('\n@main\n' if not i else '\n') + f'struct {name}: WidgetBundle {{\n    var body: some Widget {{\n'
-        swift += '\n'.join(widgets[i:i+4]) + '\n'
-        if i+4 < len(keys):
-            swift += f'        JournalBundle{i+4}().body\n'
-        swift += '    }\n}\n'
-    (folder/'JournalWidgets.swift').write_text(swift)
+    (folder/'JournalWidgets.swift').write_text(widget_source(shared))
     group = {'com.apple.security.application-groups':['group.eugggeneee.journal']}
     for directory in (runner,folder):
         (directory/'Widgets.entitlements').write_bytes(plistlib.dumps(group))
@@ -122,5 +107,33 @@ private struct {name}: Widget {{
     embed(root/'Runner.xcodeproj/project.pbxproj')
 
 
+def widget_source(shared):
+    swift = shared + (HERE / 'JournalWidgets.swift').read_text()
+    # WidgetBundleBuilder on earlier SDKs has a limited number of children.
+    keys = list(CARDS.items())
+    widgets = []
+    for key, title in keys:
+        name = 'Journal' + key[0].upper() + key[1:]
+        swift += f"""
+private struct {name}: Widget {{
+    var body: some WidgetConfiguration {{
+        CardWidget(key: "{key}", title: "{title}").configuration
+    }}
+}}
+"""
+        widgets.append(f'        {name}()')
+    for i in reversed(range(0,len(keys),4)):
+        name = 'JournalBundle' + str(i)
+        swift += ('\n@main\n' if not i else '\n') + f'struct {name}: WidgetBundle {{\n    var body: some Widget {{\n'
+        swift += '\n'.join(widgets[i:i+4]) + '\n'
+        if i+4 < len(keys):
+            swift += f'        JournalBundle{i+4}().body\n'
+        swift += '    }\n}\n'
+    return swift
+
+
 if __name__ == '__main__':
-    {'android':android, 'ios':ios}[sys.argv[1]]()
+    if sys.argv[1] == 'swift':
+        print(widget_source((HERE / 'WidgetStore.swift').read_text()))
+    else:
+        {'android':android, 'ios':ios}[sys.argv[1]]()

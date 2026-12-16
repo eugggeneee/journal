@@ -27,6 +27,7 @@ void main() {
   late List<MethodCall> calls;
   late Map<int, Map> queue;
   Completer<void>? hold;
+  bool skipOne = false;
   setUp(() async {
     AndroidFlutterLocalNotificationsPlugin.registerWith();
     SharedPreferences.setMockInitialValues({});
@@ -67,6 +68,10 @@ void main() {
           if (fail) throw PlatformException(code: 'unavailable');
           return queue.values.toList();
         case 'zonedSchedule':
+          if (skipOne) {
+            skipOne = false;
+            throw PlatformException(code: 'temporary');
+          }
           if (revokeExact && call.arguments['payload'].contains(':true:')) {
             throw PlatformException(code: 'exact_alarms_not_permitted');
           }
@@ -128,6 +133,27 @@ void main() {
       expect(sync.status, AlertStatus.blocked);
     },
   );
+
+  testWidgets('Сбой одного события не блокирует остальные, повтор без дублей', (
+    t,
+  ) async {
+    store.setAlerts(tasks: true, morning: true);
+    skipOne = true;
+    sync.start();
+    await t.pump();
+    expect(sync.status, AlertStatus.failed);
+    expect(queue.length, 1);
+    await t.pump(const Duration(seconds: 5));
+    expect(sync.scheduled, 2);
+    expect(queue.length, 2);
+    expect(calls.where((c) => c.method == 'zonedSchedule'), hasLength(3));
+    expect(await sync.testDelivery(), isTrue);
+    expect(calls.last.method, 'show');
+    expect(queue.length, 2);
+    store.setAlerts(tasks: false);
+    await t.pump();
+    expect(queue, isEmpty);
+  });
 
   testWidgets('Изменения во время записи не теряются, сбой можно повторить', (
     t,
