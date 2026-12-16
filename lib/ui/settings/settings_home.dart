@@ -73,12 +73,6 @@ class SettingsHomePage extends StatelessWidget {
       ),
     ];
     final study = <_Section>[
-      const _Section(
-        icon: Icons.notifications_outlined,
-        title: 'Уведомления',
-        subtitle: 'Начало пар и сроки заданий',
-        page: AlertSettingsPage(),
-      ),
       _Section(
         icon: Icons.calendar_month_rounded,
         title: 'Расписание',
@@ -86,6 +80,12 @@ class SettingsHomePage extends StatelessWidget {
             ? 'Группа и автообновление'
             : 'Автообновление выключено',
         page: const ScheduleSettingsPage(),
+      ),
+      const _Section(
+        icon: Icons.notifications_outlined,
+        title: 'Уведомления',
+        subtitle: 'Расписание, пары и личные напоминания',
+        page: AlertSettingsPage(),
       ),
       _Section(
         icon: Icons.notifications_active_rounded,

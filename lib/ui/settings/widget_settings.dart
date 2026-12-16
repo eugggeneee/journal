@@ -26,12 +26,20 @@ class WidgetSettingsPage extends StatelessWidget {
     );
     final options = <(IconData, String, String, bool, ValueChanged<bool>)>[
       (
-        Icons.auto_awesome_rounded,
-        'Иллюстрации',
-        'Без рисунка показатели выравниваются по центру',
-        store.widgetArt,
-        (v) => store.setWidgets(art: v),
+        Icons.view_agenda_outlined,
+        'Больше контента',
+        'Вместо рисунка показывать подробности и следующие пары',
+        store.widgetMore,
+        (v) => store.setWidgets(more: v),
       ),
+      if (!store.widgetMore)
+        (
+          Icons.auto_awesome_rounded,
+          'Иллюстрации',
+          'Без рисунка показатели выравниваются по центру',
+          store.widgetArt,
+          (v) => store.setWidgets(art: v),
+        ),
       (
         Icons.meeting_room_rounded,
         'Кабинеты',
@@ -71,7 +79,13 @@ class WidgetSettingsPage extends StatelessWidget {
     return SettingsScaffold(
       title: 'Виджеты',
       children: [
-        _WidgetPreview(scheme: scheme, illustrated: store.widgetArt),
+        _WidgetPreview(
+          scheme: scheme,
+          illustrated: store.widgetArt && !store.widgetMore,
+          more: store.widgetMore,
+          rooms: store.widgetRooms,
+          times: store.widgetTimes,
+        ),
         const SectionHeader('Цвет'),
         const ThemeColorField(forWidgets: true),
         const SizedBox(height: 12),
@@ -145,9 +159,15 @@ class WidgetSettingsPage extends StatelessWidget {
 // Масштабируется весь образец, включая радиусы. Основные настройки под ним
 // по-прежнему используют системный масштаб текста.
 class _WidgetPreview extends StatelessWidget {
-  const _WidgetPreview({required this.scheme, required this.illustrated});
+  const _WidgetPreview({
+    required this.scheme,
+    required this.illustrated,
+    required this.more,
+    required this.rooms,
+    required this.times,
+  });
   final ColorScheme scheme;
-  final bool illustrated;
+  final bool illustrated, more, rooms, times;
 
   @override
   Widget build(BuildContext context) {
@@ -158,10 +178,57 @@ class _WidgetPreview extends StatelessWidget {
     final radius = BorderRadius.circular(apple ? 27 : 42);
     final side = apple ? 152.0 : 159.0;
     final ink = scheme.onPrimaryContainer;
+    final inset = height * .09;
+    final start = more ? inset : pad;
+    final end = illustrated
+        ? null
+        : more
+        ? width * .56 - inset
+        : pad;
+    final examples = [
+      rooms ? 'Математика · 214' : 'Математика',
+      times ? '12:20–13:50 · Физика' : '№ 3 · Физика',
+      times ? '14:00–15:30 · История' : '№ 4 · История',
+    ];
     final body = ColoredBox(
       color: scheme.primaryContainer,
       child: Stack(
         children: [
+          if (more)
+            Positioned(
+              left: width * .44 + inset * 1.5,
+              right: inset,
+              top: 0,
+              bottom: 0,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final (i, label) in examples.indexed)
+                    Container(
+                      height: 39,
+                      alignment: Alignment.centerLeft,
+                      padding: const JournalInsets.symmetric(horizontal: 10),
+                      margin: const JournalInsets.symmetric(vertical: 3),
+                      decoration: ShapeDecoration(
+                        color: i == 0 ? scheme.primary : scheme.primary.withValues(alpha: 0),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          style: context.tt.titleMedium?.copyWith(
+                            color: i == 0 ? scheme.onPrimary : ink,
+                            fontWeight: i == 0
+                                ? JournalType.heading
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (illustrated)
             Positioned(
               right: 8,
@@ -176,8 +243,8 @@ class _WidgetPreview extends StatelessWidget {
               ),
             ),
           Positioned(
-            left: pad,
-            right: illustrated ? null : pad,
+            left: start,
+            right: end,
             top: 0,
             height: height * .35,
             child: Center(
@@ -192,9 +259,9 @@ class _WidgetPreview extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: pad,
-            right: illustrated ? null : pad,
-            top: height * .16,
+            left: start,
+            right: end,
+            top: height * .18,
             height: height * .60,
             child: Row(
               mainAxisAlignment: illustrated
@@ -206,7 +273,12 @@ class _WidgetPreview extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'JournalTimerDigits',
                     fontSize:
-                        height * (illustrated ? (apple ? .46 : .49) : .50),
+                        height *
+                        (more
+                            ? .45
+                            : illustrated
+                            ? .51
+                            : .55),
                     height: 1,
                     color: ink,
                   ),
@@ -220,30 +292,35 @@ class _WidgetPreview extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: pad,
-            right: illustrated ? null : pad,
-            bottom: height * .07,
+            left: start,
+            right: end,
+            bottom: height * (more ? .10 : .07),
             height: apple ? 34 : 36,
             child: Align(
               alignment: illustrated ? Alignment.centerLeft : Alignment.center,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: scheme.primary,
-                  shape: const StadiumBorder(),
-                ),
-                child: Padding(
-                  padding: const JournalInsets.symmetric(horizontal: 12),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Text(
+              child: more
+                  ? Text(
                       'Пара № 2 · 11:50',
-                      style: context.tt.titleMedium?.copyWith(
-                        color: scheme.onPrimary,
+                      style: context.tt.titleMedium?.copyWith(color: ink),
+                    )
+                  : DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: scheme.primary,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Padding(
+                        padding: const JournalInsets.symmetric(horizontal: 12),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            'Пара № 2 · 11:50',
+                            style: context.tt.titleMedium?.copyWith(
+                              color: scheme.onPrimary,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
         ],

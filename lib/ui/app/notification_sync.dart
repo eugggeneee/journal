@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../core/dates.dart';
 import '../../data/store.dart';
 import '../../logic/reminders.dart';
+import '../../logic/schedule/check_coordinator.dart';
 
 enum AlertStatus { off, ready, approximate, blocked, failed }
 
@@ -22,7 +23,80 @@ class NotificationSync extends ChangeNotifier {
   AlertStatus status = AlertStatus.off;
   DateTime? next;
   String? nextTitle;
+  late final checks = ScheduleCheckCoordinator(store, deliver: publish);
+  void checked() {
+    if (!_disposed) notifyListeners();
+  }
+
   int scheduled = 0;
+  String? deliveryNotice;
+  bool restricted = false;
+  void backgroundStatus(bool failed) {
+    if (_disposed || restricted == failed) return;
+    restricted = failed;
+    notifyListeners();
+  }
+
+  void open(String target) {
+    if (!_disposed) {
+      _route = target;
+      notifyListeners();
+    }
+  }
+
+  Future<void> backgroundSync() async {
+    await _ready();
+    await _sync();
+  }
+
+  Future<void> publish(CheckEvent event) async {
+    await _ready();
+    if (_disposed || !store.checkSchedule) return;
+    final id = 700000000 + dayDiff(event.day, DateTime(1970));
+    final now = journalNow();
+    final at = store.quietHours ? afterQuiet(now) : now;
+    final title = event.changed
+        ? 'Расписание изменилось'
+        : 'Расписание опубликовано';
+    final body =
+        '${shortDate(event.day)} · ${event.changed ? 'Изменено пар: ${event.count}' : pairsText(event.count)}';
+    final payload =
+        'journal:watch:${event.id}:${event.changed ? 'diff/' : ''}${ymd(event.day)}';
+    if (at.isAfter(now)) {
+      if (store.quietSkip || dayDiff(event.day, minskClock(at)) < 0) {
+        await _plugin.cancel(id: id);
+        return;
+      }
+      await _plugin.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+        scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        notificationDetails: _scheduleDetails,
+      );
+    } else {
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+        notificationDetails: _scheduleDetails,
+      );
+    }
+  }
+
+  static const _scheduleDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'schedule',
+      'Расписание',
+      importance: Importance.high,
+      priority: Priority.high,
+      onlyAlertOnce: true,
+    ),
+    iOS: DarwinNotificationDetails(),
+  );
   int _retries = 0;
   String? _route;
   bool _disposed = false;
@@ -49,6 +123,7 @@ class NotificationSync extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    checks.dispose();
     store.removeListener(_changed);
     _timer?.cancel();
     super.dispose();
@@ -63,7 +138,7 @@ class NotificationSync extends ChangeNotifier {
   void _open(NotificationResponse? response) {
     final payload = response?.payload;
     if (_disposed || payload == null || !payload.startsWith('journal:')) return;
-    _route = payload.split(':').last;
+    _route = payload.split(':').skip(3).join(':');
     notifyListeners();
   }
 
@@ -137,9 +212,15 @@ class NotificationSync extends ChangeNotifier {
         id: 1,
         title: 'Journal',
         body: 'Пробное уведомление',
-        notificationDetails: _details(
-          store.taskAlerts && !store.lessonAlerts && !store.endAlerts,
-        ),
+        notificationDetails:
+            store.checkSchedule &&
+                !store.taskAlerts &&
+                !store.lessonAlerts &&
+                !store.endAlerts
+            ? _scheduleDetails
+            : _details(
+                store.taskAlerts && !store.lessonAlerts && !store.endAlerts,
+              ),
       );
       return true;
     } catch (_) {
@@ -201,19 +282,57 @@ class NotificationSync extends ChangeNotifier {
 
   Future<void> _sync({bool approximate = false}) async {
     final enabled = store.hasAlerts;
+    final apple = enabled ? await _ios?.checkPermissions() : null;
     final allowed =
         enabled &&
         (await _android?.areNotificationsEnabled() ??
-            (await _ios?.checkPermissions())?.isEnabled ??
-            false);
+            ((apple?.isEnabled ?? false) ||
+                (apple?.isProvisionalEnabled ?? false)));
+    deliveryNotice = null;
+    if (allowed && apple != null && !apple.isAlertEnabled) {
+      deliveryNotice =
+          'В настройках iOS отключены баннеры. Проверьте центр уведомлений.';
+    }
+    if (allowed && _android != null) {
+      try {
+        final channels = await _android?.getNotificationChannels();
+        final active = {
+          if (store.lessonAlerts ||
+              store.endAlerts ||
+              store.personal.keys.any((k) => k.startsWith('pair/')))
+            'lessons',
+          if (store.taskAlerts ||
+              store.personal.keys.any((k) => !k.startsWith('pair/')))
+            'tasks',
+          if (store.checkSchedule) 'schedule',
+        };
+        final muted = channels
+            ?.where(
+              (c) => active.contains(c.id) && c.importance == Importance.none,
+            )
+            .map((c) => c.name);
+        if (muted != null && muted.isNotEmpty)
+          deliveryNotice = 'Отключены в системе: ${muted.join(', ')}';
+      } catch (_) {
+        // Отдельные каналы недоступны на старых версиях Android.
+      }
+    }
+    final timed =
+        store.lessonAlerts ||
+        store.endAlerts ||
+        store.taskAlerts ||
+        store.personal.isNotEmpty;
     final exact =
         allowed &&
+        timed &&
         !approximate &&
         (await _android?.canScheduleExactNotifications() ?? true);
     final pending = await _plugin.pendingNotificationRequests();
     if (_disposed || _dirty) return;
     final now = journalNow();
-    final plan = allowed ? reminders(store, now) : <Reminder>[];
+    final plan = allowed
+        ? reminders(store, now).take(_ios == null ? 60 : 48).toList()
+        : <Reminder>[];
     final ids = plan.map((r) => r.id).toSet();
     final existing = {for (final p in pending) p.id: p};
     // Android может отложить неточный будильник. Не отменяем его
@@ -233,6 +352,15 @@ class NotificationSync extends ChangeNotifier {
     bool failed = false;
     for (final p in pending) {
       if (_disposed || _dirty) return;
+      if (allowed &&
+          store.checkSchedule &&
+          p.payload?.startsWith('journal:watch:') == true &&
+          store.quietHours &&
+          !store.quietSkip &&
+          (p.payload!.contains(':diff/')
+              ? store.changeAlerts
+              : store.publishedAlerts))
+        continue;
       if (p.payload?.startsWith('journal:') == true && !ids.contains(p.id)) {
         try {
           await _plugin.cancel(id: p.id);
@@ -260,7 +388,11 @@ class NotificationSync extends ChangeNotifier {
           androidScheduleMode: exact
               ? AndroidScheduleMode.exactAllowWhileIdle
               : AndroidScheduleMode.inexactAllowWhileIdle,
-          notificationDetails: _details(r.route == 'tasks'),
+          notificationDetails: _details(
+            r.route == 'tasks' ||
+                r.route.startsWith('task/') ||
+                r.route.startsWith('mark/'),
+          ),
         );
       } on PlatformException catch (error) {
         // Разрешение могло измениться между проверкой и записью.
@@ -289,7 +421,7 @@ class NotificationSync extends ChangeNotifier {
           ? AlertStatus.off
           : !allowed
           ? AlertStatus.blocked
-          : exact
+          : exact || !timed
           ? AlertStatus.ready
           : AlertStatus.approximate,
       first,

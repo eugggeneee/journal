@@ -67,8 +67,8 @@ void main() {
     );
     final plan = reminders(store, day);
     expect(plan.map((r) => r.at), [
-      DateTime(2026, 12, 16, 9),
-      DateTime(2026, 12, 16, 14, 40),
+      DateTime.utc(2026, 12, 16, 6).toLocal(),
+      DateTime.utc(2026, 12, 16, 11, 40).toLocal(),
     ]);
     expect(plan.first.title, startsWith('2-я'));
     expect(plan.last.title, 'Пары окончены');
@@ -112,7 +112,7 @@ void main() {
   test('Подгруппы, скрытие кабинетов, смена звонков и группы', () {
     store.setAlerts(lessons: true);
     final first = reminders(store, day).single;
-    expect(first.at, DateTime(2026, 12, 16, 8, 10));
+    expect(first.at, DateTime.utc(2026, 12, 16, 4, 50).toLocal());
     expect(first.body, isNot(contains('15')));
     expect(reminders(store, first.at), isEmpty);
     store.setAlerts(details: true, lead: 5);
@@ -125,7 +125,7 @@ void main() {
     );
     final changed = reminders(store, day).single;
     expect(changed.id, first.id);
-    expect(changed.at, DateTime(2026, 12, 16, 8, 55));
+    expect(changed.at, DateTime.utc(2026, 12, 16, 5, 55).toLocal());
     expect(changed.body, 'А · 15 / Б · 16');
     expect(changed.route, ymd(day));
     store.setGroup('1111');

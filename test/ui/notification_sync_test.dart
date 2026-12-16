@@ -225,7 +225,7 @@ void main() {
       await t.tap(find.text('Начало пары'));
       await t.pumpAndSettle();
       expect(store.lessonAlerts, isTrue);
-      await t.ensureVisible(find.text('Задания на завтра'));
+      await t.scrollUntilVisible(find.text('Задания на завтра'), 160);
       await t.pumpAndSettle();
       await t.tap(find.text('Задания на завтра'));
       await t.pumpAndSettle();

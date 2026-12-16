@@ -1,0 +1,191 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workmanager/workmanager.dart';
+
+import '../../core/dates.dart';
+import '../../data/store.dart';
+import '../../logic/schedule/check_coordinator.dart';
+import '../../logic/schedule/schedule_service.dart';
+import 'notification_sync.dart';
+import 'widget_sync.dart';
+
+const _name = 'eugggeneee.journal.schedule';
+
+Duration _delay(DateTime now, {bool ran = false}) {
+  final delay = nextCheck(now, ran ? now : null).difference(now);
+  return delay.isNegative ? Duration.zero : delay;
+}
+
+Future<void> _schedule({bool ran = false}) async {
+  await Workmanager().registerPeriodicTask(
+    _name,
+    _name,
+    frequency: checkPeriod,
+    initialDelay: _delay(journalNow(), ran: ran),
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+    constraints: Constraints(networkType: NetworkType.connected),
+  );
+}
+
+@pragma('vm:entry-point')
+void scheduleDispatcher() {
+  Workmanager().executeTask((name, _) async {
+    if (name != _name) return true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final store = await AppStore.load();
+    final generation = store.watchGeneration;
+    final group = store.settings.group;
+    final alerts = NotificationSync(store);
+    Future<bool> current() async {
+      await prefs.reload();
+      final latest = await AppStore.load();
+      final ok =
+          latest.checkSchedule &&
+          latest.watchGeneration == generation &&
+          group == latest.settings.group &&
+          latest.onboarded;
+      latest.dispose();
+      return ok;
+    }
+
+    final checks = ScheduleCheckCoordinator(
+      store,
+      background: true,
+      deliver: alerts.publish,
+      stillCurrent: current,
+    );
+    try {
+      if (!checks.enabled) {
+        await Workmanager().cancelByUniqueName(_name);
+        return true;
+      }
+      if (Platform.isIOS) await _schedule(ran: true);
+      if (!inCheckWindow(journalNow())) return true;
+      await checks.run();
+      if (await current()) {
+        await alerts.backgroundSync();
+        await WidgetSync.writeBackground(store);
+      }
+      return true;
+    } catch (_) {
+      // Не создавать цепочку повторных сетевых попыток вне окна.
+      return true;
+    } finally {
+      checks.dispose();
+      alerts.dispose();
+      store.dispose();
+    }
+  });
+}
+
+class ScheduleMonitor {
+  ScheduleMonitor(this.store, this.repo, this.alerts);
+  final AppStore store;
+  final ScheduleRepo repo;
+  final NotificationSync alerts;
+  late final checks = alerts.checks;
+  Timer? _timer;
+  bool _active = true;
+  bool _disposed = false;
+  bool _busy = false;
+  bool _again = false;
+  (bool, String, int)? _last;
+  Future<void> _jobs = Future.value();
+
+  void start() {
+    repo.manualCheck = (day) => checks.check(day);
+    store.addListener(_settings);
+    _settings();
+  }
+
+  void _settings() {
+    final state = (checks.enabled, store.settings.group, store.watchGeneration);
+    if (_last == state) return;
+    final was = _last;
+    _last = state;
+    _timer?.cancel();
+    if (state.$1 && _active) unawaited(_tick());
+    if (!state.$1 && was == null && state.$3 == 0) return;
+    _jobs = _jobs.then((_) async {
+      if (_disposed || _last != state) return;
+      try {
+        await Workmanager().initialize(scheduleDispatcher);
+        if (state.$1) {
+          await _schedule(ran: inCheckWindow(journalNow()));
+          if (Platform.isIOS) {
+            final allowed = await WidgetSync.channel.invokeMethod<bool>(
+              'background',
+            );
+            alerts.backgroundStatus(allowed == false);
+          } else {
+            alerts.backgroundStatus(false);
+          }
+        } else {
+          await Workmanager().cancelByUniqueName(_name);
+          alerts.backgroundStatus(false);
+        }
+      } catch (_) {
+        alerts.backgroundStatus(state.$1);
+      }
+    });
+  }
+
+  Future<void> _tick() async {
+    if (_disposed || !_active || !checks.enabled) return;
+    if (_busy) {
+      _again = true;
+      return;
+    }
+    _busy = true;
+    _timer?.cancel();
+    Duration delay = checkPeriod;
+    try {
+      await checks.run();
+      final last = (await checks.records()).firstOrNull;
+      final now = journalNow();
+      delay = nextCheck(now, last?.attempt).difference(now);
+      if (delay.inSeconds < 1) delay = checkPeriod;
+      alerts.checked();
+    } catch (_) {
+      alerts.backgroundStatus(true);
+    } finally {
+      _busy = false;
+      if (!_disposed && _active && checks.enabled) {
+        _timer = Timer(_again ? Duration.zero : delay, _tick);
+      }
+      _again = false;
+    }
+  }
+
+  void foreground(bool value) {
+    _active = value;
+    _timer?.cancel();
+    if (value) {
+      unawaited(_tick());
+      if (Platform.isIOS && checks.enabled) unawaited(_permission());
+    }
+  }
+
+  Future<void> _permission() async {
+    try {
+      alerts.backgroundStatus(
+        await WidgetSync.channel.invokeMethod<bool>('background') == false,
+      );
+    } on PlatformException {
+      alerts.backgroundStatus(true);
+    } on MissingPluginException {
+      alerts.backgroundStatus(true);
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    store.removeListener(_settings);
+    repo.manualCheck = null;
+    _timer?.cancel();
+  }
+}

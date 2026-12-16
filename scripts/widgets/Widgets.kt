@@ -20,6 +20,23 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.math.*
 
+class JournalApplication : android.app.Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val p=getSharedPreferences("FlutterSharedPreferences",Context.MODE_PRIVATE)
+        val listener=SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+            if(key=="flutter.backgroundWidgets") {
+                val data=prefs.getString(key,null) ?: return@OnSharedPreferenceChangeListener
+                getSharedPreferences("journal.widgets",Context.MODE_PRIVATE).edit().putString("data",data).apply()
+                Widgets.enqueue(this) {}
+            }
+        }
+        changed=listener
+        p.registerOnSharedPreferenceChangeListener(listener)
+    }
+    private var changed:SharedPreferences.OnSharedPreferenceChangeListener?=null
+}
+
 open class JournalProvider : AppWidgetProvider() {
     private fun enqueue(context: Context, previousFrame: Long = -1L) {
         val pending = goAsync()
@@ -54,6 +71,11 @@ object Widgets {
         MethodChannel(engine.dartExecutor.binaryMessenger, "eugggeneee.journal/widgets")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "settings" -> {
+                        activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            android.net.Uri.parse("package:"+activity.packageName)))
+                        result.success(null)
+                    }
                     "sync" -> {
                         prefs(activity).edit().putString("data", call.arguments as String).apply()
                         enqueue(activity) { result.success(it) }
@@ -61,7 +83,7 @@ object Widgets {
                     "open" -> {
                         val key = activity.intent?.getStringExtra(route)
                         activity.intent?.removeExtra(route)
-                        result.success(key?.takeIf { it in providers.values })
+                        result.success(key?.takeIf { it in providers.values || it == "checkToday" || it == "checkTomorrow" })
                     }
                     else -> result.notImplemented()
                 }
@@ -124,11 +146,11 @@ object Widgets {
                         val value=if(left>60) "${left/60}:${(left%60).toString().padStart(2,'0')}" else "$left"
                         val minute=(now/60000+1)*60000
                         next=if(next>now) min(next,minute) else minute
-                        listOf(card.getString(0),value,card.getString(2))
+                        List(card.length()) { if(it==1) value else card.getString(it) }
                     }
                     key == "add" -> listOf("Задание", "+", "Добавить")
                     key == "addGrade" -> listOf("Отметка", "+", "Добавить")
-                    card == null -> listOf("Journal", "↗", "Откройте приложение")
+                    card == null -> listOf("Нет данных", "↗", "Открыть приложение")
                     else -> List(card.length()) { card.getString(it) }
                 }
                 // Никогда не передаём имена предметов и кабинеты в описание на экране блокировки.
@@ -142,12 +164,14 @@ object Widgets {
                     val day = panel(primary)
                     val art = data.optBoolean("art",true)
                     val digitsOnly = data.optBoolean("digitsOnly",false)
-                    val result = day.draw(c,key,lines,art,timer,locked,digitsOnly)
+                    val more = data.optBoolean("more",false)
+                    val result = day.draw(c,key,lines,art,timer,locked,digitsOnly,more)
                     if (android.os.Build.VERSION.SDK_INT >= 31 && night != null) {
                         val darkPanel = panel(night)
-                        darkPanel.draw(c,key,lines,art,timer,locked,digitsOnly)
+                        darkPanel.draw(c,key,lines,art,timer,locked,digitsOnly,more)
                         result.setIcon(R.id.card_art,"setImageIcon",
                             Icon.createWithBitmap(day.image),Icon.createWithBitmap(darkPanel.image))
+                        result.setColorInt(R.id.refresh,"setTextColor",day.foreground,darkPanel.foreground)
                         result.setColorInt(R.id.countdown,"setTextColor",day.foreground,darkPanel.foreground)
                     } else {
                         result.setImageViewBitmap(R.id.card_art,day.image)
@@ -165,7 +189,8 @@ object Widgets {
         when {
             !active || next<=now -> alarm.cancel(tick)
             android.os.Build.VERSION.SDK_INT<31 || alarm.canScheduleExactAlarms() ->
-                alarm.setExact(AlarmManager.RTC,next,tick)
+                try { alarm.setExact(AlarmManager.RTC,next,tick) }
+                catch (_: SecurityException) { alarm.set(AlarmManager.RTC,next,tick) }
             else -> alarm.set(AlarmManager.RTC,next,tick)
         }
     }
@@ -252,7 +277,7 @@ object Widgets {
             val side=if(showArt) min(header*.94f,w*.2f) else 0f
             if (side>0) art(c,key,inset,start+(header-side)/2,side)
             label(lines[0]+"  ·  "+lines[1],inset+side,start+header/2,
-                min(23f,header*.59f),w-2*inset-side,fg,black,center=!showArt)
+                min(23f,header*.59f),w-2*inset-side-24,fg,black,center=!showArt)
             val col=(w-inset*2)/columns
             for (i in 0 until count) {
                 val line=lines[offset+i]
@@ -270,8 +295,53 @@ object Widgets {
             }
         }
 
+        fun numberFace(c:Context,value:String):Typeface {
+            if(value.isEmpty() || !value.all { it in "0123456789:" }) return black
+            return digits ?: Typeface.createFromAsset(c.assets,"JournalTimerDigits-Regular.ttf")
+                .also { digits=it }
+        }
+
+        fun expanded(c:Context,rv:RemoteViews,lines:List<String>,fg:Int,accent:Int,
+                     timer:Long,live:Boolean,minutes:Boolean) {
+            val wide=w>=245 && w>h*1.24f
+            val inset=min(19f,min(w,h)*.09f)
+            val summary=if(wide) w*.44f else w-inset*2
+            val room=if(wide) h-inset*2 else h*.42f
+            val count=min(lines.size-3,max(1,(room/(if(wide) 32 else 24)).toInt()))
+            val step=min(45f,room/count)
+            val block=count*step
+            val top=h-inset*2-(if(wide) 0f else block)
+            label(lines[0],inset,inset+top*.115f,min(21f,top*.19f),summary,fg,black,center=true)
+            label(lines[2],inset,inset+top*.885f,min(16f,top*.17f),summary,fg,center=true)
+            if(live) {
+                val d=c.resources.displayMetrics.density
+                val left=timer-System.currentTimeMillis()
+                rv.setChronometerCountDown(R.id.countdown,true)
+                rv.setChronometer(R.id.countdown,SystemClock.elapsedRealtime()+left,null,true)
+                rv.setTextColor(R.id.countdown,fg)
+                rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
+                    min(top*.54f,summary/(if(left>=3600000) 5.2f else 3.8f)))
+                rv.setViewPadding(R.id.countdown,(inset*d).toInt(),(inset*d).toInt(),
+                    ((w-inset-summary)*d).toInt(),((h-inset-top)*d).toInt())
+            } else {
+                val unit=if(minutes && summary>114) 31f else 0f
+                val mid=inset+top*.5f
+                val len=label(lines[1],inset,mid,min(110f,top*.55f),summary-unit,
+                    fg,numberFace(c,lines[1]),.12f,true)
+                if(unit>0) label("мин",inset+(summary-unit+len)/2+3,mid,13f,unit,fg)
+            }
+            val x=if(wide) summary+inset*1.5f else inset
+            val span=w-x-inset
+            for(i in 0 until count){
+                val mid=(if(wide) (h-block)/2 else inset+top)+(i+.5f)*step
+                if(i==0) capsule(x,mid,span,step*.88f,accent)
+                label(lines[i+3],x+8,mid,min(17f,step*.56f),span-16,
+                    if(i==0) colors[accent+1] else fg,if(i==0) black else bold,center=!wide)
+            }
+        }
+
         fun draw(c:Context,key:String,lines:List<String>,showArt:Boolean,timer:Long,
-                 locked:Boolean,digitsOnly:Boolean):RemoteViews {
+                 locked:Boolean,digitsOnly:Boolean,more:Boolean):RemoteViews {
             val rv=RemoteViews(c.packageName,R.layout.journal_widget)
             val role=when(key) {
                 "grades","calendar","recent","addGrade","bell" -> 2
@@ -292,10 +362,11 @@ object Widgets {
             val offset=if(key in listOf("day","tomorrow","note")) 2 else 3
             val timetable=key in listOf("day","tomorrow","remaining") && lines.size>offset &&
                 (lines.size>3 || lines[2].contains(" · "))
+            val extra=more && !locked && !timetable && lines.size>3 && w>=120 && h>=115
             val list=!locked && !timetable && key in listOf("tasks","deadline","dueTomorrow","overdue","calendar","note") &&
                 w>=152 && h>=112 && lines.size>3
             val rowCount=min((lines.size-offset).coerceAtLeast(0),
-                if(locked || timetable) 0 else if(list) ((h-45)/23).toInt() else if(h>=235 && w>=172) ((h-155)/39).toInt() else 0)
+                if(locked || timetable || extra) 0 else if(list) ((h-45)/23).toInt() else if(h>=235 && w>=172) ((h-155)/39).toInt() else 0)
             val step=if(rowCount==0) 0f else min(if(list) 55f else 42f,(h-(if(list) 58 else 164))/rowCount)
             val top=h-step*rowCount
             val span=w-2*pad
@@ -310,12 +381,14 @@ object Widgets {
                     rv.setChronometer(R.id.countdown,base,null,true)
                     rv.setTextColor(R.id.countdown,fg)
                     rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
-                        min(h*(if(title) .54f else .77f),span/(if(timer-System.currentTimeMillis()>=3600000) 4.1f else 3f)))
+                        min(h*(if(title) .54f else .77f),span/(if(timer-System.currentTimeMillis()>=3600000) 5.2f else 3.8f)))
                     rv.setViewPadding(R.id.countdown,0,if(title) (h*.25f*c.resources.displayMetrics.density).toInt() else 0,0,0)
                 } else label(lines[1],pad,h*(if(title) .61f else .50f),h*(if(title) .61f else .79f),
-                    span,fg,black,.1f,true)
+                    span,fg,numberFace(c,lines[1]),.1f,true)
             } else if (timetable) {
                 agenda(c,key,lines,offset,showArt,fg,accent)
+            } else if (extra) {
+                expanded(c,rv,lines,fg,accent,timer,live,countdown && !lines[1].contains(':'))
             } else if (list) {
                 val side=if(showArt) min(top*.83f,64f) else 0f
                 val mid=top*.5f
@@ -323,7 +396,7 @@ object Widgets {
                 val size=min(23f,top*.34f)
                 val chip=min(span*.33f,if(lines[1].length>3) 84f else 49f)
                 capsule(w-pad-chip,mid,chip,size*1.65f,accent)
-                label(lines[1],w-pad-chip,mid,size,chip,colors[accent+1],black,center=true)
+                label(lines[1],w-pad-chip,mid,size,chip,colors[accent+1],numberFace(c,lines[1]),center=true)
                 label(lines[0],pad+side,mid,size,span-side-chip-6,fg,black)
             } else if(compact && key.startsWith("add")){
                 val side=min(w,h)*.94f
@@ -371,15 +444,14 @@ object Widgets {
                     rv.setChronometer(R.id.countdown,base,null,true)
                     rv.setTextColor(R.id.countdown,fg)
                     rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
-                        min(top*.36f,midSpan/(if(timer-System.currentTimeMillis()>=3600000) 3.9f else 2.95f)))
+                        min(top*.36f,midSpan/(if(timer-System.currentTimeMillis()>=3600000) 5.2f else 3.8f)))
                     val d=c.resources.displayMetrics.density
                     rv.setViewPadding(R.id.countdown,(pad*d).toInt(),if(compact && !tiny) (h*.33f*d).toInt() else 0,(max(pad,w-pad-midSpan)*d).toInt(),(rowCount*step*d).toInt())
                 } else {
                     val unit=countdown && !lines[1].contains(':') && midSpan>=106
-                    val face=if(countdown) digits ?: Typeface.createFromAsset(c.assets,"JournalTimerDigits-Regular.ttf")
-                        .also { digits=it } else black
+                    val face=numberFace(c,lines[1])
                     val mid=if(compact && !tiny) top*.67f else top*.50f
-                    val size=top*(if(tiny) .72f else if(compact) .47f else if(countdown) .49f else .45f)
+                    val size=top*(if(tiny) .72f else if(compact) .47f else if(showArt) .51f else .55f)
                     val available=midSpan-if(unit) 37f else 0f
                     ink.typeface=face
                     ink.textSize=size
@@ -402,10 +474,21 @@ object Widgets {
             }
             rv.setViewVisibility(R.id.panel,View.VISIBLE)
             rv.setContentDescription(R.id.card_art,lines.joinToString(". "))
-            val intent=Intent(c,MainActivity::class.java).putExtra(route,key)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            rv.setOnClickPendingIntent(R.id.panel,PendingIntent.getActivity(c,key.hashCode(),intent,
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            fun open(action:String):PendingIntent {
+                val intent=Intent(c,MainActivity::class.java).putExtra(route,action)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                return PendingIntent.getActivity(c,action.hashCode(),intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            }
+            val refresh=!locked && key in setOf("day","tomorrow","now","next","first","remaining","bell","finish","countdown")
+            val small=w<220 || h<100
+            val action=if(key=="tomorrow") "checkTomorrow" else "checkToday"
+            rv.setOnClickPendingIntent(R.id.panel,open(if(refresh && small) action else key))
+            rv.setViewVisibility(R.id.refresh,if(refresh && w>=115 && h>=85) View.VISIBLE else View.GONE)
+            if(refresh) {
+                rv.setTextColor(R.id.refresh,fg)
+                rv.setOnClickPendingIntent(R.id.refresh,open(action))
+            }
             return rv
         }
     }

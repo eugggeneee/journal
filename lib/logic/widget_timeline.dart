@@ -39,29 +39,40 @@ WidgetCards _summary(AppStore store, DateTime day, List<Task> open) {
     }
   }
 
+  final totals = store.widgetMore && !store.widgetPrivate;
   final cards = <String, List<String>>{
     'tasks': [
       'Задания',
       '${open.length}',
       late > 0 ? 'Просрочено: $late' : 'На завтра: $due',
+      if (totals) ...[
+        'На сегодня · ${todayTasks.length}',
+        if (late > 0) 'На завтра · $due',
+        'Позже · ${open.length - late - due - todayTasks.length}',
+      ],
       ...details(open),
     ],
     'overdue': [
       'Просрочено',
       '$late',
       late == 0 ? 'Всё в срок' : 'Проверьте задания',
+      if (totals && late > 0) 'Старейшее · ${shortDate(overdue.first.due)}',
       ...details(overdue),
     ],
     'dueTomorrow': [
       'Сдать завтра',
       '$due',
       shortDate(tomorrow),
+      if (totals) 'На сегодня · ${todayTasks.length}',
+      if (totals && late > 0) 'Просрочено · $late',
       ...details(tomorrowTasks),
     ],
     'deadline': [
       'Сдать сегодня',
       '${todayTasks.length}',
       'На завтра: $due',
+      if (totals) 'Всего открыто · ${open.length}',
+      if (totals && late > 0) 'Просрочено · $late',
       ...details(todayTasks),
     ],
   };
@@ -174,8 +185,17 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
     }
 
     String room(LessonSlot s) => _room(s, store.widgetRooms);
+    String label(DateTime date, LessonSlot s) {
+      final number = '№ ${s.number}';
+      if (!store.widgetTimes) return number;
+      final bell = store.bellFor(date, s.number);
+      if (bell == null || !bell.valid) return number;
+      final time = fmtMin(bell.start);
+      return store.widgetMore ? '$time–${fmtMin(bell.end)}' : time;
+    }
+
     String row(DateTime date, LessonSlot s) => [
-      store.widgetTimes ? start(date, s) : '№ ${s.number}',
+      label(date, s),
       _name(s),
       room(s),
     ].where((s) => s.isNotEmpty).join(' · ');
@@ -199,6 +219,8 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
           _name(lessons.first),
           room(lessons.first),
         ].where((s) => s.isNotEmpty).join(' · '),
+      if (store.widgetMore)
+        for (final s in lessons.skip(1)) row(day, s),
     ];
     final times = {0};
     final bells = store.bellProfileFor(day);
@@ -245,10 +267,17 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
           hasNext: numbers.any((n) => n > (clock.pair ?? 0)),
         );
         final end = minute + countdown.left;
+        final context = [
+          if (store.widgetMore) ...[
+            [_name(first), room(first)].where((s) => s.isNotEmpty).join(' · '),
+            for (final s in remaining.skip(1)) row(day, s),
+          ],
+        ];
         cards['countdown'] = [
           countdown.reason,
           fmtMin(end),
           'Пара № ${first.number} · ${fmtMin(end)}',
+          ...context,
         ];
         until = DateTime(
           day.year,
@@ -276,6 +305,7 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
           live ? 'До звонка' : 'До начала',
           fmtMin(end),
           'Пара № ${first.number}',
+          ...context,
         ];
       } else {
         cards['now'] = [
@@ -285,8 +315,20 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
               ? 'Расписание'
               : 'Завтра в ${start(tomorrow, nextDay.first)}',
         ];
-        cards['countdown'] = [rest, '—', 'Journal'];
-        cards['bell'] = [rest, '—', 'Journal'];
+        final idle = [
+          rest,
+          nextDay.isEmpty ? '—' : start(tomorrow, nextDay.first),
+          if (nextDay.isNotEmpty)
+            'Завтра · первая пара'
+          else if (lessons.isNotEmpty)
+            pairsText(lessons.length)
+          else
+            shortDate(day),
+          if (store.widgetMore)
+            for (final s in nextDay) row(tomorrow, s),
+        ];
+        cards['countdown'] = idle;
+        cards['bell'] = idle;
       }
       cards['next'] = next == null
           ? ['Дальше', '—', first == null ? rest : 'Последняя пара']
@@ -294,6 +336,9 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
               'Дальше · ${start(day, next)}',
               room(next).isEmpty ? start(day, next) : room(next),
               _name(next),
+              if (store.widgetMore)
+                for (final s in remaining.skipWhile((s) => s != next).skip(1))
+                  row(day, s),
             ];
       cards['day'] = [
         'Сегодня',

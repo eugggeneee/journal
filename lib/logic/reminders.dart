@@ -9,6 +9,24 @@ typedef Reminder = ({
   String route,
 });
 
+// 0–1439 — минута дня срока, 1440–2879 — минута накануне.
+// Выбранная вручную дата хранится как абсолютный момент.
+DateTime personalTime(int rule, DateTime day) => rule >= 2880
+    ? DateTime.fromMillisecondsSinceEpoch(rule)
+    : DateTime(day.year, day.month, day.day - (rule ~/ 1440), 0, rule % 1440);
+
+DateTime afterQuiet(DateTime at) => at.hour >= 22 || at.hour < 7
+    ? DateTime(at.year, at.month, at.day + (at.hour >= 22 ? 1 : 0), 7)
+    : at;
+
+int personalId(String key) {
+  int hash = 0;
+  for (final c in key.codeUnits) {
+    hash = (hash * 31 + c) & 0x1fffffff;
+  }
+  return 100000000 + hash;
+}
+
 /// Резервируем номера 1–7 под пары, 0 и 90 под вечер и утро, 91 под конец занятий.
 /// Идентификатор не зависит от порядка загрузки и текста уведомления.
 List<Reminder> reminders(AppStore store, DateTime now) {
@@ -27,10 +45,39 @@ List<Reminder> reminders(AppStore store, DateTime now) {
     result[id] = (id: id, at: at, title: title, body: body, route: route);
   }
 
-  if (store.lessonAlerts || store.endAlerts) {
+  void individual(String key, DateTime day, String title) {
+    final rule = store.personal[key];
+    if (rule == null || rule < 0 || rule > 8640000000000000) return;
+    var at = personalTime(rule, day);
+    if (store.quietHours && store.quietPersonal) at = afterQuiet(at);
+    if (!at.isAfter(now)) return;
+    int id = personalId(key);
+    while (result.containsKey(id)) {
+      id++;
+    }
+    result[id] = (
+      id: id,
+      at: at,
+      title: title,
+      body: 'Нажмите, чтобы открыть',
+      route: key,
+    );
+  }
+
+  for (final t in store.openTasks) {
+    individual('task/${t.id}', t.due, 'Напоминание о задании');
+  }
+  for (final m in store.marks) {
+    individual('mark/${m.id}', m.date, 'Пометка в Journal');
+  }
+
+  if (store.lessonAlerts || store.endAlerts || store.personal.isNotEmpty) {
     for (final schedule in store.schedulesFor(store.settings.group)) {
       final day = schedule.date;
-      if (dayDiff(day, now) < 0 || schedule.slots.isEmpty) continue;
+      if (dayDiff(day, minskClock(now)) < 0 ||
+          dayDiff(day, minskClock(now)) > 6 ||
+          schedule.slots.isEmpty)
+        continue;
       final bells = store.bellProfileFor(day);
       final slots = schedule.slots.where((s) => s.entries.isNotEmpty).toList()
         ..sort((a, b) => a.number.compareTo(b.number));
@@ -40,17 +87,21 @@ List<Reminder> reminders(AppStore store, DateTime now) {
         add(
           day,
           91,
-          DateTime(day.year, day.month, day.day, 0, last.end),
+          minskInstant(day, last.end),
           'Пары окончены',
           'Сегодня в расписании ${pairsText(slots.length)}',
           ymd(day),
         );
       }
-      if (!store.lessonAlerts) continue;
-      for (final slot in store.firstOnly ? slots.take(1) : slots) {
+      for (final slot in slots) {
+        final selected = store
+            .personal['pair/${store.settings.group}/${ymd(day)}/${slot.number}'];
+        if (selected == null &&
+            (!store.lessonAlerts || (store.firstOnly && slot != slots.first)))
+          continue;
         final bell = bells[slot.number];
         if (bell == null || !bell.valid) continue;
-        final start = DateTime(day.year, day.month, day.day, 0, bell.start);
+        final start = minskInstant(day, bell.start);
         final names = slot.entries
             .map(
               (e) => [e.subject, e.room].where((s) => s.isNotEmpty).join(' · '),
@@ -60,7 +111,7 @@ List<Reminder> reminders(AppStore store, DateTime now) {
         add(
           day,
           slot.number,
-          start.subtract(Duration(minutes: store.alertLead)),
+          start.subtract(Duration(minutes: selected ?? store.alertLead)),
           '${slot.number}-я пара в ${fmtMin(bell.start)}',
           store.alertDetails
               ? String.fromCharCodes(names.runes.take(150))
@@ -98,7 +149,7 @@ List<Reminder> reminders(AppStore store, DateTime now) {
       }
     }
   }
-  final sorted = result.values.toList()
+  final sorted = result.values.where((r) => !store.skipped(r.id, r.at)).toList()
     ..sort((a, b) {
       final byTime = a.at.compareTo(b.at);
       return byTime == 0 ? a.id.compareTo(b.id) : byTime;

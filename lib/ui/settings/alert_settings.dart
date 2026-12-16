@@ -9,6 +9,115 @@ class AlertSettingsPage extends StatefulWidget {
 
 class _AlertSettingsPageState extends State<AlertSettingsPage> {
   bool _requesting = false;
+  bool _checking = false;
+
+  Future<void> _manual(NotificationSync sync) async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    try {
+      await sync.checks.run(manual: true);
+      sync.checked();
+    } catch (_) {
+      if (mounted)
+        showProblem(
+          ScaffoldMessenger.of(context),
+          'Не удалось проверить расписание',
+        );
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _log(NotificationSync sync) async {
+    try {
+      final events = await sync.checks.history();
+      if (!mounted) return;
+      await showAdaptiveSheet<void>(
+        context,
+        (ctx) => SheetScaffold(
+          title: 'История расписания',
+          subtitle: 'Последние 30 дней на этом устройстве',
+          children: [
+            if (events.isEmpty) const Text('Публикаций и замен пока нет'),
+            for (final e in events)
+              ListTile(
+                title: Text(
+                  e.changed
+                      ? 'Расписание изменилось'
+                      : 'Расписание опубликовано',
+                ),
+                subtitle: Text(
+                  '${fullDate(e.day)} · ${e.changed ? 'Изменено пар: ${e.count}' : pairsText(e.count)}',
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  sync.open('${e.changed ? 'diff/' : ''}${ymd(e.day)}');
+                },
+              ),
+            TextButton(
+              onPressed: () async {
+                final report = await sync.checks.report();
+                await Clipboard.setData(ClipboardData(text: report));
+                if (ctx.mounted)
+                  showNote(
+                    ScaffoldMessenger.of(ctx),
+                    'Скопировано без содержимого дневника',
+                  );
+              },
+              child: const Text('Скопировать статистику проверок'),
+            ),
+            TextButton(
+              onPressed: () async {
+                await sync.checks.clearHistory();
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Очистить историю'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted)
+        showProblem(ScaffoldMessenger.of(context), 'История пока недоступна');
+    }
+  }
+
+  void _upcoming(NotificationSync sync) {
+    final store = sync.store;
+    showAdaptiveSheet<void>(
+      context,
+      (ctx) => ListenableBuilder(
+        listenable: store,
+        builder: (_, _) {
+          final items = reminders(
+            store,
+            journalNow(),
+          ).take(Theme.of(ctx).platform == TargetPlatform.iOS ? 48 : 60);
+          return SheetScaffold(
+            title: 'Предстоящие напоминания',
+            subtitle: 'По времени телефона',
+            children: [
+              if (items.isEmpty) const Text('Нет предстоящих напоминаний'),
+              for (final r in items)
+                ListTile(
+                  title: Text(r.title),
+                  subtitle: Text('${shortDate(r.at)} · ${hhmm(r.at)}'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    sync.open(r.route);
+                  },
+                  trailing: IconButton(
+                    icon: const Icon(Icons.notifications_off_outlined),
+                    tooltip: 'Отменить напоминание',
+                    onPressed: () => store.skipAlert(r.id, r.at),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   Future<void> _toggle(
     NotificationSync? sync,
@@ -36,7 +145,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
       (
         Icons.school_outlined,
         'Начало пары',
-        'По сохранённому расписанию группы ${store.settings.group}',
+        'По последнему подтверждённому расписанию · Минск',
         store.lessonAlerts,
         (v) => _toggle(sync, v, (on) => store.setAlerts(lessons: on)),
       ),
@@ -47,6 +156,32 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
         store.taskAlerts,
         (v) => _toggle(sync, v, (on) => store.setAlerts(tasks: on)),
       ),
+      (
+        Icons.sync_rounded,
+        'Автопроверка расписания',
+        'Группа ${store.settings.group} · 10:00–15:00 по Минску. Запрашиваем проверку каждые 15 минут. Время фонового запуска решает система.',
+        store.checkSchedule,
+        (v) async {
+          if (v && sync != null) await sync.request();
+          if (mounted) store.setAlerts(check: v);
+        },
+      ),
+      if (store.checkSchedule) ...[
+        (
+          Icons.event_available_outlined,
+          'Публикации',
+          'Первая проверка без сигнала',
+          store.publishedAlerts,
+          (v) => _toggle(sync, v, (on) => store.setAlerts(published: on)),
+        ),
+        (
+          Icons.difference_outlined,
+          'Замены',
+          'Один сигнал об изменениях за день при каждой новой версии',
+          store.changeAlerts,
+          (v) => _toggle(sync, v, (on) => store.setAlerts(changes: on)),
+        ),
+      ],
       (
         Icons.flag_outlined,
         'Конец занятий',
@@ -78,6 +213,29 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           store.morningAlerts,
           (v) => store.setAlerts(morning: v),
         ),
+      (
+        Icons.bedtime_outlined,
+        'Тихие часы',
+        '22:00–07:00 по времени телефона',
+        store.quietHours,
+        (v) => store.setAlerts(quiet: v),
+      ),
+      if (store.quietHours) ...[
+        (
+          Icons.notifications_paused_outlined,
+          'Пропускать ночью',
+          'Иначе актуальное расписание придёт в 07:00',
+          store.quietSkip,
+          (v) => store.setAlerts(skipNight: v),
+        ),
+        (
+          Icons.alarm_rounded,
+          'Переносить личные на утро',
+          'Задания и пометки, назначенные на ночь',
+          store.quietPersonal,
+          (v) => store.setAlerts(respectNight: v),
+        ),
+      ],
     ];
     return SettingsScaffold(
       title: 'Уведомления',
@@ -106,7 +264,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
             onChanged: (v) => store.setAlerts(lead: v),
           ),
         ],
-        if (store.taskAlerts) ...[
+        if (store.taskAlerts || store.personal.isNotEmpty) ...[
           const SectionHeader('Накануне сдачи'),
           ExpressiveSwitch<int>(
             segments: [
@@ -129,6 +287,45 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           ),
         ],
         const SizedBox(height: 16),
+        if (sync != null) ...[
+          OutlinedButton.icon(
+            onPressed: _checking ? null : () => _manual(sync),
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(_checking ? 'Проверяем…' : 'Проверить расписание'),
+          ),
+          ListenableBuilder(
+            listenable: sync,
+            builder: (_, _) => FutureBuilder<List<CheckRecord>>(
+              future: sync.checks.records(),
+              builder: (_, snap) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final r in snap.data ?? <CheckRecord>[])
+                    SettingsTile(
+                      icon: Icons.event_note_outlined,
+                      title: '${shortDate(r.day)} · ${r.status}',
+                      subtitle:
+                          'Попытка ${shortDate(r.attempt)} в ${hhmm(r.attempt)}\n${r.success == null ? 'Нет успешной проверки' : 'Проверено ${shortDate(r.success!)} в ${hhmm(r.success!)}'}',
+                    ),
+                  if (sync.restricted)
+                    const Text(
+                      'Фоновая проверка ограничена. Откройте приложение для обновления.',
+                    ),
+                  if (sync.deliveryNotice != null) Text(sync.deliveryNotice!),
+                ],
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _log(sync),
+            child: const Text('История расписания'),
+          ),
+          if (store.hasAlerts)
+            TextButton(
+              onPressed: () => _upcoming(sync),
+              child: const Text('Предстоящие напоминания'),
+            ),
+        ],
         if (sync != null)
           ListenableBuilder(
             listenable: sync,
@@ -158,9 +355,11 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                   null,
                 ),
                 AlertStatus.ready => (
-                  'Напоминания включены',
+                  sync.deliveryNotice == null
+                      ? 'Уведомления разрешены'
+                      : 'Проверьте системные настройки',
                   first == null
-                      ? 'Пока нет предстоящих событий. Проверьте расписание и сроки заданий.'
+                      ? 'Пока нет запланированных напоминаний.'
                       : 'В очереди: ${sync.scheduled}',
                   null,
                 ),
@@ -180,7 +379,22 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
               );
             },
           ),
-        if (sync != null && store.hasAlerts)
+        if (sync != null)
+          TextButton(
+            onPressed: () async {
+              try {
+                await WidgetSync.channel.invokeMethod<void>('settings');
+              } catch (_) {
+                if (context.mounted)
+                  showProblem(
+                    ScaffoldMessenger.of(context),
+                    'Откройте настройки приложения вручную',
+                  );
+              }
+            },
+            child: const Text('Открыть настройки телефона'),
+          ),
+        if (sync != null)
           Padding(
             padding: const JournalInsets.only(top: 12),
             child: OutlinedButton.icon(
@@ -208,6 +422,16 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                     },
             ),
           ),
+        if (store.hasAlerts || store.checkSchedule)
+          TextButton(
+            onPressed: store.disableAlerts,
+            child: const Text('Отключить и отменить запланированное'),
+          ),
+        const SettingsTile(
+          icon: Icons.info_outline_rounded,
+          title: 'На этом устройстве',
+          subtitle: 'Задание или пометка → Напомнить. Личные сигналы работают без сети по времени телефона. Для новых публикаций нужна сеть. После принудительной остановки или восстановления откройте приложение.',
+        ),
       ],
     );
   }

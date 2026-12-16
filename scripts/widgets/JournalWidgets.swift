@@ -6,6 +6,7 @@ private struct Snapshot: Decodable {
     let mode: Int
     let art: Bool
     let digitsOnly: Bool?
+    let more: Bool?
     let frames: [Frame]
 
     struct Frame: Decodable {
@@ -45,7 +46,7 @@ private struct Schedule: TimelineProvider {
             "goal": ["Физика","→ 9","Нужна одна десятка"],
             "add": [title,"+","Добавить"], "addGrade": [title,"+","Добавить"]
         ]
-        return Entry(date: Date(), key: key, lines: examples[key] ?? [title,"2","Journal"], end: nil, snapshot: nil)
+        return Entry(date: Date(), key: key, lines: examples[key] ?? [title,"2","Сегодня"], end: nil, snapshot: nil)
     }
 
     private func timeline() -> [Entry] {
@@ -53,12 +54,12 @@ private struct Schedule: TimelineProvider {
         let url = WidgetStore.file
         let data = url.flatMap { try? Data(contentsOf: $0) }
         let snapshot = data.flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
-        let style = snapshot.map { Snapshot(light: $0.light, dark: $0.dark, mode: $0.mode, art: $0.art, digitsOnly: $0.digitsOnly, frames: []) }
+        let style = snapshot.map { Snapshot(light: $0.light, dark: $0.dark, mode: $0.mode, art: $0.art, digitsOnly: $0.digitsOnly, more: $0.more, frames: []) }
         var entries: [Entry] = []
         func make(_ date: Date, _ frame: Snapshot.Frame?) -> Entry {
             let time = Date(timeIntervalSince1970: (frame?.until ?? 0) / 1000)
             let countdown = (key == "bell" || key == "now") && time > date
-            let fallback = key.hasPrefix("add") ? [title,"+","Добавить"] : ["Journal","↗","Откройте приложение"]
+            let fallback = key.hasPrefix("add") ? [title,"+","Добавить"] : [title,"↗","Открыть приложение"]
             let card = frame?.cards[key]
             var lines = (card?.count ?? 0) >= 3 ? (card ?? fallback) : fallback
             if key == "countdown", time > date, (card?.count ?? 0) >= 3 {
@@ -171,6 +172,10 @@ private struct StudyView: View {
     private var accent: Int { role == 2 ? 0 : 2 }
     private var full: Bool { rendering == .fullColor }
     private var illustrated: Bool { entry.snapshot?.art ?? true }
+    private var numeric: Bool {
+        let s = entry.lines[1]
+        return !s.isEmpty && s.allSatisfy { "0123456789:".contains($0) }
+    }
     private var countdown: Bool { entry.key == "countdown" && entry.lines[1].first?.isNumber == true }
     private var minutes: Bool { countdown && !entry.lines[1].contains(":") }
     private func color(_ index: Int) -> Color {
@@ -192,6 +197,10 @@ private struct StudyView: View {
         family == .accessoryInline || family == .accessoryCircular || family == .accessoryRectangular
     }
 
+    private var refresh: Bool {
+        !accessory && ["day","tomorrow","now","next","first","remaining","bell","finish","countdown"].contains(entry.key)
+    }
+    private var action: String { entry.key == "tomorrow" ? "checkTomorrow" : "checkToday" }
     private var symbol: String {
         switch entry.key {
         case "countdown": return "clock"
@@ -220,11 +229,12 @@ private struct StudyView: View {
 
     private func value(_ size: CGFloat) -> some View {
         Group {
-            if countdown {
+            if let end = entry.end {
+                Text(timerInterval: entry.date...end, countsDown: true)
+                    .font(.custom("JournalTimerDigits-Regular", fixedSize: size))
+                    .multilineTextAlignment(.center)
+            } else if numeric {
                 digits(size)
-            } else if let end = entry.end {
-                Text(timerInterval: entry.date...end, countsDown: true).monospacedDigit()
-                    .font(.system(size: size, weight: .black, design: .rounded))
             } else {
                 Text(entry.lines[1]).font(.system(size: size, weight: .black, design: .rounded))
             }
@@ -273,10 +283,11 @@ private struct StudyView: View {
                     if illustrated { drawing(min(header * 0.9, w * 0.19)) }
                     Text(entry.lines[0]).font(.system(size: min(23,header * 0.58), weight: .bold, design: .rounded))
                     if illustrated { Spacer(minLength: 0) }
-                    Text(entry.lines[1]).font(.system(size: min(22,header * 0.56), weight: .black, design: .rounded))
+                    value(min(31,header * 0.72))
                         .foregroundStyle(full ? color(accent) : Color.primary).widgetAccentable()
                 }
                 .lineLimit(1).minimumScaleFactor(0.55)
+                .padding(.trailing, 24)
                 .frame(maxWidth: .infinity, minHeight: header, maxHeight: header)
                 ForEach(labels.indices, id: \.self) { i in
                     let current = labels[i].hasPrefix("▸ ")
@@ -295,6 +306,63 @@ private struct StudyView: View {
             }
             .padding(.horizontal, pad)
             .frame(width: w, height: h)
+            .foregroundStyle(color(role+1))
+        }.privacySensitive()
+    }
+
+    private var details: [String] {
+        guard entry.snapshot?.more == true else { return [] }
+        return Array(entry.lines.dropFirst(3))
+    }
+
+    // Короткое число и подпись остаются вместе. В широком формате
+    // подробности занимают место рисунка, в узком идут под показателем.
+    private func expanded(_ labels: [String]) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let wide = w >= 245 && w > h * 1.24
+            let inset = min(19, min(w,h) * 0.09)
+            let summaryWidth = wide ? w * 0.44 : w - inset * 2
+            let room = wide ? h - 2*inset : h * 0.42
+            let count = min(labels.count, max(1, Int(room / (wide ? 32 : 24))))
+            let step = min(45, room / CGFloat(count))
+            let block = CGFloat(count) * step
+            let top = wide ? h - 2*inset : h - 2*inset - block
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    Text(verbatim: entry.lines[0])
+                        .font(.system(size: min(21,top*0.19),weight:.bold,design:.rounded))
+                        .frame(height: top*0.23)
+                    HStack(spacing: 3) {
+                        value(min(110,top*0.55))
+                        if minutes && summaryWidth > 114 {
+                            Text("мин").font(.caption.bold()).fixedSize()
+                        }
+                    }.frame(height: top*0.54)
+                    Text(verbatim: entry.lines[2])
+                        .font(.system(size: min(16,top*0.17),weight:.bold,design:.rounded))
+                        .frame(height: top*0.23)
+                }
+                .lineLimit(1).minimumScaleFactor(0.65)
+                .frame(width: summaryWidth,height:top)
+                .offset(x: inset,y: inset)
+                VStack(spacing: 0) {
+                    ForEach(0..<count, id: \.self) { i in
+                        Text(verbatim: labels[i])
+                            .font(.system(size: min(17,step*0.56),weight: i==0 ? .bold : .medium,design:.rounded))
+                            .lineLimit(1).minimumScaleFactor(0.74)
+                            .padding(.horizontal, min(10,w*0.04))
+                            .frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
+                            .frame(height: step*0.88)
+                            .foregroundStyle(i==0 ? color(accent+1) : color(role+1))
+                            .background(i==0 ? color(accent) : Color.clear, in: Capsule())
+                            .frame(height:step)
+                    }
+                }
+                .frame(width: wide ? w-summaryWidth-inset*2.5 : summaryWidth)
+                .offset(x: wide ? summaryWidth+inset*1.5 : inset, y: wide ? (h-block)/2 : inset+top)
+            }
             .foregroundStyle(color(role+1))
         }.privacySensitive()
     }
@@ -329,7 +397,7 @@ private struct StudyView: View {
                         HStack {
                             Text(entry.lines[0]).font(.system(size: 20,weight: .bold,design:.rounded))
                             Spacer(minLength: 3)
-                            Text(entry.lines[1]).font(.headline.bold())
+                            value(min(28,top*0.52))
                                 .foregroundStyle(color(accent+1))
                                 .padding(.horizontal,14).padding(.vertical,5)
                                 .background(color(accent),in:Capsule()).widgetAccentable()
@@ -342,7 +410,7 @@ private struct StudyView: View {
                             .frame(width:small && short ? space : space-max(0,side-pad*0.48),
                                    height:top*0.35,alignment:illustrated ? .leading : .center).padding(.leading,pad)
                         HStack(spacing: 4) {
-                            value(top*(illustrated ? (countdown ? 0.46 : 0.43) : 0.50))
+                            value(top*(illustrated ? 0.51 : 0.55))
                             if minutes && span > 110 {
                                 Text("мин").font(.subheadline.bold()).fixedSize()
                             }
@@ -368,16 +436,8 @@ private struct StudyView: View {
     }
     // На экране блокировки не используем ни подложку, ни личные строки.
     private var lockValue: some View {
-        Group {
-            if let end = entry.end {
-                Text(timerInterval: entry.date...end, countsDown: true)
-                    .monospacedDigit().multilineTextAlignment(.center)
-            } else {
-                Text(verbatim: entry.lines[1])
-            }
-        }
-        .font(.system(size: family == .accessoryCircular ? 54 : 51, weight: .black, design: .rounded))
-        .lineLimit(1).minimumScaleFactor(0.20).widgetAccentable()
+        value(family == .accessoryCircular ? 62 : 58)
+            .multilineTextAlignment(.center)
     }
 
     private var lockCard: some View {
@@ -415,13 +475,31 @@ private struct StudyView: View {
             case .accessoryCircular, .accessoryRectangular:
                 lockCard
             default:
-                if timetable.isEmpty { regular } else { agenda(timetable) }
+                if !timetable.isEmpty {
+                    agenda(timetable)
+                } else if !details.isEmpty {
+                    expanded(details)
+                } else {
+                    regular
+                }
             }
         }
         .containerBackground(for: .widget) {
             if full && !accessory { color(role) } else { Color.clear }
         }
-        .widgetURL(URL(string: "journal-study://open/\(entry.key)"))
+        .overlay(alignment: .topTrailing) {
+            if refresh, let url = URL(string: "journal-study://open/\(action)") {
+                let icon = Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(color(role+1))
+                    .frame(width: 44, height: 40)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("Проверить расписание")
+                if family == .systemSmall { icon }
+                else { Link(destination: url) { icon } }
+            }
+        }
+        .widgetURL(URL(string: "journal-study://open/\(refresh && family == .systemSmall ? action : entry.key)"))
     }
 }
 
@@ -436,7 +514,7 @@ private struct CardWidget {
         }
         .contentMarginsDisabled()
         .configurationDisplayName(Text(title))
-        .description(Text("Journal · " + title))
+        .description(Text(title))
         .supportedFamilies(lock ? home + [.accessoryInline,.accessoryCircular,.accessoryRectangular] : home)
     }
 }

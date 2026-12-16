@@ -6,6 +6,7 @@ import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../app/scope.dart';
+import '../app/reminder_field.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
@@ -90,6 +91,8 @@ class _MarkSheet extends StatefulWidget {
 }
 
 class _MarkSheetState extends State<_MarkSheet> {
+  bool _editedReminder=false;
+  int? _rule;
   late DateTime date = widget.edit?.date ?? widget.date;
   late int lesson = widget.edit?.lesson ?? widget.lesson ?? 0;
   late bool custom = widget.customEntry || (widget.edit != null && !kMarkPresets.contains(widget.edit!.label));
@@ -115,10 +118,15 @@ class _MarkSheetState extends State<_MarkSheet> {
     final edit = widget.edit;
     final beforeNew = store.snapshotMarks(date);
     final beforeOld = (edit != null && !sameDay(edit.date, date)) ? store.snapshotMarks(edit.date) : null;
-    store.saveMark(DayMark(id: edit?.id ?? newId(), date: date, lesson: _isShortDay ? 0 : lesson, label: text));
+    final id=edit?.id??newId();
+    final key='mark/$id';
+    final oldRule=store.personal[key];
+    store.saveMark(DayMark(id:id,date:date,lesson:_isShortDay?0:lesson,label:text));
+    if(_editedReminder) store.setPersonal(key,_rule);
     Haptics.medium();
     Navigator.of(context).pop();
     showUndo(messenger, edit == null ? 'Пометка добавлена · $text' : 'Пометка изменена', () {
+      if(_editedReminder) store.setPersonal(key,oldRule);
       store.restoreMarks(date, beforeNew);
       if (beforeOld != null) store.restoreMarks(edit!.date, beforeOld);
     });
@@ -251,6 +259,11 @@ class _MarkSheetState extends State<_MarkSheet> {
             ],
           ),
         ],
+        ReminderField(
+          day:date,mark:true,
+          rule:_editedReminder?_rule:StoreScope.of(context).personal['mark/${widget.edit?.id}'],
+          onChanged:(v)=>setState((){_editedReminder=true;_rule=v;}),
+        ),
         Smooth(
           child: (lessonName != null || replaces || shortHint)
               ? Padding(

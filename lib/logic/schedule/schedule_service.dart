@@ -150,16 +150,28 @@ class ScheduleService {
     _drain();
   }
 
-  Future<FetchResult> _download(DateTime date) async {
+  Future<FetchResult> checkedDownload(DateTime date, Map<String,String> headers,
+      void Function(int, Map<String,String>) received) =>
+      _download(date, headers: headers, received: received);
+
+  Future<FetchResult> _download(DateTime date, {
+    Map<String,String> headers = const {},
+    void Function(int, Map<String,String>)? received,
+  }) async {
     final ({int statusCode, Uint8List bytes}) res;
     try {
+      Map<String,String> meta = {};
       res = await boundedGet(
         _client,
         urlFor(date),
         timeout: _timeout,
         maxBytes: _maxResponseBytes,
         accept: 'text/html',
+        headers: headers,
+        strictPath: received != null,
+        responseHeaders: (v) => meta = v,
       );
+      received?.call(res.statusCode,meta);
     } on RejectedResponse catch (error) {
       return FetchResult(FetchStatus.error, message: error.message);
     } on TimeoutException {
@@ -294,6 +306,7 @@ class ScheduleRepo {
     : service = service ?? ScheduleService();
   final AppStore store;
   final ScheduleService service;
+  Future<DayState> Function(DateTime)? manualCheck;
   final Map<String, Future<DayState>> _inflight = {};
 
   static const _freshFor = Duration(minutes: 20);
@@ -325,6 +338,7 @@ class ScheduleRepo {
     }
     return _inflight.putIfAbsent(key, () async {
       try {
+        if (force && manualCheck != null) return await manualCheck!(day);
         return await _load(day, group, force, cached, background);
       } finally {
         _inflight.remove(key);
@@ -349,7 +363,7 @@ class ScheduleRepo {
     required bool respectSetting,
   }) {
     const empty = (refreshed: 0, failed: 0);
-    if (!store.hasGroup ||
+    if (!store.hasGroup || (store.checkSchedule && respectSetting && !force) ||
         (respectSetting && !force && !store.settings.autoRefresh)) {
       return Future.value(empty);
     }

@@ -24,6 +24,9 @@ Future<({int statusCode, Uint8List bytes})> boundedGet(
   required Duration timeout,
   required int maxBytes,
   required String accept,
+  Map<String, String> headers = const {},
+  void Function(Map<String, String>)? responseHeaders,
+  bool strictPath = false,
 }) {
   final abort = Completer<void>();
   void cancel() {
@@ -44,6 +47,7 @@ Future<({int statusCode, Uint8List bytes})> boundedGet(
       final request =
           http.AbortableRequest('GET', uri, abortTrigger: abort.future)
             ..followRedirects = false
+            ..headers.addAll(headers)
             ..headers['Accept'] = accept;
       final response = await client.send(request);
       if (abort.isCompleted) {
@@ -59,6 +63,7 @@ Future<({int statusCode, Uint8List bytes})> boundedGet(
         if (next == null ||
             next.scheme != 'https' ||
             next.host != origin.host ||
+            (strictPath && (next.path != origin.path || next.hasQuery)) ||
             next.port != origin.port ||
             next.userInfo.isNotEmpty ||
             hop == 3) {
@@ -70,6 +75,7 @@ Future<({int statusCode, Uint8List bytes})> boundedGet(
         continue;
       }
 
+      responseHeaders?.call(response.headers);
       if (status != 200) {
         discard(response.stream);
         return (statusCode: status, bytes: Uint8List(0));

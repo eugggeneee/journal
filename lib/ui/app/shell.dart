@@ -11,6 +11,8 @@ import '../kit/components/fab_scope.dart';
 import '../kit/components/feedback.dart';
 import '../home/home_page.dart';
 import '../schedule/schedule_page.dart';
+import '../schedule/schedule_changes_sheet.dart';
+import '../schedule/marks.dart';
 import '../settings/settings_button.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
@@ -51,11 +53,19 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final nav = Navigator.of(context);
-      if (target == 'tasks') {
+      final store=StoreScope.of(context);
+      if(target.startsWith('task/')){
+        final t=store.tasks.where((t)=>t.id==target.substring(5)).firstOrNull;
+        if(t!=null) showTaskSheet(context,edit:t);
+      } else if(target.startsWith('mark/')){
+        final m=store.marks.where((m)=>m.id==target.substring(5)).firstOrNull;
+        if(m!=null) showMarkSheet(context,m.date,edit:m);
+      } else if (target == 'tasks') {
         nav.push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
-      } else if (parseYmd(target) case final day?) {
+      } else if (parseYmd(target.replaceFirst(RegExp(r'^diff/'),'')) case final day?) {
         if (ModalRoute.of(context)?.isCurrent == true) {
           _openDay(day);
+          if(target.startsWith('diff/')) _showDiff(day);
         } else {
           // Не закрываем форму с несохранёнными данными.
           final controller = ScheduleController()..jumpTo(day);
@@ -68,6 +78,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _showDiff(DateTime day) async {
+    try { await _alerts?.checks.restore(); } catch (_) {}
+    if(!mounted) return;
+    final store=StoreScope.of(context);
+    final schedule=store.cachedSchedule(store.settings.group,day);
+    if(schedule!=null) showScheduleChanges(context,schedule,store);
   }
 
   Future<void> _openWidget() async {
@@ -93,9 +111,22 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         showTaskSheet(context);
       case 'addGrade':
         showGradeSheet(context);
+      case 'checkToday' || 'checkTomorrow':
+        final d=addDays(today(),key=='checkTomorrow'?1:0);
+        _openDay(d);
+        final repo=StoreScope.repoOf(context);
+        final messenger=ScaffoldMessenger.of(context);
+        showNote(messenger,'Проверяем расписание…');
+        try {
+          final result=await repo.load(d,force:true);
+          final records=await _alerts?.checks.records();
+          if(mounted) showNote(messenger,records?.where((r)=>sameDay(r.day,d)).firstOrNull?.status??result.note??'Проверено');
+        } catch(_) {
+          if(mounted) showProblem(messenger,'Не удалось проверить расписание');
+        }
       case 'tomorrow':
         _openDay(addDays(today(), 1));
-      case 'day' || 'next' || 'note' || 'first' || 'remaining' || 'finish':
+      case 'day' || 'now' || 'next' || 'note' || 'first' || 'remaining' || 'finish':
         _openDay(today());
       default:
         _select(0);

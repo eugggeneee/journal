@@ -35,8 +35,9 @@ def android():
     manifest = root / 'AndroidManifest.xml'
     xml = re.sub(r'\s*<!-- JournalWidgets -->.*?<!-- /JournalWidgets -->', '', manifest.read_text(), flags=re.S)
     res = root / 'res'
-    for folder in ('layout', 'xml'):
+    for folder in ('layout', 'xml', 'font'):
         (res / folder).mkdir(exist_ok=True)
+    shutil.copy(ROOT / 'assets/fonts/JournalTimerDigits-Regular.ttf', res / 'font/journal_timer.ttf')
     shutil.copy(HERE / 'widget.xml', res / 'layout/journal_widget.xml')
     classes = []
     receivers = []
@@ -65,6 +66,7 @@ def android():
     (activity.parent/'Widgets.kt').write_text((HERE/'Widgets.kt').read_text() + '\n'.join(classes) +
         '\nval providers = mapOf(\n' + entries + '\n)\n')
     block = '\n        <!-- JournalWidgets -->\n'+'\n'.join(receivers)+'\n        <!-- /JournalWidgets -->\n    '
+    xml = xml.replace('android:name="${applicationName}"', 'android:name=".JournalApplication"')
     manifest.write_text(xml.replace('</application>', block+'</application>'))
 
 
@@ -92,12 +94,27 @@ def ios():
     if url not in types:
         types.append(url)
     info['FlutterDeepLinkingEnabled'] = False
+    for key, value in [('UIBackgroundModes','fetch'), ('BGTaskSchedulerPermittedIdentifiers','eugggeneee.journal.schedule')]:
+        values = info.setdefault(key, [])
+        if value not in values:
+            values.append(value)
     path.write_bytes(plistlib.dumps(info))
     delegate = runner/'AppDelegate.swift'
     code = delegate.read_text()
     hook = 'AppIconChannel.register(with: engineBridge.pluginRegistry)'
     if hook not in code:
         raise RuntimeError('Сначала настройте значки iOS')
+    if 'import workmanager_apple' not in code:
+        code = 'import workmanager_apple\n' + code
+        launch = '    return super.application('
+        if launch not in code:
+            raise RuntimeError('Не найдена точка регистрации фоновой проверки')
+        code = code.replace(launch, """    WorkmanagerPlugin.setPluginRegistrantCallback { registry in
+      GeneratedPluginRegistrant.register(with: registry)
+      WidgetBridge.register(registry)
+    }
+    WorkmanagerPlugin.registerPeriodicTask(withIdentifier: "eugggeneee.journal.schedule", earliestBeginInSeconds: 900)
+""" + launch, 1)
     marker = '// Journal widget bridge'
     code = code.split(marker)[0].rstrip()
     if 'WidgetBridge.register' not in code:

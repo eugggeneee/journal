@@ -37,19 +37,72 @@ class AppStore extends ChangeNotifier {
   // Разрешения и видимость на заблокированном экране относятся к устройству.
   bool get lessonAlerts => _prefs.getBool('lessonAlerts') ?? false;
   bool get taskAlerts => _prefs.getBool('taskAlerts') ?? false;
-  bool get hasAlerts => lessonAlerts || endAlerts || taskAlerts;
-  bool get firstOnly => _prefs.getBool('firstOnly') ?? false;
+  bool get checkSchedule => _prefs.getBool('checkSchedule') ?? false;
+  bool get publishedAlerts => _prefs.getBool('publishedAlerts') ?? true;
+  bool get changeAlerts => _prefs.getBool('changeAlerts') ?? true;
+  bool get quietHours => _prefs.getBool('quietHours') ?? false;
+  bool get quietSkip => _prefs.getBool('quietSkip') ?? false;
+  bool get quietPersonal => _prefs.getBool('quietPersonal') ?? false;
+  bool get hasAlerts => lessonAlerts || endAlerts || taskAlerts ||
+      (checkSchedule && (publishedAlerts || changeAlerts)) || personal.isNotEmpty;
+  int get watchGeneration => _prefs.getInt('watchGeneration') ?? 0;
+  late final personal = <String, int>{
+    for (final item in _prefs.getStringList('personalAlerts') ?? <String>[])
+      if (item.contains('|') && int.tryParse(item.split('|').first) != null)
+        item.substring(item.indexOf('|')+1):int.parse(item.split('|').first),
+  };
+
+  void setPersonal(String key, int? rule) {
+    if (rule == null) {
+      personal.remove(key);
+    } else {
+      personal[key] = rule;
+    }
+    unawaited(_prefs.setStringList('personalAlerts', [
+      for(final entry in personal.entries) '${entry.value}|${entry.key}',
+    ]));
+    notifyListeners();
+  }
+
+  bool skipped(int id, DateTime at) =>
+      (_prefs.getStringList('skippedAlerts')??const []).contains('$id/${at.millisecondsSinceEpoch}');
+
+  void skipAlert(int id, DateTime at) {
+    final now=journalNow().millisecondsSinceEpoch;
+    final items=(_prefs.getStringList('skippedAlerts')??<String>[]).where(
+      (s)=>(int.tryParse(s.split('/').last)??0)>now).toSet();
+    items.add('$id/${at.millisecondsSinceEpoch}');
+    unawaited(_prefs.setStringList('skippedAlerts',items.toList()));
+    notifyListeners();
+  }
+
+  void disableAlerts() {
+    personal.clear();
+    unawaited(_prefs.remove('personalAlerts'));
+    setAlerts(lessons:false, tasks:false, end:false, check:false);
+  }
+  bool get firstOnly => _prefs.getBool('firstOnly') ?? true;
   bool get endAlerts => _prefs.getBool('endAlerts') ?? false;
   bool get morningAlerts => _prefs.getBool('morningAlerts') ?? false;
   int get morningHour => (_prefs.getInt('morningHour') ?? 8).clamp(6, 10);
   bool get alertDetails => _prefs.getBool('alertDetails') ?? false;
-  int get alertLead => (_prefs.getInt('alertLead') ?? 10).clamp(1, 60);
+  int get alertLead => (_prefs.getInt('alertLead') ?? 30).clamp(1, 60);
   int get alertHour => (_prefs.getInt('alertHour') ?? 19).clamp(0, 23);
 
   void setAlerts({
     bool? lessons, bool? tasks, bool? details, int? lead, int? hour,
     bool? first, bool? end, bool? morning, int? morningTime,
+    bool? check, bool? published, bool? changes, bool? quiet, bool? skipNight, bool? respectNight,
   }) {
+    if (check != null && check != checkSchedule) {
+      unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
+      unawaited(_prefs.setBool('checkSchedule', check));
+    }
+    if (published != null) unawaited(_prefs.setBool('publishedAlerts', published));
+    if (changes != null) unawaited(_prefs.setBool('changeAlerts', changes));
+    if (quiet != null) unawaited(_prefs.setBool('quietHours', quiet));
+    if (skipNight != null) unawaited(_prefs.setBool('quietSkip', skipNight));
+    if (respectNight != null) unawaited(_prefs.setBool('quietPersonal', respectNight));
     if (first != null) unawaited(_prefs.setBool('firstOnly', first));
     if (end != null) unawaited(_prefs.setBool('endAlerts', end));
     if (morning != null) unawaited(_prefs.setBool('morningAlerts', morning));
@@ -64,6 +117,7 @@ class AppStore extends ChangeNotifier {
 
   // Локальные настройки лаунчера не переносятся на другое устройство.
   String get widgetTheme => _prefs.getString('widgetTheme') ?? '';
+  bool get widgetMore => _prefs.getBool('widgetMore') ?? false;
   bool get widgetArt => _prefs.getBool('widgetArt') ?? true;
   bool get widgetPrivate => _prefs.getBool('widgetPrivate') ?? false;
   bool get widgetRooms => _prefs.getBool('widgetRooms') ?? true;
@@ -74,8 +128,9 @@ class AppStore extends ChangeNotifier {
 
   void setWidgets({
     String? theme, bool? art, bool? personal, bool? rooms,
-    bool? times, bool? highlight, bool? digitsOnly,
+    bool? times, bool? highlight, bool? digitsOnly, bool? more,
   }) {
+    if (more != null) unawaited(_prefs.setBool('widgetMore', more));
     if (times != null) unawaited(_prefs.setBool('widgetTimes', times));
     if (highlight != null) unawaited(_prefs.setBool('widgetHighlight', highlight));
     if (digitsOnly != null) unawaited(_prefs.setBool('widgetDigitsOnly', digitsOnly));
@@ -250,10 +305,11 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  void putSchedule(DaySchedule s, {bool deferCacheWrite = false}) {
+  void putSchedule(DaySchedule s, {bool deferCacheWrite = false, bool memoryOnly = false}) {
     if (_cacheDisposed) return;
     _cache['${s.group}|${ymd(s.date)}'] = s;
     _trimSchedules();
+    if (memoryOnly) return;
     _cacheDirty = true;
     if (deferCacheWrite) {
       // Fixed window: a stream of results cannot postpone the save forever.
@@ -512,6 +568,7 @@ class AppStore extends ChangeNotifier {
   void setGroup(String group) {
     final g = group.trim();
     if (g.isEmpty || g == settings.group) return;
+    if (checkSchedule) unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
     settings.group = g;
     _changed();
   }
@@ -661,6 +718,9 @@ class AppStore extends ChangeNotifier {
         return 'В резервной копии отсутствуют данные';
       }
       _applyBackup(decoded, strict: true);
+      personal.clear();
+      unawaited(_prefs.remove('personalAlerts'));
+      if (checkSchedule) unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
       _changed();
       return null;
     } on _DuplicateBackupRecords {
