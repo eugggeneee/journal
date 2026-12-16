@@ -16,6 +16,7 @@ import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
 import 'scope.dart';
 import 'widget_sync.dart';
+import 'notification_sync.dart';
 import '../../core/dates.dart';
 import '../tasks/tasks_page.dart';
 import '../tasks/task_sheet.dart';
@@ -42,6 +43,32 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   ];
 
   int _tab = 0;
+  NotificationSync? _alerts;
+
+  void _openAlert() {
+    final target = _alerts?.takeRoute();
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final nav = Navigator.of(context);
+      if (target == 'tasks') {
+        nav.push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
+      } else if (parseYmd(target) case final day?) {
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          _openDay(day);
+        } else {
+          // Не закрываем форму с несохранёнными данными.
+          final controller = ScheduleController()..jumpTo(day);
+          final page = MaterialPageRoute<void>(
+            builder: (_) => Scaffold(appBar: AppBar(), body: SchedulePage(controller: controller)),
+          );
+          nav.push(page);
+          page.completed.whenComplete(controller.dispose);
+        }
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   Future<void> _openWidget() async {
     String? key;
@@ -130,6 +157,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.didChangeDependencies();
     if (!_prefetched) {
       _prefetched = true;
+      _alerts = StoreScope.alertsOf(context);
+      _alerts?.addListener(_openAlert);
+      _openAlert();
       StoreScope.repoOf(context).prefetch();
     }
   }
@@ -138,6 +168,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
+    _alerts?.removeListener(_openAlert);
     _sched.dispose();
     super.dispose();
   }

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/haptics.dart';
 import 'core/palette.dart';
 import 'ui/app/icon_sync.dart';
+import 'ui/app/notification_sync.dart';
 import 'ui/app/widget_sync.dart';
 import 'data/store.dart';
 import 'logic/schedule/schedule_service.dart';
@@ -35,6 +36,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   AppStore get store => widget.store;
   late final AppLifecycleListener _lifecycle;
   late bool _foreground;
+  late final NotificationSync _alerts;
   final _widgets = WidgetSync();
 
   static bool _isForeground(AppLifecycleState? state) =>
@@ -45,11 +47,15 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _alerts = NotificationSync(store)..start();
     WidgetsBinding.instance.addObserver(this);
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
     _lifecycle = AppLifecycleListener(
       onInactive: () => _widgets.schedule(store, immediate: true),
-      onResume: () => _widgets.schedule(store),
+      onResume: () {
+        _alerts.refresh();
+        _widgets.schedule(store);
+      },
       onStateChange: (state) {
         if (state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused ||
@@ -74,6 +80,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
+    _alerts.dispose();
     _widgets.dispose();
     super.dispose();
   }
@@ -99,6 +106,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
           child: StoreScope(
             store: store,
             repo: widget.repo,
+            alerts: _alerts,
             retryWidgets: () => _widgets.retry(store),
             child: child ?? const SizedBox.shrink(),
           ),

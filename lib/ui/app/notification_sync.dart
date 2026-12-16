@@ -1,0 +1,253 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/timezone.dart' as tz;
+
+import '../../core/dates.dart';
+import '../../data/store.dart';
+import '../../logic/reminders.dart';
+
+enum AlertStatus { off, ready, approximate, blocked, failed }
+
+/// Один владелец системной очереди. Новое изменение во время записи
+/// запускает ещё один проход с актуальным состоянием хранилища.
+class NotificationSync extends ChangeNotifier {
+  NotificationSync(this.store, {FlutterLocalNotificationsPlugin? plugin})
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  final AppStore store;
+  final FlutterLocalNotificationsPlugin _plugin;
+  AlertStatus status = AlertStatus.off;
+  DateTime? next;
+  String? _route;
+  bool _disposed = false;
+  bool _dirty = false;
+  bool _running = false;
+  bool _clean = false;
+  Future<void>? _init;
+  Timer? _timer;
+
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+  IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
+      .resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin
+      >();
+
+  void start() {
+    store.addListener(_changed);
+    refresh();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    store.removeListener(_changed);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String? takeRoute() {
+    final route = _route;
+    _route = null;
+    return route;
+  }
+
+  void _open(NotificationResponse? response) {
+    final payload = response?.payload;
+    if (_disposed || payload == null || !payload.startsWith('journal:')) return;
+    _route = payload.split(':').last;
+    notifyListeners();
+  }
+
+  Future<void> _initialize() async {
+    final ok = await _plugin.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('ic_journal_alert'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestSoundPermission: false,
+          requestBadgePermission: false,
+        ),
+      ),
+      onDidReceiveNotificationResponse: _open,
+    );
+    // На iOS результат означает согласие на запрос при инициализации.
+    // При отложенном запросе iOS возвращает false даже при успешном запуске.
+    if (ok != true && _ios == null) {
+      throw StateError('Не удалось подключить уведомления');
+    }
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true) {
+      _open(launch?.notificationResponse);
+    }
+  }
+
+  Future<void> _ready() async {
+    try {
+      await (_init ??= _initialize());
+    } catch (_) {
+      _init = null;
+      rethrow;
+    }
+  }
+
+  void _report(AlertStatus value, [DateTime? first]) {
+    if (_disposed) return;
+    status = value;
+    next = first;
+    notifyListeners();
+  }
+
+  Future<bool> request({bool exact = false}) async {
+    try {
+      await _ready();
+      if (exact) {
+        await _android?.requestExactAlarmsPermission();
+        refresh();
+        return true;
+      }
+      final granted =
+          await _android?.requestNotificationsPermission() ??
+          await _ios?.requestPermissions(alert: true, sound: true) ??
+          false;
+      if (!granted) _report(AlertStatus.blocked);
+      return granted;
+    } catch (_) {
+      _report(AlertStatus.failed);
+      return false;
+    }
+  }
+
+  void _changed() {
+    if (_clean && !store.lessonAlerts && !store.taskAlerts) return;
+    refresh();
+  }
+
+  void refresh() {
+    _clean = false;
+    if (_disposed) return;
+    _dirty = true;
+    if (!_running) unawaited(_drain());
+  }
+
+  Future<void> _drain() async {
+    _running = true;
+    try {
+      while (_dirty && !_disposed) {
+        _dirty = false;
+        _timer?.cancel();
+        try {
+          await _ready();
+          if (!_disposed && !_dirty) await _sync();
+        } catch (_) {
+          _report(AlertStatus.failed);
+        }
+      }
+    } finally {
+      _running = false;
+    }
+  }
+
+  String _payload(Reminder r, bool exact) =>
+      'journal:${r.at.millisecondsSinceEpoch}:$exact:${r.route}';
+
+  Future<void> _sync({bool approximate = false}) async {
+    final enabled = store.lessonAlerts || store.taskAlerts;
+    final allowed =
+        enabled &&
+        (await _android?.areNotificationsEnabled() ??
+            (await _ios?.checkPermissions())?.isEnabled ??
+            false);
+    final exact =
+        allowed &&
+        !approximate &&
+        (await _android?.canScheduleExactNotifications() ?? true);
+    final pending = await _plugin.pendingNotificationRequests();
+    if (_disposed || _dirty) return;
+    final now = journalNow();
+    final plan = allowed ? reminders(store, now) : <Reminder>[];
+    final ids = plan.map((r) => r.id).toSet();
+    final existing = {for (final p in pending) p.id: p};
+    // Android может отложить неточный будильник. Не отменяем его
+    // при первом же обновлении очереди после назначенной минуты.
+    if (allowed && !exact && pending.isNotEmpty) {
+      for (final r in reminders(
+        store,
+        now.subtract(const Duration(minutes: 15)),
+      )) {
+        if (r.at.isAfter(now)) break;
+        final old = existing[r.id];
+        if (old?.payload == _payload(r, false) && old?.body == r.body) {
+          ids.add(r.id);
+        }
+      }
+    }
+    for (final p in pending) {
+      if (_disposed || _dirty) return;
+      if (p.payload?.startsWith('journal:') == true && !ids.contains(p.id)) {
+        await _plugin.cancel(id: p.id);
+      }
+    }
+    for (final r in plan) {
+      if (_disposed || _dirty) return;
+      final payload = _payload(r, exact);
+      final old = existing[r.id];
+      if (old?.payload == payload &&
+          old?.title == r.title &&
+          old?.body == r.body)
+        continue;
+      if (!r.at.isAfter(journalNow())) continue;
+      try {
+        await _plugin.zonedSchedule(
+          id: r.id,
+          title: r.title,
+          body: r.body,
+          payload: payload,
+          scheduledDate: tz.TZDateTime.from(r.at, tz.UTC),
+          androidScheduleMode: exact
+              ? AndroidScheduleMode.exactAllowWhileIdle
+              : AndroidScheduleMode.inexactAllowWhileIdle,
+          notificationDetails: NotificationDetails(
+            android: r.route == 'tasks'
+                ? const AndroidNotificationDetails('tasks', 'Задания')
+                : const AndroidNotificationDetails(
+                    'lessons',
+                    'Начало пар',
+                    importance: Importance.high,
+                    priority: Priority.high,
+                  ),
+            iOS: const DarwinNotificationDetails(),
+          ),
+        );
+      } on PlatformException catch (error) {
+        // Разрешение могло измениться между проверкой и записью.
+        if (!exact || error.code != 'exact_alarms_not_permitted') rethrow;
+        return _sync(approximate: true);
+      }
+    }
+    if (_disposed || _dirty) return;
+    _clean = !enabled;
+    final first = plan.firstOrNull?.at;
+    if (first != null) {
+      _timer = Timer(
+        first.difference(journalNow()) + const Duration(seconds: 1),
+        refresh,
+      );
+    }
+    _report(
+      !enabled
+          ? AlertStatus.off
+          : !allowed
+          ? AlertStatus.blocked
+          : exact
+          ? AlertStatus.ready
+          : AlertStatus.approximate,
+      first,
+    );
+  }
+}

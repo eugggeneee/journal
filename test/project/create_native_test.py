@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree
 from unittest.mock import patch
 
 
@@ -15,6 +16,32 @@ SPEC.loader.exec_module(MODULE)
 
 
 class NativeScaffoldingTest(unittest.TestCase):
+    def test_notification_setup_survives_regeneration(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            delegate = root / 'ios/Runner/AppDelegate.swift'
+            gradle = root / 'android/app/build.gradle.kts'
+            manifest = root / 'android/app/src/main/AndroidManifest.xml'
+            for path, text in (
+                (delegate, 'import UIKit\n    return super.application()'),
+                (gradle, '        sourceCompatibility = JavaVersion.VERSION_17\nflutter {\n}'),
+                (manifest, '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+                           '<application></application></manifest>'),
+            ):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            for _ in range(2):
+                MODULE.notifications(root, 'android,ios')
+            self.assertEqual(1, delegate.read_text().count('UNUserNotificationCenter.current().delegate'))
+            self.assertEqual(1, gradle.read_text().count('isCoreLibraryDesugaringEnabled'))
+            self.assertEqual(1, gradle.read_text().count('desugar_jdk_libs'))
+            xml = ElementTree.parse(manifest)
+            self.assertEqual(2, len(xml.findall('application/receiver')))
+            for action in ('BOOT_COMPLETED', 'MY_PACKAGE_REPLACED'):
+                self.assertEqual(1, manifest.read_text().count('android.intent.action.' + action))
+            ElementTree.parse(manifest.parent / 'res/drawable/ic_journal_alert.xml')
+            ElementTree.parse(manifest.parent / 'res/raw/journal_keep.xml')
+
     def test_keep_project_lock_on_success_and_failure(self):
         for fail in (False, True):
             with self.subTest(fail=fail), TemporaryDirectory() as tmp:

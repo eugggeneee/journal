@@ -1,0 +1,82 @@
+import '../core/dates.dart';
+import '../data/store.dart';
+
+typedef Reminder = ({
+  int id,
+  DateTime at,
+  String title,
+  String body,
+  String route,
+});
+
+/// Одна запись на пару (включая обе подгруппы) или на дату сдачи.
+/// Идентификатор не зависит от порядка загрузки и текста уведомления.
+List<Reminder> reminders(AppStore store, DateTime now) {
+  if (!store.onboarded || !store.hasGroup) return [];
+  final result = <int, Reminder>{};
+  void add(
+    DateTime day,
+    int slot,
+    DateTime at,
+    String title,
+    String body,
+    String route,
+  ) {
+    if (!at.isAfter(now)) return;
+    final id = dayDiff(day, DateTime(1970)) * 100 + slot;
+    result[id] = (id: id, at: at, title: title, body: body, route: route);
+  }
+
+  if (store.lessonAlerts) {
+    for (final schedule in store.schedulesFor(store.settings.group)) {
+      final day = schedule.date;
+      if (dayDiff(day, now) < 0 || schedule.slots.isEmpty) continue;
+      final bells = store.bellProfileFor(day);
+      for (final slot in schedule.slots) {
+        final bell = bells[slot.number];
+        if (bell == null || !bell.valid || slot.entries.isEmpty) continue;
+        final start = DateTime(day.year, day.month, day.day, 0, bell.start);
+        final names = slot.entries
+            .map(
+              (e) => [e.subject, e.room].where((s) => s.isNotEmpty).join(' · '),
+            )
+            .toSet()
+            .join(' / ');
+        add(
+          day,
+          slot.number,
+          start.subtract(Duration(minutes: store.alertLead)),
+          '${slot.number}-я пара в ${fmtMin(bell.start)}',
+          store.alertDetails
+              ? String.fromCharCodes(names.runes.take(150))
+              : 'Откройте расписание, чтобы посмотреть кабинет',
+          ymd(day),
+        );
+      }
+    }
+  }
+  if (store.taskAlerts) {
+    final counts = <DateTime, int>{};
+    for (final task in store.tasks) {
+      if (!task.done)
+        counts.update(dateOnly(task.due), (n) => n + 1, ifAbsent: () => 1);
+    }
+    for (final MapEntry(key: day, value: count) in counts.entries) {
+      add(
+        day,
+        0,
+        DateTime(day.year, day.month, day.day - 1, store.alertHour),
+        'Задания на ${shortDate(day)}',
+        'Осталось выполнить: $count',
+        'tasks',
+      );
+    }
+  }
+  final sorted = result.values.toList()
+    ..sort((a, b) {
+      final byTime = a.at.compareTo(b.at);
+      return byTime == 0 ? a.id.compareTo(b.id) : byTime;
+    });
+  // iOS хранит до 64 запросов. Оставляем запас для системной очереди.
+  return sorted.take(60).toList();
+}

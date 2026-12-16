@@ -34,6 +34,22 @@ class AppStore extends ChangeNotifier {
     return false;
   }
 
+  // Разрешения и видимость на заблокированном экране относятся к устройству.
+  bool get lessonAlerts => _prefs.getBool('lessonAlerts') ?? false;
+  bool get taskAlerts => _prefs.getBool('taskAlerts') ?? false;
+  bool get alertDetails => _prefs.getBool('alertDetails') ?? false;
+  int get alertLead => (_prefs.getInt('alertLead') ?? 10).clamp(1, 60);
+  int get alertHour => (_prefs.getInt('alertHour') ?? 19).clamp(0, 23);
+
+  void setAlerts({bool? lessons, bool? tasks, bool? details, int? lead, int? hour}) {
+    if (lessons != null) unawaited(_prefs.setBool('lessonAlerts', lessons));
+    if (tasks != null) unawaited(_prefs.setBool('taskAlerts', tasks));
+    if (details != null) unawaited(_prefs.setBool('alertDetails', details));
+    if (lead != null) unawaited(_prefs.setInt('alertLead', lead.clamp(1, 60)));
+    if (hour != null) unawaited(_prefs.setInt('alertHour', hour.clamp(0, 23)));
+    notifyListeners();
+  }
+
   // Локальные настройки лаунчера не переносятся на другое устройство.
   String get widgetTheme => _prefs.getString('widgetTheme') ?? '';
   bool get widgetArt => _prefs.getBool('widgetArt') ?? true;
