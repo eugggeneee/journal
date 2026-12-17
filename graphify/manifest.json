@@ -1,6 +1,6 @@
 {
-  "commit": "dd1d901814c38ed4084aac08e2012b4b766066df",
-  "date": "2026-12-17T06:05:39+01:00",
+  "commit": "b6b77fee99277534a8d0e3c94f0c2606660e44a0",
+  "date": "2026-12-17T05:18:13Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -85,7 +85,7 @@
     "CHANGELOG.md": "fb698f0acc5f96db962382890cc70cd93e444b00",
     "CONTRIBUTING.md": "002cf6f9aa90a7b80e983c72160449918d36792c",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
-    "README.md": "9110c4f866f495613bf9dcbe50476e1ac4d797ac",
+    "README.md": "2b2c5a5a15e25b9a40d82b1339cb0de8e70bce96",
     "SECURITY.md": "238d571f4133fb196aa7580fc0eca5bed6c5f283",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/fonts/JournalTimerDigits-Regular.ttf": "0a37aa9d6dd2df291ac83db50f763d1895f244b0",
@@ -505,7 +505,7 @@
     "docs/designs/penpot/README.md": "0d070d673894544ddbe90336cb62ab0cf53c9327",
     "docs/logo-dark.png": "f665020bfb118efd6ff10a7fe62d3f5d7555c34e",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
-    "docs/readme/beta.svg": "10b709760d900182e6e0f4d13b22655ce74938b9",
+    "docs/readme/beta.svg": "9327e47f892d97e99203def13c71d130caea4701",
     "docs/readme/stable.svg": "1006f09457993a1a9d59f9704a462ac45684db4a",
     "docs/screenshots/README.md": "419c6612ecad2f0b22550674dc86a4e1fcdf9716",
     "graphify/README.md": "8e57dea09dab98ff650843f3e8f46f9cfeb96e1e",
@@ -766,6 +766,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6"
   },
-  "treeSHA256": "a0b2534d861534c45c599dc853c08af69607d430b0f2f2ee3ae6e081eccb075c",
-  "graphSHA256": "6a9b13a42f95c8cd0d83fe7d228ef51cc1cd9804c7b5087a13017894f3472de9"
+  "treeSHA256": "0300c7d2665dbe624928119e1f955d593f5c3bededc56c023038de6ec22d5522",
+  "graphSHA256": "a98db174a6529d59e1c49d6f446f9bc9670c7f02a6aad59ef4f67143b38ffb91"
 }
