@@ -69,7 +69,8 @@ Future<AppStore> _mount(
 
 Future<void> _reveal(WidgetTester tester, Finder target) async {
   if (target.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(target, 120);
+    await tester.scrollUntilVisible(target, 120,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     await tester.pumpAndSettle();
   }
   await Scrollable.ensureVisible(tester.element(target), alignment: .45);
@@ -91,10 +92,20 @@ void main() {
         final radius = apple ? tester.widget<ClipRSuperellipse>(clip).borderRadius
             : tester.widget<ClipRRect>(clip).borderRadius;
         expect(radius, BorderRadius.circular(apple ? 27 : 42));
-        await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -600));
+        await _reveal(tester, find.text('Иллюстрации'));
+        await tester.tap(find.text('Иллюстрации'));
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
+        await tester.pumpAndSettle();
+        final center = tester.getCenter(sample).dx;
+        for (final title in ['до обеда', 'Пара № 2 · 11:50']) {
+          final text = find.descendant(of: sample, matching: find.text(title));
+          expect(tester.getCenter(text).dx, closeTo(center, 1));
+        }
+        await _reveal(tester, find.text('Экран блокировки'));
         await tester.pumpAndSettle();
         expect(find.text('Главный экран'), findsOneWidget);
-        expect(find.text('Экран блокировки'), apple ? findsOneWidget : findsNothing);
+        expect(find.text('Экран блокировки'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -129,10 +140,22 @@ void main() {
       expect(store.widgetTheme, isEmpty);
       await tap('Иллюстрации');
       expect(store.widgetArt, isFalse);
+      await tap('Больше контента');
+      expect(store.widgetMore, isTrue);
+      expect(find.text('Иллюстрации'), findsNothing);
+      await tap('Больше контента');
+      expect(store.widgetMore, isFalse);
+      expect(store.widgetArt, isFalse);
       await tap('Кабинеты');
       expect(store.widgetRooms, isFalse);
       await tap('Личные данные');
       expect(store.widgetPrivate, isTrue);
+      await tap('Время в расписании');
+      await tap('Текущая пара');
+      await tap('Только цифры');
+      expect(store.widgetTimes, isFalse);
+      expect(store.widgetHighlight, isFalse);
+      expect(store.widgetDigitsOnly, isTrue);
     });
   }
 

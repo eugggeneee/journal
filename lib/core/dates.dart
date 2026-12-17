@@ -108,3 +108,11 @@ String relativeDay(DateTime d) {
   if (diff == -1) return 'Вчера';
   return weekdayName(d);
 }
+
+// Минск с 2011 года круглый год живёт по UTC+3. Календарные поля
+// расписания не сдвигаются вместе с часовым поясом телефона.
+DateTime minskClock(DateTime instant) =>
+    instant.toUtc().add(const Duration(hours: 3));
+
+DateTime minskInstant(DateTime day, int minute) =>
+    DateTime.utc(day.year, day.month, day.day, 0, minute - 180).toLocal();

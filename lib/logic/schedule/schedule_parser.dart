@@ -27,7 +27,7 @@ class ScheduleParser {
   static final _tags = RegExp(r'<[^>]*>');
   static final _spaces = RegExp(r'\s+');
   static final _entity = RegExp(r'&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);');
-  static final _date = RegExp(r'(\d{2})\.(\d{2})\.(\d{2})');
+  static final _date = RegExp(r'(?<!\d)(\d{2})\.(\d{2})\.(?:20)?(\d{2})(?!\d)');
   static final _groupCell = RegExp(r'^\d{3,5}$');
   static final _numCell = RegExp(r'^\d{1,2}$');
 
@@ -105,7 +105,7 @@ class ScheduleParser {
     }
 
     final dates = <String>{
-      for (final m in _date.allMatches(headerText.toString())) m.group(0)!,
+      for (final m in _date.allMatches(headerText.toString())) '${m[1]}.${m[2]}.${m[3]}',
     };
     return ParsedPage(rows: rows, headerDates: dates, hasText: paragraphs.isNotEmpty);
   }

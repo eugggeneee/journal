@@ -10,6 +10,14 @@ import '../kit/sheets/sheet.dart';
 import 'calendar_grid.dart';
 import 'lesson_card.dart';
 
+void showScheduleChanges(BuildContext context,DaySchedule schedule,AppStore store) {
+  final before=schedule.previousSlots;
+  if(before==null) return;
+  final changes=compareScheduleSlots(before,schedule.slots);
+  if(changes.isEmpty) return;
+  showAdaptiveSheet<void>(context,(_)=>_ScheduleChangesSheet(schedule:schedule,store:store,changes:changes));
+}
+
 class ScheduleChangesButton extends StatelessWidget {
   const ScheduleChangesButton({
     super.key,

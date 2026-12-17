@@ -27,6 +27,17 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
         registrar.addSceneDelegate(instance)
         let channel = FlutterMethodChannel(name: "eugggeneee.journal/widgets", binaryMessenger: registrar.messenger())
         channel.setMethodCallHandler { call, result in
+            if call.method == "background" {
+                result(UIApplication.shared.backgroundRefreshStatus == .available)
+                return
+            }
+            if call.method == "settings" {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+                result(nil)
+                return
+            }
             if call.method == "open" {
                 let key = route
                 route = nil

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -17,9 +18,11 @@ class WidgetSync {
   String? _last;
   int _revision = 0;
   Timer? _timer;
+  Timer? _rollover;
 
   void dispose() {
     _timer?.cancel();
+    _rollover?.cancel();
     _revision++;
   }
 
@@ -29,39 +32,65 @@ class WidgetSync {
     schedule(store, immediate: true);
   }
 
+  static Future<void> writeBackground(AppStore store) async {
+    final data = _data(store);
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('backgroundWidgets', data);
+    } else {
+      await channel.invokeMethod<bool>('sync', data);
+    }
+  }
+
+  static String _data(AppStore store) {
+    final theme = store.widgetTheme.isEmpty
+        ? store.settings.themeColor
+        : store.widgetTheme;
+    List<int> palette(Brightness brightness) {
+      final s = AppTheme.schemeFor(theme, brightness);
+      return [
+        s.primaryContainer,
+        s.onPrimaryContainer,
+        s.primary,
+        s.onPrimary,
+        s.tertiaryContainer,
+        s.onTertiaryContainer,
+        s.surface,
+        s.onSurface,
+      ].map((c) => c.toARGB32()).toList();
+    }
+
+    final now = journalNow();
+    return jsonEncode({
+      'frames': store.hasGroup ? widgetTimeline(store, now) : [],
+      'light': palette(Brightness.light),
+      'dark': palette(Brightness.dark),
+      'mode': store.settings.themeMode,
+      // Даже при прежних цветах старым лаунчерам нужен новый растр.
+      if (defaultTargetPlatform == TargetPlatform.android &&
+          store.settings.themeMode == 0)
+        'systemDark':
+            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark,
+      'art': store.widgetArt && !store.widgetMore,
+      'more': store.widgetMore,
+      'digitsOnly': store.widgetDigitsOnly,
+    });
+  }
+
   void schedule(AppStore store, {bool immediate = false}) {
     _timer?.cancel();
     Future<void> sync() async {
-      final theme = store.widgetTheme.isEmpty
-          ? store.settings.themeColor
-          : store.widgetTheme;
-      List<int> palette(Brightness brightness) {
-        final s = AppTheme.schemeFor(theme, brightness);
-        return [
-          s.primaryContainer,
-          s.onPrimaryContainer,
-          s.primary,
-          s.onPrimary,
-          s.tertiaryContainer,
-          s.onTertiaryContainer,
-          s.surface,
-          s.onSurface,
-        ].map((c) => c.toARGB32()).toList();
+      final now = journalNow();
+      _rollover?.cancel();
+      if (store.hasGroup &&
+          const String.fromEnvironment('JOURNAL_CLOCK').isEmpty) {
+        _rollover = Timer(
+          addDays(now, 1).difference(now),
+          () => schedule(store, immediate: true),
+        );
       }
-
-      final data = jsonEncode({
-        'frames': store.hasGroup ? widgetTimeline(store, journalNow()) : [],
-        'light': palette(Brightness.light),
-        'dark': palette(Brightness.dark),
-        'mode': store.settings.themeMode,
-        // Даже при прежних цветах старым лаунчерам нужен новый растр.
-        if (defaultTargetPlatform == TargetPlatform.android &&
-            store.settings.themeMode == 0)
-          'systemDark':
-              WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-              Brightness.dark,
-        'art': store.widgetArt,
-      });
+      final data = _data(store);
       if (data == _last) return;
       final revision = ++_revision;
       _last = data;

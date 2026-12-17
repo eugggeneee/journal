@@ -8,6 +8,10 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/limits.dart';
 import '../app/scope.dart';
+import '../app/notification_sync.dart';
+import '../app/widget_sync.dart';
+import '../../logic/reminders.dart';
+import '../../logic/schedule/check_coordinator.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
@@ -23,6 +27,7 @@ import 'group_picker.dart';
 part 'schedule_settings.dart';
 part 'absence_settings.dart';
 part 'behavior_settings.dart';
+part 'alert_settings.dart';
 part 'data_settings.dart';
 
 /// Каркас вложенной страницы настроек: крупный заголовок и содержимое.

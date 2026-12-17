@@ -16,6 +16,8 @@ CARDS = {
     'tasks': 'Задания', 'deadline': 'Сдать сегодня', 'note': 'Пометки',
     'grades': 'Средний балл', 'recent': 'Последние отметки', 'goal': 'Прогноз',
     'limits': 'Пропуски', 'calendar': 'Дни с пропусками',
+    'first': 'Первая пара', 'remaining': 'Осталось пар',
+    'overdue': 'Просрочено', 'dueTomorrow': 'Сдать завтра',
     'add': 'Новое задание', 'addGrade': 'Новая отметка',
 }
 
@@ -29,26 +31,44 @@ def android():
     if hook not in code:
         raise RuntimeError('Сначала настройте значки Android')
     if 'Widgets.bind' not in code:
-        activity.write_text(code.replace(hook, hook + '\n        Widgets.bind(this, flutterEngine)'))
+        code = code.replace(hook, hook + '\n        Widgets.bind(this, flutterEngine)')
+    if 'override fun onNewIntent(' not in code:
+        # FlutterActivity forwards the callback but does not update getIntent().
+        # Keep the new explicit widget action for the next onResume.
+        marker = '    override fun configureFlutterEngine('
+        if marker not in code:
+            raise RuntimeError('Не найдена точка регистрации переходов Android')
+        code = code.replace(marker, '''    override fun onNewIntent(intent: android.content.Intent) {
+        setIntent(intent)
+        super.onNewIntent(intent)
+    }
+
+''' + marker, 1)
+    activity.write_text(code)
     manifest = root / 'AndroidManifest.xml'
     xml = re.sub(r'\s*<!-- JournalWidgets -->.*?<!-- /JournalWidgets -->', '', manifest.read_text(), flags=re.S)
     res = root / 'res'
-    for folder in ('layout', 'xml'):
+    for folder in ('layout', 'xml', 'font'):
         (res / folder).mkdir(exist_ok=True)
+    shutil.copy(ROOT / 'assets/fonts/JournalTimerDigits-Regular.ttf', res / 'font/journal_timer.ttf')
     shutil.copy(HERE / 'widget.xml', res / 'layout/journal_widget.xml')
     classes = []
     receivers = []
     # AppWidgetProviderInfo: home_screen (1) + explicit opt-out (8).
     # The numerical mask also works with SDKs lacking the newer flag name.
     home_only = 0x01 | 0x08
+    # В этих карточках экран блокировки получает только заголовок и число.
+    lock_safe = {'countdown', 'bell', 'finish', 'first', 'remaining', 'day', 'tomorrow'}
     for key, title in CARDS.items():
         name = 'Journal' + key[0].upper() + key[1:]
-        width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tasks') else (4,2) if key in ('now', 'countdown') else (2,2)
+        category = 0x01 | 0x02 if key in lock_safe else home_only
+        min_width, min_height = (125, 120) if key in ('day','tomorrow','remaining') else (40, 40)
+        width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tomorrow','remaining','tasks') else (4,2) if key in ('now', 'countdown') else (2,2)
         (res / f'xml/journal_{key.lower()}.xml').write_text(f'''<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="{width * 70 - 30}dp" android:minHeight="{height * 70 - 30}dp"
     android:targetCellWidth="{width}" android:targetCellHeight="{height}"
-    android:minResizeWidth="40dp" android:minResizeHeight="40dp"
-    android:resizeMode="horizontal|vertical" android:widgetCategory="{home_only}"
+    android:minResizeWidth="{min_width}dp" android:minResizeHeight="{min_height}dp"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="{category}"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/journal_widget" />''')
         classes.append(f'class {name} : JournalProvider()')
         receivers.append(f'''        <receiver android:name=".{name}" android:label="{title}" android:exported="false">
@@ -59,6 +79,7 @@ def android():
     (activity.parent/'Widgets.kt').write_text((HERE/'Widgets.kt').read_text() + '\n'.join(classes) +
         '\nval providers = mapOf(\n' + entries + '\n)\n')
     block = '\n        <!-- JournalWidgets -->\n'+'\n'.join(receivers)+'\n        <!-- /JournalWidgets -->\n    '
+    xml = xml.replace('android:name="${applicationName}"', 'android:name=".JournalApplication"')
     manifest.write_text(xml.replace('</application>', block+'</application>'))
 
 
@@ -69,6 +90,54 @@ def ios():
     folder.mkdir(exist_ok=True)
     resources(folder, CARDS)
     shared = (HERE / 'WidgetStore.swift').read_text()
+    (folder/'JournalWidgets.swift').write_text(widget_source(shared))
+    group = {'com.apple.security.application-groups':['group.eugggeneee.journal']}
+    for directory in (runner,folder):
+        (directory/'Widgets.entitlements').write_bytes(plistlib.dumps(group))
+    info = dict(UIAppFonts=['JournalTimerDigits-Regular.ttf'], CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
+                CFBundlePackageType='XPC!', CFBundleExecutable='$(EXECUTABLE_NAME)',
+                CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion='6.0',
+                CFBundleShortVersionString='$(FLUTTER_BUILD_NAME)', CFBundleVersion='$(FLUTTER_BUILD_NUMBER)',
+                NSExtension={'NSExtensionPointIdentifier':'com.apple.widgetkit-extension'})
+    (folder/'Info.plist').write_bytes(plistlib.dumps(info))
+    path = runner/'Info.plist'
+    info = plistlib.loads(path.read_bytes())
+    url = dict(CFBundleURLSchemes=['journal-study'],CFBundleTypeRole='Viewer')
+    types = info.setdefault('CFBundleURLTypes',[])
+    if url not in types:
+        types.append(url)
+    info['FlutterDeepLinkingEnabled'] = False
+    for key, value in [('UIBackgroundModes','fetch'), ('BGTaskSchedulerPermittedIdentifiers','eugggeneee.journal.schedule')]:
+        values = info.setdefault(key, [])
+        if value not in values:
+            values.append(value)
+    path.write_bytes(plistlib.dumps(info))
+    delegate = runner/'AppDelegate.swift'
+    code = delegate.read_text()
+    hook = 'AppIconChannel.register(with: engineBridge.pluginRegistry)'
+    if hook not in code:
+        raise RuntimeError('Сначала настройте значки iOS')
+    if 'import workmanager_apple' not in code:
+        code = 'import workmanager_apple\n' + code
+        launch = '    return super.application('
+        if launch not in code:
+            raise RuntimeError('Не найдена точка регистрации фоновой проверки')
+        code = code.replace(launch, """    WorkmanagerPlugin.setPluginRegistrantCallback { registry in
+      GeneratedPluginRegistrant.register(with: registry)
+      WidgetBridge.register(registry)
+    }
+    WorkmanagerPlugin.registerPeriodicTask(withIdentifier: "eugggeneee.journal.schedule", earliestBeginInSeconds: 900)
+""" + launch, 1)
+    marker = '// Journal widget bridge'
+    code = code.split(marker)[0].rstrip()
+    if 'WidgetBridge.register(engineBridge.pluginRegistry)' not in code:
+        code = code.replace(hook,hook+'\n    WidgetBridge.register(engineBridge.pluginRegistry)')
+    delegate.write_text(code+'\n'+marker+'\n'+shared+(HERE/'Bridge.swift').read_text())
+    from project import embed
+    embed(root/'Runner.xcodeproj/project.pbxproj')
+
+
+def widget_source(shared):
     swift = shared + (HERE / 'JournalWidgets.swift').read_text()
     # WidgetBundleBuilder on earlier SDKs has a limited number of children.
     keys = list(CARDS.items())
@@ -90,37 +159,11 @@ private struct {name}: Widget {{
         if i+4 < len(keys):
             swift += f'        JournalBundle{i+4}().body\n'
         swift += '    }\n}\n'
-    (folder/'JournalWidgets.swift').write_text(swift)
-    group = {'com.apple.security.application-groups':['group.eugggeneee.journal']}
-    for directory in (runner,folder):
-        (directory/'Widgets.entitlements').write_bytes(plistlib.dumps(group))
-    info = dict(UIAppFonts=['JournalTimerDigits-Regular.ttf'], CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
-                CFBundlePackageType='XPC!', CFBundleExecutable='$(EXECUTABLE_NAME)',
-                CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion='6.0',
-                CFBundleShortVersionString='$(FLUTTER_BUILD_NAME)', CFBundleVersion='$(FLUTTER_BUILD_NUMBER)',
-                NSExtension={'NSExtensionPointIdentifier':'com.apple.widgetkit-extension'})
-    (folder/'Info.plist').write_bytes(plistlib.dumps(info))
-    path = runner/'Info.plist'
-    info = plistlib.loads(path.read_bytes())
-    url = dict(CFBundleURLSchemes=['journal-study'],CFBundleTypeRole='Viewer')
-    types = info.setdefault('CFBundleURLTypes',[])
-    if url not in types:
-        types.append(url)
-    info['FlutterDeepLinkingEnabled'] = False
-    path.write_bytes(plistlib.dumps(info))
-    delegate = runner/'AppDelegate.swift'
-    code = delegate.read_text()
-    hook = 'AppIconChannel.register(with: engineBridge.pluginRegistry)'
-    if hook not in code:
-        raise RuntimeError('Сначала настройте значки iOS')
-    marker = '// Journal widget bridge'
-    code = code.split(marker)[0].rstrip()
-    if 'WidgetBridge.register' not in code:
-        code = code.replace(hook,hook+'\n    WidgetBridge.register(engineBridge.pluginRegistry)')
-    delegate.write_text(code+'\n'+marker+'\n'+shared+(HERE/'Bridge.swift').read_text())
-    from project import embed
-    embed(root/'Runner.xcodeproj/project.pbxproj')
+    return swift
 
 
 if __name__ == '__main__':
-    {'android':android, 'ios':ios}[sys.argv[1]]()
+    if sys.argv[1] == 'swift':
+        print(widget_source((HERE / 'WidgetStore.swift').read_text()))
+    else:
+        {'android':android, 'ios':ios}[sys.argv[1]]()

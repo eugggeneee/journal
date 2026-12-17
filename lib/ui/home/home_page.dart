@@ -105,6 +105,12 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     final cached = store.cachedSchedule(store.settings.group, date);
     if (cached != null && _st == null)
       _st = DayState(DayStatus.ok, schedule: cached, fromCache: true);
+    // При включённом мониторинге запуск и возврат уже обрабатывает
+    // ScheduleMonitor. Не дублируем его запрос и не обходим окно Минска.
+    if (!force && store.checkSchedule && repo.manualCheck != null) {
+      _st ??= const DayState(DayStatus.notPublished);
+      return;
+    }
     final st = await repo
         .load(date, force: force)
         .catchError((_) => const DayState(DayStatus.error));
@@ -192,11 +198,20 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     );
   }
 
+  DayState? _latest(AppStore store) {
+    final cache = store.cachedSchedule(store.settings.group, _day);
+    final old = _st?.schedule;
+    if (cache != null && (old == null || cache.fetchedAt.isAfter(old.fetchedAt))) {
+      return DayState(DayStatus.ok, schedule: cache);
+    }
+    return _st;
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final day = _day;
-    final slots = _st?.schedule?.slots ?? const <LessonSlot>[];
+    final slots = _latest(store)?.schedule?.slots ?? const <LessonSlot>[];
     final scheduleSnapshot = <String, DaySchedule>{
       for (final schedule in store.schedulesFor(store.settings.group))
         ymd(schedule.date): schedule,
@@ -383,7 +398,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       tone: tone,
       compact: compact,
     );
-    final st = _st;
+    final st = _latest(store);
     if (st == null) {
       final reduced = context.reduceMotion;
       return HeroSurface(

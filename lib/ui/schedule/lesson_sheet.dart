@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../logic/bells.dart';
 import '../absences/absence_sheet.dart';
 import '../app/scope.dart';
+import '../app/reminder_field.dart';
 import '../grades/grade_sheet.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/expressive.dart';
@@ -268,6 +269,7 @@ class _LessonDetailsState extends State<LessonDetails> {
                 )
               : const SizedBox.shrink(key: ValueKey('absence-none')),
         ),
+        PairReminder(day:date,number:slot.number),
         const FieldLabel('Пометка', top: 16),
         Row(
           children: [

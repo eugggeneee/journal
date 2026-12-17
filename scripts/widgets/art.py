@@ -78,6 +78,26 @@ def illustration(key):
                 disk(4, 84, 76, 17)
                 path(5, 78, 70, 90, 82, stroke=4)
                 path(5, 78, 82, 90, 70, stroke=4)
+    elif key == 'first':
+        disk(4,60,62,23)
+        for i in range(7):
+            a = pi + pi*i/6
+            path(paper,60+28*cos(a),62+28*sin(a),60+36*cos(a),62+36*sin(a),stroke=4)
+        path(ink,20,65,100,65,100,90,20,90)
+        for y,r in [(65,37),(75,25),(85,12)]:
+            path(paper,60-r,y,60+r,y,stroke=5)
+    elif key == 'remaining':
+        for y, length in [(36,53),(58,38),(80,20)]:
+            path(paper,35,y,88,y,stroke=13)
+            path(4,35,y,35+length,y,stroke=9)
+    elif key == 'overdue':
+        path(paper,60,22,101,89,19,89)
+        path(5,60,47,60,65,stroke=7)
+        disk(5,60,78,4)
+    elif key == 'dueTomorrow':
+        path(paper,31,26,86,26,86,92,31,92)
+        path(4,41,43,75,43,stroke=6)
+        path(ink,43,64,55,76,76,54,stroke=6)
     elif key == 'now':
         path(4, 22, 38, 58, 47, 98, 36, 100, 79, 61, 90, 23, 81)
         path(paper, 24, 33, 42, 33, 57, 40, 60, 82, 42, 75, 26, 74)

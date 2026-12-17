@@ -162,7 +162,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             child: DayToolbar(date: date, slots: slots, store: store),
           ),
           if (cachedWarning)
-            _CacheBanner(offline: st.note!.startsWith('Нет сети')),
+            _CacheBanner(offline: st.note!.startsWith('Нет сети') || st.note!.startsWith('Нет связи')),
           if (schedule.previousSlots != null)
             Padding(
               padding: const JournalInsets.only(bottom: 8),

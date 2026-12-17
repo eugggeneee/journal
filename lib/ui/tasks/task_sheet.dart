@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
+import '../../data/store.dart';
 import '../app/current_lesson.dart';
 import '../app/scope.dart';
+import '../app/reminder_field.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -60,7 +62,25 @@ class _TaskFormState extends State<_TaskForm> {
   );
   late String subject = widget.edit?.subject ?? widget.subject ?? '';
   late bool homework = widget.edit?.homework ?? widget.homework;
+  bool _editedReminder = false;
+  int? _rule;
   late DateTime due = widget.edit?.due ?? _defaultDue();
+
+  int? _effectiveRule(AppStore store) {
+    if (_editedReminder) return _rule;
+    if (widget.edit != null) return store.personal['task/${widget.edit!.id}'];
+    final minutes = store.morningHour * 60;
+    if (!store.newTaskAlerts ||
+        !DateTime(
+          due.year,
+          due.month,
+          due.day,
+          0,
+          minutes,
+        ).isAfter(journalNow()))
+      return null;
+    return minutes;
+  }
 
   DateTime _defaultDue() {
     final base = widget.lessonDate ?? today();
@@ -99,13 +119,20 @@ class _TaskFormState extends State<_TaskForm> {
       homework: homework,
       done: old?.done ?? false,
     );
+    final key = 'task/${t.id}';
+    final oldRule = store.personal[key];
     store.saveTask(t);
+    final changed = _editedReminder || (old == null && store.newTaskAlerts);
+    if (changed) store.setPersonal(key, _effectiveRule(store));
     Haptics.medium();
     Navigator.of(context).pop();
     showUndo(
       messenger,
       old == null ? 'Задание добавлено' : 'Задание изменено',
-      () => old == null ? store.deleteTask(t.id) : store.saveTask(old),
+      () {
+        if (changed) store.setPersonal(key, oldRule);
+        old == null ? store.deleteTask(t.id) : store.saveTask(old);
+      },
     );
   }
 
@@ -258,6 +285,15 @@ class _TaskFormState extends State<_TaskForm> {
               },
             ),
           ],
+        ),
+        ReminderField(
+          day: due,
+          mark: false,
+          rule: _effectiveRule(store),
+          onChanged: (v) => setState(() {
+            _editedReminder = true;
+            _rule = v;
+          }),
         ),
         const SizedBox(height: 20),
         SubjectPicker(

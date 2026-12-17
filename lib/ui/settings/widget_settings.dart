@@ -26,12 +26,20 @@ class WidgetSettingsPage extends StatelessWidget {
     );
     final options = <(IconData, String, String, bool, ValueChanged<bool>)>[
       (
-        Icons.auto_awesome_rounded,
-        'Иллюстрации',
-        'Фигуры и рисунки в цвет виджета',
-        store.widgetArt,
-        (v) => store.setWidgets(art: v),
+        Icons.view_agenda_outlined,
+        'Больше контента',
+        'Вместо рисунка показывать подробности и следующие пары',
+        store.widgetMore,
+        (v) => store.setWidgets(more: v),
       ),
+      if (!store.widgetMore)
+        (
+          Icons.auto_awesome_rounded,
+          'Иллюстрации',
+          'Без рисунка показатели выравниваются по центру',
+          store.widgetArt,
+          (v) => store.setWidgets(art: v),
+        ),
       (
         Icons.meeting_room_rounded,
         'Кабинеты',
@@ -46,11 +54,38 @@ class WidgetSettingsPage extends StatelessWidget {
         store.widgetPrivate,
         (v) => store.setWidgets(personal: v),
       ),
+      (
+        Icons.schedule_rounded,
+        'Время в расписании',
+        'При отключении показываются номера пар',
+        store.widgetTimes,
+        (v) => store.setWidgets(times: v),
+      ),
+      (
+        Icons.play_circle_outline_rounded,
+        'Текущая пара',
+        'Выделять цветом в списке занятий',
+        store.widgetHighlight,
+        (v) => store.setWidgets(highlight: v),
+      ),
+      (
+        Icons.lock_clock_rounded,
+        'Только цифры',
+        'Убирать подписи у показателей на экране блокировки',
+        store.widgetDigitsOnly,
+        (v) => store.setWidgets(digitsOnly: v),
+      ),
     ];
     return SettingsScaffold(
       title: 'Виджеты',
       children: [
-        _WidgetPreview(scheme: scheme, illustrated: store.widgetArt),
+        _WidgetPreview(
+          scheme: scheme,
+          illustrated: store.widgetArt && !store.widgetMore,
+          more: store.widgetMore,
+          rooms: store.widgetRooms,
+          times: store.widgetTimes,
+        ),
         const SectionHeader('Цвет'),
         const ThemeColorField(forWidgets: true),
         const SizedBox(height: 12),
@@ -74,23 +109,24 @@ class WidgetSettingsPage extends StatelessWidget {
         const SectionHeader('Как добавить'),
         SegmentCard(
           index: 0,
-          count: apple ? 2 : 1,
+          count: 2,
           child: const SettingsTile(
             icon: Icons.widgets_rounded,
             title: 'Главный экран',
             subtitle: 'Удерживайте свободное место и выберите Journal в галерее виджетов. Для таймера с главной выберите «Отсчёт дня».',
           ),
         ),
-        if (apple)
-          const SegmentCard(
-            index: 1,
-            count: 2,
-            child: SettingsTile(
-              icon: Icons.lock_clock_rounded,
-              title: 'Экран блокировки',
-              subtitle: 'Удерживайте экран, нажмите «Настроить» и добавьте Journal. Тонировкой управляет iOS.',
-            ),
+        SegmentCard(
+          index: 1,
+          count: 2,
+          child: SettingsTile(
+            icon: Icons.lock_clock_rounded,
+            title: 'Экран блокировки',
+            subtitle: apple
+                ? 'Удерживайте экран, нажмите «Настроить» и добавьте Journal. Тонировкой управляет iOS.'
+                : 'Добавьте виджет в настройках экрана блокировки, если устройство поддерживает эту функцию.',
           ),
+        ),
         ValueListenableBuilder<bool?>(
           valueListenable: WidgetSync.available,
           builder: (_, ok, child) => ok == false
@@ -106,7 +142,8 @@ class WidgetSettingsPage extends StatelessWidget {
                       subtitle: switch (WidgetSync.failure) {
                         'extension' => 'Нет расширения JournalWidgets. В AltStore выберите сохранение расширений при установке.',
                         'group' => 'Нет доступа к общей группе Journal. Проверьте права приложения и расширения в AltStore. Нажмите, чтобы повторить.',
-                        _ => 'Нажмите, чтобы отправить данные виджетам повторно.',
+                        _ =>
+                          'Нажмите, чтобы отправить данные виджетам повторно.',
                       },
                     ),
                   ),
@@ -122,9 +159,15 @@ class WidgetSettingsPage extends StatelessWidget {
 // Масштабируется весь образец, включая радиусы. Основные настройки под ним
 // по-прежнему используют системный масштаб текста.
 class _WidgetPreview extends StatelessWidget {
-  const _WidgetPreview({required this.scheme, required this.illustrated});
+  const _WidgetPreview({
+    required this.scheme,
+    required this.illustrated,
+    required this.more,
+    required this.rooms,
+    required this.times,
+  });
   final ColorScheme scheme;
-  final bool illustrated;
+  final bool illustrated, more, rooms, times;
 
   @override
   Widget build(BuildContext context) {
@@ -135,10 +178,57 @@ class _WidgetPreview extends StatelessWidget {
     final radius = BorderRadius.circular(apple ? 27 : 42);
     final side = apple ? 152.0 : 159.0;
     final ink = scheme.onPrimaryContainer;
+    final inset = height * .09;
+    final start = more ? inset : pad;
+    final end = illustrated
+        ? null
+        : more
+        ? width * .56 - inset
+        : pad;
+    final examples = [
+      rooms ? 'Математика · 214' : 'Математика',
+      times ? '12:20–13:50 · Физика' : '№ 3 · Физика',
+      times ? '14:00–15:30 · История' : '№ 4 · История',
+    ];
     final body = ColoredBox(
       color: scheme.primaryContainer,
       child: Stack(
         children: [
+          if (more)
+            Positioned(
+              left: width * .44 + inset * 1.5,
+              right: inset,
+              top: 0,
+              bottom: 0,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final (i, label) in examples.indexed)
+                    Container(
+                      height: 39,
+                      alignment: Alignment.centerLeft,
+                      padding: const JournalInsets.symmetric(horizontal: 10),
+                      margin: const JournalInsets.symmetric(vertical: 3),
+                      decoration: ShapeDecoration(
+                        color: i == 0 ? scheme.primary : scheme.primary.withValues(alpha: 0),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          style: context.tt.titleMedium?.copyWith(
+                            color: i == 0 ? scheme.onPrimary : ink,
+                            fontWeight: i == 0
+                                ? JournalType.heading
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           if (illustrated)
             Positioned(
               right: 8,
@@ -153,7 +243,8 @@ class _WidgetPreview extends StatelessWidget {
               ),
             ),
           Positioned(
-            left: pad,
+            left: start,
+            right: end,
             top: 0,
             height: height * .35,
             child: Center(
@@ -168,16 +259,26 @@ class _WidgetPreview extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: pad,
-            top: height * .16,
+            left: start,
+            right: end,
+            top: height * .18,
             height: height * .60,
             child: Row(
+              mainAxisAlignment: illustrated
+                  ? MainAxisAlignment.start
+                  : MainAxisAlignment.center,
               children: [
                 Text(
                   '40',
                   style: TextStyle(
                     fontFamily: 'JournalTimerDigits',
-                    fontSize: height * (apple ? .46 : .49),
+                    fontSize:
+                        height *
+                        (more
+                            ? .45
+                            : illustrated
+                            ? .51
+                            : .55),
                     height: 1,
                     color: ink,
                   ),
@@ -191,25 +292,35 @@ class _WidgetPreview extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: pad,
-            bottom: height * .07,
+            left: start,
+            right: end,
+            bottom: height * (more ? .10 : .07),
             height: apple ? 34 : 36,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: scheme.primary,
-                shape: const StadiumBorder(),
-              ),
-              child: Padding(
-                padding: const JournalInsets.symmetric(horizontal: 12),
-                child: Center(
-                  child: Text(
-                    'Пара № 2 · 11:50',
-                    style: context.tt.titleMedium?.copyWith(
-                      color: scheme.onPrimary,
+            child: Align(
+              alignment: illustrated ? Alignment.centerLeft : Alignment.center,
+              child: more
+                  ? Text(
+                      'Пара № 2 · 11:50',
+                      style: context.tt.titleMedium?.copyWith(color: ink),
+                    )
+                  : DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: scheme.primary,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Padding(
+                        padding: const JournalInsets.symmetric(horizontal: 12),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            'Пара № 2 · 11:50',
+                            style: context.tt.titleMedium?.copyWith(
+                              color: scheme.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
         ],

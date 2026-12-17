@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/store.dart';
+import 'notification_sync.dart';
 import '../../logic/schedule/schedule_service.dart';
 
 /// Доступ к хранилищу и репозиторию из любого места дерева
@@ -11,10 +12,15 @@ class StoreScope extends InheritedNotifier<AppStore> {
     required AppStore store,
     required this.repo,
     this.retryWidgets,
+    this.alerts,
     required super.child,
   }) : super(notifier: store);
 
   final ScheduleRepo repo;
+  final NotificationSync? alerts;
+
+  static NotificationSync? alertsOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<StoreScope>()!.alerts;
   final VoidCallback? retryWidgets;
 
   static VoidCallback? retryWidgetsOf(BuildContext context) =>

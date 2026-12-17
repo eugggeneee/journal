@@ -81,6 +81,12 @@ class SettingsHomePage extends StatelessWidget {
             : 'Автообновление выключено',
         page: const ScheduleSettingsPage(),
       ),
+      const _Section(
+        icon: Icons.notifications_outlined,
+        title: 'Уведомления',
+        subtitle: 'Расписание, пары и личные напоминания',
+        page: AlertSettingsPage(),
+      ),
       _Section(
         icon: Icons.notifications_active_rounded,
         title: 'Звонки',
