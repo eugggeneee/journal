@@ -49,6 +49,19 @@ void main() {
     );
   });
   tearDown(() => store.dispose());
+  test('Больше контента сохраняет приватность и диапазоны звонков', () async {
+    store.setWidgets(more: true, rooms: false);
+    final frame = widgetTimeline(store, day).first['cards'] as WidgetCards;
+    expect(frame['day']![2], contains('08:20–10:00'));
+    expect(frame['countdown']![3], 'Предмет 1');
+    expect(frame['countdown']!.last, contains('Предмет 2'));
+    expect(frame['tasks']!, contains('На сегодня · 0'));
+    expect(jsonEncode(frame), isNot(contains('Аудитория')));
+    final loaded = await AppStore.load();
+    expect(loaded.widgetMore, isTrue);
+    loaded.dispose();
+  });
+
   test(
     'Списки на сегодня и завтра не пропускают ни одной из семи пар',
     () async {

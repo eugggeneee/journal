@@ -31,7 +31,20 @@ def android():
     if hook not in code:
         raise RuntimeError('Сначала настройте значки Android')
     if 'Widgets.bind' not in code:
-        activity.write_text(code.replace(hook, hook + '\n        Widgets.bind(this, flutterEngine)'))
+        code = code.replace(hook, hook + '\n        Widgets.bind(this, flutterEngine)')
+    if 'override fun onNewIntent(' not in code:
+        # FlutterActivity forwards the callback but does not update getIntent().
+        # Keep the new explicit widget action for the next onResume.
+        marker = '    override fun configureFlutterEngine('
+        if marker not in code:
+            raise RuntimeError('Не найдена точка регистрации переходов Android')
+        code = code.replace(marker, '''    override fun onNewIntent(intent: android.content.Intent) {
+        setIntent(intent)
+        super.onNewIntent(intent)
+    }
+
+''' + marker, 1)
+    activity.write_text(code)
     manifest = root / 'AndroidManifest.xml'
     xml = re.sub(r'\s*<!-- JournalWidgets -->.*?<!-- /JournalWidgets -->', '', manifest.read_text(), flags=re.S)
     res = root / 'res'
@@ -117,7 +130,7 @@ def ios():
 """ + launch, 1)
     marker = '// Journal widget bridge'
     code = code.split(marker)[0].rstrip()
-    if 'WidgetBridge.register' not in code:
+    if 'WidgetBridge.register(engineBridge.pluginRegistry)' not in code:
         code = code.replace(hook,hook+'\n    WidgetBridge.register(engineBridge.pluginRegistry)')
     delegate.write_text(code+'\n'+marker+'\n'+shared+(HERE/'Bridge.swift').read_text())
     from project import embed

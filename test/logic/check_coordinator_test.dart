@@ -185,4 +185,56 @@ void main() {
     expect(await check.records(), isEmpty);
     expect(store.cachedSchedule('6312', day), isNull);
   });
+
+  test('Одно окно для двух движков и один каталог', () async {
+    final other = ScheduleCheckCoordinator(
+      store,
+      clock: () => now,
+      database: db,
+      client: MockClient((req) async {
+        requests.add(req);
+        return reply(req);
+      }),
+    );
+    addTearDown(other.dispose);
+    await Future.wait([other.run(), check.run()]);
+    expect(requests, hasLength(3));
+    expect(requests.where((r) => r.url.path == '/raspisanie'), hasLength(1));
+    expect(sent, isEmpty);
+    await check.run();
+    expect(requests, hasLength(3));
+    now = now.add(checkPeriod);
+    reply = (_) => ok('Б', date: '16.12.2026');
+    await check.run();
+    expect(sent.single.changed, isTrue);
+  });
+
+  test(
+    'Сбой доставки переживает новый запуск, выключение сбрасывает очередь',
+    () async {
+      final failing = ScheduleCheckCoordinator(
+        store,
+        clock: () => now,
+        database: db,
+        client: MockClient((req) async => reply(req)),
+        deliver: (_) async => throw StateError('offline'),
+      );
+      addTearDown(failing.dispose);
+      await check.check(day, automatic: true);
+      now = now.add(checkPeriod);
+      reply = (_) => ok('Б');
+      await failing.check(day, automatic: true);
+      expect(sent, isEmpty);
+      await check.run();
+      await check.run();
+      expect(sent, hasLength(1));
+      now = now.add(checkPeriod);
+      reply = (_) => ok('В');
+      await failing.check(day, automatic: true);
+      store.setAlerts(check: false);
+      store.setAlerts(check: true);
+      await check.run();
+      expect(sent, hasLength(1));
+    },
+  );
 }

@@ -260,7 +260,7 @@ class _MarkSheetState extends State<_MarkSheet> {
           ),
         ],
         ReminderField(
-          day:date,mark:true,
+          day: date, mark: true, lesson: _isShortDay ? 0 : lesson,
           rule:_editedReminder?_rule:StoreScope.of(context).personal['mark/${widget.edit?.id}'],
           onChanged:(v)=>setState((){_editedReminder=true;_rule=v;}),
         ),

@@ -54,6 +54,7 @@ open class JournalProvider : AppWidgetProvider() {
 }
 
 object Widgets {
+    private val refreshKeys = setOf("day","tomorrow","now","next","first","remaining","bell","finish","countdown")
     private const val route = "journal.widget"
     private fun prefs(c: Context) = c.getSharedPreferences("journal.widgets", Context.MODE_PRIVATE)
 
@@ -301,12 +302,13 @@ object Widgets {
                 .also { digits=it }
         }
 
-        fun expanded(c:Context,rv:RemoteViews,lines:List<String>,fg:Int,accent:Int,
+        fun expanded(c:Context,key:String,rv:RemoteViews,lines:List<String>,fg:Int,accent:Int,
                      timer:Long,live:Boolean,minutes:Boolean) {
             val wide=w>=245 && w>h*1.24f
             val inset=min(19f,min(w,h)*.09f)
             val summary=if(wide) w*.44f else w-inset*2
-            val room=if(wide) h-inset*2 else h*.42f
+            val reserve=if(wide && key in refreshKeys) 26f else 0f
+            val room=if(wide) h-inset*2-reserve else h*.42f
             val count=min(lines.size-3,max(1,(room/(if(wide) 32 else 24)).toInt()))
             val step=min(45f,room/count)
             val block=count*step
@@ -333,7 +335,7 @@ object Widgets {
             val x=if(wide) summary+inset*1.5f else inset
             val span=w-x-inset
             for(i in 0 until count){
-                val mid=(if(wide) (h-block)/2 else inset+top)+(i+.5f)*step
+                val mid=(if(wide) (h-block+reserve)/2 else inset+top)+(i+.5f)*step
                 if(i==0) capsule(x,mid,span,step*.88f,accent)
                 label(lines[i+3],x+8,mid,min(17f,step*.56f),span-16,
                     if(i==0) colors[accent+1] else fg,if(i==0) black else bold,center=!wide)
@@ -388,7 +390,7 @@ object Widgets {
             } else if (timetable) {
                 agenda(c,key,lines,offset,showArt,fg,accent)
             } else if (extra) {
-                expanded(c,rv,lines,fg,accent,timer,live,countdown && !lines[1].contains(':'))
+                expanded(c,key,rv,lines,fg,accent,timer,live,countdown && !lines[1].contains(':'))
             } else if (list) {
                 val side=if(showArt) min(top*.83f,64f) else 0f
                 val mid=top*.5f
@@ -480,7 +482,7 @@ object Widgets {
                 return PendingIntent.getActivity(c,action.hashCode(),intent,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             }
-            val refresh=!locked && key in setOf("day","tomorrow","now","next","first","remaining","bell","finish","countdown")
+            val refresh=!locked && key in refreshKeys
             val small=w<220 || h<100
             val action=if(key=="tomorrow") "checkTomorrow" else "checkToday"
             rv.setOnClickPendingIntent(R.id.panel,open(if(refresh && small) action else key))

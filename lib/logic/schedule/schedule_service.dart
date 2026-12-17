@@ -338,7 +338,9 @@ class ScheduleRepo {
     }
     return _inflight.putIfAbsent(key, () async {
       try {
-        if (force && manualCheck != null) return await manualCheck!(day);
+        if (manualCheck != null && (force || store.checkSchedule)) {
+          return await manualCheck!(day);
+        }
         return await _load(day, group, force, cached, background);
       } finally {
         _inflight.remove(key);

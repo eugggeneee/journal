@@ -53,26 +53,35 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final nav = Navigator.of(context);
-      final store=StoreScope.of(context);
-      if(target.startsWith('task/')){
-        final t=store.tasks.where((t)=>t.id==target.substring(5)).firstOrNull;
-        if(t!=null) showTaskSheet(context,edit:t);
-      } else if(target.startsWith('mark/')){
-        final m=store.marks.where((m)=>m.id==target.substring(5)).firstOrNull;
-        if(m!=null) showMarkSheet(context,m.date,edit:m);
+      final store = StoreScope.of(context);
+      if (target.startsWith('task/')) {
+        final t = store.tasks
+            .where((t) => t.id == target.substring(5))
+            .firstOrNull;
+        if (t != null) showTaskSheet(context, edit: t);
+      } else if (target.startsWith('mark/')) {
+        final m = store.marks
+            .where((m) => m.id == target.substring(5))
+            .firstOrNull;
+        if (m != null) showMarkSheet(context, m.date, edit: m);
       } else if (target == 'tasks') {
         nav.push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
-      } else if (parseYmd(target.replaceFirst(RegExp(r'^diff/'),'')) case final day?) {
+      } else if (parseYmd(target.replaceFirst(RegExp(r'^diff/'), ''))
+          case final day?) {
         if (ModalRoute.of(context)?.isCurrent == true) {
           _openDay(day);
-          if(target.startsWith('diff/')) _showDiff(day);
+          if (target.startsWith('diff/')) _showDiff(day);
         } else {
           // Не закрываем форму с несохранёнными данными.
           final controller = ScheduleController()..jumpTo(day);
           final page = MaterialPageRoute<void>(
-            builder: (_) => Scaffold(appBar: AppBar(), body: SchedulePage(controller: controller)),
+            builder: (_) => Scaffold(
+              appBar: AppBar(),
+              body: SchedulePage(controller: controller),
+            ),
           );
           nav.push(page);
+          if (target.startsWith('diff/')) _showDiff(day);
           page.completed.whenComplete(controller.dispose);
         }
       }
@@ -81,11 +90,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   Future<void> _showDiff(DateTime day) async {
-    try { await _alerts?.checks.restore(); } catch (_) {}
-    if(!mounted) return;
-    final store=StoreScope.of(context);
-    final schedule=store.cachedSchedule(store.settings.group,day);
-    if(schedule!=null) showScheduleChanges(context,schedule,store);
+    try {
+      await _alerts?.checks.restore();
+    } catch (_) {}
+    if (!mounted) return;
+    final store = StoreScope.of(context);
+    final schedule = store.cachedSchedule(store.settings.group, day);
+    if (schedule != null) showScheduleChanges(context, schedule, store);
   }
 
   Future<void> _openWidget() async {
@@ -97,8 +108,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     } on PlatformException {
       return;
     }
-    if (!mounted || key == null || ModalRoute.of(context)?.isCurrent != true)
-      return;
+    if (!mounted || key == null) return;
+    final current = ModalRoute.of(context)?.isCurrent == true;
+    if (!current && key != 'checkToday' && key != 'checkTomorrow') return;
     switch (key) {
       case 'grades' || 'goal' || 'recent':
         _select(2);
@@ -112,21 +124,38 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       case 'addGrade':
         showGradeSheet(context);
       case 'checkToday' || 'checkTomorrow':
-        final d=addDays(today(),key=='checkTomorrow'?1:0);
-        _openDay(d);
-        final repo=StoreScope.repoOf(context);
-        final messenger=ScaffoldMessenger.of(context);
-        showNote(messenger,'Проверяем расписание…');
+        final d = addDays(today(), key == 'checkTomorrow' ? 1 : 0);
+        if (current) {
+          _openDay(d);
+        } else {
+          _alerts?.open(ymd(d));
+        }
+        final repo = StoreScope.repoOf(context);
+        final messenger = ScaffoldMessenger.of(context);
+        showNote(messenger, 'Проверяем расписание…');
         try {
-          final result=await repo.load(d,force:true);
-          final records=await _alerts?.checks.records();
-          if(mounted) showNote(messenger,records?.where((r)=>sameDay(r.day,d)).firstOrNull?.status??result.note??'Проверено');
-        } catch(_) {
-          if(mounted) showProblem(messenger,'Не удалось проверить расписание');
+          final result = await repo.load(d, force: true);
+          final records = await _alerts?.checks.records();
+          if (mounted)
+            showNote(
+              messenger,
+              records?.where((r) => sameDay(r.day, d)).firstOrNull?.status ??
+                  result.note ??
+                  'Проверено',
+            );
+        } catch (_) {
+          if (mounted)
+            showProblem(messenger, 'Не удалось проверить расписание');
         }
       case 'tomorrow':
         _openDay(addDays(today(), 1));
-      case 'day' || 'now' || 'next' || 'note' || 'first' || 'remaining' || 'finish':
+      case 'day' ||
+          'now' ||
+          'next' ||
+          'note' ||
+          'first' ||
+          'remaining' ||
+          'finish':
         _openDay(today());
       default:
         _select(0);
@@ -189,6 +218,12 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (!_prefetched) {
       _prefetched = true;
       _alerts = StoreScope.alertsOf(context);
+      _alerts?.showingDay = (day) =>
+          mounted &&
+          _appActive &&
+          _tab == 1 &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          sameDay(day, _sched.selected);
       _alerts?.addListener(_openAlert);
       _openAlert();
       StoreScope.repoOf(context).prefetch();
@@ -199,6 +234,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
+    _alerts?.showingDay = null;
     _alerts?.removeListener(_openAlert);
     _sched.dispose();
     super.dispose();

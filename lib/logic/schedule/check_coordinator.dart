@@ -87,19 +87,38 @@ class ScheduleCheckCoordinator {
   String get _group => store.settings.group;
   Future<Database> get _db async => _database ??= await openDatabase(
     '${await getDatabasesPath()}/journal_checks.db',
-    version: 1,
+    version: 3,
+    onUpgrade: (db, old, _) async {
+      await _cycles(db);
+      if (old < 3) {
+        await db.execute('ALTER TABLE probes ADD COLUMN automatic INTEGER');
+        await db.execute('ALTER TABLE probes ADD COLUMN lag INTEGER');
+        await db.execute('ALTER TABLE events ADD COLUMN detected INTEGER');
+        await db.execute('ALTER TABLE events ADD COLUMN requested INTEGER');
+      }
+    },
     onCreate: create,
   );
+  static Future<void> _cycles(Database db) async {
+    await db.execute(
+      '''CREATE TABLE IF NOT EXISTS cycles (
+      g TEXT PRIMARY KEY, generation INTEGER, attempted INTEGER, started INTEGER)''',
+    );
+  }
+
   static Future<void> create(Database db, int version) async {
+    await _cycles(db);
     await db.execute('''CREATE TABLE days (
       g TEXT, d TEXT, generation INTEGER, attempted INTEGER, success INTEGER,
       status TEXT, snapshot TEXT, etag TEXT, modified TEXT, failures INTEGER,
       retry INTEGER, PRIMARY KEY(g,d))''');
-    await db.execute('''CREATE TABLE events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, g TEXT, d TEXT, at INTEGER,
-      changed INTEGER, amount INTEGER, pending INTEGER)''');
     await db.execute(
-      'CREATE TABLE probes (g TEXT, at INTEGER, elapsed INTEGER, background INTEGER, status TEXT)',
+      '''CREATE TABLE events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, g TEXT, d TEXT, at INTEGER,
+      changed INTEGER, amount INTEGER, pending INTEGER, detected INTEGER, requested INTEGER)''',
+    );
+    await db.execute(
+      'CREATE TABLE probes (g TEXT, at INTEGER, elapsed INTEGER, background INTEGER, status TEXT, automatic INTEGER, lag INTEGER)',
     );
   }
 
@@ -148,16 +167,32 @@ class ScheduleCheckCoordinator {
     await db.delete('probes', where: 'g=?', whereArgs: [_group]);
   }
 
-  Future<String> report() async => jsonEncode(
-    await (await _db).query(
+  Future<String> report() async {
+    final db = await _db;
+    final group = _group;
+    final cutoff = clock()
+        .subtract(const Duration(days: 30))
+        .millisecondsSinceEpoch;
+    final probes = await db.query(
       'probes',
-      columns: ['at', 'elapsed', 'background', 'status'],
-      where: 'g=?',
-      whereArgs: [_group],
+      columns: ['at', 'elapsed', 'background', 'automatic', 'lag', 'status'],
+      where: 'g=? AND at>=?',
+      whereArgs: [group, cutoff],
       orderBy: 'at DESC',
-      limit: 600,
-    ),
-  );
+      limit: 1500,
+    );
+    final events = await db.query(
+      'events',
+      columns: ['detected', 'requested'],
+      where: 'g=? AND at>=? AND detected IS NOT NULL',
+      whereArgs: [group, cutoff],
+    );
+    return jsonEncode({
+      'platform': Platform.operatingSystem,
+      'checks': probes,
+      'events': events,
+    });
+  }
 
   CheckEvent _event(Map<String, Object?> r) => (
     id: r['id'] as int,
@@ -165,8 +200,15 @@ class ScheduleCheckCoordinator {
     changed: r['changed'] == 1,
     count: r['amount'] as int,
   );
-  DaySchedule? _snapshot(Object? s) =>
-      s is String ? DaySchedule.tryFromJson(jsonDecode(s)) : null;
+  DaySchedule? _snapshot(Object? s) {
+    if (s is! String) return null;
+    try {
+      return DaySchedule.tryFromJson(jsonDecode(s));
+    } on FormatException {
+      return null;
+    }
+  }
+
   void _apply(DaySchedule? s) {
     if (s == null || _closed || _group != s.group) return;
     final old = store.cachedSchedule(_group, s.date);
@@ -191,9 +233,10 @@ class ScheduleCheckCoordinator {
     await db.transaction((tx) async {
       final rows = await tx.query(
         'events',
-        where: 'g=? AND pending=1 AND at>=?',
+        where: 'g=? AND pending=? AND at>=?',
         whereArgs: [
           group,
+          store.watchGeneration,
           clock().subtract(const Duration(hours: 3)).millisecondsSinceEpoch,
         ],
       );
@@ -203,11 +246,20 @@ class ScheduleCheckCoordinator {
             !(await stillCurrent?.call() ?? true))
           return;
         final e = _event(r);
-        if (e.changed ? store.changeAlerts : store.publishedAlerts)
-          await deliver!(e);
+        int? requested;
+        if (e.changed ? store.changeAlerts : store.publishedAlerts) {
+          try {
+            await deliver!(e);
+            requested = clock().millisecondsSinceEpoch;
+          } catch (_) {
+            // Следующая проверка повторит доставку. Ошибка одной записи
+            // не должна останавливать загрузку расписания или затронуть другие дни.
+            continue;
+          }
+        }
         await tx.update(
           'events',
-          {'pending': 0},
+          {'pending': 0, 'requested': requested},
           where: 'id=?',
           whereArgs: [e.id],
         );
@@ -231,14 +283,40 @@ class ScheduleCheckCoordinator {
     }
     await restore();
     await _send(db);
-    if (!manual) {
-      final last = await records();
-      if (!enabled ||
-          !inCheckWindow(clock()) ||
-          last.isNotEmpty &&
-              nextCheck(clock(), last.first.attempt).isAfter(clock()))
-        return;
-    }
+    // Отдельные движки приложения не делят память. Фиксируем начало
+    // обхода в SQLite до каталога и не запускаем ещё один при пробуждении.
+    final generation = store.watchGeneration;
+    final start = await db.transaction((tx) async {
+      final time = clock();
+      if (group != _group ||
+          _closed ||
+          (!manual && (!enabled || !inCheckWindow(time))))
+        return false;
+      final row = (await tx.query(
+        'cycles',
+        where: 'g=? AND generation=?',
+        whereArgs: [group, generation],
+      )).firstOrNull;
+      final ms = time.millisecondsSinceEpoch;
+      if (row != null) {
+        final gap = ms - (row['attempted'] as int);
+        if (gap >= 0 && gap < (manual ? 4000 : checkPeriod.inMilliseconds))
+          return false;
+      }
+      await tx.insert('cycles', {
+        'g': group,
+        'generation': generation,
+        'attempted': ms,
+        'started': row?['started'] ?? ms,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      return true;
+    });
+    if (!start ||
+        _closed ||
+        group != _group ||
+        generation != store.watchGeneration ||
+        (!manual && (!enabled || !inCheckWindow(clock()))))
+      return;
     String catalogue = '';
     try {
       final r = await boundedGet(
@@ -254,9 +332,21 @@ class ScheduleCheckCoordinator {
     } catch (_) {
       // Даже при недоступном каталоге проверяем известные адреса.
     }
-    for (final day in checkDays(now, catalogue)) {
+    final known = await db.query(
+      'days',
+      columns: ['d'],
+      where: 'g=? AND snapshot IS NOT NULL AND d>=?',
+      whereArgs: [group, ymd(minskClock(now))],
+    );
+    final documents = known
+        .map(
+          (r) => ScheduleService.urlFor(parseYmd(r['d'] as String)!).toString(),
+        )
+        .join('\n');
+    for (final day in checkDays(now, '$catalogue\n$documents')) {
       if (_closed ||
           group != _group ||
+          generation != store.watchGeneration ||
           (!manual && (!enabled || !inCheckWindow(clock()))))
         break;
       await check(day, automatic: !manual);
@@ -310,8 +400,13 @@ class ScheduleCheckCoordinator {
       if (row?['generation'] == generation &&
           gap >= 0 &&
           (gap < (automatic ? 900000 : 4000) ||
-              ((row?['retry'] as int?) ?? 0) > ms))
-        return saved(row?['status'] as String?);
+              ((automatic || row?['status'] == 'Сайт просит подождать') &&
+                  ((row?['retry'] as int?) ?? 0) > ms)))
+        return saved(switch (row?['status']) {
+          'Актуально' || 'Опубликовано' || 'Есть изменения' => null,
+          final String label => label,
+          _ => null,
+        });
       final headers = <String, String>{
         'Cache-Control': 'no-cache',
         if (snap != null && row?['etag'] != null)
@@ -341,17 +436,37 @@ class ScheduleCheckCoordinator {
           : res.status == FetchStatus.ok && res.dateVerified && res.page != null
           ? ScheduleParser.slotsFor(res.page!, group)
           : null;
-      final good = slots != null && slots.isNotEmpty;
+      final good =
+          slots != null &&
+          slots.isNotEmpty &&
+          slots.every(
+            (s) => s.number >= 1 && s.number <= 7 && s.entries.isNotEmpty,
+          );
       final absent =
           status == 404 ||
-          (res.status == FetchStatus.ok && res.dateVerified && !good);
+          (res.status == FetchStatus.ok &&
+              res.dateVerified &&
+              slots?.isEmpty == true);
       final previous = row?['generation'] == generation;
       final changed =
           good &&
           snap != null &&
           compareScheduleSlots(snap.slots, slots).isNotEmpty;
+      // Сначала известные дни формируют тихую базу. Новая дата может
+      // появиться в каталоге впервые уже после включения наблюдения.
+      final cycle = (await tx.query(
+        'cycles',
+        where: 'g=? AND generation=?',
+        whereArgs: [group, generation],
+      )).firstOrNull;
+      final pastBaseline =
+          cycle != null && cycle['attempted'] != cycle['started'];
       final published =
-          good && snap == null && previous && row?['success'] != null;
+          good &&
+          snap == null &&
+          old == null &&
+          ((previous && row?['success'] != null) ||
+              (row == null && pastBaseline));
       final fresh = good
           ? recordVerifiedSchedule(
               DaySchedule(
@@ -369,14 +484,14 @@ class ScheduleCheckCoordinator {
           ? 'Опубликовано'
           : good
           ? 'Актуально'
-          : absent
+          : absent && old == null
           ? 'Ещё не опубликовано'
           : status == 429
           ? 'Сайт просит подождать'
           : res.status == FetchStatus.offline
           ? 'Нет связи'
           : 'Не удалось подтвердить расписание';
-      final failures = good || absent
+      final failures = good || (absent && old == null)
           ? 0
           : ((row?['failures'] as int?) ?? 0) + 1;
       int retry = 0;
@@ -395,14 +510,15 @@ class ScheduleCheckCoordinator {
         'generation': generation,
         'attempted': ms,
         'status': label,
-        'success': good || absent
+        'success': good || (absent && old == null)
             ? clock().millisecondsSinceEpoch
             : previous
             ? row!['success']
             : null,
         'snapshot': fresh != null
             ? jsonEncode(fresh.toJson())
-            : row?['snapshot'],
+            : row?['snapshot'] ??
+                  (old == null ? null : jsonEncode(old.toJson())),
         'etag': good && status != 304 ? meta['etag'] : row?['etag'],
         'modified': good && status != 304
             ? meta['last-modified']
@@ -415,11 +531,15 @@ class ScheduleCheckCoordinator {
         'at': ms,
         'elapsed': watch.elapsedMilliseconds,
         'background': background ? 1 : 0,
+        'automatic': automatic ? 1 : 0,
+        'lag': automatic
+            ? (ms - minskInstant(minskClock(now), 600).millisecondsSinceEpoch) %
+                  checkPeriod.inMilliseconds
+            : null,
         'status': label,
       });
       if (enabled &&
-          previous &&
-          (changed || published) &&
+          ((previous && changed) || published) &&
           dayDiff(day, minskClock(now)) >= 0) {
         await tx.update(
           'events',
@@ -435,7 +555,8 @@ class ScheduleCheckCoordinator {
           'amount': changed
               ? compareScheduleSlots(snap.slots, slots).length
               : slots.length,
-          'pending': automatic ? 1 : 0,
+          'pending': automatic ? generation : 0,
+          'detected': clock().millisecondsSinceEpoch,
         });
       }
       if (fresh != null) return DayState(DayStatus.ok, schedule: fresh);

@@ -49,9 +49,14 @@ class NotificationSync extends ChangeNotifier {
     await _sync();
   }
 
+  bool Function(DateTime)? showingDay;
+
   Future<void> publish(CheckEvent event) async {
     await _ready();
-    if (_disposed || !store.checkSchedule) return;
+    if (_disposed ||
+        !store.checkSchedule ||
+        showingDay?.call(event.day) == true)
+      return;
     final id = 700000000 + dayDiff(event.day, DateTime(1970));
     final now = journalNow();
     final at = store.quietHours ? afterQuiet(now) : now;
@@ -61,7 +66,7 @@ class NotificationSync extends ChangeNotifier {
     final body =
         '${shortDate(event.day)} · ${event.changed ? 'Изменено пар: ${event.count}' : pairsText(event.count)}';
     final payload =
-        'journal:watch:${event.id}:${event.changed ? 'diff/' : ''}${ymd(event.day)}';
+        'journal:watch:${store.watchGeneration}-${event.id}:${event.changed ? 'diff/' : ''}${ymd(event.day)}';
     if (at.isAfter(now)) {
       if (store.quietSkip || dayDiff(event.day, minskClock(at)) < 0) {
         await _plugin.cancel(id: id);
@@ -138,6 +143,10 @@ class NotificationSync extends ChangeNotifier {
   void _open(NotificationResponse? response) {
     final payload = response?.payload;
     if (_disposed || payload == null || !payload.startsWith('journal:')) return;
+    if (payload.startsWith('journal:watch:') &&
+        (!store.checkSchedule ||
+            !payload.startsWith('journal:watch:${store.watchGeneration}-')))
+      return;
     _route = payload.split(':').skip(3).join(':');
     notifyListeners();
   }
@@ -298,6 +307,7 @@ class NotificationSync extends ChangeNotifier {
         final channels = await _android?.getNotificationChannels();
         final active = {
           if (store.lessonAlerts ||
+              store.digestAlerts ||
               store.endAlerts ||
               store.personal.keys.any((k) => k.startsWith('pair/')))
             'lessons',
@@ -320,6 +330,7 @@ class NotificationSync extends ChangeNotifier {
     final timed =
         store.lessonAlerts ||
         store.endAlerts ||
+        store.digestAlerts ||
         store.taskAlerts ||
         store.personal.isNotEmpty;
     final exact =
@@ -354,7 +365,8 @@ class NotificationSync extends ChangeNotifier {
       if (_disposed || _dirty) return;
       if (allowed &&
           store.checkSchedule &&
-          p.payload?.startsWith('journal:watch:') == true &&
+          p.payload?.startsWith('journal:watch:${store.watchGeneration}-') ==
+              true &&
           store.quietHours &&
           !store.quietSkip &&
           (p.payload!.contains(':diff/')

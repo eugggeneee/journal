@@ -63,7 +63,13 @@ void scheduleDispatcher() {
         await Workmanager().cancelByUniqueName(_name);
         return true;
       }
-      if (Platform.isIOS) await _schedule(ran: true);
+      if (Platform.isIOS) {
+        // Workmanager также переустанавливает BGAppRefresh до вызова Dart.
+        // Уточняем ближайшее окно, сохраняя проверку при отказе системы.
+        try {
+          await _schedule(ran: true);
+        } on PlatformException {}
+      }
       if (!inCheckWindow(journalNow())) return true;
       await checks.run();
       if (await current()) {

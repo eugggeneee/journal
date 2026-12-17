@@ -324,7 +324,8 @@ private struct StudyView: View {
             let wide = w >= 245 && w > h * 1.24
             let inset = min(19, min(w,h) * 0.09)
             let summaryWidth = wide ? w * 0.44 : w - inset * 2
-            let room = wide ? h - 2*inset : h * 0.42
+            let reserve: CGFloat = wide && refresh ? 26 : 0
+            let room = wide ? h - 2*inset - reserve : h * 0.42
             let count = min(labels.count, max(1, Int(room / (wide ? 32 : 24))))
             let step = min(45, room / CGFloat(count))
             let block = CGFloat(count) * step
@@ -361,7 +362,7 @@ private struct StudyView: View {
                     }
                 }
                 .frame(width: wide ? w-summaryWidth-inset*2.5 : summaryWidth)
-                .offset(x: wide ? summaryWidth+inset*1.5 : inset, y: wide ? (h-block)/2 : inset+top)
+                .offset(x: wide ? summaryWidth+inset*1.5 : inset, y: wide ? (h-block+reserve)/2 : inset+top)
             }
             .foregroundStyle(color(role+1))
         }.privacySensitive()
@@ -492,7 +493,7 @@ private struct StudyView: View {
                 let icon = Image(systemName: "arrow.clockwise")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(color(role+1))
-                    .frame(width: 44, height: 40)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
                     .accessibilityLabel("Проверить расписание")
                 if family == .systemSmall { icon }

@@ -15,16 +15,19 @@ class ReminderField extends StatelessWidget {
     required this.rule,
     required this.onChanged,
     this.mark = false,
+    this.lesson = 0,
   });
   final DateTime day;
   final int? rule;
   final bool mark;
+  final int lesson;
   final ValueChanged<int?> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final at = rule == null ? null : personalTime(rule!, day);
+    final paused = mark ? !store.personalMarks : !store.personalTasks;
+    final at = rule == null ? null : markTime(store, day, lesson, rule!);
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
@@ -35,14 +38,29 @@ class ReminderField extends StatelessWidget {
         ),
         label: Text(
           at == null
-              ? 'Напомнить'
-              : '${shortDate(at)} · ${hhmm(at)} · ${at.isAfter(journalNow()) ? 'Изменить' : 'Прошло'}',
+              ? (rule == null ? 'Напомнить' : 'Время не подтверждено')
+              : '${shortDate(at)} · ${hhmm(at)} · ${paused
+                    ? 'Приостановлено'
+                    : at.isAfter(journalNow())
+                    ? 'Изменить'
+                    : 'Прошло'}',
         ),
         onPressed: () => showSelectSheet<int>(
           context,
           title: 'Напомнить',
-          subtitle: 'По времени телефона',
+          subtitle: paused
+              ? 'Эта категория приостановлена в настройках уведомлений. Выбранное время сохранится.'
+              : 'Точное время сохраняет выбранный момент. После поездки откройте Journal для пересчёта по местному времени. Пары идут по Минску.',
           options: [
+            if (mark && lesson > 0)
+              for (final m in [15, 30, 60])
+                if (markTime(store, day, lesson, -m)?.isAfter(journalNow()) ==
+                    true)
+                  MenuOption(
+                    -m,
+                    'За $m мин до пары',
+                    icon: Icons.alarm_rounded,
+                  ),
             MenuOption(
               0,
               mark ? 'Сегодня вечером' : 'В день срока',
@@ -68,6 +86,19 @@ class ReminderField extends StatelessWidget {
           onSelected: (mode) async {
             if (mode == 3) {
               onChanged(null);
+              return;
+            }
+            if (mode < 0) {
+              final granted = await StoreScope.alertsOf(context)?.request();
+              if (!context.mounted) return;
+              if (granted == true) {
+                onChanged(mode);
+              } else {
+                showProblem(
+                  ScaffoldMessenger.of(context),
+                  'Разрешите уведомления в настройках устройства',
+                );
+              }
               return;
             }
             final date = mode == 2

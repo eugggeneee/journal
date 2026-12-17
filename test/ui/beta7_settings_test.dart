@@ -140,6 +140,12 @@ void main() {
       expect(store.widgetTheme, isEmpty);
       await tap('Иллюстрации');
       expect(store.widgetArt, isFalse);
+      await tap('Больше контента');
+      expect(store.widgetMore, isTrue);
+      expect(find.text('Иллюстрации'), findsNothing);
+      await tap('Больше контента');
+      expect(store.widgetMore, isFalse);
+      expect(store.widgetArt, isFalse);
       await tap('Кабинеты');
       expect(store.widgetRooms, isFalse);
       await tap('Личные данные');

@@ -214,6 +214,48 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           (v) => store.setAlerts(morning: v),
         ),
       (
+        Icons.nights_stay_outlined,
+        'Вечерняя сводка',
+        'Первая пара и число заданий на завтра. Заменяет вечерний счётчик для той же даты.',
+        store.digestAlerts,
+        (v) => _toggle(sync, v, (on) => store.setAlerts(digest: on)),
+      ),
+      (
+        Icons.add_task_rounded,
+        'Напоминать о новых заданиях',
+        'В день сдачи. Время можно изменить в карточке. Старые задания останутся без изменений.',
+        store.newTaskAlerts,
+        (v) => _toggle(
+          sync,
+          v,
+          (on) =>
+              store.setAlerts(newTasks: on, individualTasks: on ? true : null),
+        ),
+      ),
+      if (store.personal.keys.any((k) => k.startsWith('task/')))
+        (
+          Icons.assignment_turned_in_outlined,
+          'Личные напоминания о заданиях',
+          'При отключении сохраняются выбранные даты и время',
+          store.personalTasks,
+          (v) => _toggle(
+            sync,
+            v,
+            (on) => store.setAlerts(
+              individualTasks: on,
+              newTasks: on ? null : false,
+            ),
+          ),
+        ),
+      if (store.personal.keys.any((k) => k.startsWith('mark/')))
+        (
+          Icons.bookmark_border_rounded,
+          'Личные напоминания о пометках',
+          'При отключении сохраняются выбранные даты и время',
+          store.personalMarks,
+          (v) => _toggle(sync, v, (on) => store.setAlerts(individualMarks: on)),
+        ),
+      (
         Icons.bedtime_outlined,
         'Тихие часы',
         '22:00–07:00 по времени телефона',
@@ -264,8 +306,10 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
             onChanged: (v) => store.setAlerts(lead: v),
           ),
         ],
-        if (store.taskAlerts || store.personal.isNotEmpty) ...[
-          const SectionHeader('Накануне сдачи'),
+        if (store.taskAlerts ||
+            store.digestAlerts ||
+            store.personal.isNotEmpty) ...[
+          const SectionHeader('Вечером'),
           ExpressiveSwitch<int>(
             segments: [
               for (final h in [17, 18, 19, 20])
@@ -275,7 +319,9 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
             onChanged: (v) => store.setAlerts(hour: v),
           ),
         ],
-        if (store.taskAlerts && store.morningAlerts) ...[
+        if (store.newTaskAlerts ||
+            (store.taskAlerts && store.morningAlerts) ||
+            store.personal.isNotEmpty) ...[
           const SectionHeader('В день сдачи'),
           ExpressiveSwitch<int>(
             segments: [
@@ -424,7 +470,16 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           ),
         if (store.hasAlerts || store.checkSchedule)
           TextButton(
-            onPressed: store.disableAlerts,
+            onPressed: () async {
+              final confirmed = await _confirmSettingsAction(
+                context,
+                icon: Icons.notifications_off_outlined,
+                title: 'Отключить уведомления?',
+                message: 'Автопроверка остановится. Все назначенные напоминания будут удалены. Задания и пометки сохранятся.',
+                confirmLabel: 'Отключить',
+              );
+              if (mounted && confirmed) store.disableAlerts();
+            },
             child: const Text('Отключить и отменить запланированное'),
           ),
         const SettingsTile(
