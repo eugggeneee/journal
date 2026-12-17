@@ -10,13 +10,32 @@ class AlertSettingsPage extends StatefulWidget {
 class _AlertSettingsPageState extends State<AlertSettingsPage> {
   bool _requesting = false;
   bool _checking = false;
+  (NotificationSync, String, int, int, String)? _recordsKey;
+  Future<List<CheckRecord>>? _records;
+
+  Future<List<CheckRecord>> _recordsFor(
+    NotificationSync sync,
+    List<DateTime> days,
+  ) {
+    final key = (
+      sync,
+      sync.store.settings.group,
+      sync.store.watchGeneration,
+      sync.checkRevision,
+      days.map(ymd).join('/'),
+    );
+    if (_recordsKey != key) {
+      _recordsKey = key;
+      _records = sync.checks.records(days: days);
+    }
+    return _records!;
+  }
 
   Future<void> _manual(NotificationSync sync) async {
     if (_checking) return;
     setState(() => _checking = true);
     try {
       await sync.checks.run(manual: true);
-      sync.checked();
     } catch (_) {
       if (mounted)
         showProblem(
@@ -24,6 +43,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           'Не удалось проверить расписание',
         );
     } finally {
+      sync.checked();
       if (mounted) setState(() => _checking = false);
     }
   }
@@ -131,17 +151,151 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     }
     if (sync == null) return;
     setState(() => _requesting = true);
-    final granted = await sync.request();
-    if (!mounted) return;
-    setState(() => _requesting = false);
-    if (granted) save(true);
+    try {
+      final granted = await sync.request();
+      if (mounted && granted) save(true);
+    } finally {
+      if (mounted) setState(() => _requesting = false);
+    }
   }
+
+  Future<void> _openSystemSettings() async {
+    try {
+      await WidgetSync.channel.invokeMethod<void>('settings');
+    } catch (_) {
+      if (mounted) {
+        showProblem(
+          ScaffoldMessenger.of(context),
+          'Откройте настройки приложения вручную',
+        );
+      }
+    }
+  }
+
+  Future<void> _requestPermission(NotificationSync sync) async {
+    if (_requesting) return;
+    setState(() => _requesting = true);
+    try {
+      if (await sync.request()) sync.refresh();
+    } finally {
+      if (mounted) setState(() => _requesting = false);
+    }
+  }
+
+  Future<void> _testDelivery(NotificationSync sync) async {
+    if (_requesting) return;
+    setState(() => _requesting = true);
+    try {
+      final ok = await sync.testDelivery();
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      if (ok) {
+        showNote(messenger, 'Проверьте центр уведомлений устройства');
+      } else {
+        showProblem(messenger, 'Проверьте разрешение на уведомления Journal');
+      }
+    } finally {
+      if (mounted) setState(() => _requesting = false);
+    }
+  }
+
+  Future<void> _allowExact(NotificationSync sync) async {
+    if (_requesting) return;
+    setState(() => _requesting = true);
+    try {
+      await sync.request(exact: true);
+    } finally {
+      if (mounted) setState(() => _requesting = false);
+    }
+  }
+
+  Widget _watchStatus(NotificationSync sync) => ListenableBuilder(
+    listenable: sync,
+    builder: (context, _) {
+      final days = checkTargetDays(sync.checks.clock());
+      final targetKey = days.map(ymd).join('/');
+      return FutureBuilder<List<CheckRecord>>(
+        key: ValueKey((
+          sync,
+          sync.store.settings.group,
+          sync.store.watchGeneration,
+          targetKey,
+        )),
+        future: _recordsFor(sync, days),
+        builder: (_, snapshot) {
+          if (snapshot.hasError) {
+            return const SettingsTile(
+              icon: Icons.error_outline_rounded,
+              title: 'Не удалось прочитать статус',
+              subtitle: 'Нажмите «Проверить расписание» и попробуйте снова.',
+            );
+          }
+          if (snapshot.connectionState != ConnectionState.done &&
+              !snapshot.hasData) {
+            return const SettingsTile(
+              icon: Icons.hourglass_top_rounded,
+              title: 'Читаем статус проверок…',
+            );
+          }
+          final records = {
+            for (final record in snapshot.data ?? const <CheckRecord>[])
+              ymd(record.day): record,
+          };
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, day) in days.indexed)
+                SegmentCard(
+                  key: ValueKey('watch-date-${ymd(day)}'),
+                  index: i,
+                  count: days.length,
+                  child: _WatchDateTile(day: day, record: records[ymd(day)]),
+                ),
+              if (sync.restricted && sync.store.checkSchedule)
+                const SettingsTile(
+                  icon: Icons.info_outline_rounded,
+                  title: 'Фоновая проверка ограничена',
+                  subtitle:
+                      'Откройте Journal или проверьте расписание вручную.',
+                ),
+            ],
+          );
+        },
+      );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final sync = StoreScope.alertsOf(context);
-    final options = <(IconData, String, String, bool, ValueChanged<bool>)>[
+    final scheduleOptions = <_AlertOption>[
+      (
+        Icons.sync_rounded,
+        'Автопроверка расписания',
+        '10:00–15:00 по Минску. В открытом Journal — каждые 15 минут; '
+            'в фоне время запуска выбирает система.',
+        store.checkSchedule,
+        (v) => store.setAlerts(check: v),
+      ),
+      if (store.checkSchedule) ...[
+        (
+          Icons.event_available_outlined,
+          'Новые публикации',
+          'Отдельное уведомление для каждой даты. Первая проверка тихая.',
+          store.publishedAlerts,
+          (v) => _toggle(sync, v, (on) => store.setAlerts(published: on)),
+        ),
+        (
+          Icons.difference_outlined,
+          'Замены в расписании',
+          'Отдельное уведомление для каждой даты с изменениями.',
+          store.changeAlerts,
+          (v) => _toggle(sync, v, (on) => store.setAlerts(changes: on)),
+        ),
+      ],
+    ];
+    final pairOptions = <_AlertOption>[
       (
         Icons.school_outlined,
         'Начало пары',
@@ -149,39 +303,6 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
         store.lessonAlerts,
         (v) => _toggle(sync, v, (on) => store.setAlerts(lessons: on)),
       ),
-      (
-        Icons.assignment_outlined,
-        'Задания на завтра',
-        'Одно напоминание обо всех невыполненных заданиях на завтра',
-        store.taskAlerts,
-        (v) => _toggle(sync, v, (on) => store.setAlerts(tasks: on)),
-      ),
-      (
-        Icons.sync_rounded,
-        'Автопроверка расписания',
-        'Группа ${store.settings.group} · 10:00–15:00 по Минску. Запрашиваем проверку каждые 15 минут. Время фонового запуска решает система.',
-        store.checkSchedule,
-        (v) async {
-          if (v && sync != null) await sync.request();
-          if (mounted) store.setAlerts(check: v);
-        },
-      ),
-      if (store.checkSchedule) ...[
-        (
-          Icons.event_available_outlined,
-          'Публикации',
-          'Первая проверка без сигнала',
-          store.publishedAlerts,
-          (v) => _toggle(sync, v, (on) => store.setAlerts(published: on)),
-        ),
-        (
-          Icons.difference_outlined,
-          'Замены',
-          'Один сигнал об изменениях за день при каждой новой версии',
-          store.changeAlerts,
-          (v) => _toggle(sync, v, (on) => store.setAlerts(changes: on)),
-        ),
-      ],
       (
         Icons.flag_outlined,
         'Конец занятий',
@@ -205,6 +326,15 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           store.alertDetails,
           (v) => store.setAlerts(details: v),
         ),
+    ];
+    final taskOptions = <_AlertOption>[
+      (
+        Icons.assignment_outlined,
+        'Задания на завтра',
+        'Одно напоминание обо всех невыполненных заданиях на завтра',
+        store.taskAlerts,
+        (v) => _toggle(sync, v, (on) => store.setAlerts(tasks: on)),
+      ),
       if (store.taskAlerts)
         (
           Icons.wb_sunny_outlined,
@@ -255,6 +385,8 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           store.personalMarks,
           (v) => _toggle(sync, v, (on) => store.setAlerts(individualMarks: on)),
         ),
+    ];
+    final quietOptions = <_AlertOption>[
       (
         Icons.bedtime_outlined,
         'Тихие часы',
@@ -282,19 +414,55 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     return SettingsScaffold(
       title: 'Уведомления',
       children: [
-        for (final (i, option) in options.indexed)
-          SegmentCard(
-            index: i,
-            count: options.length,
-            onTap: () => option.$5(!option.$4),
-            child: SettingsTile(
-              plain: true,
-              icon: option.$1,
-              title: option.$2,
-              subtitle: option.$3,
-              trailing: SettingsSwitch(value: option.$4, onChanged: option.$5),
-            ),
+        const SectionHeader('Расписание'),
+        _AlertRows(options: scheduleOptions, enabled: !_requesting),
+        const SettingsTile(
+          icon: Icons.calendar_month_outlined,
+          title: 'Какие даты проверяем',
+          subtitle:
+              'В четверг и пятницу — пятницу, субботу и понедельник. '
+              'В субботу — только понедельник.',
+        ),
+        if (sync != null) ...[
+          const SectionHeader('Статус по датам · время Минска'),
+          _watchStatus(sync),
+          OutlinedButton.icon(
+            onPressed: _checking || !store.hasGroup
+                ? null
+                : () => _manual(sync),
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(_checking ? 'Проверяем…' : 'Проверить расписание'),
           ),
+          TextButton(
+            onPressed: () => _log(sync),
+            child: const Text('История расписания'),
+          ),
+          const SectionHeader('Разрешение устройства'),
+          _AlertDeliveryTile(
+            sync: sync,
+            requestExact: _requesting ? null : () => _allowExact(sync),
+            openSettings: _openSystemSettings,
+            requestPermission: _requesting
+                ? null
+                : () => _requestPermission(sync),
+          ),
+          TextButton(
+            onPressed: _openSystemSettings,
+            child: const Text('Открыть настройки телефона'),
+          ),
+          if (store.hasAlerts)
+            TextButton(
+              onPressed: () => _upcoming(sync),
+              child: const Text('Предстоящие напоминания'),
+            ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.notifications_outlined),
+            label: const Text('Пробное уведомление'),
+            onPressed: _requesting ? null : () => _testDelivery(sync),
+          ),
+        ],
+        const SectionHeader('Пары'),
+        _AlertRows(options: pairOptions, enabled: !_requesting),
         if (store.lessonAlerts) ...[
           const SectionHeader('До начала пары'),
           ExpressiveSwitch<int>(
@@ -306,6 +474,8 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
             onChanged: (v) => store.setAlerts(lead: v),
           ),
         ],
+        const SectionHeader('Задания и пометки'),
+        _AlertRows(options: taskOptions, enabled: !_requesting),
         if (store.taskAlerts ||
             store.digestAlerts ||
             store.personal.isNotEmpty) ...[
@@ -332,142 +502,9 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
             onChanged: (v) => store.setAlerts(morningTime: v),
           ),
         ],
+        const SectionHeader('Тишина ночью'),
+        _AlertRows(options: quietOptions, enabled: !_requesting),
         const SizedBox(height: 16),
-        if (sync != null) ...[
-          OutlinedButton.icon(
-            onPressed: _checking ? null : () => _manual(sync),
-            icon: const Icon(Icons.refresh_rounded),
-            label: Text(_checking ? 'Проверяем…' : 'Проверить расписание'),
-          ),
-          ListenableBuilder(
-            listenable: sync,
-            builder: (_, _) => FutureBuilder<List<CheckRecord>>(
-              future: sync.checks.records(),
-              builder: (_, snap) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final r in snap.data ?? <CheckRecord>[])
-                    SettingsTile(
-                      icon: Icons.event_note_outlined,
-                      title: '${shortDate(r.day)} · ${r.status}',
-                      subtitle:
-                          'Попытка ${shortDate(r.attempt)} в ${hhmm(r.attempt)}\n${r.success == null ? 'Нет успешной проверки' : 'Проверено ${shortDate(r.success!)} в ${hhmm(r.success!)}'}',
-                    ),
-                  if (sync.restricted)
-                    const Text(
-                      'Фоновая проверка ограничена. Откройте приложение для обновления.',
-                    ),
-                  if (sync.deliveryNotice != null) Text(sync.deliveryNotice!),
-                ],
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => _log(sync),
-            child: const Text('История расписания'),
-          ),
-          if (store.hasAlerts)
-            TextButton(
-              onPressed: () => _upcoming(sync),
-              child: const Text('Предстоящие напоминания'),
-            ),
-        ],
-        if (sync != null)
-          ListenableBuilder(
-            listenable: sync,
-            builder: (context, _) {
-              final first = sync.next;
-              final (title, subtitle, action) = switch (sync.status) {
-                AlertStatus.failed => (
-                  'Не удалось обновить уведомления',
-                  'Нажмите, чтобы повторить',
-                  sync.refresh,
-                ),
-                AlertStatus.blocked => (
-                  'Нет разрешения',
-                  'Разрешите уведомления в системных настройках Journal и вернитесь в приложение.',
-                  null,
-                ),
-                AlertStatus.approximate => (
-                  'Возможна задержка',
-                  'Нажмите, чтобы разрешить точные напоминания в Android.',
-                  () {
-                    sync.request(exact: true);
-                  },
-                ),
-                AlertStatus.off => (
-                  'На этом устройстве',
-                  'Напоминания работают без интернета. Тексты заданий остаются в Journal.',
-                  null,
-                ),
-                AlertStatus.ready => (
-                  sync.deliveryNotice == null
-                      ? 'Уведомления разрешены'
-                      : 'Проверьте системные настройки',
-                  first == null
-                      ? 'Пока нет запланированных напоминаний.'
-                      : 'В очереди: ${sync.scheduled}',
-                  null,
-                ),
-              };
-              return SegmentCard(
-                index: 0,
-                count: 1,
-                onTap: action,
-                child: SettingsTile(
-                  plain: true,
-                  icon: Icons.info_outline_rounded,
-                  title: title,
-                  subtitle: first == null
-                      ? subtitle
-                      : '$subtitle\n${sync.nextTitle ?? 'Ближайшее напоминание'} — ${shortDate(first)} в ${hhmm(first)}.',
-                ),
-              );
-            },
-          ),
-        if (sync != null)
-          TextButton(
-            onPressed: () async {
-              try {
-                await WidgetSync.channel.invokeMethod<void>('settings');
-              } catch (_) {
-                if (context.mounted)
-                  showProblem(
-                    ScaffoldMessenger.of(context),
-                    'Откройте настройки приложения вручную',
-                  );
-              }
-            },
-            child: const Text('Открыть настройки телефона'),
-          ),
-        if (sync != null)
-          Padding(
-            padding: const JournalInsets.only(top: 12),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.notifications_outlined),
-              label: const Text('Пробное уведомление'),
-              onPressed: _requesting
-                  ? null
-                  : () async {
-                      setState(() => _requesting = true);
-                      final ok = await sync.testDelivery();
-                      if (!mounted) return;
-                      setState(() => _requesting = false);
-                      final messenger = ScaffoldMessenger.of(this.context);
-                      if (ok) {
-                        showNote(
-                          messenger,
-                          'Проверьте центр уведомлений устройства',
-                        );
-                      } else {
-                        showProblem(
-                          messenger,
-                          'Проверьте разрешение на уведомления Journal',
-                        );
-                      }
-                    },
-            ),
-          ),
         if (store.hasAlerts || store.checkSchedule)
           TextButton(
             onPressed: () async {
@@ -490,4 +527,151 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
       ],
     );
   }
+}
+
+typedef _AlertOption = (
+  IconData icon,
+  String title,
+  String subtitle,
+  bool value,
+  ValueChanged<bool> change,
+);
+
+class _AlertRows extends StatelessWidget {
+  const _AlertRows({required this.options, required this.enabled});
+
+  final List<_AlertOption> options;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, option) in options.indexed)
+        SegmentCard(
+          index: i,
+          count: options.length,
+          onTap: enabled
+              ? () {
+                  Haptics.selection();
+                  option.$5(!option.$4);
+                }
+              : null,
+          child: SettingsTile(
+            plain: true,
+            icon: option.$1,
+            title: option.$2,
+            subtitle: option.$3,
+            trailing: SettingsSwitch(
+              value: option.$4,
+              onChanged: enabled ? option.$5 : null,
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+class _WatchDateTile extends StatelessWidget {
+  const _WatchDateTile({required this.day, required this.record});
+
+  final DateTime day;
+  final CheckRecord? record;
+
+  String _minskStamp(DateTime time) {
+    final local = minskClock(time);
+    return '${shortDate(local)} в ${hhmm(local)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = record;
+    final success = value?.success;
+    return SettingsTile(
+      plain: true,
+      icon: Icons.event_note_outlined,
+      title: longDate(day),
+      subtitle: value == null
+          ? 'Ещё не проверяли'
+          : [
+              value.status,
+              'Попытка: ${_minskStamp(value.attempt)}',
+              if (success == null)
+                'Нет подтверждённой проверки'
+              else
+                'Подтверждено: ${_minskStamp(success)}',
+            ].join('\n'),
+    );
+  }
+}
+
+class _AlertDeliveryTile extends StatelessWidget {
+  const _AlertDeliveryTile({
+    required this.sync,
+    required this.requestExact,
+    required this.openSettings,
+    required this.requestPermission,
+  });
+
+  final NotificationSync sync;
+  final VoidCallback? requestExact;
+  final VoidCallback openSettings;
+  final VoidCallback? requestPermission;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: sync,
+    builder: (_, _) {
+      final first = sync.next;
+      final (title, subtitle, action) = switch (sync.status) {
+        AlertStatus.failed => (
+          'Не удалось обновить уведомления',
+          'Нажмите, чтобы повторить',
+          sync.refresh,
+        ),
+        AlertStatus.blocked => (
+          'Нет разрешения',
+          'Нажмите, чтобы запросить разрешение. Если диалог не откроется, '
+              'проверьте системные настройки Journal.',
+          requestPermission,
+        ),
+        AlertStatus.approximate => (
+          'Возможна задержка',
+          'Android может задержать напоминания. Можно разрешить точные напоминания.',
+          requestExact,
+        ),
+        AlertStatus.off => (
+          'Уведомления не настроены',
+          'Выберите нужные напоминания ниже или отправьте пробное.',
+          null,
+        ),
+        AlertStatus.ready => (
+          sync.deliveryNotice == null
+              ? 'Уведомления разрешены'
+              : 'Проверьте системные настройки',
+          first == null
+              ? 'Пока нет запланированных напоминаний.'
+              : 'В очереди: ${sync.scheduled}',
+          sync.deliveryNotice == null ? null : openSettings,
+        ),
+      };
+      return SegmentCard(
+        index: 0,
+        count: 1,
+        onTap: action,
+        child: SettingsTile(
+          plain: true,
+          showChevron: action != null,
+          icon: Icons.info_outline_rounded,
+          title: title,
+          subtitle: [
+            subtitle,
+            if (sync.deliveryNotice case final notice?) notice,
+            if (first != null)
+              '${sync.nextTitle ?? 'Ближайшее напоминание'} — ${shortDate(first)} в ${hhmm(first)}.',
+          ].join('\n'),
+        ),
+      );
+    },
+  );
 }

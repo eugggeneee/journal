@@ -13,6 +13,19 @@ import '../theme/app_theme.dart';
 
 class WidgetSync {
   static const channel = MethodChannel('eugggeneee.journal/widgets');
+  // A warm app may receive a widget URL/Intent without a second resume.
+  // The message is only a wakeup; the route stays in the existing native inbox
+  // until the Shell consumes it with the 'open' method.
+  static final routeAvailable = ValueNotifier<int>(0);
+  static void listenForRoutes() {
+    channel.setMethodCallHandler((call) async {
+      if (call.method != 'routeAvailable') {
+        throw MissingPluginException('Неизвестный метод виджета');
+      }
+      routeAvailable.value++;
+    });
+  }
+
   static final available = ValueNotifier<bool?>(null);
   static String? failure;
   String? _last;

@@ -54,14 +54,17 @@ class SettingsSwitch extends StatelessWidget {
     required this.onChanged,
   });
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) => Switch(
     value: value,
-    onChanged: (v) {
-      Haptics.selection();
-      onChanged(v);
+    onChanged: switch (onChanged) {
+      final callback? => (v) {
+        Haptics.selection();
+        callback(v);
+      },
+      null => null,
     },
     thumbIcon: WidgetStateProperty.resolveWith<Icon?>(
       (states) => states.contains(WidgetState.selected)

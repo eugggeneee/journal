@@ -68,27 +68,37 @@ object Widgets {
         }
     }
 
-    fun bind(activity: MainActivity, engine: FlutterEngine) {
+    // configureFlutterEngine and onNewIntent both run on the main thread.
+    private fun validRoute(key: String) =
+        key in providers.values || key == "checkToday" || key == "checkTomorrow"
+
+    fun notifyRoute(engine: FlutterEngine?, intent: Intent) {
+        if (engine == null || intent.getStringExtra(route)?.let(::validRoute) != true) return
         MethodChannel(engine.dartExecutor.binaryMessenger, "eugggeneee.journal/widgets")
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "settings" -> {
-                        activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            android.net.Uri.parse("package:"+activity.packageName)))
-                        result.success(null)
-                    }
-                    "sync" -> {
-                        prefs(activity).edit().putString("data", call.arguments as String).apply()
-                        enqueue(activity) { result.success(it) }
-                    }
-                    "open" -> {
-                        val key = activity.intent?.getStringExtra(route)
-                        activity.intent?.removeExtra(route)
-                        result.success(key?.takeIf { it in providers.values || it == "checkToday" || it == "checkTomorrow" })
-                    }
-                    else -> result.notImplemented()
+            .invokeMethod("routeAvailable", null)
+    }
+
+    fun bind(activity: MainActivity, engine: FlutterEngine) {
+        val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "eugggeneee.journal/widgets")
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "settings" -> {
+                    activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:"+activity.packageName)))
+                    result.success(null)
                 }
+                "sync" -> {
+                    prefs(activity).edit().putString("data", call.arguments as String).apply()
+                    enqueue(activity) { result.success(it) }
+                }
+                "open" -> {
+                    val key = activity.intent?.getStringExtra(route)
+                    activity.intent?.removeExtra(route)
+                    result.success(key?.takeIf(::validRoute))
+                }
+                else -> result.notImplemented()
             }
+        }
     }
 
     private fun refresh(c: Context, previousFrame: Long) {

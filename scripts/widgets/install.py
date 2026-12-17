@@ -44,6 +44,12 @@ def android():
     }
 
 ''' + marker, 1)
+    signal = 'Widgets.notifyRoute(flutterEngine, intent)'
+    if signal not in code:
+        intent_hook = '        super.onNewIntent(intent)'
+        if intent_hook not in code:
+            raise RuntimeError('Не найдена точка доставки переходов Android')
+        code = code.replace(intent_hook, intent_hook + '\n        ' + signal, 1)
     activity.write_text(code)
     manifest = root / 'AndroidManifest.xml'
     xml = re.sub(r'\s*<!-- JournalWidgets -->.*?<!-- /JournalWidgets -->', '', manifest.read_text(), flags=re.S)
@@ -130,8 +136,12 @@ def ios():
 """ + launch, 1)
     marker = '// Journal widget bridge'
     code = code.split(marker)[0].rstrip()
-    if 'WidgetBridge.register(engineBridge.pluginRegistry)' not in code:
-        code = code.replace(hook,hook+'\n    WidgetBridge.register(engineBridge.pluginRegistry)')
+    foreground_hook = 'WidgetBridge.register(engineBridge.pluginRegistry, foreground: true)'
+    old_foreground_hook = 'WidgetBridge.register(engineBridge.pluginRegistry)'
+    if old_foreground_hook in code:
+        code = code.replace(old_foreground_hook, foreground_hook, 1)
+    elif foreground_hook not in code:
+        code = code.replace(hook, hook + '\n    ' + foreground_hook, 1)
     delegate.write_text(code+'\n'+marker+'\n'+shared+(HERE/'Bridge.swift').read_text())
     from project import embed
     embed(root/'Runner.xcodeproj/project.pbxproj')

@@ -34,6 +34,7 @@ Future<void> _schedule({bool ran = false}) async {
 void scheduleDispatcher() {
   Workmanager().executeTask((name, _) async {
     if (name != _name) return true;
+    if (Platform.isAndroid && !inCheckWindow(journalNow())) return true;
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     final store = await AppStore.load();
@@ -55,7 +56,7 @@ void scheduleDispatcher() {
     final checks = ScheduleCheckCoordinator(
       store,
       background: true,
-      deliver: alerts.publish,
+      deliver: (event) => alerts.publish(event, stillCurrent: current),
       stillCurrent: current,
     );
     try {
@@ -72,10 +73,10 @@ void scheduleDispatcher() {
       }
       if (!inCheckWindow(journalNow())) return true;
       await checks.run();
-      if (await current()) {
-        await alerts.backgroundSync();
-        await WidgetSync.writeBackground(store);
-      }
+      // Фоновый isolate обновляет расписание и его уведомления, но не
+      // переписывает персональные таймеры из устаревшей копии AppStore.
+      // Очередь напоминаний сверяется в главном isolate при возобновлении.
+      if (await current()) await WidgetSync.writeBackground(store);
       return true;
     } catch (_) {
       // Не создавать цепочку повторных сетевых попыток вне окна.
