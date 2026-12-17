@@ -18,9 +18,13 @@ private struct Snapshot: Decodable {
 private struct Entry: TimelineEntry {
     let date: Date
     let key: String
-    let lines: [String]
-    let end: Date?
+    var lines: [String]
+    var end: Date?
     let snapshot: Snapshot?
+    var refreshDate = ""
+    var refreshEnabled = false
+    var refreshStatus: WidgetRefreshCore.ResultCode?
+    var refreshChecked: Date?
 }
 
 private struct Schedule: TimelineProvider {
@@ -49,12 +53,25 @@ private struct Schedule: TimelineProvider {
         return Entry(date: Date(), key: key, lines: examples[key] ?? [title,"2","Сегодня"], end: nil, snapshot: nil)
     }
 
-    private func timeline() -> [Entry] {
+    private func timeline(in family: WidgetFamily) -> [Entry] {
         let now = Date()
         let url = WidgetStore.file
         let data = url.flatMap { try? Data(contentsOf: $0) }
         let snapshot = data.flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
         let style = snapshot.map { Snapshot(light: $0.light, dark: $0.dark, mode: $0.mode, art: $0.art, digitsOnly: $0.digitsOnly, more: $0.more, frames: []) }
+        let calendar = WidgetRefreshCore.localCalendar
+        let accessoryFamilies: [WidgetFamily] = [.accessoryInline, .accessoryCircular, .accessoryRectangular]
+        let accessory = accessoryFamilies.contains(family)
+        let refreshConfig = !accessory && WidgetRefreshCore.keys.contains(key) ? WidgetRefreshStore.config() : nil
+        var results: [String: WidgetRefreshCore.Result] = [:]
+        if let cfg = refreshConfig, let folder = url?.deletingLastPathComponent() {
+            for day in cfg.days {
+                if let scope = cfg.scope(day.date), let result = WidgetRefreshStore.read(scope: scope, folder: folder) {
+                    results[day.date] = result
+                }
+            }
+        }
+        let cachedResults = results
         var entries: [Entry] = []
         func make(_ date: Date, _ frame: Snapshot.Frame?) -> Entry {
             let time = Date(timeIntervalSince1970: (frame?.until ?? 0) / 1000)
@@ -66,41 +83,94 @@ private struct Schedule: TimelineProvider {
                 let left = Int(ceil(time.timeIntervalSince(date) / 60))
                 lines[1] = left > 60 ? String(format: "%d:%02d", left / 60, left % 60) : String(left)
             }
-            return Entry(date: date, key: key, lines: lines,
-                         end: countdown ? time : nil, snapshot: style)
+            var entry = Entry(date: date, key: key, lines: lines,
+                              end: countdown ? time : nil, snapshot: style)
+            let target = WidgetRefreshCore.target(date, key: key, calendar: calendar)
+            let targetID = WidgetRefreshCore.dayID(target, calendar: calendar)
+            entry.refreshDate = targetID
+            let scope = refreshConfig?.scope(targetID)
+            entry.refreshEnabled = scope?.dayStartMs == WidgetRefreshCore.ms(target)
+            guard entry.refreshEnabled, let result = cachedResults[targetID],
+                  result.checkedAtMs <= WidgetRefreshCore.ms(date) else { return entry }
+            let baseline = refreshConfig?.days.first { $0.date == targetID }?.baseFetchMs ?? 0
+            if result.checkedAtMs >= baseline {
+                entry.refreshStatus = result.code
+                entry.refreshChecked = WidgetRefreshCore.date(result.checkedAtMs)
+            }
+            guard (result.freshAtMs ?? 0) >= baseline, result.hasSchedule else { return entry }
+            let clock = calendar.dateComponents([.hour, .minute], from: date)
+            let minute = (clock.hour ?? 0) * 60 + (clock.minute ?? 0)
+            let nextID = WidgetRefreshCore.dayID(WidgetRefreshCore.target(date, key: "tomorrow", calendar: calendar), calendar: calendar)
+            let next = cachedResults[nextID].flatMap { item in
+                let base = refreshConfig?.days.first { $0.date == nextID }?.baseFetchMs ?? 0
+                return item.hasSchedule && (item.freshAtMs ?? 0) >= base ? item : nil
+            }
+            guard let card = WidgetRefreshCore.card(key, result: result, minute: minute, tomorrow: next,
+                                                    baseTomorrow: frame?.cards["tomorrow"]) else { return entry }
+            entry.lines = card.lines
+            let end = card.countdownUntil.flatMap { WidgetRefreshCore.absolute($0, scope: result.scope, calendar: calendar) }
+            entry.end = key != "countdown" && (end ?? .distantPast) > date ? end : nil
+            return entry
         }
         let frames = snapshot?.frames ?? []
         let ms = now.timeIntervalSince1970 * 1000
-        let current = frames.last { $0.at <= ms }
-        entries.append(make(now, current))
-        if key == "countdown" {
-            // Minute-aligned entries preserve the home card's 61 → 1:01, 60 → 60 rule.
-            for frame in frames where frame.at > ms || frame.at == current?.at {
-                let start = max(ms, frame.at)
-                if start > ms { entries.append(make(Date(timeIntervalSince1970: start / 1000), frame)) }
-                var tick = (floor(start / 60000) + 1) * 60000
-                while tick < frame.until && entries.count < 150 {
-                    entries.append(make(Date(timeIntervalSince1970: tick / 1000), frame))
-                    tick += 60000
+        var anchors = Set(frames.map(\.at).filter { $0 > ms })
+        if let cfg = refreshConfig {
+            for day in cfg.days where Double(day.dayEndMs) > ms {
+                anchors.insert(Double(day.dayStartMs))
+                anchors.insert(Double(day.dayEndMs))
+                if let record = cachedResults[day.date], record.hasSchedule {
+                    let numbers = Set(record.slots.map(\.number))
+                    for bell in day.bells where numbers.contains(bell.number) {
+                        for minute in [bell.start, bell.breakStart, bell.breakEnd, bell.end].compactMap({ $0 }) {
+                            if let instant = WidgetRefreshCore.absolute(minute, scope: record.scope, calendar: calendar) {
+                                anchors.insert(Double(WidgetRefreshCore.ms(instant)))
+                            }
+                        }
+                    }
                 }
-                if entries.count >= 150 { break }
             }
-            return entries
         }
-        for frame in frames where frame.at > ms {
-            let entry = make(Date(timeIntervalSince1970: frame.at / 1000), frame)
-            if let last = entries.last, entry.lines == last.lines && entry.end == last.end { continue }
+        let ticks = [ms] + anchors.filter { $0 > ms }.sorted()
+        func append(_ stamp: Double) {
+            let date = Date(timeIntervalSince1970: stamp / 1000)
+            let entry = make(date, frames.last { $0.at <= stamp })
+            if key != "countdown", let last = entries.last, entry.lines == last.lines && entry.end == last.end &&
+                entry.refreshDate == last.refreshDate && entry.refreshStatus == last.refreshStatus { return }
             entries.append(entry)
+        }
+        for (index, stamp) in ticks.enumerated() {
+            append(stamp)
+            guard key == "countdown" else { continue }
+            if entries.count >= 150 { break }
+            let date = Date(timeIntervalSince1970: stamp / 1000)
+            let dateID = WidgetRefreshCore.dayID(date, calendar: calendar)
+            let baseline = refreshConfig?.days.first { $0.date == dateID }?.baseFetchMs ?? 0
+            var end = frames.last { $0.at <= stamp }?.until ?? 0
+            if let result = cachedResults[dateID], result.hasSchedule,
+               (result.freshAtMs ?? 0) >= baseline {
+                let minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+                let targetMinute = WidgetRefreshCore.card(key, result: result, minute: minute)?.countdownUntil
+                end = targetMinute.flatMap { WidgetRefreshCore.absolute($0, scope: result.scope, calendar: calendar) }
+                    .map { Double(WidgetRefreshCore.ms($0)) } ?? 0
+            }
+            var tick = (floor(stamp / 60000) + 1) * 60000
+            let limit = min(ticks.indices.contains(index + 1) ? ticks[index + 1] : end, end)
+            while tick < limit && entries.count < 150 {
+                append(tick)
+                tick += 60000
+            }
+            if entries.count >= 150 { break }
         }
         return entries
     }
 
     func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : timeline()[0])
+        completion(context.isPreview ? placeholder(in: context) : timeline(in: context.family)[0])
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        let entries = timeline()
+        let entries = timeline(in: context.family)
         let policy: TimelineReloadPolicy
         if entries.first?.snapshot == nil {
             policy = .after(Date().addingTimeInterval(300))
@@ -198,9 +268,34 @@ private struct StudyView: View {
     }
 
     private var refresh: Bool {
-        !accessory && ["day","tomorrow","now","next","first","remaining","bell","finish","countdown"].contains(entry.key)
+        !accessory && WidgetRefreshCore.keys.contains(entry.key)
     }
-    private var action: String { entry.key == "tomorrow" ? "checkTomorrow" : "checkToday" }
+
+    private var refreshSymbol: String {
+        guard entry.refreshEnabled else { return "arrow.clockwise.circle" }
+        switch entry.refreshStatus {
+        case .updated, .unchanged: return "checkmark.circle"
+        case .offline, .timeout, .invalid, .unpublished, .throttled: return "exclamationmark.circle"
+        case nil: return "arrow.clockwise"
+        }
+    }
+
+    private var refreshMessage: String {
+        guard entry.refreshEnabled else { return "Проверка недоступна. Настройте Journal." }
+        switch entry.refreshStatus {
+        case .updated: return "Расписание обновлено"
+        case .unchanged: return "Свежее расписание: изменений нет"
+        case .unpublished: return "Расписание ещё не опубликовано"
+        case .throttled: return "Сайт временно ограничил запросы"
+        case .offline, .timeout, .invalid: return "Не удалось проверить расписание"
+        case nil: return "Готово к проверке расписания"
+        }
+    }
+    private var refreshValue: String {
+        guard let checked = entry.refreshChecked else { return refreshMessage }
+        let time = checked.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        return "\(refreshMessage). Проверено в \(time)."
+    }
     private var symbol: String {
         switch entry.key {
         case "countdown": return "clock"
@@ -485,22 +580,27 @@ private struct StudyView: View {
                 }
             }
         }
+        .invalidatableContent(refresh)
         .containerBackground(for: .widget) {
             if full && !accessory { color(role) } else { Color.clear }
         }
         .overlay(alignment: .topTrailing) {
-            if refresh, let url = URL(string: "journal-study://open/\(action)") {
-                let icon = Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(color(role+1))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-                    .accessibilityLabel("Проверить расписание")
-                if family == .systemSmall { icon }
-                else { Link(destination: url) { icon } }
+            if refresh {
+                Button(intent: JournalWidgetRefreshIntent(key: entry.key, displayed: entry.refreshDate)) {
+                    Image(systemName: refreshSymbol)
+                        .font(.system(size: 15, weight: .bold))
+                        .contentTransition(.symbolEffect(.replace))
+                        .foregroundStyle(color(role+1))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!entry.refreshEnabled)
+                .accessibilityLabel(entry.key == "tomorrow" ? "Проверить расписание на завтра" : "Проверить расписание на сегодня")
+                .accessibilityValue(Text(refreshValue))
             }
         }
-        .widgetURL(URL(string: "journal-study://open/\(refresh && family == .systemSmall ? action : entry.key)"))
+        .widgetURL(URL(string: "journal-study://open/\(entry.key)"))
     }
 }
 

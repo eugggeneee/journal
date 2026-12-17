@@ -72,15 +72,52 @@ class AppStore extends ChangeNotifier {
     ]));
   }
 
-  bool skipped(int id, DateTime at) =>
-      (_prefs.getStringList('skippedAlerts')??const []).contains('$id/${at.millisecondsSinceEpoch}');
+  static bool _isPersonalAlert(String? route) =>
+      route != null && (route.startsWith('task/') || route.startsWith('mark/'));
 
-  void skipAlert(int id, DateTime at) {
-    final now=journalNow().millisecondsSinceEpoch;
-    final items=(_prefs.getStringList('skippedAlerts')??<String>[]).where(
-      (s)=>(int.tryParse(s.split('/').last)??0)>now).toSet();
-    items.add('$id/${at.millisecondsSinceEpoch}');
-    unawaited(_prefs.setStringList('skippedAlerts',items.toList()));
+  bool get hasLegacyAlertSkips =>
+      (_prefs.getStringList('skippedAlerts') ?? const <String>[])
+          .any((item) => !item.startsWith('route/'));
+
+  bool skipped(int id, DateTime at, {String? route}) {
+    final stamp = at.millisecondsSinceEpoch;
+    final items = _prefs.getStringList('skippedAlerts') ?? const <String>[];
+    return items.contains(
+      _isPersonalAlert(route) ? 'route/$route/$stamp' : '$id/$stamp',
+    );
+  }
+
+  /// Переносит отмены только по точному старому номеру и времени.
+  /// Вызывается при построении очереди, в том числе из build. Не рассылаем
+  /// уведомления об изменении: текущая очередь уже учитывает перенос.
+  void migrateLegacyPersonalAlertSkips(
+    Map<int, ({DateTime at, String route})> active,
+  ) {
+    if (active.isEmpty) return;
+    final items = (_prefs.getStringList('skippedAlerts') ?? const <String>[])
+        .toSet();
+    var changed = false;
+    for (final entry in active.entries) {
+      final stamp = entry.value.at.millisecondsSinceEpoch;
+      if (!items.remove('${entry.key}/$stamp')) continue;
+      items.add('route/${entry.value.route}/$stamp');
+      changed = true;
+    }
+    if (changed) {
+      unawaited(_prefs.setStringList('skippedAlerts', items.toList()));
+    }
+  }
+
+  void skipAlert(int id, DateTime at, {String? route}) {
+    final now = journalNow().millisecondsSinceEpoch;
+    final stamp = at.millisecondsSinceEpoch;
+    final items = (_prefs.getStringList('skippedAlerts') ?? const <String>[])
+        .where((s) => (int.tryParse(s.substring(s.lastIndexOf('/') + 1)) ?? 0) > now)
+        .toSet();
+    // Личное напоминание принадлежит записи, а не номеру запроса ОС:
+    // при коллизии хеша номер может измениться после удаления другого правила.
+    items.add(_isPersonalAlert(route) ? 'route/$route/$stamp' : '$id/$stamp');
+    unawaited(_prefs.setStringList('skippedAlerts', items.toList()));
     notifyListeners();
   }
 

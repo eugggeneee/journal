@@ -1,0 +1,119 @@
+// Compile with the two WidgetRefresh Swift sources, without an Apple SDK:
+// swiftc scripts/widgets/WidgetRefresh{Core,Store}.swift test/project/widget_refresh.swift -o /tmp/widget-refresh
+// /tmp/widget-refresh test/fixtures/PODNAM_30_10.htm
+import Foundation
+
+// The fixture supplies its own isolated folder. No app-group or device access.
+enum WidgetStore { static let file: URL? = nil }
+
+@main
+struct WidgetRefreshTest {
+    typealias Core = WidgetRefreshCore
+
+    static func main() throws {
+        let path = CommandLine.arguments.dropFirst().first ?? "test/fixtures/PODNAM_30_10.htm"
+        let fixture = try Data(contentsOf: URL(fileURLWithPath: path))
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = TimeZone(identifier: "Europe/Minsk")!
+        let start = local.date(from: DateComponents(year: 2026, month: 10, day: 30))!
+        let end = local.date(byAdding: .day, value: 1, to: start)!
+        let days = ["2026-10-30", "2026-10-31"].enumerated().map { index, date in
+            Core.Day(date: date, dayStartMs: Core.ms(local.date(byAdding: .day, value: index, to: start)!),
+                     dayEndMs: Core.ms(local.date(byAdding: .day, value: index, to: end)!),
+                     label: index == 0 ? "30 октября" : "31 октября", lunchAfter: 2,
+                     bells: [
+                        Core.Bell(number: 1, start: 500, end: 580, breakStart: nil, breakEnd: nil),
+                        Core.Bell(number: 2, start: 595, end: 685, breakStart: 630, breakEnd: 655),
+                        Core.Bell(number: 3, start: 705, end: 785, breakStart: nil, breakEnd: nil),
+                        Core.Bell(number: 4, start: 800, end: 880, breakStart: nil, breakEnd: nil)
+                     ], baseFetchMs: nil)
+        }
+        func config(_ group: String?, rooms: Bool = true, bells: Bool = true) -> Core.Config {
+            .init(schema: 1, group: group, rooms: rooms, times: true, more: true, highlight: true,
+                  days: group == nil ? [] : bells ? days : days.map {
+                      .init(date: $0.date, dayStartMs: $0.dayStartMs, dayEndMs: $0.dayEndMs,
+                            label: $0.label, lunchAfter: $0.lunchAfter, bells: [], baseFetchMs: nil)
+                  })
+        }
+        let cfg = config("6312")
+        let scope = cfg.scope(days[0].date)!
+        let slots = Core.parse(fixture, scope: scope)!
+        assert(slots.map(\.number) == [1,2,3,4])
+        assert(slots.first?.subject == "ТоварПродТов")
+        assert(slots.first?.room == "304")
+        assert(slots.last?.subject == "ЭкономикаОрган")
+        assert(!slots.contains { $0.subject.contains("Кузнецова") })
+        assert(Core.parse(fixture, scope: cfg.scope(days[1].date)!) == nil)
+        let hidden = Core.parse(fixture, scope: config("6312", rooms: false).scope(days[0].date)!)!
+        assert(hidden.allSatisfy(\.room.isEmpty))
+        let subgroup = Core.parse(fixture, scope: config("6492").scope(days[0].date)!)!
+        assert(subgroup.map(\.number) == [1,2,3])
+        assert(subgroup[0].subject == "АнглЯз" && subgroup[0].room == "110 / 310")
+        let mixed = Data("<p>30.10.26<p>│6312│1│Математика│301│А│<p>│││Физика│303│Б│".utf8)
+        let mixedSlots = Core.parse(mixed, scope: scope)
+        assert(mixedSlots?.first?.subject == "Математика / Физика" && mixedSlots?.first?.room == "301 / 303")
+        assert(Core.parse(fixture, scope: config("99999").scope(days[0].date)!) == nil)
+        assert(Core.parse(Data(repeating: 65, count: Core.maxBytes + 1), scope: scope) == nil)
+        assert(Core.parse(Data("<p>30.10.26<p>01.11.26<p>│6312│1│Математика│301│Преподаватель│".utf8), scope: scope) == nil)
+        assert(Core.parse(Data("<p>На пятницу<p>│6312│1│Математика│301│Преподаватель│".utf8), scope: scope) == nil)
+        assert(Core.parse(Data("<p>30.10.2026<p>│6312│1│Математика│301│Преподаватель│".utf8), scope: scope)?.first?.subject == "Математика")
+        assert(Core.url(days[0].date)?.absoluteString == "https://bseumtc.by/schedule/public/rasp/PODNAM%2030_10.htm")
+        assert(Core.url("2026-10-30&x=3") == nil)
+        assert(Core.dayID(Core.target(start, key: "tomorrow", calendar: local), calendar: local) == days[1].date)
+        assert(Core.dayID(Core.target(end, key: "day", calendar: local), calendar: local) == days[1].date)
+        assert(Core.absolute(1440, scope: scope, calendar: local) == end)
+
+        func result(_ scope: Core.Scope, _ code: Core.ResultCode = .updated, seconds: Int64 = 10) -> Core.Result {
+            .init(scope: scope, checkedAtMs: scope.dayStartMs + seconds * 1000,
+                  freshAtMs: scope.dayStartMs + 10_000, code: code, slots: slots,
+                  etag: "fixture", modified: nil, retryAtMs: nil)
+        }
+        let record = result(scope)
+        assert(Core.keys.count == 9)
+        for key in Core.keys { assert((Core.card(key, result: record, minute: 540)?.lines.count ?? 0) >= 3) }
+        assert(Core.card("day", result: record, minute: 540)?.lines[2].hasPrefix("▸ ") == true)
+        assert(Core.card("tomorrow", result: record, minute: 540)?.lines[2].hasPrefix("▸ ") == false)
+        assert(Core.card("now", result: record, minute: 540)?.lines[0] == slots[0].subject)
+        assert(Core.card("next", result: record, minute: 540)?.lines[2] == slots[1].subject)
+        assert(Core.card("remaining", result: record, minute: 600)?.lines[1] == "3")
+        assert(Core.card("finish", result: record, minute: 540)?.lines[1] == "14:40")
+        assert(Core.card("countdown", result: record, minute: 519)?.lines[1] == "1:01")
+        assert(Core.card("countdown", result: record, minute: 520)?.lines[1] == "60")
+        assert(Core.card("countdown", result: record, minute: 521)?.lines[1] == "59")
+        assert(Core.card("countdown", result: record, minute: 620)?.countdownUntil == 630)
+        assert(Core.card("countdown", result: record, minute: 630)?.countdownUntil == 655)
+        assert(Core.card("countdown", result: record, minute: 655)?.countdownUntil == 685)
+        assert(Core.card("bell", result: record, minute: 880)?.lines[0] == "Пары окончены")
+        let baseTomorrow = ["Завтра", "08:40", "08:40 · Литература"]
+        assert(Core.card("now", result: record, minute: 880, baseTomorrow: baseTomorrow)?.lines
+               == ["Пары окончены", "—", "Завтра в 08:40"])
+        assert(Core.card("bell", result: record, minute: 880, baseTomorrow: baseTomorrow)?.lines
+               == ["Пары окончены", "08:40", "Завтра · первая пара", "08:40 · Литература"])
+        assert(Core.card("countdown", result: record, minute: 880,
+                         tomorrow: result(cfg.scope(days[1].date)!), baseTomorrow: baseTomorrow)?.lines[1] == "08:20")
+        let noBells = result(config("6312", bells: false).scope(days[0].date)!)
+        for key in Core.keys.subtracting(["day","tomorrow","first"]) {
+            assert(Core.card(key, result: noBells, minute: 540)?.lines[2] == "Проверьте звонки")
+        }
+
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let unrelated = temp.appendingPathComponent("widgets.json")
+        try Data("private".utf8).write(to: unrelated)
+        let data = try JSONEncoder().encode(cfg)
+        let saved = try WidgetRefreshStore.writeConfig(data, folder: temp)
+        assert(saved)
+        try WidgetRefreshStore.write(record, folder: temp)
+        try WidgetRefreshStore.write(result(scope, .offline, seconds: 30), folder: temp)
+        try WidgetRefreshStore.write(result(scope, .updated, seconds: 20), folder: temp)
+        let last = WidgetRefreshStore.read(scope: scope, folder: temp)
+        assert(last?.code == .offline && last?.slots == slots && last?.freshAtMs == record.freshAtMs)
+        assert(WidgetRefreshStore.read(scope: config("6311").scope(days[0].date)!, folder: temp) == nil)
+        let cleared = try WidgetRefreshStore.writeConfig(JSONEncoder().encode(config(nil)), folder: temp)
+        assert(cleared && WidgetRefreshStore.read(scope: scope, folder: temp) == nil)
+        let unrelatedData = try Data(contentsOf: unrelated)
+        assert(unrelatedData == Data("private".utf8))
+        print("PASS: CP1251/UTF-8, strict date/group, all 9 cards, times, status, scope and atomic reset")
+    }
+}

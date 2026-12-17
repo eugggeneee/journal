@@ -44,6 +44,12 @@ def android():
     }
 
 ''' + marker, 1)
+    signal = 'Widgets.notifyRoute(flutterEngine, intent)'
+    if signal not in code:
+        intent_hook = '        super.onNewIntent(intent)'
+        if intent_hook not in code:
+            raise RuntimeError('Не найдена точка доставки переходов Android')
+        code = code.replace(intent_hook, intent_hook + '\n        ' + signal, 1)
     activity.write_text(code)
     manifest = root / 'AndroidManifest.xml'
     xml = re.sub(r'\s*<!-- JournalWidgets -->.*?<!-- /JournalWidgets -->', '', manifest.read_text(), flags=re.S)
@@ -52,8 +58,21 @@ def android():
         (res / folder).mkdir(exist_ok=True)
     shutil.copy(ROOT / 'assets/fonts/JournalTimerDigits-Regular.ttf', res / 'font/journal_timer.ttf')
     shutil.copy(HERE / 'widget.xml', res / 'layout/journal_widget.xml')
+    # Flutter's workmanager_android library declares work-runtime as implementation,
+    # so the application also needs a direct dependency for this native enqueue.
+    app = root.parent.parent
+    gradle = next((p for p in (app/'build.gradle.kts', app/'build.gradle') if p.is_file()), None)
+    if gradle is None:
+        raise RuntimeError('Не найден Android build.gradle')
+    dependency = 'implementation("androidx.work:work-runtime:2.11.2")'
+    build = gradle.read_text()
+    if dependency not in build:
+        gradle.write_text(build.rstrip() + '\n\ndependencies {\n    ' + dependency + '\n}\n')
+    shutil.copy(HERE / 'WidgetRefresh.kt', activity.parent / 'WidgetRefresh.kt')
     classes = []
-    receivers = []
+    receivers = ['''        <receiver android:name=".JournalWidgetRefreshReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+        </receiver>''']
     # AppWidgetProviderInfo: home_screen (1) + explicit opt-out (8).
     # The numerical mask also works with SDKs lacking the newer flag name.
     home_only = 0x01 | 0x08
@@ -80,7 +99,7 @@ def android():
         '\nval providers = mapOf(\n' + entries + '\n)\n')
     block = '\n        <!-- JournalWidgets -->\n'+'\n'.join(receivers)+'\n        <!-- /JournalWidgets -->\n    '
     xml = xml.replace('android:name="${applicationName}"', 'android:name=".JournalApplication"')
-    manifest.write_text(xml.replace('</application>', block+'</application>'))
+    manifest.write_text(re.sub(r'\s*</application>', lambda _: block+'</application>', xml, count=1))
 
 
 def ios():
@@ -89,7 +108,7 @@ def ios():
     folder = root / 'JournalWidgets'
     folder.mkdir(exist_ok=True)
     resources(folder, CARDS)
-    shared = (HERE / 'WidgetStore.swift').read_text()
+    shared = shared_swift()
     (folder/'JournalWidgets.swift').write_text(widget_source(shared))
     group = {'com.apple.security.application-groups':['group.eugggeneee.journal']}
     for directory in (runner,folder):
@@ -130,15 +149,28 @@ def ios():
 """ + launch, 1)
     marker = '// Journal widget bridge'
     code = code.split(marker)[0].rstrip()
-    if 'WidgetBridge.register(engineBridge.pluginRegistry)' not in code:
-        code = code.replace(hook,hook+'\n    WidgetBridge.register(engineBridge.pluginRegistry)')
+    foreground_hook = 'WidgetBridge.register(engineBridge.pluginRegistry, foreground: true)'
+    old_foreground_hook = 'WidgetBridge.register(engineBridge.pluginRegistry)'
+    if old_foreground_hook in code:
+        code = code.replace(old_foreground_hook, foreground_hook, 1)
+    elif foreground_hook not in code:
+        code = code.replace(hook, hook + '\n    ' + foreground_hook, 1)
     delegate.write_text(code+'\n'+marker+'\n'+shared+(HERE/'Bridge.swift').read_text())
     from project import embed
     embed(root/'Runner.xcodeproj/project.pbxproj')
 
 
+def shared_swift():
+    return '\n'.join((HERE / name).read_text() for name in (
+        'WidgetStore.swift', 'WidgetRefreshCore.swift', 'WidgetRefreshStore.swift',
+    )) + '\n'
+
+
 def widget_source(shared):
-    swift = shared + (HERE / 'JournalWidgets.swift').read_text()
+    # The intent lives only in the WidgetKit target. Runner receives only
+    # Foundation-only config/storage support; no duplicate intent registration.
+    swift = shared + (HERE / 'WidgetRefreshIntent.swift').read_text() + '\n' + (
+        HERE / 'JournalWidgets.swift').read_text()
     # WidgetBundleBuilder on earlier SDKs has a limited number of children.
     keys = list(CARDS.items())
     widgets = []
@@ -164,6 +196,6 @@ private struct {name}: Widget {{
 
 if __name__ == '__main__':
     if sys.argv[1] == 'swift':
-        print(widget_source((HERE / 'WidgetStore.swift').read_text()))
+        print(widget_source(shared_swift()))
     else:
         {'android':android, 'ios':ios}[sys.argv[1]]()

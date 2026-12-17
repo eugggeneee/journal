@@ -8,11 +8,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../data/store.dart';
+import '../../logic/widget_refresh.dart';
 import '../../logic/widget_timeline.dart';
 import '../theme/app_theme.dart';
 
 class WidgetSync {
   static const channel = MethodChannel('eugggeneee.journal/widgets');
+  // A warm app may receive a widget URL/Intent without a second resume.
+  // The message is only a wakeup; the route stays in the existing native inbox
+  // until the Shell consumes it with the 'open' method.
+  static final routeAvailable = ValueNotifier<int>(0);
+  static void listenForRoutes() {
+    channel.setMethodCallHandler((call) async {
+      if (call.method != 'routeAvailable') {
+        throw MissingPluginException('Неизвестный метод виджета');
+      }
+      routeAvailable.value++;
+    });
+  }
+
   static final available = ValueNotifier<bool?>(null);
   static String? failure;
   String? _last;
@@ -33,16 +47,23 @@ class WidgetSync {
   }
 
   static Future<void> writeBackground(AppStore store) async {
-    final data = _data(store);
+    final now = journalNow();
+    final data = _data(store, now);
     if (defaultTargetPlatform == TargetPlatform.android) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('backgroundWidgets', data);
     } else {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        await channel.invokeMethod<bool>(
+          'refreshConfig',
+          jsonEncode(iosWidgetRefreshConfig(store, now)),
+        );
+      }
       await channel.invokeMethod<bool>('sync', data);
     }
   }
 
-  static String _data(AppStore store) {
+  static String _data(AppStore store, DateTime now) {
     final theme = store.widgetTheme.isEmpty
         ? store.settings.themeColor
         : store.widgetTheme;
@@ -60,7 +81,6 @@ class WidgetSync {
       ].map((c) => c.toARGB32()).toList();
     }
 
-    final now = journalNow();
     return jsonEncode({
       'frames': store.hasGroup ? widgetTimeline(store, now) : [],
       'light': palette(Brightness.light),
@@ -90,12 +110,23 @@ class WidgetSync {
           () => schedule(store, immediate: true),
         );
       }
-      final data = _data(store);
-      if (data == _last) return;
+      final data = _data(store, now);
+      final config = defaultTargetPlatform == TargetPlatform.iOS
+          ? jsonEncode(iosWidgetRefreshConfig(store, now))
+          : null;
+      final signature = config == null ? data : '$config\n$data';
+      if (signature == _last) return;
       final revision = ++_revision;
-      _last = data;
+      _last = signature;
       String? issue;
       try {
+        if (config != null) {
+          if (await channel.invokeMethod<bool>('refreshConfig', config) !=
+              true) {
+            issue = 'refreshConfig';
+          }
+          if (_revision != revision) return;
+        }
         if (await channel.invokeMethod<bool>('sync', data) != true) {
           issue = 'sync';
         }

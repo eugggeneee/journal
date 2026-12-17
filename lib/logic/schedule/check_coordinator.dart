@@ -14,6 +14,8 @@ import 'schedule_parser.dart';
 import 'schedule_service.dart';
 
 const checkPeriod = Duration(minutes: 15);
+const _collegeHost = 'bseumtc.by';
+const _hostPauseLabel = 'Сайт просит подождать';
 bool inCheckWindow(DateTime now) {
   final hour = minskClock(now).hour;
   return hour >= 10 && hour < 15;
@@ -30,10 +32,29 @@ DateTime nextCheck(DateTime now, DateTime? last) {
       : minskInstant(local, 2040);
 }
 
+/// The weekend watch is independent of the catalogue, including unpublished
+/// Saturday or Monday entries. Each date keeps its own baseline and event.
+List<DateTime>? _weekendTargets(DateTime today) => switch (today.weekday) {
+  DateTime.thursday => [
+    addDays(today, 1),
+    addDays(today, 2),
+    addDays(today, 4),
+  ],
+  DateTime.friday => [today, addDays(today, 1), addDays(today, 3)],
+  DateTime.saturday => [addDays(today, 2)],
+  _ => null,
+};
+
+/// Offline preview for settings. Only Sunday–Wednesday can vary by the
+/// catalogue passed to [checkDays]; the Thursday–Saturday plan is fixed.
+List<DateTime> checkTargetDays(DateTime now) => checkDays(now, '');
+
 // В каталоге нет года. Используем только номер дня и месяца, никогда
 // не переходим по ссылке из ответа. Год проверяется по заголовку страницы.
 List<DateTime> checkDays(DateTime now, String catalogue) {
   final today = dateOnly(minskClock(now));
+  final fixed = _weekendTargets(today);
+  if (fixed != null) return fixed;
   final dates = catalogue
       .split('\n')
       .map((line) => line.split(';').last.trim().replaceAll(' ', '%20'))
@@ -49,6 +70,14 @@ List<DateTime> checkDays(DateTime now, String catalogue) {
   }
   return days;
 }
+
+typedef _DayProbe = ({
+  Map<String, Object?>? row,
+  DaySchedule? snapshot,
+  DaySchedule? cached,
+  DateTime started,
+  int lease,
+});
 
 typedef CheckEvent = ({int id, DateTime day, bool changed, int count});
 typedef CheckRecord = ({
@@ -72,7 +101,7 @@ class ScheduleCheckCoordinator {
   final AppStore store;
   final DateTime Function() clock;
   final bool background;
-  final Future<void> Function(CheckEvent)? deliver;
+  final Future<bool> Function(CheckEvent)? deliver;
   final Future<bool> Function()? stillCurrent;
   final http.Client _client;
   late final _service = ScheduleService(
@@ -87,18 +116,27 @@ class ScheduleCheckCoordinator {
   String get _group => store.settings.group;
   Future<Database> get _db async => _database ??= await openDatabase(
     '${await getDatabasesPath()}/journal_checks.db',
-    version: 3,
-    onUpgrade: (db, old, _) async {
-      await _cycles(db);
-      if (old < 3) {
-        await db.execute('ALTER TABLE probes ADD COLUMN automatic INTEGER');
-        await db.execute('ALTER TABLE probes ADD COLUMN lag INTEGER');
-        await db.execute('ALTER TABLE events ADD COLUMN detected INTEGER');
-        await db.execute('ALTER TABLE events ADD COLUMN requested INTEGER');
-      }
-    },
+    version: schemaVersion,
+    onUpgrade: upgrade,
     onCreate: create,
   );
+  static const schemaVersion = 5;
+
+  static Future<void> upgrade(Database db, int old, int _) async {
+    await _cycles(db);
+    await _hostPauses(db);
+    await _dayClaims(db);
+    if (old < 3) {
+      await db.execute('ALTER TABLE probes ADD COLUMN automatic INTEGER');
+      await db.execute('ALTER TABLE probes ADD COLUMN lag INTEGER');
+      await db.execute('ALTER TABLE events ADD COLUMN detected INTEGER');
+      await db.execute('ALTER TABLE events ADD COLUMN requested INTEGER');
+    }
+    if (old < 5) {
+      await db.execute('ALTER TABLE events ADD COLUMN claimed_until INTEGER');
+    }
+  }
+
   static Future<void> _cycles(Database db) async {
     await db.execute(
       '''CREATE TABLE IF NOT EXISTS cycles (
@@ -106,8 +144,19 @@ class ScheduleCheckCoordinator {
     );
   }
 
+  static Future<void> _hostPauses(DatabaseExecutor db) =>
+      db.execute('''CREATE TABLE IF NOT EXISTS host_pauses (
+    host TEXT PRIMARY KEY, retry_at INTEGER NOT NULL)''');
+
+  static Future<void> _dayClaims(DatabaseExecutor db) =>
+      db.execute('''CREATE TABLE IF NOT EXISTS day_claims (
+    g TEXT, d TEXT, generation INTEGER, lease INTEGER,
+    PRIMARY KEY (g, d))''');
+
   static Future<void> create(Database db, int version) async {
     await _cycles(db);
+    await _hostPauses(db);
+    await _dayClaims(db);
     await db.execute('''CREATE TABLE days (
       g TEXT, d TEXT, generation INTEGER, attempted INTEGER, success INTEGER,
       status TEXT, snapshot TEXT, etag TEXT, modified TEXT, failures INTEGER,
@@ -115,7 +164,7 @@ class ScheduleCheckCoordinator {
     await db.execute(
       '''CREATE TABLE events (
       id INTEGER PRIMARY KEY AUTOINCREMENT, g TEXT, d TEXT, at INTEGER,
-      changed INTEGER, amount INTEGER, pending INTEGER, detected INTEGER, requested INTEGER)''',
+      changed INTEGER, amount INTEGER, pending INTEGER, detected INTEGER, requested INTEGER, claimed_until INTEGER)''',
     );
     await db.execute(
       'CREATE TABLE probes (g TEXT, at INTEGER, elapsed INTEGER, background INTEGER, status TEXT, automatic INTEGER, lag INTEGER)',
@@ -127,13 +176,17 @@ class ScheduleCheckCoordinator {
     _client.close();
   }
 
-  Future<List<CheckRecord>> records() async {
+  Future<List<CheckRecord>> records({Iterable<DateTime>? days}) async {
+    final keys = days?.map(ymd).toSet().toList(growable: false);
+    if (keys?.isEmpty == true) return [];
     final data = await (await _db).query(
       'days',
-      where: 'g=?',
-      whereArgs: [_group],
-      orderBy: 'attempted DESC',
-      limit: 2,
+      where: keys == null
+          ? 'g=?'
+          : 'g=? AND d IN (${List.filled(keys.length, '?').join(',')})',
+      whereArgs: [_group, ...?keys],
+      orderBy: 'attempted DESC, d ASC',
+      limit: keys == null ? 4 : null,
     );
     return [
       for (final r in data)
@@ -228,43 +281,119 @@ class ScheduleCheckCoordinator {
   }
 
   Future<void> _send(Database db) async {
-    if (!enabled || deliver == null) return;
+    final submit = deliver;
+    if (!enabled || submit == null) return;
     final group = _group;
-    await db.transaction((tx) async {
-      final rows = await tx.query(
+    final generation = store.watchGeneration;
+    bool valid() =>
+        enabled && group == _group && generation == store.watchGeneration;
+    final since = clock()
+        .subtract(const Duration(hours: 3))
+        .millisecondsSinceEpoch;
+    final rows = await db.query(
+      'events',
+      where: 'g=? AND pending=? AND at>=? AND (claimed_until IS NULL OR claimed_until<=?)',
+      whereArgs: [group, generation, since, clock().millisecondsSinceEpoch],
+      orderBy: 'id ASC',
+    );
+    for (final r in rows) {
+      if (!valid() || !(await stillCurrent?.call() ?? true) || !valid()) return;
+      final e = _event(r);
+      final now = clock().millisecondsSinceEpoch;
+      final lease = now + const Duration(seconds: 30).inMilliseconds;
+      // Один быстрый CAS перед вызовом ОС. История и другие даты не
+      // должны ждать MethodChannel или разрешения системы.
+      final claimed = await db.update(
         'events',
-        where: 'g=? AND pending=? AND at>=?',
-        whereArgs: [
-          group,
-          store.watchGeneration,
-          clock().subtract(const Duration(hours: 3)).millisecondsSinceEpoch,
-        ],
+        {'claimed_until': lease},
+        where: 'id=? AND pending=? AND (claimed_until IS NULL OR claimed_until<=?)',
+        whereArgs: [e.id, generation, now],
       );
-      for (final r in rows) {
-        if (!enabled ||
-            group != _group ||
-            !(await stillCurrent?.call() ?? true))
+      if (claimed == 0) continue;
+      int? requested;
+      var clear = false;
+      try {
+        if (!valid() || !(await stillCurrent?.call() ?? true) || !valid())
           return;
-        final e = _event(r);
-        int? requested;
         if (e.changed ? store.changeAlerts : store.publishedAlerts) {
-          try {
-            await deliver!(e);
+          if (await submit(e).timeout(const Duration(seconds: 5))) {
             requested = clock().millisecondsSinceEpoch;
-          } catch (_) {
-            // Следующая проверка повторит доставку. Ошибка одной записи
-            // не должна останавливать загрузку расписания или затронуть другие дни.
-            continue;
           }
         }
-        await tx.update(
+        clear = true;
+      } on TimeoutException {
+        // ОС ещё может завершить команду. Оставляем lease; следующая
+        // попытка использует тот же системный ID.
+        continue;
+      } catch (_) {
+        await db.update(
           'events',
-          {'pending': 0, 'requested': requested},
-          where: 'id=?',
-          whereArgs: [e.id],
+          {'claimed_until': null},
+          where: 'id=? AND pending=? AND claimed_until=?',
+          whereArgs: [e.id, generation, lease],
         );
+      } finally {
+        if (clear) {
+          await db.update(
+            'events',
+            {'pending': 0, 'requested': requested, 'claimed_until': null},
+            where: 'id=? AND pending=? AND claimed_until=?',
+            whereArgs: [e.id, generation, lease],
+          );
+        }
       }
-    });
+    }
+  }
+
+  Future<bool> _hostPaused(DatabaseExecutor db, DateTime at) async {
+    final result = await db.query(
+      'host_pauses',
+      columns: ['retry_at'],
+      where: 'host=?',
+      whereArgs: [_collegeHost],
+      limit: 1,
+    );
+    final until = result.firstOrNull?['retry_at'] as int?;
+    return until != null && until > at.millisecondsSinceEpoch;
+  }
+
+  /// Rate limits are issued by the source, not a calendar date/group. Do
+  /// not try another URL when the host throttles a date or the catalogue.
+  int? _pauseUntil(int status, Map<String, String> headers, DateTime now) {
+    final raw = headers['retry-after']?.trim();
+    if (status != 429 && status != 403 && !(status == 503 && raw != null)) {
+      return null;
+    }
+    final ms = now.millisecondsSinceEpoch;
+    // Do not mistake a malformed/past value for permission to hammer the host.
+    final fallback = status == 403 ? const Duration(hours: 1) : checkPeriod;
+    if (raw == null || raw.isEmpty) return ms + fallback.inMilliseconds;
+    final seconds = int.tryParse(raw);
+    if (seconds != null && seconds >= 0) {
+      return ms +
+          const Duration(seconds: 60).inMilliseconds +
+          ((seconds - 60).clamp(0, 86340) * 1000);
+    }
+    try {
+      final delay = HttpDate.parse(raw).difference(now);
+      return delay > Duration.zero
+          ? ms + delay.inMilliseconds.clamp(60000, 86400000)
+          : ms + fallback.inMilliseconds;
+    } catch (_) {
+      return ms + fallback.inMilliseconds;
+    }
+  }
+
+  Future<void> _recordHostPause(Database db, int until) =>
+      db.transaction((tx) => _writeHostPause(tx, until));
+
+  Future<void> _writeHostPause(DatabaseExecutor db, int until) async {
+    await db.rawInsert(
+      '''INSERT INTO host_pauses(host, retry_at) VALUES(?, ?)
+      ON CONFLICT(host) DO UPDATE SET retry_at =
+      MAX(host_pauses.retry_at, excluded.retry_at)''',
+      [_collegeHost, until],
+    );
   }
 
   Future<void> run({bool manual = false}) async {
@@ -274,6 +403,11 @@ class ScheduleCheckCoordinator {
     final now = clock();
     final cutoff = now.subtract(const Duration(days: 30));
     await db.delete('days', where: 'd<?', whereArgs: [ymd(cutoff)]);
+    await db.delete(
+      'day_claims',
+      where: 'lease<=?',
+      whereArgs: [now.millisecondsSinceEpoch],
+    );
     for (final table in ['events', 'probes']) {
       await db.delete(
         table,
@@ -290,8 +424,10 @@ class ScheduleCheckCoordinator {
       final time = clock();
       if (group != _group ||
           _closed ||
-          (!manual && (!enabled || !inCheckWindow(time))))
+          (!manual && (!enabled || !inCheckWindow(time))) ||
+          await _hostPaused(tx, time)) {
         return false;
+      }
       final row = (await tx.query(
         'cycles',
         where: 'g=? AND generation=?',
@@ -317,44 +453,62 @@ class ScheduleCheckCoordinator {
         generation != store.watchGeneration ||
         (!manual && (!enabled || !inCheckWindow(clock()))))
       return;
-    String catalogue = '';
-    try {
-      final r = await boundedGet(
-        _client,
-        Uri.https('bseumtc.by', '/raspisanie'),
-        timeout: const Duration(seconds: 3),
-        maxBytes: 128 * 1024,
-        accept: 'text/plain',
-        strictPath: true,
+    final today = dateOnly(minskClock(now));
+    var days = _weekendTargets(today);
+    if (days == null) {
+      String catalogue = '';
+      try {
+        Map<String, String> response = {};
+        final r = await boundedGet(
+          _client,
+          Uri.https(_collegeHost, '/raspisanie'),
+          timeout: const Duration(seconds: 3),
+          maxBytes: 128 * 1024,
+          accept: 'text/plain',
+          strictPath: true,
+          responseHeaders: (headers) => response = headers,
+        );
+        final until = _pauseUntil(r.statusCode, response, clock());
+        if (until != null) {
+          await _recordHostPause(db, until);
+          return;
+        }
+        if (r.statusCode == 200) {
+          catalogue = utf8.decode(r.bytes, allowMalformed: true);
+        }
+      } catch (_) {
+        // Даже при недоступном каталоге проверяем известные адреса.
+      }
+      final known = await db.query(
+        'days',
+        columns: ['d'],
+        where: 'g=? AND snapshot IS NOT NULL AND d>=?',
+        whereArgs: [group, ymd(today)],
       );
-      if (r.statusCode == 200)
-        catalogue = utf8.decode(r.bytes, allowMalformed: true);
-    } catch (_) {
-      // Даже при недоступном каталоге проверяем известные адреса.
+      final documents = known
+          .map(
+            (r) =>
+                ScheduleService.urlFor(parseYmd(r['d'] as String)!).toString(),
+          )
+          .join('\n');
+      days = checkDays(now, '$catalogue\n$documents');
     }
-    final known = await db.query(
-      'days',
-      columns: ['d'],
-      where: 'g=? AND snapshot IS NOT NULL AND d>=?',
-      whereArgs: [group, ymd(minskClock(now))],
-    );
-    final documents = known
-        .map(
-          (r) => ScheduleService.urlFor(parseYmd(r['d'] as String)!).toString(),
-        )
-        .join('\n');
-    for (final day in checkDays(now, '$catalogue\n$documents')) {
+    // A single cycle does not fan out simultaneous requests to the college:
+    // each confirmed date can emit its own event as soon as its check finishes.
+    for (final day in days) {
       if (_closed ||
           group != _group ||
           generation != store.watchGeneration ||
-          (!manual && (!enabled || !inCheckWindow(clock()))))
+          (!manual && (!enabled || !inCheckWindow(clock()))) ||
+          await _hostPaused(db, clock())) {
         break;
+      }
       await check(day, automatic: !manual);
     }
   }
 
   Future<DayState> check(DateTime date, {bool automatic = false}) {
-    final key = '$_group|${ymd(date)}';
+    final key = '$_group|${store.watchGeneration}|${ymd(date)}';
     return _running.putIfAbsent(
       key,
       () => _check(dateOnly(date), automatic).whenComplete(() {
@@ -373,40 +527,98 @@ class ScheduleCheckCoordinator {
         group == _group &&
         generation == store.watchGeneration &&
         (!automatic || enabled);
-    final state = await db.transaction((tx) async {
-      final row = (await tx.query(
-        'days',
-        where: 'g=? AND d=?',
-        whereArgs: key,
-      )).firstOrNull;
-      final snap = _snapshot(row?['snapshot']);
-      final local = store.cachedSchedule(group, day);
-      final old =
-          local != null &&
-              (snap == null || local.fetchedAt.isAfter(snap.fetchedAt))
-          ? local
-          : snap;
-      DayState saved(String? note) => DayState(
-        old != null ? DayStatus.ok : DayStatus.notPublished,
-        schedule: old,
-        fromCache: old != null,
-        note: note,
-        showNote: note != null,
-      );
-      final now = clock();
-      final ms = now.millisecondsSinceEpoch;
-      final gap = ms - ((row?['attempted'] as int?) ?? 0);
-      if (!valid() || (automatic && !inCheckWindow(now))) return saved(null);
-      if (row?['generation'] == generation &&
-          gap >= 0 &&
-          (gap < (automatic ? 900000 : 4000) ||
-              ((automatic || row?['status'] == 'Сайт просит подождать') &&
-                  ((row?['retry'] as int?) ?? 0) > ms)))
-        return saved(switch (row?['status']) {
-          'Актуально' || 'Опубликовано' || 'Есть изменения' => null,
-          final String label => label,
-          _ => null,
-        });
+    DayState saved(
+      DaySchedule? old,
+      String? note, {
+      DayStatus noCache = DayStatus.notPublished,
+    }) => DayState(
+      old != null ? DayStatus.ok : noCache,
+      schedule: old,
+      fromCache: old != null,
+      note: note,
+      showNote: note != null,
+    );
+    final claim = await db.transaction<({_DayProbe? request, DayState? state})>(
+      (tx) async {
+        final row = (await tx.query(
+          'days',
+          where: 'g=? AND d=?',
+          whereArgs: key,
+        )).firstOrNull;
+        final stored = _snapshot(row?['snapshot']);
+        final snap =
+            stored != null && stored.group == group && sameDay(stored.date, day)
+            ? stored
+            : null;
+        final local = store.cachedSchedule(group, day);
+        final old =
+            local != null &&
+                (snap == null || local.fetchedAt.isAfter(snap.fetchedAt))
+            ? local
+            : snap;
+        ({_DayProbe? request, DayState? state}) stop(
+          String? note, {
+          DayStatus noCache = DayStatus.notPublished,
+        }) => (request: null, state: saved(old, note, noCache: noCache));
+        final now = clock();
+        final ms = now.millisecondsSinceEpoch;
+        final gap = ms - ((row?['attempted'] as int?) ?? 0);
+        if (!valid() || (automatic && !inCheckWindow(now))) return stop(null);
+        if (await _hostPaused(tx, now)) {
+          return stop(_hostPauseLabel, noCache: DayStatus.error);
+        }
+        if (row?['generation'] == generation &&
+            gap >= 0 &&
+            (gap < (automatic ? checkPeriod.inMilliseconds : 4000) ||
+                ((automatic || row?['status'] == _hostPauseLabel) &&
+                    ((row?['retry'] as int?) ?? 0) > ms))) {
+          return stop(switch (row?['status']) {
+            'Актуально' || 'Опубликовано' || 'Есть изменения' => null,
+            final String label => label,
+            _ => null,
+          });
+        }
+        final other = (await tx.query(
+          'day_claims',
+          where: 'g=? AND d=? AND generation=? AND lease>?',
+          whereArgs: [...key, generation, ms],
+        )).firstOrNull;
+        if (other != null) {
+          return stop('Расписание уже проверяется', noCache: DayStatus.error);
+        }
+        final lease = ms + const Duration(seconds: 25).inMilliseconds;
+        await tx.insert('day_claims', {
+          'g': group,
+          'd': ymd(day),
+          'generation': generation,
+          'lease': lease,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        return (
+          request: (
+            row: row,
+            snapshot: snap,
+            cached: old,
+            started: now,
+            lease: lease,
+          ),
+          state: null,
+        );
+      },
+    );
+    if (claim.state case final state?) return state;
+    final probe = claim.request!;
+    final row = probe.row;
+    final snap = probe.snapshot;
+    final old = probe.cached;
+    final now = probe.started;
+    final ms = now.millisecondsSinceEpoch;
+    final claimKey = [...key, generation, probe.lease];
+    const claimWhere = 'g=? AND d=? AND generation=? AND lease=?';
+    late final DayState state;
+    try {
+      if (!valid() || !(await stillCurrent?.call() ?? true)) {
+        return saved(old, null);
+      }
       final headers = <String, String>{
         'Cache-Control': 'no-cache',
         if (snap != null && row?['etag'] != null)
@@ -430,7 +642,11 @@ class ScheduleCheckCoordinator {
         status = 0;
         res = await _service.checkedDownload(day, {}, response);
       }
-      if (!valid() || !(await stillCurrent?.call() ?? true)) return saved(null);
+      final hostRetry = _pauseUntil(status, meta, clock());
+      if (hostRetry != null) await _recordHostPause(db, hostRetry);
+      if (!valid() || !(await stillCurrent?.call() ?? true)) {
+        return saved(old, null);
+      }
       final slots = status == 304
           ? snap?.slots
           : res.status == FetchStatus.ok && res.dateVerified && res.page != null
@@ -448,129 +664,144 @@ class ScheduleCheckCoordinator {
               res.dateVerified &&
               slots?.isEmpty == true);
       final previous = row?['generation'] == generation;
-      final changed =
-          good &&
-          snap != null &&
-          compareScheduleSlots(snap.slots, slots).isNotEmpty;
-      // Сначала известные дни формируют тихую базу. Новая дата может
-      // появиться в каталоге впервые уже после включения наблюдения.
-      final cycle = (await tx.query(
-        'cycles',
-        where: 'g=? AND generation=?',
-        whereArgs: [group, generation],
-      )).firstOrNull;
-      final pastBaseline =
-          cycle != null && cycle['attempted'] != cycle['started'];
-      final published =
-          good &&
-          snap == null &&
-          old == null &&
-          ((previous && row?['success'] != null) ||
-              (row == null && pastBaseline));
-      final fresh = good
-          ? recordVerifiedSchedule(
-              DaySchedule(
-                date: day,
-                group: group,
-                slots: slots,
-                fetchedAt: clock(),
-              ),
-              snap ?? local,
-            )
-          : null;
-      final label = changed
-          ? 'Есть изменения'
-          : published
-          ? 'Опубликовано'
-          : good
-          ? 'Актуально'
-          : absent && old == null
-          ? 'Ещё не опубликовано'
-          : status == 429
-          ? 'Сайт просит подождать'
-          : res.status == FetchStatus.offline
-          ? 'Нет связи'
-          : 'Не удалось подтвердить расписание';
-      final failures = good || (absent && old == null)
-          ? 0
-          : ((row?['failures'] as int?) ?? 0) + 1;
-      int retry = 0;
-      if (status == 429) {
-        final raw = meta['retry-after'] ?? '';
-        retry = ms + 1000 * (int.tryParse(raw) ?? 900).clamp(1, 86400);
-        try {
-          retry = HttpDate.parse(raw).millisecondsSinceEpoch;
-        } catch (_) {}
-      } else if (failures >= 2) {
-        retry = ms + 900000 * (1 << failures.clamp(1, 3));
-      }
-      await tx.insert('days', {
-        'g': group,
-        'd': ymd(day),
-        'generation': generation,
-        'attempted': ms,
-        'status': label,
-        'success': good || (absent && old == null)
-            ? clock().millisecondsSinceEpoch
-            : previous
-            ? row!['success']
-            : null,
-        'snapshot': fresh != null
-            ? jsonEncode(fresh.toJson())
-            : row?['snapshot'] ??
-                  (old == null ? null : jsonEncode(old.toJson())),
-        'etag': good && status != 304 ? meta['etag'] : row?['etag'],
-        'modified': good && status != 304
-            ? meta['last-modified']
-            : row?['modified'],
-        'failures': failures,
-        'retry': retry,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-      await tx.insert('probes', {
-        'g': group,
-        'at': ms,
-        'elapsed': watch.elapsedMilliseconds,
-        'background': background ? 1 : 0,
-        'automatic': automatic ? 1 : 0,
-        'lag': automatic
-            ? (ms - minskInstant(minskClock(now), 600).millisecondsSinceEpoch) %
-                  checkPeriod.inMilliseconds
-            : null,
-        'status': label,
-      });
-      if (enabled &&
-          ((previous && changed) || published) &&
-          dayDiff(day, minskClock(now)) >= 0) {
-        await tx.update(
-          'events',
-          {'pending': 0},
-          where: 'g=? AND d=?',
-          whereArgs: key,
-        );
-        await tx.insert('events', {
+      final differences = good && snap != null
+          ? compareScheduleSlots(snap.slots, slots)
+          : const <LessonChange>[];
+      final changed = differences.isNotEmpty;
+      // Сеть и парсер уже завершены. Фиксируем результат только если
+      // запрос не устарел и другой isolate не перехватил истёкший lease.
+      state = await db.transaction((tx) async {
+        final owns = (await tx.query(
+          'day_claims',
+          where: claimWhere,
+          whereArgs: claimKey,
+        )).isNotEmpty;
+        if (!valid() || !owns) return saved(old, null);
+        final cycle = (await tx.query(
+          'cycles',
+          where: 'g=? AND generation=?',
+          whereArgs: [group, generation],
+        )).firstOrNull;
+        final pastBaseline =
+            cycle != null && cycle['attempted'] != cycle['started'];
+        final published =
+            good &&
+            snap == null &&
+            old == null &&
+            ((automatic &&
+                    (_weekendTargets(dateOnly(minskClock(now)))
+                            ?.any((target) => sameDay(target, day)) ??
+                        false)) ||
+                (previous && row?['success'] != null) ||
+                (row == null && pastBaseline));
+        final fresh = good
+            ? recordVerifiedSchedule(
+                DaySchedule(
+                  date: day,
+                  group: group,
+                  slots: slots,
+                  fetchedAt: clock(),
+                ),
+                snap,
+              )
+            : null;
+        final label = changed
+            ? 'Есть изменения'
+            : published
+            ? 'Опубликовано'
+            : good
+            ? 'Актуально'
+            : absent && old == null
+            ? 'Ещё не опубликовано'
+            : hostRetry != null
+            ? _hostPauseLabel
+            : res.status == FetchStatus.offline
+            ? 'Нет связи'
+            : 'Не удалось подтвердить расписание';
+        final failures = good || (absent && old == null)
+            ? 0
+            : ((row?['failures'] as int?) ?? 0) + 1;
+        final retry =
+            hostRetry ??
+            (failures >= 2
+                ? ms + checkPeriod.inMilliseconds * (1 << failures.clamp(1, 3))
+                : 0);
+        await tx.insert('days', {
           'g': group,
           'd': ymd(day),
+          'generation': generation,
+          'attempted': ms,
+          'status': label,
+          'success': good || (absent && old == null)
+              ? clock().millisecondsSinceEpoch
+              : previous
+              ? row!['success']
+              : null,
+          // The last UI cache may still render offline, but only the
+          // date-verified coordinator fetch can seed a notification baseline.
+          'snapshot': fresh != null
+              ? jsonEncode(fresh.toJson())
+              : snap != null
+              ? row!['snapshot']
+              : null,
+          'etag': good && status != 304 ? meta['etag'] : row?['etag'],
+          'modified': good && status != 304
+              ? meta['last-modified']
+              : row?['modified'],
+          'failures': failures,
+          'retry': retry,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await tx.insert('probes', {
+          'g': group,
           'at': ms,
-          'changed': changed ? 1 : 0,
-          'amount': changed
-              ? compareScheduleSlots(snap.slots, slots).length
-              : slots.length,
-          'pending': automatic ? generation : 0,
-          'detected': clock().millisecondsSinceEpoch,
+          'elapsed': watch.elapsedMilliseconds,
+          'background': background ? 1 : 0,
+          'automatic': automatic ? 1 : 0,
+          'lag': automatic
+              ? (ms -
+                        minskInstant(
+                          minskClock(now),
+                          600,
+                        ).millisecondsSinceEpoch) %
+                    checkPeriod.inMilliseconds
+              : null,
+          'status': label,
         });
-      }
-      if (fresh != null) return DayState(DayStatus.ok, schedule: fresh);
-      if (old != null)
-        return saved('$label · сохранено в ${hhmm(old.fetchedAt)}');
-      return DayState(
-        absent
-            ? DayStatus.notPublished
-            : res.status == FetchStatus.offline
-            ? DayStatus.offline
-            : DayStatus.error,
-        note: label,
-      );
-    });
+        if (enabled &&
+            fresh != null &&
+            ((previous && changed) || published) &&
+            dayDiff(day, minskClock(now)) >= 0) {
+          await tx.update(
+            'events',
+            {'pending': 0},
+            where: 'g=? AND d=?',
+            whereArgs: key,
+          );
+          await tx.insert('events', {
+            'g': group,
+            'd': ymd(day),
+            'at': ms,
+            'changed': changed ? 1 : 0,
+            'amount': changed ? differences.length : fresh.slots.length,
+            'pending': automatic ? generation : 0,
+            'detected': clock().millisecondsSinceEpoch,
+          });
+        }
+        if (fresh != null) return DayState(DayStatus.ok, schedule: fresh);
+        if (old != null)
+          return saved(old, '$label · сохранено в ${hhmm(old.fetchedAt)}');
+        return DayState(
+          absent
+              ? DayStatus.notPublished
+              : res.status == FetchStatus.offline
+              ? DayStatus.offline
+              : DayStatus.error,
+          note: label,
+        );
+      });
+    } finally {
+      await db.delete('day_claims', where: claimWhere, whereArgs: claimKey);
+    }
     if (valid()) {
       _apply(state.schedule);
       await _send(db);

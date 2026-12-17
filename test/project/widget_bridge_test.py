@@ -24,9 +24,53 @@ class WidgetBridgeTest(unittest.TestCase):
                 for _ in range(2):
                     install.ios()
                     swift = delegate.read_text()
-                    self.assertEqual(swift.count('WidgetBridge.register(engineBridge.pluginRegistry)'), 1)
+                    self.assertEqual(
+                        swift.count('WidgetBridge.register(engineBridge.pluginRegistry, foreground: true)'), 1,
+                    )
+                    self.assertEqual(swift.count('invokeMethod("routeAvailable", arguments: nil)'), 1)
+                    self.assertNotIn('WidgetBridge.register(registry, foreground: true)', swift)
                     self.assertEqual(swift.count('WidgetBridge.register(registry)'), 1)
                     self.assertEqual(swift.count('WorkmanagerPlugin.registerPeriodicTask('), 1)
                     info = plistlib.loads((runner/'Info.plist').read_bytes())
                     self.assertEqual(info['BGTaskSchedulerPermittedIdentifiers'], ['eugggeneee.journal.schedule'])
                     self.assertEqual(info['UIBackgroundModes'], ['fetch'])
+
+    def test_android_foreground_intent_notifies_after_storing_route_once(self):
+        widgets = Path(__file__).resolve().parents[2] / 'scripts/widgets'
+        source = widgets.parents[1]
+        with patch.object(sys, 'path', [os.fspath(widgets), *sys.path]):
+            import install
+        with tempfile.TemporaryDirectory() as tmp, patch.object(install, 'ROOT', Path(tmp)):
+            import shutil
+            root = Path(tmp)
+            main = root / 'android/app/src/main'
+            activity = main / 'kotlin/eugggeneee/journal/MainActivity.kt'
+            activity.parent.mkdir(parents=True)
+            (main / 'res').mkdir()
+            (root / 'android/app/build.gradle.kts').write_text('plugins {}\n')
+            activity.write_text(
+                'class MainActivity : FlutterActivity() {\n'
+                '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n'
+                '        super.configureFlutterEngine(flutterEngine)\n'
+                '    }\n'
+                '}\n',
+            )
+            (main / 'AndroidManifest.xml').write_text(
+                '<manifest><application android:name="${applicationName}"></application></manifest>',
+            )
+            fonts = root / 'assets/fonts'
+            fonts.mkdir(parents=True)
+            shutil.copy(
+                source / 'assets/fonts/JournalTimerDigits-Regular.ttf',
+                fonts / 'JournalTimerDigits-Regular.ttf',
+            )
+            with patch.object(install, 'resources'):
+                for _ in range(2):
+                    install.android()
+                    kotlin = activity.read_text()
+                    self.assertEqual(kotlin.count('Widgets.notifyRoute(flutterEngine, intent)'), 1)
+                    self.assertEqual(kotlin.count('Widgets.bind(this, flutterEngine)'), 1)
+                    self.assertLess(kotlin.index('setIntent(intent)'), kotlin.index('Widgets.notifyRoute'))
+                    generated = (activity.parent / 'Widgets.kt').read_text()
+                    self.assertIn('invokeMethod("routeAvailable", null)', generated)
+                    self.assertIn('activity.intent?.removeExtra(route)', generated)

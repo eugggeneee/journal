@@ -134,6 +134,72 @@ void main() {
     },
   );
 
+  testWidgets('Три даты и новое изменение получают разные системные ID', (
+    t,
+  ) async {
+    sync.dispose();
+    sync = NotificationSync(store, clock: () => DateTime.utc(2026, 12, 17, 7));
+    store.setAlerts(check: true);
+    final events = [
+      (id: 11, day: DateTime(2026, 12, 18), changed: false, count: 4),
+      (id: 12, day: DateTime(2026, 12, 19), changed: false, count: 3),
+      (id: 13, day: DateTime(2026, 12, 21), changed: false, count: 5),
+      (id: 14, day: DateTime(2026, 12, 18), changed: true, count: 1),
+    ];
+    for (final (index, subject) in [
+      'Математика',
+      'Литература',
+      'Физика',
+    ].indexed) {
+      store.putSchedule(
+        DaySchedule(
+          date: events[index].day,
+          group: '0000',
+          slots: [
+            LessonSlot(
+              number: 1,
+              entries: [
+                LessonEntry(
+                  subject: subject,
+                  room: '214',
+                  teacher: 'Преподаватель',
+                ),
+              ],
+            ),
+          ],
+          fetchedAt: DateTime.utc(2026, 12, 17, 7),
+        ),
+      );
+    }
+    granted = false;
+    await expectLater(sync.publish(events.first), throwsStateError);
+    expect(calls.where((c) => c.method == 'show'), isEmpty);
+    granted = true;
+    for (final event in [...events, events.last]) {
+      await sync.publish(event);
+    }
+    final shown = calls.where((c) => c.method == 'show').toList();
+    expect(shown.map((c) => c.arguments['id']), [
+      800000011,
+      800000012,
+      800000013,
+      800000014,
+      800000014,
+    ]);
+    expect(shown.first.arguments['body'], contains('Пт, 18 декабря'));
+    expect(shown[1].arguments['body'], contains('Сб, 19 декабря'));
+    expect(shown[2].arguments['body'], contains('Пн, 21 декабря'));
+    expect(shown[3].arguments['title'], 'Расписание изменилось');
+    String expanded(MethodCall c) =>
+        c.arguments['platformSpecifics']['styleInformation']['bigText']
+            as String;
+    expect(expanded(shown[0]), contains('Математика · каб. 214'));
+    expect(expanded(shown[0]), isNot(contains('Физика')));
+    expect(expanded(shown[1]), contains('Литература'));
+    expect(expanded(shown[2]), contains('Физика'));
+    expect(shown[0].arguments['payload'], endsWith(':2026-12-18'));
+  });
+
   testWidgets('Сбой одного события не блокирует остальные, повтор без дублей', (
     t,
   ) async {
@@ -221,6 +287,9 @@ void main() {
           ),
         ),
       );
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(find.text('Начало пары'), 160);
+      await t.ensureVisible(find.text('Начало пары'));
       await t.pumpAndSettle();
       await t.tap(find.text('Начало пары'));
       await t.pumpAndSettle();

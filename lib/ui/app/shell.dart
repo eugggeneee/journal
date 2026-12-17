@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
@@ -99,6 +101,30 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (schedule != null) showScheduleChanges(context, schedule, store);
   }
 
+  bool _readingWidget = false;
+  bool _checkWidgetAgain = false;
+
+  void _widgetRouteAvailable() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_readWidgetRoutes());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _readWidgetRoutes() async {
+    _checkWidgetAgain = true;
+    if (_readingWidget) return;
+    _readingWidget = true;
+    try {
+      while (mounted && _checkWidgetAgain) {
+        _checkWidgetAgain = false;
+        await _openWidget();
+      }
+    } finally {
+      _readingWidget = false;
+    }
+  }
+
   Future<void> _openWidget() async {
     String? key;
     try {
@@ -171,14 +197,16 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WidgetSync.routeAvailable.addListener(_widgetRouteAvailable);
+    WidgetSync.listenForRoutes();
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        _openWidget();
+        unawaited(_readWidgetRoutes());
         _checkRelease();
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _openWidget();
+      if (mounted) unawaited(_readWidgetRoutes());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkRelease());
   }
@@ -232,6 +260,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    WidgetSync.routeAvailable.removeListener(_widgetRouteAvailable);
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _alerts?.showingDay = null;

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:journal/core/dates.dart';
+import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/check_coordinator.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
@@ -69,6 +70,7 @@ void main() {
       database: db,
       deliver: (e) async {
         sent.add(e);
+        return true;
       },
       client: MockClient((req) async {
         requests.add(req);
@@ -98,22 +100,170 @@ void main() {
       ).toUtc(),
       DateTime.utc(2027, 1, 1, 7),
     );
-    final fri = DateTime.utc(2026, 12, 18, 8);
-    expect(checkDays(fri, '').last.weekday, DateTime.monday);
-    expect(
-      checkDays(
-        fri,
-        '19;https://bseumtc.by/schedule/public/rasp/PODNAM 19_12.htm',
-      ).last.weekday,
-      DateTime.saturday,
-    );
+    const catalogue =
+        '19;https://bseumtc.by/schedule/public/rasp/PODNAM 19_12.htm';
+    for (final (instant, expected) in [
+      (
+        DateTime.utc(2026, 12, 16, 21),
+        ['2026-12-18', '2026-12-19', '2026-12-21'],
+      ),
+      (
+        DateTime.utc(2026, 12, 17, 7),
+        ['2026-12-18', '2026-12-19', '2026-12-21'],
+      ),
+      (
+        DateTime.utc(2026, 12, 18, 8),
+        ['2026-12-18', '2026-12-19', '2026-12-21'],
+      ),
+      (DateTime.utc(2026, 12, 19, 8), ['2026-12-21']),
+      (
+        DateTime.utc(2026, 12, 31, 8),
+        ['2027-01-01', '2027-01-02', '2027-01-04'],
+      ),
+    ]) {
+      expect(checkTargetDays(instant).map(ymd), expected);
+      expect(checkDays(instant, '').map(ymd), expected);
+      expect(checkDays(instant, catalogue).map(ymd), expected);
+    }
   });
+  test(
+    'Чт/Пт — три отдельных события, Сб — только Пн, каталог не нужен',
+    () async {
+      now = DateTime.utc(2026, 12, 17, 7);
+      final dates = [
+        DateTime(2026, 12, 18),
+        DateTime(2026, 12, 19),
+        DateTime(2026, 12, 21),
+      ];
+      final urls = dates.map(ScheduleService.urlFor).toList();
+      String format(DateTime date) =>
+          '${two(date.day)}.${two(date.month)}.${two(date.year % 100)}';
+
+      reply = (_) => http.Response('', 404);
+      await check.run();
+      expect(requests.map((r) => r.url), urls);
+      expect(sent, isEmpty);
+      expect((await check.records(days: dates)).map((r) => r.day), dates);
+      expect((await check.records(days: [dates.last])).single.day, dates.last);
+      expect(await check.records(days: []), isEmpty);
+
+      now = now.add(checkPeriod);
+      reply = (r) {
+        final i = urls.indexOf(r.url);
+        if (i == 1) return ok('Неправильный год', date: '19.12.25');
+        return ok('Опубликовано ${i + 1}', date: format(dates[i]));
+      };
+      await check.run();
+      expect(requests.skip(3).map((r) => r.url), urls);
+      expect(sent.map((e) => e.day), [dates.first, dates.last]);
+      expect(sent.every((e) => !e.changed), isTrue);
+      expect(store.cachedSchedule('6312', dates[1]), isNull);
+
+      now = DateTime.utc(2026, 12, 18, 7);
+      reply = (r) => r.url == urls[1]
+          ? ok('Пары в субботу', date: format(dates[1]))
+          : http.Response('', 304);
+      await check.run();
+      expect(requests.skip(6).map((r) => r.url), urls);
+      expect(sent.map((e) => e.day), [dates.first, dates.last, dates[1]]);
+      expect(sent.map((e) => e.id).toSet(), hasLength(3));
+
+      now = DateTime.utc(2026, 12, 19, 7);
+      reply = (_) => http.Response('', 304);
+      await check.run();
+      expect(requests.skip(9).map((r) => r.url), [urls.last]);
+      expect(sent, hasLength(3));
+      final history = await check.history();
+      expect(history.map((e) => e.day).toSet(), dates.toSet());
+      expect(history.every((e) => !e.changed), isTrue);
+    },
+  );
+
+  test(
+    'Пауза 429 на одной дате действует на весь хост и ручные проверки',
+    () async {
+      now = DateTime.utc(2026, 12, 17, 7);
+      final dates = checkTargetDays(now);
+      final urls = dates.map(ScheduleService.urlFor).toList();
+      reply = (_) => http.Response('', 429, headers: {'retry-after': '2400'});
+      await check.run();
+      expect(requests.map((r) => r.url), [urls.first]);
+      expect(sent, isEmpty);
+      now = now.add(checkPeriod);
+      final blocked = await check.check(dates.last);
+      expect(blocked.status, DayStatus.error);
+      expect(blocked.note, 'Сайт просит подождать');
+      await check.run();
+      expect(requests, hasLength(1));
+
+      now = now.add(const Duration(minutes: 25));
+      reply = (_) => http.Response('', 404);
+      await check.run();
+      expect(requests.skip(1).map((r) => r.url), urls);
+      expect(sent, isEmpty);
+    },
+  );
+
+  test(
+    '429 каталога не ведёт к запросу расписания и не считается отсутствием',
+    () async {
+      reply = (_) => http.Response('', 429, headers: {'retry-after': '1800'});
+      await check.run();
+      expect(requests.single.url.path, '/raspisanie');
+      expect(await check.records(), isEmpty);
+      final blocked = await check.check(day);
+      expect(blocked.status, DayStatus.error);
+      expect(requests, hasLength(1));
+    },
+  );
+
+  test('Офлайн-копия для экрана не становится базой уведомления', () async {
+    store.putSchedule(
+      DaySchedule(
+        date: day,
+        group: '6312',
+        slots: [
+          LessonSlot(
+            number: 1,
+            entries: [
+              LessonEntry(subject: 'Копия', room: '101', teacher: 'Тест'),
+            ],
+          ),
+        ],
+        fetchedAt: now.subtract(const Duration(hours: 1)),
+      ),
+    );
+    reply = (_) => ok('Старое расписание', date: '16.12.25');
+    final fallback = await check.check(day, automatic: true);
+    expect(fallback.fromCache, isTrue);
+    expect(fallback.schedule!.slots.single.subject, 'Копия');
+    expect((await db.query('days')).single['snapshot'], isNull);
+    now = now.add(checkPeriod);
+    reply = (_) => ok('Подтверждённое');
+    final first = await check.check(day, automatic: true);
+    expect(sent, isEmpty);
+    expect(first.schedule!.previousSlots, isNull);
+    now = now.add(checkPeriod);
+    reply = (_) => ok('Замена');
+    await check.check(day, automatic: true);
+    expect(sent.single.changed, isTrue);
+  });
+
   test('Вне окна нет запроса, ручные нажатия объединяются', () async {
     now = DateTime.utc(2026, 12, 16, 12);
     await check.run();
     expect(requests, isEmpty);
-    await Future.wait([check.check(day), check.check(day)]);
-    await check.check(day);
+    // The app's pull-to-refresh/explicit widget check calls repo.load(force: true).
+    final repo = ScheduleRepo(store)..manualCheck = check.check;
+    final refreshed = await Future.wait([
+      repo.load(day, force: true),
+      repo.load(day, force: true),
+    ]);
+    await repo.load(day, force: true);
+    expect(
+      refreshed.every((r) => r.schedule!.slots.single.subject == 'А'),
+      isTrue,
+    );
     expect(requests, hasLength(1));
     expect(requests.single.url, ScheduleService.urlFor(day));
     expect(requests.single.url.toString(), isNot(contains('6312')));
