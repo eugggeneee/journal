@@ -47,7 +47,11 @@ struct WidgetRefreshTest {
         let hidden = Core.parse(fixture, scope: config("6312", rooms: false).scope(days[0].date)!)!
         assert(hidden.allSatisfy(\.room.isEmpty))
         let subgroup = Core.parse(fixture, scope: config("6492").scope(days[0].date)!)!
-        assert(subgroup.contains { $0.subject.contains(" / ") })
+        assert(subgroup.map(\.number) == [1,2,3])
+        assert(subgroup[0].subject == "АнглЯз" && subgroup[0].room == "110 / 310")
+        let mixed = Data("<p>30.10.26<p>│6312│1│Математика│301│А│<p>│││Физика│303│Б│".utf8)
+        let mixedSlots = Core.parse(mixed, scope: scope)
+        assert(mixedSlots?.first?.subject == "Математика / Физика" && mixedSlots?.first?.room == "301 / 303")
         assert(Core.parse(fixture, scope: config("99999").scope(days[0].date)!) == nil)
         assert(Core.parse(Data(repeating: 65, count: Core.maxBytes + 1), scope: scope) == nil)
         assert(Core.parse(Data("<p>30.10.26<p>01.11.26<p>│6312│1│Математика│301│Преподаватель│".utf8), scope: scope) == nil)
