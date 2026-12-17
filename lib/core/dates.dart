@@ -42,8 +42,16 @@ DateTime? parseYmd(String s) {
   final y = int.tryParse(p[0]);
   final m = int.tryParse(p[1]);
   final d = int.tryParse(p[2]);
-  if (y == null || m == null || d == null) return null;
-  return DateTime(y, m, d);
+  if (y == null || m == null || d == null ||
+      y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) {
+    return null;
+  }
+  // DateTime нормализует 29 февраля невисокосного года и 31 апреля.
+  // В записи или резервной копии это ошибки, а не перенос на соседний день.
+  final parsed = DateTime(y, m, d);
+  return parsed.year == y && parsed.month == m && parsed.day == d
+      ? parsed
+      : null;
 }
 
 String weekdayName(DateTime d) => _weekdays[d.weekday - 1];

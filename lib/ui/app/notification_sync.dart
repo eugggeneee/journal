@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart'
+    show MissingPluginException, PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -80,7 +81,7 @@ class NotificationSync extends ChangeNotifier {
       // Не подтверждаем отправку в outbox, если ОС её не разрешает.
       throw StateError('Системное разрешение на уведомления отключено');
     }
-    if (!await current()) return false;
+    if (await _scheduleChannelMuted() || !await current()) return false;
     final deferredId = 700000000 + dayDiff(event.day, DateTime(1970));
     final quiet = store.quietHours;
     final at = quiet ? afterQuiet(now) : now;
@@ -145,6 +146,22 @@ class NotificationSync extends ChangeNotifier {
     if (android != null) return await android.areNotificationsEnabled() == true;
     final apple = await _ios?.checkPermissions();
     return apple?.isEnabled == true || apple?.isProvisionalEnabled == true;
+  }
+
+  Future<bool> _scheduleChannelMuted() async {
+    try {
+      final channels = await _android?.getNotificationChannels();
+      return channels?.any(
+            (channel) =>
+                channel.id == 'schedule' &&
+                channel.importance == Importance.none,
+          ) ??
+          false;
+    } on PlatformException {
+      return false; // Каналы отсутствуют на старых версиях Android.
+    } on MissingPluginException {
+      return false;
+    }
   }
 
   String _scheduleLine(DateTime day, int position, List<String> options) {

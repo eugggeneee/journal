@@ -19,6 +19,12 @@ class _CheckStub extends ScheduleCheckCoordinator {
   int manualRuns = 0;
 
   @override
+  Future<List<CheckEvent>> history() async => [];
+
+  @override
+  Future<String> report() async => throw StateError('unavailable');
+
+  @override
   Future<List<CheckRecord>> records({Iterable<DateTime>? days}) async {
     queried = days?.toList() ?? [];
     reads++;
@@ -50,6 +56,82 @@ class _SyncStub extends NotificationSync {
 }
 
 void main() {
+  testWidgets('Ошибка копирования статистики оставляет историю открытой', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    store.settings.group = '0000';
+    store.settings.onboarded = true;
+    final sync = _SyncStub(
+      store,
+      _CheckStub(store, () => DateTime.utc(2026, 12, 19, 8)),
+    );
+    addTearDown(store.dispose);
+    addTearDown(sync.dispose);
+    await tester.pumpWidget(
+      StoreScope(
+        store: store,
+        repo: ScheduleRepo(store),
+        alerts: sync,
+        child: const MaterialApp(home: AlertSettingsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('История расписания'), 140);
+    await tester.tap(find.text('История расписания'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Скопировать статистику проверок'));
+    await tester.pumpAndSettle();
+    expect(find.text('Не удалось скопировать статистику'), findsOneWidget);
+    expect(find.text('Публикаций и замен пока нет'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('При запрете доставки очередь отделена от плана Journal', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    store.settings.group = '0000';
+    store.settings.onboarded = true;
+    store.setAlerts(lessons: true);
+    final sync = _SyncStub(
+      store,
+      _CheckStub(store, () => DateTime.utc(2026, 12, 19, 8)),
+    )..status = AlertStatus.blocked;
+    addTearDown(store.dispose);
+    addTearDown(sync.dispose);
+    await tester.pumpWidget(
+      StoreScope(
+        store: store,
+        repo: ScheduleRepo(store),
+        alerts: sync,
+        child: const MaterialApp(home: AlertSettingsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Предстоящие напоминания'), 140);
+    await tester.tap(find.text('Предстоящие напоминания'));
+    await tester.pumpAndSettle();
+    expect(find.text('План Journal · время телефона'), findsOneWidget);
+    expect(
+      find.textContaining('Система не разрешила доставку'),
+      findsOneWidget,
+    );
+    sync.status = AlertStatus.ready;
+    sync.checked();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Система не разрешила доставку'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Отдельные даты, актуальность и запрос разрешения независимы', (
     tester,
   ) async {

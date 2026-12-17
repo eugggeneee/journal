@@ -47,6 +47,25 @@ int personalId(String key) {
 List<Reminder> reminders(AppStore store, DateTime now) {
   if (!store.onboarded || !store.hasGroup) return [];
   final result = <int, Reminder>{};
+  // Резервируем номера до фильтрации выполненных записей и выключенных
+  // категорий. Это номера транспорта, а не идентификаторы отмены.
+  final legacyPersonal = store.hasLegacyAlertSkips
+      ? <int, ({DateTime at, String route})>{}
+      : null;
+  final personalIds = <String, int>{};
+  final reserved = <int>{};
+  final keys =
+      store.personal.keys
+          .where((key) => key.startsWith('task/') || key.startsWith('mark/'))
+          .toList()
+        ..sort();
+  for (final key in keys) {
+    var id = personalId(key);
+    while (!reserved.add(id)) {
+      id++;
+    }
+    personalIds[key] = id;
+  }
   void add(
     DateTime day,
     int slot,
@@ -57,6 +76,8 @@ List<Reminder> reminders(AppStore store, DateTime now) {
   ) {
     if (!at.isAfter(now)) return;
     final id = dayDiff(day, DateTime(1970)) * 100 + slot;
+    // В прежней очереди этот запрос заменял личный при совпадении номера.
+    legacyPersonal?.remove(id);
     result[id] = (id: id, at: at, title: title, body: body, route: route);
   }
 
@@ -67,10 +88,16 @@ List<Reminder> reminders(AppStore store, DateTime now) {
     if (at == null) return;
     if (store.quietHours && store.quietPersonal) at = afterQuiet(at);
     if (!at.isAfter(now)) return;
-    int id = personalId(key);
-    while (result.containsKey(id)) {
-      id++;
+    // Точный порядок предыдущей версии: только активные openTasks по сроку
+    // и идентификатору, после них пометки в порядке хранения.
+    if (legacyPersonal != null) {
+      var legacyId = personalId(key);
+      while (legacyPersonal.containsKey(legacyId)) {
+        legacyId++;
+      }
+      legacyPersonal[legacyId] = (at: at, route: key);
     }
+    final id = personalIds[key]!;
     result[id] = (
       id: id,
       at: at,
@@ -195,11 +222,17 @@ List<Reminder> reminders(AppStore store, DateTime now) {
         }
       }
   }
-  final sorted = result.values.where((r) => !store.skipped(r.id, r.at)).toList()
-    ..sort((a, b) {
-      final byTime = a.at.compareTo(b.at);
-      return byTime == 0 ? a.id.compareTo(b.id) : byTime;
-    });
+  if (legacyPersonal != null) {
+    store.migrateLegacyPersonalAlertSkips(legacyPersonal);
+  }
+  final sorted =
+      result.values
+          .where((r) => !store.skipped(r.id, r.at, route: r.route))
+          .toList()
+        ..sort((a, b) {
+          final byTime = a.at.compareTo(b.at);
+          return byTime == 0 ? a.id.compareTo(b.id) : byTime;
+        });
   // iOS хранит до 64 запросов. Оставляем запас для системной очереди.
   return sorted.take(60).toList();
 }

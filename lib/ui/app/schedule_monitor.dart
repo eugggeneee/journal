@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -8,7 +9,9 @@ import 'package:workmanager/workmanager.dart';
 import '../../core/dates.dart';
 import '../../data/store.dart';
 import '../../logic/schedule/check_coordinator.dart';
+import '../../logic/schedule/schedule_changes.dart';
 import '../../logic/schedule/schedule_service.dart';
+import '../../logic/widget_refresh.dart';
 import 'notification_sync.dart';
 import 'widget_sync.dart';
 
@@ -30,9 +33,78 @@ Future<void> _schedule({bool ran = false}) async {
   );
 }
 
+Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
+  final request = WidgetRefreshRequest.parse(input, journalNow());
+  if (request == null) return true;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
+  final store = await AppStore.load();
+  final group = store.settings.group;
+  Future<bool> currentProfile() async {
+    await prefs.reload();
+    final live = await AppStore.load();
+    final current = live.onboarded && group == live.settings.group;
+    live.dispose();
+    return current;
+  }
+
+  final checks = ScheduleCheckCoordinator(
+    store,
+    background: true,
+    stillCurrent: currentProfile,
+  );
+  var status = 'error';
+  try {
+    if (!store.onboarded || !store.hasGroup) {
+      status = 'unavailable';
+    } else {
+      await checks.restore();
+      final old = store.cachedSchedule(group, request.day);
+      final result = await checks.check(request.day);
+      if (await currentProfile()) {
+        // Merge other days committed by another engine before publishing
+        // a whole set of widget frames. No personal data is saved here.
+        await checks.restore();
+        final fresh = store.cachedSchedule(group, request.day);
+        final differs =
+            fresh != null &&
+            (old == null ||
+                compareScheduleSlots(old.slots, fresh.slots).isNotEmpty);
+        status = widgetRefreshStatus(result, changed: differs);
+        if (result.schedule != null && await currentProfile()) {
+          final latest = await AppStore.load();
+          final merged = ScheduleCheckCoordinator(latest, background: true);
+          try {
+            await merged.restore();
+            if (latest.settings.group == group && await currentProfile()) {
+              await WidgetSync.writeBackground(latest);
+            }
+          } finally {
+            merged.dispose();
+            latest.dispose();
+          }
+        }
+      }
+    }
+  } catch (_) {
+    status = 'error';
+  } finally {
+    try {
+      await prefs.setString(request.key, jsonEncode(request.result(status)));
+    } finally {
+      checks.dispose();
+      store.dispose();
+    }
+  }
+  return true;
+}
+
 @pragma('vm:entry-point')
 void scheduleDispatcher() {
-  Workmanager().executeTask((name, _) async {
+  Workmanager().executeTask((name, input) async {
+    if (Platform.isAndroid && name == WidgetRefreshRequest.taskName) {
+      return _refreshWidget(input);
+    }
     if (name != _name) return true;
     if (Platform.isAndroid && !inCheckWindow(journalNow())) return true;
     final prefs = await SharedPreferences.getInstance();
@@ -102,9 +174,30 @@ class ScheduleMonitor {
   bool _again = false;
   (bool, String, int)? _last;
   Future<void> _jobs = Future.value();
+  Future<void>? _dispatcher;
+
+  Future<void> _initDispatcher() async {
+    try {
+      await (_dispatcher ??= Workmanager().initialize(scheduleDispatcher));
+    } catch (_) {
+      _dispatcher = null;
+      rethrow;
+    }
+  }
 
   void start() {
     repo.manualCheck = (day) => checks.check(day);
+    if (Platform.isAndroid) {
+      unawaited(_restoreFromWidget());
+      // The widget must work even when automated timetable checks are off.
+      _jobs = _jobs.then((_) async {
+        try {
+          await _initDispatcher();
+        } catch (_) {
+          // A later Android foreground event can retry initialization.
+        }
+      });
+    }
     store.addListener(_settings);
     _settings();
   }
@@ -120,7 +213,7 @@ class ScheduleMonitor {
     _jobs = _jobs.then((_) async {
       if (_disposed || _last != state) return;
       try {
-        await Workmanager().initialize(scheduleDispatcher);
+        await _initDispatcher();
         if (state.$1) {
           await _schedule(ran: inCheckWindow(journalNow()));
           if (Platform.isIOS) {
@@ -168,12 +261,33 @@ class ScheduleMonitor {
     }
   }
 
+  Future<void> _restoreFromWidget() async {
+    if (_disposed || !store.hasGroup) return;
+    try {
+      // A manual widget refresh can use this file even when the automatic
+      // schedule watch is disabled. Pick up its verified dates before
+      // rebuilding app-owned widget frames on resume.
+      await checks.restore();
+    } catch (_) {
+      // The current app cache is still available.
+    }
+  }
+
   void foreground(bool value) {
     _active = value;
     _timer?.cancel();
     if (value) {
       unawaited(_tick());
       if (Platform.isIOS && checks.enabled) unawaited(_permission());
+      if (Platform.isAndroid) unawaited(_restoreFromWidget());
+      if (Platform.isAndroid && _dispatcher == null) {
+        _jobs = _jobs.then((_) async {
+          if (_disposed) return;
+          try {
+            await _initDispatcher();
+          } catch (_) {}
+        });
+      }
     }
   }
 

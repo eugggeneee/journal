@@ -48,6 +48,57 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     }
   }
 
+  Future<void> _copyCheckReport(
+    BuildContext sheetContext,
+    NotificationSync sync,
+  ) async {
+    try {
+      final report = await sync.checks.report();
+      if (!sheetContext.mounted) return;
+      await Clipboard.setData(ClipboardData(text: report));
+      if (sheetContext.mounted) {
+        showNote(
+          ScaffoldMessenger.of(sheetContext),
+          'Скопировано без содержимого дневника',
+        );
+      }
+    } catch (_) {
+      if (sheetContext.mounted) {
+        showProblem(
+          ScaffoldMessenger.of(sheetContext),
+          'Не удалось скопировать статистику',
+        );
+      }
+    }
+  }
+
+  Future<void> _clearCheckHistory(
+    BuildContext sheetContext,
+    NotificationSync sync,
+  ) async {
+    final confirmed = await _confirmSettingsAction(
+      sheetContext,
+      icon: Icons.delete_outline_rounded,
+      title: 'Очистить историю?',
+      message:
+          'Записи о проверках и изменениях будут удалены с этого устройства. '
+          'Сохранённое расписание останется.',
+      confirmLabel: 'Очистить',
+    );
+    if (!confirmed || !sheetContext.mounted) return;
+    try {
+      await sync.checks.clearHistory();
+      if (sheetContext.mounted) Navigator.pop(sheetContext);
+    } catch (_) {
+      if (sheetContext.mounted) {
+        showProblem(
+          ScaffoldMessenger.of(sheetContext),
+          'Не удалось очистить историю',
+        );
+      }
+    }
+  }
+
   Future<void> _log(NotificationSync sync) async {
     try {
       final events = await sync.checks.history();
@@ -75,22 +126,11 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                 },
               ),
             TextButton(
-              onPressed: () async {
-                final report = await sync.checks.report();
-                await Clipboard.setData(ClipboardData(text: report));
-                if (ctx.mounted)
-                  showNote(
-                    ScaffoldMessenger.of(ctx),
-                    'Скопировано без содержимого дневника',
-                  );
-              },
+              onPressed: () => _copyCheckReport(ctx, sync),
               child: const Text('Скопировать статистику проверок'),
             ),
             TextButton(
-              onPressed: () async {
-                await sync.checks.clearHistory();
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
+              onPressed: () => _clearCheckHistory(ctx, sync),
               child: const Text('Очистить историю'),
             ),
           ],
@@ -107,16 +147,30 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     showAdaptiveSheet<void>(
       context,
       (ctx) => ListenableBuilder(
-        listenable: store,
+        listenable: Listenable.merge([store, sync]),
         builder: (_, _) {
           final items = reminders(
             store,
             journalNow(),
           ).take(Theme.of(ctx).platform == TargetPlatform.iOS ? 48 : 60);
+          final delivery = switch (sync.status) {
+            AlertStatus.blocked =>
+              'Система не разрешила доставку. Настроенное время сохранено.',
+            AlertStatus.failed =>
+              'Не удалось обновить очередь устройства. Показан план Journal.',
+            _ => sync.deliveryNotice,
+          };
           return SheetScaffold(
             title: 'Предстоящие напоминания',
-            subtitle: 'По времени телефона',
+            subtitle: 'План Journal · время телефона',
             children: [
+              if (delivery != null)
+                SettingsTile(
+                  plain: true,
+                  icon: Icons.info_outline_rounded,
+                  title: 'Доставка',
+                  subtitle: delivery,
+                ),
               if (items.isEmpty) const Text('Нет предстоящих напоминаний'),
               for (final r in items)
                 ListTile(
@@ -129,7 +183,8 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                   trailing: IconButton(
                     icon: const Icon(Icons.notifications_off_outlined),
                     tooltip: 'Отменить напоминание',
-                    onPressed: () => store.skipAlert(r.id, r.at),
+                    onPressed: () =>
+                        store.skipAlert(r.id, r.at, route: r.route),
                   ),
                 ),
             ],
@@ -635,14 +690,20 @@ class _AlertDeliveryTile extends StatelessWidget {
               'проверьте системные настройки Journal.',
           requestPermission,
         ),
+        AlertStatus.approximate when first == null => (
+          'Нет запланированных напоминаний',
+          'Не нужно разрешать точное время, пока список пуст.',
+          null,
+        ),
         AlertStatus.approximate => (
           'Возможна задержка',
           'Android может задержать напоминания. Можно разрешить точные напоминания.',
           requestExact,
         ),
         AlertStatus.off => (
-          'Уведомления не настроены',
-          'Выберите нужные напоминания ниже или отправьте пробное.',
+          'Нет включённых уведомлений',
+          'Разрешение устройства не включает категории автоматически. '
+              'Выберите нужные напоминания в Journal.',
           null,
         ),
         AlertStatus.ready => (

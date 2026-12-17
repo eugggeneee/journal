@@ -25,10 +25,16 @@ class JournalApplication : android.app.Application() {
         super.onCreate()
         val p=getSharedPreferences("FlutterSharedPreferences",Context.MODE_PRIVATE)
         val listener=SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
-            if(key=="flutter.backgroundWidgets") {
-                val data=prefs.getString(key,null) ?: return@OnSharedPreferenceChangeListener
-                getSharedPreferences("journal.widgets",Context.MODE_PRIVATE).edit().putString("data",data).apply()
-                Widgets.enqueue(this) {}
+            when {
+                key == "flutter.backgroundWidgets" -> {
+                    val data=prefs.getString(key,null) ?: return@OnSharedPreferenceChangeListener
+                    getSharedPreferences("journal.widgets",Context.MODE_PRIVATE).edit().putString("data",data).apply()
+                    Widgets.enqueue(this) {}
+                }
+                key?.startsWith(WidgetRefresh.RESULT_PREFIX) == true -> {
+                    val value=prefs.getString(key,null) ?: return@OnSharedPreferenceChangeListener
+                    WidgetRefresh.result(this,key.removePrefix(WidgetRefresh.RESULT_PREFIX),value)
+                }
             }
         }
         changed=listener
@@ -54,17 +60,17 @@ open class JournalProvider : AppWidgetProvider() {
 }
 
 object Widgets {
-    private val refreshKeys = setOf("day","tomorrow","now","next","first","remaining","bell","finish","countdown")
+    internal val refreshKeys = setOf("day","tomorrow","now","next","first","remaining","bell","finish","countdown")
     private const val route = "journal.widget"
     private fun prefs(c: Context) = c.getSharedPreferences("journal.widgets", Context.MODE_PRIVATE)
 
     // Rendering both orientations and themes must not stall Flutter or race a timer update.
     private val worker = Executors.newSingleThreadExecutor()
 
-    fun enqueue(context: Context, previousFrame: Long = -1L, complete: (Boolean) -> Unit) {
+    fun enqueue(context: Context, previousFrame: Long = -1L, onlyDay: String? = null, complete: (Boolean) -> Unit) {
         val app = context.applicationContext
         worker.execute {
-            complete(runCatching { refresh(app,previousFrame); true }.getOrDefault(false))
+            complete(runCatching { refresh(app,previousFrame,onlyDay); true }.getOrDefault(false))
         }
     }
 
@@ -101,7 +107,7 @@ object Widgets {
         }
     }
 
-    private fun refresh(c: Context, previousFrame: Long) {
+    private fun refresh(c: Context, previousFrame: Long, onlyDay: String?) {
         val mgr = AppWidgetManager.getInstance(c)
         val data = JSONObject(prefs(c).getString("data", null) ?: "{}")
         val frames = data.optJSONArray("frames")
@@ -149,6 +155,9 @@ object Widgets {
                 }
                 active = true
                 if (minuteOnly && key != "countdown") continue
+                val refreshDay = if (!locked && key in refreshKeys) WidgetRefresh.dayFor(key) else null
+                if (onlyDay != null && refreshDay != onlyDay) continue
+                val indicator = refreshDay?.let { WidgetRefresh.indicator(c,it,now) } ?: WidgetRefresh.Idle
                 val card = frame?.optJSONObject("cards")?.optJSONArray(key)
                 val until=frame?.optLong("until") ?: 0L
                 val cardLines = when {
@@ -176,10 +185,10 @@ object Widgets {
                     val art = data.optBoolean("art",true)
                     val digitsOnly = data.optBoolean("digitsOnly",false)
                     val more = data.optBoolean("more",false)
-                    val result = day.draw(c,key,lines,art,timer,locked,digitsOnly,more)
+                    val result = day.draw(c,id,key,lines,art,timer,locked,digitsOnly,more,indicator)
                     if (android.os.Build.VERSION.SDK_INT >= 31 && night != null) {
                         val darkPanel = panel(night)
-                        darkPanel.draw(c,key,lines,art,timer,locked,digitsOnly,more)
+                        darkPanel.draw(c,id,key,lines,art,timer,locked,digitsOnly,more,indicator)
                         result.setIcon(R.id.card_art,"setImageIcon",
                             Icon.createWithBitmap(day.image),Icon.createWithBitmap(darkPanel.image))
                         result.setColorInt(R.id.refresh,"setTextColor",day.foreground,darkPanel.foreground)
@@ -194,6 +203,7 @@ object Widgets {
                 mgr.updateAppWidget(id,RemoteViews(landscape,portrait))
             }
         }
+        if (onlyDay != null) return // Visual feedback never changes the normal minute-tick alarm.
         val alarm = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(c,JournalNow::class.java).setAction("journal.tick").putExtra("frame",currentFrame)
         val tick = PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -352,8 +362,8 @@ object Widgets {
             }
         }
 
-        fun draw(c:Context,key:String,lines:List<String>,showArt:Boolean,timer:Long,
-                 locked:Boolean,digitsOnly:Boolean,more:Boolean):RemoteViews {
+        fun draw(c:Context,widgetId:Int,key:String,lines:List<String>,showArt:Boolean,timer:Long,
+                 locked:Boolean,digitsOnly:Boolean,more:Boolean,indicator:WidgetRefresh.Indicator):RemoteViews {
             val rv=RemoteViews(c.packageName,R.layout.journal_widget)
             val role=when(key) {
                 "grades","calendar","recent","addGrade","bell" -> 2
@@ -485,21 +495,29 @@ object Widgets {
                 label(item.removePrefix("▸ "),pad+18,y,min(18f,step*.42f),span-19,colors[fill+1])
             }
             rv.setViewVisibility(R.id.panel,View.VISIBLE)
-            rv.setContentDescription(R.id.card_art,lines.joinToString(". "))
-            fun open(action:String):PendingIntent {
-                val intent=Intent(c,MainActivity::class.java).putExtra(route,action)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                return PendingIntent.getActivity(c,action.hashCode(),intent,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            }
             val refresh=!locked && key in refreshKeys
             val small=w<220 || h<100
-            val action=if(key=="tomorrow") "checkTomorrow" else "checkToday"
-            rv.setOnClickPendingIntent(R.id.panel,open(if(refresh && small) action else key))
-            rv.setViewVisibility(R.id.refresh,if(refresh && w>=115 && h>=85) View.VISIBLE else View.GONE)
-            if(refresh) {
+            val visible=refresh && w>=115 && h>=85
+            val description=lines.joinToString(". ")
+            rv.setContentDescription(R.id.card_art,
+                if(refresh && small && !visible) "$description. ${indicator.label}" else description)
+            fun openCard():PendingIntent {
+                val intent=Intent(c,MainActivity::class.java).putExtra(route,key)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                return PendingIntent.getActivity(c,key.hashCode(),intent,
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            }
+            val check=if(refresh) WidgetRefresh.pending(c,widgetId) else null
+            rv.setOnClickPendingIntent(R.id.panel,if(small && check!=null) check else openCard())
+            rv.setViewVisibility(R.id.refresh_target,if(visible) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.refresh,if(visible && !indicator.loading) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.refresh_progress,if(visible && indicator.loading) View.VISIBLE else View.GONE)
+            if(visible && check!=null) {
+                rv.setTextViewText(R.id.refresh,indicator.glyph)
                 rv.setTextColor(R.id.refresh,fg)
-                rv.setOnClickPendingIntent(R.id.refresh,open(action))
+                rv.setProgressBar(R.id.refresh_progress,0,0,true)
+                rv.setContentDescription(R.id.refresh_target,indicator.label)
+                rv.setOnClickPendingIntent(R.id.refresh_target,check)
             }
             return rv
         }

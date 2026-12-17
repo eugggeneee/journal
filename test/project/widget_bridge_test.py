@@ -47,6 +47,7 @@ class WidgetBridgeTest(unittest.TestCase):
             activity = main / 'kotlin/eugggeneee/journal/MainActivity.kt'
             activity.parent.mkdir(parents=True)
             (main / 'res').mkdir()
+            (root / 'android/app/build.gradle.kts').write_text('plugins {}\n')
             activity.write_text(
                 'class MainActivity : FlutterActivity() {\n'
                 '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n'

@@ -61,6 +61,21 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                 result(key)
                 return
             }
+            if call.method == "refreshConfig", let text = call.arguments as? String {
+                guard let folder = WidgetStore.file?.deletingLastPathComponent() else {
+                    result(FlutterError(code: "group", message: nil, details: nil))
+                    return
+                }
+                writes.async {
+                    do {
+                        let saved = try WidgetRefreshStore.writeConfig(Data(text.utf8), folder: folder)
+                        DispatchQueue.main.async { result(saved) }
+                    } catch {
+                        DispatchQueue.main.async { result(FlutterError(code: "write", message: nil, details: nil)) }
+                    }
+                }
+                return
+            }
             guard call.method == "sync", let text = call.arguments as? String else {
                 result(FlutterMethodNotImplemented)
                 return
