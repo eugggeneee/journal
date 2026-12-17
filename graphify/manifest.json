@@ -1,6 +1,6 @@
 {
-  "commit": "e07cb9b4c097a44eadcb9355a3a8a5a4f9f51e40",
-  "date": "2026-12-17T05:50:59+01:00",
+  "commit": "7ed53fe1864b19dd66a03216bcf4fcda77a9d0ab",
+  "date": "2026-12-17T04:59:02Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -69,6 +69,7 @@
     ".github/releases/v1.1.1-beta.8.md": "5dd682d453a287b7ba9615e0a402b6642b5e86ff",
     ".github/releases/v1.1.1-beta.9.md": "0b28d3af2b4b8d121b28073dc5c03cd94def22e6",
     ".github/workflows/altstore-feed.yml": "2b52d66525edbfeeada05da14029ab6128f04194",
+    ".github/workflows/android-native.yml": "0e16296c8463b28e157d0d77af2daa87119ab70e",
     ".github/workflows/ci.yml": "34b40d3cc0fb217e7f824e3d6f74d40f6392c42a",
     ".github/workflows/graph.yml": "35d2797b47ca19224a81d5de69bf0e0026259724",
     ".github/workflows/landscape-capture-check.yml": "fb6d115915ba712e611bee846ccdffd453eeecd1",
@@ -81,7 +82,7 @@
     ".github/workflows/widgetkit.yml": "5f60daabdb1654014b8ba4845c24f73d1d7296cd",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
     "AGENTS.md": "fd1422607b63d6d4f65982f9759376056d72abe5",
-    "CHANGELOG.md": "6a82ba777d5665157f0646703ad794b8000cd0fc",
+    "CHANGELOG.md": "fb698f0acc5f96db962382890cc70cd93e444b00",
     "CONTRIBUTING.md": "002cf6f9aa90a7b80e983c72160449918d36792c",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "README.md": "9110c4f866f495613bf9dcbe50476e1ac4d797ac",
@@ -623,8 +624,8 @@
     "lib/ui/tasks/tasks_page.dart": "6c4934f8eb0610543415ffa99553f13af6b9030c",
     "lib/ui/theme/app_theme.dart": "70da8272c3f5e40211eaed56ba8c9edbb9374107",
     "lib/ui/theme/page_transitions.dart": "304135d7f8e5fe1ee3ff138d1c6ea3a87c9abaf5",
-    "pubspec.lock": "1eb967e0b298f918e755adf4094dc8557b660bfe",
-    "pubspec.yaml": "f810458041267a2e4ba2a46cefff0fcf45458fcd",
+    "pubspec.lock": "d6afbcbfc1b5ceb0340fd4bdbf36a8f6e2bfd4bc",
+    "pubspec.yaml": "757807bd992c2fed318e1bfd080725afe6927992",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
     "scripts/icons/check_iphone.sh": "53379e288b9fda0a7250c75db41be88a1898b7dd",
     "scripts/icons/check_launcher.sh": "2456dd4098e72958e1698b3e6c1a211bb5022134",
@@ -765,6 +766,6 @@
     "test/ui/teacher_schedule_test.dart": "a26ecabff0bbc12da6613158765f84fe20492df5",
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6"
   },
-  "treeSHA256": "5041bc7ab658de2feada62c534e223d4c1b224bac73a608e55437d33842bc2d9",
-  "graphSHA256": "55de9e3f20fe61f45e53852fea50c892d069d39c7ae96330473592f7dac4c3a3"
+  "treeSHA256": "a0b2534d861534c45c599dc853c08af69607d430b0f2f2ee3ae6e081eccb075c",
+  "graphSHA256": "bda7c14e7646ec3f2a1ed418fd413c5959e8733057308ab4d19de9c2a3aa371c"
 }
