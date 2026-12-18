@@ -56,7 +56,9 @@ def create_device(model):
 def capture(app, output, profile=None, *, compact=False):
     if profile == 'ipad':
         prepare_rotation()
+    started = time.monotonic()
     device, info = create_device(PROFILES[profile]['model'] if profile else 'iPhone 17')
+    print(f'Native boot/setup: {time.monotonic()-started:.2f} seconds', flush=True)
     if profile:
         info = landscape_device(profile)
     output.mkdir(parents=True, exist_ok=True)
@@ -80,6 +82,9 @@ def capture(app, output, profile=None, *, compact=False):
                 def take():
                     subprocess.run(['xcrun', 'simctl', 'io', device, 'screenshot', str(dest)],
                                    check=True, timeout=25 if probe else 130)
+                if not getattr(self.server, 'first_scene', False):
+                    self.server.first_scene = True
+                    print(f'Build/install/ready: {time.monotonic()-server_start:.2f} seconds', flush=True)
                 if probe:
                     rotate = (lambda: rotate_device(device)) if profile == 'ipad' and orientation.raw_size is None else None
                     orientation.capture_probe(dest, take, rotate=rotate)
@@ -93,6 +98,7 @@ def capture(app, output, profile=None, *, compact=False):
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 self.send_error(500, str(exc))
 
+    server_start = time.monotonic()
     server = HTTPServer(('127.0.0.1',8765), Capture)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -103,6 +109,10 @@ def capture(app, output, profile=None, *, compact=False):
         # Intel runners need time for a cold Xcode build before the screenshot test starts.
         only = ([f'--dart-define=JOURNAL_LANDSCAPE_POSTER_SCENE={COMPACT_SCENES[profile]}']
                 if compact and profile else [])
+        if os.environ.get('JOURNAL_APP_SMOKE') == 'true':
+            if profile:
+                raise ValueError('Smoke requires a portrait phone')
+            only.append('--dart-define=JOURNAL_APP_SMOKE=true')
         subprocess.run(['flutter','test','--no-pub','-d',device,'--reporter','expanded',version,
                         '--dart-define=JOURNAL_CLOCK=2026-11-18T11:10:00',*only,target],
                        cwd=app,check=True,timeout=3600)
