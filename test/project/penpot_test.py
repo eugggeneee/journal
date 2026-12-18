@@ -1,0 +1,57 @@
+"""Integrity checks for the current design without a running Penpot instance."""
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+import unittest
+from zipfile import ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/project"))
+import penpot
+
+
+class PenpotTest(unittest.TestCase):
+    def test_snapshot(self):
+        penpot.verify(penpot.CURRENT, penpot.CURRENT_SHA)
+        penpot.verify(penpot.HISTORY, penpot.HISTORY_SHA)
+        with ZipFile(penpot.CURRENT) as archive:
+            def read(name):
+                return json.loads(archive.read(name))
+
+            root = "files/" + read("manifest.json")["files"][0]["id"] + "/"
+            pages = {}
+            layers = {}
+            for name in archive.namelist():
+                if name.startswith(root + "pages/"):
+                    data = read(name)
+                    if name.count("/") == 3:
+                        pages[data["id"]] = data["index"]
+                    else:
+                        layers.setdefault(data["pageId"], {})[data["id"]] = data
+            self.assertEqual(sorted(pages.values()), list(range(23)))
+            self.assertEqual(layers.keys(), pages.keys())
+            images = set()
+            counts = Counter()
+            for page, shapes in layers.items():
+                for shape in shapes.values():
+                    for child in shape.get("shapes", []):
+                        self.assertEqual(shapes[child]["parentId"], shape["id"])
+                    for link in shape.get("interactions", []):
+                        self.assertEqual(shapes[link["destination"]]["type"], "frame")
+                    for fill in shape.get("fills", []):
+                        if "fillImage" not in fill or pages[page] < 5:
+                            continue
+                        image = fill["fillImage"]
+                        media = read(root + "media/" + image["id"] + ".json")
+                        obj = "objects/" + media["mediaId"]
+                        suffix = media["mtype"].split("/")[1]
+                        self.assertEqual(archive.getinfo(obj + "." + suffix).file_size,
+                                         read(obj + ".json")["size"])
+                        self.assertAlmostEqual(shape["width"] / shape["height"],
+                                               image["width"] / image["height"])
+                        self.assertNotIn(obj, images)
+                        images.add(obj)
+                        counts[pages[page]] += 1
+            self.assertEqual(sum(counts[p] for p in range(5, 18)), 472)
+            self.assertEqual(sum(counts[p] for p in range(18, 21)), 40)
+            self.assertEqual((counts[21], counts[22]), (20, 20))

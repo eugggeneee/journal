@@ -2,7 +2,9 @@
 
 [Значки и логотипы](icon-variants/README.md) · [Снимки приложения](../screenshots/README.md)
 
-Атлас интерфейса, дизайн-токены, логика и сценарии находятся в [каталоге Penpot](penpot/README.md). Для каждой части атласа в каталоге указаны её версия и источники. [Страница 19](penpot/Journal-Widgets.png) объединяет виджеты iPhone и Pixel с настройками Flutter. На [странице 20](penpot/Journal-Update.png) показаны подтверждение расписания и сообщения о связи с виджетами.
+[Дизайн 1.1.1-beta.10+86](penpot/Journal-1.1.1-beta.10.penpot) · [Каталог сцен](penpot/STATES.md) · [Импорт и сборка с архивом](penpot/README.md)
+
+На 23 актуальных страницах собраны интерфейсы iOS и Android, дизайн-токены и 12 сценариев просмотра. В историческом разделе доступны [виджеты](penpot/Journal-Widgets.png) и [состояния синхронизации](penpot/Journal-Update.png).
 
 Агентам: [работа в Penpot](../../.agents/skills/journal-penpot/SKILL.md) · [проверка полноты макетов](../../.agents/skills/journal-design-qa/SKILL.md) · [гайдлайны Journal](../STYLE.md).
 
