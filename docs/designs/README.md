@@ -1,5 +1,7 @@
 # Макеты Journal
 
+[Значки и логотипы](icon-variants/README.md) · [Снимки приложения](../screenshots/README.md)
+
 Атлас интерфейса, дизайн-токены, логика и сценарии находятся в [каталоге Penpot](penpot/README.md). Для каждой части атласа в каталоге указаны её версия и источники. [Страница 19](penpot/Journal-Widgets.png) объединяет виджеты iPhone и Pixel с настройками Flutter. На [странице 20](penpot/Journal-Update.png) показаны подтверждение расписания и сообщения о связи с виджетами.
 
 Агентам: [работа в Penpot](../../.agents/skills/journal-penpot/SKILL.md) · [проверка полноты макетов](../../.agents/skills/journal-design-qa/SKILL.md) · [гайдлайны Journal](../STYLE.md).

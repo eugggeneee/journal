@@ -130,6 +130,8 @@ Journal запросит разрешение при включении. В на
 
 ## Разработка
 
+[Карта репозитория](docs/README.md) · [Съёмка и макеты](docs/screenshots/README.md)
+
 Для работы с исходниками на [Dart](https://dart.dev) нужны [Flutter](https://flutter.dev) из [`.fvmrc`](.fvmrc) и Python 3.10 или новее. [Результаты проверок CI](https://github.com/eugggeneee/journal/actions/workflows/ci.yml).
 
 ```bash

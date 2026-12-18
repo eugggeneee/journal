@@ -81,14 +81,19 @@ def headline(draw, origin, text, size, ink):
 
 
 def phone(canvas, pack, key, finish, center, height, rotation=0):
-    screen = pack / 'ios' / key
+    android = (pack / 'android').is_dir()
+    screen = pack / ('android' if android else 'ios') / key
     existing = screen.with_name(f'{screen.name}-framed-{finish}.webp')
     if existing.is_file():
         with Image.open(existing) as source:
             layer = source.convert('RGBA')
     else:
         with Image.open(screen.with_name(f'{screen.name}-raw.webp')) as raw:
-            layer = framed(raw.convert('RGB'), finish)
+            if android:
+                from android_gallery import phone_frame
+                layer = phone_frame(raw.convert('RGB'), finish)
+            else:
+                layer = framed(raw.convert('RGB'), finish)
     layer.thumbnail((canvas.width, height), Image.Resampling.LANCZOS)
     if rotation:
         layer = layer.rotate(rotation, resample=Image.Resampling.BICUBIC, expand=True)

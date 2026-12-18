@@ -1,0 +1,367 @@
+// @types
+// Test-boundary inputs only: networking, dates and the student's persisted examples.
+// Routes, navigation, widgets, animation and capture transport belong to the tagged app.
+class _CatalogueRepo extends DemoRepo {
+  _CatalogueRepo(super.store);
+  final Map<DateTime, Future<DayState>> answers = {};
+  @override
+  Future<DayState> load(DateTime date, {bool force = false}) =>
+      answers[dateOnly(date)] ?? super.load(date, force: force);
+  // A deterministic offline fixture: warming MUST NOT produce unrelated cache entries.
+  @override
+  Future<void> prefetch({int days = 4, bool force = false, bool respectSetting = true}) async {}
+}
+// @calculatortypes
+Future<void> _gradeCalculator(
+  WidgetTester tester,
+  Future<void> Function() settle,
+  NavigatorState Function() nav,
+  Future<void> Function(int) tab,
+  Future<void> Function(String) shot,
+) async {
+  Finder active(Finder candidate) {
+    final matches = candidate.evaluate()
+        .where((element) => ModalRoute.of(element)?.isCurrent == true)
+        .toList();
+    expect(matches, isNotEmpty, reason: 'Calculator control: ${candidate.description}');
+    return find.byElementPredicate((element) => identical(element, matches.last));
+  }
+  Future<void> press(Finder candidate) async {
+    final button = active(candidate);
+    await tester.ensureVisible(button);
+    await settle();
+    await tester.tap(button);
+    await settle();
+  }
+  Future<void> capture(String name, Finder candidate) async {
+    final control = active(candidate);
+    await tester.ensureVisible(control);
+    await settle();
+    expect(control.hitTestable(), findsOneWidget, reason: name);
+    await shot(name);
+  }
+  final targetKey = find.byKey(const ValueKey('grade-calculator-target'));
+  const invalidMessage = 'Укажите цель от 1 до 10 (например, 8,60).';
+  Future<void> chooseFirstSubject({required bool recordSelector}) async {
+    await press(find.text('Все предметы'));
+    if (recordSelector) {
+      await capture('grade-calculator-subject', find.text('Отметки для прогноза'));
+    }
+    await press(find.text(subjects.first));
+    expect(active(find.text(subjects.first)), findsOneWidget);
+  }
+  Future<void> enterGoal(String goal) async {
+    final field = active(targetKey);
+    await tester.ensureVisible(field);
+    await settle();
+    final controller = tester.widget<TextField>(field).controller!;
+    expect(controller.text, isNot(goal), reason: 'Edit must actually change the goal');
+    // Use Flutter's text-input channel, not a controller mutation or a replacement widget:
+    // the real EditableText, input formatter and the sheet's onChanged run on the device.
+    await tester.enterText(field, goal);
+    await settle();
+    expect(controller.text, goal, reason: 'Calculator edit did not reach the real field');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle();
+    expect(controller.text, goal, reason: 'Calculator goal changed while losing focus');
+    expect(MediaQuery.viewInsetsOf(tester.element(field)).bottom, 0,
+        reason: 'Capture the app sheet, not a system keyboard');
+  }
+  Future<void> close() async { nav().pop(); await settle(); }
+
+  await tab(2);
+  FocusManager.instance.primaryFocus?.unfocus();
+  await settle();
+  final ime = tester.testTextInput;
+  final wasRegistered = ime.isRegistered;
+  // The integration binding defaults to a real device IME. Mixing that connection with
+  // enterText races with its async updates (unlike the host test's default keyboard).
+  // Mock only the input transport for these edits, on both mobile platforms.
+  if (!wasRegistered) ime.register();
+  try {
+    await press(find.byTooltip(gradeCalculatorActionLabel));
+    await capture('grade-calculator', targetKey);
+    await chooseFirstSubject(recordSelector: true);
+    await enterGoal('10');
+    expect(find.text(invalidMessage), findsNothing);
+    await capture('grade-calculator-unreachable', find.textContaining('цель 10,00 недостижима'));
+    await close();
+    expect(targetKey, findsNothing, reason: 'Start the invalid goal case with a fresh sheet');
+
+    await press(find.byTooltip(gradeCalculatorActionLabel));
+    await chooseFirstSubject(recordSelector: false);
+    await enterGoal('0');
+    expect(find.textContaining('недостижима'), findsNothing);
+    await capture('grade-calculator-invalid', find.text(invalidMessage));
+    await close();
+    expect(targetKey, findsNothing);
+  } finally {
+    if (!wasRegistered) ime.unregister();
+  }
+  expect(ime.isRegistered, wasRegistered, reason: 'Restore the original text-input transport');
+}
+// @helpers
+      Future<void> leave() async { nav().pop(); await settle(); }
+      Finder top(Finder candidate) {
+        final items = candidate.evaluate()
+            .where((e) => ModalRoute.of(e)?.isCurrent == true).toList();
+        expect(items, isNotEmpty, reason: 'Missing active-route control: ${candidate.description}');
+        final element = items.last;
+        return find.byElementPredicate((e) => identical(e, element));
+      }
+      Future<void> press(Finder candidate) async {
+        final target = top(candidate);
+        await tester.ensureVisible(target);
+        await settle();
+        await tester.tap(target);
+        await settle();
+      }
+      Future<void> checkShot(String name, Finder candidate) async {
+        await settle();
+        final target = top(candidate);
+        expect(target, findsOneWidget, reason: name);
+        await shot('$brightness/$name');
+      }
+      final priorTab = tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+// @clock
+      // requires: home-countdown-8 home-countdown-40 home-countdown-59 home-countdown-60 home-countdown-61 home-countdown-120 home-countdown-folded-61
+      await tab(0);
+      final originalProfile = store.settings.bell(kBellWeek);
+      final originalFold = store.settings.dayCardFolded;
+      store.setDayCardFolded(false);
+      for (final m in [8, 40, 59, 60, 61, 120]) {
+        final now = journalNow();
+        store.setBellProfile(kBellWeek,
+          generateBells(BellPlan(firstStart: now.hour * 60 + now.minute + m, count: 4)));
+        await settle();
+        final digits = top(find.byKey(const ValueKey('home-timer-clock')));
+        final glyphs = tester.widget<Text>(digits);
+        expect(glyphs.data, m > 60 ? '${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}' : '$m');
+        expect(glyphs.style?.fontFamily, 'JournalTimerDigits');
+        await checkShot('home-countdown-$m', digits);
+        if (m == 61) {
+          store.setDayCardFolded(true);
+          await settle();
+          await checkShot('home-countdown-folded-61', find.text('1:01 мин до начала'));
+          store.setDayCardFolded(false);
+        }
+      }
+      // requires: home-phase-before home-phase-between home-phase-lunch-between home-phase-inner-break home-phase-inner-lunch home-phase-after home-no-bells
+      // The clock is fixed by the native recipe at 11:10 (670 min). Vary user bell data, not UI.
+      expect(journalNow().hour*60+journalNow().minute, 670);
+      for (final (name, plan, caption) in const [
+        ('home-phase-before',BellPlan(firstStart:720,count:4),'Первая пара'),
+        ('home-phase-between',BellPlan(firstStart:570,count:4,breakMinutes:20),'Перерыв 20 мин'),
+        ('home-phase-lunch-between',BellPlan(firstStart:560,count:4,lunchAfter:1,lunchMinutes:40),'Обед 40 мин'),
+        ('home-phase-inner-break',BellPlan(firstStart:620,count:4,innerBreak:15,pairMinutes:100),'Перерыв внутри пары'),
+        ('home-phase-inner-lunch',BellPlan(firstStart:620,count:4,innerBreak:30,pairMinutes:100),'Обед внутри пары'),
+        ('home-phase-after',BellPlan(firstStart:410,count:4,pairMinutes:60,breakMinutes:5),'Пары закончились'),
+      ]) {
+        store.setBellProfile(kBellWeek, generateBells(plan));
+        await checkShot(name, find.text(caption));
+      }
+      store.setBellProfile(kBellWeek,const BellProfile()); await settle();
+      expect(find.byKey(const ValueKey('home-timer-clock')), findsNothing);
+      await checkShot('home-no-bells',find.text('Сегодня'));
+      store.setBellProfile(kBellWeek, originalProfile);
+      store.setDayCardFolded(originalFold);
+      await settle();
+// @schedule
+      // requires: schedule-loading schedule-not-published schedule-archive schedule-offline schedule-error schedule-no-group schedule-saturday-off schedule-deadline schedule-empty-day schedule-offline-cached schedule-site-cached
+      final stateRepo = _CatalogueRepo(store);
+      // Reset the shell identity; a change of repo alone must not reuse a DayView's previous future.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.pumpWidget(JournalApp(store: store, repo: stateRepo));
+      await settle();
+      await tab(1);
+      final ctl = tester.widget<SchedulePage>(find.byType(SchedulePage)).controller;
+      Future<void> select(DateTime date, Future<DayState> answer) async {
+        stateRepo.answers[date] = answer;
+        ctl.jumpTo(date);
+        await settle();
+        expect(ctl.selected, date);
+      }
+      // Far, distinct, unseeded dates: a verified cache must take precedence in production.
+      final waiting = Completer<DayState>();
+      final loadingDate = addDays(day,35);
+      expect(store.cachedSchedule('0000', loadingDate), isNull);
+      await select(loadingDate, waiting.future);
+      await checkShot('schedule-loading', find.byWidgetPredicate(
+        (w) => w is ScheduleStatePanel && w.date == loadingDate && w.loading));
+      waiting.complete(const DayState(DayStatus.notPublished));
+      await settle();
+      final scenarios = <(String,int,DayState,String)>[
+        ('schedule-not-published', 36, const DayState(DayStatus.notPublished),'Ещё не готово'),
+        ('schedule-archive', -38, const DayState(DayStatus.archiveUnavailable),'Архив недоступен'),
+        ('schedule-offline', 38, const DayState(DayStatus.offline),'Нет сети'),
+        ('schedule-error', 39, const DayState(DayStatus.error),'Ошибка загрузки'),
+        ('schedule-no-group', 40, const DayState(DayStatus.noGroup),'Выберите свою группу'),
+        ('schedule-saturday-off', 45, const DayState(DayStatus.dayOff, reason: RestReason.saturdayNoLessons),'Выходной'),
+        ('schedule-deadline', -36, const DayState(DayStatus.dayOff, reason: RestReason.deadline),'Расписание не опубликовано'),
+        ('schedule-empty-day', 42, DayState(DayStatus.ok, schedule: DaySchedule(
+          date: addDays(day,42), group:'0000', slots: const [], fetchedAt:day)),'Занятий нет'),
+      ];
+      for (final (name, delta, state, marker) in scenarios) {
+        final date = addDays(day,delta);
+        expect(store.cachedSchedule('0000', date), isNull);
+        await select(date, Future.value(state));
+        final panel = find.byWidgetPredicate((w) => w is ScheduleStatePanel &&
+            w.date == date && (w.eyebrow == marker || w.title == marker));
+        // Older stable's compact panel collapses the eyebrow into its artwork, not a Text.
+        await checkShot(name, panel);
+      }
+      for (final (name, delta, failure, marker) in [
+        ('schedule-offline-cached',1,'Нет сети','Нет сети'),
+        ('schedule-site-cached',2,'Ошибка загрузки сайта','Сайт недоступен'),
+      ]) {
+        final date = addDays(day,delta);
+        final cached = store.cachedSchedule('0000', date)!;
+        await select(date, Future.value(DayState(DayStatus.ok, schedule:cached, fromCache:true, note: failure)));
+        expect(find.text('Показано сохранённое расписание. Потяните вниз, чтобы обновить его.'), findsWidgets);
+        await checkShot(name, find.text(marker));
+      }
+      ctl.jumpTo(day);
+      await settle();
+// @week
+      // requires: schedule-week
+      store.setWeekView(true);
+      await checkShot('schedule-week',find.byType(WeekView));
+      store.setWeekView(false); await settle();
+// @records
+      // requires: schedule-bells grade-goal-picker grade-new absence-new task-new mark-new
+      await tab(1);
+      // requires: bell-time-picker
+      // Visit the actual two-layer editor, press its start field, cancel without changing the bell.
+      nav().push(MaterialPageRoute<void>(builder: (_) => const BellsPage(initialKey:kBellWeek)));
+      await settle();
+      showPairSheet(context(),kBellWeek,2); await settle();
+      await press(find.text('Начало'));
+      await checkShot('bell-time-picker',find.byType(TimePickerDialog));
+      await leave(); await leave(); await leave();
+      showBellsSheet(context(), day);
+      await checkShot('schedule-bells', find.text('Настроить звонки'));
+      await leave();
+      await tab(2);
+      nav().push(MaterialPageRoute<void>(builder: (_) => SubjectPage(subject: subjects.first)));
+      await settle();
+      await press(find.text('Цель по предмету'));
+      await checkShot('grade-goal-picker', find.text('Какого среднего балла вы хотите'));
+      await leave();
+      await leave();
+      showGradeSheet(context());
+      await checkShot('grade-new', find.text('Новая отметка'));
+      // requires: grade-subject-picker grade-new-subject grade-kind-picker
+      await press(find.byType(SubjectPicker));
+      await checkShot('grade-subject-picker',find.text('Выбор предмета'));
+      await press(find.text('Новый предмет…'));
+      await checkShot('grade-new-subject',find.text('Новый предмет'));
+      await leave();
+      await press(find.byType(KindPicker));
+      await checkShot('grade-kind-picker',find.text('Тип работы'));
+      await leave();
+      await leave();
+      await tab(3);
+      showAbsenceForm(context());
+      await checkShot('absence-new', find.text('Новый пропуск'));
+      await leave();
+      // requires: absence-quick-chooser task-from-lesson note-from-lesson
+      showAbsenceSheet(context(), date:day);
+      await checkShot('absence-quick-chooser',find.text('Выберите причину, чтобы сохранить'));
+      await leave();
+      await tab(1);
+      for (final (name,isHomework,label) in [
+        ('task-from-lesson',true,'Что задано'),('note-from-lesson',false,'Что запомнить')
+      ]) {
+        showTaskSheet(context(),lessonDate:day,lesson:2,subject:subjects.first,homework:isHomework);
+        await checkShot(name,find.byWidgetPredicate((w)=>w is TextField && w.decoration?.labelText==label));
+        await leave();
+      }
+      nav().push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
+      await settle();
+      showTaskSheet(context());
+      await checkShot('task-new', find.text('Новое задание'));
+      await leave();
+      await leave();
+      await tab(1);
+      showMarkSheet(context(), day);
+      await checkShot('mark-new', find.text('Новая пометка'));
+      await leave();
+// @empty
+      // requires: grades-empty absences-empty tasks-empty
+      // Temporarily detach example lists, not user data. Empty pages use real store notifications.
+      final savedGrades=store.grades.toList();
+      final savedAbsences=store.absences.toList();
+      final savedTasks=store.tasks.toList();
+      for (final row in savedGrades) { store.deleteGrade(row.id); }
+      for (final row in savedAbsences) { store.deleteAbsence(row.id); }
+      for (final row in savedTasks) { store.deleteTask(row.id); }
+      await tab(2);
+      expect(find.byType(EmptyRecordsPage),findsOneWidget);
+      await checkShot('grades-empty',find.text('Пока нет отметок'));
+      await tab(3);
+      expect(find.byType(EmptyRecordsPage),findsOneWidget);
+      await checkShot('absences-empty',find.text('Пропусков нет'));
+      nav().push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
+      await checkShot('tasks-empty',find.text('Заданий пока нет'));
+      await leave();
+      for (final row in savedGrades) { store.saveGrade(row); }
+      for (final row in savedAbsences) { store.saveAbsence(row); }
+      for (final row in savedTasks) { store.saveTask(row); }
+      await settle();
+// @calculator
+      // requires: grade-calculator grade-calculator-subject grade-calculator-unreachable grade-calculator-invalid
+      await _gradeCalculator(tester, settle, nav, tab, (name) => shot('$brightness/$name'));
+// @diff
+      // requires: schedule-changes
+      await tab(1);
+      final comparisonDate = addDays(day,-2);
+      final cachedDiff = store.cachedSchedule('0000', comparisonDate)!;
+      final changed = cachedDiff.withPreviousSlots([
+        LessonSlot(number: cachedDiff.slots.first.number, entries: const [
+          LessonEntry(subject:'История', room:'104', teacher:'А. С. Миронова')
+        ]), ...cachedDiff.slots.skip(1)
+      ]);
+      // Real saved version and previous snapshot. Open via the production control.
+      store.putSchedule(changed, memoryOnly:true);
+      stateRepo.answers[comparisonDate]=Future.value(DayState(DayStatus.ok,schedule:changed));
+      ctl.jumpTo(comparisonDate); await settle();
+      await press(find.byKey(const ValueKey('schedule-changes')));
+      expect(top(find.text('Было')), findsOneWidget);
+      await checkShot('schedule-changes', find.text('Стало'));
+      await leave();
+      store.putSchedule(cachedDiff, memoryOnly:true);
+      ctl.jumpTo(day); await settle();
+// @reminders
+      // requires: reminder-task-options reminder-task-date reminder-task-time reminder-mark-options reminder-pair-options
+      nav().push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
+      await settle();
+      showTaskSheet(context(), edit: store.tasks.firstWhere((t) => t.id=='task-0'));
+      await settle();
+      await press(find.descendant(of:find.byType(ReminderField), matching:find.byType(TextButton)));
+      await checkShot('reminder-task-options', find.text('Накануне'));
+      await press(find.text('Выбрать дату и время'));
+      await checkShot('reminder-task-date', find.text('Выберите дату'));
+      await press(find.text('Готово'));
+      await checkShot('reminder-task-time', find.byType(TimePickerDialog));
+      await leave(); // Cancel the system-styled clock without changing permissions or records.
+      await leave();
+      await leave();
+      await tab(1);
+      final futureDate = addDays(day,1);
+      ctl.jumpTo(futureDate); await settle();
+      final futureLesson = store.cachedSchedule('0000', futureDate)!.slots.first;
+      showMarkSheet(context(),futureDate,lesson:futureLesson.number);
+      await settle();
+      await press(find.descendant(of:find.byType(ReminderField), matching:find.byType(TextButton)));
+      await checkShot('reminder-mark-options', find.text('За 15 мин до пары'));
+      await leave();
+      await leave();
+      showLessonSheet(context(),futureDate,futureLesson);
+      await settle();
+      await press(find.descendant(of:find.byType(PairReminder), matching:find.byType(TextButton)));
+      await checkShot('reminder-pair-options', find.text('За 15 мин'));
+      await leave();
+      await leave();
+      ctl.jumpTo(day); await settle();
+      await tab(priorTab);

@@ -53,7 +53,21 @@ def create_device(model):
     return udid, {'model': name, 'environment': 'iOS Simulator', 'os': version}
 
 
+def allowed_scenes(app, *, wide=False, palette=False):
+    """Reject unknown callbacks before calling simctl, including widget previews."""
+    if wide:
+        from landscape_spec import SCENES
+        return {*SCENES, 'orientation-probe'}
+    if os.environ.get('JOURNAL_APP_DEVICE_RECEIPT'):
+        from app_capture import scenes
+        return set(scenes(app))
+    from pack import names
+    ids = ['default'] if palette else json.loads((app / 'assets/icons/icons.json').read_text())
+    return set(names(ids))
+
+
 def capture(app, output, profile=None, *, compact=False):
+    allowed = allowed_scenes(app, wide=bool(profile))
     if profile == 'ipad':
         prepare_rotation()
     device, info = create_device(PROFILES[profile]['model'] if profile else 'iPhone 17')
@@ -67,12 +81,16 @@ def capture(app, output, profile=None, *, compact=False):
 
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
-            if not re.fullmatch(r'/(light|dark)/[A-Za-z0-9-]+', self.path):
+            if (not re.fullmatch(r'/(light|dark)/[A-Za-z0-9-]+', self.path)
+                    or self.path.split('/')[-1] not in allowed):
                 self.send_error(400)
                 return
             dest = output / (self.path[1:] + '.png')
             probe = orientation is not None and dest.stem == 'orientation-probe'
             try:
+                if os.environ.get("JOURNAL_APP_DEVICE_RECEIPT"):
+                    from app_ios_evidence import observe
+                    observe(device,app)
                 if orientation:
                     orientation.confirm_view(self.headers.get('x-journal-view'))
                 dest.parent.mkdir(exist_ok=True)

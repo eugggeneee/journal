@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Thread
 
 from landscape_spec import PROFILES, device as landscape_device
-from record import create_device
+from record import allowed_scenes, create_device
 from frame_orientation import NativeFrame
 from rotate_device import prepare_rotation, rotate_device
 
@@ -23,7 +23,7 @@ def replace(text, old, new):
     return text.replace(old, new)
 
 
-def fixture(app, palettes, landscape):
+def fixture(app, palettes, landscape, *, keep_home_variants=False):
     path = app / 'integration_test/journal_screens_test.dart'
     text = path.read_text(encoding='utf-8')
     init = '  IntegrationTestWidgetsFlutterBinding.ensureInitialized();'
@@ -34,9 +34,10 @@ def fixture(app, palettes, landscape):
     text = replace(text, "const Duration(seconds: 30)", "const Duration(seconds: 150)")
     text = replace(text, "const Timeout(Duration(minutes: 25))",
                    "const Timeout(Duration(minutes: 45))")
-    start = text.index('      for (final theme in AppPalette.choices) {')
-    end = text.index("      store.setThemeColor('default');", start) + len("      store.setThemeColor('default');")
-    text = text[:start] + """      store.setThemeColor(palette);
+    if not keep_home_variants:
+        start = text.index('      for (final theme in AppPalette.choices) {')
+        end = text.index("      store.setThemeColor('default');", start) + len("      store.setThemeColor('default');")
+        text = text[:start] + """      store.setThemeColor(palette);
       await shot('$brightness/home-default');""" + text[end:]
     text = replace(text, "..themeColor = 'default'\n        ..followThemeIcon",
                           '..themeColor = palette\n        ..followThemeIcon')
@@ -77,6 +78,8 @@ def native_size(path):
 
 
 def capture(app, output, palettes, model, landscape):
+    allowed = allowed_scenes(app, palette=True)
+    wide_allowed = allowed_scenes(app, wide=True)
     began = time.monotonic()
     if landscape and model == 'ipad':
         prepare_rotation()
@@ -99,6 +102,7 @@ def capture(app, output, palettes, model, landscape):
         def do_POST(self):
             route = re.fullmatch(r'/palette/([A-Za-z0-9-]+)/(landscape/)?(light|dark)/([A-Za-z0-9-]+)', self.path)
             if (not route or route[1] not in roots or
+                    route[4] not in (wide_allowed if route[2] else allowed) or
                     (route[2] and not landscape) or (not route[2] and not portrait)):
                 self.send_error(400)
                 return
@@ -108,6 +112,9 @@ def capture(app, output, palettes, model, landscape):
             dest = (base / 'landscape' / model if wide else base) / mode / f'{name}.png'
             probe = bool(wide and name == 'orientation-probe')
             try:
+                if os.environ.get("JOURNAL_APP_DEVICE_RECEIPT"):
+                    from app_ios_evidence import observe
+                    observe(udid,app)
                 if wide:
                     orientation.confirm_view(self.headers.get('x-journal-view'))
                 if dest.exists():

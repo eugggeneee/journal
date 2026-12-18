@@ -1,0 +1,194 @@
+name: Съёмка экранов приложения · Android
+on:
+  workflow_call:
+    inputs:
+      tag: {required: true, type: string}
+      source_sha: {required: true, type: string}
+      recipe_sha: {required: true, type: string}
+      profile: {required: true, type: string}
+      wide: {type: boolean, default: false}
+      resume_run: {type: string, default: ''}
+      release_key: {required: true, type: string}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.wide && '["android","pixel","tablet"]' || '["android"]') }}
+    env:
+      TAG: ${{ inputs.tag }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      RECIPE_SHA: ${{ inputs.recipe_sha }}
+      PROFILE: ${{ inputs.profile }}
+      ANDROID_PROFILE: ${{ matrix.model }}
+      AVD_DEVICE: ${{ matrix.model == 'tablet' && 'pixel_tablet' || 'pixel_10' }}
+      OUTPUT_PATH: ${{ matrix.model == 'android' && 'android/portrait' || format('android/landscape/{0}', matrix.model) }}
+      RESUME_RUN: ${{ inputs.resume_run }}
+      RELEASE_KEY: ${{ inputs.release_key }}
+      TZ: Europe/Minsk
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ inputs.recipe_sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            !/graphify/
+      - name: Проверить версии до запуска сборочных инструментов
+        run: |
+          set -euo pipefail
+          [[ "$RECIPE_SHA" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$RECIPE_SHA" ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          [[ "$PROFILE" == full || "$PROFILE" == smoke ]]
+          [[ "$RELEASE_KEY" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(\.a[0-9]+|-beta\.[0-9]+)?$ ]]
+      - name: Проверить уже снятый Android-набор, если запрошено продолжение
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          set --
+          [[ "$PROFILE" != smoke ]] || set -- "$@" --smoke
+          python3 scripts/screenshots/app_restore.py --run "$RESUME_RUN" --profile "$ANDROID_PROFILE" \
+            --app capture-app --out "$RUNNER_TEMP/app-android" "$@"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        if: steps.restore.outputs.ready != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          # The Android scaffold comes from this Flutter SDK, not a checked-in android/ tree.
+          # Never cache an AVD, an installed app, framebuffer, fixtures or capture outputs.
+          cache-dependency-path: |
+            capture-app/.fvmrc
+            capture-app/pubspec.lock
+            capture-app/pubspec.yaml
+            capture-app/scripts/project/create_native.py
+            capture-app/scripts/icons/setup_android.py
+            scripts/screenshots/android_app.py
+            .github/workflows/app-android-screens.yml
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        if: steps.restore.outputs.ready != 'true'
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: true
+      - name: Подготовить отдельное приложение и только тестовое подключение к localhost
+        if: steps.restore.outputs.ready != 'true'
+        run: |
+          set -euo pipefail
+          cd capture-app
+          git show HEAD:pubspec.lock > "$RUNNER_TEMP/tag.lock"
+          if [[ -f scripts/project/create_native.py ]]; then
+            python3 scripts/project/create_native.py --platforms android
+          else
+            flutter create --no-pub --platforms=android --org eugggeneee --project-name journal .
+            cp "$RUNNER_TEMP/tag.lock" pubspec.lock
+          fi
+          python3 scripts/icons/setup_android.py
+          python3 ../scripts/screenshots/app_prepare.py "$PWD"
+          python3 ../scripts/screenshots/android_app.py prepare "$PWD"
+          flutter pub get
+          ruby -ryaml -e '
+            base, actual = ARGV.map { |p| YAML.safe_load_file(p).fetch("packages") }
+            fields = %w[source version description]
+            wrong = base.keys.reject { |k| base.fetch(k).slice(*fields) == actual.fetch(k, {}).slice(*fields) }
+            abort("Changed published dependencies: #{wrong.join(", ")}") unless wrong.empty?
+          ' "$RUNNER_TEMP/tag.lock" pubspec.lock
+      - name: Скачать опубликованный APK для отдельного штатного контроля
+        continue-on-error: true
+        if: steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check -r scripts/screenshots/requirements.txt
+          python3 scripts/screenshots/android_app_stock.py download --tag "$TAG" --source "$SOURCE_SHA" \
+            --out "$RUNNER_TEMP/stock-input"
+      - name: Включить KVM и проверить профиль Pixel 10
+        if: steps.restore.outputs.ready != 'true'
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/journal-app-avd"
+          mkdir -p "$ANDROID_USER_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          profiles=$("$manager" list device)
+          if [[ "$AVD_DEVICE" == pixel_tablet ]]; then
+            grep -F '"pixel_tablet"' <<< "$profiles"
+          elif ! grep -Fq '"pixel_10"' <<< "$profiles"; then
+            cp scripts/screenshots/android_app_pixel10.xml "$ANDROID_USER_HOME/devices.xml"
+            profiles=$("$manager" list device)
+            grep -F '"pixel_10"' <<< "$profiles"
+          fi
+      - name: Снять реальные кадры открытого Journal
+        if: steps.restore.outputs.ready != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: '36'
+          system-image-api-level: '36.1'
+          arch: x86_64
+          target: google_apis_playstore
+          profile: ${{ env.AVD_DEVICE }}
+          avd-name: ${{ matrix.model == 'tablet' && 'Journal_PixelTablet_AppScreens' || 'Journal_Pixel10_AppScreens' }}
+          ram-size: 4096M
+          emulator-boot-timeout: 660
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none ${{ matrix.model == 'tablet' && '-skin 2560x1600 -dpi-device 320' || '-skin 1080x2424 -dpi-device 420' }}
+          disable-animations: true
+          script: bash scripts/screenshots/android_app_entry.sh
+      - name: Сохранить результат отдельного контроля штатного Pixel 10
+        continue-on-error: true
+        if: always() && steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: pixel-stock-control
+          path: ${{ runner.temp }}/pixel-stock-control/
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 0
+      - name: Проверить полный состав, размеры, содержимое и контрольные суммы
+        if: steps.restore.outputs.ready != 'true'
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check -r scripts/screenshots/requirements.txt
+          set --
+          [[ "$PROFILE" != smoke ]] || set -- "$@" --smoke
+          if [[ "$ANDROID_PROFILE" == android && "$PROFILE" == full ]]; then
+            mkdir -p "$RUNNER_TEMP/raw-android/fonts"
+            for face in Black Bold Medium; do
+              cp "$FLUTTER_ROOT/bin/cache/artifacts/material_fonts/Roboto-$face.ttf" "$RUNNER_TEMP/raw-android/fonts/roboto-${face,,}.ttf"
+            done
+          fi
+          python3 scripts/screenshots/app_capture.py seal --profile "$ANDROID_PROFILE" --app capture-app \
+            --root "$RUNNER_TEMP/raw-android" --out "$RUNNER_TEMP/app-android/$OUTPUT_PATH" "$@"
+      - name: Сохранить только полный проверенный результат прогона
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: app-android-${{ matrix.model }}
+          path: ${{ runner.temp }}/app-android/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

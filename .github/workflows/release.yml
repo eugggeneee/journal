@@ -449,4 +449,12 @@ jobs:
 
       - name: Собрать галерею стабильного релиза
         if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
-        run: gh workflow run screenshots.yml --ref main -f channel=stable
+        id: gallery
+        continue-on-error: true
+        env:
+          RELEASE_SHA: ${{ needs.meta.outputs.sha }}
+        run: gh workflow run screenshots.yml --ref main -f channel=stable -f release_tag="$TAG" -f source_sha="$RELEASE_SHA"
+
+      - name: Отдельно сообщить об ошибке постановки галереи
+        if: steps.gallery.outcome == 'failure'
+        run: echo "Релиз опубликован; съёмку нужно запустить вручную с его тегом и SHA." >> "$GITHUB_STEP_SUMMARY"

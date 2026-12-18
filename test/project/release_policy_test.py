@@ -167,7 +167,7 @@ esac
                       if 'gh workflow run ' in step]
         self.assertEqual(len(dispatches), 2)
         commands = {'gh workflow run altstore-feed.yml --ref main',
-                    'gh workflow run screenshots.yml --ref main -f channel=stable'}
+                    'gh workflow run screenshots.yml --ref main -f channel=stable -f release_tag="$TAG" -f source_sha="$RELEASE_SHA"'}
         stable_gate = ("if: ${{ !cancelled() && steps.publication.outcome == 'success'"
                        " && !contains(needs.meta.outputs.tag, '-') }}")
         for dispatch in dispatches:

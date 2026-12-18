@@ -241,34 +241,51 @@ def check_legacy(root, tag, commit):
         return False
 
 
+def render_scenes(source, output, scenes, size, framed):
+    from PIL import Image
+    from concurrent.futures import ThreadPoolExecutor
+
+
+    jobs = []
+    for mode in MODES:
+        folder = source / mode
+        if {p.stem for p in folder.glob('*.png')} != set(scenes):
+            raise ValueError(f'Неполная съёмка {mode}')
+        dest = output / mode
+        dest.mkdir(parents=True)
+        jobs.extend((folder, dest, name) for name in scenes)
+
+    def render(job):
+        folder, dest, name = job
+        with Image.open(folder / (name + '.png')) as png:
+            if png.size != size:
+                raise ValueError(f'Некорректный размер кадра {folder / name}')
+            raw = png.convert('RGB')
+        if raw.getbbox() is None:
+            raise ValueError(f'Некорректный кадр {folder / name}')
+        raw.save(dest / (name + '-raw.webp'), lossless=True, method=2)
+        for finish in MODES:
+            framed(raw, finish).save(dest / f'{name}-framed-{finish}.webp', quality=94, method=3)
+
+    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as workers:
+        list(workers.map(render, jobs))
+
+
 def make(source, output, app, tag, commit):
+    from frame_finishes import color_frames
     from PIL import Image
 
-    from frame_finishes import color_frames
-    from mockups import framed, posters
+    from mockups import frame_layers, framed, posters
 
     ids = json.loads((app / 'assets/icons/icons.json').read_text(encoding='utf-8'))
     scenes = names(ids)
     device = json.loads((source / 'device.json').read_text(encoding='utf-8'))
     if len(scenes) != SCENE_COUNT or len(set(scenes)) != SCENE_COUNT:
         raise ValueError(f'{SCHEMA} требует {SCENE_COUNT} различных сцен')
-    size = None
-    for mode in MODES:
-        folder = source / mode
-        if {p.stem for p in folder.glob('*.png')} != set(scenes):
-            raise ValueError(f'Неполная съёмка iOS/{mode}')
-        dest = output / 'ios' / mode
-        dest.mkdir(parents=True)
-        for name in scenes:
-            with Image.open(folder / (name + '.png')) as png:
-                raw = png.convert('RGB')
-            size = size or raw.size
-            if raw.size != size or raw.size != (1206, 2622) or raw.getbbox() is None:
-                raise ValueError(f'Некорректный кадр {folder / name}')
-            raw.save(dest / (name + '-raw.webp'), lossless=True, method=2)
-            for finish in MODES:
-                framed(raw, finish).save(dest / f'{name}-framed-{finish}.webp', quality=94, method=3)
-
+    size = (1206, 2622)
+    for finish in MODES:
+        frame_layers(finish, *size)
+    render_scenes(source, output / 'ios', scenes, size, framed)
     device['width'], device['height'] = size
     color_frames(output / 'frames')
     for finish in FINISHES:
