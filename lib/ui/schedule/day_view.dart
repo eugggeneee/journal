@@ -52,10 +52,21 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
 
   @override
   Duration? nextClockTick(DateTime now) =>
-      sameDay(widget.date, now) ? Motion.refreshTick : null;
+      dayDiff(widget.date, minskClock(now)).abs() <= 1
+      ? Motion.refreshTick
+      : null;
 
   @override
   void onVisibleClock(DateTime now, {required bool resumed}) {
+    if (_started &&
+        _st != null &&
+        _st!.schedule == null &&
+        (resumed || crossedPublicationBoundary(widget.date, _sampled, now))) {
+      final store = StoreScope.of(context);
+      if (store.settings.autoRefresh || store.checkSchedule) {
+        unawaited(_load());
+      }
+    }
     if (!sameDay(_sampled, now) ||
         _sampled.hour != now.hour ||
         _sampled.minute != now.minute) {
@@ -102,7 +113,10 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final observed = _st;
+    final missing = store.missingPublication(store.settings.group, widget.date);
+    final observed = missing == null
+        ? _st
+        : unpublishedDay(widget.date, missing);
     final cached = store.cachedSchedule(store.settings.group, widget.date);
     // Warm refreshes can finish while this page stays mounted. Follow the
     // latest verified cache, even when the previous visible state was empty.
@@ -162,7 +176,11 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             child: DayToolbar(date: date, slots: slots, store: store),
           ),
           if (cachedWarning)
-            _CacheBanner(offline: st.note!.startsWith('Нет сети') || st.note!.startsWith('Нет связи')),
+            _CacheBanner(
+              offline:
+                  st.note!.startsWith('Нет сети') ||
+                  st.note!.startsWith('Нет связи'),
+            ),
           if (schedule.previousSlots != null)
             Padding(
               padding: const JournalInsets.only(bottom: 8),
@@ -228,18 +246,24 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
                 ),
         );
       case DayStatus.dayOff:
-        final inferred = st.reason == RestReason.deadline;
+        final possible = st.reason == RestReason.possible;
+        final inferred =
+            st.reason == RestReason.deadline ||
+            st.reason == RestReason.saturdayNoLessons ||
+            possible;
         return RestDay(
           date: date,
           store: store,
           onJump: widget.onJump,
           icon: Icons.light_mode_outlined,
-          title: 'Выходной',
+          title: possible ? 'Возможно, выходной' : 'Выходной',
           eyebrow: inferred ? 'Расписание не опубликовано' : null,
           message: st.showNote && st.note != null
               ? st.note!
+              : possible
+              ? 'Пар пока нет. После 16:00 по Минску проверьте расписание ещё раз.'
               : inferred
-              ? 'День показан как выходной до следующей проверки.'
+              ? 'Если колледж опубликует пары позже, они появятся здесь после обновления.'
               : 'Занятий нет. Можно отдохнуть или подготовиться к неделе.',
           recap: true,
         );

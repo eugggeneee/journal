@@ -199,10 +199,15 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
       _name(s),
       room(s),
     ].where((s) => s.isNotEmpty).join(' · ');
-    String empty(DateTime date) =>
-        defaultRestReason(date, hasSlots: false, now: now) != null
-        ? 'Выходной'
-        : 'Нет данных';
+    String empty(DateTime date) {
+      final missing = store.missingPublication(store.settings.group, date);
+      return switch (defaultRestReason(date, hasSlots: false,
+          now: missing ?? now, unpublished: missing != null)) {
+        RestReason.possible => 'Возможно, выходной',
+        null => 'Нет данных',
+        _ => 'Выходной',
+      };
+    }
     base['tomorrow'] = [
       'Завтра',
       nextDay.isEmpty ? '—' : start(tomorrow, nextDay.first),

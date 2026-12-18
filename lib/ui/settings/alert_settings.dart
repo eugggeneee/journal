@@ -328,7 +328,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
       (
         Icons.sync_rounded,
         'Автопроверка расписания',
-        '10:00–15:00 по Минску. В открытом Journal — каждые 15 минут; '
+        '07:00–22:00 по Минску. В приложении каждые 15 минут, '
             'в фоне время запуска выбирает система.',
         store.checkSchedule,
         (v) => store.setAlerts(check: v),
@@ -337,7 +337,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
         (
           Icons.event_available_outlined,
           'Новые публикации',
-          'Отдельное уведомление для каждой даты. Первая проверка тихая.',
+          'Уведомим и о поздних публикациях на дни без расписания.',
           store.publishedAlerts,
           (v) => _toggle(sync, v, (on) => store.setAlerts(published: on)),
         ),
@@ -475,8 +475,8 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           icon: Icons.calendar_month_outlined,
           title: 'Какие даты проверяем',
           subtitle:
-              'В четверг и пятницу — пятницу, субботу и понедельник. '
-              'В субботу — только понедельник.',
+              'Сегодня и ближайший учебный день. С четверга следим также '
+              'за пятницей, субботой и понедельником, пока эти даты не прошли.',
         ),
         if (sync != null) ...[
           const SectionHeader('Статус по датам · время Минска'),

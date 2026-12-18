@@ -13,6 +13,8 @@ CHECKS = {
     "clock": {"ui/home/day_card.dart": ("home-timer-clock",), "logic/bells.dart": ("generateBells(",)},
     "schedule": {"ui/schedule/day_view.dart": ("DayStatus.archiveUnavailable", "Сайт недоступен"),
                  "ui/schedule/schedule_page.dart": ("class ScheduleController", "void jumpTo(")},
+    "rest": {"ui/schedule/day_view.dart": ("RestReason.possible", "Возможно, выходной"),
+             "ui/settings/theme_page.dart": ("Режим OLED", "store.setOled")},
     "week": {"ui/schedule/schedule_page.dart": ("final week = store.settings.weekView;",)},
     "records": {"ui/grades/goal_card.dart": ("Цель по предмету",),
                 "ui/settings/bells_sheet.dart": ("showBellsSheet(",),
@@ -31,6 +33,8 @@ def available(app: Path):
         raise ValueError("Cannot identify Journal source build for app-screen registry")
     out=[]
     for group, files in CHECKS.items():
+        if group=="rest" and int(m[1]) < 87:
+            continue
         if group=="week":
             route=(app/"lib/ui/schedule/schedule_page.dart").read_text()
             if "final week = wide && store.settings.weekView;" in route:

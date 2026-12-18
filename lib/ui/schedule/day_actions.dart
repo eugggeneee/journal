@@ -94,25 +94,20 @@ class DayToolbar extends StatelessWidget {
       padding: JournalInsets.only(bottom: landscapeChrome ? 8 : 16),
       child: LayoutBuilder(
         builder: (context, box) {
-          if (landscapeChrome && box.maxWidth >= 520) {
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 5, child: ScheduleDateHeading(date: date)),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 6,
-                  child: Padding(
-                    padding: const JournalInsets.only(top: 8),
-                    child: Text(
-                      summary,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: summaryStyle,
-                    ),
-                  ),
+          if (ScheduleDateHeading.hasSummaryColumn(context, box.maxWidth)) {
+            return ScheduleDateHeading.headingRow(
+              context,
+              date,
+              box.maxWidth,
+              summary: Padding(
+                padding: const JournalInsets.only(top: 8),
+                child: Text(
+                  summary,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: summaryStyle,
                 ),
-              ],
+              ),
             );
           }
           return Column(

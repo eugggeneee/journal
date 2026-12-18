@@ -13,35 +13,41 @@ import 'schedule_changes.dart';
 import 'schedule_parser.dart';
 import 'schedule_service.dart';
 
+const _openMinute = 7 * 60;
+const _closeMinute = 22 * 60;
+const _notPublished = 'Ещё не опубликовано';
+const _noGroup = 'Группа не найдена';
 const checkPeriod = Duration(minutes: 15);
 const _collegeHost = 'bseumtc.by';
 const _hostPauseLabel = 'Сайт просит подождать';
 bool inCheckWindow(DateTime now) {
-  final hour = minskClock(now).hour;
-  return hour >= 10 && hour < 15;
+  final local = minskClock(now);
+  final minute = local.hour * 60 + local.minute;
+  return minute >= _openMinute && minute < _closeMinute;
 }
 
 DateTime nextCheck(DateTime now, DateTime? last) {
   final local = minskClock(now);
-  final open = minskInstant(local, 600);
+  final open = minskInstant(local, _openMinute);
   if (now.isBefore(open)) return open;
   final due = last == null || last.isAfter(now) ? now : last.add(checkPeriod);
   final target = due.isBefore(now) ? now : due;
-  return target.isBefore(minskInstant(local, 900))
+  return target.isBefore(minskInstant(local, _closeMinute))
       ? target
-      : minskInstant(local, 2040);
+      : minskInstant(local, 1440 + _openMinute);
 }
 
 /// The weekend watch is independent of the catalogue, including unpublished
 /// Saturday or Monday entries. Each date keeps its own baseline and event.
 List<DateTime>? _weekendTargets(DateTime today) => switch (today.weekday) {
   DateTime.thursday => [
+    today,
     addDays(today, 1),
     addDays(today, 2),
     addDays(today, 4),
   ],
   DateTime.friday => [today, addDays(today, 1), addDays(today, 3)],
-  DateTime.saturday => [addDays(today, 2)],
+  DateTime.saturday => [today, addDays(today, 2)],
   _ => null,
 };
 
@@ -272,11 +278,22 @@ class ScheduleCheckCoordinator {
   Future<void> restore() async {
     for (final row in await (await _db).query(
       'days',
-      columns: ['snapshot'],
+      columns: ['snapshot', 'status', 'd', 'attempted', 'generation'],
       where: 'g=? AND d>=?',
       whereArgs: [_group, ymd(addDays(minskClock(clock()), -1))],
     )) {
       _apply(_snapshot(row['snapshot']));
+      final date = parseYmd(row['d'] as String);
+      if (date != null &&
+          row['generation'] == store.watchGeneration &&
+          row['status'] == _notPublished &&
+          row['attempted'] is int) {
+        store.recordPublicationCheck(
+          _group,
+          date,
+          DateTime.fromMillisecondsSinceEpoch(row['attempted'] as int),
+        );
+      }
     }
   }
 
@@ -572,6 +589,22 @@ class ScheduleCheckCoordinator {
             (gap < (automatic ? checkPeriod.inMilliseconds : 4000) ||
                 ((automatic || row?['status'] == _hostPauseLabel) &&
                     ((row?['retry'] as int?) ?? 0) > ms))) {
+          if (old == null) {
+            if (row?['status'] == _notPublished) {
+              return (
+                request: null,
+                state: unpublishedDay(
+                  day,
+                  DateTime.fromMillisecondsSinceEpoch(row!['attempted'] as int),
+                ),
+              );
+            }
+            if (row?['status'] == _noGroup)
+              return stop(null, noCache: DayStatus.noGroup);
+            if (row?['status'] == 'Нет связи')
+              return stop('Нет связи', noCache: DayStatus.offline);
+            return stop(row?['status'] as String?, noCache: DayStatus.error);
+          }
           return stop(switch (row?['status']) {
             'Актуально' || 'Опубликовано' || 'Есть изменения' => null,
             final String label => label,
@@ -615,6 +648,8 @@ class ScheduleCheckCoordinator {
     final claimKey = [...key, generation, probe.lease];
     const claimWhere = 'g=? AND d=? AND generation=? AND lease=?';
     late final DayState state;
+    bool committed = false;
+    bool absent = false;
     try {
       if (!valid() || !(await stillCurrent?.call() ?? true)) {
         return saved(old, null);
@@ -658,11 +693,12 @@ class ScheduleCheckCoordinator {
           slots.every(
             (s) => s.number >= 1 && s.number <= 7 && s.entries.isNotEmpty,
           );
-      final absent =
-          status == 404 ||
-          (res.status == FetchStatus.ok &&
-              res.dateVerified &&
-              slots?.isEmpty == true);
+      absent = status == 404;
+      final missingGroup =
+          res.status == FetchStatus.ok &&
+          res.dateVerified &&
+          slots?.isEmpty == true;
+      final confirmedEmpty = (absent || missingGroup) && old == null;
       final previous = row?['generation'] == generation;
       final differences = good && snap != null
           ? compareScheduleSlots(snap.slots, slots)
@@ -677,6 +713,7 @@ class ScheduleCheckCoordinator {
           whereArgs: claimKey,
         )).isNotEmpty;
         if (!valid() || !owns) return saved(old, null);
+        committed = true;
         final cycle = (await tx.query(
           'cycles',
           where: 'g=? AND generation=?',
@@ -689,6 +726,7 @@ class ScheduleCheckCoordinator {
             snap == null &&
             old == null &&
             ((automatic &&
+                    dayDiff(day, minskClock(now)) > 0 &&
                     (_weekendTargets(dateOnly(minskClock(now)))
                             ?.any((target) => sameDay(target, day)) ??
                         false)) ||
@@ -711,14 +749,14 @@ class ScheduleCheckCoordinator {
             ? 'Опубликовано'
             : good
             ? 'Актуально'
-            : absent && old == null
-            ? 'Ещё не опубликовано'
+            : confirmedEmpty
+            ? (missingGroup ? _noGroup : _notPublished)
             : hostRetry != null
             ? _hostPauseLabel
             : res.status == FetchStatus.offline
             ? 'Нет связи'
             : 'Не удалось подтвердить расписание';
-        final failures = good || (absent && old == null)
+        final failures = good || confirmedEmpty
             ? 0
             : ((row?['failures'] as int?) ?? 0) + 1;
         final retry =
@@ -732,7 +770,7 @@ class ScheduleCheckCoordinator {
           'generation': generation,
           'attempted': ms,
           'status': label,
-          'success': good || (absent && old == null)
+          'success': good || confirmedEmpty
               ? clock().millisecondsSinceEpoch
               : previous
               ? row!['success']
@@ -761,7 +799,7 @@ class ScheduleCheckCoordinator {
               ? (ms -
                         minskInstant(
                           minskClock(now),
-                          600,
+                          _openMinute,
                         ).millisecondsSinceEpoch) %
                     checkPeriod.inMilliseconds
               : null,
@@ -783,17 +821,22 @@ class ScheduleCheckCoordinator {
             'at': ms,
             'changed': changed ? 1 : 0,
             'amount': changed ? differences.length : fresh.slots.length,
-            'pending': automatic ? generation : 0,
+            // A manual or foreground read can win the race with a worker.
+            // Keep the first known publication eligible for one delivery.
+            'pending':
+                automatic || (published && previous && row?['success'] != null)
+                ? generation
+                : 0,
             'detected': clock().millisecondsSinceEpoch,
           });
         }
         if (fresh != null) return DayState(DayStatus.ok, schedule: fresh);
         if (old != null)
           return saved(old, '$label · сохранено в ${hhmm(old.fetchedAt)}');
+        if (absent) return unpublishedDay(day, now);
+        if (missingGroup) return const DayState(DayStatus.noGroup);
         return DayState(
-          absent
-              ? DayStatus.notPublished
-              : res.status == FetchStatus.offline
+          res.status == FetchStatus.offline
               ? DayStatus.offline
               : DayStatus.error,
           note: label,
@@ -802,7 +845,19 @@ class ScheduleCheckCoordinator {
     } finally {
       await db.delete('day_claims', where: claimWhere, whereArgs: claimKey);
     }
-    if (valid()) {
+    if (valid() && committed) {
+      store.recordPublicationCheck(
+        group,
+        day,
+        absent &&
+                old == null &&
+                state.schedule == null &&
+                (state.status == DayStatus.notPublished ||
+                    state.status == DayStatus.dayOff ||
+                    state.status == DayStatus.archiveUnavailable)
+            ? now
+            : null,
+      );
       _apply(state.schedule);
       await _send(db);
     }

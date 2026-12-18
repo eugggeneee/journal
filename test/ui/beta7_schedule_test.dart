@@ -107,6 +107,37 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Позднее расписание заменяет выходной на открытом экране', (
+    tester,
+  ) async {
+    repo.status = DayStatus.notPublished;
+    await screen(tester, DayView(date: date, onJump: (_) {}));
+    expect(find.text('Ещё не готово'), findsOneWidget);
+    final group = store.settings.group;
+    final start = DateTime.utc(2026, 11, 17, 10, 30);
+    store.recordPublicationCheck(group, date, start);
+    await tester.pumpAndSettle();
+    expect(find.text('Возможно, выходной'), findsOneWidget);
+    final title = find.byKey(const ValueKey('schedule-state-title'));
+    final y = tester.getTopLeft(title).dy;
+    store.recordPublicationCheck(group, date, DateTime.utc(2026, 11, 17, 13));
+    await tester.pumpAndSettle();
+    expect(find.text('Выходной'), findsOneWidget);
+    expect(tester.getTopLeft(title).dy, y);
+    store.putSchedule(
+      DaySchedule(
+        date: date,
+        group: group,
+        slots: _slots,
+        fetchedAt: DateTime.utc(2026, 11, 17, 15),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Выходной'), findsNothing);
+    expect(find.text('История'), findsWidgets);
+    expect(store.missingPublication(group, date), isNull);
+  });
+
   testWidgets('ошибка, архива нет и неопубликованный день отличаются от кэша', (
     tester,
   ) async {
@@ -312,6 +343,7 @@ void main() {
       ]) {
         for (final brightness in Brightness.values) {
           Rect? baseline;
+          final anchors = <String, double>{};
           TextStyle? style;
           for (final (status, empty) in [
             (DayStatus.ok, false),
@@ -348,6 +380,16 @@ void main() {
                 reason: '$status at $size with ×$scale text',
               );
               expect(text.style, style);
+              for (final item in ['art', 'title', 'actions']) {
+                final target = find.byKey(ValueKey('schedule-state-$item'));
+                if (target.evaluate().isEmpty && item != 'title') continue;
+                final y = tester.getTopLeft(target).dy;
+                expect(
+                  y,
+                  anchors.putIfAbsent(item, () => y),
+                  reason: '$item • $status at $size with ×$scale text',
+                );
+              }
               expect(
                 find.byKey(const ValueKey('fixed-schedule-panel')),
                 findsOneWidget,

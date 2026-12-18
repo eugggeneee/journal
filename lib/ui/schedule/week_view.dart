@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../../logic/schedule/schedule_service.dart';
+import '../../logic/schedule/day_rules.dart';
 import '../app/scope.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart' show segmentRadius;
@@ -53,11 +54,25 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   @override
   Duration? nextClockTick(DateTime now) {
     final day = dayDiff(now, monday);
-    return day >= 0 && day < 7 ? Motion.weekTick : null;
+    return day >= -1 && day < 7 ? Motion.weekTick : null;
   }
 
   @override
   void onVisibleClock(DateTime now, {required bool resumed}) {
+    if (_request != null) {
+      final store = StoreScope.of(context);
+      final tomorrow = addDays(dateOnly(minskClock(now)), 1);
+      if ((store.settings.autoRefresh || store.checkSchedule) &&
+          dayDiff(tomorrow, monday) >= 0 &&
+          dayDiff(tomorrow, monday) < 7 &&
+          crossedPublicationBoundary(tomorrow, _clock, now)) {
+        final generation = _generation;
+        StoreScope.repoOf(context).load(tomorrow).then((state) {
+          if (mounted && generation == _generation)
+            setState(() => _states[tomorrow] = state);
+        }, onError: (Object _) {});
+      }
+    }
     if (!sameDay(_clock, now) ||
         _clock.hour != now.hour ||
         _clock.minute != now.minute) {
@@ -117,8 +132,20 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
     final days = List.generate(7, (i) => addDays(monday, i));
     final todayIndex = days.indexWhere((d) => sameDay(d, now));
     final minute = now.hour * 60 + now.minute;
+    DayState? latest(DateTime date) {
+      final observed = _states[date];
+      final cached = store.cachedSchedule(store.settings.group, date);
+      if (cached != null &&
+          (observed?.schedule == null ||
+              cached.fetchedAt.isAfter(observed!.schedule!.fetchedAt))) {
+        return DayState(DayStatus.ok, schedule: cached);
+      }
+      final missing = store.missingPublication(store.settings.group, date);
+      return missing == null ? observed : unpublishedDay(date, missing);
+    }
+
     final slots = [
-      for (final d in days) _states[d]?.schedule?.slots ?? <LessonSlot>[],
+      for (final d in days) latest(d)?.schedule?.slots ?? <LessonSlot>[],
     ];
     final darker = [for (final day in slots) darkerLessons(day)];
     final bells = [
@@ -178,7 +205,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
     );
     List<Widget> extras(int i) {
       final date = days[i];
-      final state = _states[date];
+      final state = latest(date);
       final notes = store
           .marksOn(date)
           .where(
@@ -186,7 +213,10 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
           );
       final status = switch (state?.status) {
         null => 'Загрузка…',
-        DayStatus.dayOff => 'Выходной',
+        DayStatus.dayOff =>
+          state?.reason == RestReason.possible
+              ? 'Возможно, выходной'
+              : 'Выходной',
         DayStatus.noGroup => 'Нет пар',
         DayStatus.notPublished => 'Нет расписания',
         DayStatus.archiveUnavailable => 'Архив недоступен',

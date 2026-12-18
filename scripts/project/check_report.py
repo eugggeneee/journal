@@ -23,10 +23,10 @@ def summarize(report):
     windows = {}
     for r in checks:
         time = datetime.fromtimestamp(r['at'] / 1000, MINSK)
-        if 10 <= time.hour < 15:
+        if 7 <= time.hour < 22:
             windows.setdefault(time.date().isoformat(), set()).add((time.hour, time.minute // 15))
     # Две даты в одной попытке не удваивают число покрытых интервалов.
-    result['empty_slots_on_observed_days'] = {d: 20 - len(slots) for d, slots in sorted(windows.items())}
+    result['empty_slots_on_observed_days'] = {d: 60 - len(slots) for d, slots in sorted(windows.items())}
     for bg, name in [(0, 'foreground'), (1, 'background')]:
         rows = [r for r in checks if r['background'] == bg]
         result[name] = {

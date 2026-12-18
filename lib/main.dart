@@ -154,7 +154,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
               themeMode: _modes[store.settings.themeMode],
               theme: AppTheme.themeFor(color, Brightness.light),
-              darkTheme: AppTheme.themeFor(color, Brightness.dark),
+              darkTheme: AppTheme.themeFor(color, Brightness.dark, oled: store.settings.oled),
               // Смена темы — плавное перетекание всех цветов, а не мгновенная перекраска.
               themeAnimationDuration: _foreground
                   ? context.motion(Motion.long)

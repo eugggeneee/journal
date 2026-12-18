@@ -223,6 +223,17 @@ Future<void> _gradeCalculator(
       }
       ctl.jumpTo(day);
       await settle();
+// @rest
+      // requires: schedule-possible appearance-oled
+      await select(addDays(day,43), Future.value(
+          const DayState(DayStatus.dayOff, reason: RestReason.possible)));
+      await checkShot('schedule-possible', find.text('Возможно, выходной'));
+      ctl.jumpTo(day);
+      store.setOled(true);
+      await settle();
+      await page('$brightness/appearance-oled', const ThemePage());
+      store.setOled(false);
+      await settle();
 // @week
       // requires: schedule-week
       store.setWeekView(true);

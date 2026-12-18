@@ -204,6 +204,11 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     if (cache != null && (old == null || cache.fetchedAt.isAfter(old.fetchedAt))) {
       return DayState(DayStatus.ok, schedule: cache);
     }
+    final missing = store.missingPublication(store.settings.group, _day);
+    if (cache == null && missing != null) return unpublishedDay(_day, missing);
+    if (cache == null && _day.weekday == DateTime.sunday && _st?.status == DayStatus.notPublished) {
+      return const DayState(DayStatus.dayOff, reason: RestReason.sunday);
+    }
     return _st;
   }
 
@@ -637,11 +642,17 @@ class _Tomorrow extends StatelessWidget {
     final sched = schedules[ymd(date)];
     String title;
     String sub;
+    final missing = store.missingPublication(store.settings.group, date);
     final reason = defaultRestReason(
       date,
+      now: missing,
+      unpublished: missing != null,
       hasSlots: sched?.slots.isNotEmpty == true,
     );
-    if (reason == RestReason.sunday || reason == RestReason.saturdayNoLessons) {
+    if (reason == RestReason.possible) {
+      title = 'Возможно, выходной';
+      sub = 'Проверить после 16:00 по Минску';
+    } else if (reason != null) {
       title = 'Выходной';
       sub = 'Пар нет, можно отдохнуть';
     } else if (sched == null || sched.slots.isEmpty) {

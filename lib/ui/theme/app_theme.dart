@@ -37,7 +37,13 @@ class AppTheme {
       b == Brightness.dark ? _dynDark : _dynLight;
 
   /// Схема для выбранной темы и яркости.
-  static ColorScheme schemeFor(String id, Brightness b) {
+  static ColorScheme schemeFor(String id, Brightness b, {bool oled = false}) {
+    final base = _palette(id, b);
+    if (!oled || b != Brightness.dark) return base;
+    return oledScheme(base);
+  }
+
+  static ColorScheme _palette(String id, Brightness b) {
     if (id == AppPalette.auto) {
       return dynamicFor(b) ?? AppPalette.scheme(AppPalette.choices.first, b);
     }
@@ -56,12 +62,13 @@ class AppTheme {
 
   /// ThemeData для темы; пока схема не изменилась, возвращается один и тот же объект
   /// (не пересобирается при каждом изменении отметок и пропусков).
-  static ThemeData themeFor(String id, Brightness b) {
-    final s = schemeFor(id, b);
-    final key = '$id|${b.name}|${defaultTargetPlatform.name}';
+  static ThemeData themeFor(String id, Brightness b, {bool oled = false}) {
+    final black = oled && b == Brightness.dark;
+    final s = _palette(id, b);
+    final key = '$id|${b.name}|${defaultTargetPlatform.name}|$black';
     final cached = _themeCache[key];
     if (cached != null && identical(_schemeCache[key], s)) return cached;
-    final t = build(s);
+    final t = build(black ? schemeFor(id, b, oled: true) : s);
     _schemeCache[key] = s;
     _themeCache[key] = t;
     return t;

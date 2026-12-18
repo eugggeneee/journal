@@ -37,7 +37,8 @@ class HomeRestHero extends StatelessWidget {
   String get _caption => switch (reason) {
     RestReason.sunday => 'Воскресенье · пар нет',
     RestReason.saturdayNoLessons => 'Суббота · пар нет',
-    RestReason.deadline => 'Пар нет · можно отдохнуть',
+    RestReason.deadline => 'Расписание пока не опубликовано',
+    RestReason.possible => 'Ждём публикацию расписания',
     null => 'Пар нет · можно отдохнуть',
   };
 
@@ -109,12 +110,12 @@ class HomeRestHero extends StatelessWidget {
                           style: tt.labelMedium?.copyWith(color: tone.fg),
                         ),
                         Text(
-                          'Выходной',
+                          reason == RestReason.possible ? 'Возможно, выходной' : 'Выходной',
                           style: tt.headlineMedium?.copyWith(color: tone.fg),
                         ),
                         if (!folded &&
                             reason != null &&
-                            reason != RestReason.deadline)
+                            reason != RestReason.possible && reason != RestReason.deadline)
                           Text(
                             'Занятий нет — можно отдохнуть',
                             style: tt.bodyMedium?.copyWith(color: tone.fg),

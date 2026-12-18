@@ -26,6 +26,10 @@ on:
         description: Только один экран на каждой платформе, без публикации
         type: boolean
         default: false
+      artifacts_only:
+        description: Только артефакты для проверки макетов, без публикации галереи
+        type: boolean
+        default: false
       resume_run:
         description: ID прошлого запуска для проверенного продолжения по готовым платформам
         type: string
@@ -382,7 +386,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [plan, assemble, android_gallery]
-    if: needs.plan.outputs.smoke != 'true' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: needs.plan.outputs.smoke != 'true' && !inputs.artifacts_only && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     permissions:
       contents: write

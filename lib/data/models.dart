@@ -541,6 +541,7 @@ class Settings {
     Iterable<String> confirmedBells = const [],
     this.themeMode = 0,
     this.themeColor = 'auto',
+    this.oled = false,
     this.absenceHours = 2,
     this.haptics = true,
     this.motion = 0,
@@ -571,6 +572,7 @@ class Settings {
   final Set<String> confirmedBells;
   bool followThemeIcon;
   int themeMode; // 0 — как в системе, 1 — светлая, 2 — тёмная
+  bool oled;
   String themeColor; // цветовая тема: 'auto' — подстраивается под систему (Material You), либо id из палитры
   int absenceHours; // сколько часов отмечать при быстром нажатии: 1 или 2
   bool haptics; // тактильная отдача
@@ -606,6 +608,7 @@ class Settings {
         'followThemeIcon': followThemeIcon,
         'theme': themeMode,
         'tc': themeColor,
+        'oled': oled,
         'ah': absenceHours,
         'hap': haptics,
         'mot': motion,
@@ -638,6 +641,7 @@ class Settings {
         followThemeIcon: j['followThemeIcon'] == true,
         themeMode: theme >= 0 && theme <= 2 ? theme : 0,
         themeColor: color.isEmpty ? 'auto' : color,
+        oled: j['oled'] == true,
         absenceHours: hours == 1 ? 1 : 2,
         haptics: j['hap'] is bool ? j['hap'] as bool : true,
         motion: motion >= 0 && motion <= 2 ? motion : 0,

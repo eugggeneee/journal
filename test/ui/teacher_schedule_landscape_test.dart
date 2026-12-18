@@ -260,12 +260,16 @@ void main() {
   });
 
   testWidgets(
-    'tall tablet uses phone details flow and a labeled teacher action',
+    'Android tablet uses the same compact teacher bar as iPad',
     (tester) async {
       await start(tester, size: const Size(1024, 768), side: true);
       expect(find.byType(LessonDetails), findsNothing);
       expect(find.text('Преподаватели'), findsOneWidget);
-      expect(tester.getSize(find.byKey(_weekStrip)).height, 76);
+      expect(tester.getSize(find.byKey(_weekStrip)).height, 48);
+      await tester.tap(find.byKey(_openTeacher));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_period).hitTestable(), findsOneWidget);
+      expect(find.byKey(_picker).hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

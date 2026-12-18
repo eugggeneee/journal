@@ -12,6 +12,8 @@ import '../../data/store.dart';
 import '../bounded_http.dart';
 import 'cp1251.dart';
 import 'day_rules.dart';
+
+export 'day_rules.dart' show publicationDeadline, isAfterPublicationDeadline;
 import 'schedule_changes.dart';
 import 'schedule_parser.dart';
 
@@ -150,17 +152,20 @@ class ScheduleService {
     _drain();
   }
 
-  Future<FetchResult> checkedDownload(DateTime date, Map<String,String> headers,
-      void Function(int, Map<String,String>) received) =>
-      _download(date, headers: headers, received: received);
+  Future<FetchResult> checkedDownload(
+    DateTime date,
+    Map<String, String> headers,
+    void Function(int, Map<String, String>) received,
+  ) => _download(date, headers: headers, received: received);
 
-  Future<FetchResult> _download(DateTime date, {
-    Map<String,String> headers = const {},
-    void Function(int, Map<String,String>)? received,
+  Future<FetchResult> _download(
+    DateTime date, {
+    Map<String, String> headers = const {},
+    void Function(int, Map<String, String>)? received,
   }) async {
     final ({int statusCode, Uint8List bytes}) res;
     try {
-      Map<String,String> meta = {};
+      Map<String, String> meta = {};
       res = await boundedGet(
         _client,
         urlFor(date),
@@ -171,7 +176,7 @@ class ScheduleService {
         strictPath: received != null,
         responseHeaders: (v) => meta = v,
       );
-      received?.call(res.statusCode,meta);
+      received?.call(res.statusCode, meta);
     } on RejectedResponse catch (error) {
       return FetchResult(FetchStatus.error, message: error.message);
     } on TimeoutException {
@@ -194,7 +199,11 @@ class ScheduleService {
         message: 'Ошибка сайта (${res.statusCode})',
       );
     }
-    if (res.bytes.isEmpty) return const FetchResult(FetchStatus.notPublished);
+    if (res.bytes.isEmpty)
+      return const FetchResult(
+        FetchStatus.error,
+        message: 'Сайт вернул пустой ответ',
+      );
 
     final ParsedPage page;
     try {
@@ -212,9 +221,12 @@ class ScheduleService {
       );
     }
     if (!page.hasText || page.rows.isEmpty)
-      return const FetchResult(FetchStatus.notPublished);
+      return const FetchResult(
+        FetchStatus.error,
+        message: 'Не удалось прочитать расписание',
+      );
     if (!pageMatchesDate(page, date))
-      return const FetchResult(FetchStatus.notPublished);
+      return const FetchResult(FetchStatus.notPublished, dateVerified: false);
     return FetchResult(
       FetchStatus.ok,
       page: page,
@@ -269,16 +281,21 @@ enum DayStatus {
   error,
 }
 
-/// До 16:00 в день расписания отсутствие страницы означает только «расписание
-/// ещё не опубликовано». После дедлайна приложение показывает выходной по умолчанию,
-/// но продолжает проверять сайт при обновлении: если страница появится позже,
-/// расписание автоматически заменит этот статус.
-DateTime publicationDeadline(DateTime date) =>
-    DateTime(date.year, date.month, date.day, 16);
-
-bool isAfterPublicationDeadline(DateTime date, {DateTime? now}) =>
-    (now ?? journalNow()).isAfter(publicationDeadline(date)) ||
-    (now ?? journalNow()).isAtSameMomentAs(publicationDeadline(date));
+/// A genuine 404 is time dependent. Past dates stay in the archive and
+/// a current verified timetable always wins before this function is called.
+DayState unpublishedDay(DateTime date, DateTime checkedAt) {
+  final reason = defaultRestReason(
+    date,
+    hasSlots: false,
+    now: checkedAt,
+    unpublished: true,
+  );
+  if (reason != null) return DayState(DayStatus.dayOff, reason: reason);
+  if (dayDiff(date, minskClock(checkedAt)) < 0) {
+    return const DayState(DayStatus.archiveUnavailable);
+  }
+  return const DayState(DayStatus.notPublished);
+}
 
 /// Итог для экрана одного дня.
 class DayState {
@@ -302,10 +319,11 @@ typedef ScheduleRefresh = ({int refreshed, int failed});
 
 /// Репозиторий: кэш + сеть.
 class ScheduleRepo {
-  ScheduleRepo(this.store, {ScheduleService? service})
+  ScheduleRepo(this.store, {ScheduleService? service, this.clock = journalNow})
     : service = service ?? ScheduleService();
   final AppStore store;
   final ScheduleService service;
+  final DateTime Function() clock;
   Future<DayState> Function(DateTime)? manualCheck;
   final Map<String, Future<DayState>> _inflight = {};
 
@@ -365,7 +383,8 @@ class ScheduleRepo {
     required bool respectSetting,
   }) {
     const empty = (refreshed: 0, failed: 0);
-    if (!store.hasGroup || (store.checkSchedule && respectSetting && !force) ||
+    if (!store.hasGroup ||
+        (store.checkSchedule && respectSetting && !force) ||
         (respectSetting && !force && !store.settings.autoRefresh)) {
       return Future.value(empty);
     }
@@ -432,13 +451,30 @@ class ScheduleRepo {
       hasSlots: cached?.slots.isNotEmpty == true,
     );
 
-    // Воскресенье не требует сети. Суббота после дедлайна всё ещё проверяется:
-    // опубликованные позже пары должны заменить выходной.
+    // Для воскресенья сохранённые пары имеют приоритет.
     if (rest == RestReason.sunday)
       return DayState(DayStatus.dayOff, reason: rest);
 
     if (force) service.invalidateDownload(date);
     final res = await service.fetch(date, group);
+    cached = store.cachedSchedule(group, date) ?? cached;
+    if (res.status == FetchStatus.notPublished && !res.dateVerified) {
+      store.recordPublicationCheck(group, date, null);
+      return DayState(
+        cached == null ? DayStatus.error : DayStatus.ok,
+        fromCache: cached != null,
+        schedule: cached,
+        note: 'Сайт не подтвердил дату расписания',
+      );
+    }
+    final checkedAt = clock();
+    store.recordPublicationCheck(
+      group,
+      date,
+      res.status == FetchStatus.notPublished && cached == null
+          ? checkedAt
+          : null,
+    );
     switch (res.status) {
       case FetchStatus.ok:
         final loaded = DaySchedule(
@@ -478,13 +514,7 @@ class ScheduleRepo {
       case FetchStatus.notPublished:
         if (cached != null)
           return DayState(DayStatus.ok, schedule: cached, fromCache: true);
-        if (rest != null) return DayState(DayStatus.dayOff, reason: rest);
-        if (date.isBefore(today()))
-          return const DayState(DayStatus.archiveUnavailable);
-        return DayState(
-          DayStatus.notPublished,
-          note: 'До дедлайна публикации расписание ещё может появиться.',
-        );
+        return unpublishedDay(date, checkedAt);
       case FetchStatus.offline:
       case FetchStatus.error:
         if (cached != null) {
@@ -495,16 +525,6 @@ class ScheduleRepo {
             note: res.status == FetchStatus.offline
                 ? 'Нет сети — показано сохранённое расписание'
                 : 'Показано сохранённое расписание',
-          );
-        }
-        if (rest != null) {
-          return DayState(
-            DayStatus.dayOff,
-            reason: rest,
-            showNote: true,
-            note: res.message == null
-                ? 'Сайт недоступен. День показан как выходной по умолчанию — обновите позже для проверки.'
-                : '${res.message}. День показан как выходной по умолчанию — обновите позже для проверки.',
           );
         }
         return DayState(

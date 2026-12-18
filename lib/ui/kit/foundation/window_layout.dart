@@ -9,15 +9,16 @@ bool hasCompactLandscapeHeight(Size size) =>
 bool isShortLandscape(Size size) =>
     size.width >= 520 && hasCompactLandscapeHeight(size);
 
-/// На iPad в альбомном окне используются те же панель и раскладка,
+/// На iPad и планшетах Android в альбомном окне используются те же панель и раскладка,
 /// что и на iPhone. Узкое окно в многозадачности оставляет одну колонку.
-bool usesExpandedIosLandscape(BuildContext context) {
+bool usesExpandedLandscape(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
   return size.width > size.height &&
       size.height >= 560 &&
-      Theme.of(context).platform == TargetPlatform.iOS;
+      (Theme.of(context).platform == TargetPlatform.iOS ||
+          Theme.of(context).platform == TargetPlatform.android);
 }
 
 bool usesLandscapeLayout(BuildContext context) =>
     isShortLandscape(MediaQuery.sizeOf(context)) ||
-    usesExpandedIosLandscape(context);
+    usesExpandedLandscape(context);

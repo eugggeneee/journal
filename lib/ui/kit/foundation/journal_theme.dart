@@ -371,3 +371,28 @@ Tone hueTone(BuildContext context, double hue) => _hueFamily(context, hue).tone;
 /// Насыщенный цвет заданного оттенка: для полос, точек и значков.
 Color hueAccent(BuildContext context, double hue) =>
     _hueFamily(context, hue).strong ?? _hueFamily(context, hue).fg;
+
+/// OLED changes neutral backgrounds only, preserving accent contrast pairs.
+ColorScheme oledScheme(ColorScheme base) {
+  return base.copyWith(
+    surface: Colors.black,
+    surfaceDim: Colors.black,
+    surfaceContainerLowest: Colors.black,
+    surfaceContainerLow: Color.lerp(
+      Colors.black,
+      base.surfaceContainerLow,
+      .55,
+    ),
+    surfaceContainer: Color.lerp(Colors.black, base.surfaceContainer, .68),
+    surfaceContainerHigh: Color.lerp(
+      Colors.black,
+      base.surfaceContainerHigh,
+      .80,
+    ),
+    surfaceContainerHighest: Color.lerp(
+      Colors.black,
+      base.surfaceContainerHighest,
+      .90,
+    ),
+  );
+}

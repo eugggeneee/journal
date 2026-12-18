@@ -144,6 +144,7 @@ class AppStore extends ChangeNotifier {
     if (check != null && check != checkSchedule) {
       unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
       unawaited(_prefs.setBool('checkSchedule', check));
+      _unpublished.clear();
     }
     if (digest != null) unawaited(_prefs.setBool('digestAlerts', digest));
     if (newTasks != null) unawaited(_prefs.setBool('newTaskAlerts', newTasks));
@@ -342,6 +343,27 @@ class AppStore extends ChangeNotifier {
 
   // ───────────────────────── кэш расписания ─────────────────────────
 
+  // Только положительный ответ об отсутствии публикации. Не записываем
+  // фиктивное пустое расписание, которое перекрыло бы следующую загрузку.
+  final Map<String, DateTime> _unpublished = {};
+
+  DateTime? missingPublication(String group, DateTime day) =>
+      _unpublished['$group|${ymd(day)}'];
+
+  void recordPublicationCheck(String group, DateTime day, DateTime? missingAt) {
+    if (_cacheDisposed || group != settings.group) return;
+    final key = '$group|${ymd(day)}';
+    final last = _unpublished[key];
+    if (missingAt == null) {
+      if (_unpublished.remove(key) == null) return;
+    } else {
+      if (_cache.containsKey(key) || (last != null && !missingAt.isAfter(last))) return;
+      _unpublished[key] = missingAt;
+      if (_unpublished.length > maxCached) _unpublished.remove(_unpublished.keys.first);
+    }
+    notifyListeners();
+  }
+
   DaySchedule? cachedSchedule(String group, DateTime date) => _cache['$group|${ymd(date)}'];
 
   Iterable<DaySchedule> schedulesFor(String group) => _cache.values.where((s) => s.group == group);
@@ -358,6 +380,7 @@ class AppStore extends ChangeNotifier {
 
   void putSchedule(DaySchedule s, {bool deferCacheWrite = false, bool memoryOnly = false}) {
     if (_cacheDisposed) return;
+    _unpublished.remove('${s.group}|${ymd(s.date)}');
     _cache['${s.group}|${ymd(s.date)}'] = s;
     _trimSchedules();
     if (memoryOnly) return;
@@ -623,6 +646,7 @@ class AppStore extends ChangeNotifier {
     personal.removeWhere((key, rule) => rule < 0 || key.startsWith('pair/'));
     _savePersonal();
     settings.group = g;
+    _unpublished.clear();
     _changed();
   }
 
@@ -649,6 +673,12 @@ class AppStore extends ChangeNotifier {
   void finishOnboarding() {
     if (settings.onboarded || !hasGroup || !bellsReady) return;
     settings.onboarded = true;
+    _changed();
+  }
+
+  void setOled(bool value) {
+    if (settings.oled == value) return;
+    settings.oled = value;
     _changed();
   }
 
@@ -771,6 +801,7 @@ class AppStore extends ChangeNotifier {
         return 'В резервной копии отсутствуют данные';
       }
       _applyBackup(decoded, strict: true);
+      _unpublished.clear();
       personal.clear();
       unawaited(_prefs.remove('personalAlerts'));
       unawaited(_prefs.remove('skippedAlerts'));

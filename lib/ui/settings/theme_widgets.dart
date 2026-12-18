@@ -216,7 +216,7 @@ class ThemeColorGrid extends StatelessWidget {
               _ChoiceItem(
                 label: 'Как в Journal',
                 visual: PaletteSwatch(
-                  scheme: AppTheme.schemeFor(store.settings.themeColor, brightness),
+                  scheme: AppTheme.schemeFor(store.settings.themeColor, brightness, oled: store.settings.oled),
                   selected: current.isEmpty,
                 ),
                 selected: current.isEmpty,

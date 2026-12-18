@@ -23,6 +23,7 @@ class WidgetSettingsPage extends StatelessWidget {
     final scheme = AppTheme.schemeFor(
       theme.isEmpty ? store.settings.themeColor : theme,
       context.cs.brightness,
+      oled: store.settings.oled,
     );
     final options = <(IconData, String, String, bool, ValueChanged<bool>)>[
       (

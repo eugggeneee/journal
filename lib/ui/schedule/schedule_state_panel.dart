@@ -49,20 +49,13 @@ class ScheduleStatePanel extends StatelessWidget {
           final compact = ScheduleDateHeading.compactOf(context);
           final bottom = compact ? 8.0 : 16.0;
           final width = math.max(0.0, box.maxWidth - 32);
-          const topActionHeight = JournalLayout.touchTarget + 8;
-          final topActionInline = topAction != null && box.maxHeight < 240;
-          final available = math.max(
-            0.0,
-            box.maxHeight -
-                8 -
-                bottom -
-                (topAction == null || topActionInline ? 0 : topActionHeight),
-          );
+          final available = math.max(0.0, box.maxHeight - 8 - bottom);
+          final topActionInline = topAction != null && available < 340;
           final scale = MediaQuery.textScalerOf(context);
           final spacious = available >= 400 && scale.scale(16) <= 23;
           final titleStyle =
-              (spacious
-                      ? tt.displaySmall
+              (spacious && width >= 340 && scale.scale(16) <= 19
+                      ? tt.headlineLarge
                       : compact
                       ? tt.titleMedium
                       : tt.headlineSmall)!
@@ -139,46 +132,50 @@ class ScheduleStatePanel extends StatelessWidget {
             width,
             lines: 1,
           ).height;
+          // Shared rails are functions of the viewport, never the copy,
+          // network state or optional buttons. Only the space below the
+          // title may be borrowed for a shortcut to the next study day.
           final buttonHeight = compact
               ? 48.0
-              : math.max(48.0, wraps ? labelHeight * 2 + 8 : labelHeight + 14);
+              : math.max(
+                  48.0,
+                  width < 360 ? labelHeight * 2 + 8 : labelHeight + 14,
+                );
+          final center = math.max(0.0, available - header - buttonHeight);
+          final stage = center >= 270
+              ? math.min(324.0, center * .49)
+              : center >= 180
+              ? center * .39
+              : 0.0;
+          final art = math.min(stage * .86, spacious ? 192.0 : 110.0);
+          final metaLine = measure('А', metaStyle, width, lines: 1).height + 5;
+          final metaHeight = center - stage >= 145 ? metaLine : 0.0;
           final titleHeight = measure(
             title,
             titleStyle,
             width,
             lines: 3,
           ).height;
-          final bodyHeight = message.isEmpty
-              ? 0.0
-              : measure(message, bodyStyle, width).height + 8;
-          final metaHeight = eyebrow == null
-              ? 0.0
-              : measure(eyebrow!, metaStyle, width, lines: 2).height + 5;
-          final minimum = header + titleHeight + buttonHeight + 20;
-          final showBody = bodyHeight > 0 && available >= minimum + bodyHeight;
-          final showMeta =
-              metaHeight > 0 &&
-              available >= minimum + (showBody ? bodyHeight : 0) + metaHeight;
+          final remaining =
+              center -
+              stage -
+              metaHeight -
+              titleHeight -
+              8 -
+              (topAction != null && !topActionInline ? 56 : 0);
+          final showBody =
+              message.isNotEmpty &&
+              measure(message, bodyStyle, width).height + 8 <= remaining;
+          final spare =
+              remaining -
+              (showBody ? measure(message, bodyStyle, width).height + 8 : 0);
+          final showNext = next != null && spare >= buttonHeight + 9;
           final hasDetails =
               details.isNotEmpty ||
               next != null ||
               (message.isNotEmpty &&
                   (!showBody || (action == null && !loading)));
           final showActions = action != null || hasDetails || topActionInline;
-          final extra =
-              available -
-              header -
-              titleHeight -
-              (showBody ? bodyHeight : 0) -
-              (showMeta ? metaHeight : 0) -
-              (showActions ? buttonHeight + 8 : 0) -
-              16;
-          final showNext =
-              next != null && extra >= buttonHeight + (spacious ? 120 : 42);
-          final artRoom = extra - (showNext ? buttonHeight + 9 : 0);
-          final art = artRoom < 58
-              ? 0.0
-              : math.min(spacious ? 192.0 : 110.0, artRoom);
           final paired = action != null && hasDetails;
           final fullWidth =
               (action == null ? 0 : primaryLabelWidth + iconInset) +
@@ -189,7 +186,8 @@ class ScheduleStatePanel extends StatelessWidget {
               (paired ? gap : 0) +
               (hasDetails ? detailLabelWidth + textInset : 0);
           final withGlyphs = !compact && fullWidth <= width;
-          final useWordBreak = paired && wraps;
+          final useWordBreak =
+              paired && wraps && buttonHeight >= labelHeight * 2 + 8;
           final withLabels =
               !compact &&
               !topActionInline &&
@@ -305,60 +303,52 @@ class ScheduleStatePanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ScheduleDateHeading(date: date),
-                if (topAction != null && !topActionInline)
+                ScheduleDateHeading.headingRow(context, date, width),
+                if (stage > 0)
                   SizedBox(
-                    height: topActionHeight,
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: topAction,
+                    key: const ValueKey('schedule-state-art'),
+                    height: stage,
+                    child: Center(
+                      child: SizedBox(
+                        height: art,
+                        child: _ScheduleIllustration(icon: icon),
+                      ),
                     ),
+                  ),
+                if (metaHeight > 0)
+                  SizedBox(
+                    height: metaHeight,
+                    child: eyebrow == null
+                        ? null
+                        : Text(
+                            eyebrow!,
+                            style: metaStyle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                   ),
                 Expanded(
                   child: Column(
-                    mainAxisAlignment: art > 0
-                        ? MainAxisAlignment.spaceEvenly
-                        : MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (art > 0)
-                        SizedBox(
-                          height: art,
-                          child: _ScheduleIllustration(icon: icon),
-                        ),
                       Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (showMeta) ...[
-                              Text(
-                                eyebrow!,
-                                style: metaStyle,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 5),
-                            ],
-                            Flexible(
-                              child: Semantics(
-                                header: true,
-                                liveRegion: loading,
-                                child: Text(
-                                  title,
-                                  style: titleStyle,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ),
-                            if (showBody) ...[
-                              const SizedBox(height: 8),
-                              Text(message, style: bodyStyle),
-                            ],
-                          ],
+                        child: Semantics(
+                          header: true,
+                          liveRegion: loading,
+                          child: Text(
+                            title,
+                            key: const ValueKey('schedule-state-title'),
+                            style: titleStyle,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
+                      if (showBody) ...[
+                        const SizedBox(height: 8),
+                        Text(message, style: bodyStyle),
+                      ],
+                      if (topAction != null && !topActionInline) topAction!,
                     ],
                   ),
                 ),
@@ -380,8 +370,10 @@ class ScheduleStatePanel extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (!showActions) SizedBox(height: buttonHeight),
                 if (showActions)
                   SizedBox(
+                    key: const ValueKey('schedule-state-actions'),
                     height: buttonHeight,
                     child: Row(
                       children: [

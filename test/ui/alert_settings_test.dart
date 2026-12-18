@@ -155,8 +155,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(checks.queried.map(ymd), ['2026-12-18', '2026-12-19', '2026-12-21']);
-    expect(find.text('Ещё не проверяли'), findsNWidgets(3));
+    expect(checks.queried.map(ymd), ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-21']);
+    expect(find.text('Ещё не проверяли'), findsNWidgets(4));
     final reads = checks.reads;
     sync.open('tasks');
     await tester.pumpAndSettle();
@@ -181,11 +181,11 @@ void main() {
       find.textContaining('Подтверждено: 17 декабря в 11:25'),
       findsOneWidget,
     );
-    expect(find.text('Ещё не проверяли'), findsNWidgets(2));
+    expect(find.text('Ещё не проверяли'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('В субботу только понедельник; сбой чтения и повтор видны', (
+  testWidgets('В субботу проверяются суббота и понедельник; сбой чтения и повтор видны', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(412, 1000);
@@ -210,11 +210,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Не удалось прочитать статус'), findsOneWidget);
-    expect(checks.queried.map(ymd), ['2026-12-21']);
+    expect(checks.queried.map(ymd), ['2026-12-19', '2026-12-21']);
     await tester.tap(find.text('Проверить расписание'));
     await tester.pumpAndSettle();
     expect(checks.manualRuns, 1);
-    expect(find.text('Ещё не проверяли'), findsOneWidget);
+    expect(find.text('Ещё не проверяли'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 }

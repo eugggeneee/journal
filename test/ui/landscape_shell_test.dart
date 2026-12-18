@@ -217,7 +217,7 @@ void main() {
         tester.view.viewPadding = tester.view.padding;
         await tester.pumpAndSettle();
         final landscape =
-            platform == TargetPlatform.iOS && size.width > size.height;
+            size.width > size.height;
         Finder destination(int index) => landscape
             ? _key('compact-phone-rail-$index')
             : find.byType(NavigationDestination).at(index);

@@ -33,6 +33,9 @@ void main() {
   testWidgets('Виджет: холодный запуск и проверка завтра без resume', (
     t,
   ) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     SharedPreferences.setMockInitialValues({
       'release.checked': DateTime.now().millisecondsSinceEpoch,
     });

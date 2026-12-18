@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../app/scope.dart';
 import '../kit/components/widgets.dart';
+import '../kit/inputs/settings_tiles.dart';
 import '../kit/inputs/selectors.dart';
 import 'theme_widgets.dart';
 
@@ -10,6 +12,7 @@ class ThemePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: cs.surface,
@@ -22,6 +25,18 @@ class ThemePage extends StatelessWidget {
                 const ThemePreview(),
                 const SectionHeader('Режим'),
                 const ThemeSelector(),
+                const SizedBox(height: 8),
+                SettingsTile(
+                  icon: Icons.contrast_rounded,
+                  title: 'Режим OLED',
+                  subtitle: 'Чёрный фон в тёмной теме. Цвет акцентов сохраняется.',
+                  plain: true,
+                  onTap: () => store.setOled(!store.settings.oled),
+                  trailing: SettingsSwitch(
+                    value: store.settings.oled,
+                    onChanged: store.setOled,
+                  ),
+                ),
                 const SectionHeader('Цвет'),
                 const ThemeColorField(),
                 const SizedBox(height: 12),

@@ -1,24 +1,37 @@
 import '../../core/dates.dart';
 
-/// После этого часа пятницы отсутствие субботнего расписания считается
-/// подтверждённым выходным. До дедлайна сайт ещё может опубликовать пары.
-const kSaturdayDeadlineHour = 18;
+enum RestReason { sunday, saturdayNoLessons, deadline, possible }
 
-enum RestReason { sunday, saturdayNoLessons, deadline }
+/// Calendar dates belong to the college, independent of the phone's time zone.
+DateTime possibleRestFrom(DateTime date) =>
+    minskInstant(addDays(date, -1), 13 * 60 + 30);
+DateTime publicationDeadline(DateTime date) =>
+    minskInstant(addDays(date, -1), 16 * 60);
 
-/// Возвращает штатную причину выходного или `null`, если день ещё может быть
-/// учебным либо является обычным будним днём.
-///
-/// Наличие сохранённых пар всегда имеет приоритет: даже воскресенье с данными
-/// в кэше должно отображаться как расписание.
-RestReason? defaultRestReason(DateTime date, {required bool hasSlots, DateTime? now}) {
+bool isAfterPublicationDeadline(DateTime date, {DateTime? now}) =>
+    !(now ?? journalNow()).isBefore(publicationDeadline(date));
+
+/// Only a confirmed missing publication can turn a weekday into a rest day.
+/// An empty cache, a failed request and a missing group are not evidence.
+RestReason? defaultRestReason(
+  DateTime date, {
+  required bool hasSlots,
+  DateTime? now,
+  bool unpublished = false,
+}) {
   if (hasSlots) return null;
-  final d = dateOnly(date);
-  final n = now ?? journalNow();
-  if (d.weekday == DateTime.sunday) return RestReason.sunday;
-  if (d.weekday != DateTime.saturday) return null;
-  if (d.isBefore(dateOnly(n))) return RestReason.saturdayNoLessons;
-
-  final deadline = DateTime(d.year, d.month, d.day - 1, kSaturdayDeadlineHour);
-  return n.isBefore(deadline) ? null : RestReason.saturdayNoLessons;
+  if (date.weekday == DateTime.sunday) return RestReason.sunday;
+  final instant = now ?? journalNow();
+  if (!unpublished || dayDiff(date, minskClock(instant)) < 0) return null;
+  if (isAfterPublicationDeadline(date, now: instant)) {
+    return date.weekday == DateTime.saturday
+        ? RestReason.saturdayNoLessons
+        : RestReason.deadline;
+  }
+  return instant.isBefore(possibleRestFrom(date)) ? null : RestReason.possible;
 }
+
+bool crossedPublicationBoundary(DateTime date, DateTime last, DateTime now) => [
+  possibleRestFrom(date),
+  publicationDeadline(date),
+].any((cutoff) => last.isBefore(cutoff) && !now.isBefore(cutoff));

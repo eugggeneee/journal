@@ -13,6 +13,7 @@ import 'package:journal/core/dates.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/check_coordinator.dart';
+import 'package:journal/logic/schedule/day_rules.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -86,39 +87,39 @@ void main() {
 
   test('Окно Минска, поездка и граница года', () {
     for (final (minute, open) in [
-      (599, false),
-      (600, true),
-      (899, true),
-      (900, false),
+      (419, false),
+      (420, true),
+      (1319, true),
+      (1320, false),
     ]) {
       expect(inCheckWindow(minskInstant(day, minute)), open);
     }
     expect(
       nextCheck(
-        DateTime.utc(2026, 12, 31, 11, 59),
-        DateTime.utc(2026, 12, 31, 11, 59),
+        DateTime.utc(2026, 12, 31, 18, 59),
+        DateTime.utc(2026, 12, 31, 18, 59),
       ).toUtc(),
-      DateTime.utc(2027, 1, 1, 7),
+      DateTime.utc(2027, 1, 1, 4),
     );
     const catalogue =
         '19;https://bseumtc.by/schedule/public/rasp/PODNAM 19_12.htm';
     for (final (instant, expected) in [
       (
         DateTime.utc(2026, 12, 16, 21),
-        ['2026-12-18', '2026-12-19', '2026-12-21'],
+        ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-21'],
       ),
       (
         DateTime.utc(2026, 12, 17, 7),
-        ['2026-12-18', '2026-12-19', '2026-12-21'],
+        ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-21'],
       ),
       (
         DateTime.utc(2026, 12, 18, 8),
         ['2026-12-18', '2026-12-19', '2026-12-21'],
       ),
-      (DateTime.utc(2026, 12, 19, 8), ['2026-12-21']),
+      (DateTime.utc(2026, 12, 19, 8), ['2026-12-19', '2026-12-21']),
       (
         DateTime.utc(2026, 12, 31, 8),
-        ['2027-01-01', '2027-01-02', '2027-01-04'],
+        ['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-04'],
       ),
     ]) {
       expect(checkTargetDays(instant).map(ymd), expected);
@@ -126,58 +127,57 @@ void main() {
       expect(checkDays(instant, catalogue).map(ymd), expected);
     }
   });
-  test(
-    'Чт/Пт — три отдельных события, Сб — только Пн, каталог не нужен',
-    () async {
-      now = DateTime.utc(2026, 12, 17, 7);
-      final dates = [
-        DateTime(2026, 12, 18),
-        DateTime(2026, 12, 19),
-        DateTime(2026, 12, 21),
-      ];
-      final urls = dates.map(ScheduleService.urlFor).toList();
-      String format(DateTime date) =>
-          '${two(date.day)}.${two(date.month)}.${two(date.year % 100)}';
+  test('Проверяем и сегодняшний день, выходные без каталога', () async {
+    now = DateTime.utc(2026, 12, 17, 7);
+    final dates = [
+      DateTime(2026, 12, 18),
+      DateTime(2026, 12, 19),
+      DateTime(2026, 12, 21),
+    ];
+    final urls = dates.map(ScheduleService.urlFor).toList();
+    final todayUrl = ScheduleService.urlFor(DateTime(2026, 12, 17));
+    String format(DateTime date) =>
+        '${two(date.day)}.${two(date.month)}.${two(date.year % 100)}';
 
-      reply = (_) => http.Response('', 404);
-      await check.run();
-      expect(requests.map((r) => r.url), urls);
-      expect(sent, isEmpty);
-      expect((await check.records(days: dates)).map((r) => r.day), dates);
-      expect((await check.records(days: [dates.last])).single.day, dates.last);
-      expect(await check.records(days: []), isEmpty);
+    reply = (_) => http.Response('', 404);
+    await check.run();
+    expect(requests.map((r) => r.url), [todayUrl, ...urls]);
+    expect(sent, isEmpty);
+    expect((await check.records(days: dates)).map((r) => r.day), dates);
+    expect((await check.records(days: [dates.last])).single.day, dates.last);
+    expect(await check.records(days: []), isEmpty);
 
-      now = now.add(checkPeriod);
-      reply = (r) {
-        final i = urls.indexOf(r.url);
-        if (i == 1) return ok('Неправильный год', date: '19.12.25');
-        return ok('Опубликовано ${i + 1}', date: format(dates[i]));
-      };
-      await check.run();
-      expect(requests.skip(3).map((r) => r.url), urls);
-      expect(sent.map((e) => e.day), [dates.first, dates.last]);
-      expect(sent.every((e) => !e.changed), isTrue);
-      expect(store.cachedSchedule('6312', dates[1]), isNull);
+    now = now.add(checkPeriod);
+    reply = (r) {
+      if (r.url == todayUrl) return http.Response('', 404);
+      final i = urls.indexOf(r.url);
+      if (i == 1) return ok('Неправильный год', date: '19.12.25');
+      return ok('Опубликовано ${i + 1}', date: format(dates[i]));
+    };
+    await check.run();
+    expect(requests.skip(4).map((r) => r.url), [todayUrl, ...urls]);
+    expect(sent.map((e) => e.day), [dates.first, dates.last]);
+    expect(sent.every((e) => !e.changed), isTrue);
+    expect(store.cachedSchedule('6312', dates[1]), isNull);
 
-      now = DateTime.utc(2026, 12, 18, 7);
-      reply = (r) => r.url == urls[1]
-          ? ok('Пары в субботу', date: format(dates[1]))
-          : http.Response('', 304);
-      await check.run();
-      expect(requests.skip(6).map((r) => r.url), urls);
-      expect(sent.map((e) => e.day), [dates.first, dates.last, dates[1]]);
-      expect(sent.map((e) => e.id).toSet(), hasLength(3));
+    now = DateTime.utc(2026, 12, 18, 7);
+    reply = (r) => r.url == urls[1]
+        ? ok('Пары в субботу', date: format(dates[1]))
+        : http.Response('', 304);
+    await check.run();
+    expect(requests.skip(8).map((r) => r.url), urls);
+    expect(sent.map((e) => e.day), [dates.first, dates.last, dates[1]]);
+    expect(sent.map((e) => e.id).toSet(), hasLength(3));
 
-      now = DateTime.utc(2026, 12, 19, 7);
-      reply = (_) => http.Response('', 304);
-      await check.run();
-      expect(requests.skip(9).map((r) => r.url), [urls.last]);
-      expect(sent, hasLength(3));
-      final history = await check.history();
-      expect(history.map((e) => e.day).toSet(), dates.toSet());
-      expect(history.every((e) => !e.changed), isTrue);
-    },
-  );
+    now = DateTime.utc(2026, 12, 19, 7);
+    reply = (_) => http.Response('', 304);
+    await check.run();
+    expect(requests.skip(11).map((r) => r.url), [urls[1], urls.last]);
+    expect(sent, hasLength(3));
+    final history = await check.history();
+    expect(history.map((e) => e.day).toSet(), dates.toSet());
+    expect(history.every((e) => !e.changed), isTrue);
+  });
 
   test(
     'Пауза 429 на одной дате действует на весь хост и ручные проверки',
@@ -250,7 +250,7 @@ void main() {
   });
 
   test('Вне окна нет запроса, ручные нажатия объединяются', () async {
-    now = DateTime.utc(2026, 12, 16, 12);
+    now = DateTime.utc(2026, 12, 16, 19);
     await check.run();
     expect(requests, isEmpty);
     // The app's pull-to-refresh/explicit widget check calls repo.load(force: true).
@@ -312,12 +312,12 @@ void main() {
     },
   );
   test(
-    'После 15:00 не начинается вторая загрузка, первая сохраняется',
+    'После 22:00 не начинается вторая загрузка, первая сохраняется',
     () async {
-      now = DateTime.utc(2026, 12, 16, 11, 59);
+      now = DateTime.utc(2026, 12, 16, 18, 59);
       reply = (r) {
         if (r.url.path == '/raspisanie') return http.Response('', 200);
-        now = DateTime.utc(2026, 12, 16, 12, 0);
+        now = DateTime.utc(2026, 12, 16, 19, 0);
         return ok('А');
       };
       await check.run();
@@ -385,6 +385,60 @@ void main() {
       store.setAlerts(check: true);
       await check.run();
       expect(sent, hasLength(1));
+    },
+  );
+
+  for (final manual in [true, false]) {
+    test(
+      'Поздняя публикация после выходного приходит один раз, ручная=$manual',
+      () async {
+        final tomorrow = addDays(day, 1);
+        now = minskInstant(day, 810);
+        reply = (_) => http.Response('', 404);
+        expect(
+          (await check.check(tomorrow, automatic: true)).reason,
+          RestReason.possible,
+        );
+        now = minskInstant(day, 960);
+        expect(
+          (await check.check(tomorrow, automatic: true)).reason,
+          RestReason.deadline,
+        );
+        expect(store.missingPublication('6312', tomorrow), isNotNull);
+        now = minskInstant(day, 1110);
+        reply = (_) => ok('А', date: '17.12.26');
+        final state = await check.check(tomorrow, automatic: !manual);
+        expect(state.status, DayStatus.ok);
+        expect(store.missingPublication('6312', tomorrow), isNull);
+        expect(
+          store.cachedSchedule('6312', tomorrow)!.slots.single.subject,
+          'А',
+        );
+        now = now.add(checkPeriod);
+        await check.check(tomorrow, automatic: true);
+        expect(sent.single.day, tomorrow);
+        expect(sent.single.changed, isFalse);
+        expect(await check.history(), hasLength(1));
+      },
+    );
+  }
+
+  test(
+    'Ошибка, отсутствие группы и запрет публикаций не создают ложную тревогу',
+    () async {
+      store.setAlerts(published: false);
+      reply = (_) => http.Response('', 500);
+      expect((await check.check(day)).status, DayStatus.error);
+      now = now.add(checkPeriod);
+      reply = (_) => ok('А', group: '1111');
+      expect((await check.check(day)).status, DayStatus.noGroup);
+      now = now.add(checkPeriod);
+      reply = (_) => http.Response('', 404);
+      expect((await check.check(day)).status, DayStatus.dayOff);
+      now = now.add(checkPeriod);
+      reply = (_) => ok('А');
+      expect((await check.check(day)).status, DayStatus.ok);
+      expect(sent, isEmpty);
     },
   );
 }

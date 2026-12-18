@@ -40,10 +40,13 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
   await prefs.reload();
   final store = await AppStore.load();
   final group = store.settings.group;
+  final generation = store.watchGeneration;
+  final alerts = NotificationSync(store);
   Future<bool> currentProfile() async {
     await prefs.reload();
     final live = await AppStore.load();
-    final current = live.onboarded && group == live.settings.group;
+    final current = live.onboarded && group == live.settings.group &&
+        generation == live.watchGeneration;
     live.dispose();
     return current;
   }
@@ -52,6 +55,7 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
     store,
     background: true,
     stillCurrent: currentProfile,
+    deliver: (event) => alerts.publish(event, stillCurrent: currentProfile),
   );
   var status = 'error';
   try {
@@ -93,6 +97,7 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
       await prefs.setString(request.key, jsonEncode(request.result(status)));
     } finally {
       checks.dispose();
+      alerts.dispose();
       store.dispose();
     }
   }

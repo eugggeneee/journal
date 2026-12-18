@@ -68,7 +68,7 @@ class WidgetSync {
         ? store.settings.themeColor
         : store.widgetTheme;
     List<int> palette(Brightness brightness) {
-      final s = AppTheme.schemeFor(theme, brightness);
+      final s = AppTheme.schemeFor(theme, brightness, oled: store.settings.oled);
       return [
         s.primaryContainer,
         s.onPrimaryContainer,

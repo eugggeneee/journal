@@ -15,7 +15,7 @@ class ContentFrame extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth:
-              maxWidth ?? (usesExpandedIosLandscape(context) ? 1120 : 840),
+              maxWidth ?? (usesExpandedLandscape(context) ? 1120 : 840),
         ),
         child: child,
       ),

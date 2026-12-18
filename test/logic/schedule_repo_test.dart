@@ -40,6 +40,40 @@ void main() {
     expect(service.calls, 0);
   });
 
+  test(
+    'Только подтверждённое отсутствие сохраняется для группы и даты',
+    () async {
+      final day = DateTime(2030, 12, 9);
+      final checked = DateTime.utc(2030, 12, 8, 13);
+      Future<DayState> result(FetchResult value) {
+        final pending = Completer<FetchResult>()..complete(value);
+        return ScheduleRepo(
+          store,
+          service: _CountingService(pending: pending),
+          clock: () => checked,
+        ).load(day);
+      }
+
+      const missing = FetchResult(FetchStatus.notPublished);
+      for (final failure in [
+        const FetchResult(FetchStatus.notPublished, dateVerified: false),
+        const FetchResult(FetchStatus.offline),
+        const FetchResult(FetchStatus.error),
+        const FetchResult(FetchStatus.noGroup),
+      ]) {
+        expect((await result(missing)).reason, RestReason.deadline);
+        expect(store.missingPublication('6312', day), checked);
+        expect(store.cachedSchedule('6312', day), isNull);
+        expect((await result(failure)).status, isNot(DayStatus.dayOff));
+        expect(store.missingPublication('6312', day), isNull);
+      }
+      await result(missing);
+      store.setGroup('6313');
+      store.setGroup('6312');
+      expect(store.missingPublication('6312', day), isNull);
+    },
+  );
+
   test('предзагрузка пропускает воскресенье', () async {
     final service = _CountingService();
     final repo = ScheduleRepo(store, service: service);

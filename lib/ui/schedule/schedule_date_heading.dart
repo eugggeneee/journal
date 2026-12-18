@@ -9,10 +9,32 @@ class ScheduleDateHeading extends StatelessWidget {
   const ScheduleDateHeading({super.key, required this.date});
   final DateTime date;
 
-  /// В альбомном iPad действия и даты стоят на тех же местах, что на iPhone.
+  /// В альбомном режиме планшета действия и даты стоят на тех же местах, что на iPhone.
   static bool landscapeChromeOf(BuildContext context) =>
       usesLandscapeLayout(context) ||
       hasCompactLandscapeHeight(MediaQuery.sizeOf(context));
+
+  // Reserve the same trailing column for a lesson summary in every state.
+  static bool hasSummaryColumn(BuildContext context, double width) =>
+      landscapeChromeOf(context) && width >= 520;
+
+  static Widget headingRow(
+    BuildContext context,
+    DateTime date,
+    double width, {
+    Widget? summary,
+  }) {
+    final dateLabel = ScheduleDateHeading(date: date);
+    if (!hasSummaryColumn(context, width)) return dateLabel;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 5, child: dateLabel),
+        const SizedBox(width: 12),
+        Expanded(flex: 6, child: summary ?? const SizedBox.shrink()),
+      ],
+    );
+  }
 
   static bool compactOf(BuildContext context) =>
       landscapeChromeOf(context) ||
