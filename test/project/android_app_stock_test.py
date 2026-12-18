@@ -14,9 +14,32 @@ import android_app_stock as stock
 TAG = "v1.1.1-beta.10"
 SOURCE = "a"*40
 APK = f"Journal-{TAG}-android.apk"
+SIGNATURE_REPORT = (
+    "Verifies\nVerified using v2 scheme (APK Signature Scheme v2): true\n"
+    "Verified using v3 scheme (APK Signature Scheme v3): true\nNumber of signers: 1\n"
+)
 
 
 class AndroidPublishedAppControlTests(unittest.TestCase):
+    def test_release_signer_report_checks_old_and_new_sdk_dialects_not_source_stamp(self):
+        old = f"Signer #1 certificate SHA-256 digest: {stock.RELEASE_CERT}\n"
+        new = f"V3.0 Signer: certificate SHA-256 digest: {stock.RELEASE_CERT.upper()}\n"
+        stamp = f"Source Stamp Signer #1 certificate SHA-256 digest: {'f'*64}\n"
+        for supported in (old, new, old+new+stamp):
+            self.assertEqual(stock.verify_release_signer(SIGNATURE_REPORT+supported),stock.RELEASE_CERT)
+        for rejected in (stamp, stamp.replace('f'*64,stock.RELEASE_CERT),
+                         old.replace('Signer #1','Signer #2'),
+                         old+f"V3.0 Signer: certificate SHA-256 digest: {'f'*64}\n"):
+            with self.subTest(rejected=rejected), self.assertRaises(ValueError):
+                stock.verify_release_signer(SIGNATURE_REPORT+rejected)
+        for unverified in (
+            SIGNATURE_REPORT.replace("Number of signers: 1","Number of signers: 2"),
+            SIGNATURE_REPORT.replace("Signature Scheme v2): true","Signature Scheme v2): false"),
+            SIGNATURE_REPORT.replace("Signature Scheme v3): true","Signature Scheme v3): false"),
+        ):
+            with self.subTest(unverified=unverified), self.assertRaises(ValueError):
+                stock.verify_release_signer(unverified+old)
+
     def test_only_exact_default_dpi_counts_as_stock(self):
         stock.stock_density("Physical density: 420\n")
         for answer in ("Physical density: 420\nOverride density: 420",
@@ -72,7 +95,8 @@ class AndroidPublishedAppControlTests(unittest.TestCase):
                 state = {"installed": False}
                 def adb(*args, **kwargs):
                     if args[0] == str(signer):
-                        return "Signer #1 certificate SHA-256 digest: "+stock.RELEASE_CERT
+                        self.assertEqual(args,(str(signer),"verify","--verbose","--print-certs",str(artifact)))
+                        return SIGNATURE_REPORT+"V3.0 Signer: certificate SHA-256 digest: "+stock.RELEASE_CERT
                     if args == ("adb","devices"):
                         return "List of devices attached\nemulator-5554 device"
                     cmd = tuple(args[3:])

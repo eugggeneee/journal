@@ -11,6 +11,95 @@ class _CatalogueRepo extends DemoRepo {
   @override
   Future<void> prefetch({int days = 4, bool force = false, bool respectSetting = true}) async {}
 }
+// @calculatortypes
+Future<void> _gradeCalculator(
+  WidgetTester tester,
+  Future<void> Function() settle,
+  NavigatorState Function() nav,
+  Future<void> Function(int) tab,
+  Future<void> Function(String) shot,
+) async {
+  Finder active(Finder candidate) {
+    final matches = candidate.evaluate()
+        .where((element) => ModalRoute.of(element)?.isCurrent == true)
+        .toList();
+    expect(matches, isNotEmpty, reason: 'Calculator control: ${candidate.description}');
+    return find.byElementPredicate((element) => identical(element, matches.last));
+  }
+  Future<void> press(Finder candidate) async {
+    final button = active(candidate);
+    await tester.ensureVisible(button);
+    await settle();
+    await tester.tap(button);
+    await settle();
+  }
+  Future<void> capture(String name, Finder candidate) async {
+    final control = active(candidate);
+    await tester.ensureVisible(control);
+    await settle();
+    expect(control.hitTestable(), findsOneWidget, reason: name);
+    await shot(name);
+  }
+  final targetKey = find.byKey(const ValueKey('grade-calculator-target'));
+  const invalidMessage = 'Укажите цель от 1 до 10 (например, 8,60).';
+  Future<void> chooseFirstSubject({required bool recordSelector}) async {
+    await press(find.text('Все предметы'));
+    if (recordSelector) {
+      await capture('grade-calculator-subject', find.text('Отметки для прогноза'));
+    }
+    await press(find.text(subjects.first));
+    expect(active(find.text(subjects.first)), findsOneWidget);
+  }
+  Future<void> enterGoal(String goal) async {
+    final field = active(targetKey);
+    await tester.ensureVisible(field);
+    await settle();
+    final controller = tester.widget<TextField>(field).controller!;
+    expect(controller.text, isNot(goal), reason: 'Edit must actually change the goal');
+    // Use Flutter's text-input channel, not a controller mutation or a replacement widget:
+    // the real EditableText, input formatter and the sheet's onChanged run on the device.
+    await tester.enterText(field, goal);
+    await settle();
+    expect(controller.text, goal, reason: 'Calculator edit did not reach the real field');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle();
+    expect(controller.text, goal, reason: 'Calculator goal changed while losing focus');
+    expect(MediaQuery.viewInsetsOf(tester.element(field)).bottom, 0,
+        reason: 'Capture the app sheet, not a system keyboard');
+  }
+  Future<void> close() async { nav().pop(); await settle(); }
+
+  await tab(2);
+  FocusManager.instance.primaryFocus?.unfocus();
+  await settle();
+  final ime = tester.testTextInput;
+  final wasRegistered = ime.isRegistered;
+  // The integration binding defaults to a real device IME. Mixing that connection with
+  // enterText races with its async updates (unlike the host test's default keyboard).
+  // Mock only the input transport for these edits, on both mobile platforms.
+  if (!wasRegistered) ime.register();
+  try {
+    await press(find.byTooltip(gradeCalculatorActionLabel));
+    await capture('grade-calculator', targetKey);
+    await chooseFirstSubject(recordSelector: true);
+    await enterGoal('10');
+    expect(find.text(invalidMessage), findsNothing);
+    await capture('grade-calculator-unreachable', find.textContaining('цель 10,00 недостижима'));
+    await close();
+    expect(targetKey, findsNothing, reason: 'Start the invalid goal case with a fresh sheet');
+
+    await press(find.byTooltip(gradeCalculatorActionLabel));
+    await chooseFirstSubject(recordSelector: false);
+    await enterGoal('0');
+    expect(find.textContaining('недостижима'), findsNothing);
+    await capture('grade-calculator-invalid', find.text(invalidMessage));
+    await close();
+    expect(targetKey, findsNothing);
+  } finally {
+    if (!wasRegistered) ime.unregister();
+  }
+  expect(ime.isRegistered, wasRegistered, reason: 'Restore the original text-input transport');
+}
 // @helpers
       Future<void> leave() async { nav().pop(); await settle(); }
       Finder top(Finder candidate) {
@@ -222,24 +311,7 @@ class _CatalogueRepo extends DemoRepo {
       await settle();
 // @calculator
       // requires: grade-calculator grade-calculator-subject grade-calculator-unreachable grade-calculator-invalid
-      await tab(2);
-      await press(find.byTooltip(gradeCalculatorActionLabel));
-      await checkShot('grade-calculator', find.byKey(const ValueKey('grade-calculator-target')));
-      await press(find.text('Все предметы'));
-      await checkShot('grade-calculator-subject', find.text('Отметки для прогноза'));
-      await press(find.text(subjects.first));
-      final target = top(find.byKey(const ValueKey('grade-calculator-target')));
-      await tester.enterText(target,'10');
-      FocusManager.instance.primaryFocus?.unfocus(); await settle();
-      final unreachable = top(find.textContaining('недостижима'));
-      await tester.ensureVisible(unreachable);
-      await checkShot('grade-calculator-unreachable', unreachable);
-      await tester.enterText(top(find.byKey(const ValueKey('grade-calculator-target'))),'0');
-      FocusManager.instance.primaryFocus?.unfocus(); await settle();
-      final invalid = top(find.textContaining('Укажите цель от 1 до 10'));
-      await tester.ensureVisible(invalid);
-      await checkShot('grade-calculator-invalid', invalid);
-      await leave();
+      await _gradeCalculator(tester, settle, nav, tab, (name) => shot('$brightness/$name'));
 // @diff
       // requires: schedule-changes
       await tab(1);

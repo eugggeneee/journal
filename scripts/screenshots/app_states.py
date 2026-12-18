@@ -83,7 +83,14 @@ def inject(source:str,app:Path)->str:
         imports+=["package:journal/ui/grades/grade_calculator_sheet.dart"]
     imports="".join(f"import '{p}';\n" for p in imports if f"import '{p}';" not in source)
     source=once(source,"import 'dart:io';", "import 'dart:io';\n"+imports)
-    source=once(source,"void main() {",parts["types"]+"\nvoid main() {")
+    types=parts["types"]
+    if "calculator" in groups:
+        types+=parts["calculatortypes"]
+        smoke="        await shot('light/home-default');"
+        source=once(source,smoke,smoke+"""
+        await _gradeCalculator(tester, settle, nav, tab, (_) async {});
+        print('App smoke: verified real calculator forecast, unreachable and invalid goals');""")
+    source=once(source,"void main() {",types+"\nvoid main() {")
     anchor="      await page('$brightness/data', const DataSettingsPage());"
     source=once(source,anchor,anchor+"\n      {\n"+parts["helpers"]+"\n".join(parts[g] for g in groups)+"\n      }\n")
     return source

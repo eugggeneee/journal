@@ -64,6 +64,24 @@ def acquire(tag, source, out):
         unavailable(receipt, "download", exc)
 
 
+def verify_release_signer(output):
+    """Match the Release workflow's checks for both Android Build Tools output dialects."""
+    required = {
+        "Number of signers: 1",
+        "Verified using v2 scheme (APK Signature Scheme v2): true",
+        "Verified using v3 scheme (APK Signature Scheme v3): true",
+    }
+    require(required <= {line.strip() for line in output.splitlines()}, "published APK v2/v3 or signer count mismatch")
+    signers = re.findall(
+        r"(?m)^[ 	]*(?:Signer #(\d+)|V\d+\.\d+ Signer:)[ 	]+certificate SHA-256 digest:[ 	]*"
+        r"([a-fA-F0-9]{64})[ 	]*$", output
+    )
+    require(bool(signers) and all(index in ("", "1") for index, _ in signers)
+            and {value.lower() for _, value in signers} == {RELEASE_CERT},
+            "published Journal signing certificate mismatch")
+    return RELEASE_CERT
+
+
 def stock_density(report):
     """No Android Display Size override may be set for this control."""
     require(report.strip() == f"Physical density: {PHYSICAL_DPI}", "stock density not active")
@@ -122,9 +140,8 @@ def capture(inputs, out):
         builds = Path(os.environ["ANDROID_HOME"])/"build-tools"
         signers = sorted(builds.glob("*/apksigner"), key=lambda p: tuple(map(int, re.findall(r"\d+",p.parent.name))))
         require(signers, "Android SDK signature verifier unavailable")
-        cert = read(str(signers[-1]), "verify", "--print-certs", str(apk), timeout=30)
-        require(re.findall(r"(?m)Signer #\d+ certificate SHA-256 digest: ([0-9a-f]{64})", cert) == [RELEASE_CERT],
-                "published Journal signing certificate mismatch")
+        cert = read(str(signers[-1]), "verify", "--verbose", "--print-certs", str(apk), timeout=30)
+        signing_certificate = verify_release_signer(cert)
         devices = [line.split()[0] for line in read("adb", "devices").splitlines() if line.strip().endswith("device")]
         require(len(devices)==1 and re.fullmatch(r"emulator-\d+", devices[0]), "not one disposable emulator")
         serial = devices[0]
@@ -172,7 +189,7 @@ def capture(inputs, out):
                 require(ImageStat.Stat(patch).stddev[0] >= 2, "stock APK framebuffer is blank")
             witness = dict(status="verified", purpose="single-stock-control-not-a-gallery",
                      releaseTag=download["tag"], releaseID=download["release_id"], sourceSHA=download["sha"],
-                     publishedAPKSHA256=digest, installedAPKSHA256=actual, certificateSHA256=RELEASE_CERT,
+                     publishedAPKSHA256=digest, installedAPKSHA256=actual, certificateSHA256=signing_certificate,
                      model="Pixel 10", avd=name, configSHA256=sha(config), api=api, fingerprint=fingerprint,
                      deviceSerial=serial, width=SIZE[0], height=SIZE[1],
                      physicalDensityDpi=PHYSICAL_DPI, effectiveDensityDpi=PHYSICAL_DPI,
