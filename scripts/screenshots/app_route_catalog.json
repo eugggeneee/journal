@@ -1,0 +1,453 @@
+{
+  "schema": "journal-app-route-coverage-v1",
+  "routes": {
+    "AbsenceSettingsPage": {
+      "kind": "captured",
+      "scene": "absence-settings"
+    },
+    "AbsencesPage": {
+      "kind": "captured",
+      "scene": "absences"
+    },
+    "AlertSettingsPage": {
+      "kind": "captured",
+      "scene": "notifications"
+    },
+    "BehaviorSettingsPage": {
+      "kind": "captured",
+      "scene": "behavior"
+    },
+    "BellsPage": {
+      "kind": "captured",
+      "scene": "bells-week"
+    },
+    "DataSettingsPage": {
+      "kind": "captured",
+      "scene": "data"
+    },
+    "EmptyRecordsPage": {
+      "kind": "captured",
+      "scene": "grades-empty"
+    },
+    "GradesPage": {
+      "kind": "captured",
+      "scene": "grades"
+    },
+    "HomeLayoutPage": {
+      "kind": "captured",
+      "scene": "layout"
+    },
+    "HomePage": {
+      "kind": "captured",
+      "scene": "home-default"
+    },
+    "LargePage": {
+      "kind": "shared-component"
+    },
+    "OnboardingFlow": {
+      "kind": "captured",
+      "scene": "welcome-1"
+    },
+    "SchedulePage": {
+      "kind": "captured",
+      "scene": "schedule"
+    },
+    "ScheduleSettingsPage": {
+      "kind": "captured",
+      "scene": "schedule-settings"
+    },
+    "SettingsHomePage": {
+      "kind": "captured",
+      "scene": "settings"
+    },
+    "SubjectPage": {
+      "kind": "captured",
+      "scene": "subject"
+    },
+    "TasksPage": {
+      "kind": "captured",
+      "scene": "tasks"
+    },
+    "TeacherSchedulePage": {
+      "kind": "captured",
+      "scene": "teacher-schedule"
+    },
+    "ThemePage": {
+      "kind": "captured",
+      "scene": "appearance"
+    },
+    "WeekView": {
+      "kind": "captured",
+      "scene": "schedule-week",
+      "scope": "Portrait only if the release actually exposes week mode there. Stable v1.1.0 uses wide layout only."
+    },
+    "WidgetSettingsPage": {
+      "kind": "captured",
+      "scene": "widgets-settings"
+    },
+    "_RangePage": {
+      "kind": "captured",
+      "scene": "teacher-schedule-range"
+    },
+    "openGroupPicker": {
+      "kind": "captured",
+      "scene": "group"
+    },
+    "openRelease": {
+      "kind": "external-handoff"
+    },
+    "pickDay": {
+      "kind": "captured",
+      "scene": "date-picker"
+    },
+    "pickMinutes": {
+      "kind": "captured",
+      "scene": "bell-time-picker"
+    },
+    "showAbsenceForm": {
+      "kind": "captured",
+      "scene": "absence-form"
+    },
+    "showAbsenceSheet": {
+      "kind": "captured",
+      "scene": "absence-quick-chooser"
+    },
+    "showBellsSheet": {
+      "kind": "captured",
+      "scene": "schedule-bells"
+    },
+    "showDayPicker": {
+      "kind": "captured",
+      "scene": "date-picker"
+    },
+    "showFeedbackAction": {
+      "kind": "shared-component"
+    },
+    "showGradeCalculator": {
+      "kind": "captured",
+      "scene": "grade-calculator"
+    },
+    "showGradeSheet": {
+      "kind": "captured",
+      "scene": "grade-form"
+    },
+    "showGroupSheet": {
+      "kind": "captured",
+      "scene": "group"
+    },
+    "showLessonAbsence": {
+      "kind": "captured",
+      "scene": "absence-quick"
+    },
+    "showLessonSheet": {
+      "kind": "captured",
+      "scene": "lesson"
+    },
+    "showMarkSheet": {
+      "kind": "captured",
+      "scene": "mark"
+    },
+    "showNote": {
+      "kind": "shared-component"
+    },
+    "showPairSheet": {
+      "kind": "captured",
+      "scene": "bell-editor"
+    },
+    "showProblem": {
+      "kind": "shared-component"
+    },
+    "showRangePicker": {
+      "kind": "captured",
+      "scene": "teacher-schedule-range"
+    },
+    "showRestDayMarkMenu": {
+      "kind": "captured",
+      "scene": "rest-day-mark"
+    },
+    "showScheduleChanges": {
+      "kind": "captured",
+      "scene": "schedule-changes"
+    },
+    "showSuccess": {
+      "kind": "shared-component"
+    },
+    "showTaskSheet": {
+      "kind": "captured",
+      "scene": "task-form"
+    },
+    "showThemeColorSheet": {
+      "kind": "captured",
+      "scene": "theme-picker"
+    },
+    "showUndo": {
+      "kind": "shared-component"
+    },
+    "showWholeDayAbsence": {
+      "kind": "captured",
+      "scene": "whole-day"
+    }
+  },
+  "versions": [
+    {
+      "tag": "v1.1.0",
+      "build": 64,
+      "source": "007c3efcec2b79f11f93aa5964d01253cf65dcfd",
+      "additionalScenes": [
+        "absence-new",
+        "absence-quick-chooser",
+        "bell-time-picker",
+        "grade-goal-picker",
+        "grade-kind-picker",
+        "grade-new",
+        "grade-new-subject",
+        "grade-subject-picker",
+        "home-countdown-120",
+        "home-countdown-40",
+        "home-countdown-59",
+        "home-countdown-60",
+        "home-countdown-61",
+        "home-countdown-8",
+        "home-countdown-folded-61",
+        "home-no-bells",
+        "home-phase-after",
+        "home-phase-before",
+        "home-phase-between",
+        "home-phase-inner-break",
+        "home-phase-inner-lunch",
+        "home-phase-lunch-between",
+        "mark-new",
+        "note-from-lesson",
+        "schedule-archive",
+        "schedule-bells",
+        "schedule-deadline",
+        "schedule-empty-day",
+        "schedule-error",
+        "schedule-loading",
+        "schedule-no-group",
+        "schedule-not-published",
+        "schedule-offline",
+        "schedule-offline-cached",
+        "schedule-saturday-off",
+        "schedule-site-cached",
+        "task-from-lesson",
+        "task-new"
+      ]
+    },
+    {
+      "tag": "v1.1.1-beta.10",
+      "build": 86,
+      "source": "bbf5a6c80b4b8747a31b4f2e0fd81badcac56289",
+      "additionalScenes": [
+        "absence-new",
+        "absence-quick-chooser",
+        "absences-empty",
+        "bell-time-picker",
+        "grade-calculator",
+        "grade-calculator-invalid",
+        "grade-calculator-subject",
+        "grade-calculator-unreachable",
+        "grade-goal-picker",
+        "grade-kind-picker",
+        "grade-new",
+        "grade-new-subject",
+        "grade-subject-picker",
+        "grades-empty",
+        "home-countdown-120",
+        "home-countdown-40",
+        "home-countdown-59",
+        "home-countdown-60",
+        "home-countdown-61",
+        "home-countdown-8",
+        "home-countdown-folded-61",
+        "home-no-bells",
+        "home-phase-after",
+        "home-phase-before",
+        "home-phase-between",
+        "home-phase-inner-break",
+        "home-phase-inner-lunch",
+        "home-phase-lunch-between",
+        "mark-new",
+        "note-from-lesson",
+        "reminder-mark-options",
+        "reminder-pair-options",
+        "reminder-task-date",
+        "reminder-task-options",
+        "reminder-task-time",
+        "schedule-archive",
+        "schedule-bells",
+        "schedule-changes",
+        "schedule-deadline",
+        "schedule-empty-day",
+        "schedule-error",
+        "schedule-loading",
+        "schedule-no-group",
+        "schedule-not-published",
+        "schedule-offline",
+        "schedule-offline-cached",
+        "schedule-saturday-off",
+        "schedule-site-cached",
+        "schedule-week",
+        "task-from-lesson",
+        "task-new",
+        "tasks-empty"
+      ]
+    }
+  ],
+  "archivePolicy": "Historical Penpot layers, design/prototype pages, OS widget examples, retired tour steps and wide reference boards remain in the canonical file unchanged. They are NOT new native images of this release.",
+  "archive": {
+    "path": "docs/designs/penpot/Journal-beta.14-atlas.penpot",
+    "sha256": "29a6b2a4401f3916851a576dc77c1d155035d64ee35e04c88799e4b31ffd0da3",
+    "pages": [
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395c9fb5b18",
+        "name": "00 Старт · Journal",
+        "boards": 1,
+        "shapeGraphSHA256": "36d953ee5d95dc85685b5fa78dc7347584095a28db29e5f8dab756397e68d89f"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395ca1aaf54",
+        "name": "01 Логика · сценарии и расписание",
+        "boards": 3,
+        "shapeGraphSHA256": "ae3e8977e2da29ab0483c3cc1e503bf0b341cbcacbee7186be7af3f6dd7a1b91"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395ca23d1e5",
+        "name": "02 Тема · основные цвета",
+        "boards": 5,
+        "shapeGraphSHA256": "b3198403acc957a3a3a3f225fee6a9db75f9c8dcdc2d59fecf1629ca2d829642"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395ca42c6fc",
+        "name": "03 Система · типографика и формы",
+        "boards": 2,
+        "shapeGraphSHA256": "d60ee235e73a7fc009d82bb04b09e1076a933970fa059eb3c339f89a3c5eddb1"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395ca469fc0",
+        "name": "04 Логотип · Journal",
+        "boards": 1,
+        "shapeGraphSHA256": "9ed3a45f97b9276364369ada63472e091647d73a939f3c9c5fd70597d9ab974e"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395ca4ae4cd",
+        "name": "05 Прототип · кликабельные сценарии",
+        "boards": 50,
+        "shapeGraphSHA256": "70c3a781f013df89e38b3624b064cd39702d287ab56b0b6984db0d21d1028a42"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395ca60ee88",
+        "name": "06 Главная и первый запуск",
+        "boards": 101,
+        "shapeGraphSHA256": "f51893bfbbdd4ebd61a6be5154298f257732e1296933f414ee06e07b54ab21a8"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395ca9604ea",
+        "name": "07 Расписание · день и пара",
+        "boards": 113,
+        "shapeGraphSHA256": "635e4e5c888bb9b18d3067416d7e25fdb270d6547c1802db13fcfbfaa57ebab2"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395cad93325",
+        "name": "08 Расписание · статусы и исключения",
+        "boards": 53,
+        "shapeGraphSHA256": "822f1f15293c757071500d96e1a782df1575e04689b3756f9882fd0accc67929"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395caf05fb4",
+        "name": "09 Расписание · преподаватель",
+        "boards": 49,
+        "shapeGraphSHA256": "8c69b4e796cf2c7b9f54d8f5315218c3f75dc3f00fb6da0e497af4e71f9bf543"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395caffc2c0",
+        "name": "10 Отметки, пропуски и задания",
+        "boards": 173,
+        "shapeGraphSHA256": "51098455463f9c522e04c1cdd50a3e3b172c2182663a28dea3c3f1d1a3a1e2d0"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395cb3eb813",
+        "name": "11 Настройки, группы и данные",
+        "boards": 121,
+        "shapeGraphSHA256": "192f26372072e2633d3873199efb776ac6500b132a1b3069a87a3aaf015e794e"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395cb6ba3a0",
+        "name": "12 Звонки и время",
+        "boards": 77,
+        "shapeGraphSHA256": "e4cd768e639bf632d5a422c9f273aa68ecf3b430747c0b7e89be51e2503dc774"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395cb8634e4",
+        "name": "13 Уведомления и отмена",
+        "boards": 173,
+        "shapeGraphSHA256": "210016d46e780182fe2a1a3e75d63dc2c740aff8fafcec198fa67a49fb201696"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395cbdb557f",
+        "name": "14 Широкий экран · неделя и диалоги",
+        "boards": 57,
+        "shapeGraphSHA256": "a054f91590f967e9fa03ccc1cb4d6ee6cec6072341f7c94a8472d35ff7d075c8"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395cbfcc5ee",
+        "name": "15 Дополнительные палитры",
+        "boards": 77,
+        "shapeGraphSHA256": "c9de2fee93fbf02e875c8f3b44400a1c1537ea53c71a336252ded44759bb964c"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395cc17d425",
+        "name": "16 Дополнительные состояния",
+        "boards": 13,
+        "shapeGraphSHA256": "9a9f2232770dba0250317fa2b88dbfa018090b27a59dbe06dc8b817395100232"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395caa17001",
+        "name": "17 Старт · редизайн, тур и выходные (beta.14)",
+        "boards": 72,
+        "shapeGraphSHA256": "735dfdff4130002e2da36f02487d4152388e84f490fdf47580ddd036c674245f"
+      },
+      {
+        "id": "53c4b0f0-a5d1-80b4-8009-1395caa18001",
+        "name": "18 Спецификация · старт, тур, выходные",
+        "boards": 4,
+        "shapeGraphSHA256": "9d7ff8f5e26556ad80071b247e217eb89ae99685278750a508082500baa085d0"
+      },
+      {
+        "id": "9c839d8a-8bbe-509f-a62b-afa5472775d7",
+        "name": "19 Виджеты · Journal 1.1.1 beta.7",
+        "boards": 40,
+        "shapeGraphSHA256": "ad5741efec24568e9d6261bc826be89f10a1a15e506d1576f6e7a7728f30455c"
+      },
+      {
+        "id": "c0fbdef5-9d8b-5631-8948-d9a36d65a840",
+        "name": "20 Старт и связь с виджетами · Journal 1.1.1 beta.8",
+        "boards": 10,
+        "shapeGraphSHA256": "f5b6aa3e6b61e9cf3b036e356910a3d6c3675c8947a8c95d52942902264c6b21"
+      },
+      {
+        "id": "628eb36e-0943-54c8-b72f-705619087050",
+        "name": "21 Уведомления · Journal",
+        "boards": 16,
+        "shapeGraphSHA256": "b804fbb8a57d830ac1b24d7c7779d0b833a421e7c06887eef3d4fe8f67122a93"
+      },
+      {
+        "id": "90ec45fd-546a-523f-b290-790a1b8f43c3",
+        "name": "22 Виджеты и напоминания · Journal",
+        "boards": 24,
+        "shapeGraphSHA256": "96aac9b818d28d4e2b0e79216652fc6c8cf809b27890e2cb579598740c4684c8"
+      },
+      {
+        "id": "0626903e-4cc7-5133-ac7a-470b33200fca",
+        "name": "23 Расписание, виджеты и уведомления · 1.1.1 beta.9",
+        "boards": 44,
+        "shapeGraphSHA256": "393a5120ac55539b5242828a0237e576f9f35663f8f51dd7284a87c3e54bb8e8"
+      }
+    ]
+  },
+  "currentSourcesNotExhaustedByPublicRouteScanner": [
+    "private settings dialogs and native OS permission prompts",
+    "interactive variations (arbitrary user data, scrolling, accessibility text sizes, font preferences)",
+    "native-wide capture uses the separate landscape profile, not these portrait receipts"
+  ]
+}

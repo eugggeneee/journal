@@ -19,6 +19,11 @@ on:
         description: Опубликованный тег Journal с поддержкой альбомной съёмки
         required: true
         default: v1.1.1-beta.3
+# Only the latest head of the same PR needs this legacy beta.3 compatibility guard.
+# Manual runs and different PRs stay independent.
+concurrency:
+  group: legacy-landscape-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:

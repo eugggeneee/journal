@@ -98,6 +98,16 @@ jobs:
             wrong = base.keys.reject { |k| base.fetch(k).slice(*fields) == actual.fetch(k, {}).slice(*fields) }
             abort("Changed published dependencies: #{wrong.join(", ")}") unless wrong.empty?
           ' "$RUNNER_TEMP/tag.lock" pubspec.lock
+      - name: Скачать опубликованный APK для отдельного штатного контроля
+        continue-on-error: true
+        if: steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check -r scripts/screenshots/requirements.txt
+          python3 scripts/screenshots/android_app_stock.py download --tag "$TAG" --source "$SOURCE_SHA" \
+            --out "$RUNNER_TEMP/stock-input"
       - name: Включить KVM и проверить профиль Pixel 10
         if: steps.restore.outputs.ready != 'true'
         run: |
@@ -129,7 +139,23 @@ jobs:
           emulator-boot-timeout: 660
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
           disable-animations: true
-          script: python3 scripts/screenshots/android_app.py run capture-app "$RUNNER_TEMP/raw-android"
+          script: >-
+            bash -euc '
+            if [[ "$PROFILE" == smoke ]]; then
+              python3 scripts/screenshots/android_app_stock.py capture --input "$RUNNER_TEMP/stock-input" --out "$RUNNER_TEMP/pixel-stock-control";
+            fi;
+            python3 scripts/screenshots/android_app.py run capture-app "$RUNNER_TEMP/raw-android"
+            '
+      - name: Сохранить результат отдельного контроля штатного Pixel 10
+        continue-on-error: true
+        if: always() && steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: pixel-stock-control
+          path: ${{ runner.temp }}/pixel-stock-control/
+          if-no-files-found: ignore
+          retention-days: 7
+          compression-level: 0
       - name: Проверить полный состав, размеры, содержимое и контрольные суммы
         if: steps.restore.outputs.ready != 'true'
         run: |

@@ -8,8 +8,7 @@ on:
     paths:
       - '.github/workflows/screenshots.yml'
       - '.github/workflows/app-android-screens.yml'
-      - 'scripts/screenshots/app_*'
-      - 'scripts/screenshots/android_app*'
+      - 'scripts/screenshots/**'
   workflow_dispatch:
     inputs:
       channel:
@@ -45,8 +44,8 @@ permissions:
 
 # Two notifications about the same stable tag share a queue, different releases never cancel each other.
 concurrency:
-  group: app-gallery-${{ github.event.release.tag_name || inputs.release_tag || github.run_id }}-${{ inputs.smoke || false }}
-  cancel-in-progress: false
+  group: app-gallery-${{ github.event.pull_request.number || github.event.release.tag_name || inputs.release_tag || github.run_id }}-${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && 'qa-smoke' || github.event.label.name || inputs.smoke || 'full' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
 
 env:
   GALLERY_CHANNEL: ${{ github.event_name == 'pull_request' && 'beta' || inputs.channel || 'stable' }}

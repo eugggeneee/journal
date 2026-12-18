@@ -1,0 +1,51 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/"scripts/screenshots"))
+import app_route_inventory as inv
+import app_states
+
+class AppSceneInventoryTest(unittest.TestCase):
+    def setUp(self):
+        self.catalog=json.loads(inv.REGISTRY.read_text())
+
+    def test_existing_source_has_no_unreviewed_public_routes(self):
+        report=inv.audit(ROOT,self.catalog)
+        self.assertIn("showGradeCalculator",report["publicRouteSymbols"])
+        self.assertEqual(report["freshCaptureProfiles"],["ios/portrait","android"])
+        self.assertNotEqual(report["additionalScenes"],[])
+        self.assertFalse(report["archiveChecked"])
+
+    def test_missing_route_entry_is_not_success(self):
+        del self.catalog["routes"]["showGradeSheet"]
+        with self.assertRaisesRegex(ValueError,"Review new UI routes"):
+            inv.audit(ROOT,self.catalog)
+
+    def test_silent_scene_drop_or_alias_is_rejected(self):
+        self.catalog["routes"]["showGradeSheet"]["scene"]="invented-mockup-not-a-route"
+        with self.assertRaisesRegex(ValueError,"no approved active route fixture"): inv.audit(ROOT,self.catalog)
+        self.assertEqual(len(app_states.extra_scenes(ROOT)),len(set(app_states.extra_scenes(ROOT))))
+
+    def test_signed_historical_and_current_sets(self):
+        stable,new=self.catalog["versions"]
+        old=set(stable["additionalScenes"]);new=set(new["additionalScenes"])
+        self.assertLess(old,new)
+        self.assertTrue({"schedule-offline-cached","grade-new","home-countdown-61"}<=old)
+        self.assertTrue({"schedule-week","reminder-task-time","schedule-changes","grade-calculator"}<=new-old)
+        self.assertFalse(any(x.startswith(("home-widget","lock-widget","launcher")) for x in new))
+        self.assertEqual(len(self.catalog["archive"]["pages"]),24)
+        self.assertEqual(len({p["id"] for p in self.catalog["archive"]["pages"]}),24)
+
+    def test_fixture_injection_is_source_gated_not_replacement_widgets(self):
+        from app_prepare import inject
+        legacy=(ROOT/"scripts/screenshots/scenes.dart.in").read_text()
+        text=app_states.inject(inject(legacy,ROOT),ROOT)
+        for actual in ("showBellsSheet(context()", "showMarkSheet(context()", "ctl.jumpTo(", "find.byType(PairReminder)", "cachedDiff.withPreviousSlots("):
+            self.assertIn(actual,text)
+        self.assertNotIn("RenderRepaintBoundary",text)
+        self.assertNotIn("toImageSync",text)
+        with self.assertRaisesRegex(ValueError,"Unrecognized release capture fixture"):
+            app_states.inject(text.replace("await page('$brightness/data', const DataSettingsPage());",""),ROOT)

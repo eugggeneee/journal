@@ -8,6 +8,7 @@ import argparse
 from pathlib import Path
 import app_prepare
 import app_states
+from android_app import CAPTURE_DPR, SIZE as ANDROID_SIZE
 
 def make(app):
     source=(app/"scripts/screenshots/scenes.dart.in").read_text()
@@ -23,11 +24,12 @@ def make(app):
                       "TestWidgetsFlutterBinding.ensureInitialized();")
     base=base.replace("    final store = await fixture();", """    const target=String.fromEnvironment('JOURNAL_PREFLIGHT_PLATFORM',defaultValue:'ios');
     debugDefaultTargetPlatformOverride = target=='ios' ? TargetPlatform.iOS : TargetPlatform.android;
-    tester.view.physicalSize=target=='ios'?const Size(1206,2622):const Size(1080,2424);
-    tester.view.devicePixelRatio=target=='ios'?3:2.75;
+    tester.view.physicalSize=target=='ios'?const Size(1206,2622):const Size(@WIDTH@,@HEIGHT@);
+    tester.view.devicePixelRatio=target=='ios'?3:@DPR@;
     addTearDown(() { tester.view.reset(); debugDefaultTargetPlatformOverride=null; });
     final seen=<String>{};
     final store = await fixture();""")
+    base=base.replace('@WIDTH@',str(ANDROID_SIZE[0])).replace('@HEIGHT@',str(ANDROID_SIZE[1])).replace('@DPR@',str(CAPTURE_DPR))
     a=base.index("      final request = await client.postUrl")
     b=base.index("\n    }",a)
     base=base[:a]+"""      expect(seen.add(name),isTrue,reason:'duplicate $name');
@@ -47,5 +49,6 @@ def main():
     parser.add_argument("app",type=Path);args=parser.parse_args();app=args.app.resolve()
     if app==Path(__file__).resolve().parents[2] or not (app/".git").exists():
         parser.error("Use a separate detached QA checkout")
+    (app/"test").mkdir(exist_ok=True)
     (app/"test/journal_app_state_preflight_test.dart").write_text(make(app))
 if __name__=="__main__":main()

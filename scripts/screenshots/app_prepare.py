@@ -64,6 +64,8 @@ def main():
         parser.error("Use a separate, detached capture checkout")
     if subprocess.run(["git","-C",str(app),"symbolic-ref","-q","HEAD"],stdout=subprocess.DEVNULL).returncode!=1:
         parser.error("Refusing to instrument a branch; checkout the release commit detached")
+    from app_route_inventory import audit
+    audit(app)  # Fail on new, unregistered public menus before an expensive native build.
     subprocess.run([sys.executable, str(app / "scripts/screenshots/prepare.py"), str(app)],
                    env={**os.environ, "JOURNAL_ALLOW_SOURCE_CHECKOUT":"1"}, check=True)
     harness = app / "integration_test/journal_screens_test.dart"

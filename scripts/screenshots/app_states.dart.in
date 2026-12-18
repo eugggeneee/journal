@@ -117,7 +117,10 @@ class _CatalogueRepo extends DemoRepo {
         final date = addDays(day,delta);
         expect(store.cachedSchedule('0000', date), isNull);
         await select(date, Future.value(state));
-        await checkShot(name, find.text(marker));
+        final panel = find.byWidgetPredicate((w) => w is ScheduleStatePanel &&
+            w.date == date && (w.eyebrow == marker || w.title == marker));
+        // Older stable's compact panel collapses the eyebrow into its artwork, not a Text.
+        await checkShot(name, panel);
       }
       for (final (name, delta, failure, marker) in [
         ('schedule-offline-cached',1,'Нет сети','Нет сети'),
@@ -131,6 +134,7 @@ class _CatalogueRepo extends DemoRepo {
       }
       ctl.jumpTo(day);
       await settle();
+// @week
       // requires: schedule-week
       store.setWeekView(true);
       await checkShot('schedule-week',find.byType(WeekView));
@@ -138,6 +142,14 @@ class _CatalogueRepo extends DemoRepo {
 // @records
       // requires: schedule-bells grade-goal-picker grade-new absence-new task-new mark-new
       await tab(1);
+      // requires: bell-time-picker
+      // Visit the actual two-layer editor, press its start field, cancel without changing the bell.
+      nav().push(MaterialPageRoute<void>(builder: (_) => const BellsPage(initialKey:kBellWeek)));
+      await settle();
+      showPairSheet(context(),kBellWeek,2); await settle();
+      await press(find.text('Начало'));
+      await checkShot('bell-time-picker',find.byType(TimePickerDialog));
+      await leave(); await leave(); await leave();
       showBellsSheet(context(), day);
       await checkShot('schedule-bells', find.text('Настроить звонки'));
       await leave();
@@ -164,6 +176,18 @@ class _CatalogueRepo extends DemoRepo {
       showAbsenceForm(context());
       await checkShot('absence-new', find.text('Новый пропуск'));
       await leave();
+      // requires: absence-quick-chooser task-from-lesson note-from-lesson
+      showAbsenceSheet(context(), date:day);
+      await checkShot('absence-quick-chooser',find.text('Выберите причину, чтобы сохранить'));
+      await leave();
+      await tab(1);
+      for (final (name,isHomework,label) in [
+        ('task-from-lesson',true,'Что задано'),('note-from-lesson',false,'Что запомнить')
+      ]) {
+        showTaskSheet(context(),lessonDate:day,lesson:2,subject:subjects.first,homework:isHomework);
+        await checkShot(name,find.byWidgetPredicate((w)=>w is TextField && w.decoration?.labelText==label));
+        await leave();
+      }
       nav().push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
       await settle();
       showTaskSheet(context());
