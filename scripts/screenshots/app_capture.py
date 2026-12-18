@@ -18,7 +18,11 @@ from pack import names as legacy_names
 
 MODES = ("light", "dark")
 SIZES = {"portrait":(1206,2622), "iphone":(2622,1206), "ipad":(2360,1640), "android":(1080,2424)}
-DIRS = {"portrait":"ios/portrait", "iphone":"ios/landscape/iphone", "ipad":"ios/landscape/ipad", "android":"android"}
+DIRS = {"portrait":"ios/portrait", "iphone":"ios/landscape/iphone", "ipad":"ios/landscape/ipad", "android":"android/portrait"}
+ANDROID_WIDE = {"pixel": (2424,1080), "tablet": (2560,1600)}
+SIZES.update(ANDROID_WIDE)
+DIRS.update({model: f"android/landscape/{model}" for model in ANDROID_WIDE})
+ANDROID = {"android", *ANDROID_WIDE}
 FONTS = {f"fonts/roboto-{v}.ttf" for v in ("black","bold","medium")}
 LIMIT = 48*1024*1024
 
@@ -44,7 +48,7 @@ def required(app, profile, smoke):
         raise ValueError("Smoke only supports portrait phones")
     if smoke:
         return {"light/home-default.png"}
-    suite = WIDE if profile in PROFILES else scenes(app)
+    suite = WIDE if profile in PROFILES or profile in ANDROID_WIDE else scenes(app)
     return {f"{m}/{scene}.png" for m in MODES for scene in suite}
 
 
@@ -92,7 +96,19 @@ def png(path, size, decode):
 
 def verify_device(root, profile):
     device=json.loads((root / "device.json").read_text())
-    if profile=="android":
+    if profile in ANDROID_WIDE:
+        tablet = profile == "tablet"
+        width, height = SIZES[profile]
+        view = device.get("flutterView", {})
+        if (device.get("model") != ("Pixel Tablet" if tablet else "Pixel 10")
+                or device.get("profile") != ("pixel_tablet" if tablet else "pixel_10")
+                or device.get("environment") != "Android Emulator" or device.get("api") != "36"
+                or device.get("orientation") != "landscape"
+                or (device.get("width"),device.get("height")) != (width,height)
+                or view.get("widthPixels") != width or view.get("heightPixels") != height
+                or view.get("devicePixelRatio") != 2.0):
+            raise ValueError("Wrong landscape Android profile or viewport")
+    elif profile=="android":
         if (device.get("model") not in {"Pixel 10","Google Pixel 10"} or device.get("environment")!="Android Emulator"
             or device.get("profile")!="pixel_10" or not device.get("os") or
             (device.get("width"),device.get("height")) != SIZES[profile]):
@@ -124,7 +140,7 @@ def contents(root, app, ident, decode):
     smoke=ident["scope"]=="smoke"
     images=required(app,profile,smoke)
     extras={"device.json","proof.json"}
-    if profile=="portrait" and not smoke:
+    if profile in ("portrait","android") and not smoke:
         extras |= FONTS
     actual=walk(root) - {"capture.json"}
     directories(root,images|extras)
@@ -134,7 +150,7 @@ def contents(root, app, ident, decode):
     for name in sorted(images):
         png(root / name,SIZES[profile],decode)
     hashes={name:digest(root/name) for name in sorted(actual)}
-    if profile=="android":
+    if profile in ANDROID:
         proof=json.loads((root/"proof.json").read_text())
         if (proof.get("tag")!=ident["tag"] or proof.get("sourceSHA")!=ident["source"] or
             proof.get("recipeSHA")!=ident["recipe"] or proof.get("deviceSHA256")!=hashes["device.json"]
@@ -154,7 +170,7 @@ def contents(root, app, ident, decode):
         for rel in images:
             if rel.startswith("light/") and hashes[rel]==hashes["dark/"+rel[6:]]:
                 raise ValueError("Light/dark native captures are identical: "+rel)
-    if not smoke and profile not in PROFILES:
+    if not smoke and profile in ("portrait", "android"):
         for mode in MODES:
             keys=[f"{mode}/{s}.png" for s in ("schedule","weekend-strip","weekend-strip-selected")]
             if len({hashes[n] for n in keys})!=3:
@@ -221,6 +237,7 @@ def main():
     parser.add_argument("--out",type=Path)
     parser.add_argument("--profile",choices=DIRS,default="portrait")
     parser.add_argument("--smoke",action="store_true")
+    parser.add_argument("--platform",choices=("ios","android"))
     parser.add_argument("--wide",action="store_true")
     parser.add_argument("--tag",default=os.getenv("TAG",""))
     parser.add_argument("--source",default=os.getenv("SOURCE_SHA",""))
@@ -228,7 +245,9 @@ def main():
     parser.add_argument("--key",default=os.getenv("RELEASE_KEY",""))
     args=parser.parse_args()
     ident=identity(args.tag,args.source,args.recipe,args.key,args.profile,args.smoke)
-    profiles=["portrait","android"]+ (["iphone","ipad"] if args.wide and not args.smoke else [])
+    profiles=["portrait","android"]+ (["iphone","ipad",*ANDROID_WIDE] if args.wide and not args.smoke else [])
+    if args.platform:
+        profiles = [p for p in profiles if (p in ANDROID) == (args.platform=="android")]
     if args.verb=="plan":
         print(json.dumps({DIRS[p]:sorted(required(args.app,p,args.smoke)) for p in profiles},indent=2)); return
     if not args.root:

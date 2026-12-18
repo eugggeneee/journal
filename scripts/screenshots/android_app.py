@@ -127,15 +127,17 @@ def focus_is_journal(text):
     return bool(rows) and all(needle.search(s) for s in rows)
 
 
-def parse_device(ini, avd, console, size, api, fingerprint):
-    require(avd == AVD and console.splitlines()[:1] == [avd], 'wrong live AVD')
+def parse_device(ini, avd, console, size, api, fingerprint, *, tablet=False):
+    expected_avd = "Journal_PixelTablet_AppScreens" if tablet else AVD
+    physical = (2560,1600) if tablet else SIZE
+    require(avd == expected_avd and console.splitlines()[:1] == [avd], 'wrong live AVD')
     vals = dict(x.strip().split('=', 1) for x in ini.splitlines() if '=' in x)
     key = {a.strip(): b.strip() for a, b in vals.items()}
-    require(key.get('hw.device.name', '').lower() in {'pixel_10', 'pixel 10'}, 'wrong AVD profile')
+    require(key.get('hw.device.name', '').lower() in ({'pixel_tablet','pixel tablet'} if tablet else {'pixel_10', 'pixel 10'}), 'wrong AVD profile')
     require(key.get('hw.device.manufacturer', '').lower() == 'google', 'wrong AVD manufacturer')
     sizes = re.findall(r'(?m)^\s*(Physical|Override) size:\s*(\d+)x(\d+)\s*$', size)
     require(any(k == 'Physical' for k, _, _ in sizes) and
-            all((int(x), int(y)) == SIZE for _, x, y in sizes), 'scaled or wrong native display')
+            all((int(x), int(y)) == physical for _, x, y in sizes), 'scaled or wrong native display')
     require(api == '36' and bool(fingerprint) and '/' in fingerprint, 'unexpected Android system image')
 
 
@@ -170,16 +172,54 @@ def ensure_focus(shell):
         time.sleep(.15)
 
 
+def wide_settings(report, tablet):
+    physical = 320 if tablet else 420
+    rows = re.findall(r"(?m)^(Physical|Override) density: (\d+)$",report)
+    expected = [("Physical",str(physical)),("Override","320")]
+    require(rows == expected or (tablet and rows == expected[:1]), "Wrong native display density")
+    return dict(setting=SETTINGS_SOURCE, physicalDensityDpi=physical, effectiveDensityDpi=320)
+
+
+def wide_metrics(headers, size):
+    width,height = size
+    require(headers.get("x-journal-view")==f"{width}x{height}" and headers.get(DPR_HEADER)=="2.0",
+            "Wrong live Android landscape viewport")
+    return dict(widthPixels=width,heightPixels=height,devicePixelRatio=2.0,
+                logicalWidthDp=width//2,logicalHeightDp=height//2)
+
+
+def prepare_wide(target):
+    # The AVD reports its native framebuffer directly. The iOS calibration probe is unnecessary.
+    source = Path(__file__).with_name("landscape.dart.in").read_text()
+    start = source.index("    // A non-public probe")
+    source = source[:start] + source[source.index("    const posterScene",start):]
+    start = source.index("      if (!calibrated)")
+    source = source[:start] + source[source.index("      await settle();\n      for (var i", start):]
+    source = source.replace("    var calibrated = false;\n","")
+    source = source.replace("DeviceOrientation.landscapeRight","DeviceOrientation.landscapeLeft")
+    anchor = "      final size = tester.view.physicalSize;"
+    require(source.count(anchor)==1, "Unknown landscape fixture")
+    target.write_text(source.replace(anchor,anchor + f"\n      request.headers.set('{DPR_HEADER}', tester.view.devicePixelRatio.toString());"))
+
+
 def run(app, out):
-    from app_capture import scenes
+    from app_capture import required, SIZES, ANDROID_WIDE
+    model = os.environ.get("ANDROID_PROFILE", "android")
+    tablet = model == "tablet"
+    wide = model in ANDROID_WIDE
+    avd = "Journal_PixelTablet_AppScreens" if tablet else AVD
+    dimensions = SIZES[model]
     require(os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted',
             'use the disposable hosted AVD, not a connected phone')
     profile, tag, source, recipe = [os.environ[k] for k in ('PROFILE', 'TAG', 'SOURCE_SHA', 'RECIPE_SHA')]
     require(profile in ('full', 'smoke') and read('git', '-C', str(app), 'rev-parse', 'HEAD') == source
             and read('git', '-C', str(Path(__file__).resolve().parents[2]), 'rev-parse', 'HEAD') == recipe,
             'wrong source/recipe/profile')
-    expected = ({'light/home-default'} if profile == 'smoke' else
-                {f'{mode}/{scene}' for mode in ('light', 'dark') for scene in scenes(app)})
+    expected = {key.removesuffix(".png") for key in required(app, model, profile=="smoke")}
+    target = "integration_test/journal_screens_test.dart"
+    if wide:
+        target = "integration_test/journal_landscape_test.dart"
+        prepare_wide(app / target)
     require(expected and all(re.fullmatch(r'(light|dark)/[a-zA-Z0-9-]+', k) for k in expected), 'bad scene registry')
     devices = [line.split()[0] for line in read('adb', 'devices').splitlines() if line.strip().endswith('device')]
     require(len(devices) == 1 and re.fullmatch(r'emulator-[0-9]+', devices[0]), 'not one disposable emulator')
@@ -188,22 +228,24 @@ def run(app, out):
     def shell(*args): return read(*adb, 'shell', *args)
     system = lambda name: shell('getprop', name)
     name = system('ro.boot.qemu.avd_name')
-    require(name == AVD, 'wrong AVD name')
+    require(name == avd, 'wrong AVD name')
     roots = [Path(os.environ['ANDROID_USER_HOME']), Path.home()/'.android']
     if os.getenv('ANDROID_AVD_HOME'): roots.append(Path(os.environ['ANDROID_AVD_HOME']))
-    configs = {p.resolve() for r in roots for p in r.rglob(f'{AVD}.avd/config.ini')}
+    configs = {p.resolve() for r in roots for p in r.rglob(f'{avd}.avd/config.ini')}
     require(len(configs) == 1, 'ambiguous AVD config')
     config = configs.pop().read_bytes()
     api, finger = system('ro.build.version.sdk'), system('ro.build.fingerprint')
     console = read(*adb, 'emu', 'avd', 'name')
-    parse_device(config.decode(), name, console, shell('wm', 'size'), api, finger)
-    shell('wm', 'user-rotation', 'lock', '0')
-    shell('wm', 'density', str(CAPTURE_DPI))
-    settings = display_settings(shell('wm', 'density'))
-    print(f"Pixel 10: {SIZE[0]}×{SIZE[1]} native px; {PHYSICAL_DPI} dpi physical, "
-          f"{CAPTURE_DPI} dpi configured ({int(SIZE[0] / CAPTURE_DPR)} dp wide).", flush=True)
-    device = dict(model='Pixel 10', environment='Android Emulator', width=SIZE[0], height=SIZE[1],
-                  profile='pixel_10', avd=name, os=system('ro.build.version.release'), api=api,
+    parse_device(config.decode(), name, console, shell('wm', 'size'), api, finger, tablet=tablet)
+    shell('wm', 'user-rotation', 'lock', '1' if model=='pixel' else '0')
+    # Both landscape viewports are integral at 2x, including the 2424px Pixel display.
+    dpi = 320 if wide else CAPTURE_DPI
+    shell('wm', 'density', str(dpi))
+    density = shell('wm','density')
+    settings = wide_settings(density,tablet) if wide else display_settings(density)
+    device = dict(model='Pixel Tablet' if tablet else 'Pixel 10', environment='Android Emulator',
+                  width=dimensions[0], height=dimensions[1], orientation='landscape' if wide else 'portrait',
+                  profile='pixel_tablet' if tablet else 'pixel_10', avd=name, os=system('ro.build.version.release'), api=api,
                   fingerprint=finger, reportedModel=system('ro.product.model'), configSHA256=sha(config),
                   screenSettings=settings)
     require(device['os'], 'missing OS version')
@@ -220,7 +262,8 @@ def run(app, out):
                 self.send_error(400, 'Unexpected or repeated app scene')
                 return
             try:
-                metrics = view_metrics(self.headers.get(VIEW_HEADER), self.headers.get(DPR_HEADER))
+                metrics = (wide_metrics(self.headers, dimensions) if wide else
+                           view_metrics(self.headers.get(VIEW_HEADER), self.headers.get(DPR_HEADER)))
                 if not viewport:
                     print(f'Flutter view after Android Display Size: {metrics}', flush=True)
                     viewport.update(metrics)
@@ -235,7 +278,7 @@ def run(app, out):
                 time.sleep(.2)  # Test has settled; allow native presentation to complete.
                 raw = subprocess.check_output([*adb, 'exec-out', 'screencap', '-p'], timeout=20)
                 ensure_focus(shell)
-                check_png(raw)
+                check_png(raw, dimensions)
                 dest = out / (key + '.png')
                 dest.parent.mkdir(exist_ok=True)
                 dest.write_bytes(raw)
@@ -254,17 +297,17 @@ def run(app, out):
         result = subprocess.run(['flutter', 'test', '--no-pub', '-d', serial, '--reporter', 'expanded',
                 '--dart-define=JOURNAL_VERSION=' + tag[1:], '--dart-define=JOURNAL_CLOCK=' + CLOCK,
                 '--dart-define=JOURNAL_APP_SMOKE=' + str(profile == 'smoke').lower(),
-                'integration_test/journal_screens_test.dart'], cwd=app, timeout=2700)
+                target], cwd=app, timeout=2700)
         result.check_returncode()
     finally:
         server.shutdown()
         server.server_close()
         subprocess.run([*adb, 'reverse', '--remove', 'tcp:8765'], timeout=15, check=False)
     require(captured.keys() == expected, 'missing scenes: ' + str(sorted(expected - captured.keys())))
-    parse_device(config.decode(), name, console, shell('wm', 'size'), api, finger)
-    require(settings == display_settings(shell('wm', 'density')), 'display size changed during capture')
+    parse_device(config.decode(), name, console, shell('wm', 'size'), api, finger, tablet=tablet)
+    require(density == shell('wm', 'density'), 'display size changed during capture')
     device['flutterView'] = viewport
-    if profile == 'full':
+    if profile == 'full' and not wide:
         for mode in ('light', 'dark'):
             checks = [captured[f'{mode}/{k}'] for k in ('schedule', 'weekend-strip', 'weekend-strip-selected')]
             require(len(set(checks)) == 3, 'weekend frame alias')
@@ -277,7 +320,7 @@ def run(app, out):
     put_json(out / 'device.json', device)
     put_json(out / 'proof.json', dict(tag=tag, sourceSHA=source, recipeSHA=recipe,
              profile=profile, method=METHOD, run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'],
-             fixtureSHA256=sha((app/'integration_test/journal_screens_test.dart').read_bytes()),
+             fixtureSHA256=sha((app/target).read_bytes()),
              sourceLockSHA256=sha((Path(os.environ['RUNNER_TEMP'])/'tag.lock').read_bytes()),
              debugLockSHA256=sha((app/'pubspec.lock').read_bytes()), deviceSHA256=sha((out/'device.json').read_bytes()),
              binary='Источник выпуска; временный отладочный Flutter integration APK, не магазинный APK.',

@@ -60,7 +60,7 @@ def export(dest):
             target=dest/axis/(name+'.png')
             target.parent.mkdir(parents=True,exist_ok=True)
             image=frame if axis=='portrait' else frame.transpose(Image.Transpose.ROTATE_90)
-            image.save(target,optimize=True)
+            image.save(target,compress_level=4)
             files[target.relative_to(dest).as_posix()]=hashlib.sha256(target.read_bytes()).hexdigest()
     for name in ['LICENSE.txt','NOTICE.txt']:
         shutil.copyfile(ROOT/name,dest/name)

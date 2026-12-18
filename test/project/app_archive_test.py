@@ -30,7 +30,7 @@ class Transaction(unittest.TestCase):
         (self.app/"assets/icons").mkdir(parents=True)
         (self.app/"assets/icons/icons.json").write_text('["default"]')
         self.originals=self.root/"originals"
-        for profile in ("ios/portrait","android"):
+        for profile in ("ios/portrait","android/portrait"):
             d=self.originals/profile;d.mkdir(parents=True)
             (d/"capture.json").write_text(json.dumps({"files":{"light/scene.png":"0"*64}}))
         self.pack=self.root/"pack"
@@ -55,7 +55,8 @@ class Transaction(unittest.TestCase):
     def run_publish(self,name,latest=TAG,complete=True,meta=None):
         check=patch.object(ar,"complete",return_value={}) if complete else patch.object(ar,"complete",side_effect=ValueError("incomplete"))
         with check,patch.object(ar,"recipe_digest",return_value=DIGEST),patch.object(ar,"validate_publication",return_value=True),patch.object(ar,"identify",return_value=META,side_effect=meta),patch.object(ar,"latest",return_value=latest):
-            ar.publish(self.originals,self.pack,self.app,self.root/name)
+            with patch("android_gallery.validate"):
+                ar.publish(self.originals,self.pack,self.app,self.root/name,self.pack)
     def head(self):
         return ar.git("rev-parse","refs/heads/screenshots",cwd=self.remote)
     def test_partial_refuses_without_moving_remote(self):
@@ -75,7 +76,7 @@ class Transaction(unittest.TestCase):
         self.assertEqual(self.head(),initial)
         self.assertIn("run-A",ar.git("show","HEAD:pack/beta/build.json",cwd=self.remote))
         self.assertTrue(ar.archived(self.remote,"HEAD",{**ar.plan(),"recipe":"f"*40}))
-        (self.originals/"android/capture.json").write_text(json.dumps({"files":{"light/scene.png":"5"*64}}))
+        (self.originals/"android/portrait/capture.json").write_text(json.dumps({"files":{"light/scene.png":"5"*64}}))
         with self.assertRaisesRegex(ValueError,"conflicts"): self.run_publish("changed")
         self.assertEqual(self.head(),initial)
     def test_superseded_release_is_archived_without_moving_pointer(self):

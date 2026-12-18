@@ -1,6 +1,6 @@
 # Галереи Journal для Android, iPhone и iPad
 
-[Полный каталог и запуск](../APP_SCREEN_CAPTURE.md) · [Проверка состава](../APP_SCREEN_INVENTORY.md)
+[Полный каталог и запуск](CAPTURE.md) · [Проверка состава](INVENTORY.md)
 
 Оригиналы хранятся в `app-screens/releases/` ветки `screenshots`. Витрина `pack/` сохраняет прежний набор iOS для README. Виджеты и их настройки не снимаются.
 
@@ -73,3 +73,20 @@
 ## Рамки Pixel 10
 
 Команда `python3 scripts/screenshots/pixel_frames.py /tmp/pixel-10` создаёт прозрачные рамки Obsidian, Frost, Lemongrass и Indigo в портретной и альбомной ориентации. Основа — [рамка Android Studio](../../scripts/screenshots/frames/pixel-10/NOTICE.txt). Геометрия, камера и стекло сохранены, оттенки металла и освещение смоделированы.
+
+## Две витрины
+
+После полного запуска у каналов `stable` и `beta` одинаковая структура. Для старых версий доступен только ранее опубликованный набор до успешного обновления.
+
+| В ветке screenshots | iOS | Android |
+|---|---|---|
+| 65 портретных сцен в каждой теме | `pack/<канал>/ios/{light,dark}/` | `pack/<канал>/android/{light,dark}/` |
+| Композиции | `pack/<канал>/mockups/` | `pack/<канал>/android/mockups/` |
+| Прозрачные рамки | `pack/<канал>/frames/` | `pack/<канал>/android/frames/` |
+| Оригиналы PNG | `app-screens/releases/<тег>/<ключ>/ios/` | `app-screens/releases/<тег>/<ключ>/android/` |
+
+Для каждой платформы собираются семь пар макетов и, при поддержке альбомного режима, коллаж из телефона и планшета. Имена сцен и шаблоны совпадают. Снимки берутся со своей платформы. Обе витрины публикуются одним коммитом после проверки.
+
+## Рамки Pixel Tablet
+
+`python3 scripts/screenshots/pixel_tablet.py /tmp/pixel-tablet` экспортирует прозрачные PNG для [Porcelain, Hazel и Rose](https://support.google.com/googlepixeltablet/answer/13555146?hl=en) в двух ориентациях. Размер окна в альбомной ориентации 2560 × 1600. Геометрия и светлая рамка взяты из [Android Studio](../../scripts/screenshots/frames/pixel-10/NOTICE.txt). Для Rose изменён металлический кант. Для Hazel смоделированы тёмное стекло и серо-зелёная кромка по [фотографиям Google](https://blog.google/products/pixel/google-pixel-tablet/). Оттенки приблизительные. Координаты окна и SHA-256 для каждого файла записаны в manifest.json.

@@ -54,7 +54,7 @@ void main() {
 
   test('уменьшенный тёмный логотип не возвращает белую полосу', () async {
     final (width, height, image) = await _decode(
-      File('docs/design/icon-variants/journal-decorative-dark.png')
+      File('docs/designs/icon-variants/journal-decorative-dark.png')
           .readAsBytesSync(),
     );
     expect((width, height), (256, 256));

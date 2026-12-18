@@ -67,16 +67,18 @@ def may_promote(repo,ref,env,meta=None,compare=api):
     return result=="ahead"  # Never backdate a gallery just because the release tag is still latest.
 
 
-def publish(originals,pack,app,repo):
+def publish(originals,pack,app,repo,android):
     env=plan()
     tag,source,recipe,key,channel=map(env.get,("tag","source","recipe","key","channel"))
     ident=identity(tag,source,recipe,key,"portrait",False)
-    profiles=["portrait","android"]+(["iphone","ipad"] if os.environ["LANDSCAPE"]=="true" else [])
+    profiles=["portrait","android"]+(["iphone","ipad","pixel","tablet"] if os.environ["LANDSCAPE"]=="true" else [])
     complete(originals,app,ident,profiles)
     ids=json.loads((app/"assets/icons/icons.json").read_text())
     os.environ["CHANNEL"]=channel
     if not validate_publication(pack,tag,ids,source):
         raise ValueError("Invalid legacy public gallery")
+    from android_gallery import validate
+    validate(android,app,tag,source,channel,"tablet" in profiles,originals)
     # A release can't be retagged or have signed binaries replaced between plan and publication.
     meta=identify(channel,tag,source)
     if recipe_digest(Path.cwd(),recipe)!=env["digest"] or release_key(meta,env["digest"],env["runner"])!=key:
@@ -126,6 +128,7 @@ def publish(originals,pack,app,repo):
             if dest.exists():
                 shutil.rmtree(dest)
             shutil.copytree(pack,dest)
+            shutil.copytree(android,dest/"android")
             info=["# Галереи Journal", ""]
             for label in ("stable","beta"):
                 if label==channel:
@@ -135,6 +138,8 @@ def publish(originals,pack,app,repo):
                     release=json.loads(other)["tag"] if other else None
                 if release:
                     info.append(f"[{label} · {release}]({label}/)")
+                    if (label==channel or tree(repo,"HEAD",f"pack/{label}/android/manifest.json")):
+                        info.append(f"[Android · {release}]({label}/android/)")
             (repo/"pack/README.md").write_text("\n".join(info)+"\n")
             git("add","--",f"pack/{channel}",cwd=repo)
             gallery_tree=tree(repo,git("write-tree",cwd=repo),f"pack/{channel}")

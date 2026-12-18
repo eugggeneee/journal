@@ -174,6 +174,7 @@ jobs:
             /*
             !/docs/*
             /docs/logo.png
+            /docs/logo-dark.png
             !/graphify/
       - id: resume
         env:
@@ -260,9 +261,10 @@ jobs:
       recipe_sha: ${{ needs.plan.outputs.recipe }}
       release_key: ${{ needs.plan.outputs.key }}
       profile: ${{ needs.plan.outputs.smoke == 'true' && 'smoke' || 'full' }}
+      wide: ${{ needs.plan.outputs.landscape == 'true' }}
       resume_run: ${{ inputs.resume_run || '' }}
   assemble:
-    needs: [plan, capture, android]
+    needs: [plan, capture]
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.plan.outputs.tag }}
@@ -291,17 +293,18 @@ jobs:
             /*
             !/docs/*
             /docs/logo.png
+            /docs/logo-dark.png
             !/graphify/
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          pattern: app-*
+          pattern: app-ios-*
           merge-multiple: true
           path: originals
       - name: Проверить точный набор и его происхождение
         if: needs.plan.outputs.smoke == 'true'
         run: |
           set -euo pipefail
-          python3 scripts/screenshots/app_capture.py complete --root originals --app capture-app --smoke | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/screenshots/app_capture.py complete --platform ios --root originals --app capture-app --smoke | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Собрать прежние рамки и макеты только из полного пака
         if: needs.plan.outputs.smoke != 'true'
         env:
@@ -310,7 +313,7 @@ jobs:
           set -euo pipefail
           python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
           set --; if [[ "$LANDSCAPE" == true ]]; then set -- "$@" --wide; fi
-          python3 scripts/screenshots/app_capture.py legacy --root originals --app capture-app --out frames "$@"
+          python3 scripts/screenshots/app_capture.py legacy --platform ios --root originals --app capture-app --out frames "$@"
           CHANNEL="$GALLERY_CHANNEL" JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
           CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
@@ -321,8 +324,64 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
+  android_gallery:
+    needs: [plan, android]
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      LANDSCAPE: ${{ needs.plan.outputs.landscape }}
+      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+      RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
+      RELEASE_KEY: ${{ needs.plan.outputs.key }}
+      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
+      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
+      SMOKE: ${{ needs.plan.outputs.smoke }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.recipe }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            /docs/logo-dark.png
+            !/graphify/
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: app-android-*
+          merge-multiple: true
+          path: originals
+      - name: Проверить оригиналы и собрать макеты Pixel
+        run: |
+          set -euo pipefail
+          set --
+          if [[ "$LANDSCAPE" == true ]]; then set -- --wide; fi
+          if [[ "$SMOKE" == true ]]; then set -- --smoke; fi
+          python3 scripts/screenshots/app_capture.py complete --platform android --root originals --app capture-app "$@" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$SMOKE" != true ]]; then
+            python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
+            JOURNAL_FONT_DIR=originals/android/portrait/fonts python3 scripts/screenshots/android_gallery.py originals "$RUNNER_TEMP/new-pack" capture-app
+          fi
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: needs.plan.outputs.smoke != 'true'
+        with:
+          name: normalized-android
+          path: ${{ runner.temp }}/new-pack
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
   publish:
-    needs: [plan, assemble]
+    needs: [plan, assemble, android_gallery]
     if: needs.plan.outputs.smoke != 'true' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     permissions:
@@ -353,6 +412,7 @@ jobs:
             /*
             !/docs/*
             /docs/logo.png
+            /docs/logo-dark.png
             !/graphify/
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
@@ -363,10 +423,14 @@ jobs:
         with:
           name: normalized-gallery
           path: ${{ runner.temp }}/new-pack
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: normalized-android
+          path: ${{ runner.temp }}/android-pack
       - name: Атомарно сохранить, не трогая галерею при частичном результате
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh auth setup-git
-          python3 scripts/screenshots/app_archive.py publish originals "$RUNNER_TEMP/new-pack" capture-app "$RUNNER_TEMP/gallery"
+          python3 scripts/screenshots/app_archive.py publish originals "$RUNNER_TEMP/new-pack" capture-app "$RUNNER_TEMP/gallery" "$RUNNER_TEMP/android-pack"

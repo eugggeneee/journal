@@ -20,7 +20,9 @@ from PIL import Image, ImageDraw
 import landscape
 import mockups
 import pixel_frames
-from app_capture import LIMIT, SIZES, identity
+import pixel_tablet
+from functools import lru_cache
+from app_capture import ANDROID, ANDROID_WIDE, LIMIT, SIZES, identity
 from gallery_spec import FINISHES as IPHONE_FINISHES
 from landscape_spec import IPAD_FINISHES, SCENES as LANDSCAPE_SCENES
 
@@ -31,12 +33,16 @@ FINISHES = {
     "iphone": IPHONE_FINISHES,
     "ipad": tuple(IPAD_FINISHES),
     "android": tuple(pixel_frames.FINISHES),
+    "pixel": tuple(pixel_frames.FINISHES),
+    "tablet": pixel_tablet.FINISHES,
 }
 DEVICE_MODELS = {
     "portrait": ("iPhone 17", "iOS Simulator"),
     "iphone": ("iPhone 17", "iOS Simulator"),
     "ipad": ("iPad (A16)", "iOS Simulator"),
     "android": ("Pixel 10", "Android Emulator"),
+    "pixel": ("Pixel 10", "Android Emulator"),
+    "tablet": ("Pixel Tablet", "Android Emulator"),
 }
 
 
@@ -77,7 +83,10 @@ def verify_device(profile, data):
     geometry = (data.get("width", width), data.get("height", height))
     if geometry != (width, height):
         raise ValueError("Sealed device has incompatible geometry")
-    if profile == "android":
+    if profile == "tablet":
+        if data.get("profile") != "pixel_tablet" or data.get("api") != "36" or data.get("avd") != "Journal_PixelTablet_AppScreens":
+            raise ValueError("No matching Pixel Tablet AVD identity")
+    elif profile in ("android","pixel"):
         if (data.get("profile") != "pixel_10" or data.get("os") != "16" or
                 data.get("api") != "36" or not data.get("fingerprint") or
                 data.get("avd") != "Journal_Pixel10_AppScreens" or
@@ -90,6 +99,8 @@ def verify_device(profile, data):
         (data.get("width"), data.get("height")) != (width, height)
     ):
         raise ValueError("Expected a validated landscapeRight display")
+    if profile in ANDROID_WIDE and data.get("orientation") != "landscape":
+        raise ValueError("Expected Android landscape display")
     if profile in ("portrait", "android") and data.get("orientation", "portrait") != "portrait":
         raise ValueError("Expected a portrait display")
 
@@ -117,7 +128,7 @@ def verified_original(manifest, raw):
         raise ValueError("Unsupported screenshot seal")
     if scope == "smoke" and (profile not in ("portrait", "android") or name != "light/home-default.png"):
         raise ValueError("Scene is outside the verified smoke profile")
-    if profile in ("iphone", "ipad") and scene[2] not in LANDSCAPE_SCENES:
+    if profile in ("iphone", "ipad", *ANDROID_WIDE) and scene[2] not in LANDSCAPE_SCENES:
         raise ValueError("Scene is outside the verified landscape profile")
     files = meta["files"]
     if not isinstance(files, dict):
@@ -128,7 +139,7 @@ def verified_original(manifest, raw):
         raise ValueError("Sealed device and its receipt disagree")
     verify_device(profile, device)
     raw_bytes = verified_file(root, name, files, LIMIT)
-    if profile == "android":
+    if profile in ANDROID:
         proof = json.loads(verified_file(root, "proof.json", files, 131072))
         if (not isinstance(proof, dict) or not isinstance(proof.get("files"), dict) or
                 proof.get("tag") != meta["tag"] or proof.get("sourceSHA") != meta["source"] or
@@ -155,13 +166,16 @@ def verified_original(manifest, raw):
     return native, profile, provenance
 
 
-def pixel_framed(native, finish):
+@lru_cache(maxsize=1)
+def pixel_shells():
+    return dict(pixel_frames.render())
+
+
+@lru_cache(maxsize=1)
+def pixel_mask():
+    # Pixel 10 finishes all share the original alpha channel.
+    housing = pixel_shells()["indigo"]
     left, top, width, height = pixel_frames.DISPLAY
-    if native.size != (width, height):
-        raise ValueError("Raw PNG does not match the native Pixel 10 aperture")
-    housing = next((frame for name, frame in pixel_frames.render() if name == finish), None)
-    if housing is None:
-        raise ValueError("Unknown Pixel 10 finish")
     # Use the connected interior cutout, not every transparent pixel in the
     # shell. Pixels outside the rounded glass remain transparent; the sealed
     # screenshot is pasted at exactly 1:1, including its stock status/nav bars.
@@ -170,6 +184,15 @@ def pixel_framed(native, finish):
     open_mask = open_mask.point(lambda a: 255 if a == 128 else 0)
     if open_mask.getbbox() != (left, top, left + width, top + height):
         raise ValueError("The Pixel 10 housing has a different screen cutout")
+    return open_mask
+
+
+def pixel_framed(native, finish):
+    left, top, width, height = pixel_frames.DISPLAY
+    if native.size != (width,height) or finish not in pixel_shells():
+        raise ValueError("Invalid Pixel 10 finish or geometry")
+    housing = pixel_shells()[finish]
+    open_mask = pixel_mask()
     display = Image.new("RGBA", housing.size)
     display.paste(native, (left, top))
     display.putalpha(open_mask)
@@ -181,6 +204,10 @@ def render(native, profile, finish):
         raise ValueError(f"Known finishes for {DEVICE_MODELS[profile][0]}: {', '.join(FINISHES[profile])}")
     if profile == "android":
         return pixel_framed(native, finish)
+    if profile == "tablet":
+        return pixel_tablet.framed(native, finish)
+    if profile == "pixel":
+        return pixel_framed(native.transpose(Image.Transpose.ROTATE_270), finish).transpose(Image.Transpose.ROTATE_90)
     if profile == "portrait":
         return mockups.framed(native, finish)
     return landscape.framed(native, profile, IPAD_FINISHES[finish] if profile == "ipad" else finish)

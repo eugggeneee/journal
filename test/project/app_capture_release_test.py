@@ -56,8 +56,9 @@ class Published(unittest.TestCase):
         entry=(ROOT/".github/workflows/screenshots.yml").read_text()
         self.assertIn("!github.event.release.prerelease",entry)
         self.assertIn("github.event.release.tag_name || inputs.release_tag",entry)
-        self.assertIn("needs: [plan, assemble]",entry)
-        self.assertIn("needs: [plan, capture, android]",entry)
+        self.assertIn("needs: [plan, assemble, android_gallery]",entry)
+        self.assertIn("needs: [plan, capture]",entry)
+        self.assertIn("needs: [plan, android]",entry)
         self.assertIn("github.ref == 'refs/heads/main'",entry)
         self.assertIn("needs.plan.outputs.smoke != 'true'",entry)
 
@@ -88,7 +89,7 @@ class Contract(unittest.TestCase):
         from app_states import extra_scenes
         self.assertEqual(len(catalog),66+len(extra_scenes(ROOT)))
         self.assertTrue({"notifications","weekend-strip"} <= set(catalog))
-        self.assertEqual(sorted(len(gallery.required(ROOT,p,False)) for p in gallery.DIRS),[10,10,2*len(catalog),2*len(catalog)])
+        self.assertEqual(sorted(len(gallery.required(ROOT,p,False)) for p in gallery.DIRS),[10,10,10,10,2*len(catalog),2*len(catalog)])
         self.assertTrue(any(c!=c.lower() for c in catalog))
         self.assertNotIn("lock-screen",catalog)
         fixture=inject((ROOT/"scripts/screenshots/scenes.dart.in").read_text(),ROOT)

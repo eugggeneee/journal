@@ -6,6 +6,7 @@ on:
       source_sha: {required: true, type: string}
       recipe_sha: {required: true, type: string}
       profile: {required: true, type: string}
+      wide: {type: boolean, default: false}
       resume_run: {type: string, default: ''}
       release_key: {required: true, type: string}
 
@@ -17,11 +18,18 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.wide && '["android","pixel","tablet"]' || '["android"]') }}
     env:
       TAG: ${{ inputs.tag }}
       SOURCE_SHA: ${{ inputs.source_sha }}
       RECIPE_SHA: ${{ inputs.recipe_sha }}
       PROFILE: ${{ inputs.profile }}
+      ANDROID_PROFILE: ${{ matrix.model }}
+      AVD_DEVICE: ${{ matrix.model == 'tablet' && 'pixel_tablet' || 'pixel_10' }}
+      OUTPUT_PATH: ${{ matrix.model == 'android' && 'android/portrait' || format('android/landscape/{0}', matrix.model) }}
       RESUME_RUN: ${{ inputs.resume_run }}
       RELEASE_KEY: ${{ inputs.release_key }}
       TZ: Europe/Minsk
@@ -61,7 +69,7 @@ jobs:
           set -euo pipefail
           set --
           [[ "$PROFILE" != smoke ]] || set -- "$@" --smoke
-          python3 scripts/screenshots/app_restore.py --run "$RESUME_RUN" --profile android \
+          python3 scripts/screenshots/app_restore.py --run "$RESUME_RUN" --profile "$ANDROID_PROFILE" \
             --app capture-app --out "$RUNNER_TEMP/app-android" "$@"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         if: steps.restore.outputs.ready != 'true'
@@ -129,7 +137,9 @@ jobs:
           echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
           manager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           profiles=$("$manager" list device)
-          if ! grep -Fq '"pixel_10"' <<< "$profiles"; then
+          if [[ "$AVD_DEVICE" == pixel_tablet ]]; then
+            grep -F '"pixel_tablet"' <<< "$profiles"
+          elif ! grep -Fq '"pixel_10"' <<< "$profiles"; then
             cp scripts/screenshots/android_app_pixel10.xml "$ANDROID_USER_HOME/devices.xml"
             profiles=$("$manager" list device)
             grep -F '"pixel_10"' <<< "$profiles"
@@ -142,11 +152,11 @@ jobs:
           system-image-api-level: '36.1'
           arch: x86_64
           target: google_apis_playstore
-          profile: pixel_10
-          avd-name: Journal_Pixel10_AppScreens
+          profile: ${{ env.AVD_DEVICE }}
+          avd-name: ${{ matrix.model == 'tablet' && 'Journal_PixelTablet_AppScreens' || 'Journal_Pixel10_AppScreens' }}
           ram-size: 4096M
           emulator-boot-timeout: 660
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none ${{ matrix.model == 'tablet' && '-skin 2560x1600 -dpi-device 320' || '-skin 1080x2424 -dpi-device 420' }}
           disable-animations: true
           script: bash scripts/screenshots/android_app_entry.sh
       - name: Сохранить результат отдельного контроля штатного Pixel 10
@@ -166,12 +176,18 @@ jobs:
           python3 -m pip install --disable-pip-version-check -r scripts/screenshots/requirements.txt
           set --
           [[ "$PROFILE" != smoke ]] || set -- "$@" --smoke
-          python3 scripts/screenshots/app_capture.py seal --profile android --app capture-app \
-            --root "$RUNNER_TEMP/raw-android" --out "$RUNNER_TEMP/app-android/android" "$@"
+          if [[ "$ANDROID_PROFILE" == android && "$PROFILE" == full ]]; then
+            mkdir -p "$RUNNER_TEMP/raw-android/fonts"
+            for face in Black Bold Medium; do
+              cp "$FLUTTER_ROOT/bin/cache/artifacts/material_fonts/Roboto-$face.ttf" "$RUNNER_TEMP/raw-android/fonts/roboto-${face,,}.ttf"
+            done
+          fi
+          python3 scripts/screenshots/app_capture.py seal --profile "$ANDROID_PROFILE" --app capture-app \
+            --root "$RUNNER_TEMP/raw-android" --out "$RUNNER_TEMP/app-android/$OUTPUT_PATH" "$@"
       - name: Сохранить только полный проверенный результат прогона
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: app-android
+          name: app-android-${{ matrix.model }}
           path: ${{ runner.temp }}/app-android/
           if-no-files-found: error
           retention-days: 7
