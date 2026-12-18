@@ -44,11 +44,13 @@ def restore(run,profile,app,out,smoke):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--run",default="")
-    p.add_argument("--profile",choices=DIRS,required=True)
+    p.add_argument("--profile",choices=(*DIRS,"phone"),required=True)
     p.add_argument("--app",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--smoke",action="store_true")
     args=p.parse_args()
-    ok=restore(args.run,args.profile,args.app,args.out,args.smoke)
+    profiles=("portrait","iphone") if args.profile=="phone" else (args.profile,)
+    results=[restore(args.run,profile,args.app,args.out,args.smoke) for profile in profiles]
+    ok=all(results)
     with open(os.environ["GITHUB_OUTPUT"],"a") as out:
         print(f"ready={'true' if ok else 'false'}",file=out)

@@ -44,20 +44,46 @@ def identify(channel, tag, expect="", get=api):
     return {"channel": channel, "tag": tag, "sha": commit, "release_id": release["id"], "assets": assets}
 
 
+# Conservative closure: tool scripts/frames, resolution inputs and runner definitions.
+# Tagged application source is pinned separately. User-facing root docs do not affect pixel identity.
+INPUTS = (".github/workflows/screenshots.yml", ".github/workflows/app-android-screens.yml",
+          "scripts/screenshots", "scripts/icons", "scripts/project", "scripts/release",
+          ".fvmrc", "pubspec.yaml", "pubspec.lock")
+
+
+def recipe_digest(repo, commit):
+    if not SHA.fullmatch(commit):
+        raise ValueError("Invalid trusted recipe commit")
+    rows=[]
+    for path in INPUTS:
+        oid=subprocess.check_output(["git","rev-parse","--verify",f"{commit}:{path}"],cwd=repo,text=True).strip()
+        if not SHA.fullmatch(oid):
+            raise ValueError("Missing or unusable capture input: "+path)
+        rows.append((path,oid))
+    return hashlib.sha256(json.dumps(rows,sort_keys=True).encode()).hexdigest()
+
+
+def release_key(meta, digest, runner):
+    if not re.fullmatch("[a-f0-9]{64}",digest) or runner not in ("macos-26-intel","macos-15"):
+        raise ValueError("Invalid recipe digest or runner")
+    return hashlib.sha256(json.dumps({**meta,"recipeDigest":digest,"iosRunner":runner},sort_keys=True).encode()).hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", choices=TAGS, required=True)
     parser.add_argument("--tag", default="")
     parser.add_argument("--sha", default="")
     parser.add_argument("--recipe", required=True)
+    parser.add_argument("--ios-runner", choices=("macos-26-intel","macos-15"), default="macos-26-intel")
     args = parser.parse_args()
     if not SHA.fullmatch(args.recipe) or args.sha and not args.tag:
         parser.error("Recipe must be a full SHA; source SHA requires an explicit tag")
     meta = identify(args.channel, args.tag or latest(args.channel), args.sha)
-    meta["recipe"] = args.recipe
-    key = hashlib.sha256(json.dumps(meta, sort_keys=True).encode()).hexdigest()
-    outputs = {"tag": meta["tag"], "sha": meta["sha"], "recipe": args.recipe, "key": key}
-    print(json.dumps({**meta, "key": key}, ensure_ascii=False))
+    digest = recipe_digest(Path.cwd(),args.recipe)
+    key = release_key(meta,digest,args.ios_runner)
+    outputs = {"tag":meta["tag"],"sha":meta["sha"],"recipe":args.recipe,"digest":digest,"runner":args.ios_runner,"key":key}
+    print(json.dumps({**meta,**outputs},ensure_ascii=False))
     if os.environ.get("GITHUB_OUTPUT"):
         with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
             for k, v in outputs.items():

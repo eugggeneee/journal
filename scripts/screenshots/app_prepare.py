@@ -62,10 +62,13 @@ def main():
     app = parser.parse_args().app.resolve()
     if app == Path(__file__).resolve().parents[2] or not (app / ".git").exists():
         parser.error("Use a separate, detached capture checkout")
+    if subprocess.run(["git","-C",str(app),"symbolic-ref","-q","HEAD"],stdout=subprocess.DEVNULL).returncode!=1:
+        parser.error("Refusing to instrument a branch; checkout the release commit detached")
     subprocess.run([sys.executable, str(app / "scripts/screenshots/prepare.py"), str(app)],
                    env={**os.environ, "JOURNAL_ALLOW_SOURCE_CHECKOUT":"1"}, check=True)
     harness = app / "integration_test/journal_screens_test.dart"
-    harness.write_text(inject(harness.read_text(), app))
+    from app_states import inject as inject_additional_states
+    harness.write_text(inject_additional_states(inject(harness.read_text(), app),app))
 
 if __name__ == "__main__":
     main()

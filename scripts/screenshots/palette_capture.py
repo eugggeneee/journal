@@ -23,7 +23,7 @@ def replace(text, old, new):
     return text.replace(old, new)
 
 
-def fixture(app, palettes, landscape):
+def fixture(app, palettes, landscape, *, keep_home_variants=False):
     path = app / 'integration_test/journal_screens_test.dart'
     text = path.read_text(encoding='utf-8')
     init = '  IntegrationTestWidgetsFlutterBinding.ensureInitialized();'
@@ -34,9 +34,10 @@ def fixture(app, palettes, landscape):
     text = replace(text, "const Duration(seconds: 30)", "const Duration(seconds: 150)")
     text = replace(text, "const Timeout(Duration(minutes: 25))",
                    "const Timeout(Duration(minutes: 45))")
-    start = text.index('      for (final theme in AppPalette.choices) {')
-    end = text.index("      store.setThemeColor('default');", start) + len("      store.setThemeColor('default');")
-    text = text[:start] + """      store.setThemeColor(palette);
+    if not keep_home_variants:
+        start = text.index('      for (final theme in AppPalette.choices) {')
+        end = text.index("      store.setThemeColor('default');", start) + len("      store.setThemeColor('default');")
+        text = text[:start] + """      store.setThemeColor(palette);
       await shot('$brightness/home-default');""" + text[end:]
     text = replace(text, "..themeColor = 'default'\n        ..followThemeIcon",
                           '..themeColor = palette\n        ..followThemeIcon')
@@ -108,6 +109,9 @@ def capture(app, output, palettes, model, landscape):
             dest = (base / 'landscape' / model if wide else base) / mode / f'{name}.png'
             probe = bool(wide and name == 'orientation-probe')
             try:
+                if os.environ.get("JOURNAL_APP_DEVICE_RECEIPT"):
+                    from app_ios_evidence import observe
+                    observe(udid,app)
                 if wide:
                     orientation.confirm_view(self.headers.get('x-journal-view'))
                 if dest.exists():

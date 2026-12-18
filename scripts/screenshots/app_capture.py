@@ -32,7 +32,8 @@ def scenes(app):
     ids = json.loads((app / "assets/icons/icons.json").read_text())
     if not ids or not all(isinstance(s,str) and re.fullmatch(r"[A-Za-z0-9-]+",s) for s in ids):
         raise ValueError("Invalid app palette")
-    return sorted(set(legacy_names(ids)) | set(extra_routes(app)))
+    from app_states import extra_scenes
+    return sorted(set(legacy_names(ids)) | set(extra_routes(app)) | set(extra_scenes(app)))
 
 
 def required(app, profile, smoke):
@@ -93,6 +94,12 @@ def verify_device(root, profile):
             or device.get("profile")!="pixel_10" or not device.get("os") or
             (device.get("width"),device.get("height")) != SIZES[profile]):
             raise ValueError("Unverified Pixel emulator profile")
+        settings=device.get("screenSettings",{})
+        view=device.get("flutterView",{})
+        if (settings!={"setting":"android-window-manager-display-size","physicalDensityDpi":420,"effectiveDensityDpi":400}
+                or view.get("widthPixels")!=1080 or view.get("logicalWidthDp")!=432
+                or view.get("devicePixelRatio")!=2.5):
+            raise ValueError("Missing or mislabeled system display-size/Flutter viewport proof")
     else:
         model="iPad (A16)" if profile=="ipad" else "iPhone 17"
         if device.get("model")!=model or device.get("environment")!="iOS Simulator" or device.get("os")!="26.2":
@@ -103,16 +110,21 @@ def verify_device(root, profile):
     return device
 
 
+def directories(root, expected):
+    allowed={str(p) for name in expected for p in Path(name).parents}
+    if any(p.is_dir() and p.relative_to(root).as_posix() not in allowed for p in root.rglob("*")):
+        raise ValueError("Unexpected directory in app archive")
+
+
 def contents(root, app, ident, decode):
     profile=ident["profile"]
     smoke=ident["scope"]=="smoke"
     images=required(app,profile,smoke)
-    extras={"device.json"}
-    if profile=="android":
-        extras.add("proof.json")
+    extras={"device.json","proof.json"}
     if profile=="portrait" and not smoke:
         extras |= FONTS
     actual=walk(root) - {"capture.json"}
+    directories(root,images|extras)
     if actual != images | extras:
         raise ValueError(f"{profile}: missing={sorted((images|extras)-actual)} unexpected={sorted(actual-(images|extras))}")
     device=verify_device(root,profile)
@@ -122,8 +134,23 @@ def contents(root, app, ident, decode):
     if profile=="android":
         proof=json.loads((root/"proof.json").read_text())
         if (proof.get("tag")!=ident["tag"] or proof.get("sourceSHA")!=ident["source"] or
-            proof.get("recipeSHA")!=ident["recipe"] or proof.get("files")!={n:hashes[n] for n in images}):
+            proof.get("recipeSHA")!=ident["recipe"] or proof.get("deviceSHA256")!=hashes["device.json"]
+                or proof.get("method")!="adb exec-out screencap -p" or proof.get("files")!={n:hashes[n] for n in images}):
             raise ValueError("Android native receipts do not match")
+    else:
+        proof=json.loads((root/"proof.json").read_text())
+        if (proof.get("tag")!=ident["tag"] or proof.get("sourceSHA")!=ident["source"]
+                or proof.get("recipeSHA")!=ident["recipe"] or proof.get("model")!=device["model"]
+                or proof.get("bundleID")!="eugggeneee.journal" or proof.get("runtime")!="com.apple.CoreSimulator.SimRuntime.iOS-26-2"
+                or proof.get("method")!="simctl io after settled app test callback" or
+                not re.fullmatch(r"[a-fA-F0-9-]{36}",proof.get("udid","")) or
+                not isinstance(proof.get("installedSHA256"),dict) or len(proof["installedSHA256"])<3 or
+                not all(re.fullmatch(r"[a-f0-9]{64}",v) for v in proof["installedSHA256"].values())):
+            raise ValueError("iOS native session/install receipt does not match")
+    if not smoke:
+        for rel in images:
+            if rel.startswith("light/") and hashes[rel]==hashes["dark/"+rel[6:]]:
+                raise ValueError("Light/dark native captures are identical: "+rel)
     if not smoke and profile not in PROFILES:
         for mode in MODES:
             keys=[f"{mode}/{s}.png" for s in ("schedule","weekend-strip","weekend-strip-selected")]
@@ -160,6 +187,7 @@ def complete(root, app, base_id, profiles):
         item=verify(root/prefix,app,{**base_id,"profile":profile})
         expected |= {prefix+"/"+name for name in set(item["files"])|{"capture.json"}}
         summary[profile]=item["sceneCount"]
+    directories(root,expected)
     if walk(root)!=expected:
         raise ValueError("Unexpected data outside verified platform shards")
     print(json.dumps(summary,sort_keys=True))

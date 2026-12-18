@@ -16,6 +16,14 @@ import zlib
 PACKAGE = 'eugggeneee.journal'
 AVD = 'Journal_Pixel10_AppScreens'
 SIZE = (1080, 2424)
+PHYSICAL_DPI = 420
+# Use Android's real system Display Size override, not a Flutter test dpr override.
+# 400 dpi = 2.5 exactly (also in float32) and 432 dp of logical width.
+CAPTURE_DPI = 400
+CAPTURE_DPR = CAPTURE_DPI / 160
+VIEW_HEADER = 'x-journal-native-view'
+DPR_HEADER = 'x-journal-native-dpr'
+SETTINGS_SOURCE = 'android-window-manager-display-size'
 METHOD = 'adb exec-out screencap -p'
 ANDROID = 'http://schemas.android.com/apk/res/android'
 CLOCK = '2026-11-18T11:10:00'
@@ -40,6 +48,19 @@ def put_json(path, data):
                     encoding='utf-8')
 
 
+def attest_view(harness):
+    anchor = '      final response = await request.close().timeout(const Duration(seconds: 30));'
+    source = harness.read_text(encoding='utf-8')
+    if f"request.headers.set('{VIEW_HEADER}'," in source:
+        return
+    require(source.count(anchor) == 1, 'cannot instrument exact-source Android test callback')
+    witness = f"""      final nativeView = tester.view.physicalSize;
+      request.headers.set('{VIEW_HEADER}', '${{nativeView.width.round()}}x${{nativeView.height.round()}}');
+      request.headers.set('{DPR_HEADER}', tester.view.devicePixelRatio.toString());
+"""
+    harness.write_text(source.replace(anchor, witness + anchor), encoding='utf-8')
+
+
 def prepare(app):
     """Debug-only callback: do not enable global cleartext in the app's production manifest."""
     ET.register_namespace('android', ANDROID)
@@ -59,6 +80,7 @@ def prepare(app):
     net.write_text('<network-security-config><base-config cleartextTrafficPermitted="false"/>'
                    '<domain-config cleartextTrafficPermitted="true"><domain>127.0.0.1</domain>'
                    '</domain-config></network-security-config>\n', encoding='utf-8')
+    attest_view(app / 'integration_test/journal_screens_test.dart')
 
 
 def check_png(raw, dimensions=SIZE):
@@ -117,6 +139,24 @@ def parse_device(ini, avd, console, size, api, fingerprint):
     require(api == '36' and bool(fingerprint) and '/' in fingerprint, 'unexpected Android system image')
 
 
+def display_settings(report):
+    rows = re.findall(r'(?m)^\s*(Physical|Override) density:\s*(\d+)\s*$', report)
+    require(rows == [('Physical', str(PHYSICAL_DPI)), ('Override', str(CAPTURE_DPI))],
+            f'unexpected Android display-size setting: {report!r}')
+    return dict(setting=SETTINGS_SOURCE, physicalDensityDpi=PHYSICAL_DPI, effectiveDensityDpi=CAPTURE_DPI)
+
+
+def view_metrics(size_header, dpr_header):
+    # The AVD framebuffer contains Android status/navigation bars. The Flutter
+    # content may have a shorter usable height but cannot be wider or rotated.
+    match = re.fullmatch(r'(\d+)x(\d+)', size_header or '')
+    require(match and dpr_header == str(CAPTURE_DPR), 'Flutter did not adopt the configured display size')
+    w, h = map(int, match.groups())
+    require(w == SIZE[0] and w < h <= SIZE[1], 'wrong live Flutter viewport')
+    return dict(widthPixels=w, heightPixels=h, devicePixelRatio=CAPTURE_DPR,
+                logicalWidthDp=int(w / CAPTURE_DPR), logicalHeightDp=h / CAPTURE_DPR)
+
+
 def ensure_focus(shell):
     deadline = time.monotonic() + 4
     while True:
@@ -155,19 +195,24 @@ def run(app, out):
     require(len(configs) == 1, 'ambiguous AVD config')
     config = configs.pop().read_bytes()
     api, finger = system('ro.build.version.sdk'), system('ro.build.fingerprint')
-    parse_device(config.decode(), name, read(*adb, 'emu', 'avd', 'name'), shell('wm', 'size'), api, finger)
+    console = read(*adb, 'emu', 'avd', 'name')
+    parse_device(config.decode(), name, console, shell('wm', 'size'), api, finger)
+    shell('wm', 'user-rotation', 'lock', '0')
+    shell('wm', 'density', str(CAPTURE_DPI))
+    settings = display_settings(shell('wm', 'density'))
+    print(f"Pixel 10: {SIZE[0]}×{SIZE[1]} native px; {PHYSICAL_DPI} dpi physical, "
+          f"{CAPTURE_DPI} dpi configured ({int(SIZE[0] / CAPTURE_DPR)} dp wide).", flush=True)
     device = dict(model='Pixel 10', environment='Android Emulator', width=SIZE[0], height=SIZE[1],
                   profile='pixel_10', avd=name, os=system('ro.build.version.release'), api=api,
                   fingerprint=finger, reportedModel=system('ro.product.model'), configSHA256=sha(config),
-                  density=shell('wm', 'density'))
+                  screenSettings=settings)
     require(device['os'], 'missing OS version')
-    shell('wm', 'user-rotation', 'lock', '0')
     shell('settings', 'put', 'system', 'system_locales', 'ru-BY')
     shell('settings', 'put', 'global', 'sysui_demo_allowed', '1')
     for args in [('enter',), ('clock', '-e', 'hhmm', '1110'), ('battery', '-e', 'level', '100', '-e', 'plugged', 'false')]:
         shell('am', 'broadcast', '-a', 'com.android.systemui.demo', '-e', 'command', *args)
     out.mkdir(parents=True, exist_ok=False)
-    captured, package = {}, {}
+    captured, package, viewport = {}, {}, {}
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
             key = self.path.removeprefix('/')
@@ -175,6 +220,11 @@ def run(app, out):
                 self.send_error(400, 'Unexpected or repeated app scene')
                 return
             try:
+                metrics = view_metrics(self.headers.get(VIEW_HEADER), self.headers.get(DPR_HEADER))
+                if not viewport:
+                    print(f'Flutter view after Android Display Size: {metrics}', flush=True)
+                    viewport.update(metrics)
+                require(viewport == metrics, 'viewport changed during capture')
                 ensure_focus(shell)
                 if not package:
                     base = shell('pm', 'path', PACKAGE)
@@ -211,6 +261,9 @@ def run(app, out):
         server.server_close()
         subprocess.run([*adb, 'reverse', '--remove', 'tcp:8765'], timeout=15, check=False)
     require(captured.keys() == expected, 'missing scenes: ' + str(sorted(expected - captured.keys())))
+    parse_device(config.decode(), name, console, shell('wm', 'size'), api, finger)
+    require(settings == display_settings(shell('wm', 'density')), 'display size changed during capture')
+    device['flutterView'] = viewport
     if profile == 'full':
         for mode in ('light', 'dark'):
             checks = [captured[f'{mode}/{k}'] for k in ('schedule', 'weekend-strip', 'weekend-strip-selected')]

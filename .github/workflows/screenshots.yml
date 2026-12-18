@@ -4,6 +4,7 @@ on:
   release:
     types: [published]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - '.github/workflows/screenshots.yml'
       - '.github/workflows/app-android-screens.yml'
@@ -42,17 +43,27 @@ on:
 permissions:
   contents: read
 
+# Two notifications about the same stable tag share a queue, different releases never cancel each other.
+concurrency:
+  group: app-gallery-${{ github.event.release.tag_name || inputs.release_tag || github.run_id }}-${{ inputs.smoke || false }}
+  cancel-in-progress: false
+
 env:
   GALLERY_CHANNEL: ${{ github.event_name == 'pull_request' && 'beta' || inputs.channel || 'stable' }}
 
 jobs:
   plan:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !github.event.release.prerelease)
+    if: >-
+      (github.event_name == 'pull_request' && (github.event.action != 'labeled' ||
+      (startsWith(github.event.label.name, 'app-screens:') && github.event.pull_request.head.repo.full_name == github.repository))) ||
+      github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease)
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       sha: ${{ steps.release.outputs.sha }}
       recipe: ${{ steps.release.outputs.recipe }}
+      digest: ${{ steps.release.outputs.digest }}
+      runner: ${{ steps.release.outputs.runner }}
       key: ${{ steps.release.outputs.key }}
       ready: ${{ steps.plan.outputs.ready }}
       compatible: ${{ steps.plan.outputs.compatible }}
@@ -67,18 +78,24 @@ jobs:
       - id: release
         env:
           GH_TOKEN: ${{ github.token }}
+          IOS_RUNNER: ${{ inputs.ios_runner || 'macos-26-intel' }}
           REQUESTED_TAG: ${{ github.event.release.tag_name || inputs.release_tag || '' }}
-          EXPECTED_SHA: ${{ inputs.source_sha || '' }}
+          QA_LABEL: ${{ github.event.label.name || '' }}
+          EXPECTED_SHA: ${{ github.event_name == 'release' && github.sha || inputs.source_sha || '' }}
         run: |
           set -euo pipefail
-          python3 scripts/screenshots/app_release.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)"
+          if [[ "$QA_LABEL" == app-screens:* ]]; then REQUESTED_TAG="${QA_LABEL#app-screens:}"; fi
+          python3 scripts/screenshots/app_release.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --ios-runner "$IOS_RUNNER"
       - id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
           SOURCE_SHA: ${{ steps.release.outputs.sha }}
           RECIPE_SHA: ${{ steps.release.outputs.recipe }}
           RELEASE_KEY: ${{ steps.release.outputs.key }}
-          SMOKE: ${{ github.event_name == 'pull_request' || inputs.smoke || false }}
+          RECIPE_DIGEST: ${{ steps.release.outputs.digest }}
+          CAPTURE_RUNNER: ${{ steps.release.outputs.runner }}
+          SMOKE: ${{ (github.event_name == 'pull_request' && github.event.action != 'labeled') || inputs.smoke || false }}
           FORCE: ${{ inputs.force_rebuild || false }}
         run: |
           set -euo pipefail
@@ -89,13 +106,14 @@ jobs:
           if [[ "$layout" != overview-v2 ]]; then
             echo "compatible=false" >> "$GITHUB_OUTPUT"
             echo "Историческая схема несовместима; сохранённый пак не изменён." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "::error::Требуется совместимый сценарий этого тега; галерея не опубликована."
+            exit 1
           fi
           echo "compatible=true" >> "$GITHUB_OUTPUT"
           echo "smoke=$SMOKE" >> "$GITHUB_OUTPUT"
           if [[ "$SMOKE" != true && "$(git show "$tag:scripts/screenshots/landscape-layout.txt" 2>/dev/null || true)" == landscape-v1 ]]; then
             echo 'landscape=true' >> "$GITHUB_OUTPUT"
-            echo 'profiles=["portrait","iphone","ipad"]' >> "$GITHUB_OUTPUT"
+            echo 'profiles=["phone","ipad"]' >> "$GITHUB_OUTPUT"
           else
             echo 'landscape=false' >> "$GITHUB_OUTPUT"
             echo 'profiles=["portrait"]' >> "$GITHUB_OUTPUT"
@@ -124,6 +142,8 @@ jobs:
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}
       RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
       RELEASE_KEY: ${{ needs.plan.outputs.key }}
+      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
+      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
       CAPTURE_PROFILE: ${{ matrix.profile }}
       SMOKE: ${{ needs.plan.outputs.smoke }}
     steps:
@@ -162,20 +182,49 @@ jobs:
           [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" ]]
           (
             cd capture-app
-            flutter create --platforms=ios --org eugggeneee --project-name journal .
+            git show HEAD:pubspec.lock > "$RUNNER_TEMP/release.lock"
+            flutter create --no-pub --platforms=ios --org eugggeneee --project-name journal .
             python3 scripts/icons/setup_ios.py
-            cp pubspec.lock "$RUNNER_TEMP/release.lock"
+            cp "$RUNNER_TEMP/release.lock" pubspec.lock
             python3 "$GITHUB_WORKSPACE/scripts/screenshots/app_prepare.py" "$PWD"
             flutter pub get
-            ruby -ryaml -e 'a,b = ARGV.map{|f| YAML.safe_load_file(f).fetch("packages")}; bad=a.reject{|k,v| v.slice("source","version","description")==b.fetch(k,{}).slice("source","version","description")}; abort("Release dependencies changed: #{bad.keys}") unless bad.empty?' "$RUNNER_TEMP/release.lock" pubspec.lock
+            ruby -ryaml -e 'a,b = ARGV.map{|f| YAML.safe_load(File.binread(f)).fetch("packages")}; bad=a.reject{|k,v| v.slice("source","version","description")==b.fetch(k,{}).slice("source","version","description")}; abort("Release dependencies changed: #{bad.keys}") unless bad.empty?' "$RUNNER_TEMP/release.lock" pubspec.lock
           )
           echo "Подготовка зависимостей: $(( $(date +%s)-started )) с." >> "$GITHUB_STEP_SUMMARY"
           flags=(); if [[ "$SMOKE" == true ]]; then flags+=(--smoke); fi
           time python3 scripts/screenshots/app_ios_run.py --app capture-app --output "$RUNNER_TEMP/sealed" --work "$RUNNER_TEMP/native" --profile "$CAPTURE_PROFILE" "${flags[@]}"
+      - name: Разнести проверенные профили без повторного копирования PNG
+        run: |
+          set -euo pipefail
+          for p in portrait iphone ipad; do
+            folder="ios/landscape/$p"; [[ "$p" != portrait ]] || folder=ios/portrait
+            if [[ -f "$RUNNER_TEMP/sealed/$folder/capture.json" ]]; then
+              target="$RUNNER_TEMP/upload-$p/$folder"
+              mkdir -p "$(dirname "$target")"
+              mv "$RUNNER_TEMP/sealed/$folder" "$target"
+            fi
+          done
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: matrix.profile == 'phone' || matrix.profile == 'portrait'
         with:
-          name: app-ios-${{ matrix.profile }}
-          path: ${{ runner.temp }}/sealed
+          name: app-ios-portrait
+          path: ${{ runner.temp }}/upload-portrait
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: matrix.profile == 'phone'
+        with:
+          name: app-ios-iphone
+          path: ${{ runner.temp }}/upload-iphone
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: matrix.profile == 'ipad'
+        with:
+          name: app-ios-ipad
+          path: ${{ runner.temp }}/upload-ipad
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
@@ -202,6 +251,8 @@ jobs:
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}
       RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
       RELEASE_KEY: ${{ needs.plan.outputs.key }}
+      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
+      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
       SMOKE: ${{ needs.plan.outputs.smoke }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -255,6 +306,8 @@ jobs:
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}
       RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
       RELEASE_KEY: ${{ needs.plan.outputs.key }}
+      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
+      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

@@ -1,4 +1,5 @@
 """Offline negative cases for the app-only Pixel capture adapter (no emulator required)."""
+from fractions import Fraction
 import importlib.util
 import struct
 import tempfile
@@ -44,6 +45,36 @@ class AndroidAppCaptureTests(unittest.TestCase):
             with self.subTest(i=i), self.assertRaises(ValueError):
                 adapter.parse_device(*alt)
 
+    def test_pixel_display_size_uses_nearest_exact_width_with_unmodified_framebuffer(self):
+        # Android DisplayMetrics.density is float32. 2.7 is not exact even
+        # though the ideal rational 1080/2.7 is an integer; it can still spill
+        # debug sliver geometry. The true stored 2.5 makes 432 exactly.
+        def android_dpr(dpi):
+            return struct.unpack('>f', struct.pack('>f', dpi/160))[0]
+
+        checked = adapter.display_settings('Physical density: 420\nOverride density: 400')
+        self.assertEqual(checked['physicalDensityDpi'], 420)
+        self.assertEqual(checked['effectiveDensityDpi'], 400)
+        actual = adapter.view_metrics('1080x2424', str(android_dpr(400)))
+        self.assertEqual(actual, dict(widthPixels=1080, heightPixels=2424, devicePixelRatio=2.5,
+                                    logicalWidthDp=432, logicalHeightDp=969.6))
+        self.assertNotEqual(android_dpr(432), 2.7)
+        self.assertFalse((1080 / android_dpr(420)).is_integer())
+        nearby = [n for n in range(400, 441)
+                  if Fraction(160*1080, n).denominator == 1
+                  and Fraction.from_float(android_dpr(n)) == Fraction(n, 160)]
+        self.assertEqual(nearby, [400])
+        for bad in ('Physical density: 420', 'Physical density: 400',
+                    'Physical density: 420\nOverride density: 432',
+                    'Physical density: 420\nOverride density: 400\nOverride density: 420'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                adapter.display_settings(bad)
+        for wh, dpr in [('1080x2424', str(android_dpr(420))), ('1080x2424', str(android_dpr(432))),
+                       ('1079x2424', '2.5'), ('2424x1080', '2.5'), ('1080x2425', '2.5'), (None, '2.5')]:
+            with self.subTest(wh=wh, dpr=dpr), self.assertRaises(ValueError):
+                adapter.view_metrics(wh, dpr)
+        self.assertEqual(adapter.view_metrics('1080x2368', '2.5')['logicalWidthDp'], 432)
+
     def test_foreign_window_and_launcher_are_never_valid_app_evidence(self):
         mine = 'mCurrentFocus=Window{102 u0 eugggeneee.journal/.MainActivity}'
         self.assertTrue(adapter.focus_is_journal(mine))
@@ -58,8 +89,16 @@ class AndroidAppCaptureTests(unittest.TestCase):
             app = Path(td); path = app/'android/app/src/debug/AndroidManifest.xml'
             path.parent.mkdir(parents=True)
             path.write_text('<manifest/>')
+            harness = app/'integration_test/journal_screens_test.dart'
+            harness.parent.mkdir()
+            harness.write_text((ROOT/'scripts/screenshots/scenes.dart.in').read_text())
             adapter.prepare(app)
             adapter.prepare(app)
+            text = harness.read_text()
+            self.assertEqual(text.count('x-journal-native-view'), 1)
+            self.assertIn('${nativeView.width.round()}x${nativeView.height.round()}', text)
+            self.assertNotIn(chr(92)+'$', text)
+            self.assertIn('expect(tester.takeException(), isNull, reason: name);', text)
             self.assertEqual(len(ET.parse(path).findall('application')), 1)
             config = ET.parse(path.parent/'res/xml/journal_app_capture_network.xml')
             self.assertEqual(config.find('base-config').get('cleartextTrafficPermitted'), 'false')

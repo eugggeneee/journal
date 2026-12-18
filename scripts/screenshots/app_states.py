@@ -1,0 +1,84 @@
+"""Append current in-app states to a release's own test harness. No widget/OS capture.
+
+The same injected navigation runs inside Journal on both native runners. Source
+checks avoid quietly dropping cases if a future tag renames an entry point.
+"""
+from pathlib import Path
+import re
+
+HERE = Path(__file__).parent
+# Each group matches its actual entry points, not a purported lookalike.
+# Missing newer feature files on a truly older tag are not fabricated.
+CHECKS = {
+    "clock": {"ui/home/day_card.dart": ("home-timer-clock",), "logic/bells.dart": ("generateBells(",)},
+    "schedule": {"ui/schedule/day_view.dart": ("DayStatus.archiveUnavailable", "Сайт недоступен"),
+                 "ui/schedule/schedule_page.dart": ("class ScheduleController", "void jumpTo(")},
+    "records": {"ui/grades/goal_card.dart": ("Цель по предмету",),
+                "ui/settings/bells_sheet.dart": ("showBellsSheet(",),
+                "ui/kit/inputs/pickers.dart": ("class SubjectPicker ", "class KindPicker ")},
+    "empty": {"ui/kit/components/empty_records.dart": ("class EmptyRecordsPage ",)},
+    "calculator": {"ui/grades/grade_calculator_sheet.dart": ("showGradeCalculator(", "grade-calculator-target", "Отметки для прогноза")},
+    "diff": {"ui/schedule/schedule_changes_sheet.dart": ("showScheduleChanges(", "schedule-changes", "compareScheduleSlots(", "Что изменилось")},
+    "reminders": {"ui/app/reminder_field.dart": ("class ReminderField ", "class PairReminder ", "Выбрать дату и время",)},
+}
+NEW = {"empty", "calculator", "diff", "reminders"}
+
+def available(app: Path):
+    spec=(app/"pubspec.yaml").read_text()
+    m=re.search(r"^version:\s*\S+\+(\d+)\s*$", spec, re.M)
+    if not m:
+        raise ValueError("Cannot identify Journal source build for app-screen registry")
+    out=[]
+    for group, files in CHECKS.items():
+        missing=[rel for rel in files if not (app/"lib"/rel).is_file()]
+        if missing and group in NEW and int(m[1])<86 and len(missing)==len(files):
+            continue
+        if missing:
+            raise ValueError(f"{group}: missing source for current screen: {missing}")
+        for rel, anchors in files.items():
+            src=(app/"lib"/rel).read_text()
+            if any(anchor not in src for anchor in anchors):
+                raise ValueError(f"{group}: source no longer matches approved scene in {rel}")
+        out.append(group)
+    return out
+
+def _parts():
+    sections=re.split(r"^// @([a-z]+)\s*$",(HERE/"app_states.dart.in").read_text(),flags=re.M)
+    if sections[0].strip() or len(set(sections[1::2]))!=len(sections[1::2]):
+        raise ValueError("Invalid app-state suite sections")
+    return dict(zip(sections[1::2],sections[2::2]))
+
+def extra_scenes(app:Path)->list[str]:
+    parts=_parts()
+    ids=[name for group in available(app)
+         for name in re.findall(r"^\s*// requires: ([-a-z0-9 ]+)$",parts[group],re.M)
+         for name in name.split()]
+    if not ids or len(ids)!=len(set(ids)):
+        raise ValueError("Incomplete or overlapping additional state IDs")
+    return sorted(ids)
+
+def inject(source:str,app:Path)->str:
+    groups=available(app)
+    parts=_parts()
+    def once(src,needle,new):
+        if src.count(needle)!=1:
+            raise ValueError("Unrecognized release capture fixture: "+needle)
+        return src.replace(needle,new)
+    imports=["dart:async","package:journal/core/dates.dart",
+             "package:journal/ui/schedule/schedule_page.dart",
+             "package:journal/ui/schedule/schedule_state_panel.dart",
+             "package:journal/ui/kit/inputs/pickers.dart",
+             "package:journal/ui/schedule/week_view.dart",
+             "package:journal/ui/settings/bells_sheet.dart"]
+    if "empty" in groups:
+        imports+=["package:journal/ui/kit/components/empty_records.dart"]
+    if "reminders" in groups:
+        imports+=["package:journal/ui/app/reminder_field.dart"]
+    if "calculator" in groups:
+        imports+=["package:journal/ui/grades/grade_calculator_sheet.dart"]
+    imports="".join(f"import '{p}';\n" for p in imports if f"import '{p}';" not in source)
+    source=once(source,"import 'dart:io';", "import 'dart:io';\n"+imports)
+    source=once(source,"void main() {",parts["types"]+"\nvoid main() {")
+    anchor="      await page('$brightness/data', const DataSettingsPage());"
+    source=once(source,anchor,anchor+"\n      {\n"+parts["helpers"]+"\n".join(parts[g] for g in groups)+"\n      }\n")
+    return source
