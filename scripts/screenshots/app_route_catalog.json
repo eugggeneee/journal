@@ -82,8 +82,8 @@
       "scope": "Portrait only if the release actually exposes week mode there. Stable v1.1.0 uses wide layout only."
     },
     "WidgetSettingsPage": {
-      "kind": "captured",
-      "scene": "widgets-settings"
+      "kind": "excluded",
+      "reason": "Widget settings and previews are excluded from all capture profiles."
     },
     "_RangePage": {
       "kind": "captured",

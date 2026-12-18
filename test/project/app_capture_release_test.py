@@ -86,13 +86,15 @@ class Contract(unittest.TestCase):
     def test_plan_and_tagged_fixture_states(self):
         catalog=gallery.scenes(ROOT)
         from app_states import extra_scenes
-        self.assertEqual(len(catalog),67+len(extra_scenes(ROOT)))
-        self.assertTrue({"notifications","widgets-settings","weekend-strip"} <= set(catalog))
+        self.assertEqual(len(catalog),66+len(extra_scenes(ROOT)))
+        self.assertTrue({"notifications","weekend-strip"} <= set(catalog))
         self.assertEqual(sorted(len(gallery.required(ROOT,p,False)) for p in gallery.DIRS),[10,10,2*len(catalog),2*len(catalog)])
         self.assertTrue(any(c!=c.lower() for c in catalog))
         self.assertNotIn("lock-screen",catalog)
         fixture=inject((ROOT/"scripts/screenshots/scenes.dart.in").read_text(),ROOT)
-        for word in ("sundayCell","'$brightness/notifications'","'$brightness/widgets-settings'","JOURNAL_APP_SMOKE"):
+        self.assertNotIn("WidgetSettingsPage",fixture)
+        self.assertFalse(any("widget" in scene.lower() for scene in catalog))
+        for word in ("sundayCell","'$brightness/notifications'","JOURNAL_APP_SMOKE"):
             self.assertIn(word,fixture)
         self.assertLess(fixture.index("await tester.tap(sundayCell.first)"),fixture.index("await shot('$brightness/weekend-strip')"))
     def test_exact_part_can_be_verified_after_copy_but_never_relabelled(self):

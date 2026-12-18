@@ -33,7 +33,10 @@ def scenes(app):
     if not ids or not all(isinstance(s,str) and re.fullmatch(r"[A-Za-z0-9-]+",s) for s in ids):
         raise ValueError("Invalid app palette")
     from app_states import extra_scenes
-    return sorted(set(legacy_names(ids)) | set(extra_routes(app)) | set(extra_scenes(app)))
+    catalog = set(legacy_names(ids)) | set(extra_routes(app)) | set(extra_scenes(app))
+    if any(re.search(r"widget|launcher|springboard|lock-screen", name, re.I) for name in catalog):
+        raise ValueError("Only Journal app screens can be captured")
+    return sorted(catalog)
 
 
 def required(app, profile, smoke):

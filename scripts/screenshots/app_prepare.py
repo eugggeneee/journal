@@ -7,11 +7,10 @@ import sys
 
 
 def extra_routes(app):
-    base = app / "lib/ui/settings"
-    return [name for name, file, cls in (
-        ("notifications", "alert_settings.dart", "AlertSettingsPage"),
-        ("widgets-settings", "widget_settings.dart", "WidgetSettingsPage"))
-        if (base / file).is_file() and f"class {cls} " in (base / file).read_text()]
+    source = app / "lib/ui/settings/alert_settings.dart"
+    if source.is_file() and "class AlertSettingsPage " in source.read_text():
+        return ["notifications"]
+    return []
 
 
 def inject(source, app):
@@ -25,10 +24,6 @@ def inject(source, app):
     lines = [marker]
     if "notifications" in extras:
         lines.append("      await page('$brightness/notifications', const AlertSettingsPage());")
-    if "widgets-settings" in extras:
-        imp = "import 'package:journal/ui/settings/theme_page.dart';"
-        replace_one(imp, imp + "\nimport 'package:journal/ui/settings/widget_settings.dart';")
-        lines.append("      await page('$brightness/widgets-settings', const WidgetSettingsPage());")
     replace_one(marker, "\n".join(lines))
     before = "      for (final theme in AppPalette.choices) {"
     replace_one(before, """      if (const bool.fromEnvironment('JOURNAL_APP_SMOKE')) {

@@ -31,11 +31,20 @@ jobs:
         with:
           ref: ${{ inputs.recipe_sha }}
           persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ inputs.source_sha }}
           path: capture-app
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            !/graphify/
       - name: Проверить версии до запуска сборочных инструментов
         run: |
           set -euo pipefail
@@ -50,10 +59,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          flags=()
-          [[ "$PROFILE" != smoke ]] || flags+=(--smoke)
+          set --
+          [[ "$PROFILE" != smoke ]] || set -- "$@" --smoke
           python3 scripts/screenshots/app_restore.py --run "$RESUME_RUN" --profile android \
-            --app capture-app --out "$RUNNER_TEMP/app-android" "${flags[@]}"
+            --app capture-app --out "$RUNNER_TEMP/app-android" "$@"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         if: steps.restore.outputs.ready != 'true'
         with:
@@ -155,10 +164,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install --disable-pip-version-check -r scripts/screenshots/requirements.txt
-          flags=()
-          [[ "$PROFILE" != smoke ]] || flags+=(--smoke)
+          set --
+          [[ "$PROFILE" != smoke ]] || set -- "$@" --smoke
           python3 scripts/screenshots/app_capture.py seal --profile android --app capture-app \
-            --root "$RUNNER_TEMP/raw-android" --out "$RUNNER_TEMP/app-android/android" "${flags[@]}"
+            --root "$RUNNER_TEMP/raw-android" --out "$RUNNER_TEMP/app-android/android" "$@"
       - name: Сохранить только полный проверенный результат прогона
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:

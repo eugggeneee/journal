@@ -49,3 +49,22 @@ class AppSceneInventoryTest(unittest.TestCase):
         self.assertNotIn("toImageSync",text)
         with self.assertRaisesRegex(ValueError,"Unrecognized release capture fixture"):
             app_states.inject(text.replace("await page('$brightness/data', const DataSettingsPage());",""),ROOT)
+
+    def test_only_app_routes_reach_native_capture(self):
+        import os
+        from unittest.mock import patch
+        from record import allowed_scenes
+        from app_capture import scenes
+        with patch.dict(os.environ, JOURNAL_APP_DEVICE_RECEIPT=""):
+            palette = allowed_scenes(ROOT, palette=True)
+            self.assertIn("home-default", palette)
+            self.assertNotIn("home-red", palette)
+            self.assertIn("orientation-probe", allowed_scenes(ROOT, wide=True))
+        with patch.dict(os.environ, JOURNAL_APP_DEVICE_RECEIPT="proof.json"):
+            self.assertEqual(allowed_scenes(ROOT, palette=True), set(scenes(ROOT)))
+            for wide in (False, True):
+                allowed = allowed_scenes(ROOT, wide=wide)
+                self.assertFalse(allowed & {"widgets-settings", "home-widget", "lock-screen", "launcher"})
+        with patch.object(app_states, "extra_scenes", return_value=["widgets-settings"]):
+            with self.assertRaisesRegex(ValueError, "Only Journal"):
+                scenes(ROOT)

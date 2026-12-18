@@ -32,8 +32,8 @@ on:
       ios_runner:
         description: Сервер симулятора iOS
         type: choice
-        options: [macos-26-intel, macos-15]
-        default: macos-26-intel
+        options: [macos-15, macos-26-intel]
+        default: macos-15
       force_rebuild:
         description: Повторно проверить съёмку (готовый архив неизменяем)
         type: boolean
@@ -44,7 +44,7 @@ permissions:
 
 # Two notifications about the same stable tag share a queue, different releases never cancel each other.
 concurrency:
-  group: app-gallery-${{ github.event.pull_request.number || github.event.release.tag_name || inputs.release_tag || github.run_id }}-${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && 'qa-smoke' || github.event.label.name || inputs.smoke || 'full' }}
+  group: app-gallery-${{ github.event.pull_request.number || github.event.release.tag_name || inputs.release_tag || github.run_id }}-${{ inputs.smoke || 'full' }}
   # Replacing the same PR/tag QA cancels only its superseded run, never a release.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -75,16 +75,26 @@ jobs:
         with:
           ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.sha }}
           persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
       - id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          IOS_RUNNER: ${{ inputs.ios_runner || 'macos-26-intel' }}
+          IOS_RUNNER: ${{ inputs.ios_runner || 'macos-15' }}
           REQUESTED_TAG: ${{ github.event.release.tag_name || inputs.release_tag || '' }}
-          QA_LABEL: ${{ github.event.label.name || '' }}
           EXPECTED_SHA: ${{ github.event_name == 'release' && github.sha || inputs.source_sha || '' }}
         run: |
           set -euo pipefail
-          if [[ "$QA_LABEL" == app-screens:* ]]; then REQUESTED_TAG="${QA_LABEL#app-screens:}"; fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            QA_LABEL=$(jq -er '
+              .pull_request | if .head.repo.full_name == .base.repo.full_name then
+                [.labels[].name | select(startswith("app-screens:"))] |
+                if length > 1 then error("Choose a single app-screens tag") else .[0] // "" end
+              else "" end' "$GITHUB_EVENT_PATH")
+            REQUESTED_TAG="${QA_LABEL#app-screens:}"
+            if [[ -z "$REQUESTED_TAG" ]]; then echo "quick=true" >> "$GITHUB_OUTPUT"; fi
+          fi
           python3 scripts/screenshots/app_release.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --ios-runner "$IOS_RUNNER"
       - id: plan
         env:
@@ -95,12 +105,12 @@ jobs:
           RELEASE_KEY: ${{ steps.release.outputs.key }}
           RECIPE_DIGEST: ${{ steps.release.outputs.digest }}
           CAPTURE_RUNNER: ${{ steps.release.outputs.runner }}
-          SMOKE: ${{ (github.event_name == 'pull_request' && github.event.action != 'labeled') || inputs.smoke || false }}
+          SMOKE: ${{ steps.release.outputs.quick == 'true' || inputs.smoke || false }}
           FORCE: ${{ inputs.force_rebuild || false }}
         run: |
           set -euo pipefail
           tag="$TAG"
-          git fetch --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          git fetch --filter=blob:none --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
           [[ "$(git rev-parse "$tag^{commit}")" == "$SOURCE_SHA" ]]
           layout=$(git show "$tag:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
           if [[ "$layout" != overview-v2 ]]; then
@@ -119,7 +129,7 @@ jobs:
             echo 'profiles=["portrait"]' >> "$GITHUB_OUTPUT"
           fi
           ready=false
-          if [[ "$SMOKE" != true && "$FORCE" != true ]] && git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$SMOKE" != true && "$FORCE" != true ]] && git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
             git fetch --depth=1 --filter=blob:none --no-tags origin refs/heads/screenshots
             ready=$(python3 scripts/screenshots/app_archive.py ready "$PWD")
           fi
@@ -128,7 +138,7 @@ jobs:
   capture:
     needs: plan
     if: needs.plan.outputs.compatible == 'true' && needs.plan.outputs.ready == 'false'
-    runs-on: ${{ inputs.ios_runner || 'macos-26-intel' }}
+    runs-on: ${{ needs.plan.outputs.runner }}
     timeout-minutes: 105
     permissions:
       contents: read
@@ -151,18 +161,27 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.recipe }}
           persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.plan.outputs.sha }}
           path: capture-app
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            !/graphify/
       - id: resume
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ inputs.resume_run || '' }}
         run: |
-          flags=(); if [[ "$SMOKE" == true ]]; then flags+=(--smoke); fi
-          python3 scripts/screenshots/app_restore.py --run "$PREVIOUS" --app capture-app --out "$RUNNER_TEMP/sealed" --profile "$CAPTURE_PROFILE" "${flags[@]}"
+          set --; if [[ "$SMOKE" == true ]]; then set -- "$@" --smoke; fi
+          python3 scripts/screenshots/app_restore.py --run "$PREVIOUS" --app capture-app --out "$RUNNER_TEMP/sealed" --profile "$CAPTURE_PROFILE" "$@"
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         if: steps.resume.outputs.ready != 'true'
         with:
@@ -191,8 +210,8 @@ jobs:
             ruby -ryaml -e 'a,b = ARGV.map{|f| YAML.safe_load(File.binread(f)).fetch("packages")}; bad=a.reject{|k,v| v.slice("source","version","description")==b.fetch(k,{}).slice("source","version","description")}; abort("Release dependencies changed: #{bad.keys}") unless bad.empty?' "$RUNNER_TEMP/release.lock" pubspec.lock
           )
           echo "Подготовка зависимостей: $(( $(date +%s)-started )) с." >> "$GITHUB_STEP_SUMMARY"
-          flags=(); if [[ "$SMOKE" == true ]]; then flags+=(--smoke); fi
-          time python3 scripts/screenshots/app_ios_run.py --app capture-app --output "$RUNNER_TEMP/sealed" --work "$RUNNER_TEMP/native" --profile "$CAPTURE_PROFILE" "${flags[@]}"
+          set --; if [[ "$SMOKE" == true ]]; then set -- "$@" --smoke; fi
+          time python3 scripts/screenshots/app_ios_run.py --app capture-app --output "$RUNNER_TEMP/sealed" --work "$RUNNER_TEMP/native" --profile "$CAPTURE_PROFILE" "$@"
       - name: Разнести проверенные профили без повторного копирования PNG
         run: |
           set -euo pipefail
@@ -259,22 +278,30 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.recipe }}
           persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ needs.plan.outputs.sha }}
           path: capture-app
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            !/graphify/
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           pattern: app-*
           merge-multiple: true
           path: originals
       - name: Проверить точный набор и его происхождение
+        if: needs.plan.outputs.smoke == 'true'
         run: |
           set -euo pipefail
-          flags=(); if [[ "$LANDSCAPE" == true ]]; then flags+=(--wide); fi
-          if [[ "$SMOKE" == true ]]; then flags+=(--smoke); fi
-          python3 scripts/screenshots/app_capture.py complete --root originals --app capture-app "${flags[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/screenshots/app_capture.py complete --root originals --app capture-app --smoke | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Собрать прежние рамки и макеты только из полного пака
         if: needs.plan.outputs.smoke != 'true'
         env:
@@ -282,8 +309,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
-          flags=(); if [[ "$LANDSCAPE" == true ]]; then flags+=(--wide); fi
-          python3 scripts/screenshots/app_capture.py legacy --root originals --app capture-app --out frames "${flags[@]}"
+          set --; if [[ "$LANDSCAPE" == true ]]; then set -- "$@" --wide; fi
+          python3 scripts/screenshots/app_capture.py legacy --root originals --app capture-app --out frames "$@"
           CHANNEL="$GALLERY_CHANNEL" JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
           CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
@@ -313,11 +340,20 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.recipe }}
           persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ needs.plan.outputs.sha }}
           path: capture-app
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            !/graphify/
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           pattern: app-*
@@ -331,5 +367,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           gh auth setup-git
           python3 scripts/screenshots/app_archive.py publish originals "$RUNNER_TEMP/new-pack" capture-app "$RUNNER_TEMP/gallery"

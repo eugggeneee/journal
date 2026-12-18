@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Thread
 
 from landscape_spec import PROFILES, device as landscape_device
-from record import create_device
+from record import allowed_scenes, create_device
 from frame_orientation import NativeFrame
 from rotate_device import prepare_rotation, rotate_device
 
@@ -78,6 +78,8 @@ def native_size(path):
 
 
 def capture(app, output, palettes, model, landscape):
+    allowed = allowed_scenes(app, palette=True)
+    wide_allowed = allowed_scenes(app, wide=True)
     began = time.monotonic()
     if landscape and model == 'ipad':
         prepare_rotation()
@@ -100,6 +102,7 @@ def capture(app, output, palettes, model, landscape):
         def do_POST(self):
             route = re.fullmatch(r'/palette/([A-Za-z0-9-]+)/(landscape/)?(light|dark)/([A-Za-z0-9-]+)', self.path)
             if (not route or route[1] not in roots or
+                    route[4] not in (wide_allowed if route[2] else allowed) or
                     (route[2] and not landscape) or (not route[2] and not portrait)):
                 self.send_error(400)
                 return

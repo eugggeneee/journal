@@ -75,7 +75,7 @@ def main():
     parser.add_argument("--tag", default="")
     parser.add_argument("--sha", default="")
     parser.add_argument("--recipe", required=True)
-    parser.add_argument("--ios-runner", choices=("macos-26-intel","macos-15"), default="macos-26-intel")
+    parser.add_argument("--ios-runner", choices=("macos-26-intel","macos-15"), default="macos-15")
     args = parser.parse_args()
     if not SHA.fullmatch(args.recipe) or args.sha and not args.tag:
         parser.error("Recipe must be a full SHA; source SHA requires an explicit tag")

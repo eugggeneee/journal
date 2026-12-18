@@ -42,7 +42,7 @@ def audit(app, catalog=None, *, verify_archive=False):
             app/"lib/ui/schedule/schedule_page.dart").read_text():
             continue  # Public class exists, but unavailable on the portrait phones in this older tag.
         name=spec['scene']
-        if name in {"widgets-settings","notifications"}:
+        if name == "notifications":
             # Owned by shared app_prepare.extra_routes, separately source-gated.
             from app_prepare import extra_routes
             if name in extra_routes(app):continue
