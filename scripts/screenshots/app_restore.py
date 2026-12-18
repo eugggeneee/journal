@@ -10,6 +10,19 @@ import tempfile
 from app_capture import DIRS,identity,verify,walk
 
 
+def trusted_run(event, repo, tag, source, recipe):
+    if (not isinstance(event.get("head_repository"),dict) or
+            event["head_repository"].get("full_name")!=repo or
+            event.get("path")!=".github/workflows/screenshots.yml"):
+        return False
+    if event.get("event")=="release":
+        # GitHub reports the immutable published source here, not the main recipe
+        # deliberately checked out by this workflow. The seal below binds BOTH.
+        return (event.get("head_sha")==source and
+                event.get("head_branch") in (None,tag,"refs/tags/"+tag))
+    return event.get("event")=="workflow_dispatch" and event.get("head_sha")==recipe
+
+
 def restore(run,profile,app,out,smoke):
     if not run:
         return False
@@ -17,8 +30,7 @@ def restore(run,profile,app,out,smoke):
         raise ValueError("Invalid run ID")
     repo=os.environ["GITHUB_REPOSITORY"]
     event=json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/runs/{run}"]))
-    if (event["head_repository"]["full_name"]!=repo or event["path"]!=".github/workflows/screenshots.yml"
-        or event["event"] not in ("workflow_dispatch","release") or event["head_sha"]!=os.environ["RECIPE_SHA"]):
+    if not trusted_run(event,repo,os.environ["TAG"],os.environ["SOURCE_SHA"],os.environ["RECIPE_SHA"]):
         raise ValueError("Can only resume a trusted same-recipe gallery run; PR artifacts are never used")
     ident=identity(os.environ["TAG"],os.environ["SOURCE_SHA"],os.environ["RECIPE_SHA"],os.environ["RELEASE_KEY"],profile,smoke)
     name="app-android" if profile=="android" else f"app-ios-{profile}"

@@ -129,6 +129,21 @@ class Contract(unittest.TestCase):
         self.sample(); out=self.root/"originals"
         gallery.seal(self.raw,out/"ios/portrait",ROOT,self.ident)
         with self.assertRaises(ValueError): gallery.complete(out,ROOT,self.ident,["portrait","android"])
+    def test_checkpoint_event_separates_release_tag_from_current_main_recipe(self):
+        from app_restore import trusted_run
+        repo="owner/journal"
+        event={"event":"release","path":".github/workflows/screenshots.yml",
+               "head_repository":{"full_name":repo},"head_branch":TAG,"head_sha":SOURCE}
+        self.assertNotEqual(SOURCE,RECIPE)
+        trusted=lambda e:trusted_run(e,repo,TAG,SOURCE,RECIPE)
+        self.assertTrue(trusted(event))
+        self.assertTrue(trusted({**event,"head_branch":None}))
+        self.assertTrue(trusted({**event,"event":"workflow_dispatch","head_branch":"main","head_sha":RECIPE}))
+        for invalid in ({"event":"pull_request"},{"head_repository":{"full_name":"fork/journal"}},
+                        {"head_sha":RECIPE},{"head_branch":"v0.0.1"},{"path":"unverified.yml"},
+                        {"event":"workflow_dispatch"}):
+            self.assertFalse(trusted({**event,**invalid}))
+
     def test_no_checkpoint_does_not_contact_services(self):
         self.assertFalse(restore("","portrait",ROOT,self.root/"none",False))
         with self.assertRaises(ValueError): restore("../7","portrait",ROOT,self.root/"none",False)

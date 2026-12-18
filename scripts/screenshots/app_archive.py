@@ -146,6 +146,11 @@ def publish(originals,pack,app,repo):
             "commit","-qm",f"docs(gallery): проверенные экраны {tag}",cwd=repo)
         if promote and latest(channel)!=tag:
             continue
+        # Staging hundreds of native PNGs may take time. Revalidate release ID,
+        # exact tag binding and both APK/IPA asset digests immediately before EVERY push.
+        now=identify(channel,tag,source)
+        if now!=meta or release_key(now,env["digest"],env["runner"])!=key:
+            raise ValueError("Published tag or assets changed before push; no gallery written")
         result=subprocess.run(["git","push","origin","HEAD:refs/heads/screenshots"],cwd=repo)
         if result.returncode==0:
             with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary:

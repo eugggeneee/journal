@@ -139,13 +139,7 @@ jobs:
           emulator-boot-timeout: 660
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
           disable-animations: true
-          script: >-
-            bash -euc '
-            if [[ "$PROFILE" == smoke ]]; then
-              python3 scripts/screenshots/android_app_stock.py capture --input "$RUNNER_TEMP/stock-input" --out "$RUNNER_TEMP/pixel-stock-control";
-            fi;
-            python3 scripts/screenshots/android_app.py run capture-app "$RUNNER_TEMP/raw-android"
-            '
+          script: bash scripts/screenshots/android_app_entry.sh
       - name: Сохранить результат отдельного контроля штатного Pixel 10
         continue-on-error: true
         if: always() && steps.restore.outputs.ready != 'true' && inputs.profile == 'smoke'

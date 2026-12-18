@@ -45,7 +45,8 @@ permissions:
 # Two notifications about the same stable tag share a queue, different releases never cancel each other.
 concurrency:
   group: app-gallery-${{ github.event.pull_request.number || github.event.release.tag_name || inputs.release_tag || github.run_id }}-${{ github.event_name == 'pull_request' && github.event.action != 'labeled' && 'qa-smoke' || github.event.label.name || inputs.smoke || 'full' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
+  # Replacing the same PR/tag QA cancels only its superseded run, never a release.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GALLERY_CHANNEL: ${{ github.event_name == 'pull_request' && 'beta' || inputs.channel || 'stable' }}

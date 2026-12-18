@@ -52,9 +52,9 @@ class Transaction(unittest.TestCase):
                   "RECIPE_DIGEST":DIGEST,"CAPTURE_RUNNER":"macos-26-intel","GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":f"url.{bare.as_uri()}.insteadOf",
                   "GIT_CONFIG_VALUE_0":f"https://github.com/{REPO}.git","GIT_ALLOW_PROTOCOL":"file"}
         self.envpatch=patch.dict(os.environ,self.env);self.envpatch.start();self.addCleanup(self.envpatch.stop)
-    def run_publish(self,name,latest=TAG,complete=True):
+    def run_publish(self,name,latest=TAG,complete=True,meta=None):
         check=patch.object(ar,"complete",return_value={}) if complete else patch.object(ar,"complete",side_effect=ValueError("incomplete"))
-        with check,patch.object(ar,"recipe_digest",return_value=DIGEST),patch.object(ar,"validate_publication",return_value=True),patch.object(ar,"identify",return_value=META),patch.object(ar,"latest",return_value=latest):
+        with check,patch.object(ar,"recipe_digest",return_value=DIGEST),patch.object(ar,"validate_publication",return_value=True),patch.object(ar,"identify",return_value=META,side_effect=meta),patch.object(ar,"latest",return_value=latest):
             ar.publish(self.originals,self.pack,self.app,self.root/name)
     def head(self):
         return ar.git("rev-parse","refs/heads/screenshots",cwd=self.remote)
@@ -92,3 +92,12 @@ class Transaction(unittest.TestCase):
         self.assertTrue(ar.may_promote(self.remote,"HEAD",env,META,lambda path: {"status":"ahead"}))
         with self.assertRaises(ValueError):
             ar.may_promote(self.remote,"HEAD",{**env,"source":"9"*40},META)
+
+
+    def test_release_binaries_or_tag_changed_during_staging_are_not_pushed(self):
+        for index,change in enumerate(({"release_id":4},{"sha":"e"*40},{"assets":{"a":"sha256:"+"e"*64}})):
+            initial=self.head()
+            with self.assertRaisesRegex(ValueError,"changed before push"):
+                self.run_publish(f"retag{index}",meta=[META,{**META,**change}])
+            self.assertEqual(self.head(),initial)
+            self.assertFalse(ar.archived(self.remote,"HEAD",ar.plan()))
