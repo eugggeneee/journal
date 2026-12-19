@@ -136,6 +136,7 @@ class Smooth extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = context.motion(duration ?? Motion.short);
+    if (d == Duration.zero) return child;
     return MotionSize(
       duration: d,
       curve: Motion.decelerate,
@@ -175,22 +176,26 @@ class Swap extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: context.motion(duration ?? Motion.short),
-    switchInCurve: Motion.fadeIn,
-    switchOutCurve: Motion.fadeOut,
-    transitionBuilder: (child, anim) => FadeTransition(
-      opacity: anim,
-      child: SlideTransition(
-        position: anim.drive(_rise),
-        transformHitTests: false,
-        child: child,
-      ),
-    ),
-    layoutBuilder: (current, previous) =>
-        _transitionLayout(current, previous, alignment),
-    child: child,
-  );
+  Widget build(BuildContext context) => context.reduceMotion
+      ? child
+      : AnimatedSwitcher(
+          duration: context.motion(duration ?? Motion.short),
+          switchInCurve: Motion.fadeIn,
+          switchOutCurve: Motion.fadeOut,
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: Motion.level == 1
+                ? child
+                : SlideTransition(
+                    position: anim.drive(_rise),
+                    transformHitTests: false,
+                    child: child,
+                  ),
+          ),
+          layoutBuilder: (current, previous) =>
+              _transitionLayout(current, previous, alignment),
+          child: child,
+        );
 }
 
 /// Маленький элемент, который «выскакивает» на месте и так же исчезает — размеры родителя не меняются.

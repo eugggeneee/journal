@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/store.dart';
 import '../../logic/limits.dart';
@@ -78,95 +79,99 @@ class DayMetrics extends StatelessWidget {
         for (var i = 0; i < items.length; i++) ...[
           if (i > 0) const SizedBox(width: 4),
           Expanded(
-            child: Material(
-              key: ValueKey('metric-tile-$i'),
-              color: Color.lerp(
-                cs.surfaceContainerLow,
-                cs.primaryContainer,
-                weights[i],
-              )!,
-              borderRadius: BorderRadiusDirectional.only(
-                topStart: Radius.circular(i == 0 ? 24 : 12),
-                topEnd: Radius.circular(i == 2 ? 24 : 12),
-                bottomStart: i == 0 ? corner : const Radius.circular(12),
-                bottomEnd: i == 2 ? corner : const Radius.circular(12),
-              ).resolve(Directionality.of(context)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: items[i].$4,
-                child: Semantics(
-                  label: '${items[i].$1}, ${items[i].$2}, ${items[i].$3}',
-                  excludeSemantics: true,
-                  child: Stack(
-                    alignment: AlignmentDirectional.centerStart,
-                    children: [
-                      if (!compact)
-                        PositionedDirectional(
-                          bottom: -13,
-                          end: -11,
-                          child: IgnorePointer(
-                            child: SizedBox(
-                              width: 61,
-                              height: 52,
-                              child: CustomPaint(
-                                painter: _MetricDetail(
-                                  i,
-                                  cs.primary.withValues(alpha: .13),
+            child: MotionPart(
+              stage: i + 2,
+              role: MotionRole.row,
+              child: Material(
+                key: ValueKey('metric-tile-$i'),
+                color: Color.lerp(
+                  cs.surfaceContainerLow,
+                  cs.primaryContainer,
+                  weights[i],
+                )!,
+                borderRadius: BorderRadiusDirectional.only(
+                  topStart: Radius.circular(i == 0 ? 24 : 12),
+                  topEnd: Radius.circular(i == 2 ? 24 : 12),
+                  bottomStart: i == 0 ? corner : const Radius.circular(12),
+                  bottomEnd: i == 2 ? corner : const Radius.circular(12),
+                ).resolve(Directionality.of(context)),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: items[i].$4,
+                  child: Semantics(
+                    label: '${items[i].$1}, ${items[i].$2}, ${items[i].$3}',
+                    excludeSemantics: true,
+                    child: Stack(
+                      alignment: AlignmentDirectional.centerStart,
+                      children: [
+                        if (!compact)
+                          PositionedDirectional(
+                            bottom: -13,
+                            end: -11,
+                            child: IgnorePointer(
+                              child: SizedBox(
+                                width: 61,
+                                height: 52,
+                                child: CustomPaint(
+                                  painter: _MetricDetail(
+                                    i,
+                                    cs.primary.withValues(alpha: .13),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      Padding(
-                        padding: JournalInsets.symmetric(
-                          horizontal: 11,
-                          vertical: compact ? 4 : 9,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Flexible(
-                              child: line(
-                                compact && i == 0 ? 'Балл' : items[i].$1,
-                                context.tt.labelMedium?.copyWith(
-                                  color: cs.onSurface,
-                                ),
-                              ),
-                            ),
-                            Flexible(
-                              flex: 2,
-                              child: Swap(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: line(
-                                  items[i].$2,
-                                  (compact
-                                          ? context.tt.titleLarge
-                                          : context.tt.headlineSmall)
-                                      ?.copyWith(
-                                        color: valueColor,
-                                        fontWeight: FontWeight.w800,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                  key: ValueKey(items[i].$2),
-                                ),
-                              ),
-                            ),
-                            if (!compact)
+                        Padding(
+                          padding: JournalInsets.symmetric(
+                            horizontal: 11,
+                            vertical: compact ? 4 : 9,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Flexible(
                                 child: line(
-                                  items[i].$3,
-                                  context.tt.bodySmall?.copyWith(
-                                    color: cs.onSurfaceVariant,
+                                  compact && i == 0 ? 'Балл' : items[i].$1,
+                                  context.tt.labelMedium?.copyWith(
+                                    color: cs.onSurface,
                                   ),
                                 ),
                               ),
-                          ],
+                              Flexible(
+                                flex: 2,
+                                child: Swap(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: line(
+                                    items[i].$2,
+                                    (compact
+                                            ? context.tt.titleLarge
+                                            : context.tt.headlineSmall)
+                                        ?.copyWith(
+                                          color: valueColor,
+                                          fontWeight: FontWeight.w800,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                    key: ValueKey(items[i].$2),
+                                  ),
+                                ),
+                              ),
+                              if (!compact)
+                                Flexible(
+                                  child: line(
+                                    items[i].$3,
+                                    context.tt.bodySmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

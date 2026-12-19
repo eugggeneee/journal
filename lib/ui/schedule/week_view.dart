@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
@@ -570,88 +571,94 @@ class _WeekGridEvent extends StatelessWidget {
             : 'Пропуск без уважительной',
       if (mark != null) mark.label,
     ].join(', ');
-    return Semantics(
-      label: lessonLabel,
-      button: true,
-      onTap: () => showLessonSheet(context, date, slot),
-      excludeSemantics: true,
-      child: Padding(
-        padding: const JournalInsets.symmetric(horizontal: 2, vertical: 4),
-        child: Material(
-          color: live ? cs.primaryContainer : cs.surfaceContainer,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => showLessonSheet(context, date, slot),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 88),
-              child: Padding(
-                padding: const JournalInsets.all(8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 2,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          width: 28,
-                          height: 28,
-                          alignment: Alignment.center,
-                          decoration: ShapeDecoration(
-                            color: live ? cs.primary : cs.surfaceContainerHigh,
-                            shape: expressiveShape(
-                              live ? JournalShape.cookie : JournalShape.pill,
+    return MotionChange(
+      value: lessonLabel,
+      role: MotionRole.row,
+      child: Semantics(
+        label: lessonLabel,
+        button: true,
+        onTap: () => showLessonSheet(context, date, slot),
+        excludeSemantics: true,
+        child: Padding(
+          padding: const JournalInsets.symmetric(horizontal: 2, vertical: 4),
+          child: Material(
+            color: live ? cs.primaryContainer : cs.surfaceContainer,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => showLessonSheet(context, date, slot),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 88),
+                child: Padding(
+                  padding: const JournalInsets.all(8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 2,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            width: 28,
+                            height: 28,
+                            alignment: Alignment.center,
+                            decoration: ShapeDecoration(
+                              color: live
+                                  ? cs.primary
+                                  : cs.surfaceContainerHigh,
+                              shape: expressiveShape(
+                                live ? JournalShape.cookie : JournalShape.pill,
+                              ),
                             ),
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${slot.number}',
-                              style: context.tt.labelMedium?.copyWith(
-                                color: live ? cs.onPrimary : cs.onSurface,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${slot.number}',
+                                style: context.tt.labelMedium?.copyWith(
+                                  color: live ? cs.onPrimary : cs.onSurface,
+                                ),
                               ),
                             ),
                           ),
+                          if (absence != null)
+                            Icon(
+                              absence.excused
+                                  ? Icons.verified_outlined
+                                  : Icons.event_busy_outlined,
+                              color: absence.excused
+                                  ? context.accents.mint.fg
+                                  : cs.error,
+                              size: 16,
+                            ),
+                          if (mark != null)
+                            Icon(
+                              Icons.bookmark_border_rounded,
+                              color: cs.onSurfaceVariant,
+                              size: 16,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        name,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.tt.labelLarge?.copyWith(
+                          color: live ? cs.onPrimaryContainer : cs.onSurface,
                         ),
-                        if (absence != null)
-                          Icon(
-                            absence.excused
-                                ? Icons.verified_outlined
-                                : Icons.event_busy_outlined,
-                            color: absence.excused
-                                ? context.accents.mint.fg
-                                : cs.error,
-                            size: 16,
-                          ),
-                        if (mark != null)
-                          Icon(
-                            Icons.bookmark_border_rounded,
-                            color: cs.onSurfaceVariant,
-                            size: 16,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      name,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.tt.labelLarge?.copyWith(
-                        color: live ? cs.onPrimaryContainer : cs.onSurface,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      fmtMin(start),
-                      style: context.tt.labelMedium?.copyWith(
-                        color: live
-                            ? cs.onPrimaryContainer
-                            : cs.onSurfaceVariant,
+                      const SizedBox(height: 8),
+                      Text(
+                        fmtMin(start),
+                        style: context.tt.labelMedium?.copyWith(
+                          color: live
+                              ? cs.onPrimaryContainer
+                              : cs.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -701,61 +708,65 @@ class _WeekEvent extends StatelessWidget {
       if (absence != null) absence.excused ? 'По уважительной' : 'Пропуск',
       if (tasks.isNotEmpty) 'Заданий: ${tasks.length}',
     ];
-    return Semantics(
-      button: true,
-      label: [longDate(date), name, ...details].join(', '),
-      excludeSemantics: true,
-      child: Material(
-        color: bg,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => showLessonSheet(context, date, slot),
-          child: Padding(
-            padding: const JournalInsets.fromLTRB(10, 7, 6, 6),
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final titleStyle = context.tt.bodySmall!.copyWith(
-                  color: fg,
-                  fontWeight: JournalType.heading,
-                  height: 1.25,
-                );
-                final lineHeight =
-                    MediaQuery.textScalerOf(context)
-                        .scale(titleStyle.fontSize!) *
-                    1.25;
-                final lines = (box.maxHeight / lineHeight).floor();
-                if (lines < 1) return const SizedBox.shrink();
-                final titleLines = lines >= 3 ? math.min(3, lines - 1) : 1;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Flexible(
-                      flex: titleLines,
-                      fit: FlexFit.loose,
-                      child: Text(
-                        name,
-                        maxLines: titleLines,
-                        overflow: TextOverflow.ellipsis,
-                        style: titleStyle,
-                      ),
-                    ),
-                    if (lines > titleLines)
+    return MotionChange(
+      value: (name, Object.hashAll(details)),
+      role: MotionRole.row,
+      child: Semantics(
+        button: true,
+        label: [longDate(date), name, ...details].join(', '),
+        excludeSemantics: true,
+        child: Material(
+          color: bg,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => showLessonSheet(context, date, slot),
+            child: Padding(
+              padding: const JournalInsets.fromLTRB(10, 7, 6, 6),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final titleStyle = context.tt.bodySmall!.copyWith(
+                    color: fg,
+                    fontWeight: JournalType.heading,
+                    height: 1.25,
+                  );
+                  final lineHeight =
+                      MediaQuery.textScalerOf(context)
+                          .scale(titleStyle.fontSize!) *
+                      1.25;
+                  final lines = (box.maxHeight / lineHeight).floor();
+                  if (lines < 1) return const SizedBox.shrink();
+                  final titleLines = lines >= 3 ? math.min(3, lines - 1) : 1;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Flexible(
-                        flex: lines - titleLines,
+                        flex: titleLines,
+                        fit: FlexFit.loose,
                         child: Text(
-                          details.join(' · '),
-                          maxLines: lines - titleLines,
+                          name,
+                          maxLines: titleLines,
                           overflow: TextOverflow.ellipsis,
-                          style: context.tt.labelSmall?.copyWith(
-                            color: fg,
-                            height: 1.25,
-                          ),
+                          style: titleStyle,
                         ),
                       ),
-                  ],
-                );
-              },
+                      if (lines > titleLines)
+                        Flexible(
+                          flex: lines - titleLines,
+                          child: Text(
+                            details.join(' · '),
+                            maxLines: lines - titleLines,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.tt.labelSmall?.copyWith(
+                              color: fg,
+                              height: 1.25,
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

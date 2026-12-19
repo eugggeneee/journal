@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 
@@ -18,7 +19,9 @@ class HeroSurface extends StatelessWidget {
     this.compact = false,
     this.tight = false,
     this.expansion,
+    this.revision,
   });
+  final Object? revision;
   final Widget? footer;
   final bool compact, tight;
   final double? expansion;
@@ -35,66 +38,88 @@ class HeroSurface extends StatelessWidget {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayForSurface(tone.bg),
-      child: ClipRRect(
-        borderRadius: BorderRadius.vertical(
-          bottom: Radius.circular(
-            between(JournalLayout.shapeXl, JournalLayout.heroRadius),
+      child: MotionScene(
+        revision: revision,
+        child: ClipRRect(
+          borderRadius: BorderRadius.vertical(
+            bottom: Radius.circular(
+              between(JournalLayout.shapeXl, JournalLayout.heroRadius),
+            ),
           ),
-        ),
-        child: ColoredBox(
-          color: tone.bg,
-          child: Stack(
-            children: [
-              Positioned(
-                right: -66,
-                top: between(12, 84),
-                child: IgnorePointer(
-                  child: RepaintBoundary(
-                    child: _HeroEcho(
-                      size: between(228, 328),
-                      color: tone.fg.withValues(alpha: .115),
-                    ),
-                  ),
-                ),
-              ),
-              if (open > 0)
+          child: ColoredBox(
+            color: tone.bg,
+            child: Stack(
+              children: [
                 Positioned(
-                  left: -152,
-                  bottom: -156,
+                  right: -66,
+                  top: between(12, 84),
                   child: IgnorePointer(
-                    child: _HeroEcho(
-                      size: 320,
-                      color: tone.fg.withValues(alpha: open * .07),
+                    child: RepaintBoundary(
+                      child: MotionPart(
+                        role: MotionRole.ornament,
+                        reverse: true,
+                        child: _HeroEcho(
+                          size: between(228, 328),
+                          color: tone.fg.withValues(alpha: .115),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              Padding(
-                padding: JournalInsets.fromLTRB(
-                  JournalLayout.inset,
-                  MediaQuery.paddingOf(context).top + 4,
-                  JournalLayout.inset,
-                  tight ? 8 : between(expansion == null ? 8 : 12, 16),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (header != null) ...[
-                      header!(tone.fg),
-                      SizedBox(
-                        height: expansion == null
-                            ? JournalLayout.space2
-                            : tight
-                            ? JournalLayout.space3
-                            : JournalLayout.space4,
+                if (open > 0)
+                  Positioned(
+                    left: -152,
+                    bottom: -156,
+                    child: IgnorePointer(
+                      child: MotionPart(
+                        stage: 3,
+                        role: MotionRole.ornament,
+                        child: _HeroEcho(
+                          size: 320,
+                          color: tone.fg.withValues(alpha: open * .07),
+                        ),
                       ),
+                    ),
+                  ),
+                Padding(
+                  padding: JournalInsets.fromLTRB(
+                    JournalLayout.inset,
+                    MediaQuery.paddingOf(context).top + 4,
+                    JournalLayout.inset,
+                    tight ? 8 : between(expansion == null ? 8 : 12, 16),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (header != null) ...[
+                        MotionPart(child: header!(tone.fg)),
+                        SizedBox(
+                          height: expansion == null
+                              ? JournalLayout.space2
+                              : tight
+                              ? JournalLayout.space3
+                              : JournalLayout.space4,
+                        ),
+                      ],
+                      MotionPart(
+                        stage: 1,
+                        role: MotionRole.title,
+                        child: child,
+                      ),
+                      if (footer != null) ...[
+                        const SizedBox(height: 8),
+                        MotionPart(
+                          stage: 3,
+                          role: MotionRole.row,
+                          child: footer!,
+                        ),
+                      ],
                     ],
-                    child,
-                    if (footer != null) ...[const SizedBox(height: 8), footer!],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

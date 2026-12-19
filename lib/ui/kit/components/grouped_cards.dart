@@ -79,7 +79,10 @@ class _SegmentCardState extends State<SegmentCard> {
         if (context.reduceMotion) return child!;
         return Opacity(
           opacity: t,
-          child: Transform.scale(scale: 0.6 + 0.4 * Motion.spring.transform(t), child: child),
+          child: Transform.scale(
+            scale: 0.6 + 0.4 * Motion.spring.transform(t),
+            child: child,
+          ),
         );
       },
       child: Icon(icon, color: fg),
@@ -98,22 +101,28 @@ class _SegmentCardState extends State<SegmentCard> {
       inner = RawGestureDetector(
         behavior: HitTestBehavior.translucent,
         gestures: {
-          LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-            () => LongPressGestureRecognizer(duration: kQuickHold),
-            (r) => r.onLongPress = () {
-              Haptics.selection();
-              onLong();
-            },
-          ),
+          LongPressGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                () => LongPressGestureRecognizer(duration: kQuickHold),
+                (r) => r.onLongPress = () {
+                  Haptics.selection();
+                  onLong();
+                },
+              ),
         },
         child: inner,
       );
     }
-    Widget body = Material(color: widget.color ?? cs.surfaceContainerLow, child: inner);
+    Widget body = Material(
+      color: widget.color ?? cs.surfaceContainerLow,
+      child: inner,
+    );
     if (widget.dismissKey != null) {
       body = Dismissible(
         key: widget.dismissKey!,
-        direction: widget.onSwipeRight != null ? DismissDirection.horizontal : DismissDirection.endToStart,
+        direction: widget.onSwipeRight != null
+            ? DismissDirection.horizontal
+            : DismissDirection.endToStart,
         movementDuration: context.motion(Motion.medium),
         resizeDuration: context.reduceMotion ? null : Motion.short,
         onUpdate: _onUpdate,
@@ -144,14 +153,17 @@ class _SegmentCardState extends State<SegmentCard> {
     final card = AnimatedPadding(
       duration: d,
       curve: Motion.standard,
-      padding: JournalInsets.only(bottom: widget.index == widget.count - 1 ? 0 : 2),
+      padding: JournalInsets.only(
+        bottom: widget.index == widget.count - 1 ? 0 : 2,
+      ),
       child: PressScale(
         enabled: widget.onTap != null || widget.onLongPress != null,
         child: TweenAnimationBuilder<BorderRadius?>(
           tween: BorderRadiusTween(end: r),
           duration: d,
           curve: Motion.standard,
-          builder: (context, radius, child) => ClipRRect(borderRadius: radius ?? r, child: child),
+          builder: (context, radius, child) =>
+              ClipRRect(borderRadius: radius ?? r, child: child),
           child: body,
         ),
       ),
@@ -162,7 +174,12 @@ class _SegmentCardState extends State<SegmentCard> {
 
 /// Украшение карточки: два мягких круга в углах, как на значке приложения.
 class ArtCircles extends StatelessWidget {
-  const ArtCircles({super.key, required this.color, required this.child, this.radius = 28});
+  const ArtCircles({
+    super.key,
+    required this.color,
+    required this.child,
+    this.radius = 28,
+  });
   final Color color;
   final Widget child;
   final double radius;
@@ -172,9 +189,21 @@ class ArtCircles extends StatelessWidget {
     borderRadius: BorderRadius.circular(radius),
     child: Stack(
       children: [
-        Positioned(top: -52, left: -40, child: _Disc(150, color.withValues(alpha: 0.16))),
-        Positioned(top: -22, left: -12, child: _Disc(84, color.withValues(alpha: 0.12))),
-        Positioned(bottom: -64, right: -48, child: _Disc(170, color.withValues(alpha: 0.14))),
+        Positioned(
+          top: -52,
+          left: -40,
+          child: _Disc(150, color.withValues(alpha: 0.16)),
+        ),
+        Positioned(
+          top: -22,
+          left: -12,
+          child: _Disc(84, color.withValues(alpha: 0.12)),
+        ),
+        Positioned(
+          bottom: -64,
+          right: -48,
+          child: _Disc(170, color.withValues(alpha: 0.14)),
+        ),
         child,
       ],
     ),
@@ -231,7 +260,12 @@ class IconBox extends StatelessWidget {
       return SizedBox(
         width: size,
         height: size,
-        child: Center(child: Icon(icon, size: glyphSize, color: color ?? t.fg)),
+        child: Center(
+          child: MotionChange(
+            value: icon,
+            child: Icon(icon, size: glyphSize, color: color ?? t.fg),
+          ),
+        ),
       );
     }
     return AnimatedContainer(
@@ -240,8 +274,14 @@ class IconBox extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: t.bg, borderRadius: BorderRadius.circular(size * 14 / 44)),
-      child: Icon(icon, size: glyphSize, color: color ?? t.fg),
+      decoration: BoxDecoration(
+        color: t.bg,
+        borderRadius: BorderRadius.circular(size * 14 / 44),
+      ),
+      child: MotionChange(
+        value: icon,
+        child: Icon(icon, size: glyphSize, color: color ?? t.fg),
+      ),
     );
   }
 }
@@ -266,8 +306,14 @@ class GroupTile extends StatelessWidget {
     color: color,
     clipBehavior: Clip.antiAlias,
     borderRadius: BorderRadius.horizontal(
-      left: Radius.circular(index == 0 ? JournalLayout.panelRadius : JournalLayout.joinedRadius),
-      right: Radius.circular(index == count - 1 ? JournalLayout.panelRadius : JournalLayout.joinedRadius),
+      left: Radius.circular(
+        index == 0 ? JournalLayout.panelRadius : JournalLayout.joinedRadius,
+      ),
+      right: Radius.circular(
+        index == count - 1
+            ? JournalLayout.panelRadius
+            : JournalLayout.joinedRadius,
+      ),
     ),
     child: InkWell(
       onTap: onTap,

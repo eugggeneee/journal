@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
@@ -65,13 +66,17 @@ class DayTimeline extends StatelessWidget {
           rows.add(label);
         }
       }
-      final card = LessonCard(
-        slot: slot,
-        date: date,
-        store: store,
-        darker: darker.contains(slot.number),
-        minute: minute,
-        next: slot == next,
+      final card = MotionPart(
+        role: MotionRole.row,
+        stage: i + 1,
+        child: LessonCard(
+          slot: slot,
+          date: date,
+          store: store,
+          darker: darker.contains(slot.number),
+          minute: minute,
+          next: slot == next,
+        ),
       );
       rows.add(
         compact
@@ -104,11 +109,15 @@ class DayTimeline extends StatelessWidget {
       rows.add(
         Padding(
           padding: const JournalInsets.symmetric(vertical: 3),
-          child: LessonCard(
-            slot: slot,
-            date: date,
-            store: store,
-            darker: darker.contains(slot.number),
+          child: MotionPart(
+            role: MotionRole.row,
+            stage: 5,
+            child: LessonCard(
+              slot: slot,
+              date: date,
+              store: store,
+              darker: darker.contains(slot.number),
+            ),
           ),
         ),
       );

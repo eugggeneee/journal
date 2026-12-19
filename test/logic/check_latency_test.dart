@@ -67,34 +67,37 @@ void main() {
     return timely;
   }
 
-  test('Миграция 3 → 5 сохраняет отложенное событие и историю', () async {
-    final old = await databaseFactoryFfiNoIsolate.openDatabase(
-      inMemoryDatabasePath,
-      options: OpenDatabaseOptions(singleInstance: false),
-    );
-    addTearDown(old.close);
-    await old.execute('''CREATE TABLE events (
+  test(
+    'Миграция 3 → 6 сохраняет историю, сбрасывает старую доставку',
+    () async {
+      final old = await databaseFactoryFfiNoIsolate.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      addTearDown(old.close);
+      await old.execute('''CREATE TABLE events (
       id INTEGER PRIMARY KEY AUTOINCREMENT, g TEXT, d TEXT, at INTEGER,
       changed INTEGER, amount INTEGER, pending INTEGER, detected INTEGER,
       requested INTEGER)''');
-    await old.insert('events', {
-      'g': '0000',
-      'd': '2026-12-18',
-      'at': 1,
-      'changed': 0,
-      'amount': 3,
-      'pending': 71,
-      'detected': 2,
-    });
-    await ScheduleCheckCoordinator.upgrade(old, 3, 5);
-    final event = (await old.query('events')).single;
-    expect(event['pending'], 71);
-    expect(event['amount'], 3);
-    expect(event['detected'], 2);
-    expect(event['claimed_until'], isNull);
-    expect(await old.query('day_claims'), isEmpty);
-    expect(await old.query('host_pauses'), isEmpty);
-  });
+      await old.insert('events', {
+        'g': '0000',
+        'd': '2026-12-18',
+        'at': 1,
+        'changed': 0,
+        'amount': 3,
+        'pending': 71,
+        'detected': 2,
+      });
+      await ScheduleCheckCoordinator.upgrade(old, 3, 6);
+      final event = (await old.query('events')).single;
+      expect(event['pending'], 0);
+      expect(event['amount'], 3);
+      expect(event['detected'], 2);
+      expect(event['claimed_until'], isNull);
+      expect(await old.query('day_claims'), isEmpty);
+      expect(await old.query('host_pauses'), isEmpty);
+    },
+  );
 
   test(
     'An in-flight HTTP response must not block reading local check history',
@@ -125,38 +128,21 @@ void main() {
     },
   );
 
-  test(
-    'An in-flight native submit must not block reading local check history',
-    () async {
-      await db.insert('events', {
-        'g': store.settings.group,
-        'd': ymd(day),
-        'at': now.millisecondsSinceEpoch,
-        'changed': 0,
-        'amount': 2,
-        'pending': store.watchGeneration,
-        'detected': now.millisecondsSinceEpoch,
-      });
-      final started = Completer<void>();
-      final platform = Completer<void>();
-      final c = ScheduleCheckCoordinator(
-        store,
-        database: db,
-        clock: () => now,
-        client: MockClient((_) async => http.Response('', 404)),
-        deliver: (_) async {
-          if (!started.isCompleted) started.complete();
-          await platform.future;
-          return true;
-        },
-      );
-      addTearDown(c.dispose);
-      final operation = c.run();
-      expect(
-        await readBeforeRelease(c, operation, started, platform.complete),
-        isTrue,
-        reason: 'native platform calls must not hold a SQLite transaction',
-      );
-    },
-  );
+  test('Старое событие после обновления не получит новую доставку', () async {
+    await db.insert('events', {
+      'g': store.settings.group,
+      'd': ymd(day),
+      'at': now.millisecondsSinceEpoch,
+      'changed': 0,
+      'amount': 2,
+      'pending': store.watchGeneration,
+      'claimed_until': now.millisecondsSinceEpoch,
+      'detected': now.millisecondsSinceEpoch,
+    });
+    await ScheduleCheckCoordinator.upgrade(db, 5, 6);
+    final event = (await db.query('events')).single;
+    expect(event['pending'], 0);
+    expect(event['claimed_until'], isNull);
+    expect(event['amount'], 2);
+  });
 }

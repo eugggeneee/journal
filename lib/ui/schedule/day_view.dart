@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
@@ -45,6 +46,8 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   DayState? _st;
   bool _started = false;
   int _gen = 0;
+  bool _checking = false;
+  int _checked = 0;
   late DateTime _sampled = journalNow();
 
   @override
@@ -93,15 +96,16 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     final repo = StoreScope.repoOf(context);
     final gen = ++_gen;
     final cached = store.cachedSchedule(store.settings.group, widget.date);
-    if (force && cached == null && _st != null && _st?.status != DayStatus.ok) {
-      setState(() => _st = null);
-    }
+    // Сохраняем содержимое, фокус и доступные действия до ответа.
+    if (force && _st != null) setState(() => _checking = true);
     if (cached != null && _st == null)
       _st = DayState(DayStatus.ok, schedule: cached, fromCache: true);
     final st = await repo
         .load(widget.date, force: force)
         .catchError((_) => const DayState(DayStatus.error));
     if (!mounted || gen != _gen) return;
+    if (_checking) _checked++;
+    _checking = false;
     _st = st;
     if (visibleClockActive) setState(() {});
   }
@@ -128,12 +132,45 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
         ? DayState(DayStatus.ok, schedule: cached)
         : observed;
     final schedule = st?.schedule;
-    if (st?.status == DayStatus.ok &&
-        schedule != null &&
-        schedule.slots.isNotEmpty) {
-      return _dayList(store, st!, schedule);
-    }
+    final content =
+        st?.status == DayStatus.ok &&
+            schedule != null &&
+            schedule.slots.isNotEmpty
+        ? _dayList(store, st!, schedule)
+        : _emptyDay(store, st);
+    return MotionScene(
+      enabled: widget.visible,
+      revision: (
+        widget.date,
+        st?.status,
+        st?.reason,
+        st?.note,
+        _checked,
+        schedule == null ? null : lessonRevision(schedule.slots),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          content,
+          if (_checking)
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              child: IgnorePointer(
+                child: LinearProgressIndicator(
+                  semanticsLabel: 'Проверяем расписание',
+                  minHeight: 2,
+                  value: context.reduceMotion ? .5 : null,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
+  Widget _emptyDay(AppStore store, DayState? st) {
     return RefreshIndicator(
       onRefresh: _refreshFromPull,
       child: CustomScrollView(
@@ -149,7 +186,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             delegate: SliverChildListDelegate.fixed([
               KeyedSubtree(
                 key: ValueKey('day-${st?.status.name ?? 'loading'}'),
-                child: _DayArrival(child: _statusPanel(context, store, st)),
+                child: _statusPanel(context, store, st),
               ),
             ]),
           ),
@@ -172,7 +209,8 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const JournalInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          _DayArrival(
+          MotionPart(
+            role: MotionRole.title,
             child: DayToolbar(date: date, slots: slots, store: store),
           ),
           if (cachedWarning)
@@ -199,11 +237,15 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           ),
           Padding(
             padding: const JournalInsets.only(top: 12),
-            child: Text(
-              status,
-              textAlign: TextAlign.center,
-              style: context.tt.bodySmall?.copyWith(
-                color: context.cs.onSurfaceVariant,
+            child: MotionChange(
+              value: status,
+              role: MotionRole.detail,
+              child: Text(
+                status,
+                textAlign: TextAlign.center,
+                style: context.tt.bodySmall?.copyWith(
+                  color: context.cs.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -321,26 +363,6 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           details: marks,
         );
     }
-  }
-}
-
-/// Только короткий отклик статуса или заголовка; сам список не смещается
-/// и не ждёт анимацию для прокрутки, фокуса или нажатия.
-class _DayArrival extends StatelessWidget {
-  const _DayArrival({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final duration = context.motion(Motion.short);
-    if (duration == Duration.zero) return child;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: .86, end: 1),
-      duration: duration,
-      curve: Motion.effects,
-      builder: (_, alpha, child) => Opacity(opacity: alpha, child: child),
-      child: child,
-    );
   }
 }
 

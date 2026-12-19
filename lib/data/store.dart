@@ -38,8 +38,6 @@ class AppStore extends ChangeNotifier {
   bool get lessonAlerts => _prefs.getBool('lessonAlerts') ?? false;
   bool get taskAlerts => _prefs.getBool('taskAlerts') ?? false;
   bool get checkSchedule => _prefs.getBool('checkSchedule') ?? false;
-  bool get publishedAlerts => _prefs.getBool('publishedAlerts') ?? true;
-  bool get changeAlerts => _prefs.getBool('changeAlerts') ?? true;
   bool get quietHours => _prefs.getBool('quietHours') ?? false;
   bool get quietSkip => _prefs.getBool('quietSkip') ?? false;
   bool get quietPersonal => _prefs.getBool('quietPersonal') ?? false;
@@ -48,7 +46,7 @@ class AppStore extends ChangeNotifier {
   bool get personalTasks => _prefs.getBool('personalTasks') ?? true;
   bool get personalMarks => _prefs.getBool('personalMarks') ?? true;
   bool get hasAlerts => lessonAlerts || endAlerts || taskAlerts || digestAlerts || newTaskAlerts ||
-      (checkSchedule && (publishedAlerts || changeAlerts)) || personal.isNotEmpty;
+      personal.isNotEmpty;
   int get watchGeneration => _prefs.getInt('watchGeneration') ?? 0;
   late final personal = <String, int>{
     for (final item in _prefs.getStringList('personalAlerts') ?? <String>[])
@@ -125,7 +123,7 @@ class AppStore extends ChangeNotifier {
     personal.clear();
     unawaited(_prefs.remove('personalAlerts'));
     unawaited(_prefs.remove('skippedAlerts'));
-    setAlerts(lessons:false, tasks:false, end:false, check:false, digest:false, newTasks:false);
+    setAlerts(lessons:false, tasks:false, end:false, digest:false, newTasks:false);
   }
   bool get firstOnly => _prefs.getBool('firstOnly') ?? true;
   bool get endAlerts => _prefs.getBool('endAlerts') ?? false;
@@ -139,7 +137,7 @@ class AppStore extends ChangeNotifier {
     bool? lessons, bool? tasks, bool? details, int? lead, int? hour,
     bool? first, bool? end, bool? morning, int? morningTime,
     bool? digest, bool? newTasks, bool? individualTasks, bool? individualMarks,
-    bool? check, bool? published, bool? changes, bool? quiet, bool? skipNight, bool? respectNight,
+    bool? check, bool? quiet, bool? skipNight, bool? respectNight,
   }) {
     if (check != null && check != checkSchedule) {
       unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
@@ -150,8 +148,6 @@ class AppStore extends ChangeNotifier {
     if (newTasks != null) unawaited(_prefs.setBool('newTaskAlerts', newTasks));
     if (individualTasks != null) unawaited(_prefs.setBool('personalTasks', individualTasks));
     if (individualMarks != null) unawaited(_prefs.setBool('personalMarks', individualMarks));
-    if (published != null) unawaited(_prefs.setBool('publishedAlerts', published));
-    if (changes != null) unawaited(_prefs.setBool('changeAlerts', changes));
     if (quiet != null) unawaited(_prefs.setBool('quietHours', quiet));
     if (skipNight != null) unawaited(_prefs.setBool('quietSkip', skipNight));
     if (respectNight != null) unawaited(_prefs.setBool('quietPersonal', respectNight));
@@ -210,6 +206,9 @@ class AppStore extends ChangeNotifier {
 
   static Future<AppStore> load() async {
     final prefs = await SharedPreferences.getInstance();
+    for (final obsolete in ['publishedAlerts', 'changeAlerts']) {
+      if (prefs.containsKey(obsolete)) await prefs.remove(obsolete);
+    }
     final s = AppStore._(prefs);
     s._readData();
     s._readCache();

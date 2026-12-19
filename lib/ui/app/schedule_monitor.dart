@@ -41,11 +41,12 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
   final store = await AppStore.load();
   final group = store.settings.group;
   final generation = store.watchGeneration;
-  final alerts = NotificationSync(store);
   Future<bool> currentProfile() async {
     await prefs.reload();
     final live = await AppStore.load();
-    final current = live.onboarded && group == live.settings.group &&
+    final current =
+        live.onboarded &&
+        group == live.settings.group &&
         generation == live.watchGeneration;
     live.dispose();
     return current;
@@ -55,7 +56,6 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
     store,
     background: true,
     stillCurrent: currentProfile,
-    deliver: (event) => alerts.publish(event, stillCurrent: currentProfile),
   );
   var status = 'error';
   try {
@@ -97,7 +97,6 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
       await prefs.setString(request.key, jsonEncode(request.result(status)));
     } finally {
       checks.dispose();
-      alerts.dispose();
       store.dispose();
     }
   }
@@ -117,7 +116,6 @@ void scheduleDispatcher() {
     final store = await AppStore.load();
     final generation = store.watchGeneration;
     final group = store.settings.group;
-    final alerts = NotificationSync(store);
     Future<bool> current() async {
       await prefs.reload();
       final latest = await AppStore.load();
@@ -133,7 +131,6 @@ void scheduleDispatcher() {
     final checks = ScheduleCheckCoordinator(
       store,
       background: true,
-      deliver: (event) => alerts.publish(event, stillCurrent: current),
       stillCurrent: current,
     );
     try {
@@ -150,7 +147,7 @@ void scheduleDispatcher() {
       }
       if (!inCheckWindow(journalNow())) return true;
       await checks.run();
-      // Фоновый isolate обновляет расписание и его уведомления, но не
+      // Фоновый isolate обновляет расписание без уведомлений и не
       // переписывает персональные таймеры из устаревшей копии AppStore.
       // Очередь напоминаний сверяется в главном isolate при возобновлении.
       if (await current()) await WidgetSync.writeBackground(store);
@@ -160,7 +157,6 @@ void scheduleDispatcher() {
       return true;
     } finally {
       checks.dispose();
-      alerts.dispose();
       store.dispose();
     }
   });

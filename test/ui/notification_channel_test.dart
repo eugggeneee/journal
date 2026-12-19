@@ -11,69 +11,50 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  test(
-    'Android не отправляет в отключённый системный канал Расписание',
-    () async {
+  testWidgets(
+    'Фоновая проверка не просит разрешение и не открывает старые события',
+    (tester) async {
       AndroidFlutterLocalNotificationsPlugin.registerWith();
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'publishedAlerts': true,
+        'changeAlerts': true,
+      });
       final store = await AppStore.load();
-      store.settings.group = '0000';
-      store.settings.onboarded = true;
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('publishedAlerts'), isFalse);
+      expect(prefs.containsKey('changeAlerts'), isFalse);
       store.setAlerts(check: true);
-      final sync = NotificationSync(
-        store,
-        clock: () => DateTime.utc(2026, 12, 17, 7),
-      );
+      final sync = NotificationSync(store);
       addTearDown(() {
         sync.dispose();
         store.dispose();
         messenger.setMockMethodCallHandler(channel, null);
       });
-
-      var muted = true;
       final calls = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call.method);
         return switch (call.method) {
-          'initialize' || 'areNotificationsEnabled' => true,
+          'initialize' => true,
           'getNotificationAppLaunchDetails' => {
-            'notificationLaunchedApp': false,
-          },
-          'getNotificationChannels' => [
-            {
-              'id': 'schedule',
-              'name': 'Расписание',
-              'importance': muted ? 0 : 4,
-              'showBadge': true,
-              'bypassDnd': false,
-              'playSound': true,
-              'enableLights': false,
-              'enableVibration': true,
-              'ledColor': 0,
+            'notificationLaunchedApp': true,
+            'notificationResponse': {
+              'notificationResponseType': 0,
+              'payload': 'journal:watch:${store.watchGeneration}-12:2026-12-19',
             },
-          ],
+          },
+          'pendingNotificationRequests' => [],
           _ => null,
         };
       });
-
-      final event = (
-        id: 42,
-        day: DateTime(2026, 12, 18),
-        changed: false,
-        count: 4,
-      );
-      var requested = false;
-      try {
-        requested = await sync.publish(event);
-      } on StateError {
-        // Блокировку можно оставить повторяемой в outbox.
-      }
-      expect(requested, isFalse);
-      expect(calls, isNot(contains('show')));
-
-      muted = false;
-      expect(await sync.publish(event), isTrue);
-      expect(calls.where((method) => method == 'show'), hasLength(1));
+      sync.start();
+      await tester.pump();
+      expect(sync.takeRoute(), isNull);
+      expect(store.hasAlerts, isFalse);
+      expect(calls, [
+        'initialize',
+        'getNotificationAppLaunchDetails',
+        'pendingNotificationRequests',
+      ]);
     },
   );
 }

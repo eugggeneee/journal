@@ -104,7 +104,7 @@ class NumberBadge extends StatelessWidget {
         color: tone.fg,
         height: 1,
       ),
-      child: Text(text),
+      child: MotionChange(value: text, child: Text(text)),
     ),
   );
 }
@@ -162,29 +162,33 @@ class Pill extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const JournalInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(
-      color: tone.bg,
-      borderRadius: BorderRadius.circular(100),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          IconBox(icon: icon!, size: 20, glyphSize: 14),
-          const SizedBox(width: 4),
-        ],
-        Flexible(
-          child: Text(
-            text,
-            style: context.tt.labelMedium?.copyWith(
-              color: tone.fg,
-              fontWeight: JournalType.emphasis,
+  Widget build(BuildContext context) => MotionChange(
+    value: (text, icon),
+    role: MotionRole.row,
+    child: Container(
+      padding: const JournalInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: BorderRadius.circular(100),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            IconBox(icon: icon!, size: 20, glyphSize: 14),
+            const SizedBox(width: 4),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              style: context.tt.labelMedium?.copyWith(
+                color: tone.fg,
+                fontWeight: JournalType.emphasis,
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

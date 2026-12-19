@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../kit/animation/motion.dart';
@@ -86,19 +87,23 @@ class DayBar extends StatelessWidget {
                       width: boxes[i].$2,
                       top: 0,
                       height: 48,
-                      child: _DaySegment(
-                        part: parts[i],
-                        selected: i == currentIndex,
-                        minute: minute,
-                        first: i == 0,
-                        last: i == parts.length - 1,
-                        expansion: open,
-                        duration: duration,
-                        bg: bg,
-                        fg: fg,
-                        pauseTone: pauseTone,
-                        fillTone: fillTone,
-                        onOpen: onOpen,
+                      child: MotionPart(
+                        stage: i + 1,
+                        role: MotionRole.row,
+                        child: _DaySegment(
+                          part: parts[i],
+                          selected: i == currentIndex,
+                          minute: minute,
+                          first: i == 0,
+                          last: i == parts.length - 1,
+                          expansion: open,
+                          duration: duration,
+                          bg: bg,
+                          fg: fg,
+                          pauseTone: pauseTone,
+                          fillTone: fillTone,
+                          onOpen: onOpen,
+                        ),
                       ),
                     ),
                   if (open > 0)

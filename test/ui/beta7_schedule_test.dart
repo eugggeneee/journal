@@ -442,6 +442,16 @@ void main() {
         find.byKey(const ValueKey('schedule-solar-fan')),
         showFan ? findsOneWidget : findsNothing,
       );
+      final area = tester.getRect(
+        find.byKey(const ValueKey('schedule-state-actions')),
+      );
+      final left = tester.getRect(
+        find.byKey(const ValueKey('schedule-state-primary')),
+      );
+      final right = tester.getRect(
+        find.byKey(const ValueKey('schedule-state-details')),
+      );
+      expect((left.left + right.right) / 2, closeTo(area.center.dx, .5));
       for (final key in ['schedule-state-primary', 'schedule-state-details']) {
         final button = find.byKey(ValueKey(key));
         expect(button.hitTestable(), findsOneWidget);

@@ -48,6 +48,11 @@ class LessonSlot {
       );
 }
 
+/// Версия видимых пар для анимации. Время фоновой проверки её не меняет.
+int lessonRevision(Iterable<LessonSlot> slots) => Object.hashAll(
+  slots.map((s) => Object.hash(s.number, Object.hashAll(s.entries))),
+);
+
 /// Расписание группы на один день.
 class DaySchedule {
   const DaySchedule({

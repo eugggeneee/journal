@@ -36,7 +36,7 @@ void main() {
     store.settings.onboarded = true;
     store.saveTask(Task(id: 'abc', text: 'Задание', due: addDays(today(), 2)));
     granted = true;
-    exact = false;
+    exact = true;
     fail = false;
     revokeExact = false;
     calls = [];
@@ -108,9 +108,15 @@ void main() {
       expect(sync.status, AlertStatus.blocked);
       granted = true;
       expect(await sync.request(), isTrue);
+      exact = false;
       store.setAlerts(tasks: true);
       await t.pump();
-      expect(sync.status, AlertStatus.approximate);
+      expect(sync.status, AlertStatus.needsExact);
+      expect(queue, isEmpty);
+      expect(calls.where((c) => c.method == 'zonedSchedule'), isEmpty);
+      exact = true;
+      sync.refresh();
+      await t.pump();
       expect(queue.length, 1);
       final old = queue.values.single['scheduledDateTime'];
       sync.refresh();
@@ -124,8 +130,14 @@ void main() {
       revokeExact = true;
       store.setAlerts(hour: 18);
       await t.pump();
-      expect(sync.status, AlertStatus.approximate);
-      expect(queue.values.single['payload'], contains(':false:'));
+      expect(sync.status, AlertStatus.needsExact);
+      expect(queue, isEmpty);
+      expect(
+        calls
+            .where((c) => c.method == 'zonedSchedule')
+            .every((c) => c.arguments['payload'].contains(':true:')),
+        isTrue,
+      );
       granted = false;
       sync.refresh();
       await t.pump();
@@ -134,71 +146,27 @@ void main() {
     },
   );
 
-  testWidgets('Три даты и новое изменение получают разные системные ID', (
-    t,
-  ) async {
-    sync.dispose();
-    sync = NotificationSync(store, clock: () => DateTime.utc(2026, 12, 17, 7));
-    store.setAlerts(check: true);
-    final events = [
-      (id: 11, day: DateTime(2026, 12, 18), changed: false, count: 4),
-      (id: 12, day: DateTime(2026, 12, 19), changed: false, count: 3),
-      (id: 13, day: DateTime(2026, 12, 21), changed: false, count: 5),
-      (id: 14, day: DateTime(2026, 12, 18), changed: true, count: 1),
-    ];
-    for (final (index, subject) in [
-      'Математика',
-      'Литература',
-      'Физика',
-    ].indexed) {
-      store.putSchedule(
-        DaySchedule(
-          date: events[index].day,
-          group: '0000',
-          slots: [
-            LessonSlot(
-              number: 1,
-              entries: [
-                LessonEntry(
-                  subject: subject,
-                  room: '214',
-                  teacher: 'Преподаватель',
-                ),
-              ],
-            ),
-          ],
-          fetchedAt: DateTime.utc(2026, 12, 17, 7),
-        ),
+  testWidgets(
+    'Первый запуск удаляет отложенные публикации и неточные напоминания',
+    (t) async {
+      store.setAlerts(check: true);
+      queue.addAll({
+        7: {'id': 7, 'payload': 'journal:watch:1-1:2026-12-19'},
+        8: {'id': 8, 'payload': 'journal:watch:1-2:diff/2026-12-19'},
+        9: {'id': 9, 'payload': 'journal:123:false:tasks'},
+        10: {'id': 10, 'payload': 'other'},
+      });
+      sync.start();
+      await t.pump();
+      expect(queue.keys, [10]);
+      expect(sync.status, AlertStatus.off);
+      expect(
+        calls.where((c) => ['show', 'zonedSchedule'].contains(c.method)),
+        isEmpty,
       );
-    }
-    granted = false;
-    await expectLater(sync.publish(events.first), throwsStateError);
-    expect(calls.where((c) => c.method == 'show'), isEmpty);
-    granted = true;
-    for (final event in [...events, events.last]) {
-      await sync.publish(event);
-    }
-    final shown = calls.where((c) => c.method == 'show').toList();
-    expect(shown.map((c) => c.arguments['id']), [
-      800000011,
-      800000012,
-      800000013,
-      800000014,
-      800000014,
-    ]);
-    expect(shown.first.arguments['body'], contains('Пт, 18 декабря'));
-    expect(shown[1].arguments['body'], contains('Сб, 19 декабря'));
-    expect(shown[2].arguments['body'], contains('Пн, 21 декабря'));
-    expect(shown[3].arguments['title'], 'Расписание изменилось');
-    String expanded(MethodCall c) =>
-        c.arguments['platformSpecifics']['styleInformation']['bigText']
-            as String;
-    expect(expanded(shown[0]), contains('Математика · каб. 214'));
-    expect(expanded(shown[0]), isNot(contains('Физика')));
-    expect(expanded(shown[1]), contains('Литература'));
-    expect(expanded(shown[2]), contains('Физика'));
-    expect(shown[0].arguments['payload'], endsWith(':2026-12-18'));
-  });
+      expect(store.checkSchedule, isTrue);
+    },
+  );
 
   testWidgets('Сбой одного события не блокирует остальные, повтор без дублей', (
     t,
@@ -238,7 +206,7 @@ void main() {
     await t.pump();
     expect(calls.last.method, 'cancel');
     expect(queue, isEmpty);
-    expect(sync.status, AlertStatus.approximate);
+    expect(sync.status, AlertStatus.ready);
   });
 
   testWidgets('iOS: отложенный запрос разрешения и планирование', (t) async {

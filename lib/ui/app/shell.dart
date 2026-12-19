@@ -246,12 +246,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (!_prefetched) {
       _prefetched = true;
       _alerts = StoreScope.alertsOf(context);
-      _alerts?.showingDay = (day) =>
-          mounted &&
-          _appActive &&
-          _tab == 1 &&
-          ModalRoute.of(context)?.isCurrent == true &&
-          sameDay(day, _sched.selected);
       _alerts?.addListener(_openAlert);
       _openAlert();
       StoreScope.repoOf(context).prefetch();
@@ -263,7 +257,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetSync.routeAvailable.removeListener(_widgetRouteAvailable);
     WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
-    _alerts?.showingDay = null;
     _alerts?.removeListener(_openAlert);
     _sched.dispose();
     super.dispose();

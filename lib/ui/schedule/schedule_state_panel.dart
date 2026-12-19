@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
@@ -320,11 +321,14 @@ class ScheduleStatePanel extends StatelessWidget {
                     height: metaHeight,
                     child: eyebrow == null
                         ? null
-                        : Text(
-                            eyebrow!,
-                            style: metaStyle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        : MotionPart(
+                            stage: 1,
+                            child: Text(
+                              eyebrow!,
+                              style: metaStyle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                   ),
                 Expanded(
@@ -332,21 +336,28 @@ class ScheduleStatePanel extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Flexible(
-                        child: Semantics(
-                          header: true,
-                          liveRegion: loading,
-                          child: Text(
-                            title,
-                            key: const ValueKey('schedule-state-title'),
-                            style: titleStyle,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
+                        child: MotionPart(
+                          stage: 1,
+                          role: MotionRole.title,
+                          child: Semantics(
+                            header: true,
+                            liveRegion: loading,
+                            child: Text(
+                              title,
+                              key: const ValueKey('schedule-state-title'),
+                              style: titleStyle,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       ),
                       if (showBody) ...[
                         const SizedBox(height: 8),
-                        Text(message, style: bodyStyle),
+                        MotionPart(
+                          stage: 2,
+                          child: Text(message, style: bodyStyle),
+                        ),
                       ],
                       if (topAction != null && !topActionInline) topAction!,
                     ],
@@ -356,15 +367,19 @@ class ScheduleStatePanel extends StatelessWidget {
                   const Divider(height: 1),
                   SizedBox(
                     height: buttonHeight,
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TextButton.icon(
-                        onPressed: next!.run,
-                        icon: const Icon(Icons.calendar_today_outlined),
-                        label: Text(
-                          next!.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    child: MotionPart(
+                      stage: 3,
+                      role: MotionRole.action,
+                      child: Align(
+                        alignment: Alignment.center,
+                        child: TextButton.icon(
+                          onPressed: next!.run,
+                          icon: const Icon(Icons.calendar_today_outlined),
+                          label: Text(
+                            next!.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     ),
@@ -375,29 +390,34 @@ class ScheduleStatePanel extends StatelessWidget {
                   SizedBox(
                     key: const ValueKey('schedule-state-actions'),
                     height: buttonHeight,
-                    child: Row(
-                      children: [
-                        if (action case final item?)
-                          control(
-                            glyph: item.icon,
-                            label: item.label,
-                            run: item.run,
-                            primary: true,
-                          ),
-                        if (action != null && hasDetails)
-                          const SizedBox(width: 8),
-                        if (hasDetails)
-                          control(
-                            glyph: Icons.info_outline_rounded,
-                            label: 'Подробности дня',
-                            run: showDetails,
-                            primary: false,
-                          ),
-                        if (topActionInline) ...[
-                          const SizedBox(width: 8),
-                          Flexible(child: topAction!),
+                    child: MotionPart(
+                      stage: 3,
+                      role: MotionRole.action,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (action case final item?)
+                            control(
+                              glyph: item.icon,
+                              label: item.label,
+                              run: item.run,
+                              primary: true,
+                            ),
+                          if (action != null && hasDetails)
+                            const SizedBox(width: 8),
+                          if (hasDetails)
+                            control(
+                              glyph: Icons.info_outline_rounded,
+                              label: 'Подробности дня',
+                              run: showDetails,
+                              primary: false,
+                            ),
+                          if (topActionInline) ...[
+                            const SizedBox(width: 8),
+                            Flexible(child: topAction!),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
               ],
@@ -492,23 +512,28 @@ class _ScheduleIllustration extends StatelessWidget {
       top: at.dy - diameter / 2,
       width: diameter,
       height: diameter,
-      child: Transform.rotate(
-        angle: angle,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: tone?.bg,
-            shape: stroke == null
-                ? border
-                : MaterialShapeBorder(
-                    shape: border.shape,
-                    side: BorderSide(color: stroke, width: 1.6),
+      child: MotionPart(
+        role: MotionRole.ornament,
+        stage: diameter >= 120 ? 0 : (at.dx < 150 ? 2 : 3),
+        reverse: at.dx < 150,
+        child: Transform.rotate(
+          angle: angle,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: tone?.bg,
+              shape: stroke == null
+                  ? border
+                  : MaterialShapeBorder(
+                      shape: border.shape,
+                      side: BorderSide(color: stroke, width: 1.6),
+                    ),
+            ),
+            child: glyph == null
+                ? null
+                : Center(
+                    child: Icon(glyph, color: tone?.fg, size: glyphSize),
                   ),
           ),
-          child: glyph == null
-              ? null
-              : Center(
-                  child: Icon(glyph, color: tone?.fg, size: glyphSize),
-                ),
         ),
       ),
     );

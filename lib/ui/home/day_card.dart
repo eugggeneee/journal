@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
@@ -161,14 +162,18 @@ class DayCard extends StatelessWidget {
     );
     final lessonBadge = focus == null
         ? null
-        : CookieIcon(
-            size: 48,
-            bg: fg,
-            glyph: Text(
-              '${focus.number}',
-              style: tt.headlineSmall?.copyWith(
-                color: tone.bg,
-                fontWeight: FontWeight.w900,
+        : MotionPart(
+            stage: 2,
+            role: MotionRole.badge,
+            child: CookieIcon(
+              size: 48,
+              bg: fg,
+              glyph: Text(
+                '${focus.number}',
+                style: tt.headlineSmall?.copyWith(
+                  color: tone.bg,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
             ),
           );
@@ -644,6 +649,14 @@ class DayCard extends StatelessWidget {
         children: [
           HeroSurface(
             tone: tone,
+            revision: (
+              dateOnly(now),
+              clock.phase,
+              focus?.number,
+              title,
+              place,
+              lessonRevision(slots),
+            ),
             expansion: open,
             tight: dense,
             header: (fg) => header(fg, inLesson && current != null),
@@ -678,14 +691,18 @@ class DayCard extends StatelessWidget {
                         child: timelineHeading,
                       ),
                     ),
-                  DayBar(
-                    slots: slots,
-                    profile: profile,
-                    minute: minute,
-                    fg: fg,
-                    bg: tone.bg,
-                    expansion: dense ? 0 : open,
-                    onOpen: (slot) => showLessonSheet(context, now, slot),
+                  MotionPart(
+                    stage: 3,
+                    role: MotionRole.row,
+                    child: DayBar(
+                      slots: slots,
+                      profile: profile,
+                      minute: minute,
+                      fg: fg,
+                      bg: tone.bg,
+                      expansion: dense ? 0 : open,
+                      onOpen: (slot) => showLessonSheet(context, now, slot),
+                    ),
                   ),
                 ],
                 if (expandedMetrics != null)

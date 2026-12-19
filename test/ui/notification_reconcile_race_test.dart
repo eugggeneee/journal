@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:journal/core/dates.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/ui/app/notification_sync.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,6 +31,11 @@ void main() {
           return barrier == null ? true : await barrier.future;
         case 'areNotificationsEnabled':
           return true;
+        case 'pendingNotificationRequests':
+          return [];
+        case 'zonedSchedule':
+          shown.add(call);
+          return null;
         case 'cancel':
           return null;
         case 'show':
@@ -47,61 +51,28 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
   });
 
-  testWidgets(
-    'A schedule event cannot acquire a new watch generation during plugin initialization',
-    (tester) async {
-      foreground.setAlerts(check: true);
-      final sync = NotificationSync(foreground);
-      addTearDown(sync.dispose);
-      final before = foreground.watchGeneration;
-      initialize = Completer<bool>();
-      final oldEvent = sync.publish((
-        id: 5,
-        day: addDays(minskClock(journalNow()), 1),
-        changed: false,
-        count: 2,
-      ));
-      await tester.pump();
-      foreground.setGroup('0001');
-      expect(foreground.settings.group, '0001');
-      // Observe the state after the real public group setter, not test prefs edits.
-      expect(foreground.watchGeneration, isNot(before));
-      initialize!.complete(true);
-      await oldEvent;
-      await tester.pump();
-      expect(
-        shown,
-        isEmpty,
-        reason: 'an old-group publication must not be relabelled as a new-group alert',
-      );
-    },
-  );
-
-  testWidgets(
-    'A publication disabled while a native initialization call is in flight must not be submitted',
-    (tester) async {
-      foreground.setAlerts(check: true);
-      final sync = NotificationSync(foreground);
-      addTearDown(sync.dispose);
-      initialize = Completer<bool>();
-      final oldEvent = sync.publish((
-        id: 8,
-        day: addDays(minskClock(journalNow()), 1),
-        changed: false,
-        count: 3,
-      ));
-      await tester.pump();
-      foreground.setAlerts(published: false, changes: true);
-      expect(foreground.publishedAlerts, isFalse);
-      initialize!.complete(true);
-      await oldEvent;
-      await tester.pump();
-      expect(
-        shown,
-        isEmpty,
-        reason:
-            'the current event-category switch must be respected before OS I/O',
-      );
-    },
-  );
+  for (final changeGroup in [true, false]) {
+    testWidgets(
+      'Изменение настроек во время инициализации не включает доставку, группа=$changeGroup',
+      (tester) async {
+        foreground.setAlerts(check: true, lessons: true);
+        final sync = NotificationSync(foreground);
+        addTearDown(sync.dispose);
+        final before = foreground.watchGeneration;
+        initialize = Completer<bool>();
+        sync.start();
+        await tester.pump();
+        if (changeGroup) {
+          foreground.setGroup('0001');
+          expect(foreground.watchGeneration, isNot(before));
+        }
+        foreground.disableAlerts();
+        initialize!.complete(true);
+        await tester.pump();
+        expect(foreground.checkSchedule, isTrue);
+        expect(sync.status, AlertStatus.off);
+        expect(shown, isEmpty);
+      },
+    );
+  }
 }

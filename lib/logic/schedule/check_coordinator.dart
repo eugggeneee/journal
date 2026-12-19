@@ -100,14 +100,12 @@ class ScheduleCheckCoordinator {
     Database? database,
     this.clock = journalNow,
     this.background = false,
-    this.deliver,
     this.stillCurrent,
   }) : _client = client ?? http.Client(),
        _database = database;
   final AppStore store;
   final DateTime Function() clock;
   final bool background;
-  final Future<bool> Function(CheckEvent)? deliver;
   final Future<bool> Function()? stillCurrent;
   final http.Client _client;
   late final _service = ScheduleService(
@@ -126,7 +124,7 @@ class ScheduleCheckCoordinator {
     onUpgrade: upgrade,
     onCreate: create,
   );
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
 
   static Future<void> upgrade(Database db, int old, int _) async {
     await _cycles(db);
@@ -140,6 +138,10 @@ class ScheduleCheckCoordinator {
     }
     if (old < 5) {
       await db.execute('ALTER TABLE events ADD COLUMN claimed_until INTEGER');
+    }
+    if (old < 6) {
+      // Preserve the history while retiring any delivery leases from beta.11.
+      await db.update('events', {'pending': 0, 'claimed_until': null});
     }
   }
 
@@ -297,71 +299,6 @@ class ScheduleCheckCoordinator {
     }
   }
 
-  Future<void> _send(Database db) async {
-    final submit = deliver;
-    if (!enabled || submit == null) return;
-    final group = _group;
-    final generation = store.watchGeneration;
-    bool valid() =>
-        enabled && group == _group && generation == store.watchGeneration;
-    final since = clock()
-        .subtract(const Duration(hours: 3))
-        .millisecondsSinceEpoch;
-    final rows = await db.query(
-      'events',
-      where: 'g=? AND pending=? AND at>=? AND (claimed_until IS NULL OR claimed_until<=?)',
-      whereArgs: [group, generation, since, clock().millisecondsSinceEpoch],
-      orderBy: 'id ASC',
-    );
-    for (final r in rows) {
-      if (!valid() || !(await stillCurrent?.call() ?? true) || !valid()) return;
-      final e = _event(r);
-      final now = clock().millisecondsSinceEpoch;
-      final lease = now + const Duration(seconds: 30).inMilliseconds;
-      // Один быстрый CAS перед вызовом ОС. История и другие даты не
-      // должны ждать MethodChannel или разрешения системы.
-      final claimed = await db.update(
-        'events',
-        {'claimed_until': lease},
-        where: 'id=? AND pending=? AND (claimed_until IS NULL OR claimed_until<=?)',
-        whereArgs: [e.id, generation, now],
-      );
-      if (claimed == 0) continue;
-      int? requested;
-      var clear = false;
-      try {
-        if (!valid() || !(await stillCurrent?.call() ?? true) || !valid())
-          return;
-        if (e.changed ? store.changeAlerts : store.publishedAlerts) {
-          if (await submit(e).timeout(const Duration(seconds: 5))) {
-            requested = clock().millisecondsSinceEpoch;
-          }
-        }
-        clear = true;
-      } on TimeoutException {
-        // ОС ещё может завершить команду. Оставляем lease; следующая
-        // попытка использует тот же системный ID.
-        continue;
-      } catch (_) {
-        await db.update(
-          'events',
-          {'claimed_until': null},
-          where: 'id=? AND pending=? AND claimed_until=?',
-          whereArgs: [e.id, generation, lease],
-        );
-      } finally {
-        if (clear) {
-          await db.update(
-            'events',
-            {'pending': 0, 'requested': requested, 'claimed_until': null},
-            where: 'id=? AND pending=? AND claimed_until=?',
-            whereArgs: [e.id, generation, lease],
-          );
-        }
-      }
-    }
-  }
-
   Future<bool> _hostPaused(DatabaseExecutor db, DateTime at) async {
     final result = await db.query(
       'host_pauses',
@@ -433,7 +370,6 @@ class ScheduleCheckCoordinator {
       );
     }
     await restore();
-    await _send(db);
     // Отдельные движки приложения не делят память. Фиксируем начало
     // обхода в SQLite до каталога и не запускаем ещё один при пробуждении.
     final generation = store.watchGeneration;
@@ -809,24 +745,13 @@ class ScheduleCheckCoordinator {
             fresh != null &&
             ((previous && changed) || published) &&
             dayDiff(day, minskClock(now)) >= 0) {
-          await tx.update(
-            'events',
-            {'pending': 0},
-            where: 'g=? AND d=?',
-            whereArgs: key,
-          );
           await tx.insert('events', {
             'g': group,
             'd': ymd(day),
             'at': ms,
             'changed': changed ? 1 : 0,
             'amount': changed ? differences.length : fresh.slots.length,
-            // A manual or foreground read can win the race with a worker.
-            // Keep the first known publication eligible for one delivery.
-            'pending':
-                automatic || (published && previous && row?['success'] != null)
-                ? generation
-                : 0,
+            'pending': 0,
             'detected': clock().millisecondsSinceEpoch,
           });
         }
@@ -859,7 +784,6 @@ class ScheduleCheckCoordinator {
             : null,
       );
       _apply(state.schedule);
-      await _send(db);
     }
     return state;
   }

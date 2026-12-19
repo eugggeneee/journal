@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart'
-    show MissingPluginException, PlatformException;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -11,7 +10,7 @@ import '../../data/store.dart';
 import '../../logic/reminders.dart';
 import '../../logic/schedule/check_coordinator.dart';
 
-enum AlertStatus { off, ready, approximate, blocked, failed }
+enum AlertStatus { off, ready, needsExact, blocked, failed }
 
 /// Один владелец системной очереди. Новое изменение во время записи
 /// запускает ещё один проход с актуальным состоянием хранилища.
@@ -29,7 +28,7 @@ class NotificationSync extends ChangeNotifier {
   AlertStatus status = AlertStatus.off;
   DateTime? next;
   String? nextTitle;
-  late final checks = ScheduleCheckCoordinator(store, deliver: publish);
+  late final checks = ScheduleCheckCoordinator(store);
   int _checkRevision = 0;
   int get checkRevision => _checkRevision;
   void checked() {
@@ -54,143 +53,6 @@ class NotificationSync extends ChangeNotifier {
     }
   }
 
-  bool Function(DateTime)? showingDay;
-
-  Future<bool> publish(
-    CheckEvent event, {
-    Future<bool> Function()? stillCurrent,
-  }) async {
-    final group = store.settings.group;
-    final generation = store.watchGeneration;
-    bool eligible() =>
-        !_disposed &&
-        store.checkSchedule &&
-        store.settings.group == group &&
-        store.watchGeneration == generation &&
-        (event.changed ? store.changeAlerts : store.publishedAlerts) &&
-        !(event.changed && showingDay?.call(event.day) == true);
-    Future<bool> current() async =>
-        eligible() && (await stillCurrent?.call() ?? true) && eligible();
-
-    if (!eligible()) return false;
-    await _ready();
-    if (!await current()) return false;
-    final now = _clock();
-    if (dayDiff(event.day, minskClock(now)) < 0) return false;
-    if (!await _allowPublication()) {
-      // Не подтверждаем отправку в outbox, если ОС её не разрешает.
-      throw StateError('Системное разрешение на уведомления отключено');
-    }
-    if (await _scheduleChannelMuted() || !await current()) return false;
-    final deferredId = 700000000 + dayDiff(event.day, DateTime(1970));
-    final quiet = store.quietHours;
-    final at = quiet ? afterQuiet(now) : now;
-    final title = event.changed
-        ? 'Расписание изменилось'
-        : 'Расписание опубликовано';
-    final summary =
-        '${weekdayShort(event.day)}, ${shortDate(event.day)} · ${event.changed ? 'Изменено пар: ${event.count}' : pairsText(event.count)}';
-    final schedule = store.cachedSchedule(group, event.day);
-    final slots = [...?schedule?.slots]
-      ..removeWhere((slot) => slot.entries.isEmpty)
-      ..sort((a, b) => a.number.compareTo(b.number));
-    final lines = <String>[
-      for (final slot in slots.take(7))
-        _scheduleLine(event.day, slot.number, [
-          for (final entry in slot.entries)
-            [
-              entry.subject,
-              if (entry.room.isNotEmpty) 'каб. ${entry.room}',
-              entry.teacher,
-            ].where((part) => part.trim().isNotEmpty).join(' · '),
-        ]),
-    ];
-    final expanded = lines.isEmpty ? summary : [summary, ...lines].join('\n');
-    final payload =
-        'journal:watch:$generation-${event.id}:${event.changed ? 'diff/' : ''}${ymd(event.day)}';
-    if (at.isAfter(now)) {
-      if (store.quietSkip || dayDiff(event.day, minskClock(at)) < 0) {
-        await _plugin.cancel(id: deferredId);
-        return false;
-      }
-      await _plugin.zonedSchedule(
-        id: deferredId,
-        title: title,
-        body: _ios == null ? summary : expanded,
-        payload: payload,
-        scheduledDate: tz.TZDateTime.from(at, tz.UTC),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        notificationDetails: _scheduleDetails(expanded),
-      );
-    } else {
-      await _plugin.cancel(id: deferredId);
-      if (!await current()) return false;
-      if (store.quietHours != quiet) {
-        throw StateError('Настройки тишины изменились во время доставки');
-      }
-      // Повтор одной записи не звонит заново, но новое изменение той же
-      // даты получает отдельный ID и не подавляется onlyAlertOnce.
-      await _plugin.show(
-        id: 800000000 + event.id,
-        title: title,
-        body: _ios == null ? summary : expanded,
-        payload: payload,
-        notificationDetails: _scheduleDetails(expanded),
-      );
-    }
-    return true;
-  }
-
-  Future<bool> _allowPublication() async {
-    final android = _android;
-    if (android != null) return await android.areNotificationsEnabled() == true;
-    final apple = await _ios?.checkPermissions();
-    return apple?.isEnabled == true || apple?.isProvisionalEnabled == true;
-  }
-
-  Future<bool> _scheduleChannelMuted() async {
-    try {
-      final channels = await _android?.getNotificationChannels();
-      return channels?.any(
-            (channel) =>
-                channel.id == 'schedule' &&
-                channel.importance == Importance.none,
-          ) ??
-          false;
-    } on PlatformException {
-      return false; // Каналы отсутствуют на старых версиях Android.
-    } on MissingPluginException {
-      return false;
-    }
-  }
-
-  String _scheduleLine(DateTime day, int position, List<String> options) {
-    final bell = store.bellFor(day, position);
-    final time = bell != null && bell.valid
-        ? fmtMin(bell.start)
-        : '№ $position';
-    final text = options.toSet().join(' / ').replaceAll(RegExp(r'\s+'), ' ');
-    final short = text.runes.length > 115
-        ? '${String.fromCharCodes(text.runes.take(114))}…'
-        : text;
-    return '$time · $short';
-  }
-
-  static NotificationDetails _scheduleDetails([String? preview]) =>
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          'schedule',
-          'Расписание',
-          importance: Importance.high,
-          priority: Priority.high,
-          onlyAlertOnce: true,
-          visibility: NotificationVisibility.private,
-          styleInformation: preview == null
-              ? null
-              : BigTextStyleInformation(preview),
-        ),
-        iOS: const DarwinNotificationDetails(),
-      );
   int _retries = 0;
   String? _route;
   bool _disposed = false;
@@ -232,10 +94,8 @@ class NotificationSync extends ChangeNotifier {
   void _open(NotificationResponse? response) {
     final payload = response?.payload;
     if (_disposed || payload == null || !payload.startsWith('journal:')) return;
-    if (payload.startsWith('journal:watch:') &&
-        (!store.checkSchedule ||
-            !payload.startsWith('journal:watch:${store.watchGeneration}-')))
-      return;
+    // Ignore taps on notifications issued by pre-88 builds.
+    if (payload.startsWith('journal:watch:')) return;
     _route = payload.split(':').skip(3).join(':');
     notifyListeners();
   }
@@ -312,15 +172,9 @@ class NotificationSync extends ChangeNotifier {
         id: 1,
         title: 'Journal',
         body: 'Пробное уведомление',
-        notificationDetails:
-            store.checkSchedule &&
-                !store.taskAlerts &&
-                !store.lessonAlerts &&
-                !store.endAlerts
-            ? _scheduleDetails()
-            : _details(
-                store.taskAlerts && !store.lessonAlerts && !store.endAlerts,
-              ),
+        notificationDetails: _details(
+          store.taskAlerts && !store.lessonAlerts && !store.endAlerts,
+        ),
       );
       return true;
     } catch (_) {
@@ -377,10 +231,10 @@ class NotificationSync extends ChangeNotifier {
     iOS: const DarwinNotificationDetails(),
   );
 
-  String _payload(Reminder r, bool exact) =>
-      'journal:${r.at.millisecondsSinceEpoch}:$exact:${r.route}';
+  String _payload(Reminder r) =>
+      'journal:${r.at.millisecondsSinceEpoch}:true:${r.route}';
 
-  Future<void> _sync({bool approximate = false}) async {
+  Future<void> _sync({bool permissionLost = false}) async {
     final enabled = store.hasAlerts;
     final apple = enabled ? await _ios?.checkPermissions() : null;
     final allowed =
@@ -405,7 +259,6 @@ class NotificationSync extends ChangeNotifier {
           if (store.taskAlerts ||
               store.personal.keys.any((k) => !k.startsWith('pair/')))
             'tasks',
-          if (store.checkSchedule) 'schedule',
         };
         final muted = channels
             ?.where(
@@ -418,53 +271,31 @@ class NotificationSync extends ChangeNotifier {
         // Отдельные каналы недоступны на старых версиях Android.
       }
     }
-    final timed =
-        store.lessonAlerts ||
-        store.endAlerts ||
-        store.digestAlerts ||
-        store.taskAlerts ||
-        store.personal.isNotEmpty;
+    // Never submit an inexact fallback. On iOS the trigger is a calendar date.
+    final android = _android;
     final exact =
         allowed &&
-        timed &&
-        !approximate &&
-        (await _android?.canScheduleExactNotifications() ?? true);
+        !permissionLost &&
+        (android == null ||
+            await android.canScheduleExactNotifications() == true);
     final pending = await _plugin.pendingNotificationRequests();
     if (_disposed || _dirty) return;
-    final now = journalNow();
-    final plan = allowed
+    final now = _clock();
+    final plan = exact
         ? reminders(store, now).take(_ios == null ? 60 : 48).toList()
         : <Reminder>[];
     final ids = plan.map((r) => r.id).toSet();
     final existing = {for (final p in pending) p.id: p};
-    // Android может отложить неточный будильник. Не отменяем его
-    // при первом же обновлении очереди после назначенной минуты.
-    if (allowed && !exact && pending.isNotEmpty) {
-      for (final r in reminders(
-        store,
-        now.subtract(const Duration(minutes: 15)),
-      )) {
-        if (r.at.isAfter(now)) break;
-        final old = existing[r.id];
-        if (old?.payload == _payload(r, false) && old?.body == r.body) {
-          ids.add(r.id);
-        }
-      }
-    }
     bool failed = false;
     for (final p in pending) {
       if (_disposed || _dirty) return;
-      if (allowed &&
-          store.checkSchedule &&
-          p.payload?.startsWith('journal:watch:${store.watchGeneration}-') ==
-              true &&
-          store.quietHours &&
-          !store.quietSkip &&
-          (p.payload!.contains(':diff/')
-              ? store.changeAlerts
-              : store.publishedAlerts))
-        continue;
-      if (p.payload?.startsWith('journal:') == true && !ids.contains(p.id)) {
+      final payload = p.payload;
+      // Migrate delayed publications and inexact alarms, including ID reuse.
+      if (payload != null &&
+          payload.startsWith('journal:') &&
+          (!ids.contains(p.id) ||
+              payload.startsWith('journal:watch:') ||
+              payload.split(':').elementAtOrNull(2) != 'true')) {
         try {
           await _plugin.cancel(id: p.id);
         } on PlatformException {
@@ -474,13 +305,13 @@ class NotificationSync extends ChangeNotifier {
     }
     for (final r in plan) {
       if (_disposed || _dirty) return;
-      final payload = _payload(r, exact);
+      final payload = _payload(r);
       final old = existing[r.id];
       if (old?.payload == payload &&
           old?.title == r.title &&
           old?.body == r.body)
         continue;
-      if (!r.at.isAfter(journalNow())) continue;
+      if (!r.at.isAfter(_clock())) continue;
       try {
         await _plugin.zonedSchedule(
           id: r.id,
@@ -488,9 +319,7 @@ class NotificationSync extends ChangeNotifier {
           body: r.body,
           payload: payload,
           scheduledDate: tz.TZDateTime.from(r.at, tz.UTC),
-          androidScheduleMode: exact
-              ? AndroidScheduleMode.exactAllowWhileIdle
-              : AndroidScheduleMode.inexactAllowWhileIdle,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           notificationDetails: _details(
             r.route == 'tasks' ||
                 r.route.startsWith('task/') ||
@@ -500,7 +329,7 @@ class NotificationSync extends ChangeNotifier {
       } on PlatformException catch (error) {
         // Разрешение могло измениться между проверкой и записью.
         if (exact && error.code == 'exact_alarms_not_permitted') {
-          return _sync(approximate: true);
+          return _sync(permissionLost: true);
         }
         // Продолжаем сохранять остальные события, повторим только пропущенные.
         failed = true;
@@ -515,7 +344,7 @@ class NotificationSync extends ChangeNotifier {
     final first = plan.firstOrNull?.at;
     if (first != null) {
       _timer = Timer(
-        first.difference(journalNow()) + const Duration(seconds: 1),
+        first.difference(_clock()) + const Duration(seconds: 1),
         refresh,
       );
     }
@@ -524,9 +353,9 @@ class NotificationSync extends ChangeNotifier {
           ? AlertStatus.off
           : !allowed
           ? AlertStatus.blocked
-          : exact || !timed
+          : exact
           ? AlertStatus.ready
-          : AlertStatus.approximate,
+          : AlertStatus.needsExact,
       first,
     );
   }

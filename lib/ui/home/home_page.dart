@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
@@ -201,12 +202,15 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   DayState? _latest(AppStore store) {
     final cache = store.cachedSchedule(store.settings.group, _day);
     final old = _st?.schedule;
-    if (cache != null && (old == null || cache.fetchedAt.isAfter(old.fetchedAt))) {
+    if (cache != null &&
+        (old == null || cache.fetchedAt.isAfter(old.fetchedAt))) {
       return DayState(DayStatus.ok, schedule: cache);
     }
     final missing = store.missingPublication(store.settings.group, _day);
     if (cache == null && missing != null) return unpublishedDay(_day, missing);
-    if (cache == null && _day.weekday == DateTime.sunday && _st?.status == DayStatus.notPublished) {
+    if (cache == null &&
+        _day.weekday == DateTime.sunday &&
+        _st?.status == DayStatus.notPublished) {
       return const DayState(DayStatus.dayOff, reason: RestReason.sunday);
     }
     return _st;
@@ -255,7 +259,24 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       _LimitNote(store: store, onTab: widget.onTab),
       for (var i = 0; i < shown.length; i++) ...[
         if (i > 0) const SizedBox(height: JournalLayout.sectionGap),
-        block(shown[i]),
+        MotionChange(
+          key: ValueKey(shown[i]),
+          role: MotionRole.row,
+          value: switch (shown[i]) {
+            kBlockTasks => Object.hashAll(store.openTasks),
+            kBlockTomorrow => lessonRevision(
+              scheduleSnapshot[ymd(addDays(day, 1))]?.slots ?? const [],
+            ),
+            kBlockWeek => Object.hashAll(
+              List.generate(7, (i) {
+                final date = addDays(day, 1 - day.weekday + i);
+                return scheduleSnapshot[ymd(date)]?.slots.length;
+              }),
+            ),
+            _ => Object.hashAll(store.grades.take(5)),
+          },
+          child: block(shown[i]),
+        ),
       ],
       if (shown.isEmpty && store.settings.homeHidden.contains(kBlockMetrics))
         Padding(
@@ -494,6 +515,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HeroSurface(
+          revision: (day, st.status, st.note, st.reason),
           tone: calm,
           header: hdr,
           footer: showMetrics ? metrics(calm, true) : null,

@@ -81,6 +81,7 @@ class HomeRestHero extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HeroSurface(
+          revision: (date, reason, note, showNote),
           tone: tone,
           compact: folded,
           header: header,
@@ -110,12 +111,15 @@ class HomeRestHero extends StatelessWidget {
                           style: tt.labelMedium?.copyWith(color: tone.fg),
                         ),
                         Text(
-                          reason == RestReason.possible ? 'Возможно, выходной' : 'Выходной',
+                          reason == RestReason.possible
+                              ? 'Возможно, выходной'
+                              : 'Выходной',
                           style: tt.headlineMedium?.copyWith(color: tone.fg),
                         ),
                         if (!folded &&
                             reason != null &&
-                            reason != RestReason.possible && reason != RestReason.deadline)
+                            reason != RestReason.possible &&
+                            reason != RestReason.deadline)
                           Text(
                             'Занятий нет — можно отдохнуть',
                             style: tt.bodyMedium?.copyWith(color: tone.fg),

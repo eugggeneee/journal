@@ -154,6 +154,8 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
             journalNow(),
           ).take(Theme.of(ctx).platform == TargetPlatform.iOS ? 48 : 60);
           final delivery = switch (sync.status) {
+            AlertStatus.needsExact =>
+              'Точные будильники отключены. План сохранён, но напоминания не поставлены в очередь.',
             AlertStatus.blocked =>
               'Система не разрешила доставку. Настроенное время сохранено.',
             AlertStatus.failed =>
@@ -328,27 +330,11 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
       (
         Icons.sync_rounded,
         'Автопроверка расписания',
-        '07:00–22:00 по Минску. В приложении каждые 15 минут, '
+        'Без уведомлений. 07:00–22:00 по Минску. В приложении каждые 15 минут, '
             'в фоне время запуска выбирает система.',
         store.checkSchedule,
         (v) => store.setAlerts(check: v),
       ),
-      if (store.checkSchedule) ...[
-        (
-          Icons.event_available_outlined,
-          'Новые публикации',
-          'Уведомим и о поздних публикациях на дни без расписания.',
-          store.publishedAlerts,
-          (v) => _toggle(sync, v, (on) => store.setAlerts(published: on)),
-        ),
-        (
-          Icons.difference_outlined,
-          'Замены в расписании',
-          'Отдельное уведомление для каждой даты с изменениями.',
-          store.changeAlerts,
-          (v) => _toggle(sync, v, (on) => store.setAlerts(changes: on)),
-        ),
-      ],
     ];
     final pairOptions = <_AlertOption>[
       (
@@ -560,14 +546,14 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
         const SectionHeader('Тишина ночью'),
         _AlertRows(options: quietOptions, enabled: !_requesting),
         const SizedBox(height: 16),
-        if (store.hasAlerts || store.checkSchedule)
+        if (store.hasAlerts)
           TextButton(
             onPressed: () async {
               final confirmed = await _confirmSettingsAction(
                 context,
                 icon: Icons.notifications_off_outlined,
                 title: 'Отключить уведомления?',
-                message: 'Автопроверка остановится. Все назначенные напоминания будут удалены. Задания и пометки сохранятся.',
+                message: 'Все назначенные напоминания будут удалены. Автопроверка расписания продолжит работать по вашим настройкам. Задания и пометки сохранятся.',
                 confirmLabel: 'Отключить',
               );
               if (mounted && confirmed) store.disableAlerts();
@@ -577,7 +563,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
         const SettingsTile(
           icon: Icons.info_outline_rounded,
           title: 'На этом устройстве',
-          subtitle: 'Задание или пометка → Напомнить. Личные сигналы работают без сети по времени телефона. Для новых публикаций нужна сеть. После принудительной остановки или восстановления откройте приложение.',
+          subtitle: 'Задание или пометка → Напомнить. Личные сигналы работают без сети по времени телефона. На Android для доставки нужно разрешить точные будильники. После принудительной остановки или восстановления откройте приложение.',
         ),
       ],
     );
@@ -690,14 +676,9 @@ class _AlertDeliveryTile extends StatelessWidget {
               'проверьте системные настройки Journal.',
           requestPermission,
         ),
-        AlertStatus.approximate when first == null => (
-          'Нет запланированных напоминаний',
-          'Не нужно разрешать точное время, пока список пуст.',
-          null,
-        ),
-        AlertStatus.approximate => (
-          'Возможна задержка',
-          'Android может задержать напоминания. Можно разрешить точные напоминания.',
+        AlertStatus.needsExact => (
+          'Разрешите точные напоминания',
+          'Нажмите, чтобы открыть настройки Android. До выдачи разрешения напоминания на паузе.',
           requestExact,
         ),
         AlertStatus.off => (

@@ -30,7 +30,6 @@ void main() {
   late DateTime now;
   late Database db;
   late AppStore store;
-  late List<CheckEvent> sent;
   late List<http.Request> requests;
   late FutureOr<http.Response> Function(http.Request) reply;
   late ScheduleCheckCoordinator check;
@@ -63,16 +62,11 @@ void main() {
       ),
     );
     requests = [];
-    sent = [];
     reply = (_) => ok('А');
     check = ScheduleCheckCoordinator(
       store,
       clock: () => now,
       database: db,
-      deliver: (e) async {
-        sent.add(e);
-        return true;
-      },
       client: MockClient((req) async {
         requests.add(req);
         return reply(req);
@@ -142,7 +136,7 @@ void main() {
     reply = (_) => http.Response('', 404);
     await check.run();
     expect(requests.map((r) => r.url), [todayUrl, ...urls]);
-    expect(sent, isEmpty);
+    expect(await check.history(), isEmpty);
     expect((await check.records(days: dates)).map((r) => r.day), dates);
     expect((await check.records(days: [dates.last])).single.day, dates.last);
     expect(await check.records(days: []), isEmpty);
@@ -156,8 +150,11 @@ void main() {
     };
     await check.run();
     expect(requests.skip(4).map((r) => r.url), [todayUrl, ...urls]);
-    expect(sent.map((e) => e.day), [dates.first, dates.last]);
-    expect(sent.every((e) => !e.changed), isTrue);
+    expect((await check.history()).reversed.map((e) => e.day), [
+      dates.first,
+      dates.last,
+    ]);
+    expect((await check.history()).every((e) => !e.changed), isTrue);
     expect(store.cachedSchedule('6312', dates[1]), isNull);
 
     now = DateTime.utc(2026, 12, 18, 7);
@@ -166,14 +163,21 @@ void main() {
         : http.Response('', 304);
     await check.run();
     expect(requests.skip(8).map((r) => r.url), urls);
-    expect(sent.map((e) => e.day), [dates.first, dates.last, dates[1]]);
-    expect(sent.map((e) => e.id).toSet(), hasLength(3));
+    expect((await check.history()).reversed.map((e) => e.day), [
+      dates.first,
+      dates.last,
+      dates[1],
+    ]);
+    expect(
+      (await check.history()).reversed.map((e) => e.id).toSet(),
+      hasLength(3),
+    );
 
     now = DateTime.utc(2026, 12, 19, 7);
     reply = (_) => http.Response('', 304);
     await check.run();
     expect(requests.skip(11).map((r) => r.url), [urls[1], urls.last]);
-    expect(sent, hasLength(3));
+    expect(await check.history(), hasLength(3));
     final history = await check.history();
     expect(history.map((e) => e.day).toSet(), dates.toSet());
     expect(history.every((e) => !e.changed), isTrue);
@@ -188,7 +192,7 @@ void main() {
       reply = (_) => http.Response('', 429, headers: {'retry-after': '2400'});
       await check.run();
       expect(requests.map((r) => r.url), [urls.first]);
-      expect(sent, isEmpty);
+      expect(await check.history(), isEmpty);
       now = now.add(checkPeriod);
       final blocked = await check.check(dates.last);
       expect(blocked.status, DayStatus.error);
@@ -200,7 +204,7 @@ void main() {
       reply = (_) => http.Response('', 404);
       await check.run();
       expect(requests.skip(1).map((r) => r.url), urls);
-      expect(sent, isEmpty);
+      expect(await check.history(), isEmpty);
     },
   );
 
@@ -241,12 +245,12 @@ void main() {
     now = now.add(checkPeriod);
     reply = (_) => ok('Подтверждённое');
     final first = await check.check(day, automatic: true);
-    expect(sent, isEmpty);
+    expect(await check.history(), isEmpty);
     expect(first.schedule!.previousSlots, isNull);
     now = now.add(checkPeriod);
     reply = (_) => ok('Замена');
     await check.check(day, automatic: true);
-    expect(sent.single.changed, isTrue);
+    expect((await check.history()).single.changed, isTrue);
   });
 
   test('Вне окна нет запроса, ручные нажатия объединяются', () async {
@@ -267,7 +271,7 @@ void main() {
     expect(requests, hasLength(1));
     expect(requests.single.url, ScheduleService.urlFor(day));
     expect(requests.single.url.toString(), isNot(contains('6312')));
-    expect(sent, isEmpty);
+    expect(await check.history(), isEmpty);
   });
   test('404, публикация, 304, А → Б → А и отсутствие группы', () async {
     Future<void> cycle(http.Response r) async {
@@ -278,7 +282,7 @@ void main() {
 
     await cycle(http.Response('', 404));
     await cycle(ok('А'));
-    expect(sent.single.changed, isFalse);
+    expect((await check.history()).single.changed, isFalse);
     await cycle(http.Response('', 304));
     expect(requests.last.headers['If-None-Match'], '"one"');
     expect(requests.last.headers['If-Modified-Since'], isNotNull);
@@ -287,8 +291,15 @@ void main() {
     await cycle(ok('А'));
     await cycle(ok('А', group: '1111'));
     await cycle(ok('Б', date: '16.12.25'));
-    expect(sent.map((e) => e.changed), [false, true, true]);
-    expect(sent.map((e) => e.id).toSet(), hasLength(3));
+    expect((await check.history()).reversed.map((e) => e.changed), [
+      false,
+      true,
+      true,
+    ]);
+    expect(
+      (await check.history()).reversed.map((e) => e.id).toSet(),
+      hasLength(3),
+    );
     expect(store.cachedSchedule('6312', day)!.slots.single.subject, 'А');
     expect((await check.history()).length, 3);
     expect(await check.report(), isNot(contains('Преподаватель')));
@@ -301,7 +312,7 @@ void main() {
       reply = (_) => requests.length == 1 ? http.Response('', 304) : ok('А');
       await check.check(day, automatic: true);
       expect(requests, hasLength(2));
-      expect(sent, isEmpty);
+      expect(await check.history(), isEmpty);
       now = now.add(checkPeriod);
       reply = (_) => http.Response('', 429, headers: {'retry-after': '2400'});
       await check.check(day, automatic: true);
@@ -331,7 +342,7 @@ void main() {
       return ok('А');
     };
     await check.check(day, automatic: true);
-    expect(sent, isEmpty);
+    expect(await check.history(), isEmpty);
     expect(await check.records(), isEmpty);
     expect(store.cachedSchedule('6312', day), isNull);
   });
@@ -350,47 +361,33 @@ void main() {
     await Future.wait([other.run(), check.run()]);
     expect(requests, hasLength(3));
     expect(requests.where((r) => r.url.path == '/raspisanie'), hasLength(1));
-    expect(sent, isEmpty);
+    expect(await check.history(), isEmpty);
     await check.run();
     expect(requests, hasLength(3));
     now = now.add(checkPeriod);
     reply = (_) => ok('Б', date: '16.12.2026');
     await check.run();
-    expect(sent.single.changed, isTrue);
+    expect((await check.history()).single.changed, isTrue);
   });
 
-  test(
-    'Сбой доставки переживает новый запуск, выключение сбрасывает очередь',
-    () async {
-      final failing = ScheduleCheckCoordinator(
-        store,
-        clock: () => now,
-        database: db,
-        client: MockClient((req) async => reply(req)),
-        deliver: (_) async => throw StateError('offline'),
-      );
-      addTearDown(failing.dispose);
-      await check.check(day, automatic: true);
-      now = now.add(checkPeriod);
-      reply = (_) => ok('Б');
-      await failing.check(day, automatic: true);
-      expect(sent, isEmpty);
-      await check.run();
-      await check.run();
-      expect(sent, hasLength(1));
-      now = now.add(checkPeriod);
-      reply = (_) => ok('В');
-      await failing.check(day, automatic: true);
-      store.setAlerts(check: false);
-      store.setAlerts(check: true);
-      await check.run();
-      expect(sent, hasLength(1));
-    },
-  );
+  test('История изменений не ставит оповещения в очередь', () async {
+    await check.check(day, automatic: true);
+    now = now.add(checkPeriod);
+    reply = (_) => ok('Б');
+    await check.check(day, automatic: true);
+    store.setAlerts(check: false);
+    store.setAlerts(check: true);
+    await check.restore();
+    final event = (await db.query('events')).single;
+    expect(event['changed'], 1);
+    expect(event['pending'], 0);
+    expect(event['requested'], isNull);
+    expect(event['claimed_until'], isNull);
+  });
 
   for (final manual in [true, false]) {
     test(
-      'Поздняя публикация после выходного приходит один раз, ручная=$manual',
+      'Поздняя публикация после выходного попадает в историю один раз, ручная=$manual',
       () async {
         final tomorrow = addDays(day, 1);
         now = minskInstant(day, 810);
@@ -416,17 +413,16 @@ void main() {
         );
         now = now.add(checkPeriod);
         await check.check(tomorrow, automatic: true);
-        expect(sent.single.day, tomorrow);
-        expect(sent.single.changed, isFalse);
+        expect((await check.history()).single.day, tomorrow);
+        expect((await check.history()).single.changed, isFalse);
         expect(await check.history(), hasLength(1));
       },
     );
   }
 
   test(
-    'Ошибка, отсутствие группы и запрет публикаций не создают ложную тревогу',
+    'После ошибки и отсутствия группы публикация появляется без уведомления',
     () async {
-      store.setAlerts(published: false);
       reply = (_) => http.Response('', 500);
       expect((await check.check(day)).status, DayStatus.error);
       now = now.add(checkPeriod);
@@ -438,7 +434,7 @@ void main() {
       now = now.add(checkPeriod);
       reply = (_) => ok('А');
       expect((await check.check(day)).status, DayStatus.ok);
-      expect(sent, isEmpty);
+      expect((await db.query('events')).single['pending'], 0);
     },
   );
 }
