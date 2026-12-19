@@ -30,7 +30,8 @@ class AppSceneInventoryTest(unittest.TestCase):
         self.assertEqual(len(app_states.extra_scenes(ROOT)),len(set(app_states.extra_scenes(ROOT))))
 
     def test_signed_historical_and_current_sets(self):
-        stable,previous,new=self.catalog["versions"]
+        stable,previous,new,current=self.catalog["versions"]
+        self.assertEqual(new["additionalScenes"],current["additionalScenes"])
         self.assertEqual(set(new["additionalScenes"])-set(previous["additionalScenes"]), {"appearance-oled","schedule-possible"})
         old=set(stable["additionalScenes"]);new=set(new["additionalScenes"])
         self.assertLess(old,new)

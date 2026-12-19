@@ -32,9 +32,10 @@ class PenpotTest(unittest.TestCase):
                         pages[data["id"]] = data["index"]
                     else:
                         layers.setdefault(data["pageId"], {})[data["id"]] = data
-            self.assertEqual(sorted(pages.values()), list(range(23)))
+            self.assertEqual(sorted(pages.values()), list(range(24)))
             self.assertEqual(layers.keys(), pages.keys())
             images = {}
+            motion = set()
             counts = Counter()
             for page, shapes in layers.items():
                 for shape in shapes.values():
@@ -53,12 +54,16 @@ class PenpotTest(unittest.TestCase):
                                          read(obj + ".json")["size"])
                         self.assertAlmostEqual(shape["width"] / shape["height"],
                                                image["width"] / image["height"])
-                        images.setdefault(obj, []).append(pages[page])
+                        if pages[page] == 23:
+                            motion.add(obj)
+                        else:
+                            images.setdefault(obj, []).append(pages[page])
                         counts[pages[page]] += 1
-            # The task form has identical pixels for two pairs of routes.
+            self.assertEqual((counts[23], len(motion)), (12, 12))
+            # The same task form can be opened from a lesson and from the task list.
             shared = [sorted(v) for v in images.values() if len(v) > 1]
-            self.assertEqual(shared, [[10, 14], [10, 14]])
-            self.assertEqual(len(images), 558)
+            self.assertEqual(shared, [[10, 14]])
+            self.assertEqual(len(images), 559)
             self.assertEqual(sum(counts[p] for p in range(5, 18)), 480)
             self.assertEqual(sum(counts[p] for p in range(18, 21)), 40)
             self.assertEqual((counts[21], counts[22]), (20, 20))

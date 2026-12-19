@@ -2,9 +2,9 @@
 
 [Значки и логотипы](icon-variants/README.md) · [Снимки приложения](../screenshots/README.md)
 
-[Дизайн 1.1.1-beta.11+87](penpot/Journal-1.1.1-beta.11.penpot) · [Каталог сцен](penpot/STATES.md) · [Импорт и сборка с архивом](penpot/README.md)
+[Дизайн 1.1.1-beta.12+88](penpot/Journal-1.1.1-beta.12.penpot) · [Каталог сцен](penpot/STATES.md) · [Импорт и сборка с архивом](penpot/README.md)
 
-На 23 актуальных страницах собраны интерфейсы iOS и Android, дизайн-токены и 13 сценариев просмотра. В историческом разделе доступны [виджеты](penpot/Journal-Widgets.png) и [состояния синхронизации](penpot/Journal-Update.png).
+На 24 актуальных страницах собраны интерфейсы iOS и Android, дизайн-токены и 13 сценариев просмотра. В историческом разделе доступны [виджеты](penpot/Journal-Widgets.png) и [состояния синхронизации](penpot/Journal-Update.png).
 
 Агентам: [работа в Penpot](../../.agents/skills/journal-penpot/SKILL.md) · [проверка полноты макетов](../../.agents/skills/journal-design-qa/SKILL.md) · [гайдлайны Journal](../STYLE.md).
 
