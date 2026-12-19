@@ -355,7 +355,7 @@ void main() {
           ),
       ];
       await _launch(tester, store);
-      final heading = find.widgetWithText(SectionHeader, 'Задания');
+      final heading = find.widgetWithText(SectionHeader, 'Ближайшие задания');
       if (!tester.any(heading)) {
         await tester.scrollUntilVisible(
           heading,

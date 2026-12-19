@@ -114,8 +114,10 @@ Future<void> _reveal(WidgetTester tester, Finder target) async {
         .first;
     await tester.scrollUntilVisible(target, 220, scrollable: scroller);
   }
-  await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
+  if (target.hitTestable().evaluate().isEmpty) {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -168,6 +170,53 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('switching a scrolled overview keeps the selector anchored', (
+    tester,
+  ) async {
+    final store = await _fixture();
+    addTearDown(store.dispose);
+    final day = today();
+    for (var i = 0; i < 2; i++) {
+      store.saveTask(
+        Task(
+          id: 'long-task-$i',
+          text:
+              'Учебное задание $i: решить задачи по новой теме, проверить ответы и оформить результат',
+          due: addDays(day, 1 + i),
+        ),
+      );
+      store.saveGrade(
+        Grade(
+          id: 'extra-grade-$i',
+          date: addDays(day, -1 - i),
+          subject: 'Информатика',
+          value: 8,
+        ),
+      );
+    }
+    await _mount(tester, store, size: const Size(402, 874));
+    final tasks = find.byKey(_tasksTab);
+    final schedule = find.byKey(_scheduleTab);
+    await _reveal(tester, tasks);
+    await Scrollable.ensureVisible(tester.element(tasks), alignment: .29);
+    await tester.pumpAndSettle();
+    final scroller = find
+        .descendant(of: find.byKey(_primary), matching: find.byType(Scrollable))
+        .first;
+    final position = tester.state<ScrollableState>(scroller).position;
+    final beforeScroll = position.pixels;
+    final beforeTop = tester.getTopLeft(tasks).dy;
+    expect(beforeScroll, greaterThan(0));
+    expect(schedule.hitTestable(), findsOneWidget);
+
+    await tester.tap(schedule);
+    await tester.pumpAndSettle();
+    expect(find.byKey(_schedulePane), findsOneWidget);
+    expect(position.pixels, closeTo(beforeScroll, .01));
+    expect(tester.getTopLeft(tasks).dy, closeTo(beforeTop, .01));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('hidden panes disappear; previous focus survives a fallback', (
     tester,

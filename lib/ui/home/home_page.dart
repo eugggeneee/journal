@@ -358,23 +358,40 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
           final physics = const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           );
-          Widget sectionsSliver() => DecoratedSliver(
-            decoration: BoxDecoration(color: bodyColor),
-            sliver: SliverPadding(
-              padding: JournalInsets.fromLTRB(
-                JournalLayout.inset,
-                split ? MediaQuery.paddingOf(context).top + 8 : 12,
-                JournalLayout.inset,
-                24 + (landscape ? MediaQuery.paddingOf(context).bottom : 0),
+          Widget sectionsSliver() {
+            final blocks = [
+              for (var i = 0; i < sections.length; i++)
+                Appear(index: i + 1, child: sections[i]),
+            ];
+            return DecoratedSliver(
+              decoration: BoxDecoration(color: bodyColor),
+              sliver: SliverPadding(
+                padding: JournalInsets.fromLTRB(
+                  JournalLayout.inset,
+                  split ? MediaQuery.paddingOf(context).top + 8 : 12,
+                  JournalLayout.inset,
+                  24 + (landscape ? MediaQuery.paddingOf(context).bottom : 0),
+                ),
+                sliver: split || available.isEmpty
+                    ? SliverList(delegate: SliverChildListDelegate(blocks))
+                    : SliverToBoxAdapter(
+                        // Короткий режим не поднимает уже проскролленную
+                        // карточку дня и не сдвигает видимый переключатель.
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: viewport.maxHeight,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: blocks,
+                          ),
+                        ),
+                      ),
               ),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  for (var i = 0; i < sections.length; i++)
-                    Appear(index: i + 1, child: sections[i]),
-                ]),
-              ),
-            ),
-          );
+            );
+          }
+
           final primary = RefreshIndicator(
             edgeOffset: MediaQuery.paddingOf(context).top,
             onRefresh: () => _load(force: true),
