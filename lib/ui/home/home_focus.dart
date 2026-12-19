@@ -14,8 +14,8 @@ enum _HomeFocus {
   final ValueKey<String> controlKey;
 
   bool includes(String block) => switch (this) {
-    tasks => block == kBlockTasks || block == kBlockRecent,
-    schedule => block == kBlockTomorrow || block == kBlockWeek,
+    tasks => kHomeTaskBlocks.contains(block),
+    schedule => kHomeScheduleBlocks.contains(block),
   };
 }
 
