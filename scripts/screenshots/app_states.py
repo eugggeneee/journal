@@ -94,6 +94,9 @@ def inject(source:str,app:Path)->str:
     imports="".join(f"import '{p}';\n" for p in imports if f"import '{p}';" not in source)
     source=once(source,"import 'dart:io';", "import 'dart:io';\n"+imports)
     types=parts["types"]
+    # Published tags before beta.15 keep their original fixture and scene contract.
+    if "const captureRecentGradeValues =" not in source:
+        types += "\nconst captureRecentGradeValues = <int>[];\n"
     if "calculator" in groups:
         types+=parts["calculatortypes"]
         smoke="        await shot('light/home-default');"

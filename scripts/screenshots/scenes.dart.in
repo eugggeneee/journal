@@ -15,6 +15,7 @@ import 'package:journal/logic/schedule/day_rules.dart';
 import 'package:journal/ui/absences/absence_sheet.dart';
 import 'package:journal/ui/absences/absences_page.dart';
 import 'package:journal/ui/grades/grade_sheet.dart';
+import 'package:journal/ui/grades/grades_page.dart' show GradeTile;
 import 'package:journal/ui/kit/components/expressive.dart';
 import 'package:journal/ui/grades/subject_page.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
@@ -32,6 +33,7 @@ import 'package:journal/ui/tasks/tasks_page.dart';
 import 'package:journal/ui/tasks/task_sheet.dart';
 
 final day = DateTime(2026, 11, 18);
+const captureRecentGradeValues = <int>[10, 5, 1];
 const subjects = ['Математика', 'ТоварПродТов', 'ЭкономикаОрган', 'ТоварНепрТов'];
 const teachers = ['И. И. Иванова', 'А. С. Миронова', 'Н. В. Ларина', 'М. П. Соколов'];
 
@@ -93,7 +95,7 @@ Future<AppStore> fixture() async {
     store.putSchedule(DaySchedule(date: date, group: '0000', slots: slots, fetchedAt: day));
     if (delta <= 0) {
       final s = slots[delta.abs() % slots.length];
-      store.saveGrade(Grade(id: 'grade-$delta', date: date, subject: s.subject, value: [9,8,10,7,9][delta.abs()%5],
+      store.saveGrade(Grade(id: 'grade-$delta', date: date, subject: s.subject, value: delta >= -2 ? captureRecentGradeValues[-delta] : [9,8,10,7,9][delta.abs()%5],
         kind: delta.isEven ? 'Практика' : 'Ответ', note: 'Разбор учебного примера'));
       if (delta % 5 == 0) {
         final missed = slots[s.number % slots.length];
@@ -171,6 +173,15 @@ void main() {
       await tester.tap(journal);
       await settle();
       expect(tester.widget<ExpressiveSwitch<int>>(mode.first).value, 1, reason: name);
+      if (name.endsWith('/grade-journal')) {
+        for (final (index, value) in captureRecentGradeValues.indexed) {
+          final tile = find.byWidgetPredicate(
+            (w) => w is GradeTile && w.grade.id == 'grade-${-index}',
+          );
+          expect(find.descendant(of: tile, matching: find.text('$value')).hitTestable(),
+              findsOneWidget, reason: name);
+        }
+      }
       await shot(name);
       await tester.ensureVisible(mode.first);
       await settle();

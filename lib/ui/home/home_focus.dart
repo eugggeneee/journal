@@ -1,16 +1,11 @@
 part of 'home_page.dart';
 
 enum _HomeFocus {
-  tasks('Задания', Icons.task_alt_rounded, ValueKey('home-focus-tasks')),
-  schedule(
-    'Расписание',
-    Icons.calendar_month_rounded,
-    ValueKey('home-focus-schedule'),
-  );
+  tasks('Задания', ValueKey('home-focus-tasks')),
+  schedule('Расписание', ValueKey('home-focus-schedule'));
 
-  const _HomeFocus(this.label, this.icon, this.controlKey);
+  const _HomeFocus(this.label, this.controlKey);
   final String label;
-  final IconData icon;
   final ValueKey<String> controlKey;
 
   bool includes(String block) => switch (this) {
@@ -30,7 +25,8 @@ class _HomeFocusSelector extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        final vertical = box.maxWidth / scale < 188;
+        const inset = JournalLayout.space1;
+        final vertical = (box.maxWidth - 2 * inset) / scale < 188;
         Widget option(_HomeFocus focus, {required bool first}) =>
             _HomeFocusOption(
               focus: focus,
@@ -45,7 +41,7 @@ class _HomeFocusSelector extends StatelessWidget {
             );
         final start = option(_HomeFocus.tasks, first: true);
         final end = option(_HomeFocus.schedule, first: false);
-        return vertical
+        final options = vertical
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -64,6 +60,17 @@ class _HomeFocusSelector extends StatelessWidget {
                   ],
                 ),
               );
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.cs.surfaceContainerLow,
+            border: Border.all(color: context.cs.outlineVariant),
+            borderRadius: BorderRadius.circular(JournalLayout.shapeXl),
+          ),
+          child: Padding(
+            padding: const JournalInsets.all(inset),
+            child: options,
+          ),
+        );
       },
     ),
   );
@@ -100,19 +107,17 @@ class _HomeFocusOption extends StatelessWidget {
             bottomEnd: trailing,
           ).resolve(Directionality.of(context));
 
-    final bg = selected ? cs.primaryContainer : cs.surfaceContainerHigh;
-    final fg = selected ? cs.onPrimaryContainer : cs.onSurface;
-    final iconBg = selected ? cs.primary : cs.surfaceContainer;
-    final iconFg = selected ? cs.onPrimary : cs.onSurfaceVariant;
+    final bg = selected ? cs.primary : cs.surfaceContainerHigh;
+    final fg = selected ? cs.onPrimary : cs.onSurface;
 
     return Semantics(
       key: focus.controlKey,
+      container: true,
       button: true,
+      enabled: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
       label: 'Режим главной: ${focus.label}',
-      excludeSemantics: true,
-      onTap: onTap,
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: selected ? 1 : 0),
         duration: context.motion(Motion.shape),
@@ -132,25 +137,24 @@ class _HomeFocusOption extends StatelessWidget {
             child: InkWell(customBorder: shape, onTap: onTap, child: child),
           );
         },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
-          child: Padding(
-            padding: const JournalInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CookieIcon(icon: focus.icon, size: 36, bg: iconBg, fg: iconFg),
-                const SizedBox(width: JournalLayout.space2),
-                Flexible(
-                  child: Text(
-                    focus.label,
-                    style: context.tt.labelLarge?.copyWith(
-                      color: fg,
-                      fontWeight: JournalType.emphasis,
-                    ),
+        child: ExcludeSemantics(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const JournalInsets.symmetric(
+                horizontal: JournalLayout.space4,
+                vertical: JournalLayout.space2,
+              ),
+              child: Center(
+                child: Text(
+                  focus.label,
+                  textAlign: TextAlign.center,
+                  style: context.tt.titleMedium?.copyWith(
+                    color: fg,
+                    fontWeight: JournalType.emphasis,
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
