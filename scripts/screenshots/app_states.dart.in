@@ -166,6 +166,39 @@ Future<void> _gradeCalculator(
       store.setBellProfile(kBellWeek, originalProfile);
       store.setDayCardFolded(originalFold);
       await settle();
+// @homefocus
+      // requires: home-focus-tasks home-focus-schedule
+      // Portrait phone suite, using the real Home controls with group 0000.
+      await tab(0);
+      final tasksFocus = find.byKey(const ValueKey('home-focus-tasks'));
+      final scheduleFocus = find.byKey(const ValueKey('home-focus-schedule'));
+      final tasksPane = find.byKey(const ValueKey('home-focus-tasks-content'));
+      final schedulePane = find.byKey(const ValueKey('home-focus-schedule-content'));
+      if (tasksFocus.hitTestable().evaluate().isEmpty) {
+        final homeScroll = find.byType(CustomScrollView).hitTestable().first;
+        await tester.dragUntilVisible(tasksFocus.hitTestable(), homeScroll,
+            const Offset(0, -180), maxIteration: 12);
+      }
+
+      Future<void> focusShot(
+        String id, Finder segment, Finder active, Finder inactive,
+      ) async {
+        await press(segment);
+        await Scrollable.ensureVisible(tester.element(top(segment)), alignment: .14);
+        await settle();
+        expect(top(segment).hitTestable(), findsOneWidget, reason: id);
+        expect(inactive, findsNothing, reason: '$id keeps the inactive pane mounted');
+        final paneBounds = tester.getRect(top(active));
+        final screenHeight = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+        expect(paneBounds.top, lessThan(screenHeight), reason: '$id pane below viewport');
+        expect(paneBounds.bottom, greaterThan(0), reason: '$id pane above viewport');
+        await checkShot(id, active);
+      }
+
+      await focusShot('home-focus-tasks', tasksFocus, tasksPane, schedulePane);
+      await focusShot('home-focus-schedule', scheduleFocus, schedulePane, tasksPane);
+      await press(tasksFocus);
+      expect(tasksPane, findsOneWidget, reason: 'Restore the default Home focus');
 // @schedule
       // requires: schedule-loading schedule-not-published schedule-archive schedule-offline schedule-error schedule-no-group schedule-saturday-off schedule-deadline schedule-empty-day schedule-offline-cached schedule-site-cached
       final stateRepo = _CatalogueRepo(store);

@@ -11,6 +11,10 @@ HERE = Path(__file__).parent
 # Missing newer feature files on a truly older tag are not fabricated.
 CHECKS = {
     "clock": {"ui/home/day_card.dart": ("home-timer-clock",), "logic/bells.dart": ("generateBells(",)},
+    "homefocus": {
+        "ui/home/home_focus.dart": ("'home-focus-tasks'", "'home-focus-schedule'"),
+        "ui/home/home_page.dart": ("'home-focus-tasks-content'", "'home-focus-schedule-content'"),
+    },
     "schedule": {"ui/schedule/day_view.dart": ("DayStatus.archiveUnavailable", "Сайт недоступен"),
                  "ui/schedule/schedule_page.dart": ("class ScheduleController", "void jumpTo(")},
     "rest": {"ui/schedule/day_view.dart": ("RestReason.possible", "Возможно, выходной"),
@@ -35,6 +39,8 @@ def available(app: Path):
     for group, files in CHECKS.items():
         if group=="rest" and int(m[1]) < 87:
             continue
+        if group=="homefocus" and int(m[1]) < 90:
+            continue  # The two-mode Home was introduced in build 90.
         if group=="week":
             route=(app/"lib/ui/schedule/schedule_page.dart").read_text()
             if "final week = wide && store.settings.weekView;" in route:
