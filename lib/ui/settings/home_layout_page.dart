@@ -49,13 +49,25 @@ class HomeLayoutPage extends StatelessWidget {
     ];
     final hidden = store.settings.homeHidden;
 
-    void move(int i, int delta) {
-      final j = i + delta;
-      if (i == 0 || j < 1 || j >= order.length) return;
+    int? neighborInMode(int i, int delta) {
+      final id = order[i];
+      if (id == kBlockMetrics) return null;
+      final peers = kHomeTaskBlocks.contains(id)
+          ? kHomeTaskBlocks
+          : kHomeScheduleBlocks;
+      for (var j = i + delta; j >= 1 && j < order.length; j += delta) {
+        if (peers.contains(order[j])) return j;
+      }
+      return null;
+    }
+
+    void move(int i, int j) {
       Haptics.selection();
       final next = [...order];
-      final item = next.removeAt(i);
-      next.insert(j, item);
+      // Между блоками одного режима могут стоять блоки другого.
+      // Меняем только две выбранные позиции, не сдвигая соседний режим.
+      next[i] = order[j];
+      next[j] = order[i];
       store.setHomeLayout(next, hidden);
     }
 
@@ -95,6 +107,8 @@ class HomeLayoutPage extends StatelessWidget {
                         final id = order[i];
                         final info = _info[id]!;
                         final visible = !hidden.contains(id);
+                        final previous = neighborInMode(i, -1);
+                        final next = neighborInMode(i, 1);
                         Widget controls({required bool vertical}) {
                           final arrows = [
                             if (i != 0)
@@ -104,7 +118,9 @@ class HomeLayoutPage extends StatelessWidget {
                                   Icons.arrow_upward_rounded,
                                   size: 20,
                                 ),
-                                onPressed: i < 2 ? null : () => move(i, -1),
+                                onPressed: previous == null
+                                    ? null
+                                    : () => move(i, previous),
                               ),
                             if (i != 0)
                               IconButton(
@@ -113,9 +129,9 @@ class HomeLayoutPage extends StatelessWidget {
                                   Icons.arrow_downward_rounded,
                                   size: 20,
                                 ),
-                                onPressed: i == order.length - 1
+                                onPressed: next == null
                                     ? null
-                                    : () => move(i, 1),
+                                    : () => move(i, next),
                               ),
                             SettingsSwitch(
                               value: visible,

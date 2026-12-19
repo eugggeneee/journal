@@ -241,6 +241,14 @@ void main() {
         brightness: Brightness.dark,
         textScale: 2,
       );
+      store.setHomeLayout([
+        kBlockMetrics,
+        kBlockTasks,
+        kBlockTomorrow,
+        kBlockRecent,
+        kBlockWeek,
+      ], const []);
+      await tester.pumpAndSettle();
       await _reveal(tester, find.text('Главная'));
       await tester.tap(find.text('Главная'));
       await tester.pumpAndSettle();
@@ -253,14 +261,29 @@ void main() {
       await tester.tap(switchFinder);
       await tester.pumpAndSettle();
       expect(store.settings.homeHidden, contains(kBlockTomorrow));
-      final arrow = find.descendant(of: row, matching: find.byTooltip('Выше'));
-      await _reveal(tester, arrow);
-      await tester.tap(arrow);
-      await tester.pumpAndSettle();
-      expect(
-        store.settings.homeOrder.indexOf(kBlockTomorrow),
-        lessThan(store.settings.homeOrder.indexOf(kBlockTasks)),
+      Finder arrow(String label) => find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == label,
+        ),
       );
+      final up = arrow('Выше');
+      final down = arrow('Ниже');
+      expect(tester.widget<IconButton>(up).onPressed, isNull);
+      await _reveal(tester, down);
+      expect(tester.widget<IconButton>(down).onPressed, isNotNull);
+      await tester.tap(down);
+      await tester.pumpAndSettle();
+      expect(store.settings.homeOrder, [
+        kBlockMetrics,
+        kBlockTasks,
+        kBlockWeek,
+        kBlockRecent,
+        kBlockTomorrow,
+      ]);
+      expect(store.settings.homeHidden, contains(kBlockTomorrow));
+      await _reveal(tester, down);
+      expect(tester.widget<IconButton>(down).onPressed, isNull);
       expect(tester.takeException(), isNull);
     },
   );

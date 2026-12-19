@@ -1,3 +1,6 @@
+import 'dart:ui' show SemanticsAction, Tristate;
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
@@ -125,10 +128,31 @@ void main() {
     final semantics = tester.ensureSemantics();
     try {
       await tester.pump();
-      expect(
-        find.bySemanticsLabel(RegExp(r'^Что изменилось:')),
-        findsOneWidget,
-      );
+      const announcement = 'Что изменилось: 1 пара';
+      final announced = find.bySemanticsLabel(announcement);
+      expect(announced, findsOneWidget);
+      final data = tester.getSemantics(announced).getSemanticsData();
+      expect(data.label, announcement);
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(data.flagsCollection.isEnabled, Tristate.isTrue);
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      // Exercise keyboard traversal, not implementation-specific Focus nodes.
+      Tristate focus() => tester
+          .getSemantics(announced)
+          .getSemanticsData()
+          .flagsCollection
+          .isFocused;
+      for (var i = 0; i < 20 && focus() != Tristate.isTrue; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(focus(), Tristate.isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Понятно'), findsOneWidget);
+      await tester.tap(find.text('Понятно'));
+      await tester.pumpAndSettle();
+      expect(find.text('Понятно'), findsNothing);
     } finally {
       semantics.dispose();
     }

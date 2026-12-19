@@ -517,6 +517,8 @@ const String kBlockTomorrow = 'tomorrow';
 const String kBlockWeek = 'week';
 const String kBlockRecent = 'recent';
 const List<String> kHomeBlocks = [kBlockMetrics, kBlockTasks, kBlockTomorrow, kBlockWeek, kBlockRecent];
+const Set<String> kHomeTaskBlocks = {kBlockTasks, kBlockRecent};
+const Set<String> kHomeScheduleBlocks = {kBlockTomorrow, kBlockWeek};
 
 /// Порядок блоков без повторов и неизвестных значений; недостающие добавляются в конец в обычном порядке.
 List<String> normalizeHomeOrder(Iterable<String> order) {
