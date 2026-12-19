@@ -6,9 +6,9 @@ from pathlib import Path
 import zipfile
 
 DESIGN = Path(__file__).resolve().parents[2] / "docs/designs/penpot"
-CURRENT = DESIGN / "Journal-1.1.1-beta.10.penpot"
+CURRENT = DESIGN / "Journal-1.1.1-beta.11.penpot"
 HISTORY = DESIGN / "Journal-beta.14-atlas.penpot"
-CURRENT_SHA = "6cdca9d62f0dd203ad1da8e200fb0cc928cc41714a8df4fd254f1638aac51372"
+CURRENT_SHA = "44d4a3371d8d3d619b456a7ae1118da2a8a84ae1ccd151637833473ef1454944"
 HISTORY_SHA = "29a6b2a4401f3916851a576dc77c1d155035d64ee35e04c88799e4b31ffd0da3"
 
 

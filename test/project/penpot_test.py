@@ -19,6 +19,10 @@ class PenpotTest(unittest.TestCase):
                 return json.loads(archive.read(name))
 
             root = "files/" + read("manifest.json")["files"][0]["id"] + "/"
+            tokens = read(root + 'tokens.json')
+            oled = tokens['Journal/oled']['color']
+            self.assertEqual(oled['surface']['$value'], '#000000')
+            self.assertEqual(oled['primary'], tokens['Journal/dark']['color']['primary'])
             pages = {}
             layers = {}
             for name in archive.namelist():
@@ -30,7 +34,7 @@ class PenpotTest(unittest.TestCase):
                         layers.setdefault(data["pageId"], {})[data["id"]] = data
             self.assertEqual(sorted(pages.values()), list(range(23)))
             self.assertEqual(layers.keys(), pages.keys())
-            images = set()
+            images = {}
             counts = Counter()
             for page, shapes in layers.items():
                 for shape in shapes.values():
@@ -49,9 +53,12 @@ class PenpotTest(unittest.TestCase):
                                          read(obj + ".json")["size"])
                         self.assertAlmostEqual(shape["width"] / shape["height"],
                                                image["width"] / image["height"])
-                        self.assertNotIn(obj, images)
-                        images.add(obj)
+                        images.setdefault(obj, []).append(pages[page])
                         counts[pages[page]] += 1
-            self.assertEqual(sum(counts[p] for p in range(5, 18)), 472)
+            # The task form has identical pixels for two pairs of routes.
+            shared = [sorted(v) for v in images.values() if len(v) > 1]
+            self.assertEqual(shared, [[10, 14], [10, 14]])
+            self.assertEqual(len(images), 558)
+            self.assertEqual(sum(counts[p] for p in range(5, 18)), 480)
             self.assertEqual(sum(counts[p] for p in range(18, 21)), 40)
             self.assertEqual((counts[21], counts[22]), (20, 20))
