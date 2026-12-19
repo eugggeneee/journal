@@ -1,5 +1,6 @@
-import 'dart:ui' show Tristate;
+import 'dart:ui' show SemanticsAction, Tristate;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/dates.dart';
 import 'package:journal/data/models.dart';
@@ -8,6 +9,8 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/home_page.dart';
+import 'package:journal/ui/kit/components/widgets.dart';
+import 'package:journal/ui/kit/foundation/journal_theme.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,6 +124,46 @@ Future<void> _reveal(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('recent home grades use the grades palette · $brightness', (
+      tester,
+    ) async {
+      final store = await _fixture();
+      addTearDown(store.dispose);
+      store.deleteGrade('demo-grade');
+      final day = today();
+      const marks = [2, 5, 10];
+      for (final (index, value) in marks.indexed) {
+        store.saveGrade(
+          Grade(
+            id: 'palette-$value',
+            date: addDays(day, -index),
+            subject: 'Алгебра',
+            value: value,
+          ),
+        );
+      }
+      await _mount(tester, store, brightness: brightness);
+      await _reveal(tester, find.text('Последние отметки'));
+      final fills = <Color>{};
+      for (final value in marks) {
+        final finder = find.descendant(
+          of: find.byKey(_tasksPane),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is NumberBadge && widget.text == '$value',
+          ),
+        );
+        expect(finder, findsOneWidget);
+        final actual = tester.widget<NumberBadge>(finder).tone;
+        final expected = gradeTone(tester.element(finder), value);
+        expect(actual.bg, expected.bg);
+        expect(actual.fg, expected.fg);
+        fills.add(actual.bg);
+      }
+      expect(fills, hasLength(marks.length));
+    });
+  }
+
   testWidgets(
     'focus swaps only overview: hero and task/day actions stay real',
     (tester) async {
@@ -277,6 +320,30 @@ void main() {
         await tester.pump();
         expect(tester.getSize(tasks).height, greaterThanOrEqualTo(48));
         expect(tester.getSize(schedule).height, greaterThanOrEqualTo(48));
+        for (final (option, label, active) in [
+          (tasks, 'Задания', true),
+          (schedule, 'Расписание', false),
+        ]) {
+          expect(
+            find.descendant(of: option, matching: find.byType(Icon)),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: option, matching: find.text(label)),
+            findsOneWidget,
+          );
+          final data = tester.getSemantics(option).getSemanticsData();
+          expect(data.flagsCollection.isEnabled, Tristate.isTrue);
+          expect(data.hasAction(SemanticsAction.tap), isTrue);
+          final colors = Theme.of(tester.element(option)).colorScheme;
+          final material = tester.widget<Material>(
+            find.descendant(of: option, matching: find.byType(Material)).first,
+          );
+          expect(
+            material.color,
+            active ? colors.primary : colors.surfaceContainerHigh,
+          );
+        }
         expect(
           tester
               .getSemantics(tasks)
@@ -293,7 +360,21 @@ void main() {
           tester.getSemantics(schedule).getSemanticsData().label,
           'Режим главной: Расписание',
         );
-        await tester.tap(schedule);
+        if (size.width > 600) {
+          Tristate focus() => tester
+              .getSemantics(schedule)
+              .getSemanticsData()
+              .flagsCollection
+              .isFocused;
+          for (var i = 0; i < 24 && focus() != Tristate.isTrue; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+          }
+          expect(focus(), Tristate.isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        } else {
+          await tester.tap(schedule);
+        }
         await tester.pumpAndSettle();
         expect(
           tester

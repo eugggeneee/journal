@@ -23,7 +23,7 @@ Future<void> _gradeCalculator(
     final matches = candidate.evaluate()
         .where((element) => ModalRoute.of(element)?.isCurrent == true)
         .toList();
-    expect(matches, isNotEmpty, reason: 'Calculator control: ${candidate.description}');
+    expect(matches, isNotEmpty, reason: 'Calculator control: ${candidate.describeMatch(Plurality.one)}');
     return find.byElementPredicate((element) => identical(element, matches.last));
   }
   Future<void> press(Finder candidate) async {
@@ -105,7 +105,7 @@ Future<void> _gradeCalculator(
       Finder top(Finder candidate) {
         final items = candidate.evaluate()
             .where((e) => ModalRoute.of(e)?.isCurrent == true).toList();
-        expect(items, isNotEmpty, reason: 'Missing active-route control: ${candidate.description}');
+        expect(items, isNotEmpty, reason: 'Missing active-route control: ${candidate.describeMatch(Plurality.one)}');
         final element = items.last;
         return find.byElementPredicate((e) => identical(e, element));
       }
@@ -192,6 +192,24 @@ Future<void> _gradeCalculator(
         final screenHeight = tester.view.physicalSize.height / tester.view.devicePixelRatio;
         expect(paneBounds.top, lessThan(screenHeight), reason: '$id pane below viewport');
         expect(paneBounds.bottom, greaterThan(0), reason: '$id pane above viewport');
+        if (captureRecentGradeValues.isNotEmpty) {
+          expect(tester.getSize(top(segment)).height, greaterThanOrEqualTo(48), reason: id);
+          expect(find.descendant(of: top(segment), matching: find.byType(Icon)), findsNothing,
+              reason: '$id uses a text-only selector');
+          if (id == 'home-focus-tasks') {
+            Finder badge(int value) => find.descendant(of: top(active), matching: find.text('$value'));
+            final last = badge(captureRecentGradeValues.last);
+            if (last.hitTestable().evaluate().isEmpty) {
+              await Scrollable.ensureVisible(tester.element(top(last)),
+                  alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+              await settle();
+            }
+            expect(top(segment).hitTestable(), findsOneWidget, reason: '$id selector stays visible');
+            for (final value in captureRecentGradeValues) {
+              expect(badge(value).hitTestable(), findsOneWidget, reason: '$id shows grade $value');
+            }
+          }
+        }
         await checkShot(id, active);
       }
 

@@ -1003,7 +1003,7 @@ class _Recent extends StatelessWidget {
               ),
               leading: NumberBadge(
                 '${shown[i].value}',
-                tone: neutralTone(context),
+                tone: gradeTone(context, shown[i].value),
                 size: 42,
                 round: false,
               ),
