@@ -33,6 +33,8 @@ import 'day_metrics.dart';
 import 'hero_surface.dart';
 import 'rest_hero.dart';
 
+part 'home_focus.dart';
+
 /// Главная: герой дня от верхней границы, быстрые действия и
 /// нейтральные группы, порядок и видимость которых определяет студент.
 class HomePage extends StatefulWidget {
@@ -53,6 +55,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   String? _loadedGroup;
   int _gen = 0;
   final _scroll = ScrollController();
+  final _focus = ValueNotifier(_HomeFocus.tasks);
   late final _clock = ValueNotifier(journalNow());
   late DateTime _day = dateOnly(_clock.value);
 
@@ -85,6 +88,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   void dispose() {
     _clock.dispose();
     _scroll.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -254,31 +258,79 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       ),
       _ => _Recent(store: store, onTab: widget.onTab),
     };
+    Widget animatedBlock(String id) => MotionChange(
+      key: ValueKey(id),
+      role: MotionRole.row,
+      value: switch (id) {
+        kBlockTasks => Object.hashAll(store.openTasks),
+        kBlockTomorrow => lessonRevision(
+          scheduleSnapshot[ymd(addDays(day, 1))]?.slots ?? const [],
+        ),
+        kBlockWeek => Object.hashAll(
+          List.generate(7, (i) {
+            final date = addDays(day, 1 - day.weekday + i);
+            return scheduleSnapshot[ymd(date)]?.slots.length;
+          }),
+        ),
+        _ => Object.hashAll(store.grades.take(5)),
+      },
+      child: block(id),
+    );
+    final available = <_HomeFocus, List<String>>{
+      for (final focus in _HomeFocus.values)
+        if (shown.any(focus.includes))
+          focus: shown.where(focus.includes).toList(),
+    };
     final sections = <Widget>[
       _HomeMarks(date: day, store: store, slots: slots),
       _LimitNote(store: store, onTab: widget.onTab),
-      for (var i = 0; i < shown.length; i++) ...[
-        if (i > 0) const SizedBox(height: JournalLayout.sectionGap),
-        MotionChange(
-          key: ValueKey(shown[i]),
-          role: MotionRole.row,
-          value: switch (shown[i]) {
-            kBlockTasks => Object.hashAll(store.openTasks),
-            kBlockTomorrow => lessonRevision(
-              scheduleSnapshot[ymd(addDays(day, 1))]?.slots ?? const [],
-            ),
-            kBlockWeek => Object.hashAll(
-              List.generate(7, (i) {
-                final date = addDays(day, 1 - day.weekday + i);
-                return scheduleSnapshot[ymd(date)]?.slots.length;
-              }),
-            ),
-            _ => Object.hashAll(store.grades.take(5)),
+      if (available.isNotEmpty)
+        ValueListenableBuilder<_HomeFocus>(
+          valueListenable: _focus,
+          builder: (context, requested, _) {
+            final active = available.containsKey(requested)
+                ? requested
+                : available.keys.first;
+            final blocks = available[active]!;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (available.length > 1) ...[
+                  _HomeFocusSelector(
+                    value: active,
+                    onChanged: (next) => _focus.value = next,
+                  ),
+                  const SizedBox(height: JournalLayout.space4),
+                ],
+                // Только выбранный режим находится в дереве: другая
+                // вкладка не перехватывает ввод, фокус или чтение экрана.
+                MotionChange(
+                  value: active,
+                  role: MotionRole.detail,
+                  child: Column(
+                    key: switch (active) {
+                      _HomeFocus.tasks => const ValueKey(
+                        'home-focus-tasks-content',
+                      ),
+                      _HomeFocus.schedule => const ValueKey(
+                        'home-focus-schedule-content',
+                      ),
+                    },
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (index, id) in blocks.indexed) ...[
+                        if (index > 0)
+                          const SizedBox(height: JournalLayout.sectionGap),
+                        animatedBlock(id),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            );
           },
-          child: block(shown[i]),
-        ),
-      ],
-      if (shown.isEmpty && store.settings.homeHidden.contains(kBlockMetrics))
+        )
+      else if (store.settings.homeHidden.contains(kBlockMetrics))
         Padding(
           padding: const JournalInsets.symmetric(vertical: 24),
           child: Text(
@@ -306,23 +358,40 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
           final physics = const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           );
-          Widget sectionsSliver() => DecoratedSliver(
-            decoration: BoxDecoration(color: bodyColor),
-            sliver: SliverPadding(
-              padding: JournalInsets.fromLTRB(
-                JournalLayout.inset,
-                split ? MediaQuery.paddingOf(context).top + 8 : 12,
-                JournalLayout.inset,
-                24 + (landscape ? MediaQuery.paddingOf(context).bottom : 0),
+          Widget sectionsSliver() {
+            final blocks = [
+              for (var i = 0; i < sections.length; i++)
+                Appear(index: i + 1, child: sections[i]),
+            ];
+            return DecoratedSliver(
+              decoration: BoxDecoration(color: bodyColor),
+              sliver: SliverPadding(
+                padding: JournalInsets.fromLTRB(
+                  JournalLayout.inset,
+                  split ? MediaQuery.paddingOf(context).top + 8 : 12,
+                  JournalLayout.inset,
+                  24 + (landscape ? MediaQuery.paddingOf(context).bottom : 0),
+                ),
+                sliver: split || available.isEmpty
+                    ? SliverList(delegate: SliverChildListDelegate(blocks))
+                    : SliverToBoxAdapter(
+                        // Короткий режим не поднимает уже проскролленную
+                        // карточку дня и не сдвигает видимый переключатель.
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: viewport.maxHeight,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: blocks,
+                          ),
+                        ),
+                      ),
               ),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  for (var i = 0; i < sections.length; i++)
-                    Appear(index: i + 1, child: sections[i]),
-                ]),
-              ),
-            ),
-          );
+            );
+          }
+
           final primary = RefreshIndicator(
             edgeOffset: MediaQuery.paddingOf(context).top,
             onRefresh: () => _load(force: true),
@@ -1138,7 +1207,7 @@ class _TasksBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
-          'Задания',
+          'Ближайшие задания',
           trailing: store.tasks.isEmpty ? null : trailing,
           trailingColor: trailingColor,
           onTap: store.tasks.isEmpty ? null : () => _openAll(context),

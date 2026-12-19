@@ -77,7 +77,7 @@ class HomeLayoutPage extends StatelessWidget {
                 Padding(
                   padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
                   child: Text(
-                    'Выключите ненужное или передвиньте блок стрелками. Цветной блок дня остаётся сверху всегда.',
+                    'Порядок блоков действует внутри режимов «Задания» и «Расписание». Ненужное можно скрыть. Карточка дня всегда сверху.',
                     style: tt.bodyMedium?.copyWith(
                       color: cs.onSurfaceVariant,
                       height: 1.35,
