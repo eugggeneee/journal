@@ -326,21 +326,44 @@ Future<void> _gradeCalculator(
 // @diff
       // requires: schedule-changes
       await tab(1);
-      final comparisonDate = addDays(day,-2);
-      final cachedDiff = store.cachedSchedule('0000', comparisonDate)!;
+      final cachedDiff = store.cachedSchedule('0000', day)!;
+      final awayFromDiff = addDays(day, 7);
+      ctl.jumpTo(awayFromDiff); await settle();
+      final first = cachedDiff.slots[0];
+      final second = cachedDiff.slots[1];
+      // The tagged interface compares the actual current schedule against a
+      // previous snapshot: room change, subject change and a removed pair.
       final changed = cachedDiff.withPreviousSlots([
-        LessonSlot(number: cachedDiff.slots.first.number, entries: const [
-          LessonEntry(subject:'История', room:'104', teacher:'А. С. Миронова')
-        ]), ...cachedDiff.slots.skip(1)
+        LessonSlot(number: first.number, entries: [
+          LessonEntry(subject: first.subject, room: '302', teacher: first.entries.single.teacher),
+        ]),
+        LessonSlot(number: second.number, entries: [
+          LessonEntry(subject: 'ЭкономикаОрган', room: second.entries.single.room,
+            teacher: second.entries.single.teacher),
+        ]),
+        ...cachedDiff.slots.skip(2),
+        const LessonSlot(number: 5, entries: [
+          LessonEntry(subject: 'Информатика', room: '', teacher: ''),
+        ]),
       ]);
-      // Real saved version and previous snapshot. Open via the production control.
       store.putSchedule(changed, memoryOnly:true);
-      stateRepo.answers[comparisonDate]=Future.value(DayState(DayStatus.ok,schedule:changed));
-      ctl.jumpTo(comparisonDate); await settle();
+      stateRepo.answers[day]=Future.value(DayState(DayStatus.ok,schedule:changed));
+      ctl.jumpTo(day); await settle();
       await press(find.byKey(const ValueKey('schedule-changes')));
-      expect(top(find.text('Было')), findsOneWidget);
-      await checkShot('schedule-changes', find.text('Стало'));
+      final connected = find.byKey(ValueKey('schedule-change-${first.number}'));
+      if (connected.evaluate().isNotEmpty) {
+        expect(top(find.text('302 → ${first.entries.single.room}')), findsOneWidget);
+        expect(top(find.text('Вместо «ЭкономикаОрган»')), findsOneWidget);
+        expect(top(find.text('5-я пара · убрана')), findsOneWidget);
+        await checkShot('schedule-changes', connected);
+      } else {
+        // The current capture recipe also runs against older published tags.
+        expect(top(find.text('Было')), findsOneWidget);
+        await checkShot('schedule-changes', find.text('Стало'));
+      }
       await leave();
+      ctl.jumpTo(awayFromDiff); await settle();
+      stateRepo.answers.remove(day);
       store.putSchedule(cachedDiff, memoryOnly:true);
       ctl.jumpTo(day); await settle();
 // @reminders
