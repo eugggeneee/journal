@@ -1,6 +1,6 @@
 {
-  "commit": "4b6b2b50d5bb16ff7bf0376675ef3f522b5b9bdf",
-  "date": "2026-12-19T13:58:20+01:00",
+  "commit": "62eb0ef445043dfb1d5f7549600d5b27adda61b9",
+  "date": "2026-12-19T15:33:07+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -828,5 +828,5 @@
     "test/ui/widget_route_notification_test.dart": "289c646e51c50e8b5cad3993df55433223b7b95a"
   },
   "treeSHA256": "bea839c0c93f1b563ec9dc9cdd84cc76ac5ca6bb5b5d5eff704e196f318dc219",
-  "graphSHA256": "65b30729d7c333abab8dd2592456b507e4a323a7a6a04590f92478b8b30334fd"
+  "graphSHA256": "c60bfb454cb9c733cbd325a1ca568f00bf692ad4f056ae7a53eff36e905b6183"
 }
