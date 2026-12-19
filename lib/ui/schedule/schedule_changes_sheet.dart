@@ -66,20 +66,18 @@ class ScheduleChangesButton extends StatelessWidget {
     final label = context.tt.labelLarge?.copyWith(
       fontWeight: JournalType.emphasis,
     );
-    return Semantics(
-      button: true,
-      label: '$_title: ${pairsText(changes.length)}',
-      excludeSemantics: true,
-      onTap: open,
-      child: TextButton(
-        key: const ValueKey('schedule-changes'),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(48, JournalLayout.touchTarget),
-          padding: JournalInsets.zero,
-          foregroundColor: cs.onPrimaryContainer,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        onPressed: open,
+    return TextButton(
+      key: const ValueKey('schedule-changes'),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, JournalLayout.touchTarget),
+        padding: JournalInsets.zero,
+        foregroundColor: cs.onPrimaryContainer,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: open,
+      child: Semantics(
+        label: '$_title: ${pairsText(changes.length)}',
+        excludeSemantics: true,
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             minHeight: JournalLayout.touchTarget,
