@@ -11,6 +11,25 @@ struct WidgetRefreshTest {
     typealias Core = WidgetRefreshCore
 
     static func main() throws {
+        for count in 0...7 {
+            for current in 0...count {
+                let input = (0..<count).map { $0 + 1 == current ? "▸ \(current)" : String($0 + 1) }
+                for capacity in 2...8 {
+                    let rows = Core.agendaRows(input, capacity: capacity)
+                    assert(rows.count == min(count, capacity))
+                    if count <= capacity {
+                        assert(rows == input)
+                    } else {
+                        assert(rows.last == "Ещё \(count - capacity + 1)")
+                        let start = input.firstIndex(of: rows[0])!
+                        assert(Array(rows.dropLast()) == Array(input.dropFirst(start).prefix(capacity - 1)))
+                    }
+                    if current > 0 { assert(rows.contains("▸ \(current)")) }
+                    if current < count && capacity >= 3 { assert(rows.contains(String(current + 1))) }
+                }
+            }
+        }
+        print("Agenda: 252 cases passed")
         let path = CommandLine.arguments.dropFirst().first ?? "test/fixtures/PODNAM_30_10.htm"
         let fixture = try Data(contentsOf: URL(fileURLWithPath: path))
         let cases = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("study_clock.csv")

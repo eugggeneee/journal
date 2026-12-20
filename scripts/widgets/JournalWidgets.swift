@@ -77,7 +77,7 @@ private struct Schedule: TimelineProvider {
         func make(_ date: Date, _ frame: Snapshot.Frame?) -> Entry {
             let time = Date(timeIntervalSince1970: (frame?.until ?? 0) / 1000)
             let countdown = (key == "bell" || key == "now") && time > date
-            let fallback = key.hasPrefix("add") ? [title,"+","Добавить"] : [title,"↗","Открыть приложение"]
+            let fallback = key.hasPrefix("add") ? [title,"+","Добавить"] : [title,"Откройте Journal","Первая загрузка"]
             let card = frame?.cards[key]
             var lines = (card?.count ?? 0) >= 3 ? (card ?? fallback) : fallback
             if key == "countdown", time > date, (card?.count ?? 0) >= 3 {
@@ -273,7 +273,7 @@ private struct StudyView: View {
     }
 
     private var refresh: Bool {
-        !accessory && WidgetRefreshCore.keys.contains(entry.key)
+        !accessory && entry.refreshEnabled && WidgetRefreshCore.keys.contains(entry.key)
     }
 
     private var refreshSymbol: String {
@@ -299,7 +299,7 @@ private struct StudyView: View {
     private var refreshValue: String {
         guard let checked = entry.refreshChecked else { return refreshMessage }
         let time = checked.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        return "\(refreshMessage). Проверено в \(time)."
+        return "\(refreshMessage). Проверено в \(time) по времени устройства."
     }
     private var symbol: String {
         switch entry.key {
@@ -369,22 +369,13 @@ private struct StudyView: View {
         }
     }
 
-    // Сохраняем текущую пару и следующую при дефиците места.
-    private func rows(_ labels: [String], capacity: Int) -> [String] {
-        guard labels.count > capacity else { return labels }
-        let visible = max(1, capacity - 1)
-        let active = labels.firstIndex { $0.hasPrefix("▸ ") } ?? 0
-        let first = min(active, labels.count - visible)
-        return Array(labels.dropFirst(first).prefix(visible)) + ["Ещё \(labels.count - visible)"]
-    }
-
     private func agenda(_ items: [String]) -> some View {
         GeometryReader { geo in
             let h = geo.size.height
             let w = geo.size.width
             let pad = min(16, w * 0.075)
             let header = max(44, min(70, h * (illustrated ? 0.25 : 0.21)))
-            let labels = rows(items, capacity: max(2, Int((h - header - pad * 0.7) / 24)))
+            let labels = WidgetRefreshCore.agendaRows(items, capacity: max(2, Int((h - header - pad * 0.7) / 24)))
             let step = min(58, (h - header - pad * 0.7) / CGFloat(max(labels.count, 1)))
             let gap = min(5, step * 0.12)
             VStack(spacing: 0) {
@@ -396,11 +387,11 @@ private struct StudyView: View {
                         .foregroundStyle(full ? color(accent) : Color.primary).widgetAccentable()
                 }
                 .lineLimit(1).minimumScaleFactor(0.55)
-                .padding(.trailing, 44)
+                .padding(.trailing, refresh ? 44 : 0)
                 .frame(maxWidth: .infinity, minHeight: header, maxHeight: header)
                 ForEach(labels.indices, id: \.self) { i in
                     let current = labels[i].hasPrefix("▸ ")
-                    let text = current ? String(labels[i].dropFirst(2)) : labels[i]
+                    let text = labels[i]
                     let fill = current ? accent : 0
                     Text(verbatim: text)
                         .font(.system(size: min(20, step * 0.68), weight: current ? .black : .semibold, design: .rounded))
@@ -433,8 +424,7 @@ private struct StudyView: View {
             let wide = w >= 245 && w > h * 1.24
             let inset = min(19, min(w,h) * 0.09)
             let summaryWidth = wide ? w * 0.44 : w - inset * 2
-            let reserve: CGFloat = wide && refresh ? 26 : 0
-            let room = wide ? h - 2*inset - reserve : h * 0.42
+            let room = wide ? h - 2*inset : h * 0.42
             let count = min(labels.count, max(1, Int(room / (wide ? 32 : 24))))
             let step = min(45, room / CGFloat(count))
             let block = CGFloat(count) * step
@@ -471,7 +461,7 @@ private struct StudyView: View {
                     }
                 }
                 .frame(width: wide ? w-summaryWidth-inset*2.5 : summaryWidth)
-                .offset(x: wide ? summaryWidth+inset*1.5 : inset, y: wide ? (h-block+reserve)/2 : inset+top)
+                .offset(x: wide ? summaryWidth+inset*1.5 : inset, y: wide ? (h-block)/2 : inset+top)
             }
             .foregroundStyle(color(role+1))
         }.privacySensitive()
@@ -594,9 +584,9 @@ private struct StudyView: View {
                     if !timetable.isEmpty {
                         agenda(timetable)
                     } else if !details.isEmpty {
-                        expanded(details)
+                        expanded(details).padding(.trailing, refresh ? 44 : 0)
                     } else {
-                        regular
+                        regular.padding(.trailing, refresh ? 44 : 0)
                     }
                     if showMinsk {
                         Text("По Минску").font(.caption.bold()).lineLimit(1)
@@ -622,7 +612,6 @@ private struct StudyView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!entry.refreshEnabled)
                 .accessibilityLabel(entry.key == "tomorrow" ? "Проверить расписание на завтра" : "Проверить расписание на сегодня")
                 .accessibilityValue(Text(refreshValue))
             }

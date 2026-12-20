@@ -3,6 +3,15 @@ import Foundation
 // Shared source: Runner writes only the narrow configuration; the extension
 // independently writes public, date-scoped projections, never widgets.json.
 enum WidgetRefreshCore {
+    // Сохраняем текущую пару и следующую при дефиците места.
+    static func agendaRows(_ labels: [String], capacity: Int) -> [String] {
+        guard labels.count > capacity else { return labels }
+        let visible = max(1, capacity - 1)
+        let active = labels.firstIndex { $0.hasPrefix("▸ ") } ?? 0
+        let first = min(active, labels.count - visible)
+        return Array(labels.dropFirst(first).prefix(visible)) + ["Ещё \(labels.count - visible)"]
+    }
+
     static let keys: Set<String> = ["day", "tomorrow", "now", "next", "first",
                                     "remaining", "bell", "finish", "countdown"]
     static let maxBytes = 512 * 1024

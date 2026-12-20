@@ -17,3 +17,14 @@ internal object StudyClock {
             local.get(Calendar.MONTH) + 1, local.get(Calendar.DAY_OF_MONTH))
     }
 }
+
+// The final line counts every omitted lesson, including those before the active one.
+internal object AgendaRows {
+    fun fit(items: List<String>, capacity: Int): List<String> {
+        require(capacity >= 2)
+        if (items.size <= capacity) return items
+        val visible = capacity - 1
+        val first = items.indexOfFirst { it.startsWith("▸ ") }.coerceIn(0, items.size - visible)
+        return items.subList(first, first + visible) + "Ещё ${items.size - visible}"
+    }
+}
