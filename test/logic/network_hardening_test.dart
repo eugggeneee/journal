@@ -125,7 +125,7 @@ void main() {
   });
 
   test(
-    'исторический формат без заголовка доступен, но не заменяет точный кэш',
+    'ответ без заголовка не подменяет дату и не заменяет точный кэш',
     () async {
       final store = await AppStore.load();
       addTearDown(store.dispose);
@@ -153,8 +153,8 @@ void main() {
       expect(fallback.note, contains('дату'));
       final date2 = DateTime(2026, 11, 19);
       final unconfirmed = await repo.load(date2);
-      expect(unconfirmed.status, DayStatus.ok);
-      expect(unconfirmed.schedule!.slots.single.subject, 'Математика');
+      expect(unconfirmed.status, DayStatus.error);
+      expect(unconfirmed.schedule, isNull);
       expect(unconfirmed.note, contains('дату'));
       expect(store.cachedSchedule('6312', date2), isNull);
     },
