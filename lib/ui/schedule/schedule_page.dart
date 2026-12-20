@@ -343,7 +343,22 @@ class _SchedulePageState extends State<SchedulePage>
             const PopupMenuDivider(),
           PopupMenuItem(
             value: i,
-            child: Row(
+            child: options[i].$2 == Icons.refresh_rounded
+                ? Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: context.cs.secondaryContainer,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.refresh_rounded, color: context.cs.onSecondaryContainer),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(options[i].$1,
+                        style: context.tt.labelLarge?.copyWith(color: context.cs.onSecondaryContainer))),
+                    ]),
+                  )
+                : Row(
               children: [
                 Icon(
                   options[i].$2,
