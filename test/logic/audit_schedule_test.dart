@@ -43,6 +43,29 @@ class Source extends ScheduleService {
 
 void main() {
   final day = DateTime(2030, 12, 9);
+  test('посещение архива защищает его при вытеснении и перезапуске', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    store.setGroup('1234');
+    final source = Source();
+    final repo = ScheduleRepo(store, service: source, clock: () => day);
+    DateTime date(int i) => day.subtract(Duration(days: AppStore.maxCached - i));
+    void add(int i) => store.putSchedule(
+      DaySchedule(date: date(i), group: '1234', slots: [], fetchedAt: day),
+      deferCacheWrite: true,
+    );
+    for (int i = 0; i < AppStore.maxCached; i++) {
+      add(i);
+    }
+    expect((await repo.load(date(0))).fromCache, isTrue);
+    expect(source.calls, 0);
+    add(AppStore.maxCached);
+    store.flushScheduleCache();
+    final restored = await AppStore.load();
+    expect(restored.cachedSchedule('1234', date(0)), isNotNull);
+    expect(restored.cachedSchedule('1234', date(1)), isNull);
+  });
+
   test('выбор группы пропускает сбой и день без даты', () async {
     final source = Source();
     expect((await source.listGroups()).groups, ['1234']);

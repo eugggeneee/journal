@@ -352,6 +352,9 @@ class ScheduleRepo {
     final group = store.settings.group;
     final key = '$group|${ymd(day)}';
     final background = Zone.current[_prefetchCache] == true;
+    final cached = background
+        ? store.cachedSchedule(group, day)
+        : store.visitSchedule(group, day);
     final existing = _inflight[key];
     if (existing != null) {
       if (!background) service.prioritize(day);
@@ -359,7 +362,6 @@ class ScheduleRepo {
     }
 
     // A cached result cannot absorb a simultaneous force refresh.
-    final cached = store.cachedSchedule(group, day);
     final now = clock();
     if (!force && cached != null && !cached.fetchedAt.isAfter(now) &&
         (day.isBefore(studyDay(now)) || now.difference(cached.fetchedAt) < _freshFor)) {

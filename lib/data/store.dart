@@ -460,6 +460,15 @@ class AppStore extends ChangeNotifier {
 
   DaySchedule? cachedSchedule(String group, DateTime date) => _cache['$group|${ymd(date)}'];
 
+  // Only foreground navigation changes eviction order. The next cache write
+  // persists the order together with the data that could evict an older day.
+  DaySchedule? visitSchedule(String group, DateTime date) {
+    final key = '$group|${ymd(date)}';
+    final cached = _cache.remove(key);
+    if (cached != null) _cache[key] = cached;
+    return cached;
+  }
+
   Iterable<DaySchedule> schedulesFor(String group) => _cache.values.where((s) => s.group == group);
 
   void _trimSchedules() {
