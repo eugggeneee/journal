@@ -135,7 +135,9 @@ private struct Schedule: TimelineProvider {
         let ticks = [ms] + anchors.filter { $0 > ms }.sorted()
         func append(_ stamp: Double) {
             let date = Date(timeIntervalSince1970: stamp / 1000)
-            let entry = make(date, frames.last { $0.at <= stamp })
+            var entry = make(date, frames.last { $0.at <= stamp })
+            // Keep subjects, rooms and notes out of accessory timeline entries.
+            if accessory { entry.lines = Array(entry.lines.prefix(2)) }
             if key != "countdown", let last = entries.last, entry.lines == last.lines && entry.end == last.end &&
                 entry.refreshDate == last.refreshDate && entry.refreshStatus == last.refreshStatus { return }
             entries.append(entry)
@@ -230,6 +232,7 @@ private struct StudyView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var rendering
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: Entry
 
     private var role: Int {
@@ -247,7 +250,7 @@ private struct StudyView: View {
         let s = entry.lines[1]
         return !s.isEmpty && s.allSatisfy { "0123456789:".contains($0) }
     }
-    private var countdown: Bool { entry.key == "countdown" && entry.lines[1].first?.isNumber == true }
+    private var countdown: Bool { entry.key == "countdown" && numeric }
     private var minutes: Bool { countdown && !entry.lines[1].contains(":") }
     private func color(_ index: Int) -> Color {
         guard full else {
@@ -288,11 +291,11 @@ private struct StudyView: View {
     private var refreshMessage: String {
         guard entry.refreshEnabled else { return "Проверка недоступна. Настройте Journal." }
         switch entry.refreshStatus {
-        case .updated: return "Расписание обновлено"
-        case .unchanged: return "Свежее расписание: изменений нет"
+        case .updated: return "Обновлено"
+        case .unchanged: return "Без изменений"
         case .unpublished: return "Расписание ещё не опубликовано"
         case .throttled: return "Сайт временно ограничил запросы"
-        case .offline, .timeout, .invalid: return "Не удалось проверить расписание"
+        case .offline, .timeout, .invalid: return "Не удалось обновить"
         case nil: return "Готово к проверке расписания"
         }
     }
@@ -339,7 +342,10 @@ private struct StudyView: View {
                 Text(entry.lines[1]).font(.system(size: size, weight: .black, design: .rounded))
             }
         }
-        .lineLimit(1).minimumScaleFactor(0.24).widgetAccentable()
+        .lineLimit(numeric || entry.end != nil ? 1 : 2)
+        .minimumScaleFactor(numeric || entry.end != nil ? 0.24 : 0.48)
+        .monospacedDigit().widgetAccentable()
+        .contentTransition(reduceMotion || !numeric ? .identity : .numericText(countsDown: countdown))
     }
 
     private func rows(_ labels: [String], height: CGFloat) -> some View {
@@ -354,7 +360,8 @@ private struct StudyView: View {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(color(fill+1)).padding(.horizontal,13)
-            .frame(height: height).background(color(fill), in: Capsule())
+            .frame(height: height)
+            .background(color(fill), in: RoundedRectangle(cornerRadius: min(12,height/3),style:.continuous))
         }
     }
 
@@ -400,7 +407,12 @@ private struct StudyView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(height: max(1,step-gap))
                         .foregroundStyle(color(current || step >= 24 ? fill+1 : role+1))
-                        .background(current || step >= 24 ? color(fill) : Color.clear, in: Capsule())
+                        .background(current || step >= 24 ? color(fill) : Color.clear,
+                            in: UnevenRoundedRectangle(topLeadingRadius: i == 0 ? 16 : 4,
+                                bottomLeadingRadius: i == labels.count-1 ? 16 : 4,
+                                bottomTrailingRadius: i == labels.count-1 ? 16 : 4,
+                                topTrailingRadius: i == 0 ? 16 : 4))
+                        .accessibilityLabel(current ? "Сейчас. " + String(text.dropFirst(2)) : text)
                         .frame(height: step)
                 }
             }
@@ -467,76 +479,63 @@ private struct StudyView: View {
         }.privacySensitive()
     }
 
+    private var needsData: Bool {
+        entry.lines.prefix(2).contains { ["Нет данных","Нет сети","Не опубликовано","Не обновилось","Дата не подтверждена"].contains($0) }
+    }
+
+    private var prominentRefresh: Bool { refresh && needsData }
+    private var quick: Bool { entry.key == "add" || entry.key == "addGrade" }
+
     private var regular: some View {
-        let small = family == .systemSmall
-        let large = family == .systemLarge || family == .systemExtraLarge
-        let list = ["tasks","deadline","dueTomorrow","overdue","calendar","note"].contains(entry.key)
-            && entry.lines.count > 3 && !small
-        let offset = list && entry.key == "note" ? 2 : 3
-        let labels = Array(entry.lines.dropFirst(offset).prefix(large ? 7 : (list ? 4 : 0)))
-        return GeometryReader { geo in
-            let h = geo.size.height
-            let w = geo.size.width
-            let step: CGFloat = min(large ? 44.0 : 33.0, (h - (list ? 68 : 154)) / CGFloat(max(1,labels.count)))
-            let top = h - step * CGFloat(labels.count)
-            let short = entry.lines[1].count <= 3 && entry.end == nil
-            let corner = small && !short && illustrated
-            let side: CGFloat = !illustrated ? 0 : list ? min(top*0.82, 72) :
-                small ? (corner ? w*0.26 : w*0.43) : min(top*0.90,w*0.43)
-            let pad = min(w*0.105, 21)
-            let space = w - pad*2
-            let span = space - (corner ? 0 : max(0,side-pad*0.48))
+        GeometryReader { geo in
+            let width = geo.size.width
+            let height = geo.size.height
+            let inset = min(18, min(width, height) * 0.10)
+            let wide = width > height * 1.35
+            let caption = height > 108 && entry.lines[2] != entry.lines[1] && !needsData
+            let available = height - inset*2
+            let limit = max(0, Int((available - 126) / 27))
+            let labels = Array(entry.lines.dropFirst(3).prefix(min(7, limit)))
+            let row = min(42, (available - 126) / CGFloat(max(1, labels.count)))
+            let top = available - row * CGFloat(labels.count)
             VStack(spacing: 0) {
-                ZStack(alignment: .topLeading) {
-                    if illustrated {
-                        drawing(side)
-                            .position(x: list ? pad*0.64+side/2 : w-pad*0.35-side/2,
-                                      y: corner ? side/2+6 : top*0.49)
-                    }
-                    if list {
-                        HStack {
-                            Text(entry.lines[0]).font(.system(size: 20,weight: .bold,design:.rounded))
-                            Spacer(minLength: 3)
-                            value(min(28,top*0.52))
-                                .foregroundStyle(color(accent+1))
-                                .padding(.horizontal,14).padding(.vertical,5)
-                                .background(color(accent),in:Capsule()).widgetAccentable()
-                        }.lineLimit(1).minimumScaleFactor(0.6)
-                            .padding(.leading,pad+side).padding(.trailing,pad).frame(height:top)
-                    } else {
-                        Text(entry.lines[0])
-                            .font(.system(size: min(top*0.125,small ? 16 : 21), weight: .bold, design:.rounded))
-                            .lineLimit(1).minimumScaleFactor(0.65)
-                            .frame(width:small && short ? space : space-max(0,side-pad*0.48),
-                                   height:top*0.35,alignment:illustrated ? .leading : .center).padding(.leading,pad)
-                        HStack(spacing: 4) {
-                            value(top*(illustrated ? 0.51 : 0.55))
-                            if minutes && span > 110 {
-                                Text("мин").font(.subheadline.bold()).fixedSize()
+                if quick {
+                    VStack(spacing: 6) {
+                        if illustrated { drawing(min(width * 0.59, top * 0.59)) }
+                        else { Image(systemName: "plus").font(.system(size: top * 0.36,weight:.semibold)) }
+                        Text(entry.key == "add" ? "Добавить задание" : "Добавить отметку")
+                            .font(.headline).multilineTextAlignment(.center)
+                            .lineLimit(2).minimumScaleFactor(0.72)
+                    }.frame(maxWidth:.infinity,maxHeight:.infinity)
+                } else {
+                    HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: entry.lines[0])
+                                .font(.system(size:min(20,top*0.17),weight:.bold,design:.rounded))
+                                .lineLimit(1).minimumScaleFactor(0.72)
+                            value(min(numeric || entry.end != nil ? 94 : 41,top*(caption ? 0.44 : 0.52)))
+                                .frame(maxWidth:.infinity,alignment:.leading).layoutPriority(1)
+                            if caption {
+                                Text(verbatim: entry.lines[2])
+                                    .font(.system(size:min(17,top*0.135),weight:.semibold,design:.rounded))
+                                    .lineLimit(2).minimumScaleFactor(0.75)
                             }
-                        }.frame(width:span,height:top,alignment:illustrated ? .leading : .center).padding(.leading,pad).offset(y:countdown ? -top*0.025 : 0)
-                        Text(entry.lines[2])
-                            .font(.system(size:min(16,top*0.096),weight:.bold,design:.rounded))
-                            .lineLimit(1).minimumScaleFactor(0.66)
-                            .foregroundStyle(color(accent+1))
-                            .padding(.horizontal,11).frame(height:min(36,top*0.20))
-                            .background(color(accent),in:Capsule())
-                            .frame(width:small ? space : span+side*0.22,height:top*0.34,alignment:illustrated ? .leading : .center)
-                            .offset(x:pad,y:top*0.66)
+                        }
+                        if illustrated && wide && !needsData { drawing(min(width*0.28,top*0.68)) }
                     }
-                }.frame(width:w,height:top,alignment:.topLeading)
-                if !labels.isEmpty {
-                    VStack(spacing:4) { rows(labels,height:step-4) }
-                        .padding(.horizontal,13).offset(y:-6)
+                    .frame(maxWidth:.infinity, minHeight:top,maxHeight:top,alignment:.leading)
+                    if !labels.isEmpty { VStack(spacing:4) { rows(labels,height:row-4) } }
                 }
             }
+            .padding(inset)
         }
         .foregroundStyle(color(role+1))
-        .privacySensitive(!["countdown","bell","finish","add","addGrade"].contains(entry.key))
+        .privacySensitive(!quick)
     }
+
     // На экране блокировки не используем ни подложку, ни личные строки.
     private var lockValue: some View {
-        value(family == .accessoryCircular ? 62 : 58)
+        value(numeric || entry.end != nil ? (family == .accessoryCircular ? 62 : 58) : 18)
             .multilineTextAlignment(.center)
     }
 
@@ -586,7 +585,20 @@ private struct StudyView: View {
                     } else if !details.isEmpty {
                         expanded(details).padding(.trailing, refresh ? 44 : 0)
                     } else {
-                        regular.padding(.trailing, refresh ? 44 : 0)
+                        regular.padding(.trailing, refresh && !prominentRefresh ? 44 : 0)
+                    }
+                    if prominentRefresh {
+                        Button(intent: JournalWidgetRefreshIntent(key:entry.key,displayed:entry.refreshDate)) {
+                            Label(entry.refreshStatus == nil ? "Обновить" : "Повторить", systemImage: refreshSymbol)
+                                .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                                .frame(maxWidth:.infinity,minHeight:44)
+                                .foregroundStyle(color(accent+1)).background(color(accent),in:Capsule())
+                        }.buttonStyle(.plain).padding(.horizontal,8).padding(.bottom,4)
+                        .accessibilityValue(Text(refreshValue))
+                    }
+                    if refresh && entry.refreshStatus != nil && !prominentRefresh {
+                        Text(refreshMessage).font(.caption2.bold()).lineLimit(1)
+                            .minimumScaleFactor(0.75).foregroundStyle(color(role+1)).padding(.horizontal,8)
                     }
                     if showMinsk {
                         Text("По Минску").font(.caption.bold()).lineLimit(1)
@@ -601,11 +613,11 @@ private struct StudyView: View {
             if full && !accessory { color(role) } else { Color.clear }
         }
         .overlay(alignment: .topTrailing) {
-            if refresh {
+            if refresh && !prominentRefresh {
                 Button(intent: JournalWidgetRefreshIntent(key: entry.key, displayed: entry.refreshDate)) {
                     Image(systemName: refreshSymbol)
                         .font(.system(size: 20, weight: .bold))
-                        .contentTransition(.symbolEffect(.replace))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .foregroundStyle(color(role+1))
                         .frame(width: 44, height: 44)
                         .background(color(role+1).opacity(0.14), in: Circle())

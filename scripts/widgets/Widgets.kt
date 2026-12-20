@@ -168,6 +168,9 @@ object Widgets {
         val adaptive = android.os.Build.VERSION.SDK_INT >= 31 && data.optInt("mode") == 0
         val primary = colors(!adaptive && dark)
         val night = if (adaptive) colors(true) else null
+        // One refresh has a single snapshot, clock and palette pair. Keep at
+        // most two orientations per surface. Never cache PendingIntents by size.
+        val ticks = linkedMapOf<Triple<Int,Int,Boolean>,Pair<RemoteViews,Int>>()
         var active = false
         for ((provider, key) in providers) {
             for (id in mgr.getAppWidgetIds(ComponentName(c, provider))) {
@@ -211,6 +214,14 @@ object Widgets {
                 fun view(width: Int, height: Int): RemoteViews {
                     fun panel(palette: IntArray) =
                         Panel(width.coerceIn(44,540),height.coerceIn(44,660),palette,budget,dm.density)
+                    val slot = Triple(width,height,locked)
+                    val cacheable = minuteOnly && indicator == WidgetRefresh.Idle &&
+                        android.os.Build.VERSION.SDK_INT >= 28
+                    if (cacheable) ticks[slot]?.let { (template,target) ->
+                        val copy = RemoteViews(template)
+                        if(target != 0) copy.setOnClickPendingIntent(target, WidgetRefresh.pending(c,id))
+                        return copy
+                    }
                     val day = panel(primary)
                     val art = data.optBoolean("art",true)
                     val digitsOnly = data.optBoolean("digitsOnly",false)
@@ -226,6 +237,7 @@ object Widgets {
                     } else {
                         result.setImageViewBitmap(R.id.card_art,day.image)
                     }
+                    if (cacheable && ticks.size < 4) ticks[slot] = RemoteViews(result) to day.refreshTarget
                     return result
                 }
                 val portrait = view(options.getInt("appWidgetMinWidth",160),options.getInt("appWidgetMaxHeight",140))
@@ -261,6 +273,7 @@ object Widgets {
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
+        var refreshTarget = 0
         var foreground = Color.BLACK
         val bold=Typeface.create("sans-serif",Typeface.BOLD)
         val black=Typeface.create("sans-serif-black",Typeface.NORMAL)
@@ -271,7 +284,8 @@ object Widgets {
             ink.typeface=face
             ink.color=color
             ink.textSize=size
-            ink.textSize=size*((span-2f)/ink.measureText(s).coerceAtLeast(1f)).coerceIn(floor,1f)
+            if (span <= 2 || size <= 0 || s.isEmpty()) return 0f
+            ink.textSize=max(min(11f,size),size*((span-2f)/ink.measureText(s).coerceAtLeast(1f)).coerceIn(floor,1f))
             if (ink.measureText(s)>span && ink.textSize>10f) {
                 ink.textSize=max(10f,ink.textSize*(span-2f)/ink.measureText(s))
             }
@@ -286,6 +300,18 @@ object Widgets {
         fun capsule(x:Float,mid:Float,width:Float,height:Float,index:Int) {
             ink.color=colors[index]
             canvas.drawRoundRect(x,mid-height/2,x+width,mid+height/2,height/2,height/2,ink)
+        }
+
+        // Connected strips keep the selected lesson distinct from buttons.
+        fun strip(x:Float,mid:Float,width:Float,height:Float,index:Int,first:Boolean,last:Boolean) {
+            val r=min(19f,height*.48f)
+            val a=if(first) r else 4f
+            val b=if(last) r else 4f
+            ink.color=colors[index]
+            canvas.drawPath(Path().apply {
+                addRoundRect(RectF(x,mid-height/2,x+width,mid+height/2),
+                    floatArrayOf(a,a,a,a,b,b,b,b),Path.Direction.CW)
+            },ink)
         }
 
         fun art(c:Context,key:String,x:Float,y:Float,side:Float) {
@@ -343,7 +369,7 @@ object Widgets {
                 val gap=min(4f,step*.12f)
                 val inner=min(11f,col*.055f)
                 if (selected || step>=24) {
-                    capsule(x+gap/2,y,col-gap,step-gap,if(selected) accent else 0)
+                    strip(x+gap/2,y,col-gap,step-gap,if(selected) accent else 0,i%rows==0,i%rows==rows-1 || i==count-1)
                 }
                 val color=if(selected) colors[accent+1] else if(step>=24) colors[1] else fg
                 label(line,x+inner,y,min(20f,step*.69f),col-inner*2,
@@ -420,12 +446,21 @@ object Widgets {
             }
             val refresh=!locked && key in refreshKeys && lines[1]!="Откройте Journal" && "Выберите группу" !in lines
             val visible=refresh && w>=154 && h>=104
+            val retry=lines.take(2).any { it in setOf("Нет данных","Нет сети","Не опубликовано","Не обновилось","Дата не подтверждена") }
+            val actionText=when {
+                indicator.loading -> "Обновляем"
+                indicator.glyph=="!" -> "Повторить"
+                indicator.glyph=="✓" -> if ("без изменений" in indicator.label) "Без изменений" else "Обновлено"
+                else -> "Обновить"
+            }
+            val fullAction=visible && retry && android.os.Build.VERSION.SDK_INT>=31 && w>=260
+            val actionWidth=if(fullAction) 136f else 48f
             val offset=if(key in listOf("day","tomorrow","note")) 2 else 3
             val timetable=visible && key in listOf("day","tomorrow","remaining") && lines.size>offset &&
                 (lines.size>3 || lines[2].contains(" · "))
             // The agenda already reserves the trailing 48 dp in its header.
             // For other cards keep both paint and the live clock outside the button.
-            if(visible && !timetable) w-=48f
+            if(visible && !timetable) w-=actionWidth
             val compact=w<115 || h<94 || (refresh && !visible)
             val wide=w>=216 && w/h>1.18
             val countdown=key=="countdown" && lines[1].firstOrNull()?.isDigit()==true
@@ -454,7 +489,7 @@ object Widgets {
                 } else label(lines[1],pad,h*(if(title) .61f else .50f),h*(if(title) .61f else .79f),
                     span,fg,numberFace(c,lines[1]),.1f,true)
             } else if (refresh && !visible) {
-                val action=if(w>=112) indicator.label else indicator.glyph
+                val action=if(w>=88) actionText else indicator.glyph
                 label(action,pad,h*.22f,min(16f,h*.31f),span,fg,bold,center=true)
                 if(live) {
                     val density=c.resources.displayMetrics.density
@@ -479,10 +514,16 @@ object Widgets {
                 capsule(w-pad-chip,mid,chip,size*1.65f,accent)
                 label(lines[1],w-pad-chip,mid,size,chip,colors[accent+1],numberFace(c,lines[1]),center=true)
                 label(lines[0],pad+side,mid,size,span-side-chip-6,fg,black)
-            } else if(compact && key.startsWith("add")){
-                val side=min(w,h)*.94f
-                if(showArt) art(c,key,(w-side)/2,(h-side)/2,side)
-                else label("+",0f,h/2,side*.88f,w,fg,black,center=true)
+            } else if(key.startsWith("add")){
+                val side=min(w,h)*(if(h<65) .83f else .56f)
+                val mid=if(h<65) h/2 else h*.38f
+                if(showArt) art(c,key,(w-side)/2,mid-side/2,side)
+                else label("+",0f,mid,side,w,fg,black,center=true)
+                if(h>=65) label(if(key=="add") "Задание" else "Отметка",
+                    pad,h*.79f,min(26f,h*.18f),span,fg,black,center=true)
+            } else if(retry && visible) {
+                label(lines[0],pad,h*.30f,min(20f,h*.17f),span,fg,bold,center=true)
+                label(lines[1],pad,h*.60f,min(30f,h*.28f),span,fg,black,center=true)
             } else {
                 val short=lines[1].length<=3 && !live
                 val side=when {
@@ -547,7 +588,7 @@ object Widgets {
                 val selected=item.startsWith("▸")
                 val y=top+(i+.5f)*step-7f
                 val fill=if(selected) 2 else if(role==0) 6 else 0
-                capsule(pad*.59f,y,w-pad*1.18f,step-4,fill)
+                strip(pad*.59f,y,w-pad*1.18f,step-4,fill,i==0,i==rowCount-1)
                 val dot=if(selected) 4 else 2
                 ink.color=colors[dot]
                 canvas.drawCircle(pad+5,y,if(selected) 5f else 3f,ink)
@@ -564,12 +605,17 @@ object Widgets {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             }
             val check=if(refresh) WidgetRefresh.pending(c,widgetId) else null
+            refreshTarget=if(check==null) 0 else if(visible) R.id.refresh_target else R.id.panel
             rv.setOnClickPendingIntent(R.id.panel,if(!visible && check!=null) check else openCard())
             rv.setViewVisibility(R.id.refresh_target,if(visible) View.VISIBLE else View.GONE)
             rv.setViewVisibility(R.id.refresh,if(visible && !indicator.loading) View.VISIBLE else View.GONE)
             rv.setViewVisibility(R.id.refresh_progress,if(visible && indicator.loading) View.VISIBLE else View.GONE)
             if(visible && check!=null) {
-                rv.setTextViewText(R.id.refresh,indicator.glyph)
+                if(android.os.Build.VERSION.SDK_INT>=31) {
+                    rv.setViewLayoutWidth(R.id.refresh_target,actionWidth,TypedValue.COMPLEX_UNIT_DIP)
+                }
+                rv.setTextViewTextSize(R.id.refresh,TypedValue.COMPLEX_UNIT_SP,if(fullAction) 13f else 24f)
+                rv.setTextViewText(R.id.refresh,if(fullAction) actionText else indicator.glyph)
                 rv.setTextColor(R.id.refresh,fg)
                 rv.setProgressBar(R.id.refresh_progress,0,0,true)
                 rv.setContentDescription(R.id.refresh_target,indicator.label)

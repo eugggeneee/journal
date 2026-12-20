@@ -59,8 +59,8 @@ def android():
     shutil.copy(ROOT / 'assets/fonts/JournalTimerDigits-Regular.ttf', res / 'font/journal_timer.ttf')
     (res / 'drawable').mkdir(exist_ok=True)
     (res / 'drawable/journal_refresh_tone.xml').write_text(
-        '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">'
-        '<solid android:color="#26808080"/></shape>'
+        '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><corners android:radius="24dp"/>'
+        '<solid android:color="#40808080"/></shape>'
     )
     shutil.copy(HERE / 'widget.xml', res / 'layout/journal_widget.xml')
     # Flutter's workmanager_android library declares work-runtime as implementation,

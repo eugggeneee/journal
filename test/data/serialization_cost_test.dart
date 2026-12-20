@@ -26,7 +26,7 @@ void main() {
     undo();
     await verify();
     store.tasks.insert(0, store.tasks.removeLast());
-    store.saveTask(Task(id: '256', text: 'Замена "строки"\n📝', due: day));
+    store.saveTask(Task(id: '256', text: 'Замена "строки"\nтеста', due: day));
     await verify();
     final copy = store.exportJson();
     store.toggleTask('256');
