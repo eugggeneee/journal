@@ -65,7 +65,7 @@ def fixture(app, palettes, landscape, *, keep_home_variants=False):
         preferences['UIRequiresFullScreen'] = True
         with config.open('wb') as file:
             plistlib.dump(preferences, file)
-    text += '\nvoid main() {\n' + init + '\n' + '\n'.join(entries) + '\n}\n'
+    text += '\nvoid main() {\n' + init + "\n  print('JOURNAL_DART_STARTED');\n" + '\n'.join(entries) + '\n}\n'
     path.write_text(text, encoding='utf-8')
 
 
@@ -77,7 +77,74 @@ def native_size(path):
     return struct.unpack('>II', header[16:])
 
 
+class LaunchTimeout(TimeoutError):
+    """Only a successful Xcode build with no Dart activity is retryable."""
+
+
+def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000):
+    import signal
+    from queue import Empty, Queue
+
+    messages = Queue()
+    with log.open('w', encoding='utf-8') as trace, subprocess.Popen(
+            command, cwd=app, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors='replace', start_new_session=True) as process:
+        def read():
+            for line in process.stdout:
+                messages.put(line)
+            messages.put(None)
+
+        reader = Thread(target=read, daemon=True)
+        reader.start()
+        deadline = time.monotonic() + total_timeout
+        launch = None
+        started = False
+        try:
+            while True:
+                now = time.monotonic()
+                if now >= deadline:
+                    raise subprocess.TimeoutExpired(command, total_timeout)
+                if launch is not None and now >= launch and process.poll() is None:
+                    raise LaunchTimeout(f'No Dart event after Xcode. See {log}')
+                try:
+                    line = messages.get(timeout=.1)
+                except Empty:
+                    continue
+                if line is None:
+                    break
+                print(line, end='', flush=True)
+                trace.write(line)
+                trace.flush()
+                if any(marker in line for marker in (
+                        'JOURNAL_DART_STARTED', 'Каталог экранов Journal',
+                        'Пак Journal · landscape', '[E]', 'Error:', 'Test failed')):
+                    started = True
+                    launch = None
+                if not started and launch is None and 'Xcode build done' in line:
+                    launch = time.monotonic() + launch_timeout
+            code = process.wait(timeout=max(0, deadline-time.monotonic()))
+            if code:
+                raise subprocess.CalledProcessError(code, command)
+        finally:
+            if process.poll() is None:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            reader.join(timeout=3)
+
+
 def capture(app, output, palettes, model, landscape):
+    for attempt in (1, 2):
+        try:
+            return capture_once(app, output, palettes, model, landscape, attempt)
+        except LaunchTimeout as error:
+            if model != 'iphone' or attempt != 1:
+                raise
+            print(f'{error}. Retrying once with a fresh simulator.', flush=True)
+
+
+def capture_once(app, output, palettes, model, landscape, attempt):
     allowed = allowed_scenes(app, palette=True)
     wide_allowed = allowed_scenes(app, wide=True)
     began = time.monotonic()
@@ -147,9 +214,9 @@ def capture(app, output, palettes, model, landscape):
         # Keep the same Dart entry point and defines for the incremental iPad build.
         only = ['--name', 'Пак Journal · landscape'] if not portrait else []
         version = '--dart-define=JOURNAL_VERSION=' + os.environ['TAG'][1:]
-        subprocess.run(['flutter', 'test', '--no-pub', '-d', udid, '--reporter', 'expanded', version,
+        run_capture(['flutter', 'test', '--no-pub', '-d', udid, '--reporter', 'expanded', version,
                         '--dart-define=JOURNAL_CLOCK=2026-11-18T11:10:00', *only,
-                        'integration_test/journal_screens_test.dart'], cwd=app, check=True, timeout=6000)
+                        'integration_test/journal_screens_test.dart'], app, output.parent / f'capture-{model}-{attempt}.log')
     finally:
         server.shutdown()
         server.server_close()
