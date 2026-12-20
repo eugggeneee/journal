@@ -78,7 +78,7 @@ class ScheduleService {
 
   /// Страница должна относиться именно к запрошенной дате (в URL нет года).
   static bool pageMatchesDate(ParsedPage page, DateTime d) {
-    if (page.headerDates.isEmpty) return true;
+    if (page.headerDates.length != 1) return false;
     final expected = '${two(d.day)}.${two(d.month)}.${two(d.year % 100)}';
     return page.headerDates.contains(expected);
   }
@@ -225,6 +225,9 @@ class ScheduleService {
         FetchStatus.error,
         message: 'Не удалось прочитать расписание',
       );
+    if (page.rows.any((row) => row.lesson < 1 || row.lesson > 7)) {
+      return const FetchResult(FetchStatus.error, message: 'Недопустимый номер пары');
+    }
     if (!pageMatchesDate(page, date))
       return const FetchResult(FetchStatus.notPublished, dateVerified: false);
     return FetchResult(
@@ -252,11 +255,22 @@ class ScheduleService {
   Future<({List<String> groups, bool offline})> listGroups() async {
     final t = studyDay();
     const offsets = [0, 1, 2, 3, 4, 5, -1, -2, -3, -4, -5, -6];
+    final elapsed = Stopwatch()..start();
+    var offline = false;
     for (final o in offsets) {
-      final r = await download(addDays(t, o));
-      if (r.status == FetchStatus.offline)
-        return (groups: const <String>[], offline: true);
-      if (r.status == FetchStatus.ok) {
+      final left = const Duration(seconds: 12) - elapsed.elapsed;
+      if (left <= Duration.zero) break;
+      final FetchResult r;
+      final date = addDays(t, o);
+      try {
+        r = await download(date).timeout(left < const Duration(seconds: 4) ? left : const Duration(seconds: 4));
+      } catch (_) {
+        offline = true;
+        continue;
+      }
+      if (r.status == FetchStatus.offline) offline = true;
+      if (r.status == FetchStatus.ok && r.dateVerified && r.page != null &&
+          pageMatchesDate(r.page!, date) && r.page!.rows.isNotEmpty) {
         final set = {for (final row in r.page!.rows) row.group};
         final list = set.toList()
           ..sort((a, b) {
@@ -267,7 +281,7 @@ class ScheduleService {
         return (groups: list, offline: false);
       }
     }
-    return (groups: const <String>[], offline: false);
+    return (groups: const <String>[], offline: offline);
   }
 }
 
@@ -346,10 +360,9 @@ class ScheduleRepo {
 
     // A cached result cannot absorb a simultaneous force refresh.
     final cached = store.cachedSchedule(group, day);
-    if (!force &&
-        cached != null &&
-        (day.isBefore(studyDay()) ||
-            journalNow().difference(cached.fetchedAt) < _freshFor)) {
+    final now = clock();
+    if (!force && cached != null && !cached.fetchedAt.isAfter(now) &&
+        (day.isBefore(studyDay(now)) || now.difference(cached.fetchedAt) < _freshFor)) {
       return Future.value(
         DayState(DayStatus.ok, schedule: cached, fromCache: true),
       );
@@ -458,7 +471,7 @@ class ScheduleRepo {
     if (force) service.invalidateDownload(date);
     final res = await service.fetch(date, group);
     cached = store.cachedSchedule(group, date) ?? cached;
-    if (res.status == FetchStatus.notPublished && !res.dateVerified) {
+    if (!res.dateVerified) {
       store.recordPublicationCheck(group, date, null);
       return DayState(
         cached == null ? DayStatus.error : DayStatus.ok,
@@ -477,20 +490,17 @@ class ScheduleRepo {
     );
     switch (res.status) {
       case FetchStatus.ok:
+        final slots = res.slots;
+        if (slots == null || slots.any((s) => s.number < 1 || s.number > 7)) {
+          return DayState(cached == null ? DayStatus.error : DayStatus.ok,
+            schedule: cached, fromCache: cached != null, note: 'Проверьте номера пар в расписании');
+        }
         final loaded = DaySchedule(
           date: date,
           group: group,
-          slots: res.slots!,
-          fetchedAt: journalNow(),
+          slots: slots,
+          fetchedAt: checkedAt,
         );
-        if (!res.dateVerified) {
-          return DayState(
-            DayStatus.ok,
-            schedule: cached ?? loaded,
-            fromCache: cached != null,
-            note: 'Сайт не подтвердил дату расписания',
-          );
-        }
         // Read after the fetch, not from the baseline captured when starting
         // it. Failed or ambiguous results do not replace verified snapshots.
         final verified = recordVerifiedSchedule(

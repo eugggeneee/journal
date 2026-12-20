@@ -131,7 +131,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     // При включённом мониторинге запуск и возврат уже обрабатывает
     // ScheduleMonitor. Не дублируем его запрос и не обходим окно Минска.
     if (!force && store.checkSchedule && repo.manualCheck != null) {
-      _st ??= const DayState(DayStatus.notPublished);
+      _st ??= const DayState(DayStatus.error, note: 'Данные на сегодня ещё не получены. Обновите расписание.');
       return;
     }
     final st = await repo
@@ -537,7 +537,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       );
     }
     if (st.status == DayStatus.ok) {
-      return DayCard(
+      final card = DayCard(
         viewportHeight: viewportHeight,
         metrics: showMetrics ? metrics : null,
         now: now,
@@ -548,6 +548,12 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         header: (fg, active) =>
             _header(context, fg, now, hasLessonActions: active),
       );
+      if (!st.fromCache || st.note == null) return card;
+      final checked = st.schedule!.fetchedAt.toLocal();
+      return Column(children: [
+        card,
+        Text('${st.note} · Сохранённое расписание · ${shortDate(checked)} ${hhmm(checked)} по времени устройства'),
+      ]);
     }
     if (st.status == DayStatus.dayOff) {
       return HomeRestHero(
@@ -570,7 +576,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       DayStatus.noGroup => (
         Icons.search_off_rounded,
         'Расписание не найдено',
-        'Для группы ${store.settings.group} на сегодня занятий нет.',
+        'Группа ${store.settings.group} не найдена в расписании на сегодня.',
         false,
       ),
       DayStatus.notPublished => (
@@ -587,7 +593,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       ),
       DayStatus.offline => (
         Icons.wifi_off_rounded,
-        'Не удалось загрузить',
+        'Нет интернета',
         st.note ?? 'Проверьте подключение и попробуйте ещё раз.',
         true,
       ),
