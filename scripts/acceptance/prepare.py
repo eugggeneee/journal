@@ -42,13 +42,17 @@ def samples():
         cards['day'] = ['Сегодня',str(count)] + (today or ['Пар нет'])
         cards['tomorrow'] = ['Завтра','08:20'] + rows
         cards['remaining'] = ['Осталось пар',str(count),f'Всего: {count}'] + today
+        if count:
+            cards['finish'] = ['Конец занятий',f'{8+count:02}:05',f'Осталось пар: {count}']
+            if count==1:
+                cards['next'] = ['Дальше','Последняя пара','Сегодня']
         if not count:
             for k in keys:
                 if k != 'day':
                     cards[k] = [CARDS[k],'Пар нет','Завтра' if k=='tomorrow' else 'Сегодня']
         assert set(cards)==set(CARDS)
         sets[str(count)] = cards
-    for state in ['Нет данных','Не опубликовано','Нет сети','Выберите группу']:
+    for state in ['Нет данных','Не опубликовано','Нет сети','Выберите группу','Дата не подтверждена','Нет звонков','Не обновилось']:
         sets[state] = {k:[CARDS[k],state,'Расписание'] for k in keys}
     return json.dumps(sets, ensure_ascii=False)
 
@@ -86,6 +90,11 @@ def android():
     (dest/'Probe.kt').write_text((here/'Probe.kt').read_text())
     src=next((root/'main/kotlin').rglob('Widgets.kt'))
     current=src.read_text().replace('private class Panel(', 'internal class Panel(')
+    # Debug counters run inside the same serial refresh as the real renderer.
+    current=current.replace('val ticks = linkedMapOf', 'var hits=0; var misses=0; val ticks = linkedMapOf')
+    current=current.replace('val copy = RemoteViews(template)', 'hits++; val copy = RemoteViews(template)')
+    current=current.replace('val day = panel(primary)', 'if(cacheable) misses++; val day = panel(primary)')
+    current=current.replace('if (onlyDay != null) return //', 'if(minuteOnly) java.io.File(c.filesDir,"renders.txt").writeText("$hits $misses")\n        if (onlyDay != null) return //')
     legacy=Path('baseline/scripts/widgets/Widgets.kt').read_text()
     panel=legacy.split('    private class Panel(',1)[1].split('\n}',1)[0]
     start=current.index('    internal class Panel(')

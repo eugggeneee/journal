@@ -55,7 +55,17 @@ class Probe : Activity() {
                 check(label.contains("Сегодня")) { label }
                 check(view.findViewById<View>(R.id.refresh_target).isShown)
                 save(view,"host-day")
-                fixtures(id)
+                repeat(2) {
+                    val timer = host.allocateAppWidgetId()
+                    check(manager.bindAppWidgetIdIfAllowed(timer,ComponentName(this,JournalCountdown::class.java)))
+                }
+                Widgets.enqueue(this,previousFrame=1L) { success ->
+                    check(success)
+                    val metrics = File(filesDir,"renders.txt").readText()
+                    val (hits,misses)=metrics.split(" ").map { it.toInt() }
+                    check(hits>=2 && misses in 1..2 && hits+misses==4) { metrics }
+                    root.post { fixtures(id) }
+                }
             },1800)
         }
     }
@@ -90,6 +100,17 @@ class Probe : Activity() {
                         save(content,"$prefix-$key-$state-$w-$night")
                         }
                         capture(rv.apply(this,root),"fixture")
+                        if(key in setOf("countdown","bell","finish","first","remaining","day","tomorrow") && w in setOf(96,180)) {
+                            val lock=Widgets.Panel(w,h,if(night) dark else light,400000f,1f)
+                            val safe=lock.draw(this,id,key,lines.take(2),false,0,true,night,false,WidgetRefresh.Idle)
+                            safe.setImageViewBitmap(R.id.card_art,lock.image)
+                            val locked=safe.apply(this,root)
+                            check(locked.findViewById<View>(R.id.refresh_target).visibility==View.GONE)
+                            val summary=locked.findViewById<View>(R.id.card_art).contentDescription.toString()
+                            check(summary==lines.take(2).joinToString(". ")+
+                                (if(java.util.TimeZone.getDefault().id=="Europe/Minsk") "" else ". Время пар — по Минску"))
+                            capture(locked,"lock")
+                        }
                         if(state=="7") {
                             val old=Widgets.LegacyPanel(w,h,if(night) dark else light,400000f,1f)
                             val before=old.draw(this,id,key,lines,true,0,false,false,night,WidgetRefresh.Idle)

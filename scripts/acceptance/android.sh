@@ -18,3 +18,4 @@ adb exec-out screencap -p > evidence/AVD/emulator.png
 adb logcat -d -s AndroidRuntime:E | tail -60
 adb exec-out run-as "$pkg" tar cf - -C files/shots . | tar xf - -C evidence/AVD
 test -s evidence/AVD/done.txt
+adb exec-out run-as "$pkg" cat files/renders.txt > evidence/AVD/renders.txt
