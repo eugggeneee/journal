@@ -35,7 +35,15 @@ class Probe : Activity() {
         host.startListening()
         val id = host.allocateAppWidgetId()
         val component = ComponentName(this,JournalDay::class.java)
-        check(manager.bindAppWidgetIdIfAllowed(id,component))
+        bind(id,component,10)
+    }
+
+    private fun bind(id:Int,component:ComponentName,left:Int) {
+        if(!manager.bindAppWidgetIdIfAllowed(id,component)) {
+            check(left>0) { "Registration: ${manager.installedProviders.any { it.provider == component }}" }
+            root.postDelayed({ bind(id,component,left-1) },1000)
+            return
+        }
         val view = host.createView(this,id,manager.getAppWidgetInfo(id))
         val density = resources.displayMetrics.density
         root.addView(view,FrameLayout.LayoutParams((310*density).toInt(),(300*density).toInt()))
@@ -64,7 +72,7 @@ class Probe : Activity() {
         for(state in cases.keys()) {
             val cards=cases.getJSONObject(state)
             for(key in cards.keys()) {
-                if(state !in listOf("7","0") && key !in listOf("day","tomorrow")) continue
+                if(state !in listOf("7","0") && key !in cases.getJSONObject("Нет сети").keys().asSequence().toSet()) continue
                 val card=cards.getJSONArray(key)
                 val lines=List(card.length()) { card.getString(it) }
                 for((w,h) in listOf(96 to 80,180 to 160,320 to 300,400 to 148)) {
@@ -72,14 +80,22 @@ class Probe : Activity() {
                         val panel=Widgets.Panel(w,h,if(night) dark else light,400000f,1f)
                         val rv=panel.draw(this,id,key,lines,true,0,false,false,night,WidgetRefresh.Idle)
                         rv.setImageViewBitmap(R.id.card_art,panel.image)
-                        val content=rv.apply(this,root)
+                        fun capture(content:View,prefix:String) {
                         val scale=resources.displayMetrics.density
                         fun exact(n:Int)=View.MeasureSpec.makeMeasureSpec((n*scale).toInt(),View.MeasureSpec.EXACTLY)
                         content.measure(exact(w),exact(h))
                         content.layout(0,0,content.measuredWidth,content.measuredHeight)
                         val label=content.findViewById<View>(R.id.card_art).contentDescription.toString()
                         check(label.contains(lines[0]))
-                        save(content,"fixture-$key-$state-$w-$night")
+                        save(content,"$prefix-$key-$state-$w-$night")
+                        }
+                        capture(rv.apply(this,root),"fixture")
+                        if(state=="7") {
+                            val old=Widgets.LegacyPanel(w,h,if(night) dark else light,400000f,1f)
+                            val before=old.draw(this,id,key,lines,true,0,false,false,night,WidgetRefresh.Idle)
+                            before.setImageViewBitmap(R.id.card_art,old.image)
+                            capture(before.apply(this,root),"baseline")
+                        }
                     }
                 }
             }

@@ -66,6 +66,8 @@ def apple():
     old=r'@Environment(\.widgetFamily) private var family'
     assert old in src
     src=src.replace(old,'let family: WidgetFamily')
+    # Outside WidgetKit no host supplies the container background.
+    src=src.replace('.containerBackground(for: .widget) {','.background {')
     Path('Probe.swift').write_text(src+'\n'+(here/'Probe.swift').read_text())
 
 def android():
@@ -83,7 +85,11 @@ def android():
     dest.mkdir(parents=True,exist_ok=True)
     (dest/'Probe.kt').write_text((here/'Probe.kt').read_text())
     src=next((root/'main/kotlin').rglob('Widgets.kt'))
-    src.write_text(src.read_text().replace('private class Panel(', 'internal class Panel('))
+    current=src.read_text().replace('private class Panel(', 'internal class Panel(')
+    legacy=Path('baseline/scripts/widgets/Widgets.kt').read_text()
+    panel=legacy.split('    private class Panel(',1)[1].split('\n}',1)[0]
+    start=current.index('    internal class Panel(')
+    src.write_text(current[:start]+'    internal class LegacyPanel('+panel+'\n'+current[start:])
 
 if __name__=='__main__':
     {'apple':apple,'android':android}[sys.argv[1]]()

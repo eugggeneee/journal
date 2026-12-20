@@ -2,7 +2,9 @@ set -euo pipefail
 mkdir -p evidence/AVD
 pkg=eugggeneee.journal
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
-adb shell appwidget grantbind --package "$pkg"
+user=$(adb shell am get-current-user | tr -d '\r')
+adb shell appwidget grantbind --package "$pkg" --user "$user"
+adb shell dumpsys appwidget > evidence/AVD/appwidget.txt
 adb shell am start -W -n "$pkg/.Probe"
 adb shell getprop ro.product.model > evidence/AVD/device.txt
 adb shell getprop ro.build.fingerprint >> evidence/AVD/device.txt

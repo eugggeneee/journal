@@ -351,7 +351,7 @@ object Widgets {
             val items=lines.drop(offset)
             val columns=if (w>=300 && items.size>=5 && h<148) 2 else 1
             val inset=min(w*.08f, min(18f,h*.09f))
-            val header=max(48f,min(70f,h*(if(showArt) .25f else .21f)))
+            val header=max(54f,min(70f,h*(if(showArt) .25f else .21f)))
             val capacity=max(2,((h-header-inset*.7f)/24).toInt()*columns)
             val labels=AgendaRows.fit(items,capacity)
             val count=labels.size
@@ -361,7 +361,7 @@ object Widgets {
             val side=if(showArt && w>=220) min(header*.94f,w*.2f) else 0f
             if (side>0) art(c,key,inset,start+(header-side)/2,side)
             label(lines[0]+"  ·  "+lines[1],inset+side,start+header/2,
-                min(23f,header*.59f),w-2*inset-side-48,fg,black,center=!showArt)
+                min(23f,header*.59f),w-2*inset-side-54,fg,black,center=!showArt)
             val col=(w-inset*2)/columns
             for (i in 0 until count) {
                 val line=labels[i]
@@ -460,9 +460,9 @@ object Widgets {
             val offset=if(key in listOf("day","tomorrow","note")) 2 else 3
             val timetable=visible && key in listOf("day","tomorrow","remaining") && lines.size>offset &&
                 (lines.size>3 || lines[2].contains(" · "))
-            // The agenda already reserves the trailing 48 dp in its header.
+            // The agenda already reserves the trailing 54 dp in its header.
             // For other cards keep both paint and the live clock outside the button.
-            if(visible && !timetable) w-=actionWidth
+            if(visible && !timetable) w-=actionWidth+6f
             val compact=w<115 || h<94 || (refresh && !visible)
             val wide=w>=216 && w/h>1.18
             val countdown=key=="countdown" && lines[1].firstOrNull()?.isDigit()==true

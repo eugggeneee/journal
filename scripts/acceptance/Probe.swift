@@ -23,7 +23,7 @@ struct Probe: App {
             for (state,cards) in cases {
                 for (key,lines) in cards {
                     if h<100 && !locks.contains(key) { continue }
-                    if state != "7" && state != "0" && !["day","tomorrow"].contains(key) { continue }
+                    if state != "7" && state != "0" && !WidgetRefreshCore.keys.contains(key) { continue }
                     for dark in [false,true] {
                         autoreleasepool {
                             let palette = Snapshot(light:[0xfff6efff,0xff24202c,0xff53348c,0xffffffff,0xffc3ece2,0xff082821,0xffe5e0fc,0xff261844],
