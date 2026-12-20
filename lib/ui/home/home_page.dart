@@ -778,13 +778,15 @@ class _Tomorrow extends StatelessWidget {
       unpublished: missing != null,
       hasSlots: sched?.slots.isNotEmpty == true,
     );
-    if (reason == RestReason.possible) {
+    if (reason != null && sched == null) {
       title = 'Возможно, выходной';
-      sub = 'Проверить после 16:00 по Минску';
-    } else if (reason != null) {
+      sub = reason == RestReason.possible
+          ? 'Проверить после 16:00 по Минску'
+          : 'Нет подтверждённого расписания';
+    } else if (sched != null && sched.slots.isEmpty) {
       title = 'Выходной';
       sub = 'Пар нет, можно отдохнуть';
-    } else if (sched == null || sched.slots.isEmpty) {
+    } else if (sched == null) {
       title = 'Расписания пока нет';
       sub = 'Расписание ещё не загружено';
     } else {

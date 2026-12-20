@@ -122,7 +122,8 @@ void main() {
     final y = tester.getTopLeft(title).dy;
     store.recordPublicationCheck(group, date, DateTime.utc(2026, 11, 17, 13));
     await tester.pumpAndSettle();
-    expect(find.text('Выходной'), findsOneWidget);
+    expect(find.text('Возможно, выходной'), findsOneWidget);
+    expect(find.text('Выходной'), findsNothing);
     expect(tester.getTopLeft(title).dy, y);
     store.putSchedule(
       DaySchedule(
@@ -134,6 +135,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Выходной'), findsNothing);
+    expect(find.text('Возможно, выходной'), findsNothing);
     expect(find.text('История'), findsWidgets);
     expect(store.missingPublication(group, date), isNull);
   });

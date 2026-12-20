@@ -231,7 +231,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
       final status = switch (state?.status) {
         null => 'Загрузка…',
         DayStatus.dayOff =>
-          state?.reason == RestReason.possible
+          state?.reason != null
               ? 'Возможно, выходной'
               : 'Выходной',
         DayStatus.noGroup => 'Группа не найдена',
