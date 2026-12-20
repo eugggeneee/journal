@@ -339,6 +339,18 @@ class AppStore extends ChangeNotifier {
         'tasks': tasks.map((t) => t.toJson()).toList(),
       };
 
+  // Передаём только неизменяемые записи и снимок настроек, без хранилища.
+  static String _encodeJournal((Map<String, dynamic>, List<Grade>, List<Absence>, List<DayMark>, List<Task>) data) =>
+      jsonEncode({
+        'app': _kBackupId,
+        'version': 3,
+        'settings': data.$1,
+        'grades': data.$2,
+        'absences': data.$3,
+        'marks': data.$4,
+        'tasks': data.$5,
+      });
+
   bool _dataDirty = false;
   Future<bool>? _writingData;
   bool _saveFailed = false;
@@ -362,7 +374,14 @@ class AppStore extends ChangeNotifier {
     do {
       _dataDirty = false;
       try {
-        stored = await _prefs.setString(_kData, jsonEncode(exportMap()));
+        final large = grades.length + tasks.length + marks.length + absences.length >= 5000;
+        final text = large
+            ? await compute(_encodeJournal, (
+                settings.toJson(), List.of(grades), List.of(absences),
+                List.of(marks), List.of(tasks),
+              ), debugLabel: 'journal_snapshot')
+            : jsonEncode(exportMap());
+        stored = await _prefs.setString(_kData, text);
       } catch (_) {
         stored = false;
       }
@@ -500,7 +519,7 @@ class AppStore extends ChangeNotifier {
     if (grades.isEmpty) return null;
     final sorted = [...grades]..sort((a, b) {
         final c = a.date.compareTo(b.date);
-        return c != 0 ? c : a.id.compareTo(b.id);
+        return c != 0 ? c : compareGradeIds(a.id, b.id);
       });
     return sorted.last.subject;
   }

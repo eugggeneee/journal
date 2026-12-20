@@ -163,6 +163,9 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
           lightDynamic?.harmonized(),
           darkDynamic?.harmonized(),
         );
+        // Новый набор динамических цветов создаёт новую область кэша.
+        Object? lastAppearance;
+        MaterialApp? app;
         return ListenableBuilder(
           listenable: store,
           builder: (context, _) {
@@ -172,7 +175,14 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
             Haptics.enabled = store.settings.haptics;
             Motion.level = store.settings.motion;
             final color = store.settings.themeColor;
-            return MaterialApp(
+            final appearance = (
+              color, store.settings.themeMode, store.settings.oled,
+              store.settings.followThemeIcon, store.settings.motion, store.saveFailed,
+              _foreground, context.reduceMotion,
+            );
+            if (lastAppearance == appearance && app != null) return app!;
+            lastAppearance = appearance;
+            return app = MaterialApp(
               title: 'Journal',
               debugShowCheckedModeBanner: false,
               locale: const Locale('ru'),
