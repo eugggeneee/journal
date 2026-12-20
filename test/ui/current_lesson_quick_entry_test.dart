@@ -269,6 +269,26 @@ void main() {
     },
   );
 
+  for (final manual in [true,false]) {
+    testWidgets('переключение типа из будущей пары, ручной срок $manual', (tester) async {
+      final future=addDays(today(),4);
+      await open(tester,(context)=>showTaskSheet(context,lessonDate:future,lesson:1));
+      await tester.enterText(find.byType(TextField),'Дело');
+      await tester.pumpAndSettle();
+      if(manual) {
+        await tester.tap(find.text('Завтра'));
+        await tester.pumpAndSettle();
+      }
+      for(final title in ['Заметка','Домашнее задание','Заметка']){
+        await tester.tap(find.text(title).last);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Сохранить'));
+      await tester.pumpAndSettle();
+      expect(store.tasks.single.due,manual?addDays(today(),1):future);
+    });
+  }
+
   testWidgets('generic homework retains the normal due-date default', (
     tester,
   ) async {

@@ -85,10 +85,22 @@ class _TaskFormState extends State<_TaskForm> {
     return minutes;
   }
 
+  bool _manualDue = false;
+
+  void _setDue(DateTime value) => setState(() {
+    _manualDue = true;
+    due = value;
+  });
+
+  void _setKind(bool value) => setState(() {
+    homework = value;
+    if (widget.edit == null && !_manualDue) due = _defaultDue();
+  });
+
   DateTime _defaultDue() {
     final base = widget.inferredLesson ? today() : widget.lessonDate ?? today();
     // Домашнее задание обычно сдают к следующему дню, заметка («принести тетрадь») нужна к самой паре.
-    return widget.homework
+    return homework
         ? addDays(base.isBefore(today()) ? today() : base, 1)
         : (base.isBefore(today()) ? today() : base);
   }
@@ -243,13 +255,13 @@ class _TaskFormState extends State<_TaskForm> {
               label: 'Домашнее задание',
               icon: Icons.menu_book_rounded,
               selected: homework,
-              onTap: () => setState(() => homework = true),
+              onTap: () => _setKind(true),
             ),
             ChoiceTag(
               label: 'Заметка',
               icon: Icons.sticky_note_2_rounded,
               selected: !homework,
-              onTap: () => setState(() => homework = false),
+              onTap: () => _setKind(false),
             ),
           ],
         ),
@@ -262,19 +274,19 @@ class _TaskFormState extends State<_TaskForm> {
               label: 'Сегодня',
               icon: Icons.today_rounded,
               selected: sameDay(due, t),
-              onTap: () => setState(() => due = t),
+              onTap: () => _setDue(t),
             ),
             ChoiceTag(
               label: 'Завтра',
               icon: Icons.event_rounded,
               selected: sameDay(due, addDays(t, 1)),
-              onTap: () => setState(() => due = addDays(t, 1)),
+              onTap: () => _setDue(addDays(t, 1)),
             ),
             ChoiceTag(
               label: 'Через неделю',
               icon: Icons.date_range_rounded,
               selected: sameDay(due, addDays(t, 7)),
-              onTap: () => setState(() => due = addDays(t, 7)),
+              onTap: () => _setDue(addDays(t, 7)),
             ),
             ChoiceTag(
               label: custom
@@ -284,7 +296,7 @@ class _TaskFormState extends State<_TaskForm> {
               selected: custom,
               onTap: () async {
                 final d = await pickDay(context, due);
-                if (mounted && d != null) setState(() => due = dateOnly(d));
+                if (mounted && d != null) _setDue(dateOnly(d));
               },
             ),
           ],

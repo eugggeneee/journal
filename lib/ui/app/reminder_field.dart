@@ -61,12 +61,12 @@ class ReminderField extends StatelessWidget {
                     'За $m мин до пары',
                     icon: Icons.alarm_rounded,
                   ),
-            MenuOption(
+            if (mark || !dateOnly(day).isBefore(today())) MenuOption(
               0,
               mark ? 'Сегодня вечером' : 'В день срока',
               icon: Icons.today_rounded,
             ),
-            MenuOption(
+            if (mark || dateOnly(day).isAfter(today())) MenuOption(
               1,
               mark ? 'Завтра утром' : 'Накануне',
               icon: Icons.schedule_rounded,
@@ -102,7 +102,7 @@ class ReminderField extends StatelessWidget {
               return;
             }
             final date = mode == 2
-                ? await pickDay(context, at ?? day)
+                ? await pickDay(context, (at ?? day).isBefore(today()) ? today() : at ?? day)
                 : mark
                 ? addDays(today(), mode)
                 : addDays(day, -mode);

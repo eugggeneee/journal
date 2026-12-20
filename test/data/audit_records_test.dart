@@ -90,6 +90,17 @@ void main() {
     store.tasks[0] = Task(id: 't', text: '${value}я', due: day);
     expect(store.exportJson, throwsFormatException);
   });
+  test('при одном времени суффикс 10 следует за 9', () {
+    store.saveGrade(
+      Grade(id: '123456-10', date: day, subject: 'Десятая', value: 9),
+    );
+    store.saveGrade(
+      Grade(id: '123456-9', date: day, subject: 'Девятая', value: 8),
+    );
+    expect(store.lastGradeSubject, 'Десятая');
+    expect(compareGradeIds('old-a', 'old-b'), lessThan(0));
+  });
+
   test('старый день остаётся при переполнении', () async {
     for (int i = 0; i <= AppStore.maxCached; i++) {
       store.putSchedule(

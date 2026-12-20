@@ -53,6 +53,14 @@ void main() {
     );
   });
   tearDown(() => store.dispose());
+  test('пустой журнал отличается от выполненного списка', () {
+    WidgetCards cards() => widgetTimeline(store, day).first['cards'] as WidgetCards;
+    store.tasks.clear();
+    expect(cards()['tasks']![2], 'Нет заданий');
+    store.tasks.add(Task(id:'done',text:'тест',due:day,done:true));
+    expect(cards()['tasks']![2], 'Всё сделано');
+  });
+
   test('Больше контента сохраняет приватность и диапазоны звонков', () async {
     store.setWidgets(more: true, rooms: false);
     final frame = widgetTimeline(store, day).first['cards'] as WidgetCards;

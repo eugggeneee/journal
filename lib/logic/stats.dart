@@ -32,7 +32,7 @@ class GradeStats {
     if (grades.isEmpty) return GradeStats._(0, null, const [], dist);
     final sorted = [...grades]..sort((a, b) {
         final c = a.date.compareTo(b.date);
-        return c != 0 ? c : a.id.compareTo(b.id);
+        return c != 0 ? c : compareGradeIds(a.id, b.id);
       });
     final by = <String, List<Grade>>{};
     var sum = 0;

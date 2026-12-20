@@ -488,6 +488,21 @@ class _AbsenceFormState extends State<_AbsenceForm> {
     return (s == null || s.slots.isEmpty) ? null : s;
   }
 
+  bool _manualSubject = false;
+
+  void _selectSlot(DateTime day, int number) {
+    final original = _schedule()?.slots.where((s) => s.number == lesson).firstOrNull;
+    if (subject.isNotEmpty && (original == null || !original.subjects.contains(subject))) {
+      _manualSubject = true;
+    }
+    setState(() {
+      date = day;
+      lesson = number;
+      final hit = _schedule()?.slots.where((s) => s.number == number).firstOrNull;
+      if (!_manualSubject && hit != null) subject = hit.subject;
+    });
+  }
+
   bool get _canSave => subject.isNotEmpty || widget.edit != null;
 
   Future<void> _save() async {
@@ -618,7 +633,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
       footer: compact ? null : actions,
       children: [
         FieldLabel('Дата', trailing: dayCaption(date), top: 8),
-        DayChips(date: date, onChanged: (d) => setState(() => date = d)),
+        DayChips(date: date, onChanged: (d) => _selectSlot(d, lesson)),
         const FieldLabel('Пара'),
         LayoutBuilder(
           builder: (context, box) {
@@ -639,12 +654,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
                     selected: lesson == n,
                     tone: neutralTone(context),
                     accent: cs.primary,
-                    onTap: () => setState(() {
-                      lesson = n;
-                      final hit = sched?.slots.where((s) => s.number == n);
-                      if (hit != null && hit.isNotEmpty)
-                        subject = hit.first.subject;
-                    }),
+                    onTap: () => _selectSlot(date, n),
                   ),
               ],
             );
@@ -662,8 +672,10 @@ class _AbsenceFormState extends State<_AbsenceForm> {
         SubjectPicker(
           selected: subject,
           suggested: suggested,
-          onSelect: (s) => setState(() => subject = s),
+          onSelect: (s) => setState(() { _manualSubject = true; subject = s; }),
         ),
+        if (lesson > 0 && sched != null && sched.slots.any((s) => s.number == lesson && !s.subjects.contains(subject)))
+          Text('Предмет отличается от расписания. Проверьте выбор перед сохранением.'),
         const FieldLabel('Сколько часов'),
         _AbsenceHours(
           hours: hours,

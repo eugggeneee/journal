@@ -157,6 +157,7 @@ class WidgetSync {
           store.missingPublication(settings.group, date),
           store.bellProfileFor(date),
         ],
+        store.tasks.isEmpty,
         for (final task in store.tasks)
           if (!task.done)
             (task.id, task.due, store.widgetPrivate ? task.text : null),

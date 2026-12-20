@@ -26,6 +26,8 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   final _arrivals = FreshTracker();
   final _projection = RecordProjection<Task, _TaskRecords>();
   _TaskSections? _tracked;
+  String? _subject;
+  bool _hideDone = false;
 
   @override
   void initState() {
@@ -52,10 +54,14 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final cs = context.cs;
-    final records = _projection.read(store.tasks, _TaskRecords.new);
+    final subjects = store.tasks.map((t) => t.subject).where((s) => s.isNotEmpty).toSet().toList()..sort();
+    final filtered = _subject != null || _hideDone;
+    final source = filtered ? store.tasks.where((t) =>
+        (!_hideDone || !t.done) && (_subject == null || t.subject == _subject)).toList() : store.tasks;
+    final records = _projection.read(source, _TaskRecords.new);
     final sections = records.sections(today());
     final open = records.open;
-    final empty = records.source.isEmpty;
+    final empty = store.tasks.isEmpty;
     if (!identical(_tracked, sections)) {
       _tracked = sections;
       _arrivals.sync(sections.rows.keys);
@@ -79,10 +85,30 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
               'Задания',
               subtitle: empty
                   ? 'Заданий пока нет'
+                  : source.isEmpty
+                  ? 'Нет совпадений'
                   : open.isEmpty
                   ? 'Всё сделано'
                   : '${open.length} ${plural(open.length, 'невыполненное', 'невыполненных', 'невыполненных')}',
             ),
+            if (!empty || filtered)
+              SliverToBoxAdapter(
+                child: Wrap(spacing: 8, children: [
+                  if (subjects.isNotEmpty)
+                    PopupMenuButton<String>(
+                      tooltip: 'Фильтр по предмету',
+                      onSelected: (subject) => setState(() => _subject = subject),
+                      itemBuilder: (_) => [for (final s in subjects) PopupMenuItem(value: s, child: Text(s))],
+                      child: Padding(padding: const JournalInsets.all(12), child: Text(_subject ?? 'Все предметы')),
+                    ),
+                  if (_hideDone || store.tasks.any((t) => t.done))
+                    FilterChip(label: const Text('Только невыполненные'), selected: _hideDone,
+                      onSelected: (value) => setState(() => _hideDone = value)),
+                  if (filtered)
+                    TextButton(onPressed: () => setState(() { _subject = null; _hideDone = false; }),
+                      child: const Text('Сбросить фильтр')),
+                ]),
+              ),
             if (empty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -92,7 +118,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                   icon: Icons.task_alt_rounded,
                   shape: JournalShape.cookie,
                   eyebrow: 'Список пуст',
-                  title: 'Всё сделано',
+                  title: 'Добавьте первое задание',
                   message: 'Добавляйте домашние задания и заметки со сроком — они появятся на главной.',
                   action: FilledButton.icon(
                     icon: const Icon(Icons.add_rounded),

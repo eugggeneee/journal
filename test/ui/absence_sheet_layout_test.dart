@@ -105,6 +105,23 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
+  for (final manual in [true, false]) {
+    testWidgets('предмет после смены даты пропуска, ручной выбор $manual', (tester) async {
+      final other = addDays(date,-1);
+      store.putSchedule(DaySchedule(date:other,group:'ИС-31',fetchedAt:date,slots:const [
+        LessonSlot(number:1,entries:[LessonEntry(subject:'Химия',room:'',teacher:'')]),
+      ]));
+      final original=Absence(id:'id', date:date, lesson:1, subject:manual?'Биология':'История',hours:2);
+      store.saveAbsence(original);
+      await open(tester,(context)=>showAbsenceForm(context,edit:original));
+      await reveal(tester,find.text('Вчера'));
+      await tester.tap(find.text('Вчера'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SubjectPicker>(find.byType(SubjectPicker)).selected,manual?'Биология':'Химия');
+      expect(find.textContaining('Предмет отличается'),manual?findsOneWidget:findsNothing);
+    });
+  }
+
   testWidgets('перенос на занятую пару: отказ, подтверждение и отмена', (tester) async {
     final yesterday = addDays(date, -1);
     final original = Absence(

@@ -15,6 +15,7 @@ import '../../logic/schedule/day_rules.dart';
 import '../app/scope.dart';
 import '../app/widget_sync.dart';
 import '../grades/grade_sheet.dart';
+import '../grades/subject_page.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
@@ -453,7 +454,18 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
               final background = pulling ? heroColor : bodyColor;
               return AnnotatedRegion<SystemUiOverlayStyle>(
                 value: overlayForSurface(background),
-                child: ColoredBox(color: background, child: child),
+                child: ColoredBox(
+                  color: background,
+                  child: Stack(fit: StackFit.expand, children: [
+                    if (child != null) child,
+                    if (_scroll.hasClients && _scroll.offset > 0 && MediaQuery.paddingOf(context).top > 0)
+                      Positioned(
+                        top: 0, left: 0, right: 0,
+                        height: MediaQuery.paddingOf(context).top,
+                        child: IgnorePointer(child: ColoredBox(color: background)),
+                      ),
+                  ]),
+                ),
               );
             },
             child: ScrollConfiguration(
@@ -980,7 +992,7 @@ class _Week extends StatelessWidget {
   }
 }
 
-/// Последние отметки: три записи, нажатие открывает вкладку «Отметки». Без отметок: приглашение добавить первую.
+/// Последние отметки: три записи, нажатие открывает предмет. Без отметок: приглашение добавить первую.
 class _Recent extends StatelessWidget {
   const _Recent({required this.store, required this.onTab});
   final AppStore store;
@@ -1006,7 +1018,7 @@ class _Recent extends StatelessWidget {
     final list = [...store.grades]
       ..sort((a, b) {
         final c = b.date.compareTo(a.date);
-        return c != 0 ? c : b.id.compareTo(a.id);
+        return c != 0 ? c : compareGradeIds(b.id, a.id);
       });
     final shown = list.take(3).toList();
     return Column(
@@ -1021,7 +1033,9 @@ class _Recent extends StatelessWidget {
           SegmentCard(
             index: i,
             count: shown.length,
-            onTap: () => onTab(2),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => SubjectPage(subject: shown[i].subject),
+            )),
             child: JournalRow(
               padding: const JournalInsets.symmetric(
                 horizontal: 12,

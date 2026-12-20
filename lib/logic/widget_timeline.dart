@@ -43,7 +43,7 @@ WidgetCards _summary(AppStore store, DateTime day, List<Task> open, DateTime stu
     'tasks': [
       'Задания',
       '${open.length}',
-      late > 0 ? 'Просрочено: $late' : 'На завтра: $due',
+      open.isEmpty ? (store.tasks.isEmpty ? 'Нет заданий' : 'Всё сделано') : late > 0 ? 'Просрочено: $late' : 'На завтра: $due',
       if (totals) ...[
         'На сегодня · ${todayTasks.length}',
         if (late > 0) 'На завтра · $due',
@@ -136,7 +136,7 @@ WidgetCards _grades(AppStore store) {
   final recent = [...store.grades]
     ..sort((a, b) {
       final date = b.date.compareTo(a.date);
-      return date != 0 ? date : b.id.compareTo(a.id);
+      return date != 0 ? date : compareGradeIds(b.id, a.id);
     });
   final entries = [
     for (final g in recent.take(5)) '${g.value}  ·  ${_short(g.subject)}',
