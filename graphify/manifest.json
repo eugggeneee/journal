@@ -1,6 +1,6 @@
 {
-  "commit": "eca8e4b82adda1a20df67f3fd117b5fc7bf5df19",
-  "date": "2026-12-20T10:15:17Z",
+  "commit": "62fcc42949f4bc066c035af77adc508d9212cb9f",
+  "date": "2026-12-20T14:47:38Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -89,7 +89,7 @@
     ".github/workflows/widgetkit.yml": "5f60daabdb1654014b8ba4845c24f73d1d7296cd",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
     "AGENTS.md": "fd1422607b63d6d4f65982f9759376056d72abe5",
-    "CHANGELOG.md": "abf8f8dcc166231f56dcafd568186b2ad687d72d",
+    "CHANGELOG.md": "7c9a51a16ec4d254debcee0b60cc5141e9c30a32",
     "CONTRIBUTING.md": "002cf6f9aa90a7b80e983c72160449918d36792c",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "README.md": "bc60d7cfa937b7a415f93264a832eae578f700db",
@@ -529,8 +529,9 @@
     "lib/core/haptics.dart": "35c053ec9671f3941fa0d438d93d704fdfbf9fff",
     "lib/core/palette.dart": "f60b5cdf54ba678a62786f002b25717621eba78c",
     "lib/core/palette_choices.dart": "ac8a9d84ce5da43bcd4eb7ac63d6d70da2482486",
+    "lib/data/journal_encoder.dart": "a097199be43fbde62042522febd6b00d6c1c8554",
     "lib/data/models.dart": "6b76c1a477f8994b025924d69ea7de87543af910",
-    "lib/data/store.dart": "6defe15956e1e111a61ee32b713ee89795603781",
+    "lib/data/store.dart": "6a1a4fd93938635f56de028305da5029f863a09a",
     "lib/data/task_index.dart": "59b01ac2e4c70b4a7acf53c867fc2dba8296d221",
     "lib/logic/bells.dart": "4d8898bb6f7d458960d644a0672e6ff86f255998",
     "lib/logic/bounded_http.dart": "1db60c48ca6a23328bb695556a8804f1e403808e",
@@ -735,7 +736,7 @@
     "test/data/backup_input_test.dart": "0859ce3a4daf306916c1383c24dd01607d210b67",
     "test/data/beta17_upgrade_test.dart": "726d990519591f097a7f48f1df5ebd18f2e4bdfb",
     "test/data/schedule_cache_write_order_test.dart": "b0bb97a53cdb5deedd38a439ad06d63dfa32cbf8",
-    "test/data/serialization_cost_test.dart": "654f21ba52bc6dca87d195c6c790a2f24020656e",
+    "test/data/serialization_cost_test.dart": "25b54701eaa2e19992681acb1035cba6a20e0bc4",
     "test/data/settings_test.dart": "e01def81d022ca601bd0b3bdeb8307c08d65b0b3",
     "test/data/store_test.dart": "8e8400e4225b9f642b3f1eead2f8087c0f5dc61b",
     "test/fixtures/PODNAM_30_10.htm": "0c96cffe5962e8713805a8bd54302a5f279e6041",
@@ -845,6 +846,6 @@
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6",
     "test/ui/widget_route_notification_test.dart": "289c646e51c50e8b5cad3993df55433223b7b95a"
   },
-  "treeSHA256": "775b34944056002ccf3631e646b70d3d7eb610868c456935c77ad47f028fa4d5",
-  "graphSHA256": "2de907cc9be31bc49c45a0f25659cedc2bd438fa4756047fe4af65dbc8afa058"
+  "treeSHA256": "45004246552081ca6c15f95f3ee62c3a20fb38d42436dd256b4bedf53b9ee87b",
+  "graphSHA256": "4eeecd39134174fa9d4cc126883ef3d88ad40d11557079f0adb7bb99c6445e89"
 }
