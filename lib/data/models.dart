@@ -682,3 +682,20 @@ class Settings {
 
 int _idCounter = 0;
 String newId() => '${journalNow().microsecondsSinceEpoch}-${_idCounter++}';
+
+
+/// Числовой суффикс сравнивается внутри одной временной метки.
+/// Идентификаторы старых форматов упорядочены лексикографически.
+int compareGradeIds(String a, String b) {
+  (String, int) parts(String id) {
+    final split = id.lastIndexOf('-');
+    if (split < 1 || int.tryParse(id.substring(0, split)) == null) return (id, -1);
+    final suffix = int.tryParse(id.substring(split + 1));
+    return suffix == null ? (id, -1) : (id.substring(0, split), suffix);
+  }
+  final left = parts(a), right = parts(b);
+  final prefix = left.$1.compareTo(right.$1);
+  if (prefix != 0) return prefix;
+  final counter = left.$2.compareTo(right.$2);
+  return counter == 0 ? a.compareTo(b) : counter;
+}

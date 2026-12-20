@@ -61,7 +61,7 @@ Future<AppStore> _mount(
   debugDefaultTargetPlatformOverride = platform;
   // ignore: invalid_use_of_visible_for_testing_member
   SharedPreferences.setMockInitialValues({
-    'data_v1': '{"version":3,"settings":{"followThemeIcon":false}}',
+    'data_v1': '{"app":"journal","version":3,"settings":{"followThemeIcon":false},"grades":[],"absences":[],"marks":[],"tasks":[]}',
     'release.checked': DateTime.now().millisecondsSinceEpoch,
   });
   tester.view.devicePixelRatio = 1;
@@ -224,7 +224,8 @@ void main() {
         expect(find.byType(NavigationRail), findsNothing);
         if (landscape) {
           expect(find.byType(NavigationBar), findsNothing);
-          expect(tester.getSize(_key('compact-phone-rail')).width, 56);
+          expect(tester.getSize(_key('compact-phone-rail')).width, 168);
+          expect(find.descendant(of: _key('compact-phone-rail'), matching: find.text('Расписание')), findsOneWidget);
           for (var index = 0; index < 4; index++) {
             expect(destination(index).hitTestable(), findsOneWidget);
           }
@@ -234,8 +235,8 @@ void main() {
           final secondary = tester.getRect(_key('home-overview-pane'));
           expect(primary.right + 1, closeTo(secondary.left, .01));
           expect(primary.top, secondary.top);
-          expect(primary.left, greaterThanOrEqualTo(56));
-          expect(secondary.right - primary.left, closeTo(1120, .01));
+          expect(primary.left, greaterThanOrEqualTo(168));
+          expect(secondary.right - primary.left, closeTo(size.width - 168, .01));
         } else {
           expect(find.byType(NavigationDestination), findsNWidgets(4));
           expect(_key('compact-phone-rail'), findsNothing);

@@ -67,7 +67,7 @@ void _visibleActions(
   required Size size,
   required FakeViewPadding safe,
 }) {
-  final footer = find.widgetWithText(FilledButton, 'Продолжить');
+  final footer = find.byKey(const ValueKey('onboarding-primary'));
   final footerTop = tester.getTopLeft(footer).dy;
   final verticalScroll = find
       .byWidgetPredicate(
@@ -108,7 +108,8 @@ void main() {
       );
       store.settings.confirmedBells.addAll([kBellWeek, kBellSat, kBellShort]);
       store.setThemeMode(2);
-      final next = find.widgetWithText(FilledButton, 'Продолжить');
+      await tester.pumpAndSettle();
+      final next = find.byKey(const ValueKey('onboarding-primary'));
       var undone = false;
       showUndo(
         ScaffoldMessenger.of(tester.element(next)),
@@ -184,7 +185,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       _visibleActions(tester, size: size, safe: safe);
-      expect(tester.widget<FilledButton>(next).onPressed, isNull);
+      expect(find.widgetWithText(FilledButton, 'Выбрать группу').hitTestable(), findsOneWidget);
     });
     testWidgets('оба действия без прокрутки, 200%: $size', (tester) async {
       await _mount(tester, size: size, safe: safe, group: '101');
@@ -211,7 +212,7 @@ void main() {
     await tester.tap(find.byKey(_bellsKey));
     await tester.pumpAndSettle();
     expect(find.byType(BellsPage), findsNothing);
-    await tester.tap(find.byKey(_pickKey));
+    await tester.tap(find.widgetWithText(FilledButton, 'Выбрать группу'));
     await tester.pumpAndSettle();
     final search = find.byType(TextField);
     expect(search.hitTestable(), findsOneWidget);
@@ -231,6 +232,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.settings.group, '999');
     _visibleActions(tester, size: size, safe: safe);
-    expect(tester.widget<FilledButton>(next).onPressed, isNull);
+    expect(find.widgetWithText(FilledButton, 'Настроить звонки').hitTestable(), findsOneWidget);
   });
 }

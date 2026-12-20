@@ -24,7 +24,7 @@ import 'teacher_schedule_page.dart';
 
 /// Открывает выбранную дату из других вкладок.
 class ScheduleController extends ChangeNotifier {
-  DateTime selected = today();
+  DateTime selected = studyDay();
   void Function(DateTime)? _jump;
 
   /// День, который попросили открыть до того, как страница расписания построилась.
@@ -82,7 +82,7 @@ class _SchedulePageState extends State<SchedulePage>
   int? _requestedPage;
   int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
 
-  late DateTime _base = today();
+  late DateTime _base = studyDay();
   late final PageController _pc = PageController(
     keepPage: false,
     initialPage: _back,
@@ -131,14 +131,14 @@ class _SchedulePageState extends State<SchedulePage>
   void _scheduleMidnight() {
     _midnight?.cancel();
     final now = journalNow();
-    _midnight = Timer(addDays(now, 1).difference(now), () {
+    _midnight = Timer(untilStudyMidnight(now), () {
       _updateDate();
       _scheduleMidnight();
     });
   }
 
   void _updateDate() {
-    final current = today();
+    final current = studyDay();
     if (sameDay(_base, current)) return;
     final followedToday = sameDay(_selected, _base);
     setState(() => _base = current);
@@ -274,25 +274,25 @@ class _SchedulePageState extends State<SchedulePage>
         slots.isNotEmpty &&
         slots.every((s) => store.absenceFor(date, s.number) != null);
     final options = <(String, IconData, String, VoidCallback)>[
-      if (!sameDay(date, today()))
-        ('Сегодня', Icons.today_rounded, 'Переход', () => _jumpTo(today())),
+      if (!sameDay(date, studyDay()))
+        ('Сегодня', Icons.today_rounded, 'Переход', () => _jumpTo(studyDay())),
       (
         'Добавить отметку',
         Icons.star_outline_rounded,
-        'На выбранную дату',
+        'Записи дня',
         () => showGradeSheet(context, date: date),
       ),
       (
         'Пометка на день',
         Icons.bookmark_add_outlined,
-        'На выбранную дату',
+        'Записи дня',
         () => showMarkSheet(context, date, edit: mark),
       ),
       if (slots.isNotEmpty)
         (
           allAbsent ? 'Снять пропуски за день' : 'Отметить пропуск всего дня',
           Icons.event_busy_outlined,
-          'На выбранную дату',
+          'Записи дня',
           () => toggleWholeDay(context, store, date, slots),
         ),
       (
@@ -300,31 +300,31 @@ class _SchedulePageState extends State<SchedulePage>
             ? 'Вернуть обычные звонки'
             : 'Сокращённый день',
         Icons.timelapse_rounded,
-        'На выбранную дату',
+        'Записи дня',
         () => toggleShortDay(context, store, date),
       ),
       (
         'Звонки на этот день',
         Icons.notifications_none_rounded,
-        'На выбранную дату',
+        'Записи дня',
         () => showBellsSheet(context, date),
       ),
       (
         store.settings.weekView ? 'Показать день' : 'Показать неделю',
         Icons.view_week_outlined,
-        'Расписание',
+        'Вид и данные',
         () => store.setWeekView(!store.settings.weekView),
       ),
       (
         'Обновить расписание',
         Icons.refresh_rounded,
-        'Расписание',
+        'Вид и данные',
         () => setState(() => _refresh++),
       ),
       (
         'Сменить группу',
         Icons.groups_outlined,
-        'Расписание',
+        'Вид и данные',
         () => openGroupPicker(context),
       ),
     ];
@@ -341,9 +341,29 @@ class _SchedulePageState extends State<SchedulePage>
         for (var i = 0; i < options.length; i++) ...[
           if (i > 0 && options[i].$3 != options[i - 1].$3)
             const PopupMenuDivider(),
+          if (options[i].$3 != 'Переход' && (i == 0 || options[i].$3 != options[i-1].$3))
+            PopupMenuItem<int>(
+              enabled: false, height: 32,
+              child: Semantics(header: true, child: Text(options[i].$3, style: context.tt.labelMedium)),
+            ),
           PopupMenuItem(
             value: i,
-            child: Row(
+            child: options[i].$2 == Icons.refresh_rounded
+                ? Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding: const JournalInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: context.cs.secondaryContainer,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(children: [
+                      Icon(Icons.refresh_rounded, color: context.cs.onSecondaryContainer),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(options[i].$1,
+                        style: context.tt.labelLarge?.copyWith(color: context.cs.onSecondaryContainer))),
+                    ]),
+                  )
+                : Row(
               children: [
                 Icon(
                   options[i].$2,

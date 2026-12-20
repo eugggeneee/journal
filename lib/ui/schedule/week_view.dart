@@ -43,18 +43,21 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
 
   @override
   void dispose() {
+    _marker.dispose();
     _horizontal.dispose();
     super.dispose();
   }
 
   (DateTime, String, int)? _request;
   late DateTime _clock = journalNow();
+  static int _minuteOf(DateTime time) => time.hour * 60 + time.minute;
+  late final _marker = ValueNotifier(_minuteOf(minskClock(_clock)));
   int _generation = 0;
   DateTime get monday => addDays(widget.selected, 1 - widget.selected.weekday);
 
   @override
   Duration? nextClockTick(DateTime now) {
-    final day = dayDiff(now, monday);
+    final day = dayDiff(minskClock(now), monday);
     return day >= -1 && day < 7 ? Motion.weekTick : null;
   }
 
@@ -74,10 +77,21 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
         }, onError: (Object _) {});
       }
     }
-    if (!sameDay(_clock, now) ||
-        _clock.hour != now.hour ||
-        _clock.minute != now.minute) {
-      setState(() => _clock = now);
+    final previous = minskClock(_clock);
+    final current = minskClock(now);
+    _clock = now;
+    final before = _minuteOf(previous);
+    final after = _minuteOf(current);
+    if (sameDay(previous, current) && before == after) return;
+    _marker.value = after;
+    // Only a new school day or a change in the active lessons affects cells.
+    bool active(BellSlot bell, int minute) =>
+        minute >= bell.start && minute < bell.end;
+    if (!sameDay(previous, current) ||
+        StoreScope.of(context).bellProfileFor(dateOnly(current)).slots.values.any(
+          (bell) => active(bell, before) != active(bell, after),
+        )) {
+      setState(() {});
     }
   }
 
@@ -129,7 +143,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final cs = context.cs;
-    final now = _clock;
+    final now = minskClock(_clock);
     final days = List.generate(7, (i) => addDays(monday, i));
     final todayIndex = days.indexWhere((d) => sameDay(d, now));
     final minute = now.hour * 60 + now.minute;
@@ -177,6 +191,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
         : ((bells.map((b) => b.end).reduce(math.max) + 59) ~/ 60) * 60;
     final scale = 1.35 * MediaQuery.textScalerOf(context).scale(12) / 12;
     final height = (end - start) * scale;
+    late final tasks = store.taskIndex;
     Widget dayColumn(int i) => Expanded(
       child: SizedBox(
         height: height,
@@ -190,6 +205,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                   top: (bell.start - start) * scale,
                   height: math.max(1, bell.minutes * scale - 2),
                   child: _WeekEvent(
+                    taskCount: tasks.count(days[i], slot.number),
                     date: days[i],
                     slot: slot,
                     darker: darker[i].contains(slot.number),
@@ -215,16 +231,16 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
       final status = switch (state?.status) {
         null => 'Загрузка…',
         DayStatus.dayOff =>
-          state?.reason == RestReason.possible
+          state?.reason != null
               ? 'Возможно, выходной'
               : 'Выходной',
-        DayStatus.noGroup => 'Нет пар',
-        DayStatus.notPublished => 'Нет расписания',
+        DayStatus.noGroup => 'Группа не найдена',
+        DayStatus.notPublished => 'Не опубликовано',
         DayStatus.archiveUnavailable => 'Архив недоступен',
         DayStatus.offline => 'Нет сети',
         DayStatus.error => 'Ошибка загрузки',
         DayStatus.ok =>
-          state?.note?.startsWith('Нет сети') == true ? 'Нет сети · кэш' : null,
+          state?.note?.startsWith('Нет сети') == true ? 'Нет сети · кэш' : state?.fromCache == true && state?.note != null ? 'Сохранённое расписание' : null,
       };
       Widget entry(String label, VoidCallback tap, {Color? background}) =>
           Padding(
@@ -277,6 +293,8 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
       padding: const JournalInsets.symmetric(horizontal: 12),
       child: Column(
         children: [
+          if (MediaQuery.sizeOf(context).width <= 420)
+            Text('Листайте дни по горизонтали', style: context.tt.labelSmall),
           Row(
             children: [
               IconButton(
@@ -447,13 +465,17 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                                         ),
                                       )
                                   else
-                                    CalendarBand(
-                                      start: start,
-                                      end: end,
-                                      columns: 7,
-                                      minute: minute,
-                                      todayColumn: todayIndex,
-                                      pixelsPerMinute: scale,
+                                    ValueListenableBuilder<int>(
+                                      valueListenable: _marker,
+                                      builder: (context, value, grid) => CalendarBand(
+                                        start: start,
+                                        end: end,
+                                        columns: 7,
+                                        minute: value,
+                                        todayColumn: todayIndex,
+                                        pixelsPerMinute: scale,
+                                        child: grid!,
+                                      ),
                                       child: Row(
                                         children: [
                                           for (var i = 0; i < 7; i++)
@@ -493,7 +515,7 @@ class _WeekPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final isToday = sameDay(date, today());
+    final isToday = sameDay(date, studyDay());
     return Semantics(
       button: true,
       selected: selected,
@@ -671,12 +693,14 @@ class _WeekGridEvent extends StatelessWidget {
 
 class _WeekEvent extends StatelessWidget {
   const _WeekEvent({
+    required this.taskCount,
     required this.date,
     required this.slot,
     required this.store,
     required this.live,
     required this.darker,
   });
+  final int taskCount;
   final DateTime date;
   final LessonSlot slot;
   final AppStore store;
@@ -688,7 +712,6 @@ class _WeekEvent extends StatelessWidget {
     final bell = store.bellFor(date, slot.number)!;
     final absence = store.absenceFor(date, slot.number);
     final mark = store.markFor(date, slot.number);
-    final tasks = store.tasksForLesson(date, slot.number);
     final name = slot.subjects.join(' / ');
     final time = shortRange(bell.start, bell.end);
     final rooms = slot.entries
@@ -706,7 +729,7 @@ class _WeekEvent extends StatelessWidget {
       if (rooms.isNotEmpty) rooms,
       if (mark != null) mark.label,
       if (absence != null) absence.excused ? 'По уважительной' : 'Пропуск',
-      if (tasks.isNotEmpty) 'Заданий: ${tasks.length}',
+      if (taskCount > 0) 'Заданий: $taskCount',
     ];
     return MotionChange(
       value: (name, Object.hashAll(details)),

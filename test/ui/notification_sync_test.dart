@@ -92,6 +92,24 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
   });
 
+  testWidgets('тема и отметка не перечитывают очередь уведомлений', (t) async {
+    store.setAlerts(tasks: true);
+    sync.start();
+    await t.pump();
+    expect(queue, hasLength(1));
+    calls.clear();
+    store.setThemeMode(2);
+    await t.pump();
+    store.saveGrade(Grade(id: '1', subject: 'Алгебра', value: 9, date: today()));
+    await t.pump();
+    expect(calls.where((c) => c.method == 'pendingNotificationRequests'), isEmpty);
+    granted = false;
+    sync.refresh();
+    await t.pump();
+    expect(queue, isEmpty);
+    expect(sync.status, AlertStatus.blocked);
+  });
+
   testWidgets(
     'Разрешение только по запросу, запуск из уведомления, перенос и отмена',
     (t) async {

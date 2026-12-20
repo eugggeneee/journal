@@ -22,7 +22,6 @@ import dev.fluttercommunity.workmanager.SharedPreferenceHelper
 import dev.fluttercommunity.workmanager.buildTaskInputData
 import org.json.JSONObject
 import java.util.Calendar
-import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -80,13 +79,8 @@ object WidgetRefresh {
 
     fun isDay(value: String) = datePattern.matches(value)
 
-    /** Match Flutter dateOnly(journalNow()) and the displayed widget date, not the auto-check window zone. */
-    fun dayFor(key: String, at: Calendar = Calendar.getInstance()): String {
-        val local = at.clone() as Calendar
-        if (key == "tomorrow") local.add(Calendar.DAY_OF_MONTH, 1)
-        return String.format(Locale.ROOT, "%04d-%02d-%02d", local.get(Calendar.YEAR),
-            local.get(Calendar.MONTH) + 1, local.get(Calendar.DAY_OF_MONTH))
-    }
+    fun dayFor(key: String, at: Calendar = Calendar.getInstance()): String =
+        StudyClock.dayFor(key, at.timeInMillis)
 
     private fun prefs(c: Context) = c.getSharedPreferences(STATUS_PREFS, Context.MODE_PRIVATE)
 

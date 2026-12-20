@@ -20,6 +20,34 @@ double _value(WidgetTester tester, String id) =>
     tester.widget<FractionallySizedBox>(_fill(id)).widthFactor!;
 
 void main() {
+  testWidgets('Шеврон семестра отражается ровно один раз в RTL', (tester) async {
+    var taps = 0;
+    for (final direction in TextDirection.values) {
+      for (final theme in Brightness.values) {
+        await tester.pumpWidget(MaterialApp(
+          theme: AppTheme.themeFor('auto', theme),
+          home: Directionality(
+            textDirection: direction,
+            child: Scaffold(body: LimitCounters(
+              monthHours: 4, semesterHours: 16,
+              semester: semesterFor(today(), {}),
+              onSemesterTap: () => taps++,
+            )),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        final arrow = find.descendant(of: _row('semester'), matching: find.byIcon(Icons.chevron_right_rounded));
+        expect(arrow, findsOneWidget);
+        expect(tester.widget<Icon>(arrow).icon!.matchTextDirection, isTrue);
+        expect(Directionality.of(tester.element(arrow)), direction);
+        expect(find.descendant(of: _row('month'), matching: find.byIcon(Icons.chevron_right_rounded)), findsNothing);
+        await tester.tap(arrow);
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(taps, 4);
+  });
+
   testWidgets('вкладка Пропуски: дорожки и карточка семестра в двух темах', (
     tester,
   ) async {

@@ -16,11 +16,14 @@ import 'ui/kit/animation/motion.dart';
 import 'ui/kit/foundation/journal_theme.dart';
 import 'ui/onboarding/onboarding.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/settings/settings_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  final store = await AppStore.load();
+  final (store, _) = await (
+    AppStore.load(),
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
+  ).wait;
   runApp(JournalApp(store: store, repo: ScheduleRepo(store)));
 }
 
@@ -50,7 +53,10 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _alerts = NotificationSync(store)..start();
-    _monitor = ScheduleMonitor(store,widget.repo,_alerts)..start();
+    _monitor = ScheduleMonitor(store, widget.repo, _alerts);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _monitor.start();
+    });
     WidgetsBinding.instance.addObserver(this);
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
     _lifecycle = AppLifecycleListener(
@@ -63,6 +69,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
         if (state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused ||
             state == AppLifecycleState.detached) {
+          store.flushData();
           store.flushScheduleCache();
         }
         final foreground = _isForeground(state);
@@ -113,7 +120,29 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
             repo: widget.repo,
             alerts: _alerts,
             retryWidgets: () => _widgets.retry(store),
-            child: child ?? const SizedBox.shrink(),
+            child: Column(
+              children: [
+                Expanded(child: child ?? const SizedBox.shrink()),
+                if (store.saveFailed)
+                  Material(
+                    color: context.cs.errorContainer,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(children: [
+                          Expanded(child: Semantics(
+                            liveRegion: true,
+                            child: Text('Изменения не сохранены. Повторите запись.',
+                              style: TextStyle(color: context.cs.onErrorContainer)),
+                          )),
+                          TextButton(onPressed: store.flushData, child: const Text('Повторить')),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -123,7 +152,9 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   /// Приветствие, пока оно не пройдено или не выбрана группа; затем — оболочка с вкладками.
   Widget _home() => ListenableBuilder(
     listenable: store,
-    builder: (context, _) => store.onboarded && store.hasGroup
+    builder: (context, _) => store.recoveryRequired
+        ? const DataSettingsPage()
+        : store.onboarded && store.hasGroup
         ? const Shell()
         : const OnboardingFlow(),
   );
@@ -137,6 +168,9 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
           lightDynamic?.harmonized(),
           darkDynamic?.harmonized(),
         );
+        // Новый набор динамических цветов создаёт новую область кэша.
+        Object? lastAppearance;
+        MaterialApp? app;
         return ListenableBuilder(
           listenable: store,
           builder: (context, _) {
@@ -146,7 +180,14 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
             Haptics.enabled = store.settings.haptics;
             Motion.level = store.settings.motion;
             final color = store.settings.themeColor;
-            return MaterialApp(
+            final appearance = (
+              color, store.settings.themeMode, store.settings.oled,
+              store.settings.followThemeIcon, store.settings.motion, store.saveFailed,
+              _foreground, context.reduceMotion,
+            );
+            if (lastAppearance == appearance && app != null) return app!;
+            lastAppearance = appearance;
+            return app = MaterialApp(
               title: 'Journal',
               debugShowCheckedModeBanner: false,
               locale: const Locale('ru'),

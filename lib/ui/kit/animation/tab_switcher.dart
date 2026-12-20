@@ -36,6 +36,7 @@ class _TabSwitcherState extends State<TabSwitcher>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(vsync: this)
     ..addStatusListener(_onStatus);
+  late final _visited = <int>{widget.index};
   late Map<int, double> _start = {widget.index: 0};
   double _travel = 0;
   bool _moving = false;
@@ -70,6 +71,8 @@ class _TabSwitcherState extends State<TabSwitcher>
   @override
   void didUpdateWidget(TabSwitcher oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _visited.removeWhere((i) => i >= widget.children.length);
+    _visited.add(widget.index);
     if (!_canAnimate || widget.children.length != oldWidget.children.length) {
       _settle();
       return;
@@ -125,7 +128,7 @@ class _TabSwitcherState extends State<TabSwitcher>
           fit: StackFit.expand,
           children: [
             for (var i = 0; i < widget.children.length; i++)
-              Offstage(
+              if (_visited.contains(i)) Offstage(
                 key: ValueKey('tab-$i'),
                 offstage: !_start.containsKey(i),
                 child: TabWorkMode(

@@ -24,7 +24,8 @@ class CookieIcon extends StatelessWidget {
     final tone = iconTone(context.cs);
     final iconColor = fg ?? tone.fg;
     return AnimatedContainer(
-      duration: Motion.short,
+      key: ValueKey(context.reduceMotion),
+      duration: context.motion(Motion.short),
       curve: Motion.standard,
       width: size,
       height: size,
@@ -37,7 +38,7 @@ class CookieIcon extends StatelessWidget {
           glyph ??
           TweenAnimationBuilder<Color?>(
             tween: ColorTween(end: iconColor),
-            duration: Motion.short,
+            duration: context.motion(Motion.short),
             curve: Motion.standard,
             builder: (context, color, _) =>
                 Icon(icon, size: size * 0.42, color: color ?? iconColor),
@@ -86,7 +87,8 @@ class NumberBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
-    duration: Motion.short,
+    key: ValueKey(context.reduceMotion),
+    duration: context.motion(Motion.short),
     curve: Motion.standard,
     width: size,
     height: size,
@@ -96,7 +98,7 @@ class NumberBadge extends StatelessWidget {
       borderRadius: BorderRadius.circular(round ? size / 2 : size * 0.34),
     ),
     child: AnimatedDefaultTextStyle(
-      duration: Motion.short,
+      duration: context.motion(Motion.short),
       curve: Motion.standard,
       style: TextStyle(
         fontSize: size * 0.4,

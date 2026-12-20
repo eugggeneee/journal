@@ -28,7 +28,11 @@ jobs:
       - run: python3 -m unittest discover -s test/project -p "*_test.py"
 
   test:
-    name: Анализ и тесты
+    name: Анализ и тесты (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -42,5 +46,12 @@ jobs:
       - run: rm -f test/widget_test.dart
       - run: flutter --version
       - run: flutter pub get --enforce-lockfile
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - run: flutter test
+      - if: matrix.group == 0
+        run: flutter analyze
+      - name: Выполнить группу тестов
+        run: |
+          if test -f scripts/project/test_groups.py; then
+            python3 scripts/project/test_groups.py "${{ matrix.group }}"
+          else
+            flutter test --no-pub --total-shards=2 --shard-index=${{ matrix.group }}
+          fi

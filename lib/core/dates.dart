@@ -21,6 +21,11 @@ const _galleryClock = String.fromEnvironment('JOURNAL_CLOCK');
 DateTime journalNow() => _galleryClock.isEmpty ? DateTime.now() : DateTime.parse(_galleryClock);
 DateTime today() => dateOnly(journalNow());
 
+/// Календарная дата расписания. Личные сроки продолжают использовать today().
+DateTime studyDay([DateTime? instant]) => dateOnly(minskClock(instant ?? journalNow()));
+Duration untilStudyMidnight(DateTime instant) =>
+    minskInstant(studyDay(instant), 1440).difference(instant);
+
 /// Безопасное прибавление дней (без ошибок на переходе летнего/зимнего времени).
 DateTime addDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 

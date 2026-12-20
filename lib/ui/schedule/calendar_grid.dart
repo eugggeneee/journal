@@ -171,7 +171,7 @@ class CalendarBand extends StatelessWidget {
                       ),
                       Positioned(
                         left: left,
-                        width: columns == 1 ? 8 : width,
+                        width: columns == 1 ? 8 : 3,
                         top: y,
                         height: 1.5,
                         child: ColoredBox(color: cs.primary),
@@ -219,7 +219,7 @@ class CalendarDate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final isToday = sameDay(date, today());
+    final isToday = sameDay(date, studyDay());
     final dayColor = selected ? cs.onPrimary : cs.onSurface;
     final nameColor = selected
         ? cs.onPrimary

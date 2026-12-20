@@ -139,7 +139,11 @@ jobs:
           echo "ios_version=$NUMERIC" >> "$GITHUB_OUTPUT"
 
   test:
-    name: Анализ и тесты
+    name: Анализ и тесты (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1]
     needs: meta
     runs-on: ubuntu-latest
     steps:
@@ -154,8 +158,15 @@ jobs:
       - run: python3 scripts/project/create_native.py
       - run: rm -f test/widget_test.dart
       - run: flutter pub get --enforce-lockfile
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - run: flutter test
+      - if: matrix.group == 0
+        run: flutter analyze
+      - name: Выполнить группу тестов
+        run: |
+          if test -f scripts/project/test_groups.py; then
+            python3 scripts/project/test_groups.py "${{ matrix.group }}"
+          else
+            flutter test --no-pub --total-shards=2 --shard-index=${{ matrix.group }}
+          fi
 
   android:
     name: Сборка Android

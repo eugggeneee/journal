@@ -37,7 +37,7 @@ class _TeacherLesson {
 }
 
 class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
-  late DateTime _from = addDays(today(), 1 - today().weekday);
+  late DateTime _from = addDays(studyDay(), 1 - studyDay().weekday);
   late DateTime _to = addDays(_from, 6);
   String _teacher = '';
   List<String> _teachers = const [];
@@ -46,6 +46,8 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
   List<_TeacherLesson> _allLessons = const [];
   List<_TeacherLesson> _lessons = const [];
   static const _maxDays = 90;
+  // Снимки живут не дольше репозитория текущей сессии.
+  static final _session = Expando<Map<DateTime, List<_TeacherLesson>>>();
   List<DateTime> _loadedDates = const [];
   final _byLoadedDay = <DateTime, List<_TeacherLesson>>{};
   String? _error;
@@ -71,9 +73,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     final samePeriod =
         _loadedDates.length == dates.length &&
         _loadedDates.firstOrNull == dates.first;
+    final saved = _session[service] ??= {};
     final previous = samePeriod
         ? Map<DateTime, List<_TeacherLesson>>.of(_byLoadedDay)
-        : <DateTime, List<_TeacherLesson>>{};
+        : <DateTime, List<_TeacherLesson>>{for (final d in dates) if (saved.containsKey(d)) d: saved[d]!};
     setState(() {
       _loading = true;
       _error = null;
@@ -85,7 +88,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       _loadedDates = dates;
     });
 
-    final current = today();
+    final current = studyDay();
     final work = <DateTime>[
       if (dates.contains(current)) current,
       for (final date in dates)
@@ -95,6 +98,18 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     var failed = 0;
     var retained = 0;
     var cursor = 0;
+
+    void preview(DateTime date) {
+      if (!sameDay(date, current) || next[date]?.isNotEmpty != true) return;
+      final visible = next[date]!;
+      final names = visible.map((e) => e.entry.teacher.trim()).toSet().toList()..sort();
+      setState(() {
+        _teachers = names;
+        if (_teacher.isEmpty) _teacher = names.first;
+        _allLessons = visible;
+        _lessons = _filterLessons(visible, _teacher, store.settings.group);
+      });
+    }
 
     Future<void> downloadWorker() async {
       while (mounted && generation == _generation && cursor < work.length) {
@@ -109,19 +124,21 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
           if (previous[date] case final old? when old.isNotEmpty) {
             next[date] = old;
             retained++;
+            preview(date);
           }
           continue;
         }
         if (!mounted || generation != _generation) return;
         if (result.status == FetchStatus.offline ||
             result.status == FetchStatus.error ||
-            (result.status == FetchStatus.ok && !result.dateVerified)) {
+            !result.dateVerified) {
           failed++;
           if (previous[date] case final old? when old.isNotEmpty) {
             next[date] = old;
             retained++;
-            continue;
+            preview(date);
           }
+          continue;
         }
         final page = result.page;
         if (result.status != FetchStatus.ok || page == null) continue;
@@ -136,6 +153,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                 entry: row.entry,
               ),
         ];
+        saved.remove(date);
+        saved[date] = next[date]!;
+        if (saved.length > _maxDays) saved.remove(saved.keys.first);
+        preview(date);
       }
     }
 
@@ -229,7 +250,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
   }
 
   void _periodMenu() {
-    final current = today();
+    final current = studyDay();
     final monday = addDays(current, 1 - current.weekday);
     final choices = <(String, DateTime, DateTime)>[
       ('Этот день', current, current),
@@ -267,7 +288,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
   }
 
   String get _periodLabel {
-    final current = today();
+    final current = studyDay();
     final monday = addDays(current, 1 - current.weekday);
     final range = '${shortDate(_from)} – ${shortDate(_to)}';
     if (sameDay(_from, _to)) return shortDate(_from);

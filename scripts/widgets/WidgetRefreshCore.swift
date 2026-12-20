@@ -3,6 +3,15 @@ import Foundation
 // Shared source: Runner writes only the narrow configuration; the extension
 // independently writes public, date-scoped projections, never widgets.json.
 enum WidgetRefreshCore {
+    // Сохраняем текущую пару и следующую при дефиците места.
+    static func agendaRows(_ labels: [String], capacity: Int) -> [String] {
+        guard labels.count > capacity else { return labels }
+        let visible = max(1, capacity - 1)
+        let active = labels.firstIndex { $0.hasPrefix("▸ ") } ?? 0
+        let first = min(active, labels.count - visible)
+        return Array(labels.dropFirst(first).prefix(visible)) + ["Ещё \(labels.count - visible)"]
+    }
+
     static let keys: Set<String> = ["day", "tomorrow", "now", "next", "first",
                                     "remaining", "bell", "finish", "countdown"]
     static let maxBytes = 512 * 1024
@@ -13,6 +22,7 @@ enum WidgetRefreshCore {
         let group: String?
         let rooms, times, more, highlight: Bool
         let days: [Day]
+        var epoch: Int? = nil
 
         var valid: Bool {
             schema == 1 && days.count <= 5 && Set(days.map(\.date)).count == days.count &&
@@ -23,7 +33,7 @@ enum WidgetRefreshCore {
             guard valid, let group, let day = days.first(where: { $0.date == date }) else { return nil }
             return Scope(group: group, rooms: rooms, times: times, more: more, highlight: highlight,
                          date: day.date, dayStartMs: day.dayStartMs, dayEndMs: day.dayEndMs,
-                         label: day.label, lunchAfter: day.lunchAfter, bells: day.bells.sorted { $0.number < $1.number })
+                         label: day.label, lunchAfter: day.lunchAfter, bells: day.bells.sorted { $0.number < $1.number }, epoch: epoch)
         }
     }
 
@@ -65,6 +75,7 @@ enum WidgetRefreshCore {
         let label: String
         let lunchAfter: Int
         let bells: [Bell]
+        var epoch: Int? = nil
     }
 
     struct Slot: Codable, Equatable {
@@ -96,7 +107,7 @@ enum WidgetRefreshCore {
 
     static var localCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
+        calendar.timeZone = TimeZone(identifier: "Europe/Minsk") ?? TimeZone(secondsFromGMT: 10800)!
         calendar.locale = Locale(identifier: "en_US_POSIX")
         return calendar
     }
@@ -217,7 +228,8 @@ enum WidgetRefreshCore {
                   cells[1].isEmpty || cells[1].range(of: #"^[0-9]{1,2}$"#, options: .regularExpression) != nil else { continue }
             if !cells[0].isEmpty { group = cells[0]; lesson = nil }
             if !cells[1].isEmpty { lesson = Int(cells[1]) }
-            guard group == scope.group, let n = lesson, (1...16).contains(n), !cells[2].isEmpty, cells[2] != "√" else { continue }
+            if group == scope.group, let n = lesson, !(1...7).contains(n) { return nil }
+            guard group == scope.group, let n = lesson, !cells[2].isEmpty, cells[2] != "√" else { continue }
             // Do not retain the teacher column, unique subgroup grouping uses only subject and room.
             if !(subjects[n] ?? []).contains(cells[2]) { subjects[n, default: []].append(cells[2]) }
             let room = short(cells[3])
@@ -270,7 +282,7 @@ enum WidgetRefreshCore {
         if noBells {
             let labels = ["bell":"До звонка","now":"Текущая пара","next":"Следующий кабинет",
                           "remaining":"Осталось пар","finish":"Конец занятий","countdown":"Отсчёт дня"]
-            return output([labels[key] ?? "Расписание", "—", "Проверьте звонки"])
+            return output([labels[key] ?? "Расписание", "Нет звонков", "Проверьте звонки"])
         }
         let rest = "Пары окончены"
         if key == "remaining" {
@@ -285,18 +297,18 @@ enum WidgetRefreshCore {
                 return output(["Дальше · \(start(next))", next.room.isEmpty ? start(next) : next.room, next.subject]
                               + (s.more ? remaining.dropFirst(live ? 2 : 1).map(row) : []))
             }
-            return output(["Дальше", "—", first == nil ? rest : "Последняя пара"])
+            return output(["Дальше", first == nil ? rest : "Последняя пара", s.label])
         }
         guard let first, let bell = firstBell else {
             let baseline = baseTomorrow.flatMap { card -> [String]? in
-                card.count >= 3 && card[0] == "Завтра" && card[1] != "—" ? card : nil
+                card.count >= 3 && card[0] == "Завтра" && card[1].range(of: #"^(?:[0-2][0-9]:[0-5][0-9]|№ [0-9]+)$"#, options: .regularExpression) != nil ? card : nil
             }
             let validTomorrow = tomorrow.flatMap { $0.hasSchedule ? $0 : nil }
             let nextStart = validTomorrow.flatMap { next -> String? in
                 guard let first = next.slots.first else { return nil }
                 return next.scope.bells.first(where: { $0.number == first.number }).map { time($0.start) } ?? "№ \(first.number)"
             } ?? baseline?[1]
-            if key == "now" { return output([rest, "—", nextStart.map { "Завтра в \($0)" } ?? "Расписание"]) }
+            if key == "now" { return output([rest, s.label, nextStart.map { "Завтра в \($0)" } ?? "Расписание"]) }
             let tail: [String]
             if s.more, let next = validTomorrow {
                 let profile = Dictionary(uniqueKeysWithValues: next.scope.bells.map { ($0.number, $0) })
@@ -313,7 +325,7 @@ enum WidgetRefreshCore {
             case 2...4 where !(12...14).contains(slots.count): pairs = "пары"
             default: pairs = "пар"
             }
-            return output([rest, nextStart ?? "—", nextStart == nil ? "\(slots.count) \(pairs)" : "Завтра · первая пара"] + tail)
+            return output([rest, nextStart ?? s.label, nextStart == nil ? "\(slots.count) \(pairs)" : "Завтра · первая пара"] + tail)
         }
         let end: Int, reason: String
         if isSplit {

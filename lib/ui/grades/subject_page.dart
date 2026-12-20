@@ -1,3 +1,4 @@
+import '../../data/models.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -31,7 +32,7 @@ class _SubjectPageState extends State<SubjectPage> {
     final grades = store.gradesOf(subject)
       ..sort((a, b) {
         final c = b.date.compareTo(a.date);
-        return c != 0 ? c : b.id.compareTo(a.id);
+        return c != 0 ? c : compareGradeIds(b.id, a.id);
       });
     _fresh.sync(grades.map((g) => g.id));
     final avg = grades.isEmpty
@@ -118,6 +119,8 @@ class _SubjectPageState extends State<SubjectPage> {
               Inset(
                 children: [
                   const SectionHeader('Динамика отметок'),
+                  if (chrono.length > 24)
+                    Text('Последние 24 · ${shortDate(chrono[chrono.length-24].date)} – ${shortDate(chrono.last.date)}'),
                   SegmentCard(
                     index: 0,
                     count: 1,

@@ -76,6 +76,46 @@ class _ProbeState extends State<_Probe> {
 }
 
 void main() {
+  testWidgets('80 заданий: предмет, открытые записи и общий сброс', (tester) async {
+    final store = await _store();
+    store.tasks = [
+      for (var i = 0; i < 80; i++)
+        Task(id: 'f$i', text: 'Задача $i', due: today(),
+          subject: i.isEven ? 'Химия' : 'Физика', done: i % 4 == 0),
+    ];
+    await _launch(tester, store);
+    final heading = find.widgetWithText(SectionHeader, 'Ближайшие задания');
+    if (!tester.any(heading)) {
+      await tester.scrollUntilVisible(heading, 240,
+          scrollable: find.byType(Scrollable).hitTestable().first);
+    }
+    await _tap(tester, heading);
+    await _tap(tester, find.text('Все предметы'));
+    await _tap(tester, find.widgetWithText(PopupMenuItem<String>, 'Химия'));
+    await _tap(tester, find.text('Только невыполненные'));
+    Iterable<String> tasks() => _rows(tester).keys.where((k) => k.contains(':f'));
+    expect(tasks(), hasLength(20));
+    expect(tasks().every((k) => int.parse(k.split(':f').last) % 4 == 2), isTrue);
+    await _tap(tester, find.text('Сбросить фильтр'));
+    expect(tasks(), hasLength(80));
+    await _release(tester, store);
+  });
+
+  testWidgets('300 отметок: диктор читает только окно и тренд', (tester) async {
+    final store = await _store();
+    await _launch(tester, store);
+    final router = tester.state<NavigatorState>(find.byType(Navigator).first);
+    final grades = List.generate(300, (i) => Grade(id: 'g$i', date: addDays(today(),i),
+        subject: 'Химия', value: i == 299 ? 9 : 7));
+    router.push(MaterialPageRoute<void>(builder: (_) =>
+        Scaffold(body: SizedBox(width: 360, child: Spark(grades: grades)))));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('Показано 30 из 300, .*рост на 2')), findsOneWidget);
+    expect(_key('g269'), findsNothing);
+    expect(_key('g299'), findsOneWidget);
+    await _release(tester, store);
+  });
+
   test('снимок кэша замечает изменения mutable-списка и перенос записей', () {
     final projection = RecordProjection<Object, Object>();
     final first = Object();

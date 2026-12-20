@@ -213,7 +213,7 @@ class _GradeRecords {
             source.where((g) => filter == null || g.subject == filter).toList()
               ..sort((a, b) {
                 final c = b.date.compareTo(a.date);
-                return c != 0 ? c : b.id.compareTo(a.id);
+                return c != 0 ? c : compareGradeIds(b.id, a.id);
               });
         final byMonth = <String, List<Grade>>{};
         for (final g in sorted) {
@@ -503,17 +503,19 @@ class Spark extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) {
         if (grades.isEmpty) return const SizedBox.shrink();
-        final step = (box.maxWidth / grades.length)
-            .clamp(0.0, barWidth + 3)
-            .toDouble();
+        final capacity = (box.maxWidth / 8).floor().clamp(1, 30);
+        final window = grades.skip((grades.length - capacity).clamp(0, grades.length)).toList();
+        final change = window.last.value - window.first.value;
+        final trend = change == 0 ? 'без изменений' : change > 0 ? 'рост на $change' : 'снижение на ${-change}';
+        final step = (box.maxWidth / window.length).clamp(0.0, barWidth + 3).toDouble();
         final gap = step > 4 ? 3.0 : step * .25;
         return Semantics(
-          label: 'Отметки по порядку: ${grades.map((g) => g.value).join(', ')}',
+          label: 'Показано ${window.length} из ${grades.length}, с ${shortDate(window.first.date)} по ${shortDate(window.last.date)}, $trend',
           excludeSemantics: true,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              for (final g in grades)
+              for (final g in window)
                 AnimatedContainer(
                   key: ValueKey(g.id),
                   duration: context.motion(Motion.medium),

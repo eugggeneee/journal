@@ -44,6 +44,10 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             foregroundChannel = channel
         }
         channel.setMethodCallHandler { call, result in
+            if call.method == "deviceZone" {
+                result(TimeZone.autoupdatingCurrent.identifier)
+                return
+            }
             if call.method == "background" {
                 result(UIApplication.shared.backgroundRefreshStatus == .available)
                 return
@@ -61,22 +65,8 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                 result(key)
                 return
             }
-            if call.method == "refreshConfig", let text = call.arguments as? String {
-                guard let folder = WidgetStore.file?.deletingLastPathComponent() else {
-                    result(FlutterError(code: "group", message: nil, details: nil))
-                    return
-                }
-                writes.async {
-                    do {
-                        let saved = try WidgetRefreshStore.writeConfig(Data(text.utf8), folder: folder)
-                        DispatchQueue.main.async { result(saved) }
-                    } catch {
-                        DispatchQueue.main.async { result(FlutterError(code: "write", message: nil, details: nil)) }
-                    }
-                }
-                return
-            }
-            guard call.method == "sync", let text = call.arguments as? String else {
+            guard call.method == "sync", let pair = call.arguments as? [String: String],
+                  let text = pair["snapshot"], let config = pair["config"] else {
                 result(FlutterMethodNotImplemented)
                 return
             }
@@ -92,7 +82,16 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             }
             writes.async {
                 do {
-                    let changed = try WidgetStore.save(Data(text.utf8), to: file)
+                    let payload = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any]
+                    let epoch = (payload?["epoch"] as? NSNumber)?.intValue ?? 0
+                    guard epoch == UserDefaults.standard.integer(forKey:"flutter.widgetEpoch") else {
+                        DispatchQueue.main.async { result(false) }
+                        return
+                    }
+                    let changed = try WidgetRefreshStore.publish(snapshot: Data(text.utf8),
+                        config: Data(config.utf8), file: file) { data in
+                        try WidgetStore.save(data, to: file)
+                    }
                     if changed || firstSync {
                         firstSync = false
                         WidgetCenter.shared.reloadAllTimelines()

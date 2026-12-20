@@ -24,7 +24,7 @@ Future<void> showAbsenceSheet(
   int? lesson,
 }) {
   if (edit != null) return showAbsenceForm(context, edit: edit);
-  final now = journalNow();
+  final now = minskClock(journalNow());
   final active = date == null && lesson == null
       ? currentLessonForForm(context, now)
       : null;
@@ -488,13 +488,42 @@ class _AbsenceFormState extends State<_AbsenceForm> {
     return (s == null || s.slots.isEmpty) ? null : s;
   }
 
+  bool _manualSubject = false;
+
+  void _selectSlot(DateTime day, int number) {
+    final original = _schedule()?.slots.where((s) => s.number == lesson).firstOrNull;
+    if (subject.isNotEmpty && (original == null || !original.subjects.contains(subject))) {
+      _manualSubject = true;
+    }
+    setState(() {
+      date = day;
+      lesson = number;
+      final hit = _schedule()?.slots.where((s) => s.number == number).firstOrNull;
+      if (!_manualSubject && hit != null) subject = hit.subject;
+    });
+  }
+
   bool get _canSave => subject.isNotEmpty || widget.edit != null;
 
-  void _save() {
+  Future<void> _save() async {
     if (!_canSave) return;
     final store = StoreScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final edit = widget.edit;
+    final occupied = store.absenceFor(date, lesson);
+    if (occupied != null && occupied.id != edit?.id) {
+      final revision = store.absencesVersion;
+      final records = store.absences;
+      final replace = await confirmDialog(
+        context,
+        title: 'Заменить пропуск?',
+        message: '${fullDate(date)}, $lesson пара. Предыдущая запись и её примечание будут заменены.',
+        confirmLabel: 'Заменить',
+        destructive: true,
+      );
+      if (!mounted || !replace || revision != store.absencesVersion ||
+          !identical(records, store.absences)) return;
+    }
     final beforeNew = store.snapshotDay(date);
     final beforeOld = (edit != null && !sameDay(edit.date, date))
         ? store.snapshotDay(edit.date)
@@ -518,10 +547,10 @@ class _AbsenceFormState extends State<_AbsenceForm> {
       edit == null
           ? 'Пропуск добавлен · ${hoursText(hours)}'
           : 'Пропуск изменён',
-      () {
-        store.restoreDay(date, beforeNew);
-        if (beforeOld != null) store.restoreDay(edit!.date, beforeOld);
-      },
+      () => store.restoreDays({
+        date: beforeNew,
+        if (beforeOld != null) edit!.date: beforeOld,
+      }),
     );
   }
 
@@ -604,7 +633,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
       footer: compact ? null : actions,
       children: [
         FieldLabel('Дата', trailing: dayCaption(date), top: 8),
-        DayChips(date: date, onChanged: (d) => setState(() => date = d)),
+        DayChips(date: date, onChanged: (d) => _selectSlot(d, lesson)),
         const FieldLabel('Пара'),
         LayoutBuilder(
           builder: (context, box) {
@@ -625,12 +654,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
                     selected: lesson == n,
                     tone: neutralTone(context),
                     accent: cs.primary,
-                    onTap: () => setState(() {
-                      lesson = n;
-                      final hit = sched?.slots.where((s) => s.number == n);
-                      if (hit != null && hit.isNotEmpty)
-                        subject = hit.first.subject;
-                    }),
+                    onTap: () => _selectSlot(date, n),
                   ),
               ],
             );
@@ -648,8 +672,10 @@ class _AbsenceFormState extends State<_AbsenceForm> {
         SubjectPicker(
           selected: subject,
           suggested: suggested,
-          onSelect: (s) => setState(() => subject = s),
+          onSelect: (s) => setState(() { _manualSubject = true; subject = s; }),
         ),
+        if (lesson > 0 && sched != null && sched.slots.any((s) => s.number == lesson && !s.subjects.contains(subject)))
+          Text('Предмет отличается от расписания. Проверьте выбор перед сохранением.'),
         const FieldLabel('Сколько часов'),
         _AbsenceHours(
           hours: hours,

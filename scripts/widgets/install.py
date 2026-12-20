@@ -57,6 +57,11 @@ def android():
     for folder in ('layout', 'xml', 'font'):
         (res / folder).mkdir(exist_ok=True)
     shutil.copy(ROOT / 'assets/fonts/JournalTimerDigits-Regular.ttf', res / 'font/journal_timer.ttf')
+    (res / 'drawable').mkdir(exist_ok=True)
+    (res / 'drawable/journal_refresh_tone.xml').write_text(
+        '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><corners android:radius="24dp"/>'
+        '<solid android:color="#40808080"/></shape>'
+    )
     shutil.copy(HERE / 'widget.xml', res / 'layout/journal_widget.xml')
     # Flutter's workmanager_android library declares work-runtime as implementation,
     # so the application also needs a direct dependency for this native enqueue.
@@ -68,6 +73,7 @@ def android():
     build = gradle.read_text()
     if dependency not in build:
         gradle.write_text(build.rstrip() + '\n\ndependencies {\n    ' + dependency + '\n}\n')
+    shutil.copy(HERE / 'StudyClock.kt', activity.parent / 'StudyClock.kt')
     shutil.copy(HERE / 'WidgetRefresh.kt', activity.parent / 'WidgetRefresh.kt')
     classes = []
     receivers = ['''        <receiver android:name=".JournalWidgetRefreshReceiver" android:exported="false">

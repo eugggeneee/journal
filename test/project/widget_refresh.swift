@@ -11,8 +11,36 @@ struct WidgetRefreshTest {
     typealias Core = WidgetRefreshCore
 
     static func main() throws {
+        for count in 0...7 {
+            for current in 0...count {
+                let input = (0..<count).map { $0 + 1 == current ? "▸ \(current)" : String($0 + 1) }
+                for capacity in 2...8 {
+                    let rows = Core.agendaRows(input, capacity: capacity)
+                    assert(rows.count == min(count, capacity))
+                    if count <= capacity {
+                        assert(rows == input)
+                    } else {
+                        assert(rows.last == "Ещё \(count - capacity + 1)")
+                        let start = input.firstIndex(of: rows[0])!
+                        assert(Array(rows.dropLast()) == Array(input.dropFirst(start).prefix(capacity - 1)))
+                    }
+                    if current > 0 { assert(rows.contains("▸ \(current)")) }
+                    if current < count && capacity >= 3 { assert(rows.contains(String(current + 1))) }
+                }
+            }
+        }
+        print("Agenda: 252 cases passed")
         let path = CommandLine.arguments.dropFirst().first ?? "test/fixtures/PODNAM_30_10.htm"
         let fixture = try Data(contentsOf: URL(fileURLWithPath: path))
+        let cases = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("study_clock.csv")
+        for line in try String(contentsOf: cases, encoding: .utf8).split(separator: "\n") {
+            let item = line.split(separator: ",").map(String.init)
+            let instant = Core.date(Int64(item[0])!)
+            assert(Core.dayID(instant) == item[1])
+            assert(Core.dayID(Core.target(instant, key: "tomorrow")) == item[2])
+            let clock = Core.localCalendar.dateComponents([.hour, .minute], from: instant)
+            assert(clock.hour! * 60 + clock.minute! == Int(item[3])!)
+        }
         var local = Calendar(identifier: .gregorian)
         local.timeZone = TimeZone(identifier: "Europe/Minsk")!
         let start = local.date(from: DateComponents(year: 2026, month: 10, day: 30))!
@@ -37,6 +65,9 @@ struct WidgetRefreshTest {
         }
         let cfg = config("6312")
         let scope = cfg.scope(days[0].date)!
+        var restored = cfg
+        restored.epoch = 2
+        assert(restored.scope(days[0].date) != scope)
         let slots = Core.parse(fixture, scope: scope)!
         assert(slots.map(\.number) == [1,2,3,4])
         assert(slots.first?.subject == "ТоварПродТов")
@@ -50,6 +81,10 @@ struct WidgetRefreshTest {
         assert(subgroup.map(\.number) == [1,2,3])
         assert(subgroup[0].subject == "АнглЯз" && subgroup[0].room == "110 / 310")
         let mixed = Data("<p>30.10.26<p>│6312│1│Математика│301│А│<p>│││Физика│303│Б│".utf8)
+        for bad in [0,8,16] {
+            let invalid = mixed + Data("<p>│6312│\(bad)│Ошибка│305│Б│".utf8)
+            assert(Core.parse(invalid,scope:scope) == nil)
+        }
         let mixedSlots = Core.parse(mixed, scope: scope)
         assert(mixedSlots?.first?.subject == "Математика / Физика" && mixedSlots?.first?.room == "301 / 303")
         assert(Core.parse(fixture, scope: config("99999").scope(days[0].date)!) == nil)
@@ -86,7 +121,7 @@ struct WidgetRefreshTest {
         assert(Core.card("bell", result: record, minute: 880)?.lines[0] == "Пары окончены")
         let baseTomorrow = ["Завтра", "08:40", "08:40 · Литература"]
         assert(Core.card("now", result: record, minute: 880, baseTomorrow: baseTomorrow)?.lines
-               == ["Пары окончены", "—", "Завтра в 08:40"])
+               == ["Пары окончены", "30 октября", "Завтра в 08:40"])
         assert(Core.card("bell", result: record, minute: 880, baseTomorrow: baseTomorrow)?.lines
                == ["Пары окончены", "08:40", "Завтра · первая пара", "08:40 · Литература"])
         assert(Core.card("countdown", result: record, minute: 880,
@@ -96,21 +131,65 @@ struct WidgetRefreshTest {
             assert(Core.card(key, result: noBells, minute: 540)?.lines[2] == "Проверьте звонки")
         }
 
+        for key in Core.keys {
+            for minute in [0, 500, 580, 630, 655, 880, 1439] {
+                for sample in [record, noBells] {
+                    let card = Core.card(key, result: sample, minute: minute,
+                                         baseTomorrow: ["Завтра", "Нет данных", "31 октября"])!
+                    assert(card.lines[1] != "—")
+                    assert(!card.lines.contains("Завтра в Нет данных"))
+                }
+            }
+        }
+        assert(Core.dayID(start.addingTimeInterval(-1)) == "2026-10-29")
+        assert(Core.dayID(start) == "2026-10-30")
+        assert(Core.absolute(500, scope: scope) == start.addingTimeInterval(500 * 60))
+
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: temp) }
-        let unrelated = temp.appendingPathComponent("widgets.json")
+        let unrelated = temp.appendingPathComponent("other.json")
         try Data("private".utf8).write(to: unrelated)
         let data = try JSONEncoder().encode(cfg)
-        let saved = try WidgetRefreshStore.writeConfig(data, folder: temp)
-        assert(saved)
+        let file = temp.appendingPathComponent("widgets.json")
+        let snapshot = Data(#"{"frames":[{"at":1,"until":0,"cards":{"day":["Сегодня","1","Предмет 312"],"tasks":["Задания","1","Секрет"]}}]}"#.utf8)
+        func publish(_ data: Data) throws -> Bool {
+            try WidgetRefreshStore.publish(snapshot: snapshot, config: data, file: file) { value in
+                if (try? Data(contentsOf: file)) == value { return false }
+                try value.write(to: file, options: .atomic)
+                return true
+            }
+        }
+        let saved = try publish(data)
+        let unchanged = try publish(data)
+        assert(saved && !unchanged)
+        let before = try Data(contentsOf: file)
+        let exposed = String(decoding: before,as:UTF8.self)
+        assert(!exposed.contains("Предмет") && !exposed.contains("Секрет") && exposed.contains("Сегодня"))
+        assert(WidgetRefreshStore.home(before,folder:temp) == snapshot)
+        do {
+            _ = try WidgetRefreshStore.publish(snapshot: snapshot,
+                config: JSONEncoder().encode(config("6311")), file: file) { _ in
+                    throw CocoaError(.fileWriteOutOfSpace)
+                }
+            assertionFailure("failed snapshot write must throw")
+        } catch { }
+        assert(WidgetRefreshStore.config(file: file)?.group == "6312")
+        let after = try Data(contentsOf: file)
+        assert(before == after)
         try WidgetRefreshStore.write(record, folder: temp)
         try WidgetRefreshStore.write(result(scope, .offline, seconds: 30), folder: temp)
         try WidgetRefreshStore.write(result(scope, .updated, seconds: 20), folder: temp)
         let last = WidgetRefreshStore.read(scope: scope, folder: temp)
         assert(last?.code == .offline && last?.slots == slots && last?.freshAtMs == record.freshAtMs)
         assert(WidgetRefreshStore.read(scope: config("6311").scope(days[0].date)!, folder: temp) == nil)
-        let cleared = try WidgetRefreshStore.writeConfig(JSONEncoder().encode(config(nil)), folder: temp)
+        let orphan = temp.appendingPathComponent("home-\(UUID().uuidString).json")
+        try snapshot.write(to:orphan)
+        let reset = try publish(JSONEncoder().encode(restored))
+        assert(reset && WidgetRefreshStore.read(scope:scope,folder:temp) == nil)
+        assert(!FileManager.default.fileExists(atPath:orphan.path))
+        let cleared = try publish(JSONEncoder().encode(config(nil)))
+        assert(WidgetRefreshStore.config(snapshot: before, file: file) == nil)
         assert(cleared && WidgetRefreshStore.read(scope: scope, folder: temp) == nil)
         let unrelatedData = try Data(contentsOf: unrelated)
         assert(unrelatedData == Data("private".utf8))

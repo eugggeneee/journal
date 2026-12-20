@@ -201,14 +201,14 @@ class _LessonDetailsState extends State<LessonDetails> {
           icon: const Icon(Icons.star_outline_rounded),
           label: const Text('Добавить отметку по предмету'),
           onPressed: () {
-            showGradeSheet(openAction(), subject: current, date: date);
+            showGradeSheet(openAction(), subject: subject, date: date);
           },
         ),
       ),
       children: [
         ...info,
         Smooth(
-          child: (multi && absence == null)
+          child: multi
               ? Column(
                   key: const ValueKey('subject-pick'),
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -340,7 +340,7 @@ class _LessonDetailsState extends State<LessonDetails> {
                     openAction(),
                     lessonDate: date,
                     lesson: slot.number,
-                    subject: current,
+                    subject: subject,
                     homework: hw,
                   );
                 },

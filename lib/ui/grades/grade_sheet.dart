@@ -31,7 +31,7 @@ Future<void> showGradeSheet(
   String? subject,
   DateTime? date,
 }) {
-  final now = journalNow();
+  final now = minskClock(journalNow());
   final day = date ?? dateOnly(now);
   final slot = edit == null && subject == null && sameDay(day, now)
       ? currentLessonForForm(context, now)?.slot

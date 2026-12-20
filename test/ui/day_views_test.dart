@@ -1,3 +1,5 @@
+import 'package:journal/ui/app/reminder_field.dart';
+import 'package:journal/ui/grades/subject_page.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -27,6 +29,7 @@ import 'package:journal/ui/home/home_page.dart';
 import 'package:journal/ui/home/hero_surface.dart';
 import 'package:journal/ui/schedule/day_timeline.dart';
 import 'package:journal/ui/schedule/week_view.dart';
+import 'package:journal/ui/kit/animation/visible_clock.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_card.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
@@ -126,6 +129,47 @@ void main() {
     onOpenDay: () {},
   );
 
+  testWidgets('A17: устаревший пропуск не блокирует выбор', (tester) async {
+    final day=today();
+    store.saveAbsence(Absence(id:'a',date:day,lesson:2,subject:'История',hours:1));
+    await screen(tester,DayTimeline(date:day,slots:slots,store:store,now:day));
+    await tester.tap(find.text('Высшая математика'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('subject-pick')),findsOneWidget);
+    expect(store.absences.single.subject,'История');
+  });
+  testWidgets('A27: возврат из предмета, отдельно все отметки', (tester) async {
+    int? selected;
+    store.saveGrade(Grade(id:'1',subject:'Химия',date:today(),value:9));
+    await screen(tester, HomePage(onTab:(i)=>selected=i,onDay:(_){}),height:1800,scroll:false);
+    final row=find.text('Химия').last;
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    final y=tester.getTopLeft(row).dy;
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SubjectPage>(find.byType(SubjectPage)).subject,'Химия');
+    expect(selected,isNull);
+    Navigator.pop(tester.element(find.byType(SubjectPage)));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row).dy,y);
+    await tester.tap(find.text('Все отметки').last);
+    await tester.pumpAndSettle();
+    expect(selected,2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('A32: срок вчера, сегодня, завтра', (tester) async {
+    for(final i in [-1,0,1]){
+      await screen(tester,ReminderField(day:addDays(today(),i),rule:null,onChanged:(_){}));
+      await tester.tap(find.text('Напомнить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Накануне'),i==1?findsOneWidget:findsNothing);
+      expect(find.text('В день срока'),i>=0?findsOneWidget:findsNothing);
+      expect(find.text('Выбрать дату и время'),findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('сегодня выделен точкой и сохраняет контраст при выборе даты', (tester) async {
     for (final brightness in Brightness.values) {
       for (final selected in [false, true]) {
@@ -185,10 +229,8 @@ void main() {
   testWidgets('выбор звонков доступен на узком экране и завершает обязательную настройку', (tester) async {
     await screen(tester, const OnboardingFlow(), width: 320, height: 640, scale: 2, scroll: false);
     FilledButton next() => tester.widget(find.widgetWithText(FilledButton, 'Продолжить'));
-    expect(next().onPressed, isNull);
-    await tester.ensureVisible(find.text('Время пар'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Время пар'));
+    expect(find.widgetWithText(FilledButton, 'Настроить звонки'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Настроить звонки'));
     await tester.pumpAndSettle();
     expect(find.byType(BellsPage), findsOneWidget);
     final bellModes = find.byType(ExpressiveSwitch<String>);
@@ -663,7 +705,7 @@ void main() {
       expect(
         find.descendant(
           of: currentDay,
-          matching: find.text(status == DayStatus.dayOff ? 'Выходной' : 'Не удалось загрузить'),
+          matching: find.text(status == DayStatus.dayOff ? 'Выходной' : 'Нет интернета'),
         ),
         findsOneWidget,
       );
@@ -826,6 +868,33 @@ void main() {
     expect(find.text(longDate(selected)), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
+  });
+
+  testWidgets('минутный тик двигает маркер без перестройки пар до границы', (tester) async {
+    final monday = DateTime(2031, 3, 3);
+    store.setBellProfile(kBellSat, const BellProfile(slots: {2: BellSlot(start: 600, end: 710)}));
+    await screen(tester, WeekView(refresh: 0, selected: monday, onShift: (_) {}, onOpenDay: (_) {}),
+        width: 960, scroll: false);
+    final state = tester.state(find.byType(WeekView)) as VisibleClock<WeekView>;
+    Future<void> tick(int minute) async {
+      state.onVisibleClock(minskInstant(monday, minute), resumed: false);
+      await tester.pump();
+      expect(tester.widget<CalendarBand>(find.byType(CalendarBand)).minute, minute);
+    }
+    await tick(700);
+    final events = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_WeekEvent');
+    final before = events.evaluate().map((e) => e.widget).toList();
+    expect(before, isNotEmpty);
+    await tick(701);
+    final after = events.evaluate().map((e) => e.widget).toList();
+    expect(after, hasLength(before.length));
+    final changed = [for (int i = 0; i < after.length; i++) if (!identical(before[i], after[i])) i];
+    // ignore: avoid_print
+    print('Week minute replacements: ${changed.length} / ${before.length}');
+    expect(changed, isEmpty);
+    await tick(780);
+    expect(events.first.evaluate().single.widget, isNot(same(before.first)));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('в недельной сетке время общее для разных профилей звонков', (tester) async {

@@ -145,11 +145,39 @@ void main() {
     }
   });
 
+  testWidgets('80 заданий, фильтр предмета, незавершённые и сброс', (tester) async {
+    for (int i=0;i<80;i++) {
+      store.tasks.add(Task(id:'$i',text:'Задача $i',due:today(),subject:i.isEven?'Тест А':'Тест Б',done:i%3==0));
+    }
+    await open(tester,const TasksPage());
+    await tester.tap(find.byTooltip('Фильтр по предмету'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Тест А').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Только невыполненные'));
+    await tester.pumpAndSettle();
+    expect(find.text('Задача 2'),findsOneWidget);
+    expect(find.text('Задача 1'),findsNothing);
+    await tester.tap(find.text('Сбросить фильтр'));
+    await tester.pumpAndSettle();
+    expect(find.text('Задача 1'),findsOneWidget);
+    expect(find.text('Все предметы'),findsOneWidget);
+  });
+
+  testWidgets('300 отметок не превращаются в 300 подписей', (tester) async {
+    final grades=List.generate(300,(i)=>Grade(id:'g$i',subject:'Тест',date:addDays(today(),i),value:i%10+1));
+    await open(tester,Scaffold(body:Spark(grades:grades)),width:360);
+    expect(find.byKey(const ValueKey('g0')),findsNothing);
+    expect(find.byKey(const ValueKey('g299')),findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Показано 30 из 300')),findsOneWidget);
+  });
+
   testWidgets('empty tasks keep their existing presentation', (tester) async {
     await open(tester, const TasksPage(), width: 320, height: 480, scale: 2);
     expect(find.byType(ExpressiveState), findsOneWidget);
     expect(find.byType(EmptyRecords), findsNothing);
-    expect(find.text('Всё сделано'), findsOneWidget);
+    expect(find.text('Всё сделано'), findsNothing);
+    expect(find.text('Добавьте первое задание'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

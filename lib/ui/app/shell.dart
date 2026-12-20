@@ -150,7 +150,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       case 'addGrade':
         showGradeSheet(context);
       case 'checkToday' || 'checkTomorrow':
-        final d = addDays(today(), key == 'checkTomorrow' ? 1 : 0);
+        final d = addDays(studyDay(), key == 'checkTomorrow' ? 1 : 0);
         if (current) {
           _openDay(d);
         } else {
@@ -174,7 +174,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             showProblem(messenger, 'Не удалось проверить расписание');
         }
       case 'tomorrow':
-        _openDay(addDays(today(), 1));
+        _openDay(addDays(studyDay(), 1));
       case 'day' ||
           'now' ||
           'next' ||
@@ -182,7 +182,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           'first' ||
           'remaining' ||
           'finish':
-        _openDay(today());
+        _openDay(studyDay());
       default:
         _select(0);
     }
@@ -248,7 +248,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       _alerts = StoreScope.alertsOf(context);
       _alerts?.addListener(_openAlert);
       _openAlert();
-      StoreScope.repoOf(context).prefetch();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(StoreScope.repoOf(context).prefetch());
+      });
     }
   }
 
@@ -464,8 +466,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 }
 
-/// Общая боковая панель iPhone и iPad. Подписи доступны скринридерам,
-/// при наведении и долгом нажатии, не занимая места рядом с иконками.
+/// В широком окне названия разделов видны рядом со значками.
 class _LandscapeRail extends StatelessWidget {
   const _LandscapeRail({
     required this.items,
@@ -479,10 +480,15 @@ class _LandscapeRail extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final Duration duration;
 
+  bool _wide(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return size.width >= 1120 && size.height >= 600 && MediaQuery.textScalerOf(context).scale(1) <= 1.3;
+  }
+
   @override
   Widget build(BuildContext context) => SizedBox(
     key: const ValueKey('compact-phone-rail'),
-    width: 56,
+    width: _wide(context) ? 168 : 56,
     height: double.infinity,
     child: Column(
       children: [
@@ -524,7 +530,7 @@ class _LandscapeRail extends StatelessWidget {
       child: Tooltip(
         message: label,
         child: SizedBox(
-          width: 56,
+          width: _wide(context) ? 168 : 56,
           height: JournalLayout.touchTarget,
           child: Material(
             type: MaterialType.transparency,
@@ -536,17 +542,23 @@ class _LandscapeRail extends StatelessWidget {
                   duration: duration,
                   curve: Motion.effects,
                   alignment: Alignment.center,
-                  width: 43,
+                  width: _wide(context) ? 164 : 43,
                   height: 32,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
                     color: current ? tones.bg : null,
                   ),
-                  child: Icon(
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(
                     current ? active : idle,
                     size: 23,
                     color: current ? tones.fg : cs.onSurfaceVariant,
                   ),
+                  if (_wide(context)) ...[
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(label, maxLines: 1, style: context.tt.labelMedium?.copyWith(color: current ? tones.fg : cs.onSurfaceVariant))),
+                  ],
+                  ]),
                 ),
               ),
             ),

@@ -13,7 +13,9 @@ import '../../logic/limits.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../../logic/schedule/day_rules.dart';
 import '../app/scope.dart';
+import '../app/widget_sync.dart';
 import '../grades/grade_sheet.dart';
+import '../grades/subject_page.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
@@ -56,15 +58,32 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   int _gen = 0;
   final _scroll = ScrollController();
   final _focus = ValueNotifier(_HomeFocus.tasks);
-  late final _clock = ValueNotifier(journalNow());
+  late final _clock = ValueNotifier(minskClock(journalNow()));
   late DateTime _day = dateOnly(_clock.value);
+  bool _showZone = false;
+  int _zoneRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readZone());
+  }
+
+  Future<void> _readZone() async {
+    final request = ++_zoneRequest;
+    final zone = await WidgetSync.deviceZone();
+    if (!mounted || request != _zoneRequest || zone == null) return;
+    final show = zone != 'Europe/Minsk';
+    if (_showZone != show) setState(() => _showZone = show);
+  }
 
   @override
   Duration nextClockTick(DateTime now) => Motion.refreshTick;
 
   @override
   void onVisibleClock(DateTime now, {required bool resumed}) {
-    if (_syncClock(now) || resumed) _load();
+    if (resumed) unawaited(_readZone());
+    if (_syncClock(minskClock(now)) || resumed) _load();
   }
 
   bool _syncClock(DateTime now) {
@@ -113,7 +132,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     // При включённом мониторинге запуск и возврат уже обрабатывает
     // ScheduleMonitor. Не дублируем его запрос и не обходим окно Минска.
     if (!force && store.checkSchedule && repo.manualCheck != null) {
-      _st ??= const DayState(DayStatus.notPublished);
+      _st ??= const DayState(DayStatus.error, note: 'Данные на сегодня ещё не получены. Обновите расписание.');
       return;
     }
     final st = await repo
@@ -137,7 +156,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
             header: true,
             child: LayoutBuilder(
               builder: (context, box) {
-                final date = longDate(now);
+                final date = _showZone
+                    ? '${longDate(now)}\nВремя пар — по Минску'
+                    : longDate(now);
                 return FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -433,7 +454,18 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
               final background = pulling ? heroColor : bodyColor;
               return AnnotatedRegion<SystemUiOverlayStyle>(
                 value: overlayForSurface(background),
-                child: ColoredBox(color: background, child: child),
+                child: ColoredBox(
+                  color: background,
+                  child: Stack(fit: StackFit.expand, children: [
+                    if (child != null) child,
+                    if (_scroll.hasClients && _scroll.offset > 0 && MediaQuery.paddingOf(context).top > 0)
+                      Positioned(
+                        top: 0, left: 0, right: 0,
+                        height: MediaQuery.paddingOf(context).top,
+                        child: IgnorePointer(child: ColoredBox(color: background)),
+                      ),
+                  ]),
+                ),
               );
             },
             child: ScrollConfiguration(
@@ -517,7 +549,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       );
     }
     if (st.status == DayStatus.ok) {
-      return DayCard(
+      final card = DayCard(
         viewportHeight: viewportHeight,
         metrics: showMetrics ? metrics : null,
         now: now,
@@ -528,6 +560,12 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         header: (fg, active) =>
             _header(context, fg, now, hasLessonActions: active),
       );
+      if (!st.fromCache || st.note == null) return card;
+      final checked = st.schedule!.fetchedAt.toLocal();
+      return Column(children: [
+        card,
+        Text('${st.note} · Сохранённое расписание · ${shortDate(checked)} ${hhmm(checked)} по времени устройства'),
+      ]);
     }
     if (st.status == DayStatus.dayOff) {
       return HomeRestHero(
@@ -550,7 +588,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       DayStatus.noGroup => (
         Icons.search_off_rounded,
         'Расписание не найдено',
-        'Для группы ${store.settings.group} на сегодня занятий нет.',
+        'Группа ${store.settings.group} не найдена в расписании на сегодня.',
         false,
       ),
       DayStatus.notPublished => (
@@ -567,7 +605,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       ),
       DayStatus.offline => (
         Icons.wifi_off_rounded,
-        'Не удалось загрузить',
+        'Нет интернета',
         st.note ?? 'Проверьте подключение и попробуйте ещё раз.',
         true,
       ),
@@ -740,13 +778,15 @@ class _Tomorrow extends StatelessWidget {
       unpublished: missing != null,
       hasSlots: sched?.slots.isNotEmpty == true,
     );
-    if (reason == RestReason.possible) {
+    if (reason != null && sched == null) {
       title = 'Возможно, выходной';
-      sub = 'Проверить после 16:00 по Минску';
-    } else if (reason != null) {
+      sub = reason == RestReason.possible
+          ? 'Проверить после 16:00 по Минску'
+          : 'Нет подтверждённого расписания';
+    } else if (sched != null && sched.slots.isEmpty) {
       title = 'Выходной';
       sub = 'Пар нет, можно отдохнуть';
-    } else if (sched == null || sched.slots.isEmpty) {
+    } else if (sched == null) {
       title = 'Расписания пока нет';
       sub = 'Расписание ещё не загружено';
     } else {
@@ -954,7 +994,7 @@ class _Week extends StatelessWidget {
   }
 }
 
-/// Последние отметки: три записи, нажатие открывает вкладку «Отметки». Без отметок: приглашение добавить первую.
+/// Последние отметки: три записи, нажатие открывает предмет. Без отметок: приглашение добавить первую.
 class _Recent extends StatelessWidget {
   const _Recent({required this.store, required this.onTab});
   final AppStore store;
@@ -980,7 +1020,7 @@ class _Recent extends StatelessWidget {
     final list = [...store.grades]
       ..sort((a, b) {
         final c = b.date.compareTo(a.date);
-        return c != 0 ? c : b.id.compareTo(a.id);
+        return c != 0 ? c : compareGradeIds(b.id, a.id);
       });
     final shown = list.take(3).toList();
     return Column(
@@ -995,7 +1035,9 @@ class _Recent extends StatelessWidget {
           SegmentCard(
             index: i,
             count: shown.length,
-            onTap: () => onTab(2),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => SubjectPage(subject: shown[i].subject),
+            )),
             child: JournalRow(
               padding: const JournalInsets.symmetric(
                 horizontal: 12,

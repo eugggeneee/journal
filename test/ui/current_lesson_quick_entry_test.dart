@@ -144,7 +144,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     store = await AppStore.load();
     store.setGroup(_group);
-    final now = journalNow();
+    final now = minskClock(journalNow());
     day = dateOnly(now);
     final minute = now.hour * 60 + now.minute;
     store.setBellProfile(
@@ -269,6 +269,26 @@ void main() {
     },
   );
 
+  for (final manual in [true,false]) {
+    testWidgets('переключение типа из будущей пары, ручной срок $manual', (tester) async {
+      final future=addDays(today(),4);
+      await open(tester,(context)=>showTaskSheet(context,lessonDate:future,lesson:1));
+      await tester.enterText(find.byType(TextField),'Дело');
+      await tester.pumpAndSettle();
+      if(manual) {
+        await tester.tap(find.text('Завтра'));
+        await tester.pumpAndSettle();
+      }
+      for(final title in ['Заметка','Домашнее задание','Заметка']){
+        await tester.tap(find.text(title).last);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Сохранить'));
+      await tester.pumpAndSettle();
+      expect(store.tasks.single.due,manual?addDays(today(),1):future);
+    });
+  }
+
   testWidgets('generic homework retains the normal due-date default', (
     tester,
   ) async {
@@ -284,6 +304,6 @@ void main() {
     expect(store.tasks.single.subject, 'Математика');
     expect(store.tasks.single.lesson, 1);
     expect(store.tasks.single.date, day);
-    expect(store.tasks.single.due, addDays(day, 1));
+    expect(store.tasks.single.due, addDays(today(), 1));
   });
 }

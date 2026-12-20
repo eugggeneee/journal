@@ -1,0 +1,77 @@
+import 'dart:convert';
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/data/models.dart';
+import 'package:journal/data/store.dart';
+import 'package:journal/logic/schedule/schedule_service.dart';
+import 'package:journal/main.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Probe extends ScheduleRepo {
+  _Probe(super.store);
+  final phases = <SchedulerPhase>[];
+  int calls = 0;
+  @override
+  Future<DayState> load(DateTime date, {bool force = false}) async {
+    calls++;
+    return const DayState(DayStatus.dayOff);
+  }
+
+  @override
+  Future<void> prefetch({
+    int days = 4,
+    bool force = false,
+    bool respectSetting = true,
+  }) async {
+    phases.add(SchedulerBinding.instance.schedulerPhase);
+  }
+}
+
+void main() {
+  for (final count in [0, 10000]) {
+    testWidgets('предзагрузка после первого кадра • $count', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final seed = await AppStore.load();
+      seed.settings
+        ..onboarded = true
+        ..group = '0000'
+        ..themeMode = 2
+        ..autoRefresh = false;
+      seed.tasks.addAll(
+        List.generate(
+          count,
+          (i) => Task(id: '$i', text: 'Задание $i', due: DateTime(2030, 1, 1)),
+        ),
+      );
+      SharedPreferences.setMockInitialValues({
+        'data_v1': jsonEncode(seed.exportMap()),
+        'release.checked': DateTime.now().millisecondsSinceEpoch,
+      });
+      seed.dispose();
+      final watch = Stopwatch()..start();
+      final store = await AppStore.load();
+      final repo = _Probe(store);
+      await tester.pumpWidget(JournalApp(store: store, repo: repo));
+      watch.stop();
+      // ignore: avoid_print
+      print(
+        'startup records=$count pump_us=${watch.elapsedMicroseconds} loads=${repo.calls} prefetch=${repo.phases}',
+      );
+      expect(store.tasks, hasLength(count));
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.dark,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      store.dispose();
+      expect(repo.phases, [SchedulerPhase.postFrameCallbacks]);
+    });
+  }
+}
