@@ -102,6 +102,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     }
   }
 
+  void _selectGroup(AppStore store) {
+    Haptics.selection();
+    showGroupSheet(context, selected: store.settings.group, onSelected: store.setGroup);
+  }
+
+  void _selectBells(AppStore store) {
+    Haptics.selection();
+    final next = kBellKeys.firstWhere(
+      (key) => !store.settings.confirmedBells.contains(key), orElse: () => kBellWeek,
+    );
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BellsPage(setup: !store.onboarded, initialKey: next),
+    ));
+  }
+
   void _next() {
     if (_destination != null) return;
     if (_page == _lookPage) {
@@ -210,13 +225,17 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                         Expanded(
                           child: FilledButton(
                             style: footerButton,
-                            onPressed: canNext ? _next : null,
-                            child: Text(
-                              _page == _lookPage
+                            key: const ValueKey('onboarding-primary'),
+                            onPressed: canNext ? _next : !store.hasGroup
+                                ? () => _selectGroup(store) : () => _selectBells(store),
+                            child: FittedBox(fit: BoxFit.scaleDown, child: Text(
+                              !canNext
+                                  ? (store.hasGroup ? 'Настроить звонки' : 'Выбрать группу')
+                                  : _page == _lookPage
                                   ? 'Открыть Journal'
                                   : 'Продолжить',
                               textAlign: TextAlign.center,
-                            ),
+                            )),
                           ),
                         ),
                       ],
@@ -468,17 +487,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             subtitle: hasGroup ? 'Изменить' : 'Откроется список',
             compact: compact,
             shortSideBySide: shortLandscape,
-            onTap: () {
-              Haptics.selection();
-              showGroupSheet(
-                context,
-                selected: group,
-                onSelected: (g) {
-                  Haptics.selection();
-                  store.setGroup(g);
-                },
-              );
-            },
+            onTap: () => _selectGroup(store),
           ),
           _SetupTile(
             key: const ValueKey('start-bell-times'),
@@ -494,23 +503,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 : store.bellsReady
                 ? Icon(Icons.check_circle_rounded, color: cs.primary)
                 : null,
-            onTap: !hasGroup
-                ? null
-                : () {
-                    Haptics.selection();
-                    final next = kBellKeys.firstWhere(
-                      (key) => !store.settings.confirmedBells.contains(key),
-                      orElse: () => kBellWeek,
-                    );
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => BellsPage(
-                          setup: !store.onboarded,
-                          initialKey: next,
-                        ),
-                      ),
-                    );
-                  },
+            onTap: hasGroup ? () => _selectBells(store) : null,
           ),
         ];
         return Padding(

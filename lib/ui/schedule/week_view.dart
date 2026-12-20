@@ -220,13 +220,13 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
           state?.reason == RestReason.possible
               ? 'Возможно, выходной'
               : 'Выходной',
-        DayStatus.noGroup => 'Нет пар',
-        DayStatus.notPublished => 'Нет расписания',
+        DayStatus.noGroup => 'Группа не найдена',
+        DayStatus.notPublished => 'Не опубликовано',
         DayStatus.archiveUnavailable => 'Архив недоступен',
         DayStatus.offline => 'Нет сети',
         DayStatus.error => 'Ошибка загрузки',
         DayStatus.ok =>
-          state?.note?.startsWith('Нет сети') == true ? 'Нет сети · кэш' : null,
+          state?.note?.startsWith('Нет сети') == true ? 'Нет сети · кэш' : state?.fromCache == true && state?.note != null ? 'Сохранённое расписание' : null,
       };
       Widget entry(String label, VoidCallback tap, {Color? background}) =>
           Padding(
@@ -279,6 +279,8 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
       padding: const JournalInsets.symmetric(horizontal: 12),
       child: Column(
         children: [
+          if (MediaQuery.sizeOf(context).width <= 420)
+            Text('Листайте дни по горизонтали', style: context.tt.labelSmall),
           Row(
             children: [
               IconButton(

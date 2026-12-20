@@ -279,20 +279,20 @@ class _SchedulePageState extends State<SchedulePage>
       (
         'Добавить отметку',
         Icons.star_outline_rounded,
-        'На выбранную дату',
+        'Записи дня',
         () => showGradeSheet(context, date: date),
       ),
       (
         'Пометка на день',
         Icons.bookmark_add_outlined,
-        'На выбранную дату',
+        'Записи дня',
         () => showMarkSheet(context, date, edit: mark),
       ),
       if (slots.isNotEmpty)
         (
           allAbsent ? 'Снять пропуски за день' : 'Отметить пропуск всего дня',
           Icons.event_busy_outlined,
-          'На выбранную дату',
+          'Записи дня',
           () => toggleWholeDay(context, store, date, slots),
         ),
       (
@@ -300,31 +300,31 @@ class _SchedulePageState extends State<SchedulePage>
             ? 'Вернуть обычные звонки'
             : 'Сокращённый день',
         Icons.timelapse_rounded,
-        'На выбранную дату',
+        'Записи дня',
         () => toggleShortDay(context, store, date),
       ),
       (
         'Звонки на этот день',
         Icons.notifications_none_rounded,
-        'На выбранную дату',
+        'Записи дня',
         () => showBellsSheet(context, date),
       ),
       (
         store.settings.weekView ? 'Показать день' : 'Показать неделю',
         Icons.view_week_outlined,
-        'Расписание',
+        'Вид и данные',
         () => store.setWeekView(!store.settings.weekView),
       ),
       (
         'Обновить расписание',
         Icons.refresh_rounded,
-        'Расписание',
+        'Вид и данные',
         () => setState(() => _refresh++),
       ),
       (
         'Сменить группу',
         Icons.groups_outlined,
-        'Расписание',
+        'Вид и данные',
         () => openGroupPicker(context),
       ),
     ];
@@ -341,6 +341,11 @@ class _SchedulePageState extends State<SchedulePage>
         for (var i = 0; i < options.length; i++) ...[
           if (i > 0 && options[i].$3 != options[i - 1].$3)
             const PopupMenuDivider(),
+          if (options[i].$3 != 'Переход' && (i == 0 || options[i].$3 != options[i-1].$3))
+            PopupMenuItem<int>(
+              enabled: false, height: 32,
+              child: Semantics(header: true, child: Text(options[i].$3, style: context.tt.labelMedium)),
+            ),
           PopupMenuItem(
             value: i,
             child: options[i].$2 == Icons.refresh_rounded

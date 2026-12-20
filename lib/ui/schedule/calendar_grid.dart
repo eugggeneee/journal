@@ -171,7 +171,7 @@ class CalendarBand extends StatelessWidget {
                       ),
                       Positioned(
                         left: left,
-                        width: columns == 1 ? 8 : width,
+                        width: columns == 1 ? 8 : 3,
                         top: y,
                         height: 1.5,
                         child: ColoredBox(color: cs.primary),

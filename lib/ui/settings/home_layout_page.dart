@@ -48,6 +48,11 @@ class HomeLayoutPage extends StatelessWidget {
       ...store.settings.homeOrder.where((id) => id != kBlockMetrics),
     ];
     final hidden = store.settings.homeHidden;
+    final groups = [
+      [0],
+      [for (var i = 1; i < order.length; i++) if (kHomeTaskBlocks.contains(order[i])) i],
+      [for (var i = 1; i < order.length; i++) if (kHomeScheduleBlocks.contains(order[i])) i],
+    ];
 
     int? neighborInMode(int i, int delta) {
       final id = order[i];
@@ -96,23 +101,30 @@ class HomeLayoutPage extends StatelessWidget {
                     ),
                   ),
                 ),
-                for (var i = 0; i < order.length; i++)
+                for (final group in groups) ...[
+                  if (group.isNotEmpty && group.first != 0)
+                    SectionHeader(group == groups[1] ? 'Задания' : 'Расписание'),
+                  for (final i in group)
                   SegmentCard(
                     key: ValueKey('layout-${order[i]}'),
-                    index: i,
-                    count: order.length,
+                    index: group.indexOf(i),
+                    count: group.length,
                     appear: false,
                     child: Builder(
                       builder: (context) {
                         final id = order[i];
                         final info = _info[id]!;
                         final visible = !hidden.contains(id);
+                        final area = group == groups[1] ? 'Заданиях' : 'Расписании';
                         final previous = neighborInMode(i, -1);
                         final next = neighborInMode(i, 1);
                         Widget controls({required bool vertical}) {
                           final arrows = [
                             if (i != 0)
-                              IconButton(
+                              Semantics(
+                                label: 'Переместить ${info.$2} выше в $area',
+                                enabled: previous != null,
+                                child: IconButton(
                                 tooltip: 'Выше',
                                 icon: const Icon(
                                   Icons.arrow_upward_rounded,
@@ -121,9 +133,12 @@ class HomeLayoutPage extends StatelessWidget {
                                 onPressed: previous == null
                                     ? null
                                     : () => move(i, previous),
-                              ),
+                              )),
                             if (i != 0)
-                              IconButton(
+                              Semantics(
+                                label: 'Переместить ${info.$2} ниже в $area',
+                                enabled: next != null,
+                                child: IconButton(
                                 tooltip: 'Ниже',
                                 icon: const Icon(
                                   Icons.arrow_downward_rounded,
@@ -132,7 +147,7 @@ class HomeLayoutPage extends StatelessWidget {
                                 onPressed: next == null
                                     ? null
                                     : () => move(i, next),
-                              ),
+                              )),
                             SettingsSwitch(
                               value: visible,
                               onChanged: (v) => toggle(id, v),
@@ -167,13 +182,16 @@ class HomeLayoutPage extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
+                                  Semantics(
+                                    liveRegion: true,
+                                    value: '${visible ? "Показан" : "Скрыт"} · ${group.indexOf(i)+1} из ${group.length}',
+                                    child: Text(
                                     info.$2,
                                     style: tt.titleMedium?.copyWith(
                                       fontWeight: JournalType.emphasis,
                                       height: 1.2,
                                     ),
-                                  ),
+                                  )),
                                   Text(
                                     info.$3,
                                     style: tt.bodySmall?.copyWith(
@@ -215,6 +233,7 @@ class HomeLayoutPage extends StatelessWidget {
                       },
                     ),
                   ),
+                ],
                 const SizedBox(height: 16),
                 Builder(
                   builder: (context) {

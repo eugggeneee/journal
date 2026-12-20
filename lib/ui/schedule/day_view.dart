@@ -318,7 +318,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           title: 'Выберите свою группу',
           eyebrow: 'Расписание не найдено',
           message:
-              'Для группы ${store.settings.group} на эту дату занятий нет. Проверьте номер группы или выберите другую.',
+              'Группа ${store.settings.group} не найдена на эту дату. Проверьте номер группы или выберите другую.',
           onChooseGroup: () => openGroupPicker(context),
         );
       case DayStatus.notPublished:
@@ -353,8 +353,8 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           eyebrow: st.status == DayStatus.offline
               ? 'Нет сети'
               : 'Ошибка загрузки',
-          title: 'Не удалось загрузить',
-          message: st.note ?? 'Проверьте подключение и попробуйте ещё раз.',
+          title: st.status == DayStatus.offline ? 'Нет интернета' : 'Не удалось загрузить',
+          message: st.note ?? (st.status == DayStatus.offline ? 'Подключитесь к сети и повторите.' : 'Не удалось подтвердить расписание. Повторите позже.'),
           action: (
             icon: Icons.refresh_rounded,
             label: 'Повторить',

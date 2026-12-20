@@ -147,7 +147,7 @@ void main() {
         (DayStatus.notPublished, 'Ещё не готово'),
         (DayStatus.archiveUnavailable, 'Архив недоступен'),
         (DayStatus.noGroup, 'Выберите свою группу'),
-        (DayStatus.offline, 'Не удалось загрузить'),
+        (DayStatus.offline, 'Нет интернета'),
         (DayStatus.error, 'Не удалось загрузить'),
       ]) {
         repo.status = status;

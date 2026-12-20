@@ -185,10 +185,8 @@ void main() {
   testWidgets('выбор звонков доступен на узком экране и завершает обязательную настройку', (tester) async {
     await screen(tester, const OnboardingFlow(), width: 320, height: 640, scale: 2, scroll: false);
     FilledButton next() => tester.widget(find.widgetWithText(FilledButton, 'Продолжить'));
-    expect(next().onPressed, isNull);
-    await tester.ensureVisible(find.text('Время пар'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Время пар'));
+    expect(find.widgetWithText(FilledButton, 'Настроить звонки'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Настроить звонки'));
     await tester.pumpAndSettle();
     expect(find.byType(BellsPage), findsOneWidget);
     final bellModes = find.byType(ExpressiveSwitch<String>);
@@ -663,7 +661,7 @@ void main() {
       expect(
         find.descendant(
           of: currentDay,
-          matching: find.text(status == DayStatus.dayOff ? 'Выходной' : 'Не удалось загрузить'),
+          matching: find.text(status == DayStatus.dayOff ? 'Выходной' : 'Нет интернета'),
         ),
         findsOneWidget,
       );
