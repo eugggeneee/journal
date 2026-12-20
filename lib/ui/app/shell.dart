@@ -248,7 +248,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       _alerts = StoreScope.alertsOf(context);
       _alerts?.addListener(_openAlert);
       _openAlert();
-      StoreScope.repoOf(context).prefetch();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(StoreScope.repoOf(context).prefetch());
+      });
     }
   }
 

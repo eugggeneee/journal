@@ -20,8 +20,10 @@ import 'ui/settings/settings_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  final store = await AppStore.load();
+  final (store, _) = await (
+    AppStore.load(),
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
+  ).wait;
   runApp(JournalApp(store: store, repo: ScheduleRepo(store)));
 }
 
@@ -51,7 +53,10 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _alerts = NotificationSync(store)..start();
-    _monitor = ScheduleMonitor(store,widget.repo,_alerts)..start();
+    _monitor = ScheduleMonitor(store, widget.repo, _alerts);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _monitor.start();
+    });
     WidgetsBinding.instance.addObserver(this);
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
     _lifecycle = AppLifecycleListener(
