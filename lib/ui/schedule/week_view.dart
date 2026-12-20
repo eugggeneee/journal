@@ -43,12 +43,15 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
 
   @override
   void dispose() {
+    _marker.dispose();
     _horizontal.dispose();
     super.dispose();
   }
 
   (DateTime, String, int)? _request;
   late DateTime _clock = journalNow();
+  static int _minuteOf(DateTime time) => time.hour * 60 + time.minute;
+  late final _marker = ValueNotifier(_minuteOf(minskClock(_clock)));
   int _generation = 0;
   DateTime get monday => addDays(widget.selected, 1 - widget.selected.weekday);
 
@@ -74,10 +77,21 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
         }, onError: (Object _) {});
       }
     }
-    if (!sameDay(_clock, now) ||
-        _clock.hour != now.hour ||
-        _clock.minute != now.minute) {
-      setState(() => _clock = now);
+    final previous = minskClock(_clock);
+    final current = minskClock(now);
+    _clock = now;
+    final before = _minuteOf(previous);
+    final after = _minuteOf(current);
+    if (sameDay(previous, current) && before == after) return;
+    _marker.value = after;
+    // Only a new school day or a change in the active lessons affects cells.
+    bool active(BellSlot bell, int minute) =>
+        minute >= bell.start && minute < bell.end;
+    if (!sameDay(previous, current) ||
+        StoreScope.of(context).bellProfileFor(dateOnly(current)).slots.values.any(
+          (bell) => active(bell, before) != active(bell, after),
+        )) {
+      setState(() {});
     }
   }
 
@@ -451,13 +465,17 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                                         ),
                                       )
                                   else
-                                    CalendarBand(
-                                      start: start,
-                                      end: end,
-                                      columns: 7,
-                                      minute: minute,
-                                      todayColumn: todayIndex,
-                                      pixelsPerMinute: scale,
+                                    ValueListenableBuilder<int>(
+                                      valueListenable: _marker,
+                                      builder: (context, value, grid) => CalendarBand(
+                                        start: start,
+                                        end: end,
+                                        columns: 7,
+                                        minute: value,
+                                        todayColumn: todayIndex,
+                                        pixelsPerMinute: scale,
+                                        child: grid!,
+                                      ),
                                       child: Row(
                                         children: [
                                           for (var i = 0; i < 7; i++)

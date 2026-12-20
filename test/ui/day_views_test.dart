@@ -27,6 +27,7 @@ import 'package:journal/ui/home/home_page.dart';
 import 'package:journal/ui/home/hero_surface.dart';
 import 'package:journal/ui/schedule/day_timeline.dart';
 import 'package:journal/ui/schedule/week_view.dart';
+import 'package:journal/ui/kit/animation/visible_clock.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_card.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
@@ -824,6 +825,33 @@ void main() {
     expect(find.text(longDate(selected)), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
+  });
+
+  testWidgets('минутный тик двигает маркер без перестройки пар до границы', (tester) async {
+    final monday = DateTime(2031, 3, 3);
+    store.setBellProfile(kBellSat, const BellProfile(slots: {2: BellSlot(start: 600, end: 710)}));
+    await screen(tester, WeekView(refresh: 0, selected: monday, onShift: (_) {}, onOpenDay: (_) {}),
+        width: 960, scroll: false);
+    final state = tester.state(find.byType(WeekView)) as VisibleClock<WeekView>;
+    Future<void> tick(int minute) async {
+      state.onVisibleClock(minskInstant(monday, minute), resumed: false);
+      await tester.pump();
+      expect(tester.widget<CalendarBand>(find.byType(CalendarBand)).minute, minute);
+    }
+    await tick(700);
+    final events = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_WeekEvent');
+    final before = events.evaluate().map((e) => e.widget).toList();
+    expect(before, isNotEmpty);
+    await tick(701);
+    final after = events.evaluate().map((e) => e.widget).toList();
+    expect(after, hasLength(before.length));
+    final changed = [for (int i = 0; i < after.length; i++) if (!identical(before[i], after[i])) i];
+    // ignore: avoid_print
+    print('Week minute replacements: ${changed.length} / ${before.length}');
+    expect(changed, isEmpty);
+    await tick(780);
+    expect(events.first.evaluate().single.widget, isNot(same(before.first)));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('в недельной сетке время общее для разных профилей звонков', (tester) async {
