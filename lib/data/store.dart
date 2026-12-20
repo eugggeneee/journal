@@ -9,6 +9,7 @@ import '../logic/bells.dart';
 import '../logic/limits.dart';
 import '../logic/release_updates.dart';
 import 'models.dart';
+import 'journal_encoder.dart';
 import 'task_index.dart';
 
 /// Всё состояние приложения + сохранение на устройстве.
@@ -339,18 +340,7 @@ class AppStore extends ChangeNotifier {
         'tasks': tasks.map((t) => t.toJson()).toList(),
       };
 
-  // Передаём только неизменяемые записи и снимок настроек, без хранилища.
-  static String _encodeJournal((Map<String, dynamic>, List<Grade>, List<Absence>, List<DayMark>, List<Task>) data) =>
-      jsonEncode({
-        'app': _kBackupId,
-        'version': 3,
-        'settings': data.$1,
-        'grades': data.$2,
-        'absences': data.$3,
-        'marks': data.$4,
-        'tasks': data.$5,
-      });
-
+  final _encoder = JournalEncoder();
   bool _dataDirty = false;
   Future<bool>? _writingData;
   bool _saveFailed = false;
@@ -374,13 +364,8 @@ class AppStore extends ChangeNotifier {
     do {
       _dataDirty = false;
       try {
-        final large = grades.length + tasks.length + marks.length + absences.length >= 5000;
-        final text = large
-            ? await compute(_encodeJournal, (
-                settings.toJson(), List.of(grades), List.of(absences),
-                List.of(marks), List.of(tasks),
-              ), debugLabel: 'journal_snapshot')
-            : jsonEncode(exportMap());
+        final value = _encoder.snapshot(settings, grades, absences, marks, tasks);
+        final text = value is String ? value : await value;
         stored = await _prefs.setString(_kData, text);
       } catch (_) {
         stored = false;

@@ -6,6 +6,38 @@ import 'package:journal/data/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('границы фрагментов, перестановка, отмена и те же ID', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    final prefs = await SharedPreferences.getInstance();
+    Future<void> verify() async {
+      expect(await store.flushData(), isTrue);
+      expect(jsonDecode(prefs.getString('data_v1')!), store.exportMap());
+    }
+
+    final day = DateTime(2031, 1, 1);
+    store.tasks.addAll(
+      List.generate(513, (i) => Task(id: '$i', text: 'Запись $i', due: day)),
+    );
+    store.toggleTask('128');
+    await verify();
+    final undo = store.deleteTask('127');
+    await verify();
+    undo();
+    await verify();
+    store.tasks.insert(0, store.tasks.removeLast());
+    store.saveTask(Task(id: '256', text: 'Замена "строки"\n📝', due: day));
+    await verify();
+    final copy = store.exportJson();
+    store.toggleTask('256');
+    await verify();
+    expect(store.importJson(copy), isNull);
+    await verify();
+    expect(await store.clearRecords('tasks'), isTrue);
+    expect(store.tasks, isEmpty);
+    await verify();
+  });
+
   for (final n in [1000, 10000]) {
     test('сохранение $n записей', () async {
       SharedPreferences.setMockInitialValues({});
