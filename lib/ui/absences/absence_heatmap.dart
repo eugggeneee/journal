@@ -39,7 +39,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
   int _cacheVersion = -1;
   AppStore? _cacheStore;
   Object? _cacheToken;
-  final Map<String, MonthAbsences> _months = {};
+  final _months = MonthAbsenceCache();
 
   /// Куда листали в последний раз: 1 — вперёд, -1 — назад (задаёт сторону въезда нового месяца).
   int _direction = 1;
@@ -129,11 +129,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
       _cacheVersion = widget.store.absencesVersion;
       _months.clear();
     }
-    final key = '${_month.year}-${_month.month}';
-    final data = _months.putIfAbsent(
-      key,
-      () => MonthAbsences.of(widget.store.absences, _month.year, _month.month),
-    );
+    final data = _months.read(widget.store.absences, _month);
     final leading = DateTime(_month.year, _month.month, 1).weekday - 1;
     final days = data.daysInMonth;
     final rowCount = ((leading + days) / 7).ceil();

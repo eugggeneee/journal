@@ -5,6 +5,21 @@ import 'package:journal/logic/forecast.dart';
 import 'package:journal/logic/heatmap.dart';
 
 void main() {
+  test('календарь повторно открывает вытесненный месяц без потери данных', () {
+    final cache = MonthAbsenceCache();
+    final date = DateTime(2026, 1, 1);
+    final records = [Absence(id: '1', date: date, lesson: 1, subject: 'A', hours: 2)];
+    final first = cache.read(records, date);
+    for (var n = 1; n <= 120; n++) {
+      cache.read(records, DateTime(2026, 1 - n));
+      expect(cache.length, lessThanOrEqualTo(12));
+    }
+    expect(cache.read(records, date), isNot(same(first)));
+    expect(cache.read(records, date).totalHours, 2);
+    cache.clear();
+    expect(cache.read([], date).totalHours, 0);
+  });
+
   test('склонение количества отметок', () {
     expect([1, 2, 5, 11, 21].map(gradesText).toList(),
       ['1 отметка', '2 отметки', '5 отметок', '11 отметок', '21 отметка']);

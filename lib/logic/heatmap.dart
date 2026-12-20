@@ -39,3 +39,21 @@ class MonthAbsences {
     return (0.25 + 0.75 * (h / max)).clamp(0.25, 1.0).toDouble();
   }
 }
+
+/// Храним последний год просмотренных месяцев. Восстановление вытесненного
+/// месяца всегда использует текущие записи журнала.
+class MonthAbsenceCache {
+  final _months = <(int, int), MonthAbsences>{};
+
+  int get length => _months.length;
+  void clear() => _months.clear();
+
+  MonthAbsences read(Iterable<Absence> records, DateTime date) {
+    final key = (date.year, date.month);
+    final value = _months.remove(key) ??
+        MonthAbsences.of(records, date.year, date.month);
+    _months[key] = value;
+    if (_months.length > 12) _months.remove(_months.keys.first);
+    return value;
+  }
+}
