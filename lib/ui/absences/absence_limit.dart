@@ -370,7 +370,8 @@ class _LimitTrack extends StatelessWidget {
       '$hours из $limit ч',
       style: context.tt.labelLarge?.copyWith(color: ink),
     );
-    final chevron = Icon(acrossChevron(context), size: 20, color: ink);
+    // Material mirrors this directional glyph automatically in RTL.
+    final chevron = Icon(Icons.chevron_right_rounded, size: 20, color: ink);
     Widget content = Padding(
       padding: const JournalInsets.symmetric(vertical: 4),
       child: Column(
@@ -428,11 +429,6 @@ class _LimitTrack extends StatelessWidget {
       child: content,
     );
   }
-
-  static IconData acrossChevron(BuildContext context) =>
-      Directionality.of(context) == TextDirection.ltr
-      ? Icons.chevron_right_rounded
-      : Icons.chevron_left_rounded;
 }
 
 class _ReserveFill extends StatelessWidget {
