@@ -226,7 +226,8 @@ enum WidgetRefreshCore {
                   cells[1].isEmpty || cells[1].range(of: #"^[0-9]{1,2}$"#, options: .regularExpression) != nil else { continue }
             if !cells[0].isEmpty { group = cells[0]; lesson = nil }
             if !cells[1].isEmpty { lesson = Int(cells[1]) }
-            guard group == scope.group, let n = lesson, (1...16).contains(n), !cells[2].isEmpty, cells[2] != "√" else { continue }
+            if group == scope.group, let n = lesson, !(1...7).contains(n) { return nil }
+            guard group == scope.group, let n = lesson, !cells[2].isEmpty, cells[2] != "√" else { continue }
             // Do not retain the teacher column, unique subgroup grouping uses only subject and room.
             if !(subjects[n] ?? []).contains(cells[2]) { subjects[n, default: []].append(cells[2]) }
             let room = short(cells[3])
@@ -279,7 +280,7 @@ enum WidgetRefreshCore {
         if noBells {
             let labels = ["bell":"До звонка","now":"Текущая пара","next":"Следующий кабинет",
                           "remaining":"Осталось пар","finish":"Конец занятий","countdown":"Отсчёт дня"]
-            return output([labels[key] ?? "Расписание", "Нет времени", "Проверьте звонки"])
+            return output([labels[key] ?? "Расписание", "Нет звонков", "Проверьте звонки"])
         }
         let rest = "Пары окончены"
         if key == "remaining" {

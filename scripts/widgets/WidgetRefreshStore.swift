@@ -18,29 +18,65 @@ enum WidgetRefreshStore {
         return WidgetRefreshCore.decodeConfig(data)
     }
 
+    private static func homeFile(_ bytes: Data, folder: URL) -> URL? {
+        struct Home: Decodable { let homeID: UUID }
+        guard let id = try? JSONDecoder().decode(Home.self, from: bytes).homeID else { return nil }
+        return folder.appendingPathComponent("home-\(id.uuidString).json")
+    }
+
+    // The home file and the protected refresh configuration are immutable.
+    // One atomic pointer switch exposes both together. Old snapshots are
+    // understood during upgrade. Never recover an unrelated generation.
+    static func home(_ bytes: Data, folder: URL) -> Data? {
+        guard let url = homeFile(bytes, folder:folder) else { return bytes }
+        return try? Data(contentsOf:url)
+    }
+
+    private static func redacted(_ frames: [[String:Any]]) -> [[String:Any]] {
+        let allowed = Set(["countdown","bell","finish","deadline","add","addGrade","day",
+                           "tomorrow","remaining","first","dueTomorrow","overdue"])
+        return frames.map { frame in
+            var safe: [String:[String]] = [:]
+            for (key,lines) in (frame["cards"] as? [String:[String]] ?? [:])
+                where allowed.contains(key) && lines.count >= 2 {
+                safe[key] = Array(lines.prefix(2)) + [""]
+            }
+            return ["at":frame["at"] ?? 0,"until":frame["until"] ?? 0,"cards":safe]
+        }
+    }
+
     // The serial bridge queue owns publication. Configuration remains fully
     // protected. Only its opaque identifier goes in the lock-readable file.
     static func publish(snapshot: Data, config: Data, file: URL,
                         commit: (Data) throws -> Bool) throws -> Bool {
         guard let valid = WidgetRefreshCore.decodeConfig(config),
               var object = try JSONSerialization.jsonObject(with: snapshot) as? [String: Any],
-              object["frames"] is [Any] else { throw CocoaError(.fileReadCorruptFile) }
+              let frames = object["frames"] as? [[String:Any]] else { throw CocoaError(.fileReadCorruptFile) }
         let folder = file.deletingLastPathComponent()
         let old = try? Data(contentsOf: file)
         let previous = old.flatMap { configFile($0, folder: folder) }
         let prior = previous.flatMap { bounded($0, limit: WidgetRefreshCore.configurationLimit) }
         let reuse = prior == config ? old.flatMap { try? JSONDecoder().decode(Reference.self, from: $0) } : nil
+        let oldHome = old.flatMap { homeFile($0,folder:folder) }
+        let same = oldHome.flatMap { try? Data(contentsOf:$0) } == snapshot
+        let homeID = same ? oldHome!.deletingPathExtension().lastPathComponent.dropFirst(5).description : UUID().uuidString
+        let targetHome = folder.appendingPathComponent("home-\(homeID).json")
+        object["frames"] = redacted(frames)
+        object["homeID"] = homeID
         object["refreshID"] = (reuse?.refreshID ?? UUID()).uuidString
         let encoded = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
         guard let target = configFile(encoded, folder: folder) else { throw CocoaError(.fileReadCorruptFile) }
         if reuse == nil { try save(config, to: target) }
         do {
+            if !same { try save(snapshot, to:targetHome) }
             let changed = try commit(encoded)
+            if let oldHome, oldHome != targetHome { try? FileManager.default.removeItem(at:oldHome) }
             if let previous, previous != target { try? FileManager.default.removeItem(at: previous) }
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(configName))
             prune(valid, prior: prior, folder: folder)
             return changed
         } catch {
+            if !same { try? FileManager.default.removeItem(at:targetHome) }
             if reuse == nil { try? FileManager.default.removeItem(at: target) }
             throw error
         }
@@ -72,8 +108,8 @@ enum WidgetRefreshStore {
     static func read(scope: WidgetRefreshCore.Scope, folder: URL) -> WidgetRefreshCore.Result? {
         guard let file = destination(scope, folder: folder), let data = bounded(file, limit: 32 * 1024),
               let value = try? JSONDecoder().decode(WidgetRefreshCore.Result.self, from: data),
-              value.scope == scope, value.slots.count <= 16,
-              value.slots.allSatisfy({ (1...16).contains($0.number) }) else { return nil }
+              value.scope == scope, value.slots.count <= 7,
+              value.slots.allSatisfy({ (1...7).contains($0.number) }) else { return nil }
         return value
     }
 

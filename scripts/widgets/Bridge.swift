@@ -82,6 +82,12 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             }
             writes.async {
                 do {
+                    let payload = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any]
+                    let epoch = (payload?["epoch"] as? NSNumber)?.intValue ?? 0
+                    guard epoch == UserDefaults.standard.integer(forKey:"flutter.widgetEpoch") else {
+                        DispatchQueue.main.async { result(false) }
+                        return
+                    }
                     let changed = try WidgetRefreshStore.publish(snapshot: Data(text.utf8),
                         config: Data(config.utf8), file: file) { data in
                         try WidgetStore.save(data, to: file)

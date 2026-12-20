@@ -78,6 +78,10 @@ struct WidgetRefreshTest {
         assert(subgroup.map(\.number) == [1,2,3])
         assert(subgroup[0].subject == "АнглЯз" && subgroup[0].room == "110 / 310")
         let mixed = Data("<p>30.10.26<p>│6312│1│Математика│301│А│<p>│││Физика│303│Б│".utf8)
+        for bad in [0,8,16] {
+            let invalid = mixed + Data("<p>│6312│\(bad)│Ошибка│305│Б│".utf8)
+            assert(Core.parse(invalid,scope:scope) == nil)
+        }
         let mixedSlots = Core.parse(mixed, scope: scope)
         assert(mixedSlots?.first?.subject == "Математика / Физика" && mixedSlots?.first?.room == "301 / 303")
         assert(Core.parse(fixture, scope: config("99999").scope(days[0].date)!) == nil)
@@ -145,7 +149,7 @@ struct WidgetRefreshTest {
         try Data("private".utf8).write(to: unrelated)
         let data = try JSONEncoder().encode(cfg)
         let file = temp.appendingPathComponent("widgets.json")
-        let snapshot = Data(#"{"frames":[]}"#.utf8)
+        let snapshot = Data(#"{"frames":[{"at":1,"until":0,"cards":{"day":["Сегодня","1","Предмет 312"],"tasks":["Задания","1","Секрет"]}}]}"#.utf8)
         func publish(_ data: Data) throws -> Bool {
             try WidgetRefreshStore.publish(snapshot: snapshot, config: data, file: file) { value in
                 if (try? Data(contentsOf: file)) == value { return false }
@@ -157,6 +161,9 @@ struct WidgetRefreshTest {
         let unchanged = try publish(data)
         assert(saved && !unchanged)
         let before = try Data(contentsOf: file)
+        let exposed = String(decoding: before,as:UTF8.self)
+        assert(!exposed.contains("Предмет") && !exposed.contains("Секрет") && exposed.contains("Сегодня"))
+        assert(WidgetRefreshStore.home(before,folder:temp) == snapshot)
         do {
             _ = try WidgetRefreshStore.publish(snapshot: snapshot,
                 config: JSONEncoder().encode(config("6311")), file: file) { _ in

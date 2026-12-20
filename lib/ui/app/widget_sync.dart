@@ -60,11 +60,12 @@ class WidgetSync {
   }
 
   static Future<void> writeBackground(AppStore store) async {
+    if (!store.currentWidgetEpoch) return;
     final now = journalNow();
     final data = _data(store, now);
     if (defaultTargetPlatform == TargetPlatform.android) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('backgroundWidgets', data);
+      if (store.currentWidgetEpoch) await prefs.setString('backgroundWidgets', data);
     } else {
       final config = defaultTargetPlatform == TargetPlatform.iOS
           ? jsonEncode(iosWidgetRefreshConfig(store, now))
@@ -103,6 +104,7 @@ class WidgetSync {
     }
 
     return jsonEncode({
+      'epoch': store.widgetEpoch,
       'frames': store.hasGroup ? widgetTimeline(store, now) : [],
       'light': palette(Brightness.light),
       'dark': palette(Brightness.dark),
@@ -137,6 +139,7 @@ class WidgetSync {
       defaultTargetPlatform,
       WidgetsBinding.instance.platformDispatcher.platformBrightness,
       settings.group,
+      store.widgetEpoch,
       store.onboarded,
       settings.themeMode,
       settings.themeColor,

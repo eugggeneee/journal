@@ -245,6 +245,9 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
         if (b.hasBreak) ...[b.breakStart!, b.breakEnd!],
       ]);
     }
+    final missing = lessons.any((s) => bells[s.number]?.valid != true) ||
+        Iterable.generate(lessons.length).skip(1).any((i) =>
+            bells[lessons[i-1].number]!.end > bells[lessons[i].number]!.start);
     final numbers = lessons.map((s) => s.number).toList();
     for (final minute in (times.toList()..sort())) {
       // Полночь принадлежит следующему дню, включая звонок в 24:00.
@@ -262,7 +265,7 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
           bell.hasBreak &&
           minute >= bell.breakStart! &&
           minute < bell.breakEnd!;
-      final live = bell != null && minute >= bell.start && !split;
+      final live = !missing && bell != null && minute >= bell.start && !split;
       final next = remaining.skip(live ? 1 : 0).firstOrNull;
       final rest = lessons.isEmpty
           ? empty(day)
@@ -270,7 +273,7 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
           ? 'Проверьте звонки'
           : 'Пары окончены';
       int until = 0;
-      if (first != null && bell != null) {
+      if (!missing && first != null && bell != null) {
         final clock = dayClock(bells, numbers, minute);
         final countdown = dayCountdown(
           bells,
@@ -355,7 +358,6 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
         for (final s in lessons)
           '${store.widgetHighlight && live && s == first ? '▸ ' : ''}${row(day, s)}',
       ];
-      final missing = lessons.any((s) => bells[s.number]?.valid != true);
       cards['remaining'] = [
         'Осталось пар',
         missing || lessons.isEmpty ? rest : '${remaining.length}',
@@ -376,6 +378,16 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
         first == null ? rest : 'Осталось пар: ${remaining.length}',
         for (final s in remaining) row(day, s),
       ];
+      if (missing) {
+        const labels = {
+          'now': 'Текущая пара', 'next': 'Следующая пара',
+          'finish': 'Конец занятий', 'remaining': 'Осталось пар',
+          'bell': 'До звонка', 'countdown': 'Отсчёт дня',
+        };
+        for (final entry in labels.entries) {
+          cards[entry.key] = [entry.value, 'Нет звонков', 'Проверьте звонки'];
+        }
+      }
       frames.add({
         'at': date.millisecondsSinceEpoch,
         'until': until,

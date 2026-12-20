@@ -14,7 +14,18 @@ import 'task_index.dart';
 
 /// Всё состояние приложения + сохранение на устройстве.
 class AppStore extends ChangeNotifier {
-  AppStore._(this._prefs);
+  AppStore._(this._prefs) : _widgetEpoch = _prefs.getInt('widgetEpoch') ?? 0;
+  // Keep this instance bound to its original data, even after prefs.reload()
+  // in another engine. Old jobs must not adopt a newer disclosure policy.
+  int _widgetEpoch;
+  int get widgetEpoch => _widgetEpoch;
+  bool get currentWidgetEpoch => _widgetEpoch == (_prefs.getInt('widgetEpoch') ?? 0);
+
+  void _invalidateWidgets() {
+    _widgetEpoch = (_prefs.getInt('widgetEpoch') ?? 0) + 1;
+    unawaited(_prefs.setInt('widgetEpoch', _widgetEpoch));
+    unawaited(_prefs.remove('backgroundWidgets'));
+  }
   final SharedPreferences _prefs;
   late final releases = ReleaseUpdates(_prefs);
 
@@ -180,6 +191,8 @@ class AppStore extends ChangeNotifier {
     String? theme, bool? art, bool? personal, bool? rooms,
     bool? times, bool? highlight, bool? digitsOnly, bool? more,
   }) {
+    if ((personal != null && personal != widgetPrivate) ||
+        (rooms != null && rooms != widgetRooms)) _invalidateWidgets();
     if (more != null) unawaited(_prefs.setBool('widgetMore', more));
     if (times != null) unawaited(_prefs.setBool('widgetTimes', times));
     if (highlight != null) unawaited(_prefs.setBool('widgetHighlight', highlight));
@@ -558,6 +571,7 @@ class AppStore extends ChangeNotifier {
       default:
         throw ArgumentError.value(category);
     }
+    _invalidateWidgets();
     _changed();
     return flushData();
   }
@@ -763,7 +777,8 @@ class AppStore extends ChangeNotifier {
   void setGroup(String group) {
     final g = group.trim();
     if (g.isEmpty || g == settings.group) return;
-    if (checkSchedule) unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
+    _invalidateWidgets();
+    unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
     personal.removeWhere((key, rule) => rule < 0 || key.startsWith('pair/'));
     _savePersonal();
     settings.group = g;
@@ -930,12 +945,13 @@ class AppStore extends ChangeNotifier {
       }
       if (_recoveryRequired && !_protectedOriginal) return 'Сначала сохраните оригинал. Освободите место и перезапустите Journal.';
       _applyBackup(decoded, strict: true);
+      _invalidateWidgets();
       _recoveryRequired = false;
       _unpublished.clear();
       personal.clear();
       unawaited(_prefs.remove('personalAlerts'));
       unawaited(_prefs.remove('skippedAlerts'));
-      if (checkSchedule) unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
+      unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
       _changed();
       return null;
     } on _DuplicateBackupRecords {

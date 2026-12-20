@@ -57,7 +57,12 @@ private struct Schedule: TimelineProvider {
         let now = Date()
         let url = WidgetStore.file
         let data = url.flatMap { try? Data(contentsOf: $0) }
-        let snapshot = data.flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
+        let lockSurface = [WidgetFamily.accessoryInline, .accessoryCircular, .accessoryRectangular].contains(family)
+        let projection = data.flatMap { bytes -> Data? in
+            guard !lockSurface, let folder = url?.deletingLastPathComponent() else { return bytes }
+            return WidgetRefreshStore.home(bytes, folder:folder)
+        }
+        let snapshot = projection.flatMap { try? JSONDecoder().decode(Snapshot.self, from: $0) }
         let style = snapshot.map { Snapshot(light: $0.light, dark: $0.dark, mode: $0.mode, art: $0.art, digitsOnly: $0.digitsOnly, more: $0.more, frames: []) }
         let calendar = WidgetRefreshCore.localCalendar
         let accessoryFamilies: [WidgetFamily] = [.accessoryInline, .accessoryCircular, .accessoryRectangular]
@@ -78,6 +83,9 @@ private struct Schedule: TimelineProvider {
             let time = Date(timeIntervalSince1970: (frame?.until ?? 0) / 1000)
             let countdown = (key == "bell" || key == "now") && time > date
             let fallback = key.hasPrefix("add") ? [title,"+","Добавить"] : [title,"Откройте Journal","Первая загрузка"]
+            if snapshot?.frames.isEmpty == true && !key.hasPrefix("add") {
+                return Entry(date:date,key:key,lines:[title,"Выберите группу","Настройки"],end:nil,snapshot:style)
+            }
             let card = frame?.cards[key]
             var lines = (card?.count ?? 0) >= 3 ? (card ?? fallback) : fallback
             if key == "countdown", time > date, (card?.count ?? 0) >= 3 {
@@ -268,7 +276,7 @@ private struct StudyView: View {
                      blue: Double(rgb & 255) / 255)
     }
     private var showMinsk: Bool {
-        WidgetRefreshCore.keys.contains(entry.key) && TimeZone.autoupdatingCurrent.identifier != "Europe/Minsk"
+        (WidgetRefreshCore.keys.contains(entry.key) || entry.key == "note") && TimeZone.autoupdatingCurrent.identifier != "Europe/Minsk"
     }
 
     private var accessory: Bool {

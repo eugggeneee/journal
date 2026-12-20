@@ -434,6 +434,19 @@ void main() {
       ]);
     }
   });
+  test('неполные звонки не дают ложный таймер или число оставшихся пар', () {
+    store.setBellProfile(kBellWeek,const BellProfile(slots:{
+      2: BellSlot(start:610,end:710),
+    }));
+    final frame=widgetTimeline(store,minskInstant(day,510)).first;
+    final cards=frame['cards'] as WidgetCards;
+    expect(cards['day']![1],'2');
+    expect(frame['until'],0);
+    for(final k in ['now','next','finish','remaining','bell','countdown']) {
+      expect(cards[k]![1],'Нет звонков',reason:k);
+    }
+  });
+
   for (var count = 0; count <= 7; count++) {
     test('Сегодня и завтра: $count пар, порядок и указатель на границах', () {
       store.setBellProfile(
@@ -544,6 +557,32 @@ void main() {
     store.setWidgets(personal: false);
     await push();
     expect(sync.encodedSnapshots, 4);
+  });
+
+  testWidgets('старая фоновая запись не возвращается после смены политики', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      store.setWidgets(personal:true);
+      await store.flushData();
+      final old = await AppStore.load();
+      addTearDown(old.dispose);
+      old.settings.group='0000';
+      old.tasks.add(Task(id:'p',text:'Скрытый текст',due:journalNow()));
+      await WidgetSync.writeBackground(old);
+      final prefs=await SharedPreferences.getInstance();
+      expect(prefs.getString('backgroundWidgets'),contains('Скрытый текст'));
+      store.setWidgets(personal:false);
+      store.setWidgets(personal:true);
+      await WidgetSync.writeBackground(old);
+      expect(prefs.getString('backgroundWidgets'),isNull);
+      await WidgetSync.writeBackground(store);
+      expect(prefs.getString('backgroundWidgets'),isNot(contains('Скрытый текст')));
+      await store.clearRecords('tasks');
+      await WidgetSync.writeBackground(old);
+      expect(prefs.getString('backgroundWidgets'),isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride=null;
+    }
   });
 
   testWidgets('iOS передаёт расписание и снимок одним вызовом', (tester) async {

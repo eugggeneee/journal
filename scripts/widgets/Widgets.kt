@@ -35,7 +35,7 @@ class JournalApplication : android.app.Application() {
                         prefs.edit().remove(key).apply()
                     }
                 }
-                key == "flutter.widgetPrivate" || key == "flutter.widgetRooms" -> {
+                key == "flutter.widgetEpoch" || key == "flutter.widgetPrivate" || key == "flutter.widgetRooms" -> {
                     val cache = getSharedPreferences("journal.widgets",Context.MODE_PRIVATE)
                     cache.getString("data", null)?.let {
                         if (!Widgets.accepts(this, it)) cache.edit().remove("data").apply()
@@ -83,7 +83,8 @@ object Widgets {
     internal fun accepts(c: Context, raw: String): Boolean = runCatching {
         val policy = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         val data = JSONObject(raw)
-        (policy.getBoolean("flutter.widgetPrivate", false) || data.opt("personal") == false) &&
+        data.optLong("epoch",0L) == policy.getLong("flutter.widgetEpoch",0L) &&
+            (policy.getBoolean("flutter.widgetPrivate", false) || data.opt("personal") == false) &&
             (policy.getBoolean("flutter.widgetRooms", true) || data.opt("rooms") == false)
     }.getOrDefault(false)
 
@@ -203,6 +204,7 @@ object Widgets {
                     }
                     key == "add" -> listOf("Задание", "+", "Добавить")
                     key == "addGrade" -> listOf("Отметка", "+", "Добавить")
+                    frames?.length()==0 -> listOf("Journal", "Выберите группу", "Настройки")
                     card == null || card.length()<3 -> listOf("Первая загрузка", "Откройте Journal", "Нет данных")
                     else -> List(card.length()) { card.getString(it) }
                 }
@@ -438,7 +440,7 @@ object Widgets {
             ink.color=colors[role]
             if (!locked) canvas.drawRoundRect(0f,0f,w,h,radius,radius,ink)
             canvas.clipPath(Path().apply { addRoundRect(0f,0f,w,h,radius,radius,Path.Direction.CW) })
-            val minsk=key in refreshKeys && java.util.TimeZone.getDefault().id!="Europe/Minsk"
+            val minsk=(key in refreshKeys || key=="note") && java.util.TimeZone.getDefault().id!="Europe/Minsk"
             if(minsk) {
                 val strip=min(19f,h*.24f)
                 label(if(w<100) "Минск" else "По Минску",0f,h-strip*.6f,strip*.72f,w,fg,bold,.65f,true)
