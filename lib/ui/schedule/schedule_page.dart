@@ -346,7 +346,7 @@ class _SchedulePageState extends State<SchedulePage>
             child: options[i].$2 == Icons.refresh_rounded
                 ? Container(
                     constraints: const BoxConstraints(minHeight: 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const JournalInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
                       color: context.cs.secondaryContainer,
                       borderRadius: BorderRadius.circular(24),
