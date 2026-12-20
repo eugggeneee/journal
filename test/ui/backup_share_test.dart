@@ -36,6 +36,15 @@ void main() {
     final row = find.text('Сохранить в файл');
     await tester.tap(row);
     await tester.pumpAndSettle();
+    expect(share.params, isNull);
+    expect(find.textContaining('В копии есть отметки и личные заметки'), findsOneWidget);
+    await tester.tap(find.text('Отмена'));
+    await tester.pumpAndSettle();
+    expect(share.params, isNull);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Продолжить'));
+    await tester.pumpAndSettle();
     final params = share.params!;
     expect(params.sharePositionOrigin?.contains(tester.getCenter(row)), isTrue);
     expect(jsonDecode(await params.files!.single.readAsString())['app'], 'journal');
