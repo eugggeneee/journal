@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, visibleForTesting, listEquals;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,6 +41,8 @@ class WidgetSync {
   static final available = ValueNotifier<bool?>(null);
   static String? failure;
   String? _last;
+  @visibleForTesting
+  int encodedSnapshots = 0;
   int _revision = 0;
   Timer? _timer;
   Timer? _rollover;
@@ -63,14 +66,18 @@ class WidgetSync {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('backgroundWidgets', data);
     } else {
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
-        await channel.invokeMethod<bool>(
-          'refreshConfig',
-          jsonEncode(iosWidgetRefreshConfig(store, now)),
-        );
-      }
-      await channel.invokeMethod<bool>('sync', data);
+      final config = defaultTargetPlatform == TargetPlatform.iOS
+          ? jsonEncode(iosWidgetRefreshConfig(store, now))
+          : null;
+      if (!await _publish(data, config)) throw PlatformException(code: 'sync');
     }
+  }
+
+  static Future<bool> _publish(String data, String? config) async {
+    final Object payload = config == null
+        ? data
+        : {'snapshot': data, 'config': config};
+    return await channel.invokeMethod<bool>('sync', payload) == true;
   }
 
   static String _data(AppStore store, DateTime now) {
@@ -78,7 +85,11 @@ class WidgetSync {
         ? store.settings.themeColor
         : store.widgetTheme;
     List<int> palette(Brightness brightness) {
-      final s = AppTheme.schemeFor(theme, brightness, oled: store.settings.oled);
+      final s = AppTheme.schemeFor(
+        theme,
+        brightness,
+        oled: store.settings.oled,
+      );
       return [
         s.primaryContainer,
         s.onPrimaryContainer,
@@ -112,6 +123,57 @@ class WidgetSync {
     });
   }
 
+  // Не удерживаем тексты скрытых записей. Сравнение по значениям, без
+  // хешей, от которых могла бы зависеть публикация изменения приватности.
+  List<Object?>? _inputs;
+  List<Object?> _snapshotInputs(AppStore store, DateTime now) {
+    final day = studyDay(now);
+    final settings = store.settings;
+    final days = [for (var index = 0; index < 5; index++) addDays(day, index)];
+    return [
+      day,
+      now.timeZoneOffset,
+      dateOnly(now),
+      defaultTargetPlatform,
+      WidgetsBinding.instance.platformDispatcher.platformBrightness,
+      settings.group,
+      store.onboarded,
+      settings.themeMode,
+      settings.themeColor,
+      settings.oled,
+      AppTheme.dynamicFor(Brightness.light),
+      AppTheme.dynamicFor(Brightness.dark),
+      store.widgetTheme,
+      store.widgetMore,
+      store.widgetArt,
+      store.widgetDigitsOnly,
+      store.widgetPrivate,
+      store.widgetRooms,
+      store.widgetTimes,
+      store.widgetHighlight,
+      if (store.hasGroup) ...[
+        for (final date in days) ...[
+          store.cachedSchedule(settings.group, date),
+          store.missingPublication(settings.group, date),
+          store.bellProfileFor(date),
+        ],
+        for (final task in store.tasks)
+          if (!task.done)
+            (task.id, task.due, store.widgetPrivate ? task.text : null),
+        if (store.widgetPrivate) ...[
+          ...store.grades,
+          ...store.absences,
+          for (final mark in store.marks)
+            if (dayDiff(mark.date, day) >= 0 && dayDiff(mark.date, day) < 4)
+              mark,
+          for (final goal in settings.goals.entries) (goal.key, goal.value),
+          for (final split in settings.semesterSplits.entries)
+            (split.key, split.value),
+        ],
+      ],
+    ];
+  }
+
   void schedule(AppStore store, {bool immediate = false}) {
     _timer?.cancel();
     Future<void> sync() async {
@@ -124,6 +186,10 @@ class WidgetSync {
           () => schedule(store, immediate: true),
         );
       }
+      final inputs = _snapshotInputs(store, now);
+      if (_last != null && listEquals(_inputs, inputs)) return;
+      _inputs = inputs;
+      encodedSnapshots++;
       final data = _data(store, now);
       final config = defaultTargetPlatform == TargetPlatform.iOS
           ? jsonEncode(iosWidgetRefreshConfig(store, now))
@@ -134,16 +200,7 @@ class WidgetSync {
       _last = signature;
       String? issue;
       try {
-        if (config != null) {
-          if (await channel.invokeMethod<bool>('refreshConfig', config) !=
-              true) {
-            issue = 'refreshConfig';
-          }
-          if (_revision != revision) return;
-        }
-        if (await channel.invokeMethod<bool>('sync', data) != true) {
-          issue = 'sync';
-        }
+        if (!await _publish(data, config)) issue = 'sync';
       } on MissingPluginException {
         issue = 'plugin';
       } on PlatformException catch (error) {

@@ -65,22 +65,8 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                 result(key)
                 return
             }
-            if call.method == "refreshConfig", let text = call.arguments as? String {
-                guard let folder = WidgetStore.file?.deletingLastPathComponent() else {
-                    result(FlutterError(code: "group", message: nil, details: nil))
-                    return
-                }
-                writes.async {
-                    do {
-                        let saved = try WidgetRefreshStore.writeConfig(Data(text.utf8), folder: folder)
-                        DispatchQueue.main.async { result(saved) }
-                    } catch {
-                        DispatchQueue.main.async { result(FlutterError(code: "write", message: nil, details: nil)) }
-                    }
-                }
-                return
-            }
-            guard call.method == "sync", let text = call.arguments as? String else {
+            guard call.method == "sync", let pair = call.arguments as? [String: String],
+                  let text = pair["snapshot"], let config = pair["config"] else {
                 result(FlutterMethodNotImplemented)
                 return
             }
@@ -96,7 +82,10 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             }
             writes.async {
                 do {
-                    let changed = try WidgetStore.save(Data(text.utf8), to: file)
+                    let changed = try WidgetRefreshStore.publish(snapshot: Data(text.utf8),
+                        config: Data(config.utf8), file: file) { data in
+                        try WidgetStore.save(data, to: file)
+                    }
                     if changed || firstSync {
                         firstSync = false
                         WidgetCenter.shared.reloadAllTimelines()

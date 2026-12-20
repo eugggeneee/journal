@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/palette.dart';
 import 'package:journal/core/dates.dart';
@@ -287,9 +290,7 @@ void main() {
       expect(card.first, reason);
       expect(
         frame['until'],
-        target == 0
-            ? 0
-            : minskInstant(day, target).millisecondsSinceEpoch,
+        target == 0 ? 0 : minskInstant(day, target).millisecondsSinceEpoch,
       );
       expect(card.join(), isNot(contains('Предмет')));
       expect(card.join(), isNot(contains('Аудитория')));
@@ -417,9 +418,7 @@ void main() {
       (600, 'до пары', '10:30'),
     ]) {
       final frame = frames.firstWhere(
-        (f) =>
-            f['at'] ==
-            minskInstant(day, minute).millisecondsSinceEpoch,
+        (f) => f['at'] == minskInstant(day, minute).millisecondsSinceEpoch,
       );
       expect((frame['cards'] as WidgetCards)['countdown']!.take(2), [
         reason,
@@ -429,39 +428,64 @@ void main() {
   });
   for (var count = 0; count <= 7; count++) {
     test('Сегодня и завтра: $count пар, порядок и указатель на границах', () {
-      store.setBellProfile(kBellWeek, BellProfile(slots: {
-        for (var n = 1; n <= 7; n++)
-          n: BellSlot(start: 400 + n * 100, end: 490 + n * 100),
-      }));
+      store.setBellProfile(
+        kBellWeek,
+        BellProfile(
+          slots: {
+            for (var n = 1; n <= 7; n++)
+              n: BellSlot(start: 400 + n * 100, end: 490 + n * 100),
+          },
+        ),
+      );
       for (final date in [day, day.add(const Duration(days: 1))]) {
-        store.putSchedule(DaySchedule(
-          date: date, group: '0000', fetchedAt: day,
-          slots: [
-            for (int n = count; n >= 1; n--)
-              LessonSlot(number: n, entries: [
-                LessonEntry(subject: 'Предмет $n', room: '301', teacher: ''),
-              ]),
-          ],
-        ));
+        store.putSchedule(
+          DaySchedule(
+            date: date,
+            group: '0000',
+            fetchedAt: day,
+            slots: [
+              for (int n = count; n >= 1; n--)
+                LessonSlot(
+                  number: n,
+                  entries: [
+                    LessonEntry(
+                      subject: 'Предмет $n',
+                      room: '301',
+                      teacher: '',
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
       }
       for (final highlight in [true, false]) {
         store.setWidgets(highlight: highlight);
         final frames = widgetTimeline(store, day).where((frame) {
           final minute = DateTime.fromMillisecondsSinceEpoch(frame['at'] as int)
-              .difference(minskInstant(day, 0)).inMinutes;
-          return minute == 0 || (minute >= 500 && minute <= 390 + (count + 1) * 100 &&
-              (minute % 100 == 0 || minute % 100 == 90));
+              .difference(minskInstant(day, 0))
+              .inMinutes;
+          return minute == 0 ||
+              (minute >= 500 &&
+                  minute <= 390 + (count + 1) * 100 &&
+                  (minute % 100 == 0 || minute % 100 == 90));
         });
         expect(frames, hasLength(1 + 2 * count));
         for (final (index, frame) in frames.indexed) {
           final cards = frame['cards'] as WidgetCards;
           expect(cards['day']![1], '$count');
           for (final key in ['day', 'tomorrow']) {
-            final rows = cards[key]!.skip(2).where((row) => row.contains('Предмет')).toList();
+            final rows = cards[key]!
+                .skip(2)
+                .where((row) => row.contains('Предмет'))
+                .toList();
             expect(rows.length, count);
             for (var i = 0; i < count; i++) {
               expect(rows[i], contains('Предмет ${i + 1}'));
-              expect(rows[i].startsWith('▸ '), key == 'day' && highlight && index == 2*i+1);
+              expect(
+                rows[i].startsWith('▸ '),
+                key == 'day' && highlight && index == 2 * i + 1,
+              );
             }
           }
           for (final card in cards.values) {
@@ -474,10 +498,71 @@ void main() {
 
   test('Неизвестный и неопубликованный день отличаются от пустого', () {
     final tomorrow = day.add(const Duration(days: 1));
-    WidgetCards cards() => widgetTimeline(store, tomorrow).first['cards'] as WidgetCards;
+    WidgetCards cards() =>
+        widgetTimeline(store, tomorrow).first['cards'] as WidgetCards;
     expect(cards()['day']![1], 'Нет данных');
     store.recordPublicationCheck('0000', tomorrow, day);
     expect(cards()['day']![1], 'Не опубликовано');
   });
 
+  testWidgets('скрытая отметка не требует повторного кодирования', (
+    tester,
+  ) async {
+    final sync = WidgetSync();
+    addTearDown(sync.dispose);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      WidgetSync.channel,
+      (call) async => true,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+    );
+    Future<void> push() async {
+      sync.schedule(store, immediate: true);
+      await tester.pump();
+    }
+
+    await push();
+    store.saveGrade(Grade(id: 'g1', subject: 'Алгебра', value: 9, date: day));
+    await push();
+    expect(sync.encodedSnapshots, 1);
+    store.setWidgets(personal: true);
+    await push();
+    expect(sync.encodedSnapshots, 2);
+    store.setThemeMode(2);
+    await push();
+    expect(sync.encodedSnapshots, 3);
+    store.setWidgets(personal: false);
+    await push();
+    expect(sync.encodedSnapshots, 4);
+  });
+
+  testWidgets('iOS передаёт расписание и снимок одним вызовом', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final sync = WidgetSync();
+      addTearDown(sync.dispose);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var count = 0;
+      messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+        count++;
+        expect(call.method, 'sync');
+        final data = call.arguments as Map;
+        expect(jsonDecode(data['snapshot'] as String)['frames'], isNotEmpty);
+        expect(jsonDecode(data['config'] as String)['schema'], 1);
+        return true;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+      );
+      sync.schedule(store, immediate: true);
+      await tester.pump();
+      expect(count, 1);
+      await WidgetSync.writeBackground(store);
+      expect(count, 2);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }

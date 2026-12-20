@@ -4,10 +4,46 @@ enum WidgetRefreshStore {
     private static let configName = "refresh-config-v1.json"
     private static let resultPrefix = "refresh-result-v1-"
 
-    static func config() -> WidgetRefreshCore.Config? {
-        guard let url = WidgetStore.file?.deletingLastPathComponent().appendingPathComponent(configName),
+    private struct Reference: Decodable { let refreshID: UUID }
+
+    private static func configFile(_ snapshot: Data, folder: URL) -> URL? {
+        guard let id = try? JSONDecoder().decode(Reference.self, from: snapshot).refreshID else { return nil }
+        return folder.appendingPathComponent("refresh-config-\(id.uuidString).json")
+    }
+
+    static func config(snapshot: Data? = nil, file: URL? = WidgetStore.file) -> WidgetRefreshCore.Config? {
+        guard let file, let bytes = snapshot ?? (try? Data(contentsOf: file)),
+              let url = configFile(bytes, folder: file.deletingLastPathComponent()),
               let data = bounded(url, limit: WidgetRefreshCore.configurationLimit) else { return nil }
         return WidgetRefreshCore.decodeConfig(data)
+    }
+
+    // The serial bridge queue owns publication. Configuration remains fully
+    // protected. Only its opaque identifier goes in the lock-readable file.
+    static func publish(snapshot: Data, config: Data, file: URL,
+                        commit: (Data) throws -> Bool) throws -> Bool {
+        guard let valid = WidgetRefreshCore.decodeConfig(config),
+              var object = try JSONSerialization.jsonObject(with: snapshot) as? [String: Any],
+              object["frames"] is [Any] else { throw CocoaError(.fileReadCorruptFile) }
+        let folder = file.deletingLastPathComponent()
+        let old = try? Data(contentsOf: file)
+        let previous = old.flatMap { configFile($0, folder: folder) }
+        let prior = previous.flatMap { bounded($0, limit: WidgetRefreshCore.configurationLimit) }
+        let reuse = prior == config ? old.flatMap { try? JSONDecoder().decode(Reference.self, from: $0) } : nil
+        object["refreshID"] = (reuse?.refreshID ?? UUID()).uuidString
+        let encoded = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        guard let target = configFile(encoded, folder: folder) else { throw CocoaError(.fileReadCorruptFile) }
+        if reuse == nil { try save(config, to: target) }
+        do {
+            let changed = try commit(encoded)
+            if let previous, previous != target { try? FileManager.default.removeItem(at: previous) }
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(configName))
+            prune(valid, prior: prior, folder: folder)
+            return changed
+        } catch {
+            if reuse == nil { try? FileManager.default.removeItem(at: target) }
+            throw error
+        }
     }
 
     private static func bounded(_ file: URL, limit: Int) -> Data? {
@@ -17,21 +53,15 @@ enum WidgetRefreshStore {
         return read
     }
 
-    static func writeConfig(_ data: Data, folder: URL) throws -> Bool {
-        guard let config = WidgetRefreshCore.decodeConfig(data) else { return false }
-        let url = folder.appendingPathComponent(configName)
-        let oldData = bounded(url, limit: WidgetRefreshCore.configurationLimit)
-        if oldData == data { return true }
-        try save(data, to: url)
+    private static func prune(_ config: WidgetRefreshCore.Config, prior: Data?, folder: URL) {
         // Keep only projections relevant to a configured group and date. No
         // directory supplied by a caller and no removal outside our namespace.
-        let previousGroup = oldData.flatMap(WidgetRefreshCore.decodeConfig)?.group
+        let previousGroup = prior.flatMap(WidgetRefreshCore.decodeConfig)?.group
         let dates = Set(previousGroup == config.group ? config.days.map { resultPrefix + $0.date + ".json" } : [])
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         where file.lastPathComponent.hasPrefix(resultPrefix) && file.pathExtension == "json" {
             if !dates.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
         }
-        return true
     }
 
     private static func destination(_ scope: WidgetRefreshCore.Scope, folder: URL) -> URL? {

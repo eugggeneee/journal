@@ -122,18 +122,40 @@ struct WidgetRefreshTest {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: temp) }
-        let unrelated = temp.appendingPathComponent("widgets.json")
+        let unrelated = temp.appendingPathComponent("other.json")
         try Data("private".utf8).write(to: unrelated)
         let data = try JSONEncoder().encode(cfg)
-        let saved = try WidgetRefreshStore.writeConfig(data, folder: temp)
-        assert(saved)
+        let file = temp.appendingPathComponent("widgets.json")
+        let snapshot = Data(#"{"frames":[]}"#.utf8)
+        func publish(_ data: Data) throws -> Bool {
+            try WidgetRefreshStore.publish(snapshot: snapshot, config: data, file: file) { value in
+                if (try? Data(contentsOf: file)) == value { return false }
+                try value.write(to: file, options: .atomic)
+                return true
+            }
+        }
+        let saved = try publish(data)
+        let unchanged = try publish(data)
+        assert(saved && !unchanged)
+        let before = try Data(contentsOf: file)
+        do {
+            _ = try WidgetRefreshStore.publish(snapshot: snapshot,
+                config: JSONEncoder().encode(config("6311")), file: file) { _ in
+                    throw CocoaError(.fileWriteOutOfSpace)
+                }
+            assertionFailure("failed snapshot write must throw")
+        } catch { }
+        assert(WidgetRefreshStore.config(file: file)?.group == "6312")
+        let after = try Data(contentsOf: file)
+        assert(before == after)
         try WidgetRefreshStore.write(record, folder: temp)
         try WidgetRefreshStore.write(result(scope, .offline, seconds: 30), folder: temp)
         try WidgetRefreshStore.write(result(scope, .updated, seconds: 20), folder: temp)
         let last = WidgetRefreshStore.read(scope: scope, folder: temp)
         assert(last?.code == .offline && last?.slots == slots && last?.freshAtMs == record.freshAtMs)
         assert(WidgetRefreshStore.read(scope: config("6311").scope(days[0].date)!, folder: temp) == nil)
-        let cleared = try WidgetRefreshStore.writeConfig(JSONEncoder().encode(config(nil)), folder: temp)
+        let cleared = try publish(JSONEncoder().encode(config(nil)))
+        assert(WidgetRefreshStore.config(snapshot: before, file: file) == nil)
         assert(cleared && WidgetRefreshStore.read(scope: scope, folder: temp) == nil)
         let unrelatedData = try Data(contentsOf: unrelated)
         assert(unrelatedData == Data("private".utf8))

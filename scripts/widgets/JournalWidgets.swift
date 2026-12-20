@@ -62,7 +62,8 @@ private struct Schedule: TimelineProvider {
         let calendar = WidgetRefreshCore.localCalendar
         let accessoryFamilies: [WidgetFamily] = [.accessoryInline, .accessoryCircular, .accessoryRectangular]
         let accessory = accessoryFamilies.contains(family)
-        let refreshConfig = !accessory && WidgetRefreshCore.keys.contains(key) ? WidgetRefreshStore.config() : nil
+        let refreshConfig = !accessory && WidgetRefreshCore.keys.contains(key)
+            ? data.flatMap { WidgetRefreshStore.config(snapshot: $0) } : nil
         var results: [String: WidgetRefreshCore.Result] = [:]
         if let cfg = refreshConfig, let folder = url?.deletingLastPathComponent() {
             for day in cfg.days {
