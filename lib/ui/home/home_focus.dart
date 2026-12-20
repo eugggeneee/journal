@@ -25,8 +25,7 @@ class _HomeFocusSelector extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        const inset = JournalLayout.space1;
-        final vertical = (box.maxWidth - 2 * inset) / scale < 188;
+        final vertical = box.maxWidth / scale < 188;
         Widget option(_HomeFocus focus, {required bool first}) =>
             _HomeFocusOption(
               focus: focus,
@@ -41,7 +40,7 @@ class _HomeFocusSelector extends StatelessWidget {
             );
         final start = option(_HomeFocus.tasks, first: true);
         final end = option(_HomeFocus.schedule, first: false);
-        final options = vertical
+        return vertical
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -60,17 +59,6 @@ class _HomeFocusSelector extends StatelessWidget {
                   ],
                 ),
               );
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: context.cs.surfaceContainerLow,
-            border: Border.all(color: context.cs.outlineVariant),
-            borderRadius: BorderRadius.circular(JournalLayout.shapeXl),
-          ),
-          child: Padding(
-            padding: const JournalInsets.all(inset),
-            child: options,
-          ),
-        );
       },
     ),
   );
@@ -107,8 +95,8 @@ class _HomeFocusOption extends StatelessWidget {
             bottomEnd: trailing,
           ).resolve(Directionality.of(context));
 
-    final bg = selected ? cs.primary : cs.surfaceContainerHigh;
-    final fg = selected ? cs.onPrimary : cs.onSurface;
+    final bg = selected ? cs.primaryContainer : cs.surfaceContainerHigh;
+    final fg = selected ? cs.onPrimaryContainer : cs.onSurface;
 
     return Semantics(
       key: focus.controlKey,
@@ -142,14 +130,14 @@ class _HomeFocusOption extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
               padding: const JournalInsets.symmetric(
-                horizontal: JournalLayout.space4,
+                horizontal: JournalLayout.space2,
                 vertical: JournalLayout.space2,
               ),
               child: Center(
                 child: Text(
                   focus.label,
                   textAlign: TextAlign.center,
-                  style: context.tt.titleMedium?.copyWith(
+                  style: context.tt.labelLarge?.copyWith(
                     color: fg,
                     fontWeight: JournalType.emphasis,
                   ),
