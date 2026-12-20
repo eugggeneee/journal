@@ -320,30 +320,64 @@ void main() {
         await tester.pump();
         expect(tester.getSize(tasks).height, greaterThanOrEqualTo(48));
         expect(tester.getSize(schedule).height, greaterThanOrEqualTo(48));
-        for (final (option, label, active) in [
-          (tasks, 'Задания', true),
-          (schedule, 'Расписание', false),
-        ]) {
+        final pane = find.byKey(_overview).evaluate().isEmpty
+            ? _primary
+            : _overview;
+        final paneBounds = tester.getRect(find.byKey(pane));
+        final tasksBounds = tester.getRect(tasks);
+        final scheduleBounds = tester.getRect(schedule);
+        final groupBounds = tasksBounds.expandToInclude(scheduleBounds);
+        expect(
+          groupBounds.left,
+          closeTo(paneBounds.left + JournalLayout.inset, .01),
+          reason: 'No outer track or inset on the left',
+        );
+        expect(
+          groupBounds.right,
+          closeTo(paneBounds.right - JournalLayout.inset, .01),
+          reason: 'No outer track or inset on the right',
+        );
+        final gap = size.width < 600
+            ? scheduleBounds.top - tasksBounds.bottom
+            : scheduleBounds.left - tasksBounds.right;
+        expect(gap, closeTo(JournalLayout.groupGap, .01));
+
+        void expectOption(Finder option, String label, {required bool active}) {
           expect(
             find.descendant(of: option, matching: find.byType(Icon)),
             findsNothing,
           );
-          expect(
-            find.descendant(of: option, matching: find.text(label)),
-            findsOneWidget,
+          final textFinder = find.descendant(
+            of: option,
+            matching: find.text(label),
           );
+          expect(textFinder, findsOneWidget);
           final data = tester.getSemantics(option).getSemanticsData();
           expect(data.flagsCollection.isEnabled, Tristate.isTrue);
           expect(data.hasAction(SemanticsAction.tap), isTrue);
-          final colors = Theme.of(tester.element(option)).colorScheme;
+          final theme = Theme.of(tester.element(option));
+          final colors = theme.colorScheme;
           final material = tester.widget<Material>(
             find.descendant(of: option, matching: find.byType(Material)).first,
           );
           expect(
             material.color,
-            active ? colors.primary : colors.surfaceContainerHigh,
+            active ? colors.primaryContainer : colors.surfaceContainerHigh,
+          );
+          expect(
+            (material.shape! as RoundedRectangleBorder).side,
+            BorderSide.none,
+          );
+          final style = tester.widget<Text>(textFinder).style;
+          expect(style?.fontSize, theme.textTheme.labelLarge?.fontSize);
+          expect(
+            style?.color,
+            active ? colors.onPrimaryContainer : colors.onSurface,
           );
         }
+
+        expectOption(tasks, 'Задания', active: true);
+        expectOption(schedule, 'Расписание', active: false);
         expect(
           tester
               .getSemantics(tasks)
@@ -386,6 +420,8 @@ void main() {
         );
         expect(find.byKey(_schedulePane), findsOneWidget);
         expect(find.byKey(_tasksPane), findsNothing);
+        expectOption(tasks, 'Задания', active: false);
+        expectOption(schedule, 'Расписание', active: true);
         expect(tester.takeException(), isNull);
       } finally {
         semantics.dispose();
