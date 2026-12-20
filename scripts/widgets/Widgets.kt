@@ -28,7 +28,21 @@ class JournalApplication : android.app.Application() {
             when {
                 key == "flutter.backgroundWidgets" -> {
                     val data=prefs.getString(key,null) ?: return@OnSharedPreferenceChangeListener
-                    getSharedPreferences("journal.widgets",Context.MODE_PRIVATE).edit().putString("data",data).apply()
+                    if (Widgets.accepts(this, data)) {
+                        getSharedPreferences("journal.widgets",Context.MODE_PRIVATE).edit().putString("data",data).apply()
+                        Widgets.enqueue(this) {}
+                    } else {
+                        prefs.edit().remove(key).apply()
+                    }
+                }
+                key == "flutter.widgetPrivate" || key == "flutter.widgetRooms" -> {
+                    val cache = getSharedPreferences("journal.widgets",Context.MODE_PRIVATE)
+                    cache.getString("data", null)?.let {
+                        if (!Widgets.accepts(this, it)) cache.edit().remove("data").apply()
+                    }
+                    prefs.getString("flutter.backgroundWidgets", null)?.let {
+                        if (!Widgets.accepts(this, it)) prefs.edit().remove("flutter.backgroundWidgets").apply()
+                    }
                     Widgets.enqueue(this) {}
                 }
                 key?.startsWith(WidgetRefresh.RESULT_PREFIX) == true -> {
@@ -64,6 +78,15 @@ object Widgets {
     private const val route = "journal.widget"
     private fun prefs(c: Context) = c.getSharedPreferences("journal.widgets", Context.MODE_PRIVATE)
 
+    // A worker may have started before the user hid a field. An old
+    // projection without disclosure flags cannot prove it is safe.
+    internal fun accepts(c: Context, raw: String): Boolean = runCatching {
+        val policy = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val data = JSONObject(raw)
+        (policy.getBoolean("flutter.widgetPrivate", false) || data.opt("personal") == false) &&
+            (policy.getBoolean("flutter.widgetRooms", true) || data.opt("rooms") == false)
+    }.getOrDefault(false)
+
     // Rendering both orientations and themes must not stall Flutter or race a timer update.
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -95,8 +118,13 @@ object Widgets {
                     result.success(null)
                 }
                 "sync" -> {
-                    prefs(activity).edit().putString("data", call.arguments as String).apply()
-                    enqueue(activity) { result.success(it) }
+                    val raw = call.arguments as String
+                    if (!accepts(activity, raw)) {
+                        result.success(false)
+                    } else {
+                        prefs(activity).edit().putString("data", raw).apply()
+                        enqueue(activity) { result.success(it) }
+                    }
                 }
                 "open" -> {
                     val key = activity.intent?.getStringExtra(route)
@@ -110,7 +138,8 @@ object Widgets {
 
     private fun refresh(c: Context, previousFrame: Long, onlyDay: String?) {
         val mgr = AppWidgetManager.getInstance(c)
-        val data = JSONObject(prefs(c).getString("data", null) ?: "{}")
+        val raw = prefs(c).getString("data", null)?.takeIf { accepts(c,it) }
+        val data = JSONObject(raw ?: "{}")
         val frames = data.optJSONArray("frames")
         val now = System.currentTimeMillis()
         var frame: JSONObject? = null

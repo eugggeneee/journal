@@ -105,6 +105,10 @@ class WidgetSync {
       'art': store.widgetArt && !store.widgetMore,
       'more': store.widgetMore,
       'digitsOnly': store.widgetDigitsOnly,
+      if (defaultTargetPlatform == TargetPlatform.android) ...{
+        'personal': store.widgetPrivate,
+        'rooms': store.widgetRooms,
+      },
     });
   }
 

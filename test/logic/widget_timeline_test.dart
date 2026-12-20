@@ -331,6 +331,8 @@ void main() {
         final payload = sent.last;
         expect(payload['art'], mode != 1);
         expect(payload['mode'], mode);
+        expect(payload['personal'], store.widgetPrivate);
+        expect(payload['rooms'], store.widgetRooms);
         for (final brightness in Brightness.values) {
           final s = AppTheme.schemeFor(
             choice.isEmpty ? 'red' : choice,
