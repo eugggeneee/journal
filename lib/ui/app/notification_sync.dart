@@ -182,8 +182,20 @@ class NotificationSync extends ChangeNotifier {
     }
   }
 
+  List<Reminder>? _confirmedPlan;
+
+  List<Reminder> _plan(DateTime now) =>
+      reminders(store, now).take(_ios == null ? 60 : 48).toList();
+
   void _changed() {
     if (_clean && !store.hasAlerts) return;
+    // Только изменения данных. Возврат из фона, таймер, запрос разрешений
+    // и повтор после сбоя всегда проходят полную сверку с системой.
+    if (!_running && !_dirty && status == AlertStatus.ready &&
+        store.hasAlerts && _confirmedPlan != null &&
+        listEquals(_confirmedPlan, _plan(_clock()))) {
+      return;
+    }
     refresh();
   }
 
@@ -281,9 +293,7 @@ class NotificationSync extends ChangeNotifier {
     final pending = await _plugin.pendingNotificationRequests();
     if (_disposed || _dirty) return;
     final now = _clock();
-    final plan = exact
-        ? reminders(store, now).take(_ios == null ? 60 : 48).toList()
-        : <Reminder>[];
+    final plan = exact ? _plan(now) : <Reminder>[];
     final ids = plan.map((r) => r.id).toSet();
     final existing = {for (final p in pending) p.id: p};
     bool failed = false;
@@ -338,6 +348,7 @@ class NotificationSync extends ChangeNotifier {
     if (_disposed || _dirty) return;
     if (failed) throw StateError('Не все уведомления обновлены');
     _retries = 0;
+    _confirmedPlan = exact ? plan : null;
     _clean = !enabled;
     nextTitle = plan.firstOrNull?.title;
     scheduled = plan.length;
