@@ -63,6 +63,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
         if (state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused ||
             state == AppLifecycleState.detached) {
+          store.flushData();
           store.flushScheduleCache();
         }
         final foreground = _isForeground(state);
@@ -113,7 +114,29 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
             repo: widget.repo,
             alerts: _alerts,
             retryWidgets: () => _widgets.retry(store),
-            child: child ?? const SizedBox.shrink(),
+            child: Column(
+              children: [
+                Expanded(child: child ?? const SizedBox.shrink()),
+                if (store.saveFailed)
+                  Material(
+                    color: context.cs.errorContainer,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(children: [
+                          Expanded(child: Semantics(
+                            liveRegion: true,
+                            child: Text('Изменения не сохранены. Повторите запись.',
+                              style: TextStyle(color: context.cs.onErrorContainer)),
+                          )),
+                          TextButton(onPressed: store.flushData, child: const Text('Повторить')),
+                        ]),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

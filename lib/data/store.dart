@@ -261,7 +261,7 @@ class AppStore extends ChangeNotifier {
     settings = restoredSettings;
     grades = restoredGrades;
     absences = restoredAbsences;
-    _absenceVersion = absences.isEmpty ? 0 : 1;
+    _absenceVersion++;
     marks = restoredMarks;
     tasks = restoredTasks;
   }
@@ -296,7 +296,41 @@ class AppStore extends ChangeNotifier {
         'tasks': tasks.map((t) => t.toJson()).toList(),
       };
 
-  void _saveData() => _prefs.setString(_kData, jsonEncode(exportMap()));
+  bool _dataDirty = false;
+  Future<bool>? _writingData;
+  bool _saveFailed = false;
+  bool get saveFailed => _saveFailed;
+
+  void _saveData() {
+    _dataDirty = true;
+    unawaited(flushData());
+  }
+
+  /// Пока платформа пишет, собираем правки в следующий актуальный снимок.
+  /// Отказ не запускает бесконечный повтор и не откатывает новые правки.
+  Future<bool> flushData() {
+    if (!_dataDirty && _writingData == null) return Future.value(true);
+    return _writingData ??= _writeSnapshots();
+  }
+
+  Future<bool> _writeSnapshots() async {
+    bool stored;
+    do {
+      _dataDirty = false;
+      try {
+        stored = await _prefs.setString(_kData, jsonEncode(exportMap()));
+      } catch (_) {
+        stored = false;
+      }
+    } while (_dataDirty);
+    _dataDirty = !stored;
+    _writingData = null;
+    if (_saveFailed != !stored) {
+      _saveFailed = !stored;
+      if (!_cacheDisposed) notifyListeners();
+    }
+    return stored;
+  }
 
   /// Ставит последнюю копию кэша в очередь записи SharedPreferences.
   /// Вызывается также перед уходом в фон. Журнал и настройки не ждут таймер.
@@ -511,8 +545,13 @@ class AppStore extends ChangeNotifier {
   List<Absence> snapshotDay(DateTime date) => absencesOn(date);
 
   void restoreDay(DateTime date, List<Absence> snapshot) {
-    absences.removeWhere((a) => sameDay(a.date, date));
-    absences.addAll(snapshot);
+    restoreDays({date: snapshot});
+  }
+
+  /// Отмена переноса не публикует промежуточный снимок без исходной записи.
+  void restoreDays(Map<DateTime, List<Absence>> snapshots) {
+    absences.removeWhere((a) => snapshots.keys.any((day) => sameDay(a.date, day)));
+    absences.addAll(snapshots.values.expand((day) => day));
     _absenceVersion++;
     _changed();
   }

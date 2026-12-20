@@ -490,11 +490,23 @@ class _AbsenceFormState extends State<_AbsenceForm> {
 
   bool get _canSave => subject.isNotEmpty || widget.edit != null;
 
-  void _save() {
+  Future<void> _save() async {
     if (!_canSave) return;
     final store = StoreScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final edit = widget.edit;
+    final occupied = store.absenceFor(date, lesson);
+    if (occupied != null && occupied.id != edit?.id) {
+      final revision = store.absencesVersion;
+      final replace = await confirmDialog(
+        context,
+        title: 'Заменить пропуск?',
+        message: '${fullDate(date)}, $lesson пара. Предыдущая запись и её примечание будут заменены.',
+        confirmLabel: 'Заменить',
+        destructive: true,
+      );
+      if (!mounted || !replace || revision != store.absencesVersion) return;
+    }
     final beforeNew = store.snapshotDay(date);
     final beforeOld = (edit != null && !sameDay(edit.date, date))
         ? store.snapshotDay(edit.date)
@@ -518,10 +530,10 @@ class _AbsenceFormState extends State<_AbsenceForm> {
       edit == null
           ? 'Пропуск добавлен · ${hoursText(hours)}'
           : 'Пропуск изменён',
-      () {
-        store.restoreDay(date, beforeNew);
-        if (beforeOld != null) store.restoreDay(edit!.date, beforeOld);
-      },
+      () => store.restoreDays({
+        date: beforeNew,
+        if (beforeOld != null) edit!.date: beforeOld,
+      }),
     );
   }
 

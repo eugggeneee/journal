@@ -129,7 +129,7 @@ class DataSettingsPage extends StatelessWidget {
         label: 'Закрыть',
         action: () {},
       );
-    } else {
+    } else if (await store.flushData() && context.mounted) {
       showSuccess(messenger, 'Данные копии загружены в журнал');
     }
   }
