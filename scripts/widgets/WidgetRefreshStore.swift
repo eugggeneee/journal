@@ -73,6 +73,18 @@ enum WidgetRefreshStore {
             if let oldHome, oldHome != targetHome { try? FileManager.default.removeItem(at:oldHome) }
             if let previous, previous != target { try? FileManager.default.removeItem(at: previous) }
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(configName))
+            // A process death between writing the protected files and switching
+            // the pointer can leave unreferenced generations on disk.
+            for item in (try? FileManager.default.contentsOfDirectory(at:folder, includingPropertiesForKeys:nil)) ?? []
+                where item.pathExtension == "json" && item.lastPathComponent != target.lastPathComponent &&
+                      item.lastPathComponent != targetHome.lastPathComponent {
+                let stem = item.deletingPathExtension().lastPathComponent
+                for prefix in ["home-", "refresh-config-"] where stem.hasPrefix(prefix) {
+                    if UUID(uuidString:String(stem.dropFirst(prefix.count))) != nil {
+                        try? FileManager.default.removeItem(at:item)
+                    }
+                }
+            }
             prune(valid, prior: prior, folder: folder)
             return changed
         } catch {
@@ -92,8 +104,8 @@ enum WidgetRefreshStore {
     private static func prune(_ config: WidgetRefreshCore.Config, prior: Data?, folder: URL) {
         // Keep only projections relevant to a configured group and date. No
         // directory supplied by a caller and no removal outside our namespace.
-        let previousGroup = prior.flatMap(WidgetRefreshCore.decodeConfig)?.group
-        let dates = Set(previousGroup == config.group ? config.days.map { resultPrefix + $0.date + ".json" } : [])
+        let previous = prior.flatMap(WidgetRefreshCore.decodeConfig)
+        let dates = Set(previous?.group == config.group && previous?.epoch == config.epoch && previous?.rooms == config.rooms ? config.days.map { resultPrefix + $0.date + ".json" } : [])
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         where file.lastPathComponent.hasPrefix(resultPrefix) && file.pathExtension == "json" {
             if !dates.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }

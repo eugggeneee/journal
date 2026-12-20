@@ -65,6 +65,9 @@ struct WidgetRefreshTest {
         }
         let cfg = config("6312")
         let scope = cfg.scope(days[0].date)!
+        var restored = cfg
+        restored.epoch = 2
+        assert(restored.scope(days[0].date) != scope)
         let slots = Core.parse(fixture, scope: scope)!
         assert(slots.map(\.number) == [1,2,3,4])
         assert(slots.first?.subject == "ТоварПродТов")
@@ -180,6 +183,11 @@ struct WidgetRefreshTest {
         let last = WidgetRefreshStore.read(scope: scope, folder: temp)
         assert(last?.code == .offline && last?.slots == slots && last?.freshAtMs == record.freshAtMs)
         assert(WidgetRefreshStore.read(scope: config("6311").scope(days[0].date)!, folder: temp) == nil)
+        let orphan = temp.appendingPathComponent("home-\(UUID().uuidString).json")
+        try snapshot.write(to:orphan)
+        let reset = try publish(JSONEncoder().encode(restored))
+        assert(reset && WidgetRefreshStore.read(scope:scope,folder:temp) == nil)
+        assert(!FileManager.default.fileExists(atPath:orphan.path))
         let cleared = try publish(JSONEncoder().encode(config(nil)))
         assert(WidgetRefreshStore.config(snapshot: before, file: file) == nil)
         assert(cleared && WidgetRefreshStore.read(scope: scope, folder: temp) == nil)

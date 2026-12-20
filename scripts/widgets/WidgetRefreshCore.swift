@@ -22,6 +22,7 @@ enum WidgetRefreshCore {
         let group: String?
         let rooms, times, more, highlight: Bool
         let days: [Day]
+        var epoch: Int? = nil
 
         var valid: Bool {
             schema == 1 && days.count <= 5 && Set(days.map(\.date)).count == days.count &&
@@ -32,7 +33,7 @@ enum WidgetRefreshCore {
             guard valid, let group, let day = days.first(where: { $0.date == date }) else { return nil }
             return Scope(group: group, rooms: rooms, times: times, more: more, highlight: highlight,
                          date: day.date, dayStartMs: day.dayStartMs, dayEndMs: day.dayEndMs,
-                         label: day.label, lunchAfter: day.lunchAfter, bells: day.bells.sorted { $0.number < $1.number })
+                         label: day.label, lunchAfter: day.lunchAfter, bells: day.bells.sorted { $0.number < $1.number }, epoch: epoch)
         }
     }
 
@@ -74,6 +75,7 @@ enum WidgetRefreshCore {
         let label: String
         let lunchAfter: Int
         let bells: [Bell]
+        var epoch: Int? = nil
     }
 
     struct Slot: Codable, Equatable {

@@ -98,6 +98,7 @@ void main() {
       final config = iosWidgetRefreshConfig(store, fetched);
       expect(config.keys.toSet(), {
         'schema',
+        'epoch',
         'group',
         'rooms',
         'times',

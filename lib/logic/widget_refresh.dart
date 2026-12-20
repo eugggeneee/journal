@@ -91,6 +91,7 @@ Map<String, Object?> iosWidgetRefreshConfig(AppStore store, DateTime now) {
   final group = store.onboarded && store.hasGroup;
   return {
     'schema': 1,
+    'epoch': store.widgetEpoch,
     'group': group ? store.settings.group : null,
     'rooms': store.widgetRooms,
     'times': store.widgetTimes,
