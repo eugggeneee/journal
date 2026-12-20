@@ -1,6 +1,6 @@
 {
-  "commit": "179bf83928c85f6a75d0ae270b233e76f3a6a5ac",
-  "date": "2026-12-20T19:53:11Z",
+  "commit": "5dad8dac8657fb07e68d1dd57c3fe9fc797d9985",
+  "date": "2026-12-20T19:58:24Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -91,7 +91,7 @@
     ".github/workflows/widgetkit.yml": "5f60daabdb1654014b8ba4845c24f73d1d7296cd",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
     "AGENTS.md": "fd1422607b63d6d4f65982f9759376056d72abe5",
-    "CHANGELOG.md": "da555e4a42c26ab17bfbc97344198a347d45a5ba",
+    "CHANGELOG.md": "af33f5000b9d3cba148682ff485d96b31446cdff",
     "CONTRIBUTING.md": "002cf6f9aa90a7b80e983c72160449918d36792c",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "README.md": "bc60d7cfa937b7a415f93264a832eae578f700db",
@@ -557,7 +557,7 @@
     "lib/main.dart": "038e8e4c0047dc2a8556c05970d75f3e5cfb6e65",
     "lib/ui/absences/absence_actions.dart": "208fe463b56dd33033b0a9ac89ebfdaf74f95886",
     "lib/ui/absences/absence_heatmap.dart": "f9b5b7164a72af97268ad62962b7f8ef0300276a",
-    "lib/ui/absences/absence_limit.dart": "fffdeb4c22e5c0677987d34a6ac5137bd2b382e6",
+    "lib/ui/absences/absence_limit.dart": "671181fb7cef10aa170ce2106829794f27a1303e",
     "lib/ui/absences/absence_sheet.dart": "9d55c0fc1f53965c2f949cdcda574c198384c546",
     "lib/ui/absences/absences_page.dart": "5d61d19040f687e9ab51b16410c5676514b58d38",
     "lib/ui/app/current_lesson.dart": "a835dd449b22116f44c81b7e8662efc7a14a01e0",
@@ -807,7 +807,7 @@
     "test/project/widget_bridge_test.py": "1980edcf579c2370b87bdd679f46dd4641815ed1",
     "test/project/widget_refresh.swift": "ecbcdb082c52e608e728aacc50d486f4cae2c590",
     "test/project/widget_store.swift": "c8eed8e577d1b3253f3aefe8512f888cc7faf6cc",
-    "test/ui/absence_reserve_tracks_test.dart": "fec2cf84fff192cd1eb6b0c7960b6802d8a9f524",
+    "test/ui/absence_reserve_tracks_test.dart": "f5ae1232ddff36b951cbea35a28726c7cc06b40e",
     "test/ui/absence_sheet_layout_test.dart": "850d49a99168cb72551513dc7747414ebe4e6248",
     "test/ui/alert_settings_test.dart": "9fabb28b705431ddefaa8e350340daf7414db390",
     "test/ui/backup_share_test.dart": "3ed217dd1683a08bc7a6df6c81f0b036db25fbab",
@@ -858,6 +858,6 @@
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6",
     "test/ui/widget_route_notification_test.dart": "289c646e51c50e8b5cad3993df55433223b7b95a"
   },
-  "treeSHA256": "fbb2e6afc19d057294993428d4f1ffb2938b8710a1d03ddb0bcb23686a347a02",
-  "graphSHA256": "bebc1ceabae941306aefeeb1b0917c05baa67c69759a98deafdfd13efd77fc6a"
+  "treeSHA256": "4c02fc43f29f565a1baf4bd3217a940b311f9276860e6c24147a7d46dfb42889",
+  "graphSHA256": "4b1ff913046390dcc3b8a7a47560a791090df5ed4973fb6203a5b4cab4724935"
 }
