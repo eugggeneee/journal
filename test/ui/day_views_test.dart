@@ -1,3 +1,5 @@
+import 'package:journal/ui/app/reminder_field.dart';
+import 'package:journal/ui/grades/subject_page.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -126,6 +128,47 @@ void main() {
     header: (fg, _) => Text('Среда, 18 ноября', style: TextStyle(color: fg)),
     onOpenDay: () {},
   );
+
+  testWidgets('A17: устаревший пропуск не блокирует выбор', (tester) async {
+    final day=today();
+    store.saveAbsence(Absence(id:'a',date:day,lesson:2,subject:'История',hours:1));
+    await screen(tester,DayTimeline(date:day,slots:slots,store:store,now:day));
+    await tester.tap(find.text('Высшая математика'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('subject-pick')),findsOneWidget);
+    expect(store.absences.single.subject,'История');
+  });
+  testWidgets('A27: возврат из предмета, отдельно все отметки', (tester) async {
+    int? selected;
+    store.saveGrade(Grade(id:'1',subject:'Химия',date:today(),value:9));
+    await screen(tester, HomePage(onTab:(i)=>selected=i,onDay:(_){}),height:1800,scroll:false);
+    final row=find.text('Химия').last;
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    final y=tester.getTopLeft(row).dy;
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SubjectPage>(find.byType(SubjectPage)).subject,'Химия');
+    expect(selected,isNull);
+    Navigator.pop(tester.element(find.byType(SubjectPage)));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row).dy,y);
+    await tester.tap(find.text('Все отметки').last);
+    await tester.pumpAndSettle();
+    expect(selected,2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets('A32: срок вчера, сегодня, завтра', (tester) async {
+    for(final i in [-1,0,1]){
+      await screen(tester,ReminderField(day:addDays(today(),i),rule:null,onChanged:(_){}));
+      await tester.tap(find.text('Напомнить'));
+      await tester.pumpAndSettle();
+      expect(find.text('Накануне'),i==1?findsOneWidget:findsNothing);
+      expect(find.text('В день срока'),i>=0?findsOneWidget:findsNothing);
+      expect(find.text('Выбрать дату и время'),findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   testWidgets('сегодня выделен точкой и сохраняет контраст при выборе даты', (tester) async {
     for (final brightness in Brightness.values) {
