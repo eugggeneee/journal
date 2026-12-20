@@ -498,6 +498,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
     final occupied = store.absenceFor(date, lesson);
     if (occupied != null && occupied.id != edit?.id) {
       final revision = store.absencesVersion;
+      final records = store.absences;
       final replace = await confirmDialog(
         context,
         title: 'Заменить пропуск?',
@@ -505,7 +506,8 @@ class _AbsenceFormState extends State<_AbsenceForm> {
         confirmLabel: 'Заменить',
         destructive: true,
       );
-      if (!mounted || !replace || revision != store.absencesVersion) return;
+      if (!mounted || !replace || revision != store.absencesVersion ||
+          !identical(records, store.absences)) return;
     }
     final beforeNew = store.snapshotDay(date);
     final beforeOld = (edit != null && !sameDay(edit.date, date))

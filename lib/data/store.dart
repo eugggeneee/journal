@@ -261,7 +261,7 @@ class AppStore extends ChangeNotifier {
     settings = restoredSettings;
     grades = restoredGrades;
     absences = restoredAbsences;
-    _absenceVersion++;
+    _absenceVersion = absences.isEmpty ? 0 : 1;
     marks = restoredMarks;
     tasks = restoredTasks;
   }

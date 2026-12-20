@@ -264,7 +264,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                               alignment: Alignment.center,
                               child: Text(
                                 monthYear(_month),
-                                key: ValueKey(key),
+                                key: ValueKey((_month.year, _month.month)),
                                 style: tt.titleMedium?.copyWith(
                                   fontWeight: JournalType.heading,
                                 ),
