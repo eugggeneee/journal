@@ -9,6 +9,17 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'widgets'))
 from install import CARDS
 from prepare import samples
 
+def check_circle(image):
+    w,h=image.size
+    assert w==h
+    bg=image.getpixel((0,0))
+    pixels=image.load()
+    for y in range(h):
+        for x in range(w):
+            if (2*x+1-w)**2+(2*y+1-h)**2>w*w and pixels[x,y]!=bg:
+                return False
+    return True
+
 def required(host):
     cases=json.loads(samples())
     school=cases["Нет сети"]
@@ -49,6 +60,8 @@ for folder in Path('evidence').iterdir():
         with Image.open(file) as image:
             image.load()
             assert image.format=='PNG' and len(image.getcolors(1) or [])==0,file
+            if file.name.startswith("circle-"):
+                assert check_circle(image.convert("RGB")),file
             rows.append([file.name,image.width,image.height,hashlib.sha256(file.read_bytes()).hexdigest()])
     (folder/'manifest.json').write_text(json.dumps(dict(sha=sha,device=(folder/'device.txt').read_text(),
         frames=rows),ensure_ascii=False))

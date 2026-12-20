@@ -171,6 +171,10 @@ object Widgets {
         val night = if (adaptive) colors(true) else null
         // One refresh has a single snapshot, clock and palette pair. Keep at
         // most two orientations per surface. Never cache PendingIntents by size.
+        val alarm = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        // Without a reliable boundary callback a host Chronometer continues
+        // past zero. Keep the verified Minsk end time on restricted hosts.
+        val canStop = android.os.Build.VERSION.SDK_INT<31 || alarm.canScheduleExactAlarms()
         val ticks = linkedMapOf<Triple<Int,Int,Boolean>,Pair<RemoteViews,Int>>()
         var active = false
         for ((provider, key) in providers) {
@@ -210,7 +214,7 @@ object Widgets {
                 }
                 // Никогда не передаём имена предметов и кабинеты в описание на экране блокировки.
                 val lines = if (locked) cardLines.take(2) else cardLines
-                val timer = if (key == "bell" || key == "now") frame?.optLong("until") ?: 0L else 0L
+                val timer = if (canStop && (key == "bell" || key == "now")) frame?.optLong("until") ?: 0L else 0L
                 val dm=c.resources.displayMetrics
                 val budget=dm.widthPixels.toFloat()*dm.heightPixels*(if(adaptive) .34f else .68f)
                 fun view(width: Int, height: Int): RemoteViews {
@@ -248,12 +252,11 @@ object Widgets {
             }
         }
         if (onlyDay != null) return // Visual feedback never changes the normal minute-tick alarm.
-        val alarm = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(c,JournalNow::class.java).setAction("journal.tick").putExtra("frame",currentFrame)
         val tick = PendingIntent.getBroadcast(c,0,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         when {
             !active || next<=now -> alarm.cancel(tick)
-            android.os.Build.VERSION.SDK_INT<31 || alarm.canScheduleExactAlarms() ->
+            canStop ->
                 try { alarm.setExact(AlarmManager.RTC,next,tick) }
                 catch (_: SecurityException) { alarm.set(AlarmManager.RTC,next,tick) }
             else -> alarm.set(AlarmManager.RTC,next,tick)
@@ -502,7 +505,17 @@ object Widgets {
                     rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
                         min(h*.45f,span/(if(left>=3600000) 5.2f else 3.8f)))
                     rv.setViewPadding(R.id.countdown,0,(h*.3f*density).toInt(),0,((fullHeight-h)*density).toInt())
-                } else label(lines[1],pad,h*.64f,min(46f,h*.45f),span,fg,numberFace(c,lines[1]),center=true)
+                } else {
+                    val title = when(key) {
+                        "day" -> "Сегодня"
+                        "tomorrow" -> "Завтра"
+                        "remaining" -> "Ещё"
+                        else -> ""
+                    }
+                    if(title.isNotEmpty() && lines[1].firstOrNull()?.isDigit()==true && h>=56 && w>=88) {
+                        label("$title · ${lines[1]}",pad,h*.64f,min(19f,h*.32f),span,fg,black,center=true)
+                    } else label(lines[1],pad,h*.64f,min(46f,h*.45f),span,fg,numberFace(c,lines[1]),center=true)
+                }
             } else if (timetable) {
                 agenda(c,key,lines,offset,showArt,fg,accent)
             } else if (extra) {

@@ -544,32 +544,69 @@ private struct StudyView: View {
     }
 
     // На экране блокировки не используем ни подложку, ни личные строки.
-    private var lockValue: some View {
-        value(numeric || entry.end != nil ? (family == .accessoryCircular ? 62 : 58) : 18)
-            .multilineTextAlignment(.center)
+    private var inlineSummary: String {
+        let main = entry.lines[1]
+        guard entry.snapshot?.digitsOnly != true else { return main }
+        if minutes { return main + " мин" }
+        guard numeric else { return main == "+" ? entry.lines[0] : main }
+        switch entry.key {
+        case "day": return "Сегодня " + main
+        case "tomorrow": return "Завтра " + main
+        case "remaining": return "Ещё " + main
+        case "first": return "Начало " + main
+        case "finish": return "Конец " + main
+        default: return main
+        }
+    }
+
+    private var circle: some View {
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            let suffix = showMinsk ? "Минск" : minutes && entry.snapshot?.digitsOnly != true ? "мин" : ""
+            let width = side * 0.70
+            let footer = suffix.isEmpty ? 0 : side * 0.19
+            VStack(spacing: 0) {
+                if numeric || entry.end != nil {
+                    value((width-footer)*0.92)
+                        .frame(width:width,height:width-footer)
+                } else {
+                    let compact = ["Дата не подтверждена":"Нет даты","Не опубликовано":"Ждём","Откройте Journal":"Открыть","Выберите группу":"Группа?","Не обновилось":"Сбой"]
+                    Text(compact[entry.lines[1]] ?? entry.lines[1])
+                        .font(.system(size:side*0.21,weight:.bold,design:.rounded))
+                        .lineLimit(2).minimumScaleFactor(0.64)
+                        .multilineTextAlignment(.center)
+                        .frame(width:width,height:width-footer)
+                }
+                if !suffix.isEmpty {
+                    Text(suffix).font(.system(size:side*0.15,weight:.bold))
+                        .lineLimit(1).minimumScaleFactor(0.8).frame(width:width,height:footer)
+                }
+            }
+            .frame(width:proxy.size.width,height:proxy.size.height)
+        }
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel(Text(entry.lines[0]+". "+entry.lines[1]+(showMinsk ? ". Время пар — по Минску" : "")))
     }
 
     private var lockCard: some View {
-        let circular = family == .accessoryCircular
         let bare = entry.snapshot?.digitsOnly ?? false
         return VStack(spacing: 0) {
-            if !bare && !circular {
+            if !bare {
                 HStack(spacing: 4) {
                     if illustrated { Image(systemName: symbol) }
                     Text(entry.lines[0])
                 }.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.68)
             }
             HStack(alignment: .lastTextBaseline, spacing: 3) {
-                lockValue
-                if minutes && !bare && !circular {
+                value(numeric || entry.end != nil ? 58 : 18).multilineTextAlignment(.center)
+                if minutes && !bare {
                     Text("мин").font(.caption.bold()).fixedSize()
                 }
             }
             if showMinsk {
                 Text("Минск").font(.caption2.bold()).accessibilityLabel("Время пар — по Минску")
-            } else if minutes && !bare && circular { Text("мин").font(.caption2.bold()) }
+            }
         }
-        .padding(.horizontal, circular ? 3 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
     }
@@ -579,14 +616,16 @@ private struct StudyView: View {
             switch family {
             case .accessoryInline:
                 if showMinsk {
-                    Text("\(entry.lines[1]) · Минск").bold()
-                        .accessibilityLabel("\(entry.lines[1]). Время пар — по Минску")
+                    Text("\(inlineSummary) · Минск").bold().lineLimit(1).minimumScaleFactor(0.6)
+                        .accessibilityLabel("\(entry.lines[0]). \(entry.lines[1]). Время пар — по Минску")
                 } else if entry.snapshot?.digitsOnly == true {
                     Text(entry.lines[1]).bold()
                 } else {
                     Text("\(entry.lines[1])\(minutes ? " мин" : "") · \(entry.lines[0])").bold()
                 }
-            case .accessoryCircular, .accessoryRectangular:
+            case .accessoryCircular:
+                circle
+            case .accessoryRectangular:
                 lockCard
             default:
                 VStack(spacing: 0) {
@@ -600,7 +639,8 @@ private struct StudyView: View {
                     if prominentRefresh {
                         Button(intent: JournalWidgetRefreshIntent(key:entry.key,displayed:entry.refreshDate)) {
                             Label(entry.refreshStatus == nil ? "Обновить" : "Повторить", systemImage: refreshSymbol)
-                                .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
+                                .font(.subheadline.bold()).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                                .lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal,12)
                                 .frame(maxWidth:.infinity,minHeight:44)
                                 .foregroundStyle(color(accent+1)).background(color(accent),in:Capsule())
                         }.buttonStyle(.plain).padding(.horizontal,8).padding(.bottom,4)
