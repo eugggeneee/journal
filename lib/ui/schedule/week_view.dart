@@ -177,6 +177,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
         : ((bells.map((b) => b.end).reduce(math.max) + 59) ~/ 60) * 60;
     final scale = 1.35 * MediaQuery.textScalerOf(context).scale(12) / 12;
     final height = (end - start) * scale;
+    late final tasks = store.taskIndex;
     Widget dayColumn(int i) => Expanded(
       child: SizedBox(
         height: height,
@@ -190,6 +191,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                   top: (bell.start - start) * scale,
                   height: math.max(1, bell.minutes * scale - 2),
                   child: _WeekEvent(
+                    taskCount: tasks.count(days[i], slot.number),
                     date: days[i],
                     slot: slot,
                     darker: darker[i].contains(slot.number),
@@ -671,12 +673,14 @@ class _WeekGridEvent extends StatelessWidget {
 
 class _WeekEvent extends StatelessWidget {
   const _WeekEvent({
+    required this.taskCount,
     required this.date,
     required this.slot,
     required this.store,
     required this.live,
     required this.darker,
   });
+  final int taskCount;
   final DateTime date;
   final LessonSlot slot;
   final AppStore store;
@@ -688,7 +692,6 @@ class _WeekEvent extends StatelessWidget {
     final bell = store.bellFor(date, slot.number)!;
     final absence = store.absenceFor(date, slot.number);
     final mark = store.markFor(date, slot.number);
-    final tasks = store.tasksForLesson(date, slot.number);
     final name = slot.subjects.join(' / ');
     final time = shortRange(bell.start, bell.end);
     final rooms = slot.entries
@@ -706,7 +709,7 @@ class _WeekEvent extends StatelessWidget {
       if (rooms.isNotEmpty) rooms,
       if (mark != null) mark.label,
       if (absence != null) absence.excused ? 'По уважительной' : 'Пропуск',
-      if (tasks.isNotEmpty) 'Заданий: ${tasks.length}',
+      if (taskCount > 0) 'Заданий: $taskCount',
     ];
     return MotionChange(
       value: (name, Object.hashAll(details)),

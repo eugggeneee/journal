@@ -9,6 +9,7 @@ import '../logic/bells.dart';
 import '../logic/limits.dart';
 import '../logic/release_updates.dart';
 import 'models.dart';
+import 'task_index.dart';
 
 /// Всё состояние приложения + сохранение на устройстве.
 class AppStore extends ChangeNotifier {
@@ -264,6 +265,7 @@ class AppStore extends ChangeNotifier {
     _absenceVersion = absences.isEmpty ? 0 : 1;
     marks = restoredMarks;
     tasks = restoredTasks;
+    _taskIndex = null;
   }
 
   static void _uniqueBackupKeys<T>(Iterable<T> keys) {
@@ -484,19 +486,17 @@ class AppStore extends ChangeNotifier {
     _changed();
   }
 
-  /// Задания, привязанные к паре.
-  List<Task> tasksForLesson(DateTime date, int lesson) =>
-      tasks.where((t) => t.lesson == lesson && t.date != null && sameDay(t.date!, date)).toList();
-
-  /// Невыполненные задания по сроку: просроченные идут первыми.
-  List<Task> get openTasks {
-    final list = tasks.where((t) => !t.done).toList()
-      ..sort((a, b) {
-        final c = a.due.compareTo(b.due);
-        return c != 0 ? c : a.id.compareTo(b.id);
-      });
-    return list;
+  TaskIndex? _taskIndex;
+  TaskIndex get taskIndex {
+    final index = _taskIndex;
+    if (index != null && index.matches(tasks)) return index;
+    return _taskIndex = TaskIndex(tasks);
   }
+
+  List<Task> tasksForLesson(DateTime date, int lesson) =>
+      taskIndex.forLesson(date, lesson);
+
+  List<Task> get openTasks => taskIndex.open;
 
   // ───────────────────────── пропуски ─────────────────────────
 

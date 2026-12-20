@@ -15,6 +15,26 @@ void main() {
     store = await AppStore.load();
   });
 
+  test('индекс заданий учитывает замену, отмену и защищает порядок', () {
+    final task = Task(id: 'a', text: 'Текст', due: day, date: day, lesson: 2);
+    store.saveTask(task);
+    final first = store.taskIndex;
+    expect(first.count(day, 2), 1);
+    store.openTasks.clear();
+    store.tasksForLesson(day, 2).clear();
+    expect(store.openTasks.single, same(task));
+    expect(store.tasksForLesson(day, 2).single, same(task));
+    store.toggleTask('a');
+    expect(store.openTasks, isEmpty);
+    expect(store.taskIndex.count(day, 2), 1);
+    store.tasks[0] = task;
+    expect(store.openTasks.single, same(task));
+    store.deleteTask('a');
+    expect(store.taskIndex.count(day, 2), 0);
+    store.saveTask(task);
+    expect(store.taskIndex.count(day, 2), 1);
+  });
+
   Absence abs(int lesson, {int hours = 2}) =>
       Absence(id: newId(), date: day, lesson: lesson, subject: 'S$lesson', hours: hours);
 
