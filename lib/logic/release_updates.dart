@@ -98,7 +98,8 @@ class ReleaseUpdates extends ChangeNotifier {
   final int _maxResponseBytes;
   final String installed;
   Future<void>? _checking;
-  DateTime? _attempt;
+  static const _attempt = 'release.attempt';
+  static const _etag = 'release.etag';
 
   String? get available {
     final latest = _prefs.getString(_latest);
@@ -140,19 +141,30 @@ class ReleaseUpdates extends ChangeNotifier {
     bool recent(DateTime then, Duration interval) =>
         !then.isAfter(now) && now.difference(then) < interval;
     if (recent(checked, const Duration(hours: 12)) ||
-        (_attempt != null && recent(_attempt!, const Duration(minutes: 5))))
+        recent(DateTime.fromMillisecondsSinceEpoch(_prefs.getInt(_attempt) ?? 0),
+            const Duration(minutes: 5)))
       return;
-    _attempt = now;
+    final validator = _prefs.getString(_etag);
+    final conditional = _prefs.getString(_latest) != null &&
+        validator != null && validator.length <= 512 &&
+        RegExp(r'^(W/)?"[!#-~]*"$').hasMatch(validator);
+    String? received;
     final client = _client ?? http.Client();
     try {
+      await _prefs.setInt(_attempt, now.millisecondsSinceEpoch);
       final response = await boundedGet(
         client,
         _endpoint,
         timeout: const Duration(seconds: 8),
         maxBytes: _maxResponseBytes,
         accept: 'application/vnd.github+json',
+        headers: {if (conditional) 'If-None-Match': validator},
+        responseHeaders: (headers) => received = headers['etag'],
       );
-      if (response.statusCode == 404) {
+      if (response.statusCode == 304) {
+        if (!conditional) return;
+      } else if (response.statusCode == 404) {
+        await _prefs.remove(_etag);
         await _prefs.remove(_latest);
       } else {
         if (response.statusCode != 200) return;
@@ -163,9 +175,14 @@ class ReleaseUpdates extends ChangeNotifier {
           return;
         final match = _stable.firstMatch(data['tag_name']?.toString() ?? '');
         if (match == null) return;
-        await _prefs.setString(_latest, match[1]!);
+        await _prefs.remove(_etag);
+        if (!await _prefs.setString(_latest, match[1]!)) return;
+        if (received != null && received!.length <= 512) {
+          await _prefs.setString(_etag, received!);
+        }
       }
       await _prefs.setInt(_checked, now.millisecondsSinceEpoch);
+      await _prefs.remove(_attempt);
       notifyListeners();
     } on Exception {
       // Офлайн и при ограничении API сохраняем результат последней успешной проверки.

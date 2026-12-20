@@ -114,4 +114,36 @@ void main() {
       expect(releases.shouldNotify, isFalse);
     }
   });
+
+  test('200 → перезапуск → 304 сохраняет тег и обновляет срок', () async {
+    final client = MockClient((request) async {
+      if (++requests == 1) {
+        return http.Response(
+          '{"tag_name":"v2.0.0","draft":false,"prerelease":false}',
+          200,
+          headers: {'etag': '"stable"'},
+        );
+      }
+      expect(request.headers['if-none-match'], '"stable"');
+      return http.Response('', 304);
+    });
+    await ReleaseUpdates(prefs, installed: '1.0.0', client: client).check();
+    await prefs.remove('release.checked');
+    SharedPreferences.resetStatic();
+    final fresh = await SharedPreferences.getInstance();
+    final reopened = ReleaseUpdates(fresh, installed: '1.0.0', client: client);
+    await reopened.check();
+    expect(reopened.available, '2.0.0');
+    expect(fresh.getInt('release.checked'), isPositive);
+    expect(requests, 2);
+  });
+
+  test('429 ограничивает повтор и после перезапуска', () async {
+    await updates('1.0.0', 'v2.0.0', status: 429).check();
+    SharedPreferences.resetStatic();
+    prefs = await SharedPreferences.getInstance();
+    await updates('1.0.0', 'v2.0.0').check();
+    expect(requests, 1);
+    expect(prefs.getString('release.latest'), isNull);
+  });
 }
