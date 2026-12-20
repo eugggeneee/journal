@@ -1,8 +1,25 @@
 # Journal · Penpot
 
-## Текущий экспорт · 1.1.1-beta.14+90
+## Текущий экспорт · 1.1.1-beta.16+92
 
-[Скачать атлас beta.14](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.14/Journal-1.1.1-beta.14.penpot) · [Каталог сцен](STATES.md) · [Исходники сборки 90](https://github.com/eugggeneee/journal/tree/67421f5d6b2fde34f32376b2b1731620a89ab6e8) · [Нативный прогон](https://github.com/eugggeneee/journal/actions/runs/50502596032)
+[Скачать атлас beta.16](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.16/Journal-1.1.1-beta.16.penpot) · [Каталог сцен](STATES.md) · [Исходники сборки 92](https://github.com/eugggeneee/journal/tree/c1af3e32ef5c37990c13ebde4bc7e8fbe672d28f) · [Нативный прогон](https://github.com/eugggeneee/journal/actions/runs/50576128757)
+
+В Penpot выберите **Import files** и откройте файл без распаковки. SHA-256: `1490ee2b43956447cdaf20bea6a9d6de4a973d49dd3a579ac4a7ca878491002c`.
+
+| Страницы | Кадры beta.16 |
+|---|---|
+| 15.06 | 4 кадра «Вид главной»: настройка порядка блоков. |
+| 21.01 и 22.01 | 8 альбомных кадров Главной на телефонах и планшетах. |
+| 26 | 8 кадров «Заданий» и «Расписания»: переключатель как в beta.14, без обводки и иконок. |
+| 27 | 4 кадра журнала отметок для сравнения цветов 10, 5 и 1. |
+
+Всего 28 страниц. В этом выпуске добавлены или заменены 24 нативных снимка из одного прогона: iPhone 17 и iPad (A16) в iOS Simulator, Pixel 10 и Pixel Tablet в Android Emulator, светлая и тёмная темы. Кадры остальных сцен сохранены из предыдущих съёмок. Страницы 24–25 показывают исторические кадры Flutter QA, не нативные кадры beta.16.
+
+Сверены контрольная сумма публичного файла, PNG, слои и адресаты переходов. Импорт и ручные клики в редакторе Penpot не проверялись.
+
+## Предыдущий экспорт · 1.1.1-beta.14+90
+
+[Скачать атлас beta.14](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.14/Journal-1.1.1-beta.14.penpot) · [Каталог сцен beta.14](https://github.com/eugggeneee/journal/blob/d6f4ade146b1ad8a26ef55cd00cc4021e30e7282/docs/designs/penpot/STATES.md) · [Исходники сборки 90](https://github.com/eugggeneee/journal/tree/67421f5d6b2fde34f32376b2b1731620a89ab6e8) · [Нативный прогон](https://github.com/eugggeneee/journal/actions/runs/50502596032)
 
 Экспорт приложен к выпуску GitHub отдельным файлом. В Penpot выберите **Import files** и откройте копию без распаковки. SHA-256: `48ffa5576f99681cdd85228c6c78c4888c54309afe6cdc1eebef9f8a4efcb341`.
 
