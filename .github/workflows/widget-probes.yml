@@ -1,0 +1,69 @@
+name: Native widget probes
+on:
+  pull_request:
+    paths: ['scripts/widgets/**', 'scripts/acceptance/**', '.github/workflows/widget-probes.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: probes-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [apple, pixel_6, pixel_tablet]
+    runs-on: ${{ matrix.device == 'apple' && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install pillow==11.3.0
+      - if: matrix.device == 'apple'
+        run: |
+          swiftc scripts/widgets/WidgetRefresh{Core,Store}.swift test/project/widget_refresh.swift -o /tmp/check-refresh
+          /tmp/check-refresh test/fixtures/PODNAM_30_10.htm
+          bash scripts/acceptance/apple.sh
+      - if: matrix.device != 'apple'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: matrix.device != 'apple'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+      - if: matrix.device != 'apple'
+        run: |
+          python3 scripts/project/create_native.py --platforms android
+          flutter pub get --enforce-lockfile
+          python3 scripts/icons/setup_android.py
+          python3 scripts/acceptance/prepare.py android
+          flutter build apk --debug --no-pub --target-platform android-x64
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - if: matrix.device != 'apple'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: ${{ matrix.device }}
+          disable-animations: true
+          script: bash scripts/acceptance/android.sh
+      - run: python3 scripts/acceptance/verify.py
+      - if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-probe-${{ matrix.device }}
+          path: evidence/
+          if-no-files-found: warn

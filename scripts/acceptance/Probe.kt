@@ -1,0 +1,97 @@
+package eugggeneee.journal
+
+import android.app.Activity
+import android.appwidget.*
+import android.content.ComponentName
+import android.graphics.*
+import android.os.Bundle
+import android.view.View
+import android.widget.FrameLayout
+import org.json.JSONObject
+import java.io.File
+
+// Debug-only host. Never merged into the release manifest.
+class Probe : Activity() {
+    private val host by lazy { AppWidgetHost(this, 120) }
+    private val manager by lazy { AppWidgetManager.getInstance(this) }
+    private val root by lazy { FrameLayout(this) }
+    private val out by lazy { File(filesDir,"shots").apply { mkdirs() } }
+    private val light = intArrayOf(0xfff6efff.toInt(),0xff24202c.toInt(),0xff53348c.toInt(),Color.WHITE,
+        0xffc3ece2.toInt(),0xff082821.toInt(),0xffe5e0fc.toInt(),0xff261844.toInt())
+    private val dark = intArrayOf(0xff211b2b.toInt(),Color.WHITE,0xffd1bcff.toInt(),0xff311060.toInt(),
+        0xff205048.toInt(),Color.WHITE,0xff302547.toInt(),Color.WHITE)
+    private val cases by lazy { JSONObject(assets.open("cases.json").bufferedReader().use { it.readText() }) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(root)
+        val frame = JSONObject().put("at",1).put("until",0).put("cards",cases.getJSONObject("7"))
+        val snapshot = JSONObject().put("personal",false).put("rooms",true)
+            .put("light",org.json.JSONArray(light.toList())).put("dark",org.json.JSONArray(dark.toList()))
+            .put("frames",org.json.JSONArray().put(frame))
+        check(Widgets.accepts(this,snapshot.toString()))
+        check(!Widgets.accepts(this,JSONObject(snapshot.toString()).put("personal",true).toString()))
+        getSharedPreferences("journal.widgets",MODE_PRIVATE).edit().putString("data",snapshot.toString()).apply()
+        host.startListening()
+        val id = host.allocateAppWidgetId()
+        val component = ComponentName(this,JournalDay::class.java)
+        check(manager.bindAppWidgetIdIfAllowed(id,component))
+        val view = host.createView(this,id,manager.getAppWidgetInfo(id))
+        val density = resources.displayMetrics.density
+        root.addView(view,FrameLayout.LayoutParams((310*density).toInt(),(300*density).toInt()))
+        view.updateAppWidgetSize(Bundle(),310,300,310,300)
+        Widgets.enqueue(this) { ok ->
+            check(ok)
+            root.postDelayed({
+                val label = view.findViewById<View>(R.id.card_art)?.contentDescription.toString()
+                check(label.contains("Сегодня")) { label }
+                check(view.findViewById<View>(R.id.refresh_target).isShown)
+                save(view,"host-day")
+                fixtures(id)
+            },1800)
+        }
+    }
+
+    private fun save(v:View, name:String) {
+        val bitmap=Bitmap.createBitmap(v.width,v.height,Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bitmap))
+        File(out,"$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+        bitmap.recycle()
+    }
+
+    private fun fixtures(id:Int) {
+        val jobs=ArrayDeque<() -> Unit>()
+        for(state in cases.keys()) {
+            val cards=cases.getJSONObject(state)
+            for(key in cards.keys()) {
+                if(state !in listOf("7","0") && key !in listOf("day","tomorrow")) continue
+                val card=cards.getJSONArray(key)
+                val lines=List(card.length()) { card.getString(it) }
+                for((w,h) in listOf(96 to 80,180 to 160,320 to 300,400 to 148)) {
+                    for(night in listOf(false,true)) jobs.add {
+                        val panel=Widgets.Panel(w,h,if(night) dark else light,400000f,1f)
+                        val rv=panel.draw(this,id,key,lines,true,0,false,false,night,WidgetRefresh.Idle)
+                        rv.setImageViewBitmap(R.id.card_art,panel.image)
+                        val content=rv.apply(this,root)
+                        val scale=resources.displayMetrics.density
+                        fun exact(n:Int)=View.MeasureSpec.makeMeasureSpec((n*scale).toInt(),View.MeasureSpec.EXACTLY)
+                        content.measure(exact(w),exact(h))
+                        content.layout(0,0,content.measuredWidth,content.measuredHeight)
+                        val label=content.findViewById<View>(R.id.card_art).contentDescription.toString()
+                        check(label.contains(lines[0]))
+                        save(content,"fixture-$key-$state-$w-$night")
+                    }
+                }
+            }
+        }
+        fun step() {
+            if(jobs.isEmpty()) {
+                File(out,"done.txt").writeText(out.listFiles()!!.size.toString())
+            } else {
+                jobs.removeFirst().invoke()
+                root.post { step() }
+            }
+        }
+        step()
+    }
+}
