@@ -57,6 +57,11 @@ def android():
     for folder in ('layout', 'xml', 'font'):
         (res / folder).mkdir(exist_ok=True)
     shutil.copy(ROOT / 'assets/fonts/JournalTimerDigits-Regular.ttf', res / 'font/journal_timer.ttf')
+    (res / 'drawable').mkdir(exist_ok=True)
+    (res / 'drawable/journal_refresh_tone.xml').write_text(
+        '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">'
+        '<solid android:color="#26808080"/></shape>'
+    )
     shutil.copy(HERE / 'widget.xml', res / 'layout/journal_widget.xml')
     # Flutter's workmanager_android library declares work-runtime as implementation,
     # so the application also needs a direct dependency for this native enqueue.

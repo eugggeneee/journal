@@ -288,20 +288,27 @@ object Widgets {
         // Высота строк зависит от числа занятий. На низкой широкой карточке
         // читаем сначала левую колонку, затем правую.
         fun agenda(c:Context,key:String,lines:List<String>,offset:Int,showArt:Boolean,fg:Int,accent:Int) {
-            val count=lines.size-offset
-            val columns=if (w>=300 && count>=5 && h<148) 2 else 1
-            val rows=(count+columns-1)/columns
+            val items=lines.drop(offset)
+            val columns=if (w>=300 && items.size>=5 && h<148) 2 else 1
             val inset=min(w*.08f, min(18f,h*.09f))
-            val header=min(70f,h*(if(showArt) .25f else .21f))
+            val header=min(h*.5f,max(48f,min(70f,h*(if(showArt) .25f else .21f))))
+            val capacity=max(2,((h-header-inset*.7f)/24).toInt()*columns)
+            val labels=if(items.size<=capacity) items else {
+                val visible=capacity-1
+                val first=items.indexOfFirst { it.startsWith("▸ ") }.coerceIn(0,items.size-visible)
+                items.drop(first).take(visible)+"Ещё ${items.size-visible}"
+            }
+            val count=labels.size
+            val rows=(count+columns-1)/columns
             val step=min(58f,(h-header-inset*.7f)/rows)
             val start=(h-header-inset*.7f-step*rows)/2
             val side=if(showArt) min(header*.94f,w*.2f) else 0f
             if (side>0) art(c,key,inset,start+(header-side)/2,side)
             label(lines[0]+"  ·  "+lines[1],inset+side,start+header/2,
-                min(23f,header*.59f),w-2*inset-side-24,fg,black,center=!showArt)
+                min(23f,header*.59f),w-2*inset-side-48,fg,black,center=!showArt)
             val col=(w-inset*2)/columns
             for (i in 0 until count) {
-                val line=lines[offset+i]
+                val line=labels[i]
                 val selected=line.startsWith("▸ ")
                 val y=start+header+(i%rows+.5f)*step
                 val x=inset+(i/rows)*col
@@ -508,7 +515,7 @@ object Widgets {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             }
             val check=if(refresh) WidgetRefresh.pending(c,widgetId) else null
-            rv.setOnClickPendingIntent(R.id.panel,if(small && check!=null) check else openCard())
+            rv.setOnClickPendingIntent(R.id.panel,if(!visible && check!=null) check else openCard())
             rv.setViewVisibility(R.id.refresh_target,if(visible) View.VISIBLE else View.GONE)
             rv.setViewVisibility(R.id.refresh,if(visible && !indicator.loading) View.VISIBLE else View.GONE)
             rv.setViewVisibility(R.id.refresh_progress,if(visible && indicator.loading) View.VISIBLE else View.GONE)

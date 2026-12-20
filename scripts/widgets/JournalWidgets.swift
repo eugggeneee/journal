@@ -364,13 +364,22 @@ private struct StudyView: View {
         }
     }
 
-    // Не выбрасываем последние пары при смене размера или темы.
-    private func agenda(_ labels: [String]) -> some View {
+    // Сохраняем текущую пару и следующую при дефиците места.
+    private func rows(_ labels: [String], capacity: Int) -> [String] {
+        guard labels.count > capacity else { return labels }
+        let visible = max(1, capacity - 1)
+        let active = labels.firstIndex { $0.hasPrefix("▸ ") } ?? 0
+        let first = min(active, labels.count - visible)
+        return Array(labels.dropFirst(first).prefix(visible)) + ["Ещё \(labels.count - visible)"]
+    }
+
+    private func agenda(_ items: [String]) -> some View {
         GeometryReader { geo in
             let h = geo.size.height
             let w = geo.size.width
             let pad = min(16, w * 0.075)
-            let header = min(70, h * (illustrated ? 0.25 : 0.21))
+            let header = max(44, min(70, h * (illustrated ? 0.25 : 0.21)))
+            let labels = rows(items, capacity: max(2, Int((h - header - pad * 0.7) / 24)))
             let step = min(58, (h - header - pad * 0.7) / CGFloat(max(labels.count, 1)))
             let gap = min(5, step * 0.12)
             VStack(spacing: 0) {
@@ -382,7 +391,7 @@ private struct StudyView: View {
                         .foregroundStyle(full ? color(accent) : Color.primary).widgetAccentable()
                 }
                 .lineLimit(1).minimumScaleFactor(0.55)
-                .padding(.trailing, 24)
+                .padding(.trailing, 44)
                 .frame(maxWidth: .infinity, minHeight: header, maxHeight: header)
                 ForEach(labels.indices, id: \.self) { i in
                     let current = labels[i].hasPrefix("▸ ")
@@ -588,10 +597,11 @@ private struct StudyView: View {
             if refresh {
                 Button(intent: JournalWidgetRefreshIntent(key: entry.key, displayed: entry.refreshDate)) {
                     Image(systemName: refreshSymbol)
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.system(size: 20, weight: .bold))
                         .contentTransition(.symbolEffect(.replace))
                         .foregroundStyle(color(role+1))
                         .frame(width: 44, height: 44)
+                        .background(color(role+1).opacity(0.14), in: Circle())
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

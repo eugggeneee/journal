@@ -426,4 +426,51 @@ void main() {
       ]);
     }
   });
+  for (var count = 0; count <= 7; count++) {
+    test('Сегодня и завтра: $count пар, порядок и указатель на границах', () {
+      store.setBellProfile(kBellWeek, BellProfile(slots: {
+        for (var n = 1; n <= 7; n++)
+          n: BellSlot(start: 400 + n * 100, end: 490 + n * 100),
+      }));
+      for (final date in [day, day.add(const Duration(days: 1))]) {
+        store.putSchedule(DaySchedule(
+          date: date, group: '0000', fetchedAt: day,
+          slots: [
+            for (int n = count; n >= 1; n--)
+              LessonSlot(number: n, entries: [
+                LessonEntry(subject: 'Предмет $n', room: '301', teacher: ''),
+              ]),
+          ],
+        ));
+      }
+      for (final highlight in [true, false]) {
+        store.setWidgets(highlight: highlight);
+        final frames = widgetTimeline(store, day).take(1 + count * 2);
+        for (final (index, frame) in frames.indexed) {
+          final cards = frame['cards'] as WidgetCards;
+          expect(cards['day']![1], '$count');
+          for (final key in ['day', 'tomorrow']) {
+            final rows = cards[key]!.skip(2).where((row) => row.contains('Предмет')).toList();
+            expect(rows.length, count);
+            for (var i = 0; i < count; i++) {
+              expect(rows[i], contains('Предмет ${i + 1}'));
+              expect(rows[i].startsWith('▸ '), key == 'day' && highlight && index == 2*i+1);
+            }
+          }
+          for (final card in cards.values) {
+            expect(card[1], isNot('—'));
+          }
+        }
+      }
+    });
+  }
+
+  test('Неизвестный и неопубликованный день отличаются от пустого', () {
+    final tomorrow = day.add(const Duration(days: 1));
+    WidgetCards cards() => widgetTimeline(store, tomorrow).first['cards'] as WidgetCards;
+    expect(cards()['day']![1], 'Нет данных');
+    store.recordPublicationCheck('0000', tomorrow, day);
+    expect(cards()['day']![1], 'Не опубликовано');
+  });
+
 }
