@@ -1,6 +1,6 @@
 {
-  "commit": "766db5298433344738f3478cf7402a6904a71538",
-  "date": "2026-12-20T15:17:53Z",
+  "commit": "179bf83928c85f6a75d0ae270b233e76f3a6a5ac",
+  "date": "2026-12-20T19:53:11Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -91,7 +91,7 @@
     ".github/workflows/widgetkit.yml": "5f60daabdb1654014b8ba4845c24f73d1d7296cd",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
     "AGENTS.md": "fd1422607b63d6d4f65982f9759376056d72abe5",
-    "CHANGELOG.md": "760274bbcf63c43ff34bee70c218d8776389650e",
+    "CHANGELOG.md": "da555e4a42c26ab17bfbc97344198a347d45a5ba",
     "CONTRIBUTING.md": "002cf6f9aa90a7b80e983c72160449918d36792c",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "README.md": "bc60d7cfa937b7a415f93264a832eae578f700db",
@@ -650,7 +650,7 @@
     "scripts/acceptance/android.sh": "5cd384577db796c5d51effbb856cc0f8d384f5f6",
     "scripts/acceptance/apple.sh": "69429858c6243862cb31148db1756ebfe17a11d0",
     "scripts/acceptance/prepare.py": "1a0406abb314155b05ab6eef709271cf6b2eaa6f",
-    "scripts/acceptance/verify.py": "7b2c2a3dc23e9863adb925897ce481706c4198bb",
+    "scripts/acceptance/verify.py": "7df7874478c5d0d2dab758cfd59ea1514f41dd85",
     "scripts/icons/artwork_palettes.json": "849aff4413503602fba7f83f191f63f57413c4b9",
     "scripts/icons/check_iphone.sh": "53379e288b9fda0a7250c75db41be88a1898b7dd",
     "scripts/icons/check_launcher.sh": "2456dd4098e72958e1698b3e6c1a211bb5022134",
@@ -730,14 +730,14 @@
     "scripts/screenshots/scenes.dart.in": "9484535b6c0c6b567f8dcc4fe9529b360c3f1519",
     "scripts/screenshots/startup-layout.txt": "906de5ac676b91e0689587bb1c4dc2bf7fcde46c",
     "scripts/widgets/Bridge.swift": "e9cc834bde218abe1761a069cea29b798d5f02e7",
-    "scripts/widgets/JournalWidgets.swift": "99bcc531ffdc2a0f224d4693803a243f4ecdf323",
+    "scripts/widgets/JournalWidgets.swift": "6fc9861bece87e163714c111f53bdc5547150298",
     "scripts/widgets/StudyClock.kt": "075bec7ad47785226649d4d6bbf823fb3af09859",
     "scripts/widgets/WidgetRefresh.kt": "02367516f7856043cd1ad6076c6fe8c7892645e9",
     "scripts/widgets/WidgetRefreshCore.swift": "a60d31dc85f25d773c3bb0e17fee790eeae968ef",
     "scripts/widgets/WidgetRefreshIntent.swift": "b02a8ea629f8ec600ff2b6843cb4b128c51d7301",
     "scripts/widgets/WidgetRefreshStore.swift": "6cff6457a946d3e1d9bcbe74fef9b6bb29573dc3",
     "scripts/widgets/WidgetStore.swift": "56b196ef92f2817837be884760152c4f38be3de2",
-    "scripts/widgets/Widgets.kt": "de307bf4173880119bf60989b9a72090c478b86b",
+    "scripts/widgets/Widgets.kt": "77a05f3b828886ae157fceb29be098a29ff750ed",
     "scripts/widgets/art.py": "f7c8d65571ace1f33e551457d3fe4206c1a3e80c",
     "scripts/widgets/install.py": "68f77ec83ed6014a32ff0b38a20e8e87ab54c653",
     "scripts/widgets/project.py": "30af2d89be899bc66402a67316347f41f8c47e13",
@@ -822,7 +822,7 @@
     "test/ui/colors_test.dart": "41acd0f80082d59f29958cdb360c3c2d07ff73cd",
     "test/ui/current_lesson_quick_entry_test.dart": "05337d2bd3a7073b8655f1870ebeeeb4335ae66f",
     "test/ui/day_metrics_test.dart": "21c6909fb288221642e71346edd8d8810238d8ee",
-    "test/ui/day_views_test.dart": "d23d3840b7c438697f5581b276a8bfe09c258eb7",
+    "test/ui/day_views_test.dart": "518a12c70f5af092c9b89d3e504f446ccce7d21c",
     "test/ui/entry_sheet_rotation_test.dart": "c84dacaf9cb52ae651bb31b2ab0f52a2d478a3f3",
     "test/ui/feedback_layout_test.dart": "3ea5ae1532f57fd61f2ff9ef5b5a868dd512e828",
     "test/ui/first_tab_test.dart": "1ac14604f41605d31cc84706d00a9db2466815ae",
@@ -858,6 +858,6 @@
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6",
     "test/ui/widget_route_notification_test.dart": "289c646e51c50e8b5cad3993df55433223b7b95a"
   },
-  "treeSHA256": "6f5919fbcf154d7814d5e78ec9366a0fcbec03af5fe5f17085c84c9dd663f5a0",
-  "graphSHA256": "14c8297fecf58dac34d1570f62427b1df1693d442641183efce352d63fa1d125"
+  "treeSHA256": "fbb2e6afc19d057294993428d4f1ffb2938b8710a1d03ddb0bcb23686a347a02",
+  "graphSHA256": "bebc1ceabae941306aefeeb1b0917c05baa67c69759a98deafdfd13efd77fc6a"
 }
