@@ -211,7 +211,7 @@ class AppStore extends ChangeNotifier {
       if (prefs.containsKey(obsolete)) await prefs.remove(obsolete);
     }
     final s = AppStore._(prefs);
-    s._readData();
+    await s._readData();
     s._readCache();
     s._trimSchedules();
     return s;
@@ -219,13 +219,38 @@ class AppStore extends ChangeNotifier {
 
   // ───────────────────────── чтение ─────────────────────────
 
-  void _readData() {
+  bool _recoveryRequired = false;
+  bool _protectedOriginal = false;
+  bool get recoveryRequired => _recoveryRequired;
+  bool get originalProtected => _protectedOriginal;
+
+  Future<void> _readData() async {
     final raw = _prefs.getString(_kData);
     if (raw == null) return;
     try {
-      _applyBackup(jsonDecode(raw));
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map || decoded['settings'] is! Map ||
+          decoded['grades'] is! List || decoded['absences'] is! List ||
+          (decoded['version'] == 3 && (decoded['marks'] is! List || decoded['tasks'] is! List)) ||
+          (decoded['version'] is int && decoded['version'] > 3)) {
+        throw const FormatException();
+      }
+      _applyBackup(decoded, strict: true);
     } catch (_) {
-      // повреждённые данные не должны ронять приложение
+      _recoveryRequired = true;
+      // Никогда не заменяем предыдущий повреждённый экземпляр.
+      if (_prefs.getKeys().any((key) => key.startsWith('data_v1_recovery') && _prefs.get(key) == raw)) {
+        await _prefs.reload();
+        _protectedOriginal = _prefs.getKeys().any((key) => key.startsWith('data_v1_recovery') && _prefs.get(key) == raw);
+        if (_protectedOriginal) return;
+      }
+      var key = 'data_v1_recovery';
+      if (_prefs.containsKey(key)) key = '${key}_${journalNow().microsecondsSinceEpoch}';
+      try {
+        if (!_prefs.containsKey(key)) _protectedOriginal = await _prefs.setString(key, raw);
+      } catch (_) {
+        _protectedOriginal = false;
+      }
     }
   }
 
@@ -233,6 +258,22 @@ class AppStore extends ChangeNotifier {
     final j = Map<String, dynamic>.from(decoded as Map);
     List<T> records<T>(String key, T? Function(Object?) parse) {
       final raw = (j[key] as List?) ?? const [];
+      if (strict && j['version'] == 3) {
+        for (final item in raw) {
+          if (item is! Map) throw FormatException(key);
+          void integer(String field, int min, int max) {
+            final value = item[field];
+            if (value is! int || value < min || value > max) throw FormatException(key);
+          }
+          if (key == 'grades') {
+            integer('v', 1, 10);
+          } else {
+            // Ручной пропуск допускает восьмую пару вне сетки сайта.
+            integer('l', 0, key == 'absences' ? 8 : 7);
+            if (key == 'absences') integer('h', 1, 2);
+          }
+        }
+      }
       final result = raw.map(parse).whereType<T>().toList();
       if (strict && result.length != raw.length) throw FormatException(key);
       return result;
@@ -311,6 +352,7 @@ class AppStore extends ChangeNotifier {
   /// Пока платформа пишет, собираем правки в следующий актуальный снимок.
   /// Отказ не запускает бесконечный повтор и не откатывает новые правки.
   Future<bool> flushData() {
+    if (_recoveryRequired) return Future.value(false);
     if (!_dataDirty && _writingData == null) return Future.value(true);
     return _writingData ??= _writeSnapshots();
   }
@@ -406,8 +448,7 @@ class AppStore extends ChangeNotifier {
   void _trimSchedules() {
     final overflow = _cache.length - maxCached;
     if (overflow <= 0) return;
-    final entries = _cache.entries.toList()
-      ..sort((a, b) => a.value.date.compareTo(b.value.date));
+    final entries = _cache.entries.toList();
     for (var i = 0; i < overflow; i++) {
       _cache.remove(entries[i].key);
     }
@@ -416,7 +457,9 @@ class AppStore extends ChangeNotifier {
   void putSchedule(DaySchedule s, {bool deferCacheWrite = false, bool memoryOnly = false}) {
     if (_cacheDisposed) return;
     _unpublished.remove('${s.group}|${ymd(s.date)}');
-    _cache['${s.group}|${ymd(s.date)}'] = s;
+    final key = '${s.group}|${ymd(s.date)}';
+    _cache.remove(key);
+    _cache[key] = s;
     _trimSchedules();
     if (memoryOnly) return;
     _cacheDirty = true;
@@ -474,9 +517,45 @@ class AppStore extends ChangeNotifier {
     _changed();
   }
 
-  void deleteTask(String id) {
-    tasks.removeWhere((t) => t.id == id);
+  VoidCallback deleteTask(String id) {
+    final i = tasks.indexWhere((t) => t.id == id);
+    if (i < 0) return () {};
+    final task = tasks.removeAt(i);
+    final key = 'task/$id';
+    final rule = personal.remove(key);
+    if (rule != null) _savePersonal();
     _changed();
+    return () {
+      if (tasks.any((t) => t.id == id)) return;
+      tasks.insert(i.clamp(0, tasks.length), task);
+      if (rule != null) {
+        personal[key] = rule;
+        _savePersonal();
+      }
+      _changed();
+    };
+  }
+
+  Future<bool> clearRecords(String category) {
+    switch (category) {
+      case 'grades':
+        grades.clear();
+      case 'absences':
+        absences.clear();
+        _absenceVersion++;
+      case 'marks':
+        marks.clear();
+        personal.removeWhere((k, _) => k.startsWith('mark/'));
+        _savePersonal();
+      case 'tasks':
+        tasks.clear();
+        personal.removeWhere((k, _) => k.startsWith('task/'));
+        _savePersonal();
+      default:
+        throw ArgumentError.value(category);
+    }
+    _changed();
+    return flushData();
   }
 
   void toggleTask(String id) {
@@ -821,7 +900,14 @@ class AppStore extends ChangeNotifier {
 
   // ───────────────────────── резервная копия ─────────────────────────
 
-  String exportJson() => const JsonEncoder.withIndent('  ').convert(exportMap());
+  String exportJson() {
+    final payload = exportMap();
+    final pretty = const JsonEncoder.withIndent('  ').convert(payload);
+    if (!exceedsBackupInputLimit(pretty)) return pretty;
+    final compact = jsonEncode(payload);
+    if (exceedsBackupInputLimit(compact)) throw const FormatException('Копия больше 8 МиБ');
+    return compact;
+  }
 
   /// Возвращает ошибку либо null, когда копия применена в памяти.
   /// Запись через SharedPreferences остаётся асинхронной.
@@ -838,7 +924,9 @@ class AppStore extends ChangeNotifier {
       if (decoded['settings'] is! Map || requiredLists.any((key) => decoded[key] is! List)) {
         return 'В резервной копии отсутствуют данные';
       }
+      if (_recoveryRequired && !_protectedOriginal) return 'Сначала сохраните оригинал. Освободите место и перезапустите Journal.';
       _applyBackup(decoded, strict: true);
+      _recoveryRequired = false;
       _unpublished.clear();
       personal.clear();
       unawaited(_prefs.remove('personalAlerts'));

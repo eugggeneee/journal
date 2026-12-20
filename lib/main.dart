@@ -16,6 +16,7 @@ import 'ui/kit/animation/motion.dart';
 import 'ui/kit/foundation/journal_theme.dart';
 import 'ui/onboarding/onboarding.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/settings/settings_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -146,7 +147,9 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   /// Приветствие, пока оно не пройдено или не выбрана группа; затем — оболочка с вкладками.
   Widget _home() => ListenableBuilder(
     listenable: store,
-    builder: (context, _) => store.onboarded && store.hasGroup
+    builder: (context, _) => store.recoveryRequired
+        ? const DataSettingsPage()
+        : store.onboarded && store.hasGroup
         ? const Shell()
         : const OnboardingFlow(),
   );

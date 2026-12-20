@@ -3,8 +3,46 @@ part of 'settings_pages.dart';
 class DataSettingsPage extends StatelessWidget {
   const DataSettingsPage({super.key});
 
-  Future<void> _exportFile(BuildContext context) async {
+  Future<String?> _approvedCopy(BuildContext context) async {
     final store = StoreScope.of(context);
+    final approved = await _confirmSettingsAction(
+      context,
+      icon: Icons.privacy_tip_outlined,
+      title: 'Передать копию?',
+      message: 'В копии есть отметки и личные заметки. Файл и текст не защищены паролем.',
+      confirmLabel: 'Продолжить',
+    );
+    if (!approved || !context.mounted) return null;
+    try {
+      return store.exportJson();
+    } on FormatException {
+      await _showBackupLimit(context);
+      return null;
+    }
+  }
+
+  Future<void> _clear(
+    BuildContext context,
+    String category,
+    String label,
+  ) async {
+    final store = StoreScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final approved = await _confirmSettingsAction(
+      context,
+      icon: Icons.delete_outline_rounded,
+      title: 'Удалить $label?',
+      message: 'Все записи этой категории и связанные напоминания будут удалены с устройства. Настройки сохранятся. Для возврата потребуется резервная копия.',
+      confirmLabel: 'Удалить',
+    );
+    if (!approved || !context.mounted) return;
+    final ok = await store.clearRecords(category);
+    if (ok && context.mounted) showSuccess(messenger, 'Записи удалены');
+  }
+
+  Future<void> _exportFile(BuildContext context) async {
+    final copy = await _approvedCopy(context);
+    if (copy == null || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final d = journalNow();
     final name =
@@ -14,7 +52,7 @@ class DataSettingsPage extends StatelessWidget {
     final origin = (box.localToGlobal(Offset.zero) & box.size).intersect(
       viewport,
     );
-    final ok = await FileIo.shareText(name, store.exportJson(), origin: origin);
+    final ok = await FileIo.shareText(name, copy, origin: origin);
     if (!context.mounted) return;
     Haptics.medium();
     if (!ok)
@@ -25,10 +63,11 @@ class DataSettingsPage extends StatelessWidget {
   }
 
   Future<void> _exportClipboard(BuildContext context) async {
-    final store = StoreScope.of(context);
+    final copy = await _approvedCopy(context);
+    if (copy == null || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await Clipboard.setData(ClipboardData(text: store.exportJson()));
+      await Clipboard.setData(ClipboardData(text: copy));
     } catch (_) {
       if (context.mounted)
         showProblem(messenger, 'Не удалось скопировать копию');
@@ -116,7 +155,7 @@ class DataSettingsPage extends StatelessWidget {
       context,
       icon: Icons.file_download_outlined,
       title: 'Восстановить данные?',
-      message: 'Текущие отметки, пропуски, пометки, задания и звонки будут заменены данными из копии.',
+      message: 'Копия заменит отметки, пропуски, пометки, задания, звонки и настройки, включая группу, тему и экран «Главная». Личные напоминания и список пропущенных оповещений будут очищены.',
       confirmLabel: 'Восстановить',
     );
     if (!ok || !context.mounted) return;
@@ -136,35 +175,58 @@ class DataSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    final recovery = store.recoveryRequired;
     final tiles = <(IconData, String, String, ValueChanged<BuildContext>)>[
-      (
-        Icons.ios_share_rounded,
-        'Сохранить в файл',
-        'Файл .json: отметки, пропуски, пометки, задания и звонки',
-        _exportFile,
-      ),
+      if (!recovery)
+        (
+          Icons.ios_share_rounded,
+          'Сохранить в файл',
+          'Файл .json: отметки, пропуски, пометки, задания и звонки',
+          _exportFile,
+        ),
       (
         Icons.file_download_outlined,
         'Восстановить из файла',
         'Выбрать файл .json с копией',
         _importFile,
       ),
-      (
-        Icons.content_copy_rounded,
-        'Скопировать в буфер обмена',
-        'Копия текстом, если файл не подходит',
-        _exportClipboard,
-      ),
+      if (!recovery)
+        (
+          Icons.content_copy_rounded,
+          'Скопировать в буфер обмена',
+          'Копия текстом, если файл не подходит',
+          _exportClipboard,
+        ),
       (
         Icons.folder_outlined,
         'Вставить из буфера обмена',
         'Восстановить из скопированного текста',
         _importClipboard,
       ),
+      if (!recovery)
+        for (final item in [
+          if (store.tasks.isNotEmpty) ('tasks', 'задания'),
+          if (store.grades.isNotEmpty) ('grades', 'отметки'),
+          if (store.marks.isNotEmpty) ('marks', 'пометки'),
+          if (store.absences.isNotEmpty) ('absences', 'пропуски'),
+        ])
+          (
+            Icons.delete_outline_rounded,
+            'Удалить ${item.$2}',
+            'Только после подтверждения',
+            (c) => _clear(c, item.$1, item.$2),
+          ),
     ];
     return SettingsScaffold(
-      title: 'Данные',
+      title: recovery ? 'Восстановление журнала' : 'Данные',
       children: [
+        if (recovery)
+          Text(
+            store.originalProtected
+                ? 'Журнал повреждён. Оригинал сохранён отдельно. Выберите резервную копию для восстановления.'
+                : 'Журнал не удалось прочитать. Оригинал не изменён. Освободите место и перезапустите Journal.',
+          ),
         for (var i = 0; i < tiles.length; i++)
           Builder(
             builder: (rowContext) => SegmentCard(

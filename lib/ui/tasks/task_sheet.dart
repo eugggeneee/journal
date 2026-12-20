@@ -143,10 +143,10 @@ class _TaskFormState extends State<_TaskForm> {
     final t = widget.edit!;
     final store = StoreScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    store.deleteTask(t.id);
+    final undo = store.deleteTask(t.id);
     Haptics.medium();
     Navigator.of(context).pop();
-    showUndo(messenger, 'Задание удалено', () => store.saveTask(t));
+    showUndo(messenger, 'Задание удалено', undo);
   }
 
   @override

@@ -124,9 +124,9 @@ class TaskTile extends StatelessWidget {
       dismissKey: ValueKey('task-${t.id}'),
       onDelete: () {
         final messenger = ScaffoldMessenger.of(context);
-        store.deleteTask(t.id);
+        final undo = store.deleteTask(t.id);
         Haptics.medium();
-        showUndo(messenger, 'Задание удалено', () => store.saveTask(t));
+        showUndo(messenger, 'Задание удалено', undo);
       },
       onTap: () => showTaskSheet(context, edit: t),
       child: TaskSummary(
