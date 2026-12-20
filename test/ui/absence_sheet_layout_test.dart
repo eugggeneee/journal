@@ -105,6 +105,42 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
+  testWidgets('перенос на занятую пару: отказ, подтверждение и отмена', (tester) async {
+    final yesterday = addDays(date, -1);
+    final original = Absence(
+      id: 'one', date: date, lesson: 1, subject: 'А', hours: 2, note: 'Исходная',
+    );
+    final occupied = Absence(
+      id: 'two', date: yesterday, lesson: 1, subject: 'Б', hours: 1, note: 'Существующая',
+    );
+    store.saveAbsences([original, occupied]);
+    await open(tester, (context) => showAbsenceForm(context, edit: original));
+    Future<void> tap(String label) async {
+      final item = find.text(label);
+      await reveal(tester, item);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+    await tap('Вчера');
+    await tap('Готово');
+    await tap('Отмена');
+    expect(store.absenceFor(date, 1), same(original));
+    expect(store.absenceFor(yesterday, 1), same(occupied));
+    await tap('Готово');
+    await tap('Заменить');
+    expect(store.absenceFor(date, 1), isNull);
+    expect(store.absenceFor(yesterday, 1)?.note, original.note);
+    final snapshots = <int>[];
+    store.addListener(() => snapshots.add(store.absences.length));
+    await tap('Отменить');
+    expect(snapshots, [2]);
+    expect(await store.flushData(), isTrue);
+    final reopened = await AppStore.load();
+    addTearDown(reopened.dispose);
+    expect(reopened.absenceFor(date, 1)?.note, original.note);
+    expect(reopened.absenceFor(yesterday, 1)?.note, occupied.note);
+  });
+
   testWidgets('обычная форма: причины видны вместе и сохраняют весь день', (
     tester,
   ) async {
