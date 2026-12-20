@@ -270,7 +270,7 @@ enum WidgetRefreshCore {
         if noBells {
             let labels = ["bell":"До звонка","now":"Текущая пара","next":"Следующий кабинет",
                           "remaining":"Осталось пар","finish":"Конец занятий","countdown":"Отсчёт дня"]
-            return output([labels[key] ?? "Расписание", "—", "Проверьте звонки"])
+            return output([labels[key] ?? "Расписание", "Нет времени", "Проверьте звонки"])
         }
         let rest = "Пары окончены"
         if key == "remaining" {
@@ -285,18 +285,18 @@ enum WidgetRefreshCore {
                 return output(["Дальше · \(start(next))", next.room.isEmpty ? start(next) : next.room, next.subject]
                               + (s.more ? remaining.dropFirst(live ? 2 : 1).map(row) : []))
             }
-            return output(["Дальше", "—", first == nil ? rest : "Последняя пара"])
+            return output(["Дальше", first == nil ? rest : "Последняя пара", s.label])
         }
         guard let first, let bell = firstBell else {
             let baseline = baseTomorrow.flatMap { card -> [String]? in
-                card.count >= 3 && card[0] == "Завтра" && card[1] != "—" ? card : nil
+                card.count >= 3 && card[0] == "Завтра" && card[1].range(of: #"^(?:[0-2][0-9]:[0-5][0-9]|№ [0-9]+)$"#, options: .regularExpression) != nil ? card : nil
             }
             let validTomorrow = tomorrow.flatMap { $0.hasSchedule ? $0 : nil }
             let nextStart = validTomorrow.flatMap { next -> String? in
                 guard let first = next.slots.first else { return nil }
                 return next.scope.bells.first(where: { $0.number == first.number }).map { time($0.start) } ?? "№ \(first.number)"
             } ?? baseline?[1]
-            if key == "now" { return output([rest, "—", nextStart.map { "Завтра в \($0)" } ?? "Расписание"]) }
+            if key == "now" { return output([rest, s.label, nextStart.map { "Завтра в \($0)" } ?? "Расписание"]) }
             let tail: [String]
             if s.more, let next = validTomorrow {
                 let profile = Dictionary(uniqueKeysWithValues: next.scope.bells.map { ($0.number, $0) })
@@ -313,7 +313,7 @@ enum WidgetRefreshCore {
             case 2...4 where !(12...14).contains(slots.count): pairs = "пары"
             default: pairs = "пар"
             }
-            return output([rest, nextStart ?? "—", nextStart == nil ? "\(slots.count) \(pairs)" : "Завтра · первая пара"] + tail)
+            return output([rest, nextStart ?? s.label, nextStart == nil ? "\(slots.count) \(pairs)" : "Завтра · первая пара"] + tail)
         }
         let end: Int, reason: String
         if isSplit {

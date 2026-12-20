@@ -1,8 +1,23 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/dates.dart';
 import 'package:journal/logic/widget_refresh.dart';
 
 void main() {
+  test('общие с Kotlin и Swift границы времени колледжа', () {
+    final cases = File('test/fixtures/study_clock.csv').readAsLinesSync();
+    expect(cases, hasLength(48));
+    for (final line in cases) {
+      final item = line.split(',');
+      final instant = DateTime.fromMillisecondsSinceEpoch(int.parse(item[0]));
+      final day = studyDay(instant);
+      expect(ymd(day), item[1]);
+      expect(ymd(addDays(day, 1)), item[2]);
+      expect(minskInstant(day, int.parse(item[3])), instant);
+    }
+  });
+
   test('Полночь колледжа не зависит от смещения устройства и DST', () {
     for (final date in ['2026-01-15', '2026-07-15', '2026-03-29', '2026-10-25', '2026-03-08', '2026-11-01']) {
       final day = DateTime.parse(date);

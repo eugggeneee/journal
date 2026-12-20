@@ -13,6 +13,15 @@ struct WidgetRefreshTest {
     static func main() throws {
         let path = CommandLine.arguments.dropFirst().first ?? "test/fixtures/PODNAM_30_10.htm"
         let fixture = try Data(contentsOf: URL(fileURLWithPath: path))
+        let cases = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("study_clock.csv")
+        for line in try String(contentsOf: cases, encoding: .utf8).split(separator: "\n") {
+            let item = line.split(separator: ",").map(String.init)
+            let instant = Core.date(Int64(item[0])!)
+            assert(Core.dayID(instant) == item[1])
+            assert(Core.dayID(Core.target(instant, key: "tomorrow")) == item[2])
+            let clock = Core.localCalendar.dateComponents([.hour, .minute], from: instant)
+            assert(clock.hour! * 60 + clock.minute! == Int(item[3])!)
+        }
         var local = Calendar(identifier: .gregorian)
         local.timeZone = TimeZone(identifier: "Europe/Minsk")!
         let start = local.date(from: DateComponents(year: 2026, month: 10, day: 30))!
@@ -86,7 +95,7 @@ struct WidgetRefreshTest {
         assert(Core.card("bell", result: record, minute: 880)?.lines[0] == "Пары окончены")
         let baseTomorrow = ["Завтра", "08:40", "08:40 · Литература"]
         assert(Core.card("now", result: record, minute: 880, baseTomorrow: baseTomorrow)?.lines
-               == ["Пары окончены", "—", "Завтра в 08:40"])
+               == ["Пары окончены", "30 октября", "Завтра в 08:40"])
         assert(Core.card("bell", result: record, minute: 880, baseTomorrow: baseTomorrow)?.lines
                == ["Пары окончены", "08:40", "Завтра · первая пара", "08:40 · Литература"])
         assert(Core.card("countdown", result: record, minute: 880,
@@ -95,6 +104,20 @@ struct WidgetRefreshTest {
         for key in Core.keys.subtracting(["day","tomorrow","first"]) {
             assert(Core.card(key, result: noBells, minute: 540)?.lines[2] == "Проверьте звонки")
         }
+
+        for key in Core.keys {
+            for minute in [0, 500, 580, 630, 655, 880, 1439] {
+                for sample in [record, noBells] {
+                    let card = Core.card(key, result: sample, minute: minute,
+                                         baseTomorrow: ["Завтра", "Нет данных", "31 октября"])!
+                    assert(card.lines[1] != "—")
+                    assert(!card.lines.contains("Завтра в Нет данных"))
+                }
+            }
+        }
+        assert(Core.dayID(start.addingTimeInterval(-1)) == "2026-10-29")
+        assert(Core.dayID(start) == "2026-10-30")
+        assert(Core.absolute(500, scope: scope) == start.addingTimeInterval(500 * 60))
 
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: false)

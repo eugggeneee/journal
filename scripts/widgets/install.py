@@ -73,6 +73,7 @@ def android():
     build = gradle.read_text()
     if dependency not in build:
         gradle.write_text(build.rstrip() + '\n\ndependencies {\n    ' + dependency + '\n}\n')
+    shutil.copy(HERE / 'StudyClock.kt', activity.parent / 'StudyClock.kt')
     shutil.copy(HERE / 'WidgetRefresh.kt', activity.parent / 'WidgetRefresh.kt')
     classes = []
     receivers = ['''        <receiver android:name=".JournalWidgetRefreshReceiver" android:exported="false">
