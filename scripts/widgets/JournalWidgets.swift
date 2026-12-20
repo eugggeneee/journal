@@ -263,6 +263,10 @@ private struct StudyView: View {
         return Color(red: Double(rgb >> 16 & 255) / 255, green: Double(rgb >> 8 & 255) / 255,
                      blue: Double(rgb & 255) / 255)
     }
+    private var showMinsk: Bool {
+        WidgetRefreshCore.keys.contains(entry.key) && TimeZone.autoupdatingCurrent.identifier != "Europe/Minsk"
+    }
+
     private var accessory: Bool {
         family == .accessoryInline || family == .accessoryCircular || family == .accessoryRectangular
     }
@@ -561,7 +565,9 @@ private struct StudyView: View {
                     Text("мин").font(.caption.bold()).fixedSize()
                 }
             }
-            if minutes && !bare && circular { Text("мин").font(.caption2.bold()) }
+            if showMinsk {
+                Text("Минск").font(.caption2.bold()).accessibilityLabel("Время пар — по Минску")
+            } else if minutes && !bare && circular { Text("мин").font(.caption2.bold()) }
         }
         .padding(.horizontal, circular ? 3 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -572,7 +578,10 @@ private struct StudyView: View {
         Group {
             switch family {
             case .accessoryInline:
-                if entry.snapshot?.digitsOnly == true {
+                if showMinsk {
+                    Text("\(entry.lines[1]) · Минск").bold()
+                        .accessibilityLabel("\(entry.lines[1]). Время пар — по Минску")
+                } else if entry.snapshot?.digitsOnly == true {
                     Text(entry.lines[1]).bold()
                 } else {
                     Text("\(entry.lines[1])\(minutes ? " мин" : "") · \(entry.lines[0])").bold()
@@ -580,12 +589,19 @@ private struct StudyView: View {
             case .accessoryCircular, .accessoryRectangular:
                 lockCard
             default:
-                if !timetable.isEmpty {
-                    agenda(timetable)
-                } else if !details.isEmpty {
-                    expanded(details)
-                } else {
-                    regular
+                VStack(spacing: 0) {
+                    if !timetable.isEmpty {
+                        agenda(timetable)
+                    } else if !details.isEmpty {
+                        expanded(details)
+                    } else {
+                        regular
+                    }
+                    if showMinsk {
+                        Text("По Минску").font(.caption.bold()).lineLimit(1)
+                            .foregroundStyle(color(role+1)).padding(.bottom, 4)
+                            .accessibilityLabel("Время пар — по Минску")
+                    }
                 }
             }
         }

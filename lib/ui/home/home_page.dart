@@ -13,6 +13,7 @@ import '../../logic/limits.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../../logic/schedule/day_rules.dart';
 import '../app/scope.dart';
+import '../app/widget_sync.dart';
 import '../grades/grade_sheet.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
@@ -56,15 +57,32 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   int _gen = 0;
   final _scroll = ScrollController();
   final _focus = ValueNotifier(_HomeFocus.tasks);
-  late final _clock = ValueNotifier(journalNow());
+  late final _clock = ValueNotifier(minskClock(journalNow()));
   late DateTime _day = dateOnly(_clock.value);
+  bool _showZone = false;
+  int _zoneRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readZone());
+  }
+
+  Future<void> _readZone() async {
+    final request = ++_zoneRequest;
+    final zone = await WidgetSync.deviceZone();
+    if (!mounted || request != _zoneRequest || zone == null) return;
+    final show = zone != 'Europe/Minsk';
+    if (_showZone != show) setState(() => _showZone = show);
+  }
 
   @override
   Duration nextClockTick(DateTime now) => Motion.refreshTick;
 
   @override
   void onVisibleClock(DateTime now, {required bool resumed}) {
-    if (_syncClock(now) || resumed) _load();
+    if (resumed) unawaited(_readZone());
+    if (_syncClock(minskClock(now)) || resumed) _load();
   }
 
   bool _syncClock(DateTime now) {
@@ -137,7 +155,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
             header: true,
             child: LayoutBuilder(
               builder: (context, box) {
-                final date = longDate(now);
+                final date = _showZone
+                    ? '${longDate(now)}\nВремя пар — по Минску'
+                    : longDate(now);
                 return FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,

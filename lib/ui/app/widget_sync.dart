@@ -27,6 +27,16 @@ class WidgetSync {
     });
   }
 
+  static Future<String?> deviceZone() async {
+    try {
+      return await channel.invokeMethod<String>('deviceZone');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   static final available = ValueNotifier<bool?>(null);
   static String? failure;
   String? _last;
@@ -106,7 +116,7 @@ class WidgetSync {
       if (store.hasGroup &&
           const String.fromEnvironment('JOURNAL_CLOCK').isEmpty) {
         _rollover = Timer(
-          addDays(now, 1).difference(now),
+          untilStudyMidnight(now),
           () => schedule(store, immediate: true),
         );
       }

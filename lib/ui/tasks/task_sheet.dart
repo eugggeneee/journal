@@ -22,7 +22,7 @@ Future<void> showTaskSheet(
   String? subject,
   bool homework = true,
 }) {
-  final now = journalNow();
+  final now = minskClock(journalNow());
   final slot =
       edit == null && lessonDate == null && lesson == 0 && subject == null
       ? currentLessonForForm(context, now)?.slot
@@ -31,6 +31,7 @@ Future<void> showTaskSheet(
     context,
     (_) => _TaskForm(
       edit: edit,
+      inferredLesson: slot != null,
       lessonDate: lessonDate ?? (slot == null ? null : dateOnly(now)),
       lesson: slot?.number ?? lesson,
       subject: subject ?? slot?.subject,
@@ -41,12 +42,14 @@ Future<void> showTaskSheet(
 
 class _TaskForm extends StatefulWidget {
   const _TaskForm({
+    this.inferredLesson = false,
     this.edit,
     this.lessonDate,
     this.lesson = 0,
     this.subject,
     this.homework = true,
   });
+  final bool inferredLesson;
   final Task? edit;
   final DateTime? lessonDate;
   final int lesson;
@@ -83,7 +86,7 @@ class _TaskFormState extends State<_TaskForm> {
   }
 
   DateTime _defaultDue() {
-    final base = widget.lessonDate ?? today();
+    final base = widget.inferredLesson ? today() : widget.lessonDate ?? today();
     // Домашнее задание обычно сдают к следующему дню, заметка («принести тетрадь») нужна к самой паре.
     return widget.homework
         ? addDays(base.isBefore(today()) ? today() : base, 1)

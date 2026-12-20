@@ -37,7 +37,7 @@ class _TeacherLesson {
 }
 
 class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
-  late DateTime _from = addDays(today(), 1 - today().weekday);
+  late DateTime _from = addDays(studyDay(), 1 - studyDay().weekday);
   late DateTime _to = addDays(_from, 6);
   String _teacher = '';
   List<String> _teachers = const [];
@@ -85,7 +85,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       _loadedDates = dates;
     });
 
-    final current = today();
+    final current = studyDay();
     final work = <DateTime>[
       if (dates.contains(current)) current,
       for (final date in dates)
@@ -229,7 +229,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
   }
 
   void _periodMenu() {
-    final current = today();
+    final current = studyDay();
     final monday = addDays(current, 1 - current.weekday);
     final choices = <(String, DateTime, DateTime)>[
       ('Этот день', current, current),
@@ -267,7 +267,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
   }
 
   String get _periodLabel {
-    final current = today();
+    final current = studyDay();
     final monday = addDays(current, 1 - current.weekday);
     final range = '${shortDate(_from)} – ${shortDate(_to)}';
     if (sameDay(_from, _to)) return shortDate(_from);

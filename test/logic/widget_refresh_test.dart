@@ -8,9 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'Кнопка виджета передаёт только текущую или следующую локальную дату',
+    'Кнопка виджета передаёт только текущую или следующую минскую дату',
     () {
-      final now = DateTime(2026, 12, 31, 23, 58);
+      final now = DateTime.utc(2026, 12, 31, 20, 58);
       WidgetRefreshRequest? parse(String date, [String id = 'test-A9']) =>
           WidgetRefreshRequest.parse({'day': date, 'requestId': id}, now);
       expect(parse('2026-12-31')?.key, 'widgetRefreshResult:2026-12-31');
@@ -117,7 +117,7 @@ void main() {
       expect(days.first['baseFetchMs'], fetched.millisecondsSinceEpoch);
       expect(
         days.first['dayEndMs'],
-        DateTime(2027, 1, 1).millisecondsSinceEpoch,
+        DateTime.utc(2026, 12, 31, 21).millisecondsSinceEpoch,
       );
     },
   );

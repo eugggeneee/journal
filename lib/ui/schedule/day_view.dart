@@ -232,7 +232,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             date: date,
             slots: slots,
             store: store,
-            now: _sampled,
+            now: minskClock(_sampled),
             cachedWarning: cachedWarning,
           ),
           Padding(

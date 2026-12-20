@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/palette.dart';
+import 'package:journal/core/dates.dart';
 import 'package:journal/ui/app/widget_sync.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -100,9 +101,7 @@ void main() {
           widgetTimeline(store, day).lastWhere(
                 (f) =>
                     (f['at'] as int) <=
-                    day
-                        .add(const Duration(minutes: 602))
-                        .millisecondsSinceEpoch,
+                    minskInstant(day, 602).millisecondsSinceEpoch,
               )['cards']
               as WidgetCards;
       final cards = duringSecond();
@@ -168,7 +167,7 @@ void main() {
         frames.lastWhere(
               (f) =>
                   (f['at'] as int) <=
-                  day.add(Duration(minutes: minute)).millisecondsSinceEpoch,
+                  minskInstant(day, minute).millisecondsSinceEpoch,
             )['cards']
             as WidgetCards;
     expect(at(499)['now']!.first, 'До первой пары');
@@ -282,7 +281,7 @@ void main() {
       final frame = frames.lastWhere(
         (f) =>
             (f['at'] as int) <=
-            day.add(Duration(minutes: minute)).millisecondsSinceEpoch,
+            minskInstant(day, minute).millisecondsSinceEpoch,
       );
       final card = (frame['cards'] as WidgetCards)['countdown']!;
       expect(card.first, reason);
@@ -290,7 +289,7 @@ void main() {
         frame['until'],
         target == 0
             ? 0
-            : day.add(Duration(minutes: target)).millisecondsSinceEpoch,
+            : minskInstant(day, target).millisecondsSinceEpoch,
       );
       expect(card.join(), isNot(contains('Предмет')));
       expect(card.join(), isNot(contains('Аудитория')));
@@ -418,7 +417,7 @@ void main() {
       final frame = frames.firstWhere(
         (f) =>
             f['at'] ==
-            day.add(Duration(minutes: minute)).millisecondsSinceEpoch,
+            minskInstant(day, minute).millisecondsSinceEpoch,
       );
       expect((frame['cards'] as WidgetCards)['countdown']!.take(2), [
         reason,
@@ -445,7 +444,13 @@ void main() {
       }
       for (final highlight in [true, false]) {
         store.setWidgets(highlight: highlight);
-        final frames = widgetTimeline(store, day).take(1 + count * 2);
+        final frames = widgetTimeline(store, day).where((frame) {
+          final minute = DateTime.fromMillisecondsSinceEpoch(frame['at'] as int)
+              .difference(minskInstant(day, 0)).inMinutes;
+          return minute == 0 || (minute >= 500 && minute <= 390 + (count + 1) * 100 &&
+              (minute % 100 == 0 || minute % 100 == 90));
+        });
+        expect(frames, hasLength(1 + 2 * count));
         for (final (index, frame) in frames.indexed) {
           final cards = frame['cards'] as WidgetCards;
           expect(cards['day']![1], '$count');

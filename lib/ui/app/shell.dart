@@ -150,7 +150,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       case 'addGrade':
         showGradeSheet(context);
       case 'checkToday' || 'checkTomorrow':
-        final d = addDays(today(), key == 'checkTomorrow' ? 1 : 0);
+        final d = addDays(studyDay(), key == 'checkTomorrow' ? 1 : 0);
         if (current) {
           _openDay(d);
         } else {
@@ -174,7 +174,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
             showProblem(messenger, 'Не удалось проверить расписание');
         }
       case 'tomorrow':
-        _openDay(addDays(today(), 1));
+        _openDay(addDays(studyDay(), 1));
       case 'day' ||
           'now' ||
           'next' ||
@@ -182,7 +182,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           'first' ||
           'remaining' ||
           'finish':
-        _openDay(today());
+        _openDay(studyDay());
       default:
         _select(0);
     }

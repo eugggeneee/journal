@@ -24,7 +24,7 @@ import 'teacher_schedule_page.dart';
 
 /// Открывает выбранную дату из других вкладок.
 class ScheduleController extends ChangeNotifier {
-  DateTime selected = today();
+  DateTime selected = studyDay();
   void Function(DateTime)? _jump;
 
   /// День, который попросили открыть до того, как страница расписания построилась.
@@ -82,7 +82,7 @@ class _SchedulePageState extends State<SchedulePage>
   int? _requestedPage;
   int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
 
-  late DateTime _base = today();
+  late DateTime _base = studyDay();
   late final PageController _pc = PageController(
     keepPage: false,
     initialPage: _back,
@@ -131,14 +131,14 @@ class _SchedulePageState extends State<SchedulePage>
   void _scheduleMidnight() {
     _midnight?.cancel();
     final now = journalNow();
-    _midnight = Timer(addDays(now, 1).difference(now), () {
+    _midnight = Timer(untilStudyMidnight(now), () {
       _updateDate();
       _scheduleMidnight();
     });
   }
 
   void _updateDate() {
-    final current = today();
+    final current = studyDay();
     if (sameDay(_base, current)) return;
     final followedToday = sameDay(_selected, _base);
     setState(() => _base = current);
@@ -274,8 +274,8 @@ class _SchedulePageState extends State<SchedulePage>
         slots.isNotEmpty &&
         slots.every((s) => store.absenceFor(date, s.number) != null);
     final options = <(String, IconData, String, VoidCallback)>[
-      if (!sameDay(date, today()))
-        ('Сегодня', Icons.today_rounded, 'Переход', () => _jumpTo(today())),
+      if (!sameDay(date, studyDay()))
+        ('Сегодня', Icons.today_rounded, 'Переход', () => _jumpTo(studyDay())),
       (
         'Добавить отметку',
         Icons.star_outline_rounded,

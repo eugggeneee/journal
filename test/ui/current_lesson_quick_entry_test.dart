@@ -144,7 +144,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     store = await AppStore.load();
     store.setGroup(_group);
-    final now = journalNow();
+    final now = minskClock(journalNow());
     day = dateOnly(now);
     final minute = now.hour * 60 + now.minute;
     store.setBellProfile(
@@ -284,6 +284,6 @@ void main() {
     expect(store.tasks.single.subject, 'Математика');
     expect(store.tasks.single.lesson, 1);
     expect(store.tasks.single.date, day);
-    expect(store.tasks.single.due, addDays(day, 1));
+    expect(store.tasks.single.due, addDays(today(), 1));
   });
 }

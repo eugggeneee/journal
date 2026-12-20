@@ -44,6 +44,10 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             foregroundChannel = channel
         }
         channel.setMethodCallHandler { call, result in
+            if call.method == "deviceZone" {
+                result(TimeZone.autoupdatingCurrent.identifier)
+                return
+            }
             if call.method == "background" {
                 result(UIApplication.shared.backgroundRefreshStatus == .available)
                 return

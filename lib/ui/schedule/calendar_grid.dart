@@ -219,7 +219,7 @@ class CalendarDate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final isToday = sameDay(date, today());
+    final isToday = sameDay(date, studyDay());
     final dayColor = selected ? cs.onPrimary : cs.onSurface;
     final nameColor = selected
         ? cs.onPrimary

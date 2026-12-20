@@ -96,7 +96,7 @@ enum WidgetRefreshCore {
 
     static var localCalendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
+        calendar.timeZone = TimeZone(identifier: "Europe/Minsk") ?? TimeZone(secondsFromGMT: 10800)!
         calendar.locale = Locale(identifier: "en_US_POSIX")
         return calendar
     }

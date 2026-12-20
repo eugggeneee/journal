@@ -24,7 +24,7 @@ Future<void> showAbsenceSheet(
   int? lesson,
 }) {
   if (edit != null) return showAbsenceForm(context, edit: edit);
-  final now = journalNow();
+  final now = minskClock(journalNow());
   final active = date == null && lesson == null
       ? currentLessonForForm(context, now)
       : null;

@@ -82,7 +82,8 @@ object WidgetRefresh {
 
     /** Match Flutter dateOnly(journalNow()) and the displayed widget date, not the auto-check window zone. */
     fun dayFor(key: String, at: Calendar = Calendar.getInstance()): String {
-        val local = at.clone() as Calendar
+        val local = Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Minsk"), Locale.ROOT)
+        local.timeInMillis = at.timeInMillis
         if (key == "tomorrow") local.add(Calendar.DAY_OF_MONTH, 1)
         return String.format(Locale.ROOT, "%04d-%02d-%02d", local.get(Calendar.YEAR),
             local.get(Calendar.MONTH) + 1, local.get(Calendar.DAY_OF_MONTH))

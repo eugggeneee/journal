@@ -250,7 +250,7 @@ class ScheduleService {
 
   /// Список групп, которые сейчас есть на сайте (берётся ближайший опубликованный день).
   Future<({List<String> groups, bool offline})> listGroups() async {
-    final t = today();
+    final t = studyDay();
     const offsets = [0, 1, 2, 3, 4, 5, -1, -2, -3, -4, -5, -6];
     for (final o in offsets) {
       final r = await download(addDays(t, o));
@@ -348,7 +348,7 @@ class ScheduleRepo {
     final cached = store.cachedSchedule(group, day);
     if (!force &&
         cached != null &&
-        (day.isBefore(today()) ||
+        (day.isBefore(studyDay()) ||
             journalNow().difference(cached.fetchedAt) < _freshFor)) {
       return Future.value(
         DayState(DayStatus.ok, schedule: cached, fromCache: true),
@@ -388,7 +388,7 @@ class ScheduleRepo {
         (respectSetting && !force && !store.settings.autoRefresh)) {
       return Future.value(empty);
     }
-    final key = (store.settings.group, today(), days, force);
+    final key = (store.settings.group, studyDay(), days, force);
     if (days < 0 || (days == 0 && key.$2.weekday == DateTime.sunday)) {
       return Future.value(empty);
     }

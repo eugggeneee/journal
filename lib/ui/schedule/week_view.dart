@@ -54,7 +54,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
 
   @override
   Duration? nextClockTick(DateTime now) {
-    final day = dayDiff(now, monday);
+    final day = dayDiff(minskClock(now), monday);
     return day >= -1 && day < 7 ? Motion.weekTick : null;
   }
 
@@ -129,7 +129,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final cs = context.cs;
-    final now = _clock;
+    final now = minskClock(_clock);
     final days = List.generate(7, (i) => addDays(monday, i));
     final todayIndex = days.indexWhere((d) => sameDay(d, now));
     final minute = now.hour * 60 + now.minute;
@@ -493,7 +493,7 @@ class _WeekPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final isToday = sameDay(date, today());
+    final isToday = sameDay(date, studyDay());
     return Semantics(
       button: true,
       selected: selected,

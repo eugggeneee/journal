@@ -32,7 +32,7 @@ class WidgetRefreshRequest {
     }
     final day = parseYmd(rawDay);
     if (day == null || ymd(day) != rawDay) return null;
-    final delta = dayDiff(day, now);
+    final delta = dayDiff(day, minskClock(now));
     if (delta < 0 || delta > 1) return null;
     return WidgetRefreshRequest._(day, id);
   }
@@ -66,8 +66,8 @@ Map<String, Object?> iosWidgetRefreshConfig(AppStore store, DateTime now) {
     final profile = store.bellProfileFor(day);
     return {
       'date': ymd(day),
-      'dayStartMs': day.millisecondsSinceEpoch,
-      'dayEndMs': addDays(day, 1).millisecondsSinceEpoch,
+      'dayStartMs': minskInstant(day, 0).millisecondsSinceEpoch,
+      'dayEndMs': minskInstant(day, 1440).millisecondsSinceEpoch,
       'label': shortDate(day),
       'baseFetchMs': store
           .cachedSchedule(store.settings.group, day)
@@ -98,7 +98,7 @@ Map<String, Object?> iosWidgetRefreshConfig(AppStore store, DateTime now) {
     'highlight': store.widgetHighlight,
     'days': [
       if (group)
-        for (int i = 0; i < 5; i++) dayConfig(addDays(dateOnly(now), i)),
+        for (int i = 0; i < 5; i++) dayConfig(addDays(studyDay(now), i)),
     ],
   };
 }

@@ -88,6 +88,7 @@ object Widgets {
         val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "eugggeneee.journal/widgets")
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "deviceZone" -> result.success(java.util.TimeZone.getDefault().id)
                 "settings" -> {
                     activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         android.net.Uri.parse("package:"+activity.packageName)))
@@ -220,7 +221,7 @@ object Widgets {
     private var digits: Typeface? = null
     private class Panel(width: Int,height: Int,val colors: IntArray, budget: Float, density: Float) {
         val w = width.toFloat()
-        val h = height.toFloat()
+        var h = height.toFloat()
         // The binder limit applies to both orientations together (1.5 screens).
         val scale = min(max(density, 3f), sqrt(budget / (w*h)))
         val image = Bitmap.createBitmap((w*scale).toInt(),(h*scale).toInt(),Bitmap.Config.ARGB_8888)
@@ -385,6 +386,12 @@ object Widgets {
             ink.color=colors[role]
             if (!locked) canvas.drawRoundRect(0f,0f,w,h,radius,radius,ink)
             canvas.clipPath(Path().apply { addRoundRect(0f,0f,w,h,radius,radius,Path.Direction.CW) })
+            val minsk=key in refreshKeys && java.util.TimeZone.getDefault().id!="Europe/Minsk"
+            if(minsk) {
+                val strip=min(19f,h*.24f)
+                label(if(w<100) "Минск" else "По Минску",0f,h-strip*.6f,strip*.72f,w,fg,bold,.65f,true)
+                h-=strip
+            }
             val compact=w<115 || h<94
             val wide=w>=216 && w/h>1.18
             val countdown=key=="countdown" && lines[1].firstOrNull()?.isDigit()==true
@@ -505,7 +512,7 @@ object Widgets {
             val refresh=!locked && key in refreshKeys
             val small=w<220 || h<100
             val visible=refresh && w>=115 && h>=85
-            val description=lines.joinToString(". ")
+            val description=lines.joinToString(". ")+(if(minsk) ". Время пар — по Минску" else "")
             rv.setContentDescription(R.id.card_art,
                 if(refresh && small && !visible) "$description. ${indicator.label}" else description)
             fun openCard():PendingIntent {
