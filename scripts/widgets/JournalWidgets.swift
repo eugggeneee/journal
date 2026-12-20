@@ -395,10 +395,10 @@ private struct StudyView: View {
             let gap = min(5, step * 0.12)
             VStack(spacing: 0) {
                 HStack(spacing: 5) {
-                    if illustrated { drawing(min(header * 0.9, w * 0.19)) }
-                    Text(entry.lines[0]).font(.system(size: min(23,header * 0.58), weight: .bold, design: .rounded))
+                    if illustrated && w >= 220 { drawing(min(header * 0.9, w * 0.19)) }
+                    Text(w < 220 && entry.key == "remaining" ? "Ещё" : entry.lines[0]).font(.system(size: min(w < 220 ? 16 : 23,header * 0.58), weight: .bold, design: .rounded))
                     if illustrated { Spacer(minLength: 0) }
-                    value(min(31,header * 0.72))
+                    value(min(w < 220 ? 21 : 31,header * 0.72))
                         .foregroundStyle(full ? color(accent) : Color.primary).widgetAccentable()
                 }
                 .lineLimit(1).minimumScaleFactor(0.55)
@@ -407,9 +407,11 @@ private struct StudyView: View {
                 ForEach(labels.indices, id: \.self) { i in
                     let current = labels[i].hasPrefix("▸ ")
                     let text = labels[i]
+                    let parts = text.components(separatedBy: " · ")
+                    let compact = (current ? "▸ " : "") + (parts.count > 1 ? parts[1] : text)
                     let fill = current ? accent : 0
-                    Text(verbatim: text)
-                        .font(.system(size: min(20, step * 0.68), weight: current ? .black : .semibold, design: .rounded))
+                    Text(verbatim: w < 220 && parts.count > 1 ? compact : text)
+                        .font(.system(size: min(w < 220 ? 15 : 20, step * 0.68), weight: current ? .black : .semibold, design: .rounded))
                         .lineLimit(1).minimumScaleFactor(0.76)
                         .padding(.horizontal, min(10, w * 0.03))
                         .frame(maxWidth: .infinity, alignment: .leading)
