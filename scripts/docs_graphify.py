@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import importlib.util
 from html import escape
 import json
 from pathlib import Path
@@ -11,7 +12,14 @@ import shutil
 import subprocess
 from urllib.parse import quote
 
-from project import graph as project_graph
+# Load the generator by path: scripts/widgets/project.py also imports as "project".
+_graph_spec = importlib.util.spec_from_file_location(
+    "journal_docs_project_graph", Path(__file__).with_name("project") / "graph.py"
+)
+if _graph_spec is None or _graph_spec.loader is None:
+    raise ImportError("Journal Graphify generator could not be loaded")
+project_graph = importlib.util.module_from_spec(_graph_spec)
+_graph_spec.loader.exec_module(project_graph)
 
 PINNED_GRAPHIFY = "graphifyy 0.9.122"
 
