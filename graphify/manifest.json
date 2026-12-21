@@ -1,6 +1,6 @@
 {
-  "commit": "02bbfcfe6b47c22fe8ac9c51c95385ac1a5057db",
-  "date": "2026-12-21T06:32:17Z",
+  "commit": "d39a8aaeb8ea78ead53a57cae3cd50185e672f0e",
+  "date": "2026-12-21T07:06:20Z",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -10,7 +10,7 @@
     ".agents/skills/journal-penpot/SKILL.md": "43281eef143866e0e3c700ca329dacb35b76959a",
     ".editorconfig": "6b7f9e3ff8ec7efe7211b867b6ecbe5fdaddfd93",
     ".fvmrc": "a6445fa3f386537cb02c3bcb935ee51e5fe4c832",
-    ".gitattributes": "777d8b788d70bf9d03b442fdba853447a38960dd",
+    ".gitattributes": "84d5ff4e36830866b7ceae07d46701b827b45094",
     ".github/ISSUE_TEMPLATE/bug_report.yml": "8bbf781d8f91e7368811337947204a3f2aa8980c",
     ".github/ISSUE_TEMPLATE/config.yml": "2e57956f9fd09ad3d49b8378700c9d9c69c3da25",
     ".github/ISSUE_TEMPLATE/feature_request.yml": "8a25eebd317ea7fb23afe1213aab21cb4ab4e0b8",
@@ -95,7 +95,7 @@
     "CHANGELOG.md": "6792596540f0fdb5644c37f8f5738a7943548c75",
     "CONTRIBUTING.md": "002cf6f9aa90a7b80e983c72160449918d36792c",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
-    "README.md": "f5f28bcae88fdc9d0980fe604c383b43c4e71a2a",
+    "README.md": "c557bfeff83960eb93f753cbb3b27897fd6384d4",
     "SECURITY.md": "238d571f4133fb196aa7580fc0eca5bed6c5f283",
     "analysis_options.yaml": "5de6c67b22257979df3e57fbfacb239b12cba795",
     "assets/fonts/JournalTimerDigits-Regular.ttf": "0a37aa9d6dd2df291ac83db50f763d1895f244b0",
@@ -502,7 +502,7 @@
     "docs/THREAT-MODEL.md": "457af420c8648509a602fa5116dbf317f8e9da63",
     "docs/VERSIONING.md": "5d2883b51473f0b4663cef78424fcc84ccec4958",
     "docs/altstore-icon.png": "9d4f3eb1fcd66fdbe8dae46b00b9d5af580aadb7",
-    "docs/designs/README.md": "eb22b4f480e0e2ccb019f23fd53e62a5bd6f453b",
+    "docs/designs/README.md": "2b8539c4adb1bbe22104682d347207ceb0a29c50",
     "docs/designs/icon-variants/README.md": "40394617ef93096aa71c6eb7ebd0027ce73438ae",
     "docs/designs/icon-variants/journal-decorative-dark.png": "b290c5760541325ccfe8a08be3fb9e353e46e8da",
     "docs/designs/icon-variants/journal-decorative.png": "0a52bac612992e7666bc63346839a998f493c59f",
@@ -511,14 +511,15 @@
     "docs/designs/icon-variants/journal-tinted-reference.png": "1edcea84104270be0a249ade81235b293d07314b",
     "docs/designs/icon-variants/journal-tinted.png": "813f6ffe5d5e99ce33e0f8c5eac86dcdf9acd52f",
     "docs/designs/penpot/Journal-1.1.1-beta.12.penpot": "42b65b4ee12864ecb17ffefd95d7a0ba9708edd1",
+    "docs/designs/penpot/Journal-1.1.1-beta.18.penpot": "45a2670c36475d71cd215e1a54283ee01a3971e2",
     "docs/designs/penpot/Journal-Update.png": "d4eb98ee48b52023e855b6bcbb19c02f3ce9b38d",
     "docs/designs/penpot/Journal-Widgets.png": "275a84e4ee7c77f30ca78eea65637b7e89b45cd2",
     "docs/designs/penpot/Journal-beta.14-atlas.penpot": "e3a8b9f4899a26dc54dc942919ef88929e5a2fcb",
-    "docs/designs/penpot/README.md": "a1397ce45021d7f8ce335abcd241a1f43afd436d",
-    "docs/designs/penpot/STATES.md": "fc8cbcab228d4b6448003823b0e002edb6efb993",
+    "docs/designs/penpot/README.md": "65284b1a8cfceb0fb47481059f316aba54bfab11",
+    "docs/designs/penpot/STATES.md": "8a16e6a0b52fb5d34b57522151ce36ed5c5b9776",
     "docs/logo-dark.png": "f665020bfb118efd6ff10a7fe62d3f5d7555c34e",
     "docs/logo.png": "b387224f17ac1ec357f68933bb5d30d65a2a4c03",
-    "docs/readme/beta.svg": "12215ed5785124d77b328f99a1d507cdf8c8fb8a",
+    "docs/readme/beta.svg": "2e458f98c9ed8240fb6491c19d527d6b05ebbe78",
     "docs/readme/stable.svg": "1006f09457993a1a9d59f9704a462ac45684db4a",
     "docs/screenshots/CAPTURE.md": "edcc0e29014a392fa99f29a116ff2f4a77e0530d",
     "docs/screenshots/INVENTORY.md": "5cbf3b1a61559db1b7a9583abf41d656d254d7bd",
@@ -860,6 +861,6 @@
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6",
     "test/ui/widget_route_notification_test.dart": "289c646e51c50e8b5cad3993df55433223b7b95a"
   },
-  "treeSHA256": "3014c4549e287084484521e042544f804ee2b1a172a8684468ab4b81d96fbf1f",
-  "graphSHA256": "abf6a11f3ff1484ae1f0820e77f5261c5915093dc9d2ab232cabe05e0c08e3a0"
+  "treeSHA256": "84643c463c77dcad53ea3640403a23cd74441f3f61c986a7d75608f3dcf88ba3",
+  "graphSHA256": "a3de4f5b6b2afede6a0c067c544ac5e3815e97da6f39940dd67213c596408a2c"
 }
