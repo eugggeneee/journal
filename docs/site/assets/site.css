@@ -298,97 +298,30 @@ html:not(.js) :is(.theme-button,.search) { display:none }
 /* A labelled diagram needs the full reading column, even amid phone captures. */
 .content .visual-grid .doc-figure.diagram { grid-column:1 / -1 }
 
-/* Home opens like a cover: one large Journal illustration, no sidebar on the first screen. */
-.home-main { min-inline-size:0 }
-.home-intro {
-  --cover-bg:#e9edff;
-  --cover-ink:#17274d;
-  --cover-action:#233779;
-  --cover-on-action:#fff;
-  --cover-gutter:clamp(1.25rem,7.1vw,8rem);
-  background:var(--cover-bg);
-  color:var(--cover-ink);
-}
-:root[data-theme="dark"] .home-intro { --cover-bg:#202c4c; --cover-ink:#f3f5ff; --cover-action:#ccd7ff; --cover-on-action:#1e3067 }
-@media (prefers-color-scheme:dark) {
-  :root:not([data-theme="light"]) .home-intro { --cover-bg:#202c4c; --cover-ink:#f3f5ff; --cover-action:#ccd7ff; --cover-on-action:#1e3067 }
-}
-.home-intro > .hero {
+/* Главная использует то же меню разделов, что и статьи. Рисунок открыт по контуру. */
+.home-main { max-width:none; padding-block-end:0 }
+.home-main > .home-intro {
   display:grid;
-  grid-template:"copy cover" 1fr "jump jump" auto / minmax(0,.98fr) minmax(0,1.02fr);
-  justify-items:start;
+  grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);
   align-items:center;
-  gap:clamp(.65rem,2.4vw,2.75rem);
-  min-block-size:calc(100vh - var(--bar));
-  min-block-size:calc(100svh - var(--bar));
-  max-inline-size:var(--max);
-  margin-inline:auto;
-  padding:clamp(1.75rem,4.35vh,3.8rem) var(--cover-gutter) clamp(.9rem,2.5vh,1.8rem);
-  border:0;
-  border-radius:0;
-  overflow:visible;
+  gap:clamp(.65rem,2vw,2.25rem);
+  min-block-size:0;
+  padding:clamp(.75rem,2vw,1.7rem) 0 clamp(1.7rem,3.8vw,3rem);
   background:none;
-  color:inherit;
+  color:var(--ink);
+  overflow:visible;
 }
-.home-intro .hero-copy { grid-area:copy; max-inline-size:100% }
-.home-intro > .hero::after {
-  display:block;
-  grid-area:cover;
-  position:static;
-  z-index:auto;
-  justify-self:center;
-  aspect-ratio:720 / 655;
-  inline-size:min(100%,76vh,49rem);
-  inline-size:min(100%,76svh,49rem);
-  background:url("figures/journal-cover-v2.svg") center / contain no-repeat;
+.home-intro::after { display:none }
+.home-intro .hero-copy { max-inline-size:100% }
+.home-intro .home-art { display:block; inline-size:100%; block-size:auto; aspect-ratio:720 / 610; object-fit:contain }
+.home-intro h1 {
+  max-inline-size:13ch; color:var(--ink); font-size:clamp(2.1rem,3.9vw,4.35rem);
+  font-weight:690; line-height:.99; text-wrap:wrap;
 }
-.home-intro .hero h1 {
-  max-inline-size:none;
-  margin:0;
-  color:var(--cover-ink);
-  font-size:clamp(2.6rem,5.48vw,6.1rem);
-  font-weight:690;
-  line-height:.97;
-  letter-spacing:-.054em;
-  text-wrap:wrap;
-}
-.home-intro .hero .eyebrow { color:var(--cover-ink); font-size:.875rem; font-weight:560; text-transform:none }
-.home-intro .hero :is(p,.lede,.lead) {
-  margin:clamp(1.08rem,2.1vw,1.62rem) 0 0;
-  max-inline-size:34ch;
-  color:var(--cover-ink);
-  font-size:clamp(1.05rem,1.55vw,1.34rem);
-  line-height:1.47;
-  text-wrap:pretty;
-}
-.home-intro .hero :is(.primary-button,.secondary-button) {
-  min-block-size:3.1rem;
-  margin:clamp(1rem,2.35vw,1.8rem) .5rem 0 0;
-  padding-inline:1.15rem;
-  font-size:1rem;
-  font-weight:590;
-  vertical-align:middle;
-}
-.home-intro .hero .primary-button { background:var(--cover-action); color:var(--cover-on-action); transition:border-radius var(--short) var(--spatial) }
-.home-intro .hero .secondary-button { color:var(--cover-ink); padding-inline:.65rem }
-.home-intro .hero-jump {
-  grid-area:jump;
-  display:inline-flex;
-  align-items:center;
-  justify-self:start;
-  gap:.6rem;
-  min-block-size:2.75rem;
-  color:var(--cover-ink);
-  font-size:.91rem;
-  font-weight:580;
-  text-decoration:none;
-}
-.home-intro .hero-jump:hover { text-decoration:underline }
-.home-intro .hero-jump svg { inline-size:1rem; block-size:1rem; flex:none }
-.home-page .topbar > a.menu-button { display:none }
-.home-directory { padding-block-start:clamp(2rem,4.4vw,4.8rem); padding-block-end:clamp(2rem,5.4vw,5.6rem) }
-.home-directory > .content { max-width:none; padding-block-end:0 }
-.home-directory .rail { max-inline-size:15rem }
+.home-intro p { margin:.92rem 0 0; max-inline-size:40ch; color:var(--quiet); font-size:clamp(1rem,1.33vw,1.17rem); line-height:1.55 }
+.home-intro .primary-button { background:var(--primary); color:var(--bg); margin-top:1.1rem; transition:border-radius var(--short) var(--spatial) }
+.topbar .menu-fallback { display:none }
+.home-directory { padding-block-start:clamp(.75rem,2vw,1.5rem) }
 .home-shortcuts h2,.home-directory .directory-title { margin:0 0 .85rem; font-size:clamp(1.5rem,3vw,2.45rem); letter-spacing:-.035em }
 .shortcut-list {
   display:grid;
@@ -444,56 +377,30 @@ html:not(.js) :is(.theme-button,.search) { display:none }
 .pagination-link:is(.next,[rel="next"]) { grid-column:2 }
 .pagination-link:hover { background:var(--primary-soft); color:var(--on-soft) }
 .pagination-link:hover strong { text-decoration:underline; text-underline-offset:.18em }
-@media (max-width:920px) {
-  .home-intro { --cover-gutter:clamp(1.15rem,4.25vw,2.8rem) }
-}
 @media (max-width:800px) {
-  .home-page .topbar > a.menu-button { display:inline-grid; place-items:center; inline-size:2.75rem; block-size:2.75rem; background:var(--low); border-radius:50%; flex:none }
-  .home-page .topbar > a.menu-button:hover { background:var(--high) }
-  .home-page .topbar > a.menu-button svg { inline-size:1.28rem; block-size:1.28rem }
-  .home-directory > .rail { display:none }
-  .home-directory { gap:0 }
+  .home-layout { gap:.8rem }
+  .home-layout .rail[data-open] { max-block-size:52vh }
+  html:not(.js) .topbar .menu-fallback { display:inline-grid; place-items:center; inline-size:2.75rem; block-size:2.75rem; background:var(--low) }
 }
-@media (max-width:665px) {
-  .home-intro > .hero {
-    grid-template:"copy" auto "cover" minmax(0,1fr) "jump" auto / minmax(0,1fr);
-    align-content:start;
-    align-items:center;
-    padding-block:clamp(1.68rem,4.6vh,2.6rem) .75rem;
-    gap:.55rem;
-  }
-  .home-intro .hero h1 { font-size:clamp(2.25rem,8.75vw,3.75rem) }
-  .home-intro .hero :is(p,.lede,.lead) { margin-top:.85rem; max-inline-size:37ch }
-  .home-intro .hero :is(.primary-button,.secondary-button) { margin-top:.75rem; margin-inline-end:.28rem; min-block-size:2.75rem; font-size:.925rem }
-  .home-intro .hero::after { inline-size:min(100%,45vh,29rem); inline-size:min(100%,45svh,29rem) }
-  .home-intro .hero-jump { min-block-size:2.75rem; justify-self:start }
+@media (max-width:620px) {
+  .home-main > .home-intro { grid-template-columns:minmax(0,1fr); gap:.45rem; padding:.75rem 0 1.65rem }
+  .home-intro h1 { font-size:clamp(1.95rem,8vw,3.15rem) }
+  .home-intro .home-art { justify-self:center; inline-size:min(100%,24rem) }
 }
 @media (max-width:540px) {
   .shortcut-list,.article-pagination { grid-template-columns:minmax(0,1fr) }
   .pagination-link:is(.next,[rel="next"]) { grid-column:auto }
   .pagination-link:is(.next,[rel="next"]) { align-items:start; text-align:start; border-radius:1.3rem .6rem .6rem 1.3rem }
 }
-@media (max-width:380px) {
-  .home-intro { --cover-gutter:1rem }
-  .home-intro > .hero { padding-block-start:1.42rem }
-  .home-intro .hero h1 { font-size:clamp(1.82rem,9.3vw,2.28rem) }
-  .home-intro .hero :is(.primary-button,.secondary-button) { padding-inline:.75rem; margin-inline-end:.1rem }
-}
-@media (max-height:540px) and (min-width:666px) {
-  .home-intro > .hero { padding-block:1.25rem .65rem }
-  .home-intro .hero h1 { font-size:clamp(2.1rem,4.8vw,4.2rem) }
-  .home-intro .hero::after { inline-size:min(100%,84vh,35rem); inline-size:min(100%,84svh,35rem) }
-}
 @media print, (forced-colors:active) {
-  .home-intro > .hero { display:block; min-block-size:0; color:CanvasText; padding:1rem }
-  .home-intro > .hero::after { display:none }
-  .home-intro .hero :is(h1,p,.primary-button,.secondary-button,.hero-jump) { color:CanvasText }
-  .home-intro .hero .primary-button { background:Canvas; color:LinkText; border:1px solid LinkText }
+  .home-intro .home-art { display:none }
+  .home-main > .home-intro { display:block; color:CanvasText }
+  .home-intro .primary-button { background:Canvas; color:LinkText; border:1px solid LinkText }
 }
 @media print {
-  .home-intro > .hero { padding:0 }
-  .home-intro .hero h1 { font-size:24pt }
-  .home-intro .hero :is(.primary-button,.secondary-button,.hero-jump),.article-pagination { display:none }
+  .home-main > .home-intro { padding:0 }
+  .home-intro h1 { font-size:24pt }
+  .home-intro .primary-button,.article-pagination { display:none }
 }
 
 /* Match DOM/tab order: site controls, then the search field. */

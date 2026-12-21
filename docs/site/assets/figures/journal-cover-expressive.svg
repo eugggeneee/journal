@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="610" viewBox="0 0 720 610" fill="none">
+  <title>Учебный ритм Journal</title>
+  <defs>
+    <!-- Shape geometry adapted into SVG from MaterialShapes.java in Material Components for Android.
+         Copyright (C) 2024 The Android Open Source Project.
+         Apache-2.0 license: ../Apache-2.0-MaterialShapes.txt.
+         Cookie 6, Very Sunny and Pentagon use the published vertices and corner radii. -->
+    <path id="cookie" d="M 0.7832 0.8668 A 0.25108 0.25108 0 0 0 0.6779 0.9275 L 0.6763 0.929 A 0.25363 0.25363 0 0 1 0.324 0.9287 L 0.324 0.9287 A 0.25108 0.25108 0 0 0 0.2188 0.8678 L 0.2167 0.8672 A 0.25363 0.25363 0 0 1 0.0407 0.5619 L 0.0407 0.5619 A 0.25108 0.25108 0 0 0 0.0408 0.4404 L 0.0403 0.4382 A 0.25363 0.25363 0 0 1 0.2168 0.1332 L 0.2168 0.1332 A 0.25108 0.25108 0 0 0 0.3221 0.0725 L 0.3237 0.071 A 0.25363 0.25363 0 0 1 0.676 0.0713 L 0.676 0.0713 A 0.25108 0.25108 0 0 0 0.7812 0.1322 L 0.7833 0.1328 A 0.25363 0.25363 0 0 1 0.9593 0.4381 L 0.9593 0.4381 A 0.25108 0.25108 0 0 0 0.9592 0.5596 L 0.9597 0.5618 A 0.25363 0.25363 0 0 1 0.7832 0.8668Z"/>
+    <path id="sunny" d="M 0.5729 0.9584 A 0.08500 0.08500 0 0 1 0.4271 0.9583 L 0.3904 0.8971 A 0.08500 0.08500 0 0 0 0.2968 0.8583 L 0.2275 0.8757 A 0.08500 0.08500 0 0 1 0.1244 0.7726 L 0.1417 0.7033 A 0.08500 0.08500 0 0 0 0.103 0.6097 L 0.0416 0.5729 A 0.08500 0.08500 0 0 1 0.0417 0.4271 L 0.1029 0.3904 A 0.08500 0.08500 0 0 0 0.1417 0.2968 L 0.1243 0.2275 A 0.08500 0.08500 0 0 1 0.2274 0.1244 L 0.2967 0.1417 A 0.08500 0.08500 0 0 0 0.3903 0.103 L 0.4271 0.0416 A 0.08500 0.08500 0 0 1 0.5729 0.0417 L 0.6096 0.1029 A 0.08500 0.08500 0 0 0 0.7032 0.1417 L 0.7725 0.1243 A 0.08500 0.08500 0 0 1 0.8756 0.2274 L 0.8583 0.2967 A 0.08500 0.08500 0 0 0 0.897 0.3903 L 0.9584 0.4271 A 0.08500 0.08500 0 0 1 0.9583 0.5729 L 0.8971 0.6096 A 0.08500 0.08500 0 0 0 0.8583 0.7032 L 0.8757 0.7725 A 0.08500 0.08500 0 0 1 0.7726 0.8756 L 0.7033 0.8583 A 0.08500 0.08500 0 0 0 0.6097 0.897Z"/>
+    <path id="pentagon" d="M 0.3989 0.0645 A 0.17200 0.17200 0 0 1 0.6011 0.0645 L 0.883 0.2693 A 0.17200 0.17200 0 0 1 0.9455 0.4616 L 0.8378 0.7929 A 0.17200 0.17200 0 0 1 0.6742 0.9118 L 0.3258 0.9118 A 0.17200 0.17200 0 0 1 0.1622 0.7929 L 0.0545 0.4616 A 0.17200 0.17200 0 0 1 0.117 0.2693Z"/>
+    <linearGradient id="periwinkle" x1="140" y1="50" x2="351" y2="495" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D1D8FF"/><stop offset="1" stop-color="#8FA2F3"/>
+    </linearGradient>
+    <linearGradient id="iris" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#4F62CD"/><stop offset="1" stop-color="#262E76"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="300" y1="270" x2="690" y2="690" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF1D8"/><stop offset=".54" stop-color="#FFD5BF"/><stop offset="1" stop-color="#F2A5B6"/>
+    </linearGradient>
+    <clipPath id="petal-clip"><use href="#pentagon" transform="translate(52 173) scale(361)"/></clipPath>
+  </defs>
+  <!-- Ruled lines spill off the poster’s lavender pentagon into three open timetable rows. -->
+  <use href="#pentagon" transform="translate(52 173) scale(361)" fill="url(#periwinkle)"/>
+  <g clip-path="url(#petal-clip)" stroke="#4356B0" stroke-opacity=".37" stroke-width="1.7">
+    <path d="M75 332h360M75 363h360M75 394h360M75 425h360M75 456h360M75 487h360M75 518h360M101 250v308M116 250v308M131 250v308"/>
+  </g>
+  <g transform="rotate(-13 203 408)">
+    <rect x="34" y="346" width="260" height="43" rx="21.5" fill="#F2E8FF"/>
+    <rect x="68" y="403" width="255" height="53" rx="26.5" fill="#273274"/>
+    <rect x="121" y="470" width="248" height="43" rx="21.5" fill="#DEE4FF"/>
+    <path d="M78 368h82m-39 62h87m-45 62h97" stroke="#6679CB" stroke-width="3" stroke-linecap="round"/>
+    <path d="M121 430h87" stroke="#EEF0FF" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="56" cy="368" r="5" fill="#8292D8"/>
+    <circle cx="94" cy="430" r="7" fill="#FFB9CD"/>
+    <circle cx="144" cy="492" r="5" fill="#8292D8"/>
+  </g>
+  <use href="#sunny" transform="translate(549 39) scale(122)" fill="#F7B4CA"/>
+  <use href="#sunny" transform="translate(572 62) scale(76)" fill="none" stroke="#A74172" stroke-width=".023"/>
+  <!-- The bell is original Journal artwork, recolored and set into an authentic six-lobed seal. -->
+  <use href="#cookie" transform="translate(225 72) rotate(-13 220 220) scale(440)" fill="#222956"/>
+  <use href="#cookie" transform="translate(221 57) rotate(-13 220 220) scale(440)" fill="url(#iris)"/>
+  <use href="#cookie" transform="translate(238 74) rotate(-13 203 203) scale(406)" fill="none" stroke="#B8C6FF" stroke-opacity=".53" stroke-width=".0035"/>
+  <g transform="rotate(-10 449 277)">
+    <g transform="translate(244 62) scale(.40)">
+        <path d="M448 738Q512 730 576 738C573 827 451 827 448 738Z" fill="#EF9BAC"/>
+        <path d="M469 249C473 191 550 191 555 249C647 269 700 341 702 433C706 536 720 590 763 640Q786 676 748 700Q516 643 276 700Q238 676 261 640C305 584 320 528 322 433C324 342 377 269 469 249Z" fill="url(#brass)"/>
+        <path d="M253 655C375 593 641 590 771 655C773 683 758 711 730 710C592 681 427 681 294 710C269 710 251 684 253 655Z" fill="#C54F78"/>
+    </g>
+    <path d="M358 237c-9 12-15 26-17 42m198-47c10 11 17 25 20 41" stroke="#C1CAFD" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <use href="#sunny" transform="translate(567 453) scale(71)" fill="#D9E5BA"/>
+  <use href="#pentagon" transform="translate(88 169) rotate(-18 24 24) scale(48)" fill="#F8C0D3"/>
+  <circle cx="185" cy="559" r="6" fill="#93A7FC"/>
+  <circle cx="543" cy="504" r="5" fill="#B5C2FC"/>
+</svg>

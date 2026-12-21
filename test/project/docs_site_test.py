@@ -40,7 +40,7 @@ class DocsSiteTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate HTML id"):
                 PageAudit().feed('<p id="a"></p><p id="a"></p>')
 
-    def test_full_screen_home_keeps_usable_routes_outside_artwork(self):
+    def test_home_keeps_usable_routes_outside_artwork(self):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             first = folder / "start.md"
@@ -51,8 +51,8 @@ class DocsSiteTests(unittest.TestCase):
             articles = [read_page(p, "user") for p in (first, second)]
             catalog = {key: articles if key == "user" else [] for key in GROUPS}
             html = homepage(home, catalog)
-            self.assertIn('<main id="content" class="home-main"', html)
-            self.assertIn('href="#browse"', html)
+            self.assertIn('<section id="browse"', html)
+            self.assertIn('src="assets/figures/journal-cover-expressive.svg"', html)
             self.assertIn('href="user/start/"', html)
             self.assertIn('href="user/home-schedule/"', html)
             self.assertNotIn("<button", html)
