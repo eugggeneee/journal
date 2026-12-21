@@ -63,6 +63,18 @@ jobs:
           )
           python3 scripts/acceptance/prepare.py android
           flutter build apk --debug --no-pub --target-platform android-x64
+          # Fresh test-only signer shared across both generated Gradle projects.
+          # The keystore and both debug APKs stay on the ephemeral runner.
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          key="$RUNNER_TEMP/probe.jks"
+          export PROBE_PASS=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore "$key" -alias probe -keyalg RSA -keysize 2048 -validity 2 \
+            -dname 'CN=Journal Probe' -storepass:env PROBE_PASS -keypass:env PROBE_PASS
+          for apk in {baseline/,}build/app/outputs/flutter-apk/app-debug.apk; do
+            "$signer" sign --ks "$key" --ks-pass env:PROBE_PASS --out "$apk.signed" "$apk"
+            mv "$apk.signed" "$apk"
+            "$signer" verify --print-certs "$apk" | grep 'certificate SHA-256 digest'
+          done
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
