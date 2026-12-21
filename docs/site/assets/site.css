@@ -60,6 +60,7 @@ img { block-size:auto }
 /* Scrollbars remain native controls. Skin only mouse-oriented layouts, not
    the OS indicators on touchscreens or in forced-colors mode. */
 @media (hover:hover) and (pointer:fine) and (forced-colors:none) {
+  pre { --scroll-thumb:#909eca; --scroll-thumb-hover:#c4cfff }
   @supports selector(::-webkit-scrollbar-thumb) {
     ::-webkit-scrollbar { width:14px; height:14px }
     ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent }
@@ -73,7 +74,7 @@ img { block-size:auto }
     }
   }
   @supports not selector(::-webkit-scrollbar-thumb) {
-    :root { scrollbar-color:var(--scroll-thumb) transparent }
+    :root, pre { scrollbar-color:var(--scroll-thumb) transparent }
   }
 }
 a { color:var(--primary); text-decoration-thickness:.075em; text-underline-offset:.18em }
