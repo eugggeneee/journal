@@ -55,7 +55,11 @@ jobs:
           python3 -m unittest discover -s scripts -p 'docs_sync_*test.py'
           python3 -m unittest discover -s test/project -p 'docs_*_test.py'
           python3 -m unittest discover -s test/project -p altstore_feed_test.py
-      - name: Собрать сайт в подкаталоге docs
+      - name: Установить версию Graphify из графа проекта
+        run: python3 -m pip install graphifyy==0.9.122
+      - name: Собрать сайт и полный граф в подкаталоге docs
+        env:
+          JOURNAL_DOCS_GRAPH_STRICT: "1"
         run: |
           python3 scripts/build_docs.py --output "$RUNNER_TEMP/public/docs"
           test -s "$RUNNER_TEMP/public/docs/index.html"

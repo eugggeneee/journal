@@ -2,6 +2,7 @@
 """Build Journal's GitHub Pages handbook from tracked Markdown and code refs."""
 from __future__ import annotations
 
+import os
 import argparse
 from dataclasses import dataclass
 from html import escape
@@ -21,6 +22,7 @@ from xml.etree import ElementTree
 from markdown_it import MarkdownIt
 
 from docs_dependency_graph import dependency_graph_markup
+from docs_graphify import graphify_markup, publish_graphify
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDBOOK = ROOT / "docs/handbook"
@@ -40,6 +42,8 @@ ORDER = {
     "generated": 10, "screen-atlas": 20, "repository-map": 30, "maintenance": 50,
 }
 ICON = {
+    "home": "M3 10.5 12 4l9 6.5M5 10v10h5v-6h4v6h5V10",
+    "chevron": "m6 9 6 6 6-6",
     "menu": "M4 6h16M4 12h16M4 18h16",
     "search": "M20 20l-4-4M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
     "theme": "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z",
@@ -181,7 +185,28 @@ def rewrite(page: Page, pages: dict[Path, Page], revision: str, dimensions: dict
             child.attrSet(field, urlunsplit(("", "", path, url.query, quote(fragment) if fragment else "")))
 
 
-def article_html(page: Page) -> str:
+def capture_frame(entry: dict | None) -> str:
+    """Style verified screenshots without changing or clipping their pixels."""
+    if not entry:
+        return ""
+    kind = entry.get("kind")
+    if kind == "widget-render":
+        frame = "widget"
+    elif kind == "flutter-qa":
+        frame = "qa"
+    else:
+        platform = entry.get("platform", "").casefold()
+        family = entry.get("platform_family")
+        if family == "iOS":
+            frame = "ios-tablet" if "ipad" in platform else "ios-phone"
+        elif family == "Android":
+            frame = "android-tablet" if "tablet" in platform else "android-phone"
+        else:
+            frame = "qa"
+    return f' data-capture-frame="{frame}"'
+
+
+def article_html(page: Page, captures: dict[str, dict] | None = None) -> str:
     """Turn standalone Markdown illustrations into semantic grouped figures."""
     result = []
     idx = 0
@@ -204,10 +229,12 @@ def article_html(page: Page) -> str:
             url = escape(img.attrGet("src"), quote=True)
             desc = escape(inline_plain(img), quote=True)
             caption = escape(img.attrGet("title") or inline_plain(img))
-            diagram = " diagram" if url.endswith(".svg") else " capture"
+            name = PurePosixPath(unquote(urlsplit(img.attrGet("src")).path)).name
+            diagram = " diagram" if name.endswith(".svg") else " capture"
+            frame = capture_frame((captures or {}).get(name))
             width, height = img.attrGet("width"), img.attrGet("height")
             size = f' width="{width}" height="{height}"' if width and height else ""
-            result.append(f'<figure class="doc-figure{diagram}"><a href="{url}"><img src="{url}" alt="{desc}"{size} loading="lazy" decoding="async"></a><figcaption>{caption}</figcaption></figure>')
+            result.append(f'<figure class="doc-figure{diagram}"{frame}><a href="{url}"><img src="{url}" alt="{desc}"{size} loading="lazy" decoding="async"></a><figcaption>{caption}</figcaption></figure>')
             idx += 3
             start = idx
             continue
@@ -227,15 +254,28 @@ def page_link(current: Page, item: Page) -> str:
 
 
 def nav(page: Page, home: Page, catalog: dict[str, list[Page]]) -> str:
-    pieces = [f'<div class="rail-home">{page_link(page, home)}</div>']
-    for group, (title, _, _) in GROUPS.items():
+    current = ' aria-current="page"' if page == home else ""
+    pieces = [
+        f'<div class="rail-home"><a href="{escape(relative(page, home))}"{current}>'
+        f'{icon("home")}<span>Главная</span></a></div>'
+    ]
+    open_group = "user" if page == home else page.group
+    for group, (title, _, graphic) in GROUPS.items():
         if not catalog[group]:
             continue
-        pieces.append(f'<section class="rail-group"><h2>{escape(title)}</h2>')
-        pieces += [page_link(page, item) for item in catalog[group]]
-        pieces.append("</section>")
+        expanded = " open" if group == open_group else ""
+        pieces.append(
+            f'<details class="rail-group" data-section="{escape(group)}"{expanded}><summary>'
+            f'<span class="rail-group-icon">{icon(graphic)}</span><span>{escape(title)}</span>'
+            f'<span class="rail-group-chevron">{icon("chevron")}</span></summary><ul class="rail-links">'
+        )
+        for item in catalog[group]:
+            selected = ' aria-current="page"' if page == item else ""
+            pieces.append(
+                f'<li><a href="{escape(relative(page, item))}"{selected}><span>{escape(item.title)}</span></a></li>'
+            )
+        pieces.append("</ul></details>")
     return "".join(pieces)
-
 
 def toc(page: Page) -> str:
     if not page.headings:
@@ -379,7 +419,7 @@ def screen_atlas(root: str, manifest: dict) -> str:
                 provenance_link = f' <a href="{escape(reference, quote=True)}">Об архиве кадров</a>'
             w, h = entry["width"], entry["height"]
             pieces.append(
-                f'<figure class="doc-figure capture atlas-figure"><a href="{src}" aria-label="Открыть кадр: {text}">'
+                f'<figure class="doc-figure capture atlas-figure"{capture_frame(entry)}><a href="{src}" aria-label="Открыть кадр: {text}">'
                 f'<img src="{src}" alt="{text}" width="{w}" height="{h}" loading="lazy" decoding="async"></a>'
                 f'<figcaption><strong>{text}</strong><span>{escape(label)}</span>{provenance_link}</figcaption></figure>'
             )
@@ -430,9 +470,11 @@ def build(output: Path) -> None:
     (output / ".nojekyll").touch()
     shutil.copytree(SITE / "assets", output / "assets", dirs_exist_ok=True)
     shutil.copy2(ROOT / "assets/fonts/RobotoFlex.ttf", output / "assets/roboto-flex.ttf")
+    graphify = publish_graphify(ROOT, output, revision, strict=os.environ.get("JOURNAL_DOCS_GRAPH_STRICT") == "1")
     search = []
     manifest = capture_manifest()
     dimensions = figure_dimensions(manifest)
+    captures = {entry["file"]: entry for entry in manifest["app_frames"] + manifest["widget_frames"]}
     for page in assembled:
         rewrite(page, pages, revision, dimensions)
         root = relative(page, home)
@@ -452,12 +494,14 @@ def build(output: Path) -> None:
             group_title = GROUPS[page.group][0]
             breadcrumb = f'<p class="breadcrumb"><a href="{root}">Документация</a> / <a href="{root}#section-{page.group}">{group_title}</a></p>'
             repo_link = link_at_source(page, revision)
-            contents = article_html(page)
+            contents = article_html(page, captures)
             if page.file.stem == "screen-atlas" and page.group == "reference":
                 contents += screen_atlas(root, manifest)
                 page.headings.extend([(2, "Экраны приложения", "atlas-app-frames"),
                                       (2, "Виджеты", "atlas-widget-frames")])
             if page.file == HANDBOOK / "reference/repository-map.md":
+                contents += graphify_markup(root, REPO, graphify)
+                page.headings.append((2, "Полный граф Graphify", "graphify-title"))
                 contents += dependency_graph_markup(ROOT, revision, REPO)
                 page.headings.append((2, "Граф зависимостей Dart", "dependency-graph-title"))
             main = breadcrumb + '<article class="prose">' + contents + "</article>"
