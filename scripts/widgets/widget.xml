@@ -12,7 +12,7 @@
         android:contentDescription="Проверить расписание" android:visibility="gone">
         <TextView android:id="@+id/refresh" android:layout_width="match_parent"
             android:layout_height="match_parent" android:gravity="center" android:text="↻"
-            android:textSize="24dp" android:fontFamily="sans-serif-black"
+            android:textSize="24dp" android:fontFamily="@font/journal_roboto_flex"
             android:importantForAccessibility="no" />
         <ProgressBar android:id="@+id/refresh_progress" style="?android:attr/progressBarStyleSmall"
             android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center"

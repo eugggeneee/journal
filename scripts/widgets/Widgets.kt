@@ -288,7 +288,30 @@ object Widgets {
     }
 
     private var drawings: JSONObject? = null
-    private var digits: Typeface? = null
+    private data class Faces(val body: Typeface, val strong: Typeface, val display: Typeface, val timer: Typeface)
+
+    private val typefaces = mutableMapOf<String, Faces>()
+
+    private fun faces(c: Context): Faces = synchronized(typefaces) {
+        typefaces.getOrPut(c.packageName) {
+            val body = androidx.core.content.res.ResourcesCompat.getFont(c, R.font.journal_roboto_flex)
+                ?: Typeface.DEFAULT
+            fun weight(value: Int): Typeface = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                Typeface.create(body, value, false)
+            } else {
+                Typeface.create(body, if (value >= 700) Typeface.BOLD else Typeface.NORMAL)
+            }
+            Faces(weight(500), weight(700), weight(900),
+                androidx.core.content.res.ResourcesCompat.getFont(c, R.font.journal_timer) ?: body)
+        }
+    }
+
+    private fun radius(c: Context, outer: Boolean): Float =
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val id = if (outer) android.R.dimen.system_app_widget_background_radius
+                     else android.R.dimen.system_app_widget_inner_radius
+            c.resources.getDimension(id) / c.resources.displayMetrics.density
+        } else if (outer) 24f else 16f
     private class Panel(width: Int,height: Int,val colors: IntArray, budget: Float, density: Float) {
         private val fullWidth = width.toFloat()
         private val fullHeight = height.toFloat()
@@ -304,26 +327,62 @@ object Widgets {
         }
         var refreshTarget = 0
         var foreground = Color.BLACK
-        val bold=Typeface.create("sans-serif",Typeface.BOLD)
-        val black=Typeface.create("sans-serif-black",Typeface.NORMAL)
-        val pad get()=min(24f,min(w,h)*.123f)
+        private lateinit var type: Faces
+        val bold get() = type.strong
+        val black get() = type.display
+        private var innerRadius = 16f
 
         fun label(s:String,x:Float,mid:Float,size:Float,span:Float,color:Int,
-                  face:Typeface=bold, floor:Float=.68f, center:Boolean=false):Float {
+                  face:Typeface=type.body, floor:Float=.68f, center:Boolean=false,
+                  tabular:Boolean=false, fit:Boolean=true):Float {
             ink.typeface=face
+            ink.fontFeatureSettings=if(tabular) "'tnum'" else null
             ink.color=color
             ink.textSize=size
             if (span <= 2 || size <= 0 || s.isEmpty()) return 0f
-            ink.textSize=max(min(11f,size),size*((span-2f)/ink.measureText(s).coerceAtLeast(1f)).coerceIn(floor,1f))
-            if (ink.measureText(s)>span && ink.textSize>10f) {
-                ink.textSize=max(10f,ink.textSize*(span-2f)/ink.measureText(s))
+            if (fit) {
+                ink.textSize=max(min(11f,size),size*((span-2f)/ink.measureText(s).coerceAtLeast(1f)).coerceIn(floor,1f))
+                if (ink.measureText(s)>span && ink.textSize>10f) {
+                    ink.textSize=max(10f,ink.textSize*(span-2f)/ink.measureText(s))
+                }
             }
             val shown=TextUtils.ellipsize(s,ink,span.coerceAtLeast(1f),TextUtils.TruncateAt.END).toString()
-            val bounds=Rect()
-            ink.getTextBounds(shown,0,shown.length,bounds)
+            val metrics=ink.fontMetrics
             val left = if (center) x+(span-ink.measureText(shown))/2 else x
-            canvas.drawText(shown,left,mid-bounds.exactCenterY(),ink)
+            canvas.drawText(shown,left,mid-(metrics.ascent+metrics.descent)/2,ink)
             return ink.measureText(shown)
+        }
+
+        private fun timerValue(value:String, unit:String, x:Float, mid:Float,
+                               preferred:Float, span:Float, color:Int) {
+            if (span <= 2 || preferred <= 0) return
+            ink.color=color
+            ink.fontFeatureSettings="'tnum'"
+            ink.typeface=type.timer
+            ink.textSize=preferred
+            val reserved=ink.measureText("88:88")
+            ink.typeface=type.strong
+            ink.textSize=preferred*.36f
+            val gap=preferred*.08f
+            val width=(reserved+gap+ink.measureText("мин")).coerceAtLeast(1f)
+            val size=preferred*min(1f,(span-2f)/width)
+            ink.typeface=type.timer
+            ink.textSize=size
+            val digitsWidth=ink.measureText(value)
+            val digitsMetrics=ink.fontMetrics
+            val baseline=mid-(digitsMetrics.ascent+digitsMetrics.descent)/2
+            ink.typeface=type.strong
+            ink.textSize=size*.36f
+            val unitWidth=if(unit.isBlank()) 0f else size*.08f+ink.measureText(unit.trim())
+            val left=x+(span-digitsWidth-unitWidth)/2
+            ink.typeface=type.timer
+            ink.textSize=size
+            canvas.drawText(value,left,baseline,ink)
+            if(unitWidth>0) {
+                ink.typeface=type.strong
+                ink.textSize=size*.36f
+                canvas.drawText(unit.trim(),left+digitsWidth+size*.08f,baseline,ink)
+            }
         }
 
         fun capsule(x:Float,mid:Float,width:Float,height:Float,index:Int) {
@@ -333,9 +392,9 @@ object Widgets {
 
         // Connected strips keep the selected lesson distinct from buttons.
         fun strip(x:Float,mid:Float,width:Float,height:Float,index:Int,first:Boolean,last:Boolean) {
-            val r=min(19f,height*.48f)
-            val a=if(first) r else 4f
-            val b=if(last) r else 4f
+            val r=min(innerRadius,min(width,height)*.5f)
+            val a=if(first) r else min(4f,r)
+            val b=if(last) r else min(4f,r)
             ink.color=colors[index]
             canvas.drawPath(Path().apply {
                 addRoundRect(RectF(x,mid-height/2,x+width,mid+height/2),
@@ -345,6 +404,8 @@ object Widgets {
 
         fun draw(c:Context,widgetId:Int,key:String,lines:List<String>,showArt:Boolean,timer:Long,
                  locked:Boolean,digitsOnly:Boolean,more:Boolean,indicator:WidgetRefresh.Indicator):RemoteViews {
+            type=faces(c)
+            innerRadius=radius(c,false)
             val rv=RemoteViews(c.packageName,R.layout.journal_widget)
             val role=when(key) {
                 "grades","calendar","recent","addGrade","bell" -> 2
@@ -354,7 +415,7 @@ object Widgets {
             }
             val fg=if(locked) Color.WHITE else colors[role+1]
             foreground=fg
-            val radius=min(42f,min(w,h)*.23f)
+            val radius=min(radius(c,true),min(w,h)*.5f)
             ink.color=colors[role]
             if (!locked) canvas.drawRoundRect(0f,0f,w,h,radius,radius,ink)
             canvas.clipPath(Path().apply { addRoundRect(0f,0f,w,h,radius,radius,Path.Direction.CW) })
@@ -398,8 +459,13 @@ object Widgets {
             if(compact) {
                 val digits=locked && digitsOnly && number && value!="0"
                 if(h>=52 && !digits) label(lines[0],edge,h*.24f,min(15f,h*.23f),span,fg,bold,.65f,true)
-                label(if(digits) value else main,edge,if(h<52 || digits) h*.5f else h*.64f,
-                    min(48f,h*(if(digits) .59f else .37f)),span,fg,black,.24f,true)
+                val mid=if(h<52 || digits) h*.5f else h*.64f
+                val size=min(48f,h*(if(digits) .59f else .37f))
+                if(timerCard && number && value!="0") {
+                    timerValue(value,if(digits) "" else unit,edge,mid,size,span,fg)
+                } else {
+                    label(if(digits) value else main,edge,mid,size,span,fg,black,.24f,true)
+                }
             } else {
                 val heading=if(indicator!=WidgetRefresh.Idle && !fullAction) {
                     if(indicator.glyph=="!") (if(number) "Из кэша" else "Не обновилось") else actionText
@@ -436,6 +502,10 @@ object Widgets {
                     val current=rows.indexOfFirst { it.startsWith("▸ ") }
                     val start=current.coerceIn(0,rows.size-count)
                     val step=min(62f,body/count.coerceAtLeast(1))
+                    val track=if(agenda && w>=232) min(94f,span*.37f) else 0f
+                    val tail=if(rows.size>count) 42f else 0f
+                    val inset=track+14f
+                    val rowSize=min(18f*scaleText,step*.56f)
                     for(i in 0 until count) {
                         val item=rows[start+i]
                         val selected=item.startsWith("▸ ")
@@ -444,17 +514,16 @@ object Widgets {
                         strip(edge*.65f,y,w-1.3f*edge,step-3,fill,i==0,i==count-1)
                         val text=colors[fill+1]
                         val badge=i==count-1 && rows.size>count
-                        val tail=if(badge) 42f else 0f
-                        val parts=item.removePrefix("▸ ").split(" · ",limit=2)
-                        val track=if(tasks || parts.size<2 || w<232) 0f else if(parts[0].length>6) 96f else 57f
-                        if(track>0) label(parts.first(),edge+5,y,14f*scaleText,track-3,text)
+                        val clean=item.removePrefix("▸ ")
+                        val parts=clean.split(" · ",limit=2)
+                        if(track>0 && parts.size==2) label(parts.first(),edge+5,y,
+                            min(14f*scaleText,step*.56f),track-3,text,bold,tabular=true,fit=false)
                         if(selected) {
                             ink.color=text
                             canvas.drawCircle(edge+track+6,y,3f,ink)
                         }
-                        val inset=track+if(selected) 14f else 5f
-                        label(if(track>0) parts.last() else item.removePrefix("▸ "),edge+inset,y,
-                            min(18f*scaleText,step*.56f),span-inset-tail-4,text,if(selected) black else bold)
+                        label(if(track>0 && parts.size==2) parts.last() else clean,edge+inset,y,
+                            rowSize,span-inset-tail-4,text,bold,fit=false)
                         if(badge) label("Ещё ${rows.size-count}",w-edge-tail,y,12f,tail,text)
                     }
                 } else {
@@ -466,8 +535,12 @@ object Widgets {
                     if(timerCard && available) {
                         strip(edge*.7f,head+hero/2,left,hero-2,2,true,false)
                     }
-                    label(main,edge,head+hero*.5f,min(68f,hero*.68f),left-edge*.6f,
-                        if(timerCard && available) colors[3] else fg,black,.2f,true)
+                    val preferred=min(68f,hero*.68f)
+                    if(timerCard && available) {
+                        timerValue(value,unit,edge,head+hero*.5f,preferred,left-edge*.6f,colors[3])
+                    } else {
+                        label(main,edge,head+hero*.5f,preferred,left-edge*.6f,fg,black,.2f,true)
+                    }
                     val dx=if(split) left+9 else 0f
                     val x=edge+dx
                     val size=span-dx

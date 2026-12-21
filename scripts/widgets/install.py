@@ -61,6 +61,7 @@ def android():
     for folder in ('layout', 'xml', 'font'):
         (res / folder).mkdir(exist_ok=True)
     shutil.copy(ROOT / 'assets/fonts/JournalTimerDigits-Regular.ttf', res / 'font/journal_timer.ttf')
+    shutil.copy(ROOT / 'assets/fonts/RobotoFlex.ttf', res / 'font/journal_roboto_flex.ttf')
     (res / 'drawable').mkdir(exist_ok=True)
     (res / 'drawable/journal_refresh_tone.xml').write_text(
         '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"><corners android:radius="24dp"/>'
@@ -125,7 +126,7 @@ def ios():
     group = {'com.apple.security.application-groups':['group.eugggeneee.journal']}
     for directory in (runner,folder):
         (directory/'Widgets.entitlements').write_bytes(plistlib.dumps(group))
-    info = dict(UIAppFonts=['JournalTimerDigits-Regular.ttf'], CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
+    info = dict(UIAppFonts=['JournalTimerDigits-Regular.ttf', 'RobotoFlex.ttf'], CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
                 CFBundlePackageType='XPC!', CFBundleExecutable='$(EXECUTABLE_NAME)',
                 CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion='6.0',
                 CFBundleShortVersionString='$(FLUTTER_BUILD_NAME)', CFBundleVersion='$(FLUTTER_BUILD_NUMBER)',

@@ -1,6 +1,14 @@
 # Journal · Penpot
 
-## Текущий экспорт · 1.1.1-beta.18+94
+## Текущий экспорт · 1.1.1-beta.19
+
+[Скачать атлас beta.19](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/Journal-1.1.1-beta.19.penpot) · [Каталог сцен](STATES.md) · [Нативные проверки виджетов](https://github.com/eugggeneee/journal/actions/runs/50753959248)
+
+В атласе 40 страниц. На страницах 28–38 обновлены 3 392 нативных кадра виджетов iOS и Android и редактируемые компоненты на странице 34. Таймер использует Journal Timer Digits, подписи и расписание — Roboto Flex. Слоты времени выровнены и не меняют ширину при смене состояния. Кадры остальных экранов сохранены из beta.18 и более ранних проверок. [Съёмка приложения beta.18](https://github.com/eugggeneee/journal/actions/runs/50744762468).
+
+Откройте файл в Penpot через **Import files** без распаковки. SHA-256: `0eb25fcc24d70623bb892b744ce1940746fdcfa26012d9a6f8d527d4df147509`. Архив и содержимое сверены; живой импорт в редактор не проверялся.
+
+## Архив · 1.1.1-beta.18+94
 
 [Скачать атлас beta.18](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/Journal-1.1.1-beta.18.penpot) · [Каталог сцен](STATES.md) · [Код сборки 94](https://github.com/eugggeneee/journal/tree/cad63372748baaf0b2eb7b75f0cf03ede17feb77) · [Приложение](https://github.com/eugggeneee/journal/actions/runs/50744762468) · [Виджеты](https://github.com/eugggeneee/journal/actions/runs/50744767226)
 
