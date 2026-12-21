@@ -8,6 +8,7 @@
   const title = get("title"), source = get("source"), svg = get("svg"), edges = get("edges");
   const map = new Map(), adjacent = new Map();
   const canvas = get("canvas"), mapView = get("map"), legend = get("legend");
+  const gestureButton = get("gestures");
   let graphLinks = [], points = new Map(), domainOrder = [];
   const domains = [
     ["Интерфейс", ["lib/ui/"], "#284eb9", "#94adff"],
@@ -56,6 +57,7 @@
   let width=960,height=760;
   const camera={x:width/2,y:height/2,k:1}, gestures=new Map();
   let bounds=null, baseScale=1, hover=null, frame=0, moved=false, pinch=null, legendTheme=null;
+  let gestureMode = false;
 
   function layoutGraph() {
     layoutStatus.textContent="Рассчитываю расположение узлов…";
@@ -87,7 +89,7 @@
       domainOrder=[...new Set(areas)].sort((a,b)=>a-b);
       bounds=data.bounds;
       legendTheme=null;
-      for(const name of ["zoom-in","zoom-out","fit","center"])get(name).disabled=false;
+      for(const name of ["zoom-in","zoom-out","fit","center","gestures"])get(name).disabled=false;
       layoutStatus.textContent=`Карта готова: ${nodes.length} узлов и ${graphLinks.length} связей.`;
       canvas.dataset.layout="ready";
       resize(true);
@@ -234,9 +236,31 @@
     tooltip.style.top=`${event.clientY-box.top+12}px`;tooltip.hidden=false;
   }
   const span=()=>{const [a,b]=gestures.values();return a&&b?{d:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2}:null;};
+  function setGestureMode(enabled) {
+    gestureMode = enabled;
+    mapView.dataset.gestureMode = enabled ? "on" : "off";
+    gestureButton.setAttribute("aria-pressed", String(enabled));
+    const pointers = [...gestures.keys()];
+    gestures.clear();
+    pinch = null;
+    moved = false;
+    for (const id of pointers) {
+      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    }
+    hideTip();
+    paintGraph();
+  }
+  gestureButton.addEventListener("click", () => setGestureMode(!gestureMode));
+  mapView.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !gestureMode) return;
+    event.preventDefault();
+    setGestureMode(false);
+    gestureButton.focus({preventScroll:true});
+  });
+  const canDrag = event => gestureMode || event.pointerType === "mouse";
   canvas.addEventListener("pointerdown",event=>{
     if(!bounds || event.button!==0)return;
-    canvas.setPointerCapture(event.pointerId);
+    if(canDrag(event)) canvas.setPointerCapture(event.pointerId);
     if(!gestures.size)moved=false;
     const at=screen(event);
     gestures.set(event.pointerId,{...at,startX:at.x,startY:at.y});
@@ -249,6 +273,10 @@
     const at=screen(event), before=gestures.get(event.pointerId);
     if(before){
       gestures.set(event.pointerId,{...before,...at});
+      if (!canDrag(event)) {
+        moved ||= Math.hypot(at.x-before.startX,at.y-before.startY)>4;
+        return;
+      }
       const next=span();
       if(next && pinch){
         if(pinch.d>1 && next.d>1)zoom(next.d/pinch.d,pinch);
@@ -276,7 +304,7 @@
   canvas.addEventListener("lostpointercapture",event=>release(event,false));
   canvas.addEventListener("pointerleave",()=>{hideTip();paintGraph();});
   canvas.addEventListener("wheel",event=>{
-    if(!bounds || (!event.ctrlKey && document.activeElement!==canvas))return;
+    if (!bounds || !gestureMode || !event.ctrlKey) return;
     event.preventDefault();hideTip();zoom(Math.exp(-event.deltaY*.0017),screen(event));
   },{passive:false});
   canvas.addEventListener("keydown",event=>{
@@ -398,6 +426,7 @@
 
   start.hidden = false;
   start.addEventListener("click", async () => {
+    const openedFromStart = document.activeElement === start;
     start.disabled = true;
     status.textContent = "Загружаю граф Graphify…";
     try {
@@ -421,9 +450,13 @@
       layoutGraph();
       mapView.hidden = false;
       view.hidden = false;
+      const focusStillHere = [start, document.body].includes(document.activeElement);
       start.hidden = true;
       filter();
-      canvas.focus({preventScroll:true});
+      if (openedFromStart && focusStillHere) {
+        const heading = mapView.getClientRects().length ? get("map-heading") : title;
+        heading.focus({preventScroll:true});
+      }
     } catch {
       status.textContent = "Не удалось открыть снимок. Попробуйте ещё раз или скачайте архив.";
       start.disabled = false;

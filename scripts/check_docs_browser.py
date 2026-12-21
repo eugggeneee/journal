@@ -409,6 +409,112 @@ def check_controls(driver, base, shots):
     print("Search + keyboard, retained light/dark theme, reduced motion, section navigation")
 
 
+def check_graph_gestures(driver):
+    canvas = "[data-graph-canvas]"
+    toggle = "[data-graph-gestures]"
+
+    def stage_center():
+        return driver.js("""
+            const canvas = document.querySelector(arguments[0]);
+            canvas.scrollIntoView({block:'center', behavior:'instant'});
+            const rect = canvas.getBoundingClientRect();
+            return [Math.round(rect.left + rect.width/2), Math.round(rect.top + rect.height/2)];
+        """, canvas)
+
+    def click(selector):
+        # Wait for the browser's native fling to finish before scrolling a toolbar
+        # button into the viewport; it can otherwise move under the sticky header.
+        previous_y, still_frames = None, 0
+
+        def settled():
+            nonlocal previous_y, still_frames
+            y = driver.js("return window.scrollY")
+            still_frames = still_frames + 1 if y == previous_y else 0
+            previous_y = y
+            return still_frames >= 3
+
+        wait_for(settled, "Page scroll did not settle before using the graph toolbar")
+        driver.js("document.querySelector(arguments[0]).scrollIntoView({block:'center', behavior:'instant'})",
+                  selector)
+        driver.click(selector)
+
+    def state():
+        return driver.js("""
+            return [window.scrollY, document.querySelector('[data-graph-zoom-value]').textContent];
+        """)
+
+    def wheel(x, y, dy, modifiers=0):
+        driver.cdp("Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y,
+                   deltaX=0, deltaY=dy, modifiers=modifiers)
+
+    def touch(points, kind):
+        driver.cdp("Input.dispatchTouchEvent", type=kind, touchPoints=[
+            {"x": x, "y": y, "id": index} for index, (x, y) in enumerate(points)
+        ])
+
+    def swipe(x, y):
+        touch([(x, y)], "touchStart")
+        for delta in (24, 48, 72, 96):
+            touch([(x, y - delta)], "touchMove")
+        touch([], "touchEnd")
+
+    # A real click makes the canvas the focused element, as it does when a map node is selected.
+    click("[data-graph-center]")
+    x, y = stage_center()
+    for kind in ("mousePressed", "mouseReleased"):
+        driver.cdp("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
+    require(driver.js("return document.activeElement.matches(arguments[0])", canvas),
+            "Desktop gesture test did not focus the graph canvas")
+    y0, zoom0 = state()
+    wheel(x, y, 122)
+    wait_for(lambda: state()[0] > y0 + 10, "A focused graph swallowed normal desktop scrolling")
+    require(state()[1] == zoom0, "A normal scroll changed desktop graph zoom")
+
+    click(toggle)
+    click("[data-graph-fit]")
+    x, y = stage_center()
+    y0, _ = state()
+    wheel(x, y, -150, modifiers=2)
+    wait_for(lambda: int(state()[1][:-1]) > 100, "Ctrl+wheel did not zoom in graph mode")
+    require(abs(state()[0] - y0) <= 1, "Graph zoom scrolled the page")
+    driver.press(canvas, "")
+    require(driver.js("""
+        const toggle = document.querySelector(arguments[0]);
+        return toggle.getAttribute("aria-pressed") === "false" && document.activeElement === toggle;
+    """, toggle), "Escape did not leave graph mode and return focus to its toggle")
+
+    driver.viewport(390, 844)
+    x, y = stage_center()
+    y0, zoom0 = state()
+    swipe(x, y)
+    wait_for(lambda: state()[0] > y0 + 20, "A phone-size touch swipe over the graph did not scroll the page")
+    require(state()[1] == zoom0, "A normal touch swipe changed graph zoom")
+
+    click(toggle)
+    click("[data-graph-fit]")
+    x, y = stage_center()
+    y0, _ = state()
+    before = driver.js("return document.querySelector(arguments[0]).toDataURL()", canvas)
+    swipe(x, y)
+    wait_for(lambda: driver.js("return document.querySelector(arguments[0]).toDataURL() !== arguments[1]",
+                               canvas, before), "Touch drag did not move the graph in gesture mode")
+    require(abs(state()[0] - y0) <= 1 and state()[1] == "100%", "Touch drag scrolled or zoomed the page")
+    touch([(x - 24, y), (x + 24, y)], "touchStart")
+    for delta in (32, 40, 52):
+        touch([(x - delta, y), (x + delta, y)], "touchMove")
+    touch([], "touchEnd")
+    wait_for(lambda: int(state()[1][:-1]) > 100, "Touch pinch did not zoom in graph mode")
+    require(abs(state()[0] - y0) <= 1, "Touch pinch scrolled the page")
+
+    click(toggle)
+    x, y = stage_center()
+    y0, zoom0 = state()
+    swipe(x, y)
+    wait_for(lambda: state()[0] > y0 + 20, "Turning off graph mode did not restore native scrolling")
+    require(state()[1] == zoom0, "Turning off graph mode did not preserve the camera")
+    print("Graphify wheel and touch scrolling, opt-in pan/pinch, Escape and camera retention")
+
+
 def check_atlas_and_graph(driver, base, shots):
     driver.viewport(390, 844)
     driver.goto(base)
@@ -510,6 +616,7 @@ def check_atlas_and_graph(driver, base, shots):
         const options = document.querySelector('[data-graph-select]').options;
         return Array.from(options).some(option => option.value === 'file:lib/main.dart');
     """), "Graphify search did not return the application entry file")
+    check_graph_gestures(driver)
     driver.viewport(390, 844)
     check_size(driver, 390, 844, "Full Graphify explorer")
     print("Frameless atlas, Dart dependency graph and full Graphify")

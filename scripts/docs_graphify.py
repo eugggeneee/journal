@@ -139,7 +139,7 @@ def graphify_markup(root_url: str, repository: str, meta: dict) -> str:
   <button type="button" class="graphify-start" data-graph-start hidden>Открыть обозреватель</button>
   <p class="graphify-status" data-graph-status role="status"></p>
   <div class="graphify-map" data-graph-map hidden>
-    <h3>Карта всего графа</h3>
+    <h3 data-graph-map-heading tabindex="-1">Карта всего графа</h3>
     <p>Показаны все {meta['nodes']} узлов и {meta['links']} связей. Цвет различает области исходников.
       Для разбора направления и типа связи выберите узел на карте или в списке ниже.</p>
     <div class="graphify-map-tools" role="group" aria-label="Управление картой">
@@ -148,7 +148,9 @@ def graphify_markup(root_url: str, repository: str, meta: dict) -> str:
       <button type="button" data-graph-zoom-in aria-label="Увеличить карту" disabled>+</button>
       <button type="button" data-graph-fit disabled>Весь граф</button>
       <button type="button" data-graph-center aria-label="Показать выбранный узел в центре" disabled>К узлу</button>
+      <button type="button" data-graph-gestures aria-pressed="false" aria-describedby="graphify-gestures-help" disabled>Жесты карты</button>
     </div>
+    <p id="graphify-gestures-help">Проведите по карте, чтобы прокрутить страницу. Включите «Жесты карты», чтобы двигать её пальцем и менять масштаб щипком.</p>
     <div class="graphify-stage">
       <canvas width="960" height="760" data-graph-canvas tabindex="0"
               aria-label="Карта связей: стрелки перемещают, плюс и минус масштабируют, Home показывает весь граф, Enter приближает выбранный узел. Полный текстовый список ниже."></canvas>
