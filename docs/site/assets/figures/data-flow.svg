@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="352" viewBox="0 0 960 352" role="img" aria-labelledby="title summary">
+  <title id="title">Что переносит резервная копия Journal</title>
+  <desc id="summary">В экспортируемый JSON входят оценки, пропуски, пометки, задания и основные настройки дневника. Кэш расписания, параметры виджетов, правила напоминаний и история проверок остаются на устройстве. Текущий формат экспорта — 3, предел файла — 8 МиБ.</desc>
+  <style>
+    svg { --canvas:#f0f1f8; --copy:#dce4ff; --local:#f8e6bc; --chip:#263a86; --on-chip:#fff; --ink:#1f2947; --local-ink:#382d16 }
+    @media (prefers-color-scheme:dark) { svg { --canvas:#252938; --copy:#344373; --local:#524123; --chip:#dce4ff; --on-chip:#13234f; --ink:#eff2ff; --local-ink:#ffebc5 } }
+    text { font-family:"Segoe UI",Roboto,Arial,sans-serif; fill:var(--ink) }
+    .heading { font-size:43px; font-weight:750 }
+    .label { font-size:35px; font-weight:540 }
+    .chip { font-size:33px; font-weight:650; fill:var(--on-chip) }
+    .local text { fill:var(--local-ink) }
+  </style>
+  <rect width="960" height="352" rx="35" fill="var(--canvas)"/>
+  <path d="M54 23h333l69 68v210a28 28 0 0 1-28 28H54a31 31 0 0 1-31-31V54a31 31 0 0 1 31-31Z" fill="var(--copy)"/>
+  <path d="M387 23v39a29 29 0 0 0 29 29h40Z" fill="var(--chip)" opacity=".18"/>
+  <rect x="483" y="23" width="454" height="306" rx="45" fill="var(--local)"/>
+  <text class="heading" x="52" y="85">В копии JSON</text>
+  <g class="label">
+    <text x="77" y="140">Оценки и пропуски</text>
+    <text x="77" y="191">Пометки и задания</text>
+    <text x="77" y="242">Базовые настройки</text>
+    <path d="M51 130h12m-12 51h12m-12 51h12" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <rect x="46" y="264" width="375" height="49" rx="24.5" fill="var(--chip)"/>
+  <text x="233.5" y="300" text-anchor="middle" class="chip">Формат 3 · до 8 МиБ</text>
+  <g class="local">
+    <text class="heading" x="514" y="85">Только локально</text>
+    <g class="label">
+      <text x="543" y="140">Кэш расписания</text>
+      <text x="543" y="191">Параметры виджетов</text>
+      <text x="543" y="242">Правила сигналов</text>
+      <text x="543" y="293">История проверок</text>
+      <path d="M517 130h12m-12 51h12m-12 51h12m-12 51h12" stroke="var(--local-ink)" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+</svg>

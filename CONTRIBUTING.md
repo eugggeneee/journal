@@ -23,6 +23,26 @@
    ```
 8. Закоммитить по [docs/COMMITS.md](docs/COMMITS.md) и открыть pull request.
 
+## Проверка документации
+
+1. Определите, какое действие, ограничение или команда изменились. Обновите соответствующие страницы в `docs/handbook/` в том же PR. Если поведение не изменилось, примените [порядок обоснованного пересмотра](docs/handbook/reference/maintenance.md), а не косметическую правку текста.
+2. Если изменились вычисляемые данные, выполните `python3 scripts/docs_sync.py --write`, просмотрите diff и включите его в PR. Не редактируйте генерируемую страницу вручную.
+3. Из корня репозитория в виртуальном окружении Python выполните:
+
+   ```bash
+   python3 -m pip install --require-hashes -r docs/site/requirements.txt
+   python3 scripts/docs_sync.py --check
+   python3 scripts/docs_sync.py --check --base origin/main
+   python3 -m unittest discover -s scripts -p 'docs_sync_*test.py'
+   python3 -m unittest discover -s test/project -p 'docs_*_test.py'
+   preview="$(mktemp -d)"
+   python3 scripts/build_docs.py --output "$preview/docs"
+   python3 -m http.server 8000 --bind 127.0.0.1 --directory "$preview"
+   ```
+
+   Для сравнения с `origin/main` нужна актуальная копия базовой ветки. Проверьте результат по адресу `http://localhost:8000/docs/`: изменённую страницу, ссылки и общий сценарий со смартфона или узкого окна. Отмечайте в PR только действительно выполненные проверки. Готовый HTML не коммитьте.
+4. После слияния в `main` GitHub Actions собирает [сайт](https://eugggeneee.github.io/journal/docs/) и сохраняет [источник AltStore](https://eugggeneee.github.io/journal/altstore.json) в том же артефакте. При ошибке сборки новая версия не отправляется в Pages. Публикация документации не создаёт тег приложения.
+
 ## Правила
 
 - Flutter закреплён в `.fvmrc`, зависимости приложения — в корневом `pubspec.lock`. При осознанном обновлении проверяйте оба файла в PR; CI использует `flutter pub get --enforce-lockfile`.

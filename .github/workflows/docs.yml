@@ -1,0 +1,93 @@
+name: Документация Journal
+
+# PR проверяются без прав публикации. Для расписания и стабильных релизов
+# altstore-feed.yml вызывает тот же сборщик: Pages заменяет весь сайт целиком.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journal-pages-${{ github.event_name == 'pull_request' && github.ref || 'production' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GIT_LFS_SKIP_SMUDGE: '1'
+
+jobs:
+  verify:
+    name: Проверка документации
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # На PR проверяем merge-ref, а не только ветку автора. На событиях
+          # существующего источника AltStore нужны текущие документы из main.
+          ref: ${{ (github.event_name == 'release' || github.event_name == 'schedule') && 'main' || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - name: Установить закреплённые зависимости сборщика
+        run: python3 -m pip install --require-hashes -r docs/site/requirements.txt
+      - name: Сверить справочник с кодом и проверить затронутые разделы
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: |
+          set -euo pipefail
+          args=(--check)
+          if [[ -n "$BASE_SHA" && "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            args+=(--base "$BASE_SHA")
+          fi
+          python3 scripts/docs_sync.py "${args[@]}"
+      - name: Тесты справочника, сайта и стабильного источника AltStore
+        run: |
+          python3 -m unittest discover -s scripts -p 'docs_sync_*test.py'
+          python3 -m unittest discover -s test/project -p 'docs_*_test.py'
+          python3 -m unittest discover -s test/project -p altstore_feed_test.py
+      - name: Собрать сайт в подкаталоге docs
+        run: |
+          python3 scripts/build_docs.py --output "$RUNNER_TEMP/public/docs"
+          test -s "$RUNNER_TEMP/public/docs/index.html"
+      - name: Добавить отдельный, проверенный источник AltStore
+        if: github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+        run: |
+          set -euo pipefail
+          python3 scripts/release/altstore_feed.py "$RUNNER_TEMP/altstore-source"
+          test "$(find "$RUNNER_TEMP/altstore-source" -mindepth 1 -maxdepth 1 -printf '%f\n')" = altstore.json
+          install -m 0644 "$RUNNER_TEMP/altstore-source/altstore.json" "$RUNNER_TEMP/public/altstore.json"
+          python3 -m json.tool "$RUNNER_TEMP/public/altstore.json" > /dev/null
+          test -s "$RUNNER_TEMP/public/docs/index.html"
+          test -z "$(find "$RUNNER_TEMP/public" -type l -print -quit)"
+      - name: Упаковать только публичные файлы Pages
+        if: github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/public
+
+  deploy:
+    name: Публикация сайта и источника AltStore
+    if: github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: https://eugggeneee.github.io/journal/docs/
+    steps:
+      - name: Опубликовать проверенный артефакт
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

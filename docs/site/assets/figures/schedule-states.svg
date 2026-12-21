@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="398" viewBox="0 0 960 398" role="img" aria-labelledby="title summary">
+  <title id="title">Как Journal показывает результат загрузки расписания</title>
+  <desc id="summary">Если на проверенную дату найдены пары, отображается расписание дня. При сбое и наличии кэша отображаются сохранённые пары. При подтверждённом отсутствии публикации для текущего или будущего дня без сохранённых пар возможный выходной появляется с 13:30, выходной — с 16:00 предыдущего дня по Минску. Воскресенье обрабатывается отдельно.</desc>
+  <style>
+    svg { --canvas:#f0f1f8; --ink:#1f2947; --green:#d9eee2; --blue:#dce4ff; --rose:#f7dce9; --arrow:#465483; --on-rose:#4a263d }
+    @media (prefers-color-scheme:dark) { svg { --canvas:#252938; --ink:#f1eeff; --green:#2d5042; --blue:#344373; --rose:#57384b; --arrow:#c0ccff; --on-rose:#fbdfec } }
+    text { font-family:"Segoe UI",Roboto,Arial,sans-serif; fill:var(--ink) }
+    .head { font-size:34px; font-weight:600 }
+    .label { font-size:37px; font-weight:700 }
+    .note { font-size:32px; font-weight:550 }
+    .link { fill:none; stroke:var(--arrow); stroke-width:4; stroke-linecap:round; stroke-linejoin:round }
+  </style>
+  <rect width="960" height="398" rx="35" fill="var(--canvas)"/>
+  <text class="head" x="49" y="55">Результат проверки</text>
+  <text class="head" x="520" y="55">Что в приложении</text>
+  <g class="label">
+    <rect x="24" y="77" width="912" height="65" rx="32.5" fill="var(--green)"/>
+    <text x="49" y="122">Пары найдены</text>
+    <text x="520" y="122">Расписание дня</text>
+    <rect x="24" y="151" width="912" height="65" rx="32.5" fill="var(--blue)"/>
+    <text x="49" y="196">Ошибка + кэш</text>
+    <text x="520" y="196">Сохранённые пары</text>
+  </g>
+  <rect x="24" y="225" width="912" height="109" rx="32" fill="var(--rose)"/>
+  <text class="label" x="49" y="272" style="fill:var(--on-rose)">Публикации нет</text>
+  <text class="note" x="49" y="309" style="fill:var(--on-rose)">Подтверждено*</text>
+  <g class="note" style="fill:var(--on-rose)">
+    <text x="520" y="268">13:30 · Возможен</text>
+    <text x="520" y="309">16:00 · Выходной</text>
+  </g>
+  <path class="link" d="M439 110h46m-12-11 12 11-12 11m-34 63h46m-12-11 12 11-12 11m-34 85h46m-12-11 12 11-12 11"/>
+  <text class="note" x="49" y="373">* Без пар в кэше. Время накануне по Минску.</text>
+</svg>

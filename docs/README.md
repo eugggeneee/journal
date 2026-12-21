@@ -1,5 +1,7 @@
 # Карта Journal
 
+[Сайт документации](https://eugggeneee.github.io/journal/docs/) · [Руководство в репозитории](handbook/README.md) · [Как обновлять документацию](handbook/reference/maintenance.md)
+
 | Задача | Где искать |
 |---|---|
 | Запустить приложение | [Настройка Flutter](../README.md#разработка), [правила участия](../CONTRIBUTING.md) |

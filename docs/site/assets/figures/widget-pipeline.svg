@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ru" width="960" height="308" viewBox="0 0 960 308" role="img" aria-labelledby="title description">
+  <title id="title">От данных Journal к системному виджету</title>
+  <desc id="description">Flutter рассчитывает снимок. WidgetSync передаёт его через метод-канал. На iOS рисует WidgetKit, на Android — RemoteViews. Это не снимок интерфейса Flutter.</desc>
+  <rect x="1" y="1" width="958" height="306" rx="40" fill="#eef0f9" stroke="#d7dbea" stroke-width="2"/>
+  <g stroke="#4c5780" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M296 154h46m-15-14 15 14-15 14"/>
+    <path d="M614 154h27q20 0 20-20V91h27m-13-13 13 13-13 13"/>
+    <path d="M641 154q20 0 20 20v43h27m-13-13 13 13-13 13"/>
+  </g>
+  <rect x="25" y="25" width="264" height="258" rx="36" fill="#dce4ff"/>
+  <path d="M362 25h219q24 0 24 24v210q0 24-24 24H362q-15 0-15-15V40q0-15 15-15Z" fill="#f1ddf0"/>
+  <path d="M720 25h181q34 0 34 34v74q0 14-14 14H720q-22 0-22-22V47q0-22 22-22Z" fill="#142b68"/>
+  <path d="M720 161h201q14 0 14 14v74q0 34-34 34H720q-22 0-22-22v-78q0-22 22-22Z" fill="#d6ebde"/>
+  <g fill="none" stroke="#304cad" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M126 70h56a13 13 0 0 1 13 13v47a13 13 0 0 1-13 13h-56a13 13 0 0 1-13-13V83a13 13 0 0 1 13-13Z"/>
+    <path d="M113 92h82m-62-29v14m42-14v14m-44 34h12m10 0h18m-40 14h25"/>
+    <circle cx="173" cy="125" r="2" fill="#304cad"/>
+  </g>
+  <g fill="none" stroke="#633657" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M442 119h36a22 22 0 0 0 22-22V74m-12 12 12-12 12 12"/>
+    <path d="M452 126v9m-18-22v22m-18-9v9m99-25h10m-5-5v10"/>
+  </g>
+  <g text-anchor="middle" font-family="Arial, sans-serif">
+    <g fill="#172958">
+      <text x="157" y="198" font-size="40" font-weight="700">Снимок</text>
+      <text x="157" y="239" font-size="33">Flutter</text>
+    </g>
+    <g fill="#47243e">
+      <text x="476" y="198" font-size="40" font-weight="700">Передача</text>
+      <text x="476" y="239" font-size="32">Метод-канал</text>
+    </g>
+    <g fill="#fff">
+      <text x="816" y="80" font-size="38" font-weight="700">iOS</text>
+      <text x="816" y="118" font-size="33">WidgetKit</text>
+    </g>
+    <g fill="#163a2c">
+      <text x="816" y="216" font-size="38" font-weight="700">Android</text>
+      <text x="816" y="254" font-size="32">RemoteViews</text>
+    </g>
+  </g>
+</svg>
