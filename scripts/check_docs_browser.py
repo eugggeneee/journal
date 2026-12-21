@@ -370,6 +370,44 @@ def check_controls(driver, base, shots):
     print("Search + keyboard, retained light/dark theme, reduced motion, section navigation")
 
 
+def check_atlas_and_graph(driver, base, shots):
+    driver.viewport(390, 844)
+    driver.goto(base)
+    driver.click(".home-intro .secondary-button")
+    require(driver.url().startswith(base + "reference/screen-atlas/"), "Home did not open the screen atlas")
+    check_size(driver, 390, 844, "Screen atlas")
+    require(driver.js("""
+        const app = document.querySelectorAll('#atlas-app-frames figure');
+        const widgets = document.querySelectorAll('#atlas-widget-frames figure');
+        return app.length >= 30 && widgets.length >= 10 &&
+          [...app, ...widgets].every(frame => {
+            const img = frame.querySelector('img');
+            return img && img.loading === 'lazy' && img.parentElement.href === img.src
+              && frame.querySelector('figcaption strong').textContent.length > 0;
+          });
+    """), "The atlas lacks local full-size, captioned and lazy-loaded captures")
+    driver.click('.atlas-jump a[href="#atlas-app-frames"]')
+    require(wait_for(lambda: driver.js("""
+        const img = document.querySelector('#atlas-app-frames img');
+        return img.complete && img.naturalWidth > 0;
+    """), "Atlas preview did not load"), "Atlas preview is missing")
+    capture(driver, shots, "journal-atlas-mobile.png")
+
+    driver.goto(base + "reference/repository-map/")
+    check_size(driver, 390, 844, "Dependency graph")
+    require(driver.js("return !!document.querySelector('.dependency-graph svg')"), "Dependency graph SVG missing")
+    driver.click(".graph-layer summary")
+    driver.click(".graph-layer[open] .graph-file summary")
+    require(driver.js("""
+        const file = document.querySelector('.graph-file[open]');
+        return !!file && !!document.querySelector('.dependency-graph a[href*="/blob/"]');
+    """), "Dependency graph details did not disclose source links")
+    check_size(driver, 390, 844, "Expanded dependency graph")
+    driver.viewport(1440, 900)
+    driver.js("document.querySelector('.dependency-graph').scrollIntoView()")
+    capture(driver, shots, "journal-graph-desktop.png")
+    print("Real-image atlas and revision-built dependency graph")
+
 def check_without_javascript(driver, base):
     driver.viewport(390, 844)
     driver.goto(base)
@@ -404,6 +442,7 @@ def main():
         with browser(endpoint, args.chrome, args.screenshot_dir) as driver:
             check_home(driver, base, args.screenshot_dir)
             check_controls(driver, base, args.screenshot_dir)
+            check_atlas_and_graph(driver, base, args.screenshot_dir)
         with browser(endpoint, args.chrome, args.screenshot_dir, javascript=False) as driver:
             check_without_javascript(driver, base)
 

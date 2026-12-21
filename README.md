@@ -11,6 +11,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 <p>
   <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.0"><img src="docs/readme/stable.svg" alt="Стабильная версия 1.1.0"></a>
   <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.19"><img src="docs/readme/beta.svg" alt="Бета-версия 1.1.1-beta.19"></a>
+  <a href="https://eugggeneee.github.io/journal/docs/"><img src="docs/readme/documentation.svg" alt="Документация"></a>
 </p>
 <!-- release-badges:end -->
 
@@ -19,7 +20,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 > [!NOTE]
 > Неофициальное приложение. Расписание берётся с общедоступной страницы сайта колледжа и может отличаться от актуального.
 
-[Документация Journal](https://eugggeneee.github.io/journal/docs/) · [Тексты в репозитории](docs/handbook/README.md)
+[Исходники документации](docs/handbook/README.md)
 
 ## Возможности
 

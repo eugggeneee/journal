@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[2]
 START = '<!-- release-badges:start -->'
 END = '<!-- release-badges:end -->'
+DOCUMENTATION_URL = 'https://eugggeneee.github.io/journal/docs/'
 STABLE = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+(?:\.a[1-9][0-9]*)?')
 BETA = re.compile(r'v([0-9]+)\.([0-9]+)\.([0-9]+)-beta\.([1-9][0-9]*)')
 MAX_BADGE_WIDTH = 250
@@ -186,6 +187,9 @@ def readme_block(repository: str, tags: dict[str, str]) -> str:
         version = versions[channel]
         name = 'Стабильная версия' if channel == 'stable' else 'Бета-версия'
         lines.append(f'  <a href="https://github.com/{repository}/releases/tag/{tag}"><img src="docs/readme/{channel}.svg" alt="{name} {version}"></a>')
+    if stack:
+        lines.append('  <br>')
+    lines.append(f'  <a href="{DOCUMENTATION_URL}"><img src="docs/readme/documentation.svg" alt="Документация"></a>')
     return '\n'.join([*lines, '</p>', END])
 
 

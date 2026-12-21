@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ru" width="920" height="446" viewBox="0 0 920 446" role="img" aria-labelledby="title description">
+  <title id="title">Ручное обновление расписания из виджета</title>
+  <desc id="description">Домашняя кнопка обновления запускает App Intent на iOS или WorkManager на Android. Устаревший запрос не применяется, если изменилась дата или область обновления. Экран блокировки запрос не запускает.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto-start-reverse"><path d="M1 1l5 3-5 3" fill="none" stroke="#50618c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <rect x="1" y="1" width="918" height="444" rx="38" fill="#eff1fa" stroke="#d7dbea" stroke-width="2"/>
+  <g fill="none" stroke="#50618c" stroke-width="4" marker-end="url(#arrow)">
+    <path d="M460 100v20H235v27"/>
+    <path d="M460 100v20h225v27"/>
+    <path d="M235 241v20h225v28"/>
+    <path d="M685 241v20H460v28"/>
+  </g>
+  <rect x="237" y="24" width="446" height="76" rx="38" fill="#dce4ff"/>
+  <path d="M72 152h346q22 0 22 22v45q0 22-22 22H72q-34 0-34-34v-21q0-34 34-34Z" fill="#efdff0"/>
+  <path d="M502 152h347q34 0 34 34v21q0 34-34 34H502q-22 0-22-22v-45q0-22 22-22Z" fill="#d6ebde"/>
+  <rect x="159" y="294" width="602" height="72" rx="26" fill="#182b5c"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle" fill="#172958">
+    <text x="460" y="72" font-size="29" font-weight="700">Нажатие «Обновить»</text>
+    <text x="239" y="188" font-size="30" font-weight="700" fill="#482744">iOS · App Intent</text>
+    <text x="239" y="220" font-size="23" fill="#482744">Проверяет дату виджета</text>
+    <text x="681" y="188" font-size="30" font-weight="700" fill="#17392c">Android · WorkManager</text>
+    <text x="681" y="220" font-size="23" fill="#17392c">Отдельная задача на дату</text>
+    <text x="460" y="339" font-size="27" font-weight="700" fill="#fff">Проверка результата и перерисовка</text>
+    <text x="460" y="411" font-size="23">На экране блокировки сетевой кнопки нет</text>
+  </g>
+</svg>
