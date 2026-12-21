@@ -10,11 +10,12 @@
   <link rel="stylesheet" href="${root}assets/site.css">
   <script src="${root}assets/site.js" defer></script>
 </head>
-<body>
+<body$body_class>
   <a class="skip-link" href="#content">Перейти к содержанию</a>
   <header class="topbar">
-    <button class="icon-button menu-button" type="button" data-menu-toggle aria-controls="journal-navigation" aria-expanded="false" aria-label="Открыть навигацию">$menu_icon</button>
+    $menu_control
     <a class="brand" href="$root"><img src="${root}assets/journal.png" alt="" width="34" height="34"><span>Journal</span></a>
+    <button class="icon-button theme-button" type="button" data-theme-toggle aria-label="Переключить тему">$theme_icon</button>
     <div class="search" role="search">
       <label class="sr-only" for="journal-search">Поиск по документации</label>
       $search_icon
@@ -22,13 +23,8 @@
       <kbd aria-hidden="true">/</kbd>
       <div id="journal-results" class="search-results" data-results hidden></div>
     </div>
-    <button class="icon-button theme-button" type="button" data-theme-toggle aria-label="Переключить тему">$theme_icon</button>
   </header>
-  <div class="layout">
-    <nav class="rail" id="journal-navigation" aria-label="Разделы документации">$navigation</nav>
-    <main class="content" id="content" tabindex="-1">$main</main>
-    $toc
-  </div>
+  $body
   <footer class="footer"><p>Journal · $version</p><p><a href="$repository">GitHub</a> <a href="$source">Исходник этой страницы</a> <a href="$repository/issues">Сообщить об ошибке</a></p></footer>
 </body>
 </html>
