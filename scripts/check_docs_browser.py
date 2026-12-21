@@ -453,6 +453,15 @@ def check_atlas_and_graph(driver, base, shots):
 
     driver.goto(base + "reference/repository-map/")
     check_size(driver, 390, 844, "Dependency graph")
+    require(driver.js(r"""
+        const panel = document.querySelector('.repo-structure');
+        const cards = panel?.querySelectorAll('.repo-card');
+        const links = Array.from(panel?.querySelectorAll('a[href]') || []);
+        return cards?.length >= 7 && links.some(a => /\/tree\/[a-f0-9]{40}\/lib$/.test(a.pathname)) &&
+            links.some(a => /\/blob\/[a-f0-9]{40}\/README\.md$/.test(a.pathname)) &&
+            document.querySelector('.repo-jump a[href="#graphify-title"]');
+    """), "Live structure must expose pinned folders, root files and a separate Graphify jump")
+
     require(driver.js("return !!document.querySelector('.dependency-graph svg')"), "Dependency graph SVG missing")
     driver.click(".graph-layer summary")
     driver.click(".graph-layer[open] .graph-file summary")
