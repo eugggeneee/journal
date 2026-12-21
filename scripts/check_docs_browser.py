@@ -475,7 +475,16 @@ def check_atlas_and_graph(driver, base, shots):
         return alpha.some((value, index) => index % 4 === 3 && value > 0) &&
           !document.querySelector('[data-graph-view]').hidden;
     """), "Full Graphify map and explorer did not load"), "Full graph unavailable")
-    driver.js("document.querySelector('#graphify-title').scrollIntoView()")
+    driver.js("document.querySelector('.graphify-map').scrollIntoView()")
+    require(driver.js("""
+        const map = document.querySelector('.graphify-map');
+        const stage = document.querySelector('.graphify-stage');
+        const chip = document.querySelector('[data-graph-zoom-value]');
+        return [map, stage].every(el => getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          getComputedStyle(el).backgroundImage === 'none') &&
+          getComputedStyle(chip).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+          Number.parseFloat(getComputedStyle(chip).borderTopLeftRadius) >= 20;
+    """), "Graph must be transparent and the zoom value must be a tonal chip")
     capture(driver, shots, "journal-full-graphify.png")
     driver.click("[data-graph-zoom-in]")
     require(wait_for(lambda: driver.js("""

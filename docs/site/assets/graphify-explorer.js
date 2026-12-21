@@ -10,13 +10,13 @@
   const canvas = get("canvas"), mapView = get("map"), legend = get("legend");
   let graphLinks = [], points = new Map(), domainOrder = [];
   const domains = [
-    ["Интерфейс", ["lib/ui/"], "#4265ca", "#a9bcff"],
-    ["Правила и данные", ["lib/logic/", "lib/data/", "lib/core/", "lib/main.dart"], "#087a78", "#75dfd4"],
-    ["Нативная часть", ["scripts/widgets/", "scripts/icons/", "android/", "ios/"], "#9b4b73", "#ffacd2"],
-    ["Проверки", ["test/", "scripts/acceptance/"], "#805e08", "#ffd77d"],
-    ["Документация", ["docs/", "README.md", "CONTRIBUTING.md", "CHANGELOG.md"], "#6745a3", "#d4b8ff"],
-    ["Сборка и инструменты", ["scripts/", ".github/", ".agents/", "graphify/"], "#565f86", "#b8c5f6"],
-    ["Ресурсы и остальное", [""], "#934826", "#f7b990"],
+    ["Интерфейс", ["lib/ui/"], "#284eb9", "#94adff"],
+    ["Правила и данные", ["lib/logic/", "lib/data/", "lib/core/", "lib/main.dart"], "#087262", "#53e1c5"],
+    ["Нативная часть", ["scripts/widgets/", "scripts/icons/", "android/", "ios/"], "#a62864", "#ff92c2"],
+    ["Проверки", ["test/", "scripts/acceptance/"], "#8b5500", "#ffd166"],
+    ["Документация", ["docs/", "README.md", "CONTRIBUTING.md", "CHANGELOG.md"], "#6a37b2", "#c7a1ff"],
+    ["Сборка и инструменты", ["scripts/", ".github/", ".agents/", "graphify/"], "#08658d", "#7ddaff"],
+    ["Ресурсы и остальное", [""], "#a64324", "#ffab7b"],
   ];
   const pageSize = 40, svgNS = "http://www.w3.org/2000/svg";
   let nodes = [], filtered = [], positions = new Map(), page = 0, selected = null;
@@ -55,7 +55,7 @@
   const context = canvas.getContext("2d"), tooltip=get("tooltip"), layoutStatus=get("layout-status");
   let width=960,height=760;
   const camera={x:width/2,y:height/2,k:1}, gestures=new Map();
-  let bounds=null, baseScale=1, hover=null, frame=0, moved=false, pinch=null;
+  let bounds=null, baseScale=1, hover=null, frame=0, moved=false, pinch=null, legendTheme=null;
 
   function layoutGraph() {
     layoutStatus.textContent="Рассчитываю расположение узлов…";
@@ -86,11 +86,7 @@
       points=new Map(nodes.map((node,i)=>[node.id,{x:data.pos[i*2],y:data.pos[i*2+1],area:areas[i],file:node.id.startsWith("file:"),weight:adjacent.get(node.id)?.length||0}]));
       domainOrder=[...new Set(areas)].sort((a,b)=>a-b);
       bounds=data.bounds;
-      legend.replaceChildren(...domainOrder.map(area=>{
-        const key=document.createElement("li"),dot=document.createElement("span");
-        dot.style.backgroundColor=domains[area][3];key.append(dot,domains[area][0]);
-        return key;
-      }));
+      legendTheme=null;
       for(const name of ["zoom-in","zoom-out","fit","center"])get(name).disabled=false;
       layoutStatus.textContent=`Карта готова: ${nodes.length} узлов и ${graphLinks.length} связей.`;
       canvas.dataset.layout="ready";
@@ -143,24 +139,35 @@
       const c=context;
       get("zoom-value").textContent=`${Math.round(camera.k/baseScale*100)}%`;
       const style=getComputedStyle(canvas);
+      const rootStyle=getComputedStyle(document.documentElement);
+      const dark=rootStyle.colorScheme.includes("dark");
       const color=(key,fallback)=>style.getPropertyValue(key).trim()||fallback;
+      const areaColor=area=>domains[area][dark?3:2];
+      if(legendTheme!==dark){
+        legendTheme=dark;
+        legend.replaceChildren(...domainOrder.map(area=>{
+          const key=document.createElement("li"),dot=document.createElement("span");
+          dot.style.backgroundColor=areaColor(area);key.append(dot,domains[area][0]);
+          return key;
+        }));
+      }
       const scale=Math.min(window.devicePixelRatio||1,2);
       const w=Math.round(width*scale), h=Math.round(height*scale);
       if(canvas.width!==w || canvas.height!==h){canvas.width=w;canvas.height=h;}
       c.setTransform(scale,0,0,scale,0,0);
       c.clearRect(0,0,width,height);
       c.translate(camera.x,camera.y);c.scale(camera.k,camera.k);
-      c.strokeStyle=color("--graph-edge","#8c94ad");
-      c.globalAlpha=.22; c.lineWidth=.67/camera.k; c.beginPath();
+      c.strokeStyle=color("--graph-edge",dark?"#9aaed6":"#52658f");
+      c.globalAlpha=dark ? .24 : .19; c.lineWidth=.72/camera.k; c.beginPath();
       for(const edge of graphLinks){
         const a=points.get(edge.source),b=points.get(edge.target);
         c.moveTo(a.x,a.y);
         if(edge.source===edge.target)c.arc(a.x+2,a.y,2,Math.PI,3*Math.PI);
         else c.lineTo(b.x,b.y);
       }
-      c.stroke();c.globalAlpha=.85;
+      c.stroke();c.globalAlpha=.95;
       for(const area of domainOrder){
-        c.fillStyle=domains[area][3];c.beginPath();
+        c.fillStyle=areaColor(area);c.beginPath();
         for(const p of points.values())if(p.area===area){
           const radius=Math.min(3.65,(p.file?1.9:1.04)+Math.sqrt(p.weight)*.14)/Math.pow(camera.k,.28);
           c.moveTo(p.x+radius,p.y);c.arc(p.x,p.y,radius,0,2*Math.PI);
@@ -169,16 +176,31 @@
       }
       const active=points.get(hover||selected);
       if(active){
-        c.globalAlpha=1;
-        c.strokeStyle=color("--graph-selected","#d3ddff");c.lineWidth=1.5/camera.k;
+        c.globalAlpha=.78;
+        c.strokeStyle=areaColor(active.area);c.lineWidth=1.6/camera.k;
         c.beginPath();
         for(const edge of adjacent.get(hover||selected)||[]){
           const b=points.get(edge.id);c.moveTo(active.x,active.y);c.lineTo(b.x,b.y);
         }
-        c.stroke();c.beginPath();c.arc(active.x,active.y,6/camera.k,0,2*Math.PI);c.stroke();
-        const label=svgLabel(map.get(hover||selected).label,38);
-        c.fillStyle=color("--graph-node-label","#ecedf4");c.font=`600 ${14/camera.k}px system-ui,sans-serif`;
-        c.fillText(label,active.x+10/camera.k,active.y-9/camera.k);
+        c.stroke();
+        c.globalAlpha=1;
+        c.strokeStyle=color("--graph-selected",dark?"#ebefff":"#1c2a66");c.lineWidth=1.9/camera.k;
+        c.beginPath();c.arc(active.x,active.y,6/camera.k,0,2*Math.PI);c.stroke();
+        if(!hover){
+          const label=svgLabel(map.get(selected).label,38);
+          c.font=`650 ${14/camera.k}px system-ui,sans-serif`;
+          const textWidth=c.measureText(label).width;
+          const sx=active.x*camera.k+camera.x, sy=active.y*camera.k+camera.y;
+          if(sx>=0 && sx<=width && sy>=0 && sy<=height){
+            const tx=Math.max((6-camera.x)/camera.k,Math.min(active.x+10/camera.k,(width-6-camera.x)/camera.k-textWidth));
+            const ty=Math.max((16-camera.y)/camera.k,active.y-9/camera.k);
+            c.lineJoin="round";c.lineWidth=3.5/camera.k;
+            c.strokeStyle=rootStyle.getPropertyValue("--bg").trim() || (dark?"#161821":"#f9f9ff");
+            c.strokeText(label,tx,ty);
+            c.fillStyle=color("--graph-node-label",dark?"#f1f3ff":"#20274c");
+            c.fillText(label,tx,ty);
+          }
+        }
       }
     });
   }

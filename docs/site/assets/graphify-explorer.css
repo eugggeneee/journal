@@ -244,3 +244,75 @@
   color:var(--quiet);
   font-size:.82rem;
 }
+
+/* The map is artwork on the page, not another padded surface. Its canvas
+   inherits the handbook theme; only explicit controls receive a fill. */
+.graphify-explorer {
+  --graph-edge:#5b6391;
+  --graph-selected:#2446cc;
+  --graph-node-label:#151d42;
+  --graph-ring:var(--focus);
+}
+:root[data-theme="dark"] .graphify-explorer {
+  --graph-edge:#8995cb;
+  --graph-selected:#dde5ff;
+  --graph-node-label:#eff2ff;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) .graphify-explorer {
+    --graph-edge:#8995cb;
+    --graph-selected:#dde5ff;
+    --graph-node-label:#eff2ff;
+  }
+}
+.graphify-map,
+.graphify-stage {
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.graphify-map { padding-inline:0 }
+.graphify-stage { color:var(--graph-node-label); color-scheme:inherit }
+.graphify-map h3,
+.graphify-map > p:not(.graphify-layout-status),
+.graphify-map .graphify-layout-status { margin-inline:0 }
+.graphify-explorer .graphify-map-tools button { background:var(--low) }
+.graphify-map .graphify-legend {
+  padding-inline:0;
+  border-radius:0;
+  background:transparent;
+  color:var(--quiet);
+}
+.graphify-legend span { border:0 }
+.graphify-tooltip {
+  border-color:var(--outline);
+  background:var(--surface);
+  color:var(--ink);
+}
+
+/* The read-only zoom value sits visually between its two adjacent actions.
+   It is an output, so the Tab order still passes only through the buttons. */
+.graphify-map-tools [data-graph-zoom-out] { order:-3 }
+.graphify-map-tools [data-graph-zoom-value] {
+  order:-2;
+  display:inline-grid;
+  place-items:center;
+  min-inline-size:3.3rem;
+  min-block-size:2.75rem;
+  padding-inline:.55rem;
+  border-radius:999px;
+  background:var(--primary-soft);
+  color:var(--on-soft);
+  font-size:.84rem;
+  font-weight:690;
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+  white-space:nowrap;
+}
+.graphify-map-tools [data-graph-zoom-in] { order:-1 }
+.graphify-map-tools:has([data-graph-zoom-out]:disabled):has([data-graph-zoom-in]:disabled)
+[data-graph-zoom-value] {
+  background:var(--low);
+  color:var(--quiet);
+}

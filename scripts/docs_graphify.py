@@ -1,6 +1,7 @@
 """Publish the full repository Graphify data for the exact handbook revision."""
 from __future__ import annotations
 
+import argparse
 import gzip
 import hashlib
 import importlib.util
@@ -10,7 +11,9 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from urllib.error import URLError
 from urllib.parse import quote
+from urllib.request import urlopen
 
 # Load the generator by path: scripts/widgets/project.py also imports as "project".
 _graph_spec = importlib.util.spec_from_file_location(
@@ -22,6 +25,7 @@ project_graph = importlib.util.module_from_spec(_graph_spec)
 _graph_spec.loader.exec_module(project_graph)
 
 PINNED_GRAPHIFY = "graphifyy 0.9.122"
+LIVE_GRAPH_META = "https://eugggeneee.github.io/journal/docs/assets/graphify/snapshot-meta.json"
 
 
 def digest(data: bytes):
@@ -50,6 +54,29 @@ def read_snapshot(root: Path):
         return None
 
 
+def public_graph(data: dict) -> dict:
+    # Publish only the already verified shape; never pass the generator's raw
+    # extraction/cache, repository tree manifest or machine-local paths to Pages.
+    return {"nodes": [{key: value for key, value in n.items() if key in
+                        {"id", "label", "file_type", "source_file", "source_location"}}
+                       for n in data["nodes"]],
+             "links": [{key: e[key] for key in ("source", "target", "relation")} for e in data["links"]]}
+
+
+def equivalent_live_snapshot(root: Path, revision: str, live: dict) -> bool:
+    """Only skip a repeat deploy if both the source tree and public graph match."""
+    if not isinstance(live, dict) or live.get("treeMatches") is not True:
+        return False
+    snapshot = read_snapshot(root)
+    if not snapshot:
+        return False
+    info, graph = snapshot
+    files = project_graph.inventory(revision)
+    return (info["files"] == files and info.get("tool") == live.get("tool") == PINNED_GRAPHIFY
+            and info["treeSHA256"] == live.get("treeSha256")
+            and digest(project_graph.encode(public_graph(graph))) == live.get("jsonSha256"))
+
+
 def publish_graphify(root: Path, output: Path, revision: str, *, strict: bool = False):
     """Reuse only an identical verified tree, or generate from the requested Git tree."""
     files = project_graph.inventory(revision)
@@ -72,12 +99,7 @@ def publish_graphify(root: Path, output: Path, revision: str, *, strict: bool = 
     else:
         raise RuntimeError("No verifiable Graphify snapshot; install graphifyy==0.9.122 to generate one")
 
-    # Publish only the already verified shape; never pass the generator's raw
-    # extraction/cache, repository tree manifest or machine-local paths to Pages.
-    graph = {"nodes": [{key: value for key, value in n.items() if key in
-                        {"id", "label", "file_type", "source_file", "source_location"}}
-                       for n in data["nodes"]],
-             "links": [{key: e[key] for key in ("source", "target", "relation")} for e in data["links"]]}
+    graph = public_graph(data)
     project_graph.validate(graph, files if equivalent else info["files"])
     meta = {"revision": revision, "graphRevision": info["commit"], "treeMatches": equivalent,
             "graphDate": info.get("date", ""), "tool": info.get("tool", PINNED_GRAPHIFY),
@@ -86,6 +108,7 @@ def publish_graphify(root: Path, output: Path, revision: str, *, strict: bool = 
     folder.mkdir(parents=True, exist_ok=True)
     public = project_graph.encode(graph)
     packed = gzip.compress(public, compresslevel=9, mtime=0)
+    meta["treeSha256"] = digest(project_graph.encode(files if equivalent else info["files"]))
     meta["sha256"] = digest(packed)
     meta["jsonSha256"] = digest(public)
     (folder / "snapshot.json").write_bytes(public)
@@ -121,8 +144,8 @@ def graphify_markup(root_url: str, repository: str, meta: dict) -> str:
       Для разбора направления и типа связи выберите узел на карте или в списке ниже.</p>
     <div class="graphify-map-tools" role="group" aria-label="Управление картой">
       <button type="button" data-graph-zoom-out aria-label="Уменьшить карту" disabled>−</button>
-      <button type="button" data-graph-zoom-in aria-label="Увеличить карту" disabled>+</button>
       <output data-graph-zoom-value aria-label="Масштаб карты">100%</output>
+      <button type="button" data-graph-zoom-in aria-label="Увеличить карту" disabled>+</button>
       <button type="button" data-graph-fit disabled>Весь граф</button>
       <button type="button" data-graph-center aria-label="Показать выбранный узел в центре" disabled>К узлу</button>
     </div>
@@ -157,3 +180,24 @@ def graphify_markup(root_url: str, repository: str, meta: dict) -> str:
 <link rel="stylesheet" href="{root}assets/graphify-explorer.css?v={escape(meta["revision"], quote=True)}">
 <script src="{root}assets/graphify-explorer.js?v={escape(meta["revision"], quote=True)}" defer></script>
 '''
+
+
+def check_live():
+    parser = argparse.ArgumentParser(description="Сравнить новый снимок с опубликованным Graphify")
+    parser.add_argument("--check-live", metavar="COMMIT", required=True)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[1]
+    from time import time_ns
+    try:
+        # Use the known public metadata only; an unavailable or stale response
+        # can never stop a new build.
+        with urlopen(f"{LIVE_GRAPH_META}?run={time_ns()}", timeout=8) as response:
+            meta = json.loads(response.read(16384))
+        matching = equivalent_live_snapshot(root, args.check_live, meta)
+    except (OSError, URLError, ValueError, TypeError, subprocess.SubprocessError):
+        matching = False
+    print("true" if matching else "false")
+
+
+if __name__ == "__main__":
+    check_live()
