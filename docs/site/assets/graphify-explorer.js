@@ -10,13 +10,13 @@
   const canvas = get("canvas"), mapView = get("map"), legend = get("legend");
   let graphLinks = [], points = new Map(), domainOrder = [];
   const domains = [
-    ["Интерфейс", ["lib/ui/"], "#4265ca", "#a9bcff"],
-    ["Правила и данные", ["lib/logic/", "lib/data/", "lib/core/", "lib/main.dart"], "#087a78", "#75dfd4"],
-    ["Нативная часть", ["scripts/widgets/", "scripts/icons/", "android/", "ios/"], "#9b4b73", "#ffacd2"],
-    ["Проверки", ["test/", "scripts/acceptance/"], "#805e08", "#ffd77d"],
-    ["Документация", ["docs/", "README.md", "CONTRIBUTING.md", "CHANGELOG.md"], "#6745a3", "#d4b8ff"],
-    ["Сборка и инструменты", ["scripts/", ".github/", ".agents/", "graphify/"], "#565f86", "#b8c5f6"],
-    ["Ресурсы и остальное", [""], "#934826", "#f7b990"],
+    ["Интерфейс", ["lib/ui/"], "#284eb9", "#94adff"],
+    ["Правила и данные", ["lib/logic/", "lib/data/", "lib/core/", "lib/main.dart"], "#087262", "#53e1c5"],
+    ["Нативная часть", ["scripts/widgets/", "scripts/icons/", "android/", "ios/"], "#a62864", "#ff92c2"],
+    ["Проверки", ["test/", "scripts/acceptance/"], "#8b5500", "#ffd166"],
+    ["Документация", ["docs/", "README.md", "CONTRIBUTING.md", "CHANGELOG.md"], "#6a37b2", "#c7a1ff"],
+    ["Сборка и инструменты", ["scripts/", ".github/", ".agents/", "graphify/"], "#08658d", "#7ddaff"],
+    ["Ресурсы и остальное", [""], "#a64324", "#ffab7b"],
   ];
   const pageSize = 40, svgNS = "http://www.w3.org/2000/svg";
   let nodes = [], filtered = [], positions = new Map(), page = 0, selected = null;
@@ -52,106 +52,255 @@
     svgNode("text", {x: 320, y: 225, "text-anchor": "middle", class: "graph-center-label"}, svgLabel(node.label, 22));
   }
 
+  const context = canvas.getContext("2d"), tooltip=get("tooltip"), layoutStatus=get("layout-status");
+  let width=960,height=760;
+  const camera={x:width/2,y:height/2,k:1}, gestures=new Map();
+  let bounds=null, baseScale=1, hover=null, frame=0, moved=false, pinch=null, legendTheme=null;
+
   function layoutGraph() {
-    const groups = domains.map(() => []);
-    for (const node of nodes) {
-      const area = domains.findIndex(([, prefixes]) =>
-        prefixes.some(prefix => (node.source_file || "").startsWith(prefix)));
-      groups[area].push(node);
+    layoutStatus.textContent="Рассчитываю расположение узлов…";
+    if (!context || typeof Worker !== "function") {
+      layoutStatus.textContent="Карта недоступна в этом браузере. Ниже работает поиск по всем узлам.";
+      return;
     }
-    const scale = Math.PI * 2 / Math.max(nodes.length, 1);
-    let at = -Math.PI / 2;
-    points = new Map();
-    domainOrder = [];
-    groups.forEach((group, area) => {
-      if (!group.length) return;
-      domainOrder.push(area);
-      const span = scale * group.length;
-      const gap = Math.min(.025, span * .12);
-      group.sort((a, b) => String(a.source_file).localeCompare(String(b.source_file)) || a.id.localeCompare(b.id));
-      group.forEach((node, i) => {
-        const angle = at + gap + (span - 2 * gap) * (i + .5) / group.length;
-        const hash = [...node.id].reduce((n, ch) => Math.imul(n ^ ch.codePointAt(0), 16777619) >>> 0, 2166136261);
-        const radial = (hash % 1009) / 1009;
-        const radius = 112 + Math.sqrt(radial) * 241;
-        points.set(node.id, {x: 480 + Math.cos(angle) * radius * 1.24,
-          y: 380 + Math.sin(angle) * radius, area, file: node.id.startsWith("file:")});
-      });
-      at += span;
-    });
+    const ids=new Map(nodes.map((node,i)=>[node.id,i]));
+    const areas=Uint32Array.from(nodes,node=>domains.findIndex(([,prefixes])=>prefixes.some(prefix=>(node.source_file||"").startsWith(prefix))));
+    const salt=Uint32Array.from(nodes,node=>[...node.id].reduce((n,c)=>Math.imul(n^c.codePointAt(0),16777619)>>>0,2166136261));
+    const links=new Uint32Array(graphLinks.length*2);
+    for(const [i,e] of graphLinks.entries()){links[i*2]=ids.get(e.source); links[i*2+1]=ids.get(e.target);}
+    let worker;
+    try {
+      const url=new URL(explorer.dataset.worker,document.baseURI);
+      worker=new Worker(url);
+    } catch { layoutStatus.textContent="Не удалось открыть карту. Поиск по узлам доступен ниже."; return; }
+    const fail=()=>{
+      worker.terminate();
+      layoutStatus.textContent="Не удалось рассчитать карту. Поиск по узлам доступен ниже.";
+    };
+    const timer=setTimeout(fail,15000);
+    worker.addEventListener("error",()=>{clearTimeout(timer);fail();});
+    worker.addEventListener("message",({data})=>{
+      clearTimeout(timer);
+      worker.terminate();
+      if(data.pos.length!==nodes.length*2 || !data.bounds.every(Number.isFinite)){fail();return;}
+      points=new Map(nodes.map((node,i)=>[node.id,{x:data.pos[i*2],y:data.pos[i*2+1],area:areas[i],file:node.id.startsWith("file:"),weight:adjacent.get(node.id)?.length||0}]));
+      domainOrder=[...new Set(areas)].sort((a,b)=>a-b);
+      bounds=data.bounds;
+      legendTheme=null;
+      for(const name of ["zoom-in","zoom-out","fit","center"])get(name).disabled=false;
+      layoutStatus.textContent=`Карта готова: ${nodes.length} узлов и ${graphLinks.length} связей.`;
+      canvas.dataset.layout="ready";
+      resize(true);
+    },{once:true});
+    worker.postMessage({areas,edges:links,salt},[links.buffer,salt.buffer]);
+  }
+
+  function fittingScale() {
+    const [x0,y0,x1,y1]=bounds;
+    const margin=Math.min(105,Math.max(28,Math.min(width,height)*.13));
+    return Math.min((width-margin)/Math.max(x1-x0,1),(height-margin)/Math.max(y1-y0,1));
+  }
+
+  function resize(force=false){
+    const box=canvas.getBoundingClientRect();
+    if(!bounds || !box.width || !box.height)return;
+    if(!force && box.width===width && box.height===height)return;
+    const wx=(width/2-camera.x)/camera.k, wy=(height/2-camera.y)/camera.k;
+    const relative=camera.k/baseScale;
+    width=box.width; height=box.height;
+    if(force || Math.abs(relative-1)<.01){fit();return;}
+    baseScale=fittingScale();camera.k=baseScale*relative;
+    camera.x=width/2-wx*camera.k;camera.y=height/2-wy*camera.k;
+    hideTip();paintGraph();
+  }
+
+  function fit() {
+    if(!bounds)return;
+    const [x0,y0,x1,y1]=bounds;
+    baseScale=fittingScale();
+    camera.k=baseScale;
+    camera.x=width/2-(x0+x1)/2*camera.k;
+    camera.y=height/2-(y0+y1)/2*camera.k;
+    hideTip();paintGraph();
+  }
+
+  function centerNode() {
+    const p=points.get(selected);
+    if(!p)return;
+    camera.k=Math.max(camera.k,baseScale*2.7);
+    camera.x=width/2-p.x*camera.k; camera.y=height/2-p.y*camera.k;
+    hideTip();paintGraph();
   }
 
   function paintGraph() {
-    if (mapView.hidden || !points.size) return;
-    const c = canvas.getContext("2d");
-    if (!c) return;
-    const style = getComputedStyle(document.documentElement);
-    const color = key => style.getPropertyValue(key).trim();
-    const night = style.colorScheme === "dark";
-    const scale = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.round(960 * scale), h = Math.round(760 * scale);
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    c.setTransform(scale, 0, 0, scale, 0, 0);
-    c.clearRect(0, 0, 960, 760);
-    c.globalAlpha = night ? .15 : .12;
-    c.strokeStyle = color("--primary");
-    c.lineWidth = .55;
-    c.beginPath();
-    for (const edge of graphLinks) {
-      const a = points.get(edge.source), b = points.get(edge.target);
-      c.moveTo(a.x, a.y);
-      if (a.x === b.x && a.y === b.y) c.arc(a.x + 1.4, a.y, 1.4, Math.PI, 3 * Math.PI);
-      else c.lineTo(b.x, b.y);
-    }
-    c.stroke();
-    c.globalAlpha = 1;
-    for (const area of domainOrder) {
-      c.fillStyle = domains[area][night ? 3 : 2];
-      c.beginPath();
-      for (const point of points.values()) if (point.area === area) {
-        const radius = point.file ? 1.75 : 1.15;
-        c.moveTo(point.x + radius, point.y);
-        c.arc(point.x, point.y, radius, 0, 2 * Math.PI);
+    if(frame || mapView.hidden || !points.size)return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;
+      const c=context;
+      get("zoom-value").textContent=`${Math.round(camera.k/baseScale*100)}%`;
+      const style=getComputedStyle(canvas);
+      const rootStyle=getComputedStyle(document.documentElement);
+      const dark=rootStyle.colorScheme.includes("dark");
+      const color=(key,fallback)=>style.getPropertyValue(key).trim()||fallback;
+      const areaColor=area=>domains[area][dark?3:2];
+      if(legendTheme!==dark){
+        legendTheme=dark;
+        legend.replaceChildren(...domainOrder.map(area=>{
+          const key=document.createElement("li"),dot=document.createElement("span");
+          dot.style.backgroundColor=areaColor(area);key.append(dot,domains[area][0]);
+          return key;
+        }));
       }
-      c.fill();
-    }
-    const current = points.get(selected);
-    if (current) {
-      c.strokeStyle = color("--ink");
-      c.lineWidth = 2.2;
-      c.beginPath();
-      c.arc(current.x, current.y, 5.2, 0, 2 * Math.PI);
-      c.stroke();
-    }
-    legend.replaceChildren(...domainOrder.map(area => {
-      const key = document.createElement("li"), dot = document.createElement("span");
-      dot.style.backgroundColor = domains[area][night ? 3 : 2];
-      key.append(dot, domains[area][0]);
-      return key;
-    }));
+      const scale=Math.min(window.devicePixelRatio||1,2);
+      const w=Math.round(width*scale), h=Math.round(height*scale);
+      if(canvas.width!==w || canvas.height!==h){canvas.width=w;canvas.height=h;}
+      c.setTransform(scale,0,0,scale,0,0);
+      c.clearRect(0,0,width,height);
+      c.translate(camera.x,camera.y);c.scale(camera.k,camera.k);
+      c.strokeStyle=color("--graph-edge",dark?"#9aaed6":"#52658f");
+      c.globalAlpha=dark ? .24 : .19; c.lineWidth=.72/camera.k; c.beginPath();
+      for(const edge of graphLinks){
+        const a=points.get(edge.source),b=points.get(edge.target);
+        c.moveTo(a.x,a.y);
+        if(edge.source===edge.target)c.arc(a.x+2,a.y,2,Math.PI,3*Math.PI);
+        else c.lineTo(b.x,b.y);
+      }
+      c.stroke();c.globalAlpha=.95;
+      for(const area of domainOrder){
+        c.fillStyle=areaColor(area);c.beginPath();
+        for(const p of points.values())if(p.area===area){
+          const radius=Math.min(3.65,(p.file?1.9:1.04)+Math.sqrt(p.weight)*.14)/Math.pow(camera.k,.28);
+          c.moveTo(p.x+radius,p.y);c.arc(p.x,p.y,radius,0,2*Math.PI);
+        }
+        c.fill();
+      }
+      const active=points.get(hover||selected);
+      if(active){
+        c.globalAlpha=.78;
+        c.strokeStyle=areaColor(active.area);c.lineWidth=1.6/camera.k;
+        c.beginPath();
+        for(const edge of adjacent.get(hover||selected)||[]){
+          const b=points.get(edge.id);c.moveTo(active.x,active.y);c.lineTo(b.x,b.y);
+        }
+        c.stroke();
+        c.globalAlpha=1;
+        c.strokeStyle=color("--graph-selected",dark?"#ebefff":"#1c2a66");c.lineWidth=1.9/camera.k;
+        c.beginPath();c.arc(active.x,active.y,6/camera.k,0,2*Math.PI);c.stroke();
+        if(!hover){
+          const label=svgLabel(map.get(selected).label,38);
+          c.font=`650 ${14/camera.k}px system-ui,sans-serif`;
+          const textWidth=c.measureText(label).width;
+          const sx=active.x*camera.k+camera.x, sy=active.y*camera.k+camera.y;
+          if(sx>=0 && sx<=width && sy>=0 && sy<=height){
+            const tx=Math.max((6-camera.x)/camera.k,Math.min(active.x+10/camera.k,(width-6-camera.x)/camera.k-textWidth));
+            const ty=Math.max((16-camera.y)/camera.k,active.y-9/camera.k);
+            c.lineJoin="round";c.lineWidth=3.5/camera.k;
+            c.strokeStyle=rootStyle.getPropertyValue("--bg").trim() || (dark?"#161821":"#f9f9ff");
+            c.strokeText(label,tx,ty);
+            c.fillStyle=color("--graph-node-label",dark?"#f1f3ff":"#20274c");
+            c.fillText(label,tx,ty);
+          }
+        }
+      }
+    });
   }
 
-  function chooseOnMap(event) {
-    const box = canvas.getBoundingClientRect();
-    const x = (event.clientX - box.left) * 960 / box.width;
-    const y = (event.clientY - box.top) * 760 / box.height;
-    let id = null, best = Math.pow(15 * 960 / box.width, 2);
-    for (const [key, point] of points) {
-      const d = (point.x - x) ** 2 + (point.y - y) ** 2;
-      if (d < best) { id = key; best = d; }
-    }
-    if (id) reveal(id);
+  function screen(event) {
+    const box=canvas.getBoundingClientRect();
+    return {x:(event.clientX-box.left)*width/box.width,y:(event.clientY-box.top)*height/box.height};
   }
+  function zoom(factor,at={x:width/2,y:height/2}) {
+    if(!bounds)return;
+    if(document.activeElement!==canvas) hideTip();
+    const k=camera.k, next=Math.min(baseScale*20,Math.max(baseScale*.38,k*factor));
+    camera.x=at.x-(at.x-camera.x)*next/k; camera.y=at.y-(at.y-camera.y)*next/k; camera.k=next;
+    paintGraph();
+  }
+  function closest(at,radius) {
+    const wx=(at.x-camera.x)/camera.k,wy=(at.y-camera.y)/camera.k;
+    let id=null,best=(radius/camera.k)**2;
+    for(const [key,p] of points){
+      const d=(p.x-wx)**2+(p.y-wy)**2;
+      if(d<best){id=key;best=d;}
+    }
+    return id;
+  }
+  function hideTip(){hover=null;tooltip.hidden=true;}
+  function showTip(id,event){
+    if(!id){hideTip();return;}
+    const box=canvas.getBoundingClientRect();
+    hover=id;tooltip.textContent=map.get(id).label;
+    tooltip.style.left=`${Math.max(4,Math.min(box.width-150,event.clientX-box.left+10))}px`;
+    tooltip.style.top=`${event.clientY-box.top+12}px`;tooltip.hidden=false;
+  }
+  const span=()=>{const [a,b]=gestures.values();return a&&b?{d:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2}:null;};
+  canvas.addEventListener("pointerdown",event=>{
+    if(!bounds || event.button!==0)return;
+    canvas.setPointerCapture(event.pointerId);
+    if(!gestures.size)moved=false;
+    const at=screen(event);
+    gestures.set(event.pointerId,{...at,startX:at.x,startY:at.y});
+    pinch=span();
+    if(pinch)moved=true;
+    hideTip();paintGraph();
+  });
+  canvas.addEventListener("pointermove",event=>{
+    if(!bounds)return;
+    const at=screen(event), before=gestures.get(event.pointerId);
+    if(before){
+      gestures.set(event.pointerId,{...before,...at});
+      const next=span();
+      if(next && pinch){
+        if(pinch.d>1 && next.d>1)zoom(next.d/pinch.d,pinch);
+        camera.x+=next.x-pinch.x;camera.y+=next.y-pinch.y;pinch=next;
+      }else if(!next){
+        moved ||= Math.hypot(at.x-before.startX,at.y-before.startY)>4;
+        if(moved){camera.x+=at.x-before.x;camera.y+=at.y-before.y;}
+      }
+      hideTip();paintGraph();
+    }else if(event.pointerType==="mouse"){
+      const id=closest(at,11);
+      if(id!==hover){showTip(id,event);paintGraph();}
+    }
+  });
+  function release(event,allowSelect){
+    if(!gestures.has(event.pointerId))return;
+    if(allowSelect&&!moved){
+      const id=closest(screen(event),event.pointerType==="touch"?22:13);
+      if(id){ reveal(id,false);canvas.focus({preventScroll:true}); }
+    }
+    gestures.delete(event.pointerId);pinch=span();
+  }
+  canvas.addEventListener("pointerup",event=>release(event,true));
+  canvas.addEventListener("pointercancel",event=>release(event,false));
+  canvas.addEventListener("lostpointercapture",event=>release(event,false));
+  canvas.addEventListener("pointerleave",()=>{hideTip();paintGraph();});
+  canvas.addEventListener("wheel",event=>{
+    if(!bounds || (!event.ctrlKey && document.activeElement!==canvas))return;
+    event.preventDefault();hideTip();zoom(Math.exp(-event.deltaY*.0017),screen(event));
+  },{passive:false});
+  canvas.addEventListener("keydown",event=>{
+    if(!bounds)return;
+    const dir={ArrowLeft:[38,0],ArrowRight:[-38,0],ArrowUp:[0,38],ArrowDown:[0,-38]}[event.key];
+    if(dir){camera.x+=dir[0];camera.y+=dir[1];paintGraph();}
+    else if(event.key==="+" || event.key==="=")zoom(1.25);
+    else if(event.key==="-")zoom(.8);
+    else if(event.key==="Home")fit();
+    else if(event.key==="Enter")centerNode();
+    else return;
+    event.preventDefault();
+  });
+  get("zoom-in").addEventListener("click",()=>zoom(1.25));
+  get("zoom-out").addEventListener("click",()=>zoom(.8));
+  get("fit").addEventListener("click",fit);
+  get("center").addEventListener("click",centerNode);
 
-  function reveal(id) {
+  function reveal(id, focus=true) {
     selected = id;
     if (!positions.has(id)) { field.value = ""; filter(); }
     page = Math.floor(positions.get(id) / pageSize);
     updatePage();
-    title.focus();
+    if(focus)title.focus();
   }
 
   function choose(id, focus = false) {
@@ -218,21 +367,33 @@
   }
 
   async function local(path) {
-    const response = await fetch(explorer.dataset.root + path, {credentials: "same-origin"});
+    const url = new URL(explorer.dataset.root + path, document.baseURI);
+    url.searchParams.set("v", explorer.dataset.jsonHash);
+    const response = await fetch(url, {credentials: "same-origin"});
     if (!response.ok) throw new Error("Graphify snapshot unavailable");
     return response;
+  }
+
+  async function decodeGraph(response) {
+    const bytes = await response.arrayBuffer();
+    if (globalThis.crypto?.subtle) {
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      const hex = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+      if (hex !== explorer.dataset.jsonHash) throw new Error("Graphify snapshot digest mismatch");
+    }
+    return JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes));
   }
 
   async function fetchGraph() {
     if (typeof DecompressionStream === "function") {
       try {
         const response = await local("snapshot.json.gz");
-        return await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json();
+        return await decodeGraph(new Response(response.body.pipeThrough(new DecompressionStream("gzip"))));
       } catch {
         // Some hosts or browsers transparently decode gzip; use the plain mirror.
       }
     }
-    return (await local("snapshot.json")).json();
+    return decodeGraph(await local("snapshot.json"));
   }
 
   start.hidden = false;
@@ -262,13 +423,14 @@
       view.hidden = false;
       start.hidden = true;
       filter();
-      field.focus();
+      canvas.focus({preventScroll:true});
     } catch {
       status.textContent = "Не удалось открыть снимок. Попробуйте ещё раз или скачайте архив.";
       start.disabled = false;
     }
   });
-  canvas.addEventListener("click", chooseOnMap);
+  if(typeof ResizeObserver==="function")new ResizeObserver(()=>resize()).observe(canvas);
+  else window.addEventListener("resize",()=>resize());
   const cssChange = new MutationObserver(paintGraph);
   cssChange.observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintGraph);

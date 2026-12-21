@@ -7,6 +7,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Граф проекта"]
+    types: [completed]
+    branches: [main]
   workflow_call:
 
 permissions:
@@ -21,26 +25,46 @@ env:
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_run' || (github.repository == 'eugggeneee/journal' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
     name: Проверка документации
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      revision: ${{ steps.site_revision.outputs.revision }}
+      unchanged: ${{ steps.graph_refresh.outputs.unchanged }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # На PR проверяем merge-ref, а не только ветку автора. На событиях
           # существующего источника AltStore нужны текущие документы из main.
-          ref: ${{ (github.event_name == 'release' || github.event_name == 'schedule') && 'main' || github.sha }}
+          ref: ${{ (github.event_name == 'release' || github.event_name == 'schedule' || github.event_name == 'workflow_run') && 'main' || github.sha }}
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+      - name: Зафиксировать коммит сайта
+        id: site_revision
+        run: printf 'revision=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Проверить уже опубликованный снимок Graphify
+        id: graph_refresh
+        if: github.event_name == 'workflow_run'
+        env:
+          SOURCE_REVISION: ${{ steps.site_revision.outputs.revision }}
+        run: |
+          set -euo pipefail
+          unchanged="$(python3 scripts/docs_graphify.py --check-live "$SOURCE_REVISION")"
+          printf 'unchanged=%s\n' "$unchanged" >> "$GITHUB_OUTPUT"
+          if [[ "$unchanged" == "true" ]]; then echo "На сайте уже то же дерево и тот же граф."; fi
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: steps.graph_refresh.outputs.unchanged != 'true'
         with:
           python-version: '3.13'
       - name: Установить закреплённые зависимости сборщика
+        if: steps.graph_refresh.outputs.unchanged != 'true'
         run: python3 -m pip install --require-hashes -r docs/site/requirements.txt
       - name: Сверить справочник с кодом и проверить затронутые разделы
+        if: steps.graph_refresh.outputs.unchanged != 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
@@ -51,19 +75,23 @@ jobs:
           fi
           python3 scripts/docs_sync.py "${args[@]}"
       - name: Тесты справочника, сайта и стабильного источника AltStore
+        if: steps.graph_refresh.outputs.unchanged != 'true'
         run: |
           python3 -m unittest discover -s scripts -p 'docs_sync_*test.py'
           python3 -m unittest discover -s test/project -p 'docs_*_test.py'
           python3 -m unittest discover -s test/project -p altstore_feed_test.py
       - name: Установить Graphify и библиотеку оригинальных мокапов
+        if: steps.graph_refresh.outputs.unchanged != 'true'
         run: python3 -m pip install graphifyy==0.9.122 -r scripts/screenshots/requirements.txt
       - name: Собрать сайт и полный граф в подкаталоге docs
+        if: steps.graph_refresh.outputs.unchanged != 'true'
         env:
           JOURNAL_DOCS_GRAPH_STRICT: "1"
         run: |
           python3 scripts/build_docs.py --output "$RUNNER_TEMP/public/docs"
           test -s "$RUNNER_TEMP/public/docs/index.html"
       - name: Проверить сайт в Chrome на четырёх размерах экрана
+        if: steps.graph_refresh.outputs.unchanged != 'true'
         id: browser
         run: |
           python3 scripts/check_docs_browser.py --site "$RUNNER_TEMP/public/docs" \
@@ -77,7 +105,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Добавить отдельный, проверенный источник AltStore
-        if: github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+        if: steps.graph_refresh.outputs.unchanged != 'true' && github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
         run: |
           set -euo pipefail
           python3 scripts/release/altstore_feed.py "$RUNNER_TEMP/altstore-source"
@@ -87,14 +115,14 @@ jobs:
           test -s "$RUNNER_TEMP/public/docs/index.html"
           test -z "$(find "$RUNNER_TEMP/public" -type l -print -quit)"
       - name: Упаковать только публичные файлы Pages
-        if: github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+        if: steps.graph_refresh.outputs.unchanged != 'true' && github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ runner.temp }}/public
 
   deploy:
     name: Публикация сайта и источника AltStore
-    if: github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+    if: needs.verify.outputs.unchanged != 'true' && github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -105,6 +133,22 @@ jobs:
       name: github-pages
       url: https://eugggeneee.github.io/journal/docs/
     steps:
+      - name: Не перезаписывать новый сайт старой сборкой
+        id: freshness
+        env:
+          SOURCE_REVISION: ${{ needs.verify.outputs.revision }}
+        run: |
+          set -euo pipefail
+          checkout="$RUNNER_TEMP/pages-main"
+          git clone --quiet --filter=blob:none --no-checkout --single-branch --branch main \
+            "https://github.com/$GITHUB_REPOSITORY.git" "$checkout"
+          latest="$(git -C "$checkout" rev-parse HEAD)"
+          [[ "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git -C "$checkout" show "$SOURCE_REVISION:scripts/docs_publish_guard.py" > "$RUNNER_TEMP/docs_publish_guard.py"
+          allowed="$(python3 "$RUNNER_TEMP/docs_publish_guard.py" --repo-dir "$checkout" --source "$SOURCE_REVISION" --main "$latest")"
+          printf 'allowed=%s\n' "$allowed" >> "$GITHUB_OUTPUT"
+          if [[ "$allowed" != "true" ]]; then echo "Пропуск старой сборки: $SOURCE_REVISION, текущий main: $latest"; fi
       - name: Опубликовать проверенный артефакт
+        if: steps.freshness.outputs.allowed == 'true'
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

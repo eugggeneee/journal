@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="620" viewBox="0 0 520 620" role="img" aria-labelledby="delivery-title delivery-desc">
+  <title id="delivery-title">Два пути публикации из репозитория Journal</title>
+  <desc id="delivery-desc">Изменения приложения и документации проверяются в pull request: CI проверяет репозиторий и выполняет анализ и тесты; сайт проверяется отдельно. Сборка приложения запускается тегом v или вручную, проверяет версию, собирает Android и iOS и публикует APK и IPA в GitHub Releases. Отдельный workflow документации проверяет тексты и браузер, затем развёртывает сайт и источник AltStore по разным адресам одного артефакта GitHub Pages. Источник AltStore берёт данные из стабильного выпуска.</desc>
+  <style>
+    text { font-family:system-ui,sans-serif; text-anchor:middle; fill:#251d34; }
+    .head { font-size:25px; font-weight:750; }
+    .body { font-size:20px; fill:#473a56; font-weight:550; }
+    .code { font:600 19px ui-monospace,monospace; }
+    .arrow { stroke:#705789; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; fill:none; }
+    @media(prefers-color-scheme:dark) {
+      text { fill:#f7ecff; }
+      .body { fill:#e3d3ee; }
+      .arrow { stroke:#cfb1ee; }
+      .input { fill:#443651; } .ci { fill:#303e60; }
+      .release { fill:#57364b; } .docs { fill:#273f39; } .chip { fill:#231f2b; }
+    }
+  </style>
+
+  <rect x="70" y="12" width="380" height="83" rx="41" class="input" fill="#eae0ff"/>
+  <text class="head" x="260" y="45">Исходники Journal</text>
+  <text class="body" x="260" y="72">Код, ресурсы, тесты и справочник</text>
+
+  <path class="arrow" fill="none" stroke="#705789" d="M260 104v20m-7-7 7 7 7-7"/>
+  <rect x="51" y="133" width="418" height="88" rx="26" class="ci" fill="#dbe5ff"/>
+  <text class="head" x="260" y="168">Проверки PR</text>
+  <text class="body" x="260" y="198">Репозиторий, анализ, тесты и сайт</text>
+
+  <path class="arrow" fill="none" stroke="#705789" d="M260 229v18m0 0H130v18m130-18h130v18m-267-6 7 7 7-7m246 0 7 7 7-7"/>
+
+  <rect x="10" y="278" width="240" height="133" rx="30" class="release" fill="#f9dfec"/>
+  <text class="body" x="130" y="311">Тег v* или вручную</text>
+  <text class="head" x="130" y="343">Сборка релиза</text>
+  <text class="body" x="130" y="375">Версия, Android и iOS</text>
+
+  <rect x="270" y="278" width="240" height="133" rx="30" class="docs" fill="#d9efe8"/>
+  <text class="body" x="390" y="311">Основная ветка main</text>
+  <text class="head" x="390" y="343">Сборка сайта</text>
+  <text class="body" x="390" y="375">Тексты и браузер</text>
+
+  <path class="arrow" fill="none" stroke="#705789" d="M130 420v25m-7-7 7 7 7-7M390 420v25m-7-7 7 7 7-7"/>
+
+  <rect x="10" y="456" width="240" height="148" rx="33" class="release" fill="#f9dfec"/>
+  <text class="head" x="130" y="491">GitHub Releases</text>
+  <rect x="31" y="515" width="93" height="41" rx="20" class="chip" fill="#fffafd"/>
+  <rect x="136" y="515" width="93" height="41" rx="20" class="chip" fill="#fffafd"/>
+  <text class="code" x="77" y="542">APK</text>
+  <text class="code" x="182" y="542">IPA</text>
+  <text class="body" x="130" y="584">Файлы установки</text>
+
+  <rect x="270" y="456" width="240" height="148" rx="33" class="docs" fill="#d9efe8"/>
+  <text class="head" x="390" y="491">GitHub Pages</text>
+  <rect x="290" y="507" width="200" height="36" rx="18" class="chip" fill="#fffafd"/>
+  <rect x="290" y="551" width="200" height="36" rx="18" class="chip" fill="#fffafd"/>
+  <text class="code" x="390" y="531">/docs/</text>
+  <text class="code" x="390" y="575">/altstore.json</text>
+</svg>

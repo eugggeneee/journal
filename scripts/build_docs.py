@@ -24,6 +24,7 @@ from markdown_it import MarkdownIt
 from docs_capture_frames import publish_capture_housings
 from docs_dependency_graph import dependency_graph_markup
 from docs_graphify import graphify_markup, publish_graphify
+from docs_repository_map import repository_map_markup
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDBOOK = ROOT / "docs/handbook"
@@ -496,6 +497,12 @@ def build(output: Path) -> None:
                 page.headings.extend([(2, "Экраны приложения", "atlas-app-frames"),
                                       (2, "Виджеты", "atlas-widget-frames")])
             if page.file == HANDBOOK / "reference/repository-map.md":
+                intro, end, guide = contents.partition("</p>")
+                if not end:
+                    raise ValueError("Repository map needs its introduction before the folder map")
+                contents = (intro + end + repository_map_markup(ROOT, revision, REPO) + guide
+                            + f'<link rel="stylesheet" href="{escape(root)}assets/repository-map.css?v={revision[:12]}">')
+                page.headings.insert(0, (2, "Карта папок и файлов", "repository-structure"))
                 contents += graphify_markup(root, REPO, graphify)
                 page.headings.append((2, "Полный граф Graphify", "graphify-title"))
                 contents += dependency_graph_markup(ROOT, revision, REPO)
@@ -521,7 +528,7 @@ def build(output: Path) -> None:
             root=escape(root), description=escape(page.summary), title=escape(page.title if page == home else f"{page.title} · Journal"),
             menu_control=menu_control, search_icon=icon("search"), theme_icon=icon("theme"),
             body=body, body_class=body_class, version=escape(version), repository=REPO,
-            source=link_at_source(page, revision),
+            source=link_at_source(page, revision), site_rev=revision[:12],
         ), encoding="utf-8")
     (output / "search-index.json").write_text(json.dumps(search, ensure_ascii=False, separators=(",", ":"))+"\n", encoding="utf-8")
     audit(output)

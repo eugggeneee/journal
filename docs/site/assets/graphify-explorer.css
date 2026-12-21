@@ -55,3 +55,264 @@
 .graphify-map .graphify-legend li { display:flex; align-items:center; gap:.32rem; margin:0 }
 .graphify-legend span { inline-size:.66rem; block-size:.66rem; flex:none; border-radius:50% }
 @media (forced-colors:active) { .graphify-map { display:none } }
+
+/* Graphify: a dark, low-distraction workspace with theme-aware surrounding
+   controls. Canvas colors are shared with the painter via the tokens below. */
+.graphify-explorer {
+  --graph-stage: #171922;
+  --graph-stage-raised: #202331;
+  --graph-stage-outline: #383d51;
+  --graph-node-label: #ecedf4;
+  --graph-edge: #8c94ad;
+  --graph-selected: #d3ddff;
+  --graph-ring: #adbeff;
+}
+.graphify-map {
+  margin-block:1.35rem .65rem;
+  padding:clamp(.65rem,1.9vw,1.15rem);
+  border-radius:1.75rem .9rem 1.75rem .9rem;
+  background:var(--low);
+}
+.graphify-map h3 {
+  margin:.25rem .25rem .25rem;
+  color:var(--ink);
+  font-size:clamp(1.16rem,2.4vw,1.55rem);
+  font-weight:690;
+  letter-spacing:-.025em;
+}
+.graphify-map > p:not(.graphify-layout-status) {
+  margin:.35rem .25rem .78rem;
+  color:var(--quiet);
+  font-size:.91rem;
+  line-height:1.48;
+}
+.graphify-map-tools {
+  display:flex;
+  align-items:stretch;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:.21rem;
+  margin:.15rem 0 .45rem;
+}
+.graphify-explorer .graphify-map-tools button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:.35rem;
+  min-block-size:2.75rem;
+  min-inline-size:2.75rem;
+  padding:.48rem .7rem;
+  border-radius:.55rem;
+  text-align:center;
+  line-height:1.2;
+  background:var(--surface);
+  color:var(--ink);
+  font-size:.86rem;
+  transition:background-color var(--short) var(--effects), border-radius var(--short) var(--spatial);
+}
+.graphify-map-tools button:first-child { border-start-start-radius:1.15rem; border-end-start-radius:1.15rem }
+.graphify-map-tools button:last-child { border-start-end-radius:1.15rem; border-end-end-radius:1.15rem }
+.graphify-explorer .graphify-map-tools button:not(:disabled):hover {
+  background:var(--primary-soft);
+  color:var(--on-soft);
+}
+.graphify-explorer .graphify-map-tools button:not(:disabled):active { border-radius:.5rem }
+.graphify-map-tools svg { width:.95rem; height:.95rem; flex:none }
+.graphify-map-tools output {
+  display:inline-grid;
+  place-items:center;
+  min-block-size:2.75rem;
+  min-inline-size:2.6rem;
+  padding-inline:.2rem;
+  color:var(--quiet);
+  font-size:.79rem;
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+}
+.graphify-stage {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-inline-size:0;
+  border:1px solid var(--graph-stage-outline);
+  border-radius:1.35rem .65rem 1.35rem .65rem;
+  background:radial-gradient(ellipse at 42% 42%, var(--graph-stage-raised), var(--graph-stage) 76%);
+  color:var(--graph-node-label);
+  color-scheme:dark;
+}
+.graphify-map .graphify-stage canvas {
+  display:block;
+  inline-size:100%;
+  block-size:clamp(20rem,57svh,38rem);
+  aspect-ratio:auto;
+  cursor:grab;
+  touch-action:none;
+}
+.graphify-map .graphify-stage canvas:active { cursor:grabbing }
+.graphify-stage:focus-within { outline:3px solid var(--focus); outline-offset:3px }
+.graphify-stage canvas:focus-visible { outline:3px solid var(--graph-ring); outline-offset:-4px; border-radius:inherit }
+.graphify-tooltip {
+  position:absolute;
+  z-index:1;
+  max-inline-size:min(18rem,calc(100% - 1rem));
+  padding:.4rem .62rem;
+  border:1px solid #596580;
+  border-radius:.65rem;
+  background:#262b3b;
+  color:var(--graph-node-label);
+  font-size:.84rem;
+  font-weight:560;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+  pointer-events:none;
+}
+.graphify-map .graphify-layout-status {
+  min-block-size:1.2rem;
+  margin:.48rem .25rem .1rem;
+  color:var(--quiet);
+  font-size:.8rem;
+  line-height:1.4;
+}
+.graphify-layout-status:empty { display:none }
+.graphify-map .graphify-legend {
+  inline-size:fit-content;
+  max-inline-size:100%;
+  gap:.3rem .6rem;
+  margin:.48rem 0 0;
+  padding:.42rem .58rem;
+  border-radius:.85rem;
+  background:var(--graph-stage-raised);
+  color:var(--graph-node-label);
+  font-size:.76rem;
+  line-height:1.3;
+}
+.graphify-map .graphify-legend li { gap:.28rem }
+.graphify-legend span { inline-size:.55rem; block-size:.55rem }
+.graphify-controls,.graphify-neighborhood {
+  border-radius:1.35rem .7rem;
+  color:var(--ink);
+}
+.graphify-controls :is(input, select) { border-radius:.78rem; color:var(--ink) }
+.graphify-controls input:not(:focus) { background:var(--surface) }
+.graphify-controls select:focus-visible { outline-offset:2px }
+.graphify-pagination button {
+  min-inline-size:4rem;
+  background:var(--surface);
+  color:var(--ink);
+  text-align:center;
+}
+.graphify-pagination [data-graph-page] { color:var(--quiet); font-size:.83rem }
+.graphify-neighborhood > svg {
+  background:var(--surface);
+  border-radius:1rem .55rem;
+}
+.graphify-neighborhood ol { list-style-position:outside }
+.graphify-neighborhood ol li button:hover { background:var(--high) }
+@media (min-width:671px) {
+  .graphify-explorer [data-graph-view] { grid-template-columns:minmax(0,.84fr) minmax(0,1.16fr) }
+}
+@media (max-width:670px) {
+  .graphify-map .graphify-stage canvas { block-size:clamp(16rem,49svh,29rem) }
+  .graphify-controls,.graphify-neighborhood { border-radius:1.25rem }
+}
+@media (max-width:440px) {
+  .graphify-map-tools { justify-content:flex-start }
+  .graphify-explorer .graphify-map-tools button { padding-inline:.55rem }
+  .graphify-explorer .graphify-map-tools button:nth-child(n) { border-radius:.65rem }
+  .graphify-map .graphify-legend { background:none; color:var(--quiet); padding-inline:0 }
+  .graphify-legend span { border:1px solid var(--quiet) }
+}
+@media (max-height:440px) {
+  .graphify-map .graphify-stage canvas { block-size:clamp(13rem,59svh,19rem) }
+}
+@media (forced-colors:active) {
+  /* The keyboard/search and textual relation list remain usable. */
+  .graphify-map { display:none }
+  .graphify-pagination button:disabled { color:GrayText }
+}
+@media print {
+  .graphify-map,.graphify-start,.graphify-controls { display:none !important }
+  .graphify-explorer [data-graph-view] { display:block }
+}
+
+.graphify-map-tools output {
+  display:inline-grid;
+  place-items:center;
+  min-inline-size:3.3rem;
+  padding-inline:.35rem;
+  font-variant-numeric:tabular-nums;
+  color:var(--quiet);
+  font-size:.82rem;
+}
+
+/* The map is artwork on the page, not another padded surface. Its canvas
+   inherits the handbook theme; only explicit controls receive a fill. */
+.graphify-explorer {
+  --graph-edge:#5b6391;
+  --graph-selected:#2446cc;
+  --graph-node-label:#151d42;
+  --graph-ring:var(--focus);
+}
+:root[data-theme="dark"] .graphify-explorer {
+  --graph-edge:#8995cb;
+  --graph-selected:#dde5ff;
+  --graph-node-label:#eff2ff;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) .graphify-explorer {
+    --graph-edge:#8995cb;
+    --graph-selected:#dde5ff;
+    --graph-node-label:#eff2ff;
+  }
+}
+.graphify-map,
+.graphify-stage {
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.graphify-map { padding-inline:0 }
+.graphify-stage { color:var(--graph-node-label); color-scheme:inherit }
+.graphify-map h3,
+.graphify-map > p:not(.graphify-layout-status),
+.graphify-map .graphify-layout-status { margin-inline:0 }
+.graphify-explorer .graphify-map-tools button { background:var(--low) }
+.graphify-map .graphify-legend {
+  padding-inline:0;
+  border-radius:0;
+  background:transparent;
+  color:var(--quiet);
+}
+.graphify-legend span { border:0 }
+.graphify-tooltip {
+  border-color:var(--outline);
+  background:var(--surface);
+  color:var(--ink);
+}
+
+/* The read-only zoom value sits visually between its two adjacent actions.
+   It is an output, so the Tab order still passes only through the buttons. */
+.graphify-map-tools [data-graph-zoom-out] { order:-3 }
+.graphify-map-tools [data-graph-zoom-value] {
+  order:-2;
+  display:inline-grid;
+  place-items:center;
+  min-inline-size:3.3rem;
+  min-block-size:2.75rem;
+  padding-inline:.55rem;
+  border-radius:999px;
+  background:var(--primary-soft);
+  color:var(--on-soft);
+  font-size:.84rem;
+  font-weight:690;
+  font-variant-numeric:tabular-nums;
+  line-height:1;
+  white-space:nowrap;
+}
+.graphify-map-tools [data-graph-zoom-in] { order:-1 }
+.graphify-map-tools:has([data-graph-zoom-out]:disabled):has([data-graph-zoom-in]:disabled)
+[data-graph-zoom-value] {
+  background:var(--low);
+  color:var(--quiet);
+}

@@ -1,0 +1,42 @@
+/* True Git-tree map. Cards group paths by task, not by build target. */
+.repo-jump { display:flex; flex-wrap:wrap; gap:.3rem; margin-block:1.55rem 2rem }
+.repo-jump a {
+  display:inline-flex; align-items:center; min-block-size:2.75rem;
+  padding:.55rem .95rem; border-radius:999px; background:var(--primary-soft);
+  color:var(--on-soft); text-decoration:none; font-weight:650;
+}
+.repo-jump a:hover { text-decoration:underline }
+.repo-jump a:active { border-radius:var(--shape-small,.625rem) }
+.repo-structure { scroll-margin-block-start:1rem }
+.repo-tree { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; margin-block:1.2rem 2rem }
+.repo-card {
+  min-inline-size:0; padding:clamp(.85rem,2vw,1.15rem);
+  border-radius:var(--shape-large,1.5rem) var(--shape-medium,1rem);
+  background:var(--low); color:var(--ink);
+  --repo-accent:var(--primary-soft); --repo-on:var(--on-soft)
+}
+.repo-card:is(.repo-tools,.repo-assets) { --repo-accent:var(--secondary-soft); --repo-on:var(--on-secondary-soft) }
+.repo-card:is(.repo-docs,.repo-test) { --repo-accent:var(--rose); --repo-on:var(--rose-text) }
+.repo-card-label { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.25rem .4rem }
+.repo-card-label > :is(a,code),.repo-count { background:var(--repo-accent); color:var(--repo-on); border-radius:999px }
+.repo-card-label > :is(a,code) {
+  display:inline-flex; align-items:center; min-block-size:2.45rem;
+  max-inline-size:100%; padding:.22rem .65rem; line-height:1.3;
+}
+.repo-card-label a code { color:inherit; background:none; padding:0; overflow-wrap:anywhere }
+.repo-card-label a:hover { text-decoration-thickness:.16em }
+.repo-count { padding:.28rem .6rem; font-size:.8rem; font-variant-numeric:tabular-nums }
+.repo-card h3 { margin:.65rem 0 .28rem; font-size:clamp(1.05rem,2.4vw,1.38rem) }
+.repo-card p { margin:.2rem 0 .7rem; font-size:.915rem; line-height:1.45; color:var(--quiet) }
+.repo-card ul { margin:0; padding:0; list-style:none; display:grid; gap:.13rem }
+.repo-card li,.repo-card li + li { margin:0 }
+.repo-card li a {
+  display:flex; align-items:center; min-block-size:2.75rem;
+  padding:.32rem .48rem; border-radius:.65rem;
+}
+.repo-card li a:hover { background:var(--surface) }
+.repo-card li code { background:none; color:inherit; padding:0; overflow-wrap:anywhere }
+.repo-card .repo-more { margin:.45rem 0 0; font-size:.8rem }
+@media (max-width:640px) { .repo-tree { grid-template-columns:minmax(0,1fr) } }
+@media (forced-colors:active) { .repo-card { border:1px solid CanvasText } }
+@media print { .repo-jump { display:none } .repo-card { break-inside:avoid } }

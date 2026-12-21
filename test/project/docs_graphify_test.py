@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from docs_graphify import digest, graphify_markup, project_graph, publish_graphify, read_snapshot
+from docs_graphify import digest, equivalent_live_snapshot, graphify_markup, project_graph, publish_graphify, read_snapshot
 
 OLD, SITE = "a" * 40, "b" * 40
 FILES = {"lib/main.dart": "c" * 40}
@@ -48,7 +48,22 @@ class DocsGraphifyTests(unittest.TestCase):
                              (folder / "snapshot.json").read_bytes())
             self.assertEqual((m["revision"], m["graphRevision"], m["treeMatches"]), (SITE, OLD, True))
             self.assertEqual(digest((folder / "snapshot.json.gz").read_bytes()), m["sha256"])
+            self.assertEqual(digest((folder / "snapshot.json").read_bytes()), m["jsonSha256"])
             self.assertNotIn("files", m)
+
+    def test_repeat_graph_publication_skips_only_equal_tree_and_public_bytes(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            fixture(root)
+            with patch.object(project_graph, "inventory", return_value=FILES):
+                live = publish_graphify(root, root / "public", SITE, strict=True)
+                self.assertTrue(equivalent_live_snapshot(root, SITE, live))
+                self.assertFalse(equivalent_live_snapshot(root, SITE, dict(live, jsonSha256="b" * 64)))
+                self.assertFalse(equivalent_live_snapshot(root, SITE, dict(live, treeSha256="b" * 64)))
+                self.assertFalse(equivalent_live_snapshot(root, SITE, {}))
+                self.assertFalse(equivalent_live_snapshot(root, SITE, dict(live, treeMatches=False)))
+            with patch.object(project_graph, "inventory", return_value={"lib/main.dart": "d" * 40}):
+                self.assertFalse(equivalent_live_snapshot(root, SITE, live))
 
     def test_stale_preview_is_labeled_and_release_fails_closed(self):
         with tempfile.TemporaryDirectory() as work:
@@ -60,7 +75,7 @@ class DocsGraphifyTests(unittest.TestCase):
                 self.assertFalse(m["treeMatches"])
                 html = graphify_markup("../../", "https://example.invalid/owner/repo", m)
                 self.assertIn("не соответствует коммиту сайта", html)
-                self.assertIn('href="../../assets/graphify/snapshot.json.gz"', html)
+                self.assertIn(f'href="../../assets/graphify/snapshot.json.gz?v={m["jsonSha256"]}"', html)
                 with self.assertRaises(RuntimeError):
                     publish_graphify(root, root / "release", SITE, strict=True)
                 self.assertFalse((root / "release").exists())
