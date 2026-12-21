@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
@@ -29,7 +26,7 @@ class WidgetSettingsPage extends StatelessWidget {
       (
         Icons.view_agenda_outlined,
         'Больше контента',
-        'Вместо рисунка показывать подробности и следующие пары',
+        'Показывать интервалы звонков и больше строк',
         store.widgetMore,
         (v) => store.setWidgets(more: v),
       ),
@@ -37,7 +34,7 @@ class WidgetSettingsPage extends StatelessWidget {
         (
           Icons.auto_awesome_rounded,
           'Иллюстрации',
-          'Без рисунка показатели выравниваются по центру',
+          'Значки рядом с заголовками, если хватает места',
           store.widgetArt,
           (v) => store.setWidgets(art: v),
         ),
@@ -51,7 +48,7 @@ class WidgetSettingsPage extends StatelessWidget {
       (
         Icons.lock_outline_rounded,
         'Личные данные',
-        'Показывать отметки, пропуски, тексты заданий и пометки на главном экране.',
+        'Показывать тексты заданий на главном экране.',
         store.widgetPrivate,
         (v) => store.setWidgets(personal: v),
       ),
@@ -114,7 +111,7 @@ class WidgetSettingsPage extends StatelessWidget {
           child: const SettingsTile(
             icon: Icons.widgets_rounded,
             title: 'Главный экран',
-            subtitle: 'Удерживайте свободное место и выберите Journal в галерее виджетов. Для таймера с главной выберите «Отсчёт дня».',
+            subtitle: 'В галерее Journal выберите «Сейчас и дальше», «Сегодня», «Завтра» или «Задания». Если старый виджет недоступен, удалите его с экрана и добавьте новый. Записи сохранятся.',
           ),
         ),
         SegmentCard(
@@ -175,156 +172,59 @@ class _WidgetPreview extends StatelessWidget {
     final apple = Theme.of(context).platform == TargetPlatform.iOS;
     final width = apple ? 358.0 : 370.0;
     final height = apple ? 169.0 : 212.0;
-    final pad = apple ? 21.0 : 24.0;
     final radius = BorderRadius.circular(apple ? 27 : 42);
-    final side = apple ? 152.0 : 159.0;
     final ink = scheme.onPrimaryContainer;
-    final inset = height * .09;
-    final start = more ? inset : pad;
-    final end = illustrated
-        ? null
-        : more
-        ? width * .56 - inset
-        : pad;
-    final examples = [
-      rooms ? 'Математика · 214' : 'Математика',
-      times ? '12:20–13:50 · Физика' : '№ 3 · Физика',
-      times ? '14:00–15:30 · История' : '№ 4 · История',
-    ];
+    final subject = rooms ? 'Математика · 214' : 'Математика';
+    final next = times ? (more ? '12:20–13:50' : '12:20') : '№ 3';
     final body = ColoredBox(
       color: scheme.primaryContainer,
-      child: Stack(
-        children: [
-          if (more)
-            Positioned(
-              left: width * .44 + inset * 1.5,
-              right: inset,
-              top: 0,
-              bottom: 0,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (final (i, label) in examples.indexed)
-                    Container(
-                      height: 39,
-                      alignment: Alignment.centerLeft,
-                      padding: const JournalInsets.symmetric(horizontal: 10),
-                      margin: const JournalInsets.symmetric(vertical: 3),
-                      decoration: ShapeDecoration(
-                        color: i == 0 ? scheme.primary : scheme.primary.withValues(alpha: 0),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          style: context.tt.titleMedium?.copyWith(
-                            color: i == 0 ? scheme.onPrimary : ink,
-                            fontWeight: i == 0
-                                ? JournalType.heading
-                                : FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          if (illustrated)
-            Positioned(
-              right: 8,
-              top: height * .49 - side / 2,
-              width: side,
-              height: side,
-              child: FutureBuilder(
-                future: _ClockArt.paths,
-                builder: (_, snapshot) => CustomPaint(
-                  painter: _ClockArt(scheme, snapshot.data ?? const []),
-                ),
-              ),
-            ),
-          Positioned(
-            left: start,
-            right: end,
-            top: 0,
-            height: height * .35,
-            child: Center(
-              child: Text(
-                'до обеда',
-                style: context.tt.titleLarge?.copyWith(
-                  fontSize: apple ? 21 : 23,
-                  color: ink,
-                  fontWeight: JournalType.heading,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: start,
-            right: end,
-            top: height * .18,
-            height: height * .60,
-            child: Row(
-              mainAxisAlignment: illustrated
-                  ? MainAxisAlignment.start
-                  : MainAxisAlignment.center,
-              children: [
-                Text(
-                  '40',
-                  style: TextStyle(
-                    fontFamily: 'JournalTimerDigits',
-                    fontSize:
-                        height *
-                        (more
-                            ? .45
-                            : illustrated
-                            ? .51
-                            : .55),
-                    height: 1,
-                    color: ink,
-                  ),
-                ),
+      child: Padding(
+        padding: const JournalInsets.all(18),
+        child: DefaultTextStyle(
+          style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w600),
+          child: Column(children: [
+            Row(children: [
+              if (illustrated) ...[
+                const Icon(Icons.schedule_rounded, size: 20),
                 const SizedBox(width: 6),
-                Text(
-                  'мин',
-                  style: context.tt.titleMedium?.copyWith(color: ink),
-                ),
               ],
-            ),
-          ),
-          Positioned(
-            left: start,
-            right: end,
-            bottom: height * (more ? .10 : .07),
-            height: apple ? 34 : 36,
-            child: Align(
-              alignment: illustrated ? Alignment.centerLeft : Alignment.center,
-              child: more
-                  ? Text(
-                      'Пара № 2 · 11:50',
-                      style: context.tt.titleMedium?.copyWith(color: ink),
-                    )
-                  : DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: scheme.primary,
-                        shape: const StadiumBorder(),
-                      ),
-                      child: Padding(
-                        padding: const JournalInsets.symmetric(horizontal: 12),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            'Пара № 2 · 11:50',
-                            style: context.tt.titleMedium?.copyWith(
-                              color: scheme.onPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-          ),
-        ],
+              const Text('до обеда'),
+              const Spacer(),
+              CircleAvatar(
+                radius: apple ? 22 : 24,
+                backgroundColor: scheme.primary,
+                foregroundColor: scheme.onPrimary,
+                child: const Icon(Icons.refresh_rounded),
+              ),
+            ]),
+            Expanded(child: Row(children: [
+              Expanded(child: Container(
+                alignment: Alignment.center,
+                decoration: apple ? null : BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(38), bottom: Radius.circular(8)),
+                ),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('40 мин', style: TextStyle(
+                    color: apple ? ink : scheme.onPrimary, fontSize: 34,
+                    fontWeight: FontWeight.bold)),
+                  if (apple) const Text('Пара № 2 · 11:50'),
+                ])),
+              )),
+              const SizedBox(width: 12),
+              Expanded(child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!apple) const Text('Пара № 2 · 11:50'),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(subject)),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text('$next · Физика')),
+                ],
+              )),
+            ])),
+          ]),
+        ),
       ),
     );
     return ExcludeSemantics(
@@ -345,68 +245,4 @@ class _WidgetPreview extends StatelessWidget {
       ),
     );
   }
-}
-
-// Те же контуры, что в WidgetKit и RemoteViews. См. scripts/widgets/art.py.
-class _ClockArt extends CustomPainter {
-  const _ClockArt(this.scheme, this.shapes);
-  final ColorScheme scheme;
-  final List<List<double>> shapes;
-  static final paths = rootBundle
-      .loadString('assets/widgets/countdown.json')
-      .then(
-        (text) => (jsonDecode(text) as List)
-            .map(
-              (row) =>
-                  (row as List).cast<num>().map((v) => v.toDouble()).toList(),
-            )
-            .toList(),
-      );
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final colors = [
-      scheme.primaryContainer,
-      scheme.onPrimaryContainer,
-      scheme.primary,
-      scheme.onPrimary,
-      scheme.tertiaryContainer,
-      scheme.onTertiaryContainer,
-    ];
-    canvas.save();
-    canvas.scale(size.width / 120, size.height / 120);
-    for (final a in shapes) {
-      final paint = Paint()..color = colors[a.first.toInt()];
-      if (a[1] < 0) {
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(a[2], a[3]),
-            width: a[4] * 2,
-            height: a[5] * 2,
-          ),
-          paint,
-        );
-        continue;
-      }
-      final path = Path()..moveTo(a[2], a[3]);
-      for (var i = 4; i < a.length; i += 2) {
-        path.lineTo(a[i], a[i + 1]);
-      }
-      if (a[1] == 0) {
-        path.close();
-      } else {
-        paint
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..strokeWidth = a[1];
-      }
-      canvas.drawPath(path, paint);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_ClockArt oldDelegate) =>
-      scheme != oldDelegate.scheme || shapes != oldDelegate.shapes;
 }

@@ -55,6 +55,14 @@ xmlns:android="http://schemas.android.com/apk/res/android">
                 package_replaced = receivers['.JournalWidgetRefreshReceiver'].find('intent-filter/action')
                 self.assertEqual(package_replaced.attrib[A+'name'], 'android.intent.action.MY_PACKAGE_REPLACED')
                 self.assertEqual(gradle.read_text().count('androidx.work:work-runtime:2.11.2'), 1)
+                active = {p.stem.removeprefix("journal_") for p in (android/"res/xml").glob("journal_*.xml")
+                          if ET.parse(p).getroot().get(A+"widgetFeatures") != "2"}
+                self.assertEqual(active, {"day","countdown","tomorrow","tasks"})
+                self.assertEqual(active, set(install.CATALOG))
+                swift = install.widget_source("")
+                self.assertEqual(swift.count("CardWidget(key:"),4)
+                for key in active:
+                    self.assertIn(f'CardWidget(key: "{key}"',swift)
                 keys = [x.attrib[A+'widgetCategory'] for x in
                         (ET.parse(p).getroot() for p in (android/'res/xml').glob('journal_*.xml'))]
                 self.assertEqual(keys.count('3'), 7)

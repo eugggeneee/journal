@@ -29,6 +29,7 @@ def required(host):
         yield "host-day.png"
         yield "emulator.png"
     for state,cards in cases.items():
+        if host=="AVD" and state=="tinted": continue
         for key in cards:
             if state not in {"0","7"} and key not in school:
                 continue

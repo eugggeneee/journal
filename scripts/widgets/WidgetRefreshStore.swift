@@ -41,7 +41,8 @@ enum WidgetRefreshStore {
                 where allowed.contains(key) && lines.count >= 2 {
                 safe[key] = Array(lines.prefix(2)) + [""]
             }
-            return ["at":frame["at"] ?? 0,"until":frame["until"] ?? 0,"cards":safe]
+            return ["at":frame["at"] ?? 0,"until":frame["until"] ?? 0,"cards":safe,
+                    "verified":frame["verified"] as? [String:Int64] ?? [:]]
         }
     }
 

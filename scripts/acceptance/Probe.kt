@@ -33,17 +33,17 @@ class Probe : Activity() {
         check(!Widgets.accepts(this,JSONObject(snapshot.toString()).put("personal",true).toString()))
         getSharedPreferences("journal.widgets",MODE_PRIVATE).edit().putString("data",snapshot.toString()).apply()
         host.startListening()
-        val id = host.allocateAppWidgetId()
-        val component = ComponentName(this,JournalDay::class.java)
-        bind(id,component,10)
+        val pins = File(filesDir,"pins.txt").readText().split(" ").map { it.toInt() }
+        val names = listOf("JournalDay","JournalNow","JournalGrades")
+        pins.forEachIndexed { index,id ->
+            val info = checkNotNull(manager.getAppWidgetInfo(id))
+            check(info.provider.shortClassName == "."+names[index])
+            check(((info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER)!=0) == (index!=0))
+        }
+        bind(pins.first())
     }
 
-    private fun bind(id:Int,component:ComponentName,left:Int) {
-        if(!manager.bindAppWidgetIdIfAllowed(id,component)) {
-            check(left>0) { "Registration: ${manager.installedProviders.any { it.provider == component }}" }
-            root.postDelayed({ bind(id,component,left-1) },1000)
-            return
-        }
+    private fun bind(id:Int) {
         val view = host.createView(this,id,manager.getAppWidgetInfo(id))
         val density = resources.displayMetrics.density
         root.addView(view,FrameLayout.LayoutParams((310*density).toInt(),(300*density).toInt()))
@@ -63,7 +63,7 @@ class Probe : Activity() {
                     check(success)
                     val metrics = File(filesDir,"renders.txt").readText()
                     val (hits,misses)=metrics.split(" ").map { it.toInt() }
-                    check(hits>=2 && misses in 1..2 && hits+misses==4) { metrics }
+                    check(hits>=2 && misses in 1..2 && hits+misses==6) { metrics }
                     root.post { fixtures(id) }
                 }
             },1800)
@@ -80,6 +80,7 @@ class Probe : Activity() {
     private fun fixtures(id:Int) {
         val jobs=ArrayDeque<() -> Unit>()
         for(state in cases.keys()) {
+            if (state=="tinted") continue // WidgetKit rendering mode only
             val cards=cases.getJSONObject(state)
             for(key in cards.keys()) {
                 if(state !in listOf("7","0") && key !in cases.getJSONObject("Нет сети").keys().asSequence().toSet()) continue
@@ -88,7 +89,14 @@ class Probe : Activity() {
                 for((w,h) in listOf(96 to 80,180 to 160,320 to 300,400 to 148)) {
                     for(night in listOf(false,true)) jobs.add {
                         val panel=Widgets.Panel(w,h,if(night) dark else light,400000f,1f)
-                        val rv=panel.draw(this,id,key,lines,true,0,false,false,night,WidgetRefresh.Idle)
+                        val indicator = when(state) {
+                            "offline" -> WidgetRefresh.Indicator("!","Не удалось проверить расписание")
+                            "loading" -> WidgetRefresh.Indicator("↻","Обновляем",true)
+                            "updated" -> WidgetRefresh.Indicator("✓","Обновлено")
+                            "unchanged" -> WidgetRefresh.Indicator("✓","Расписание без изменений")
+                            else -> WidgetRefresh.Idle
+                        }
+                        val rv=panel.draw(this,id,key,lines,true,0,false,false,night,indicator)
                         rv.setImageViewBitmap(R.id.card_art,panel.image)
                         fun capture(content:View,prefix:String) {
                         val scale=resources.displayMetrics.density
@@ -97,6 +105,17 @@ class Probe : Activity() {
                         content.layout(0,0,content.measuredWidth,content.measuredHeight)
                         val label=content.findViewById<View>(R.id.card_art).contentDescription.toString()
                         check(label.contains(lines[0]))
+                        if(prefix=="fixture") {
+                            val button=content.findViewById<View>(R.id.refresh_target)
+                            val expected=w>=154 && key!="tasks" && "Выберите группу" !in lines
+                            check((button.visibility==View.VISIBLE)==expected)
+                            if(expected) {
+                                check(button.hasOnClickListeners())
+                                check(button.width+1>=48*scale && button.height+1>=48*scale)
+                            }
+                            check(content.hasOnClickListeners())
+                            check(lines[1] !in listOf("—","–","-",""))
+                        }
                         save(content,"$prefix-$key-$state-$w-$night")
                         }
                         capture(rv.apply(this,root),"fixture")

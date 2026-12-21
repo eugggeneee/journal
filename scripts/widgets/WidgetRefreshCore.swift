@@ -339,8 +339,8 @@ enum WidgetRefreshCore {
             reason = remaining.count == 1 ? "до конца занятий" :
                 s.lunchAfter == first.number ? "до обеда" : "до конца пары"
         }
-        let tail = s.more ? [[first.subject, first.room].filter { !$0.isEmpty }.joined(separator: " · ")]
-            + remaining.dropFirst().map(row) : []
+        let tail = [[first.subject, first.room].filter { !$0.isEmpty }.joined(separator: " · ")]
+            + remaining.dropFirst().prefix(s.more ? 6 : 1).map(row)
         if key == "countdown" {
             let left = max(0, end - minute)
             let digits = left > 60 ? String(format: "%d:%02d", left / 60, left % 60) : String(left)

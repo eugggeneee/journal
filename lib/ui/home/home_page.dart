@@ -156,9 +156,12 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
             header: true,
             child: LayoutBuilder(
               builder: (context, box) {
-                final date = _showZone
+                final calendarDate = _showZone
                     ? '${longDate(now)}\nВремя пар — по Минску'
                     : longDate(now);
+                final date = _latest(StoreScope.of(context))?.schedule?.previousSlots == null
+                    ? calendarDate
+                    : '$calendarDate\nРасписание изменилось';
                 return FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,

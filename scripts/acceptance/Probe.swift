@@ -31,7 +31,14 @@ struct Probe: App {
                                 mode:0,art:true,digitsOnly:dark,more:dark,frames:[])
                             var entry = Entry(date:Date(),key:key,lines:h<100 ? Array(lines.prefix(2)) : lines,end:nil,snapshot:palette)
                             entry.refreshEnabled = h>=100 && WidgetRefreshCore.keys.contains(key) && state != "Выберите группу"
-                            let view = StudyView(family:family,entry:entry)
+                            switch state {
+                            case "updated": entry.refreshStatus = .updated
+                            case "offline": entry.refreshStatus = .offline
+                            case "unchanged": entry.refreshStatus = .unchanged
+                            default: break
+                            }
+                            let renderMode: WidgetRenderingMode = state == "tinted" ? .accented : .fullColor
+                            let view = StudyView(family:family,rendering:renderMode,entry:entry)
                                 .frame(width:w,height:h)
                                 .background(dark ? Color.black : Color.white)
                                 .environment(\.colorScheme,dark ? .dark : .light)

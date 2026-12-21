@@ -43,7 +43,9 @@ WidgetCards _summary(AppStore store, DateTime day, List<Task> open, DateTime stu
     'tasks': [
       'Задания',
       '${open.length}',
-      open.isEmpty ? (store.tasks.isEmpty ? 'Нет заданий' : 'Всё сделано') : late > 0 ? 'Просрочено: $late' : 'На завтра: $due',
+      open.isEmpty ? (store.tasks.isEmpty ? 'Нет заданий' : 'Всё сделано') : late > 0 ? 'Просрочено: $late' :
+          todayTasks.isNotEmpty ? 'Сегодня: ${todayTasks.length}' :
+          due > 0 ? 'На завтра: $due' : 'Ближайший срок: ${shortDate(open.first.due)}',
       if (totals) ...[
         'На сегодня · ${todayTasks.length}',
         if (late > 0) 'На завтра · $due',
@@ -234,6 +236,11 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
       if (store.widgetMore)
         for (final s in lessons.skip(1)) row(day, s),
     ];
+    final verifiedAt = <String, int>{
+      for (final pair in {'day': day, 'tomorrow': tomorrow}.entries)
+        if (store.cachedSchedule(store.settings.group, pair.value) case final schedule?)
+          pair.key: schedule.fetchedAt.millisecondsSinceEpoch,
+    };
     final times = {0, if (boundary > 0 && boundary < 1440) boundary};
     final bells = store.bellProfileFor(day);
     for (final s in lessons) {
@@ -283,10 +290,9 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
         );
         final end = minute + countdown.left;
         final context = [
-          if (store.widgetMore) ...[
-            [_name(first), room(first)].where((s) => s.isNotEmpty).join(' · '),
-            for (final s in remaining.skip(1)) row(day, s),
-          ],
+          [_name(first), room(first)].where((s) => s.isNotEmpty).join(' · '),
+          for (final s in remaining.skip(1).take(store.widgetMore ? 6 : 1))
+            row(day, s),
         ];
         cards['countdown'] = [
           countdown.reason,
@@ -388,10 +394,19 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
           cards[entry.key] = [entry.value, 'Нет звонков', 'Проверьте звонки'];
         }
       }
+      for (final key in ['day', 'tomorrow', 'countdown']) {
+        final target = key == 'tomorrow' ? tomorrow : day;
+        final verified = store.cachedSchedule(store.settings.group, target);
+        if (verified?.previousSlots != null) {
+          cards[key] = [...cards[key]!];
+          cards[key]![0] += ' · Изменения';
+        }
+      }
       frames.add({
         'at': date.millisecondsSinceEpoch,
         'until': until,
         'cards': cards,
+        'verified': verifiedAt,
       });
     }
   }
