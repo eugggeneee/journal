@@ -135,6 +135,7 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000):
 
 
 def capture(app, output, palettes, model, landscape):
+    from app_prepare import capture_clock
     for attempt in (1, 2):
         try:
             return capture_once(app, output, palettes, model, landscape, attempt)
@@ -215,7 +216,7 @@ def capture_once(app, output, palettes, model, landscape, attempt):
         only = ['--name', 'Пак Journal · landscape'] if not portrait else []
         version = '--dart-define=JOURNAL_VERSION=' + os.environ['TAG'][1:]
         run_capture(['flutter', 'test', '--no-pub', '-d', udid, '--reporter', 'expanded', version,
-                        '--dart-define=JOURNAL_CLOCK=2026-11-18T11:10:00', *only,
+                        '--dart-define=JOURNAL_CLOCK=' + capture_clock(app), *only,
                         'integration_test/journal_screens_test.dart'], app, output.parent / f'capture-{model}-{attempt}.log')
     finally:
         server.shutdown()
