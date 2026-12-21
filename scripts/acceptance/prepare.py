@@ -54,6 +54,8 @@ def samples():
         sets[str(count)] = cards
     for state in ['Нет данных','Не опубликовано','Нет сети','Выберите группу','Дата не подтверждена','Нет звонков','Не обновилось']:
         sets[state] = {k:[CARDS[k],state,'Расписание'] for k in keys}
+    sets["tinted"]=sets["7"]
+    sets["cache"]={k:[v[0]+" · Из кэша"]+v[1:] for k,v in sets["7"].items() if k in keys}
     for active in range(7):
         rows=[r.removeprefix("▸ ") for r in sets["7"]["day"][2:]]
         rows[active]="▸ "+rows[active]
@@ -83,6 +85,7 @@ def apple():
     old=r'@Environment(\.widgetFamily) private var family'
     assert old in src
     src=src.replace(old,'let family: WidgetFamily')
+    src=src.replace(r'@Environment(\.widgetRenderingMode) private var rendering','let rendering: WidgetRenderingMode')
     # Outside WidgetKit no host supplies the container background.
     src=src.replace('.containerBackground(for: .widget) {','.background {')
     Path('Probe.swift').write_text(src+'\n'+(here/'Probe.swift').read_text())

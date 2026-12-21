@@ -11,6 +11,7 @@ private struct Snapshot: Decodable {
 
     struct Frame: Decodable {
         let at, until: Double
+        let verified: [String: Double]?
         let cards: [String: [String]]
     }
 }
@@ -94,6 +95,10 @@ private struct Schedule: TimelineProvider {
             }
             var entry = Entry(date: date, key: key, lines: lines,
                               end: countdown ? time : nil, snapshot: style)
+            if key != "tasks", let stamp = frame?.verified?[key == "tomorrow" ? "tomorrow" : "day"] {
+                let age = date.timeIntervalSince1970 * 1000 - stamp
+                if age < 0 || age >= 1200000 { entry.lines[0] += " · Из кэша" }
+            }
             let target = WidgetRefreshCore.target(date, key: key, calendar: calendar)
             let targetID = WidgetRefreshCore.dayID(target, calendar: calendar)
             entry.refreshDate = targetID
@@ -117,6 +122,7 @@ private struct Schedule: TimelineProvider {
             guard let card = WidgetRefreshCore.card(key, result: result, minute: minute, tomorrow: next,
                                                     baseTomorrow: frame?.cards["tomorrow"]) else { return entry }
             entry.lines = card.lines
+            if !result.successful || WidgetRefreshCore.ms(date) - (result.freshAtMs ?? 0) >= 1200000 { entry.lines[0] += " · Из кэша" }
             if lines[0].hasSuffix(" · Изменения") { entry.lines[0] += " · Изменения" }
             let end = card.countdownUntil.flatMap { WidgetRefreshCore.absolute($0, scope: result.scope, calendar: calendar) }
             entry.end = key != "countdown" && (end ?? .distantPast) > date ? end : nil
@@ -125,6 +131,13 @@ private struct Schedule: TimelineProvider {
         let frames = snapshot?.frames ?? []
         let ms = now.timeIntervalSince1970 * 1000
         var anchors = Set(frames.map(\.at).filter { $0 > ms })
+        if key != "tasks" {
+            for frame in frames {
+                if let stamp = frame.verified?[key == "tomorrow" ? "tomorrow" : "day"], stamp+1200000 > ms {
+                    anchors.insert(stamp+1200000)
+                }
+            }
+        }
         if let cfg = refreshConfig {
             for day in cfg.days where Double(day.dayEndMs) > ms {
                 anchors.insert(Double(day.dayStartMs))
@@ -210,7 +223,6 @@ private struct StudyView: View {
         default: return 0
         }
     }
-    private var accent: Int { role == 2 ? 0 : 2 }
     private var full: Bool { rendering == .fullColor }
     private var illustrated: Bool { entry.snapshot?.art ?? true }
     private var numeric: Bool {
@@ -276,6 +288,11 @@ private struct StudyView: View {
     private var agenda: Bool { !timer && !tasks }
     private var value: String { entry.lines[1] }
     private var title: String { entry.lines[0] }
+    private var shortTitle: String {
+        if title.contains("Изменения") { return "Изменения" }
+        if title.contains("Из кэша") { return "Из кэша" }
+        return title
+    }
     private var measure: String {
         if minutes { return value + " мин" }
         if entry.key == "day", let n = Int(value) {
@@ -294,16 +311,17 @@ private struct StudyView: View {
     @ViewBuilder private var lock: some View {
         switch family {
         case .accessoryInline:
-            Text((showMinsk ? "Минск · " : "") + title + " " + measure)
+            Text((showMinsk ? "Минск · " : "") + measure + " · " + shortTitle).lineLimit(1)
         case .accessoryCircular:
             VStack(spacing: 0) {
-                if entry.snapshot?.digitsOnly != true && numeric {
-                    Text(timer ? "Таймер" : entry.key == "day" ? "Сегодня" : "Завтра").font(.system(size:10))
+                if entry.snapshot?.digitsOnly != true && numeric && value != "0" {
+                    Text(timer ? (minutes ? "мин" : "ч:мин") : entry.key == "day" ? "Сегодня" : "Завтра").font(.system(size:10))
                 }
-                Text(numeric ? value : measure).font(.system(size:numeric ? 26 : 12,weight:.bold,design:.rounded))
+                Text(numeric && value != "0" ? value : measure).font(.system(size:numeric && value != "0" ? 26 : 12,weight:.bold,design:.rounded))
                     .monospacedDigit().lineLimit(numeric ? 1 : 2)
                 if showMinsk { Text("Минск").font(.system(size:10)) }
-            }.padding(.horizontal,8).multilineTextAlignment(.center).clipShape(Circle())
+            }.padding(.horizontal,8).multilineTextAlignment(.center)
+                .frame(maxWidth:.infinity,maxHeight:.infinity).clipShape(Circle())
         default:
             VStack(alignment:.leading,spacing:0) {
                 Text(title).font(.caption.bold())
@@ -372,7 +390,7 @@ private struct StudyView: View {
                             Image(systemName:tasks ? "checklist" : timer ? "clock.fill" : "calendar")
                                 .widgetAccentable()
                         }
-                        Text(title).font(.subheadline.bold())
+                        Text(small ? shortTitle : title).font(.subheadline.bold())
                     }
                     HStack(spacing:5) {
                         if showMinsk { zone }

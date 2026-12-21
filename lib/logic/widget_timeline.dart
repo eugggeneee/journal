@@ -236,6 +236,11 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
       if (store.widgetMore)
         for (final s in lessons.skip(1)) row(day, s),
     ];
+    final verifiedAt = <String, int>{
+      for (final pair in {'day': day, 'tomorrow': tomorrow}.entries)
+        if (store.cachedSchedule(store.settings.group, pair.value) case final schedule?)
+          pair.key: schedule.fetchedAt.millisecondsSinceEpoch,
+    };
     final times = {0, if (boundary > 0 && boundary < 1440) boundary};
     final bells = store.bellProfileFor(day);
     for (final s in lessons) {
@@ -401,6 +406,7 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
         'at': date.millisecondsSinceEpoch,
         'until': until,
         'cards': cards,
+        'verified': verifiedAt,
       });
     }
   }

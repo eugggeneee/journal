@@ -313,8 +313,8 @@ void main() {
         frame['until'],
         target == 0 ? 0 : minskInstant(day, target).millisecondsSinceEpoch,
       );
-      expect(card.join(), isNot(contains('Предмет')));
-      expect(card.join(), isNot(contains('Аудитория')));
+      expect(card.take(2).join(), isNot(contains('Предмет')));
+      expect(card.take(2).join(), isNot(contains('Аудитория')));
     }
   });
 

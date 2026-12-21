@@ -152,7 +152,7 @@ struct WidgetRefreshTest {
         try Data("private".utf8).write(to: unrelated)
         let data = try JSONEncoder().encode(cfg)
         let file = temp.appendingPathComponent("widgets.json")
-        let snapshot = Data(#"{"frames":[{"at":1,"until":0,"cards":{"day":["Сегодня","1","Предмет 312"],"tasks":["Задания","1","Секрет"]}}]}"#.utf8)
+        let snapshot = Data(#"{"frames":[{"at":1,"until":0,"verified":{"day":123},"cards":{"countdown":["До пары","5","Предмет 450"],"day":["Сегодня","1","Предмет 312"],"tasks":["Задания","1","Секрет"]}}]}"#.utf8)
         func publish(_ data: Data) throws -> Bool {
             try WidgetRefreshStore.publish(snapshot: snapshot, config: data, file: file) { value in
                 if (try? Data(contentsOf: file)) == value { return false }
@@ -166,6 +166,7 @@ struct WidgetRefreshTest {
         let before = try Data(contentsOf: file)
         let exposed = String(decoding: before,as:UTF8.self)
         assert(!exposed.contains("Предмет") && !exposed.contains("Секрет") && exposed.contains("Сегодня"))
+        assert(exposed.contains("До пары") && exposed.contains("123"))
         assert(WidgetRefreshStore.home(before,folder:temp) == snapshot)
         do {
             _ = try WidgetRefreshStore.publish(snapshot: snapshot,

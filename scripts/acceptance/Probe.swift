@@ -37,7 +37,8 @@ struct Probe: App {
                             case "unchanged": entry.refreshStatus = .unchanged
                             default: break
                             }
-                            let view = StudyView(family:family,entry:entry)
+                            let renderMode: WidgetRenderingMode = state == "tinted" ? .accented : .fullColor
+                            let view = StudyView(family:family,rendering:renderMode,entry:entry)
                                 .frame(width:w,height:h)
                                 .background(dark ? Color.black : Color.white)
                                 .environment(\.colorScheme,dark ? .dark : .light)

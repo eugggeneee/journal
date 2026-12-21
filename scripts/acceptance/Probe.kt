@@ -80,6 +80,7 @@ class Probe : Activity() {
     private fun fixtures(id:Int) {
         val jobs=ArrayDeque<() -> Unit>()
         for(state in cases.keys()) {
+            if (state=="tinted") continue // WidgetKit rendering mode only
             val cards=cases.getJSONObject(state)
             for(key in cards.keys()) {
                 if(state !in listOf("7","0") && key !in cases.getJSONObject("Нет сети").keys().asSequence().toSet()) continue
@@ -104,6 +105,17 @@ class Probe : Activity() {
                         content.layout(0,0,content.measuredWidth,content.measuredHeight)
                         val label=content.findViewById<View>(R.id.card_art).contentDescription.toString()
                         check(label.contains(lines[0]))
+                        if(prefix=="fixture") {
+                            val button=content.findViewById<View>(R.id.refresh_target)
+                            val expected=w>=154 && key!="tasks" && "Выберите группу" !in lines
+                            check((button.visibility==View.VISIBLE)==expected)
+                            if(expected) {
+                                check(button.hasOnClickListeners())
+                                check(button.width+1>=48*scale && button.height+1>=48*scale)
+                            }
+                            check(content.hasOnClickListeners())
+                            check(lines[1] !in listOf("—","–","-",""))
+                        }
                         save(content,"$prefix-$key-$state-$w-$night")
                         }
                         capture(rv.apply(this,root),"fixture")

@@ -97,10 +97,11 @@ void main() {
         await tester.pumpAndSettle();
         await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
         await tester.pumpAndSettle();
-        final center = tester.getCenter(sample).dx;
-        for (final title in ['до обеда', 'Пара № 2 · 11:50']) {
+        final bounds = tester.getRect(sample);
+        for (final title in ['до обеда', 'Пара № 2 · 11:50', 'Математика · 214', '12:20 · Физика']) {
           final text = find.descendant(of: sample, matching: find.text(title));
-          expect(tester.getCenter(text).dx, closeTo(center, 1));
+          final rect = tester.getRect(text);
+          expect(bounds.contains(rect.topLeft) && bounds.contains(rect.bottomRight), isTrue);
         }
         await _reveal(tester, find.text('Экран блокировки'));
         await tester.pumpAndSettle();

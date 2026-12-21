@@ -234,7 +234,10 @@ object Widgets {
                     else -> List(card.length()) { card.getString(it) }
                 }
                 // Никогда не передаём имена предметов и кабинеты в описание на экране блокировки.
-                val lines = if (locked) cardLines.take(2) else cardLines
+                val verified = frame?.optJSONObject("verified")?.optLong(if(key=="tomorrow") "tomorrow" else "day") ?: 0L
+                val stale = key in refreshKeys && verified>0 && (now-verified !in 0L until 1_200_000L)
+                val safe = if (locked) cardLines.take(2) else cardLines
+                val lines = if(stale) listOf(safe.first()+" · Из кэша")+safe.drop(1) else safe
                 val timer = if (canStop && (key == "bell" || key == "now")) frame?.optLong("until") ?: 0L else 0L
                 val dm=c.resources.displayMetrics
                 val budget=dm.widthPixels.toFloat()*dm.heightPixels*(if(adaptive) .34f else .68f)
@@ -351,7 +354,6 @@ object Widgets {
             }
             val fg=if(locked) Color.WHITE else colors[role+1]
             foreground=fg
-            val accent=if(role==2) 0 else 2
             val radius=min(42f,min(w,h)*.23f)
             ink.color=colors[role]
             if (!locked) canvas.drawRoundRect(0f,0f,w,h,radius,radius,ink)
@@ -362,7 +364,7 @@ object Widgets {
                 label(if(w<100) "Минск" else "По Минску",0f,h-strip*.6f,strip*.72f,w,fg,bold,.65f,true)
                 h-=strip
             }
-            val refresh=!locked && w>=154 && h>=104 && key in refreshKeys && lines[1]!="Откройте Journal" && "Выберите группу" !in lines
+            val refresh=!locked && key in refreshKeys && w>=154 && h>=104 && lines[1]!="Откройте Journal" && "Выберите группу" !in lines
             val visible=refresh
             val retry=lines.take(2).any { it in setOf("Нет данных","Нет сети","Не опубликовано","Не обновилось","Дата не подтверждена") }
             val actionText=when {
@@ -376,7 +378,6 @@ object Widgets {
             val agenda=key=="day" || key=="tomorrow"
             val tasks=key=="tasks"
             val timerCard=key=="countdown"
-            val small=w<200
             val edge=min(20f,min(h,w)*.09f)
             val span=w-2*edge
             val scaleText=c.resources.configuration.fontScale.coerceIn(1f,1.45f)
@@ -401,13 +402,28 @@ object Widgets {
                     min(48f,h*(if(digits) .59f else .37f)),span,fg,black,.24f,true)
             } else {
                 val heading=if(indicator!=WidgetRefresh.Idle && !fullAction) {
-                    if(indicator.glyph=="!") "Не обновилось" else actionText
+                    if(indicator.glyph=="!") (if(number) "Из кэша" else "Не обновилось") else actionText
                 } else lines[0]
                 val listCard=agenda || tasks
                 val available=number && value!="0"
                 val head=if(visible) 56f else 43f
+                val icon=showArt && w>=300 && indicator==WidgetRefresh.Idle && !fullAction
+                if(icon) {
+                    ink.color=fg
+                    ink.style=Paint.Style.STROKE
+                    ink.strokeWidth=2f
+                    val x=edge+9f
+                    val y=head*.52f
+                    when {
+                        tasks -> { canvas.drawLine(x-7,y,x-2,y+5,ink); canvas.drawLine(x-2,y+5,x+7,y-6,ink) }
+                        timerCard -> { canvas.drawCircle(x,y,8f,ink); canvas.drawLine(x,y-5,x,y,ink); canvas.drawLine(x,y,x+4,y+2,ink) }
+                        else -> { canvas.drawRoundRect(x-8,y-7,x+8,y+7,3f,3f,ink); canvas.drawLine(x-7,y-2,x+7,y-2,ink) }
+                    }
+                    ink.style=Paint.Style.FILL
+                }
+                val iconWidth=if(icon) 26f else 0f
                 val countWidth=if(listCard && available && w>=245 && !fullAction) 72f else 0f
-                label(heading,edge,head*.52f,19f*scaleText,titleSpan-countWidth,fg,black)
+                label(heading,edge+iconWidth,head*.52f,19f*scaleText,titleSpan-countWidth-iconWidth,fg,black)
                 if(countWidth>0) {
                     capsule(edge+titleSpan-countWidth,head*.52f,countWidth-6,32f,2)
                     label(main,edge+titleSpan-countWidth,head*.52f,16f,countWidth-6,colors[3],bold,.65f,true)
@@ -415,7 +431,7 @@ object Widgets {
                 val body=h-head-edge
                 if(listCard && available) {
                     val rows=lines.drop(2)
-                    val capacity=max(1,(body/((if(more) 29f else 34f)*scaleText)).toInt())
+                    val capacity=max(1,(body/((if(more) 27f else 29f)*scaleText)).toInt())
                     val count=min(rows.size,capacity)
                     val current=rows.indexOfFirst { it.startsWith("▸ ") }
                     val start=current.coerceIn(0,rows.size-count)
@@ -443,7 +459,7 @@ object Widgets {
                     }
                 } else {
                     val subtitle=lines.getOrNull(2)?.takeIf { it!=main && body>=50 }
-                    val subject=lines.getOrNull(3)?.takeIf { timerCard && body>=68 }
+                    val subject=lines.getOrNull(3)?.takeIf { timerCard && (body>=68 || w>=258 && body>=54) }
                     val split=w>=258 && timerCard && subject!=null
                     val left=if(split) span*.41f else span
                     val hero=if(split) body else if(subject!=null) body*.50f else if(subtitle!=null) body*.65f else body
