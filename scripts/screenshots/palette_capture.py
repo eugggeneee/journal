@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
+from app_prepare import capture_clock
 from landscape_spec import PROFILES, device as landscape_device
 from record import allowed_scenes, create_device
 from frame_orientation import NativeFrame
@@ -135,7 +136,6 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000):
 
 
 def capture(app, output, palettes, model, landscape):
-    from app_prepare import capture_clock
     for attempt in (1, 2):
         try:
             return capture_once(app, output, palettes, model, landscape, attempt)

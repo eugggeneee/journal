@@ -72,7 +72,10 @@ class Identity(unittest.TestCase):
 
     def test_same_phone_harness_preserves_every_palette_and_both_orientations(self):
         try:
-            from palette_capture import fixture
+            from palette_capture import fixture, capture_once
+            import inspect
+            clock=inspect.getclosurevars(capture_once).globals["capture_clock"]
+            self.assertEqual(clock(ROOT),"2026-11-18T08:10:00Z")
         except ModuleNotFoundError as e:
             if e.name!="PIL": raise
             self.skipTest("Gallery package not installed")
