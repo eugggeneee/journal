@@ -1,6 +1,6 @@
 {
-  "commit": "ab1ff87aea3150b50c295d9b653e2a3cbcd20a42",
-  "date": "2026-12-21T15:37:23+01:00",
+  "commit": "fe6574505cce636f63a121583133aa8014320b98",
+  "date": "2026-12-21T16:36:24+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -527,12 +527,12 @@
     "docs/handbook/design/web-handbook.md": "366500b9e9b540491d02c5d6f0fa2385c5cde814",
     "docs/handbook/engineering/architecture.md": "c3533adcb206c36aedb3fe14fab28554908689a5",
     "docs/handbook/engineering/data-and-privacy.md": "ef1e914643ae1c3f5b90cc3d136d4b0ce040d90d",
-    "docs/handbook/engineering/delivery.md": "27654bf8c6653ff65da5bc8bc629e3c05f210964",
+    "docs/handbook/engineering/delivery.md": "0ae4ae9212faa827bce3e100759b93d956079eb2",
     "docs/handbook/engineering/native-widgets.md": "6bf5f0f6c04fa4baa0d6fec26c5ce9b1f320e01e",
     "docs/handbook/engineering/schedule-and-notifications.md": "51ce0a4f2947a8df44630f1f8940c4b18059364e",
     "docs/handbook/reference/generated.md": "e1db5be642a5918c9d10dd6127ea144351e7718c",
     "docs/handbook/reference/maintenance.md": "8ba4f130a8816866d3b706f13e882f783a19d4bc",
-    "docs/handbook/reference/repository-map.md": "527759af86b423fa4c5423d5e8bd404c2da4fcfa",
+    "docs/handbook/reference/repository-map.md": "74239aaf823135759ade0820ad8ab9d829b8f387",
     "docs/handbook/reference/screen-atlas.md": "f0c56665fefb5c69bcc96fcbfb262a22302bb1b1",
     "docs/handbook/user/home-schedule.md": "2f5ade60afa6a27584dc57f2f790ab8a22b4f73e",
     "docs/handbook/user/notifications-widgets.md": "bb6913074373336be5bfea1b7d0bf6df7d34ceeb",
@@ -638,8 +638,8 @@
     "docs/site/assets/figures/schedule-states.svg": "0215fe5621375e2d7eb3ad039e64f117a05722a0",
     "docs/site/assets/figures/widget-pipeline.svg": "307789be79428dc51b2205c86662495181d9bb82",
     "docs/site/assets/figures/widget-refresh-paths.svg": "59ade6beb96fcad3d34dacf1375d74635da14ee4",
-    "docs/site/assets/graphify-explorer.css": "9602055b218fdf5a06e47fa7be901e956051ca6c",
-    "docs/site/assets/graphify-explorer.js": "d44a0927026ba0ed76c973ebea62cd116ed4a0ca",
+    "docs/site/assets/graphify-explorer.css": "ac51c5a67aa7d4b2f0bf8bf18b9995f091cfc40e",
+    "docs/site/assets/graphify-explorer.js": "61e1d8eff96c72e63210fb7ff41b28eaa67c5a14",
     "docs/site/assets/graphify-layout.js": "8e68e5b87a091d66ca6fa6fa1f1d815905ed8b94",
     "docs/site/assets/journal-flat.svg": "0fd19ac70b89ef07f5b695610c9cae8e6cbd1757",
     "docs/site/assets/repository-map.css": "a7a51b0c89d989b7f59058c623a860f134cc8e02",
@@ -778,10 +778,10 @@
     "scripts/acceptance/prepare.py": "a00dc6b8fe435db73d75c1a280a1386d80cbe88b",
     "scripts/acceptance/verify.py": "f4505338bf6a69fbbc0fc3ac2317fc834e381e43",
     "scripts/build_docs.py": "6a10daa12dd4943a5cc72a4ddebb5497f34bc674",
-    "scripts/check_docs_browser.py": "3e6347bd0248eacdbc682f43374e75cb61273366",
+    "scripts/check_docs_browser.py": "047c7b0cf6cfc1e1a7fab8675bac63058a438f08",
     "scripts/docs_capture_frames.py": "57b45450f0dfc08bf32e7384517cdef8666959ab",
     "scripts/docs_dependency_graph.py": "31dc97f657e8577e115364d6327e79d78a2f344c",
-    "scripts/docs_graphify.py": "15145f443f3d2f40df5de474c127aef0a1763a65",
+    "scripts/docs_graphify.py": "5902a8c4ab44856295929cb16041d14d47c25190",
     "scripts/docs_publish_guard.py": "71e302da075d2073f3e296170292482cbeb94819",
     "scripts/docs_repository_map.py": "e1eb99200ddd95089414470ed412f57d23c1c7be",
     "scripts/docs_sync.py": "92901d906974a6a9ea746cd1779cafb3228ae0bd",
@@ -1001,6 +1001,6 @@
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6",
     "test/ui/widget_route_notification_test.dart": "289c646e51c50e8b5cad3993df55433223b7b95a"
   },
-  "treeSHA256": "7701bad3a5e6ca1816df9ec35678e9262062da48382924b873bd950b107debad",
-  "graphSHA256": "82f7086a5851077086e376cd565956622c8796a9d95807cd862d2017e91d5a14"
+  "treeSHA256": "f20e0247e54ae348cdcfd63f09b0d54f8d3ec6bb9a5ac37951128c6ca048591f",
+  "graphSHA256": "08d0a5b6245de3741081c5d39012c1f9d3fa8d1d2ca86ea81a7e683cba0b078f"
 }
