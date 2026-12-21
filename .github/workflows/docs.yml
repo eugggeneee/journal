@@ -59,6 +59,19 @@ jobs:
         run: |
           python3 scripts/build_docs.py --output "$RUNNER_TEMP/public/docs"
           test -s "$RUNNER_TEMP/public/docs/index.html"
+      - name: Проверить сайт в Chrome на четырёх размерах экрана
+        id: browser
+        run: |
+          python3 scripts/check_docs_browser.py --site "$RUNNER_TEMP/public/docs" \
+            --screenshot-dir "$RUNNER_TEMP/journal-docs-browser"
+      - name: Сохранить снимки проверки сайта
+        if: ${{ !cancelled() && (steps.browser.conclusion == 'success' || steps.browser.conclusion == 'failure') }}
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: journal-docs-browser-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/journal-docs-browser/*.png
+          if-no-files-found: warn
+          retention-days: 7
       - name: Добавить отдельный, проверенный источник AltStore
         if: github.repository == 'eugggeneee/journal' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
         run: |

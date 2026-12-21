@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Exercise the built Journal handbook in Chrome without third-party Python packages."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+from contextlib import contextmanager, suppress
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import build_opener, ProxyHandler, Request
+
+
+PREFIX = "/journal/docs/"
+ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf"
+HTTP = build_opener(ProxyHandler({}))
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def wait_for(predicate, message, seconds=8):
+    deadline = time.monotonic() + seconds
+    while True:
+        value = predicate()
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            raise RuntimeError(message)
+        time.sleep(0.10)
+
+
+@contextmanager
+def serve(root):
+    """Expose the built handbook alone, using the same subpath it has on Pages."""
+
+    class Handler(SimpleHTTPRequestHandler):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=str(root), **kwargs)
+
+        def send_head(self):
+            path = urlsplit(self.path)
+            if path.scheme or path.netloc or not path.path.startswith(PREFIX):
+                self.send_error(404)
+                return None
+            self.path = path.path.removeprefix(PREFIX) or "/"
+            translated = Path(self.translate_path(self.path)).resolve()
+            if not translated.is_relative_to(root):
+                self.send_error(404)
+                return None
+            return super().send_head()
+
+        def list_directory(self, path):
+            self.send_error(404)
+            return None
+
+        def log_message(self, fmt, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}{PREFIX}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+class Driver:
+    def __init__(self, endpoint, chrome, *, javascript=True):
+        self.endpoint = endpoint
+        prefs = {} if javascript else {"profile.managed_default_content_settings.javascript": 2}
+        chrome_options = {
+            "binary": chrome,
+            "args": [
+                "--headless", "--no-proxy-server", "--no-first-run",
+                "--disable-background-networking", "--disable-dev-shm-usage",
+            ],
+            "prefs": prefs,
+        }
+        session = self.request("POST", "/session", {
+            "capabilities": {"alwaysMatch": {
+                "browserName": "chrome",
+                "goog:chromeOptions": chrome_options,
+            }}
+        })
+        self.session = "/session/" + session["sessionId"]
+
+    def request(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        request = Request(self.endpoint + path, data=data, method=method,
+                          headers={"Content-Type": "application/json"})
+        try:
+            with HTTP.open(request, timeout=30) as reply:
+                return json.load(reply)["value"]
+        except HTTPError as error:
+            info = json.load(error).get("value", {})
+            raise RuntimeError(f"WebDriver {method} {path}: {info.get('message', info)}") from error
+
+    def command(self, method, path, body=None):
+        return self.request(method, self.session + path, body)
+
+    def js(self, script, *args):
+        return self.command("POST", "/execute/sync", {"script": script, "args": args})
+
+    def cdp(self, command, **params):
+        return self.command("POST", "/goog/cdp/execute", {"cmd": command, "params": params})
+
+    def viewport(self, width, height):
+        mobile = width < 600
+        self.cdp("Emulation.setDeviceMetricsOverride",
+                 width=width, height=height, deviceScaleFactor=1, mobile=mobile)
+        self.cdp("Emulation.setTouchEmulationEnabled", enabled=mobile)
+
+    def goto(self, url):
+        self.command("POST", "/url", {"url": url})
+
+    def url(self):
+        return self.command("GET", "/url")
+
+    def element(self, selector):
+        return self.command("POST", "/element", {"using": "css selector", "value": selector})[ELEMENT_KEY]
+
+    def click(self, selector):
+        self.command("POST", f"/element/{self.element(selector)}/click", {})
+
+    def press(self, selector, text):
+        self.command("POST", f"/element/{self.element(selector)}/value", {"text": text})
+
+    def screenshot(self, path):
+        path.write_bytes(base64.b64decode(self.command("GET", "/screenshot"), validate=True))
+
+    def close(self):
+        self.command("DELETE", "")
+
+
+@contextmanager
+def driver_service(executable):
+    # ChromeDriver has no way to expose an ephemeral port to the HTTP client.
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    endpoint = f"http://127.0.0.1:{port}"
+
+    with tempfile.TemporaryFile() as logs:
+        process = subprocess.Popen([executable, f"--port={port}", "--allowed-ips=127.0.0.1"],
+                                   stdout=logs, stderr=subprocess.STDOUT)
+
+        def ready():
+            require(process.poll() is None, "ChromeDriver exited before startup")
+            try:
+                with HTTP.open(endpoint + "/status", timeout=1) as status:
+                    return json.load(status)["value"]["ready"]
+            except URLError:
+                return False
+
+        try:
+            wait_for(ready, "ChromeDriver did not accept loopback connections")
+            yield endpoint
+        except Exception:
+            logs.seek(0)
+            print(logs.read().decode(errors="replace").strip(), file=sys.stderr)
+            raise
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
+
+@contextmanager
+def browser(endpoint, chrome, shots, *, javascript=True):
+    driver = Driver(endpoint, chrome, javascript=javascript)
+    try:
+        # Keep screenshots deterministic and also exercise the reduced-motion mode.
+        driver.cdp("Emulation.setEmulatedMedia", features=[
+            {"name": "prefers-color-scheme", "value": "light"},
+            {"name": "prefers-reduced-motion", "value": "reduce"},
+        ])
+        yield driver
+    except Exception:
+        if shots:
+            name = "failure.png" if javascript else "failure-no-javascript.png"
+            with suppress(Exception):
+                driver.screenshot(shots / name)
+        raise
+    finally:
+        with suppress(Exception):
+            driver.close()
+
+
+def capture(driver, shots, name):
+    if shots:
+        ready = driver.js("return !document.fonts || document.fonts.status === 'loaded'")
+        if not ready:
+            wait_for(lambda: driver.js("return document.fonts.status === 'loaded'"),
+                     "Handbook fonts did not settle")
+        driver.screenshot(shots / name)
+
+
+def check_size(driver, width, height, page):
+    """Check page scroll, not overflow inside code samples or tables."""
+    dimensions = driver.js("""
+        const doc = document.documentElement;
+        return [innerWidth, innerHeight, doc.clientWidth, doc.scrollWidth,
+                document.body.scrollWidth, visualViewport.width];
+    """)
+    window_width, window_height, client, scroll, body, visual = dimensions
+    require(window_width == width and window_height == height and abs(visual - width) <= 1,
+            f"{page} at {width}x{height}: unexpected browser viewport {dimensions}")
+    require(scroll <= client + 1 and body <= client + 1,
+            f"{page} at {width}x{height}: horizontal page overflow {dimensions}")
+
+
+def check_home(driver, base, shots):
+    for width, height in ((320, 568), (390, 844), (820, 1180), (1440, 900)):
+        driver.viewport(width, height)
+        driver.goto(base)
+        check_size(driver, width, height, "Home")
+        header, hero_top, hero_bottom = driver.js("""
+            const heading = document.querySelector('main h1');
+            const intro = heading?.closest('.home-intro');
+            const box = intro?.getBoundingClientRect();
+            return [heading?.innerText || '', box?.top, box?.bottom];
+        """)
+        require("Journal" in header and hero_top is not None and 0 <= hero_top < height,
+                f"Home at {width}: visible Journal heading and opening section required")
+        require(hero_bottom >= height - 2,
+                f"Home at {width}: opening section ends at {hero_bottom}px, before viewport edge {height}px")
+        if width >= 390:
+            art = driver.js("""
+                const hero = document.querySelector('.home-intro .hero');
+                const art = getComputedStyle(hero, '::after');
+                return art.display !== 'none' && art.content !== 'none' && parseFloat(art.width) > 0
+                    ? art.backgroundImage : '';
+            """)
+            cover = re.search(r'url\("(.*?)"\)', art)
+            require(cover and cover[1].startswith(base), f"Home at {width}: missing opening illustration")
+            with HTTP.open(cover[1], timeout=5) as response:
+                require(response.headers.get_content_type() == "image/svg+xml" and bool(response.read(256)),
+                        "Opening illustration did not return an SVG")
+        if width == 390:
+            capture(driver, shots, "journal-mobile-light.png")
+    capture(driver, shots, "journal-desktop-light.png")
+    print("Home cover and viewport: 320×568, 390×844, 820×1180, 1440×900")
+
+
+def check_controls(driver, base, shots):
+    theme = "[data-theme-toggle]"
+    search = "[data-search]"
+    result = "[data-results]:not([hidden]) a"
+    light = driver.js("return getComputedStyle(document.documentElement).backgroundColor")
+    require(driver.js("return matchMedia('(prefers-reduced-motion: reduce)').matches && "
+                      "getComputedStyle(document.documentElement).scrollBehavior === 'auto' && "
+                      "getComputedStyle(document.querySelector('.primary-button')).transitionDuration === '0s'"),
+            "Reduced motion leaves smooth scrolling or button transitions active")
+    driver.click(theme)
+    require(driver.js("return document.documentElement.dataset.theme === 'dark' && "
+                      "document.querySelector('[data-theme-toggle]').getAttribute('aria-pressed') === 'true'"),
+            "Theme toggle did not enable dark mode")
+    require(driver.js("return getComputedStyle(document.documentElement).backgroundColor") != light,
+            "Dark mode did not change the page surface")
+    driver.goto(base)
+    require(driver.js("return document.documentElement.dataset.theme === 'dark'"),
+            "Theme did not survive reopening the page")
+    capture(driver, shots, "journal-desktop-dark.png")
+    driver.click(theme)
+    require(driver.js("return document.documentElement.dataset.theme === 'light'"),
+            "Theme toggle could not restore light mode")
+
+    driver.click(search)
+    driver.press(search, "расписание")
+    href = wait_for(lambda: driver.js(
+        "return document.querySelector(arguments[0])?.href || ''", result), "No search results for «расписание»")
+    require(href.startswith(base) and href != base, f"Search returned an unusable article URL: {href}")
+    driver.press(search, "\ue015")  # ArrowDown
+    require(driver.js("return document.activeElement.matches(arguments[0])", result),
+            "ArrowDown did not focus a search result")
+    driver.press(result, "\ue00c")  # Escape
+    require(driver.js("return document.querySelector('[data-results]').hidden && "
+                      "document.activeElement.matches('[data-search]')"),
+            "Escape did not close search and return focus")
+    driver.press(search, "\ue003\ue015")  # Backspace triggers input again.
+    wait_for(lambda: driver.js("return !!document.querySelector(arguments[0])", result),
+             "Search did not reopen after editing its query")
+    driver.press(search, "\ue007")  # Enter follows the best result.
+    require(driver.url().startswith(base) and driver.url() != base and
+            driver.js("return !!document.querySelector('main h1')"), "Search result did not navigate to an article")
+    for width, height in ((320, 568), (390, 844), (820, 1180), (1440, 900)):
+        driver.viewport(width, height)
+        check_size(driver, width, height, "Search result")
+
+    driver.goto(base)
+    driver.click(".home-intro .hero-jump")
+    require(urlsplit(driver.url()).fragment == "browse" and driver.js("return window.scrollY > 0"),
+            "All sections action did not reach the handbook directory")
+    driver.click("#section-user a")
+    require(driver.url().startswith(base + "user/") and driver.js("return !!document.querySelector('main h1')"),
+            "Directory link failed to open the user guide")
+    print("Search + keyboard, retained light/dark theme, reduced motion, section navigation")
+
+
+def check_without_javascript(driver, base):
+    driver.viewport(390, 844)
+    driver.goto(base)
+    require(driver.js("return !document.documentElement.classList.contains('js')"),
+            "No-JavaScript check unexpectedly ran the page script")
+    check_size(driver, 390, 844, "Home without JavaScript")
+    driver.click("a.menu-button")
+    require(urlsplit(driver.url()).fragment == "browse" and driver.js("return window.scrollY > 0"),
+            "Mobile home menu cannot reach the directory without JavaScript")
+    driver.click("#section-user a")
+    require(driver.url().startswith(base + "user/") and driver.js("return !!document.querySelector('main h1')"),
+            "The user guide is unreachable without JavaScript")
+    check_size(driver, 390, 844, "User guide without JavaScript")
+    print("Mobile home menu and article navigation work without JavaScript")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--site", type=Path, required=True, help="directory containing the built index.html")
+    parser.add_argument("--screenshot-dir", type=Path, help="optional directory for the three viewport captures")
+    parser.add_argument("--chrome", default=shutil.which("google-chrome") or shutil.which("chromium"))
+    driver_dir = os.environ.get("CHROMEWEBDRIVER")
+    parser.add_argument("--chromedriver", default=shutil.which("chromedriver") or
+                        (str(Path(driver_dir) / "chromedriver") if driver_dir else None))
+    args = parser.parse_args()
+    require(args.chrome and args.chromedriver, "Install Chrome and matching ChromeDriver, or pass their paths")
+    site = args.site.resolve()
+    require((site / "index.html").is_file(), f"Build the handbook before running the browser check: {site}")
+    if args.screenshot_dir:
+        args.screenshot_dir.mkdir(parents=True, exist_ok=True)
+    with serve(site) as base, driver_service(args.chromedriver) as endpoint:
+        with browser(endpoint, args.chrome, args.screenshot_dir) as driver:
+            check_home(driver, base, args.screenshot_dir)
+            check_controls(driver, base, args.screenshot_dir)
+        with browser(endpoint, args.chrome, args.screenshot_dir, javascript=False) as driver:
+            check_without_javascript(driver, base)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError) as error:
+        sys.exit(f"Browser check failed: {error}")

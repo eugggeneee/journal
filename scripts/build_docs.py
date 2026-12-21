@@ -245,26 +245,65 @@ def toc(page: Page) -> str:
     return f'<aside class="toc"><nav aria-label="На этой странице"><h2>На этой странице</h2><ul>{items}</ul></nav></aside>'
 
 
-def homepage(page: Page, catalog: dict[str, list[Page]], version: str) -> str:
+def homepage(page: Page, catalog: dict[str, list[Page]]) -> str:
     groups = []
+    section_nav = []
     for group, (title, intro, graphic) in GROUPS.items():
         if not catalog[group]:
             continue
         links = "".join(f"<li>{page_link(page, item)}</li>" for item in catalog[group])
+        anchor = f"section-{group}"
+        section_nav.append(f'<a href="#{anchor}">{title}</a>')
         groups.append(
-            f'<section class="tile tile-{group}"><div class="tile-icon">{icon(graphic)}</div>'
-            f'<h2>{title}</h2><p>{intro}</p><ul>{links}</ul></section>'
+            f'<section class="tile tile-{group}" id="{anchor}"><div class="tile-icon">{icon(graphic)}</div>'
+            f'<h3>{title}</h3><p>{intro}</p><ul>{links}</ul></section>'
         )
-    quick_link = relative(page, catalog["user"][0]) if catalog["user"] else f"{REPO}/releases"
+
+    by_name = {item.file.stem: item for item in catalog["user"]}
+    shortcuts = []
+    for slug, label in [
+        ("start", "Установить и выбрать группу"),
+        ("home-schedule", "Найти пары и замены"),
+        ("notifications-widgets", "Добавить виджет"),
+        ("settings-data", "Перенести записи"),
+    ]:
+        if slug in by_name:
+            target = escape(relative(page, by_name[slug]))
+            shortcuts.append(f'<a class="shortcut" href="{target}"><span>{label}</span>{icon("arrow")}</a>')
+    quick = relative(page, by_name["start"]) if "start" in by_name else f"{REPO}/releases"
     return (
-        '<section class="hero"><div class="hero-copy">'
-        f'<span class="eyebrow">РУКОВОДСТВО · {escape(version)}</span>'
-        f'<h1>{escape(page.title)}</h1><p>{escape(page.summary)}</p>'
-        f'<a class="primary-button" href="{quick_link}">Начать {icon("arrow")}</a>'
-        '<a class="secondary-button" href="' + REPO + '/releases">Выпуски на GitHub</a>'
-        '</div></section>'
-        '<div class="grid">' + "".join(groups) + '</div>'
+        '<main id="content" class="home-main" tabindex="-1">'
+        '<section class="home-intro"><section class="hero" aria-labelledby="home-title"><div class="hero-copy">'
+        f'<h1 id="home-title">{escape(page.title)}</h1><p>{escape(page.summary)}</p>'
+        f'<a class="primary-button" href="{quick}">Настроить Journal {icon("arrow")}</a>'
+        '</div><a class="hero-jump" href="#browse">Все разделы '
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+        '<path d="M12 5v14m-6-6 6 6 6-6"/></svg></a></section></section>'
+        '<div class="layout home-directory" id="browse" tabindex="-1">'
+        '<nav class="rail directory-rail" aria-label="Темы документации"><h2>Разделы</h2>'
+        + "".join(section_nav) + f'<a href="{REPO}/releases">Выпуски на GitHub</a>'
+        '</nav><div class="content">'
+        '<section class="home-shortcuts" aria-labelledby="quick-title"><h2 id="quick-title">Что хотите сделать?</h2>'
+        '<div class="shortcut-list">' + "".join(shortcuts) + '</div></section>'
+        '<h2 class="directory-title">Вся документация</h2><div class="grid">' + "".join(groups) +
+        '</div></div></div></main>'
     )
+
+
+def pagination(page: Page, neighbors: list[Page]) -> str:
+    at = neighbors.index(page)
+    links = []
+    for offset, label, style in [(-1, "Предыдущая статья", "previous"), (1, "Следующая статья", "next")]:
+        if 0 <= at + offset < len(neighbors):
+            target = neighbors[at + offset]
+            title = escape(target.title)
+            href = escape(relative(page, target))
+            rel = "prev" if offset < 0 else "next"
+            links.append(f'<a class="pagination-link {style}" rel="{rel}" href="{href}"><small>{label}</small><strong>{title}</strong></a>')
+    if not links:
+        return ""
+    return '<nav class="article-pagination" aria-label="Соседние статьи">' + "".join(links) + "</nav>"
 
 
 class PageAudit(HTMLParser):
@@ -355,15 +394,23 @@ def build(output: Path) -> None:
         rewrite(page, pages, revision, dimensions)
         root = relative(page, home)
         if page == home:
-            main = homepage(page, catalog, version)
-            side = ""
+            body_class = ' class="home-page"'
+            menu_control = f'<a class="icon-button menu-button" href="#browse" aria-label="Все разделы">{icon("menu")}</a>'
+            body = homepage(page, catalog)
         else:
+            body_class = ""
+            menu_control = ('<button class="icon-button menu-button" type="button" data-menu-toggle '
+                            'aria-controls="journal-navigation" aria-expanded="false" aria-label="Открыть навигацию">'
+                            + icon("menu") + '</button>')
             group_title = GROUPS[page.group][0]
-            breadcrumb = f'<p class="breadcrumb"><a href="{root}">Документация</a> / {group_title}</p>'
+            breadcrumb = f'<p class="breadcrumb"><a href="{root}">Документация</a> / <a href="{root}#section-{page.group}">{group_title}</a></p>'
             repo_link = link_at_source(page, revision)
             main = breadcrumb + '<article class="prose">' + article_html(page) + "</article>"
             main += f'<div class="article-source"><a href="{repo_link}">Читать исходник на GitHub {icon("arrow")}</a></div>'
-            side = toc(page)
+            main += pagination(page, catalog[page.group])
+            body = ('<div class="layout"><nav class="rail" id="journal-navigation" aria-label="Разделы документации">'
+                    + nav(page, home, catalog) + '</nav><main class="content" id="content" tabindex="-1">'
+                    + main + '</main>' + toc(page) + '</div>')
             for part in page.excerpts:
                 words = " ".join(part["body"].split())
                 if not words and not part["heading"]:
@@ -378,8 +425,8 @@ def build(output: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(template.substitute(
             root=escape(root), description=escape(page.summary), title=escape(page.title if page == home else f"{page.title} · Journal"),
-            menu_icon=icon("menu"), search_icon=icon("search"), theme_icon=icon("theme"),
-            navigation=nav(page, home, catalog), main=main, toc=side, version=escape(version), repository=REPO,
+            menu_control=menu_control, search_icon=icon("search"), theme_icon=icon("theme"),
+            body=body, body_class=body_class, version=escape(version), repository=REPO,
             source=link_at_source(page, revision),
         ), encoding="utf-8")
     (output / "search-index.json").write_text(json.dumps(search, ensure_ascii=False, separators=(",", ":"))+"\n", encoding="utf-8")

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="655" viewBox="0 0 720 655" fill="none">
+  <title>Учебный ритм Journal</title>
+  <defs>
+    <linearGradient id="folio" x1="112" y1="96" x2="664" y2="609" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EBEFFF"/><stop offset="1" stop-color="#A6B6FA"/>
+    </linearGradient>
+    <linearGradient id="seal" x1="281" y1="127" x2="533" y2="438" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#C7D3FF"/>
+    </linearGradient>
+    <linearGradient id="time" x1="148" y1="393" x2="576" y2="549" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#344CB6"/><stop offset="1" stop-color="#222F73"/>
+    </linearGradient>
+    <clipPath id="folio-cut">
+      <path d="M77 209c0-63 49-115 112-120l314-25c77-6 146 55 146 132v278c0 60-47 110-107 114l-277 21C162 617 77 535 77 432V209Z"/>
+    </clipPath>
+  </defs>
+  <!-- Cut-paper timetable: the margin sequence moves from pale rows to one active lesson. -->
+  <path d="M77 209c0-63 49-115 112-120l314-25c77-6 146 55 146 132v278c0 60-47 110-107 114l-277 21C162 617 77 535 77 432V209Z" fill="url(#folio)"/>
+  <g clip-path="url(#folio-cut)">
+    <path d="M202 60v563M214 60v563M226 60v563M238 60v563" stroke="#95A8F5" stroke-opacity=".50"/>
+    <path d="M261 142h398M261 236h398M261 331h398M261 425h398M261 519h398" stroke="#7386D2" stroke-opacity=".47"/>
+    <path d="M415 604a171 171 0 0 1 342 0Z" fill="#263773"/>
+    <path d="M450 604a136 136 0 0 1 272 0Z" fill="#F1B7CB"/>
+    <path d="M482 604a104 104 0 0 1 208 0Z" fill="#273875"/>
+    <path d="M61 442h95c41 0 74-33 74-74v-16c0-32 26-58 58-58h375v168H61Z" fill="#6381EA"/>
+    <path d="M58 495h108c45 0 82-37 82-82v-15c0-29 24-53 53-53h369v151L58 495Z" fill="#4562CE"/>
+    <path d="M58 547h116c50 0 91-41 91-91v-12c0-27 21-48 48-48h268v15c0 63-52 113-115 113h-25c-32 0-58 26-58 58v45H58Z" fill="url(#time)"/>
+    <path d="M106 524h16m10 0h8m11 0h16m10 0h8m11 0h16m10-2 8-2m10-3 15-6" stroke="#B7C7FF" stroke-opacity=".8" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <!-- The ruled grid’s active-time tab marks where the bell crosses the page. -->
+  <path d="M60 271h115c17 0 31 14 31 31v20H60a25 25 0 0 1 0-51Z" fill="#263773"/>
+  <circle cx="64" cy="297" r="7" fill="#FABBCF"/>
+  <path d="M87 297h61" stroke="#C5D0FF" stroke-width="2" stroke-linecap="round"/>
+  <path d="M152 271h60" stroke="#6577C9" stroke-width="1" stroke-dasharray="3 7"/>
+  <!-- The original Journal bell, pressed into a soft six-lobed seal. -->
+  <g transform="rotate(-10 426 271)">
+    <path d="M427 100c26 0 44 14 58 34 8 12 21 19 35 20 24 2 45 12 58 35 13 22 11 46-1 67-7 12-7 27 0 39 12 21 14 45 1 67-13 23-34 34-58 36-14 1-27 8-35 20-14 20-32 33-58 33-27 0-45-13-59-33-8-12-21-19-35-20-24-2-45-13-58-36-13-22-11-46 1-67 7-12 7-27 0-39-12-21-14-45-1-67 13-23 34-33 58-35 14-1 27-8 35-20 14-20 32-34 59-34Z" transform="translate(0 13)" fill="#2F4399" fill-opacity=".40"/>
+    <path d="M427 100c26 0 44 14 58 34 8 12 21 19 35 20 24 2 45 12 58 35 13 22 11 46-1 67-7 12-7 27 0 39 12 21 14 45 1 67-13 23-34 34-58 36-14 1-27 8-35 20-14 20-32 33-58 33-27 0-45-13-59-33-8-12-21-19-35-20-24-2-45-13-58-36-13-22-11-46 1-67 7-12 7-27 0-39-12-21-14-45-1-67 13-23 34-33 58-35 14-1 27-8 35-20 14-20 32-34 59-34Z" fill="url(#seal)" stroke="#F5F7FF" stroke-width="2"/>
+    <path d="M384 162c12-17 26-26 43-26 18 0 33 9 44 26m-89 228c12 16 26 25 45 25s33-9 44-25" stroke="#758AE2" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/>
+    <g transform="translate(277 119) scale(.292)">
+      <path fill="#3A50B8" d="M448 738Q512 730 576 738C573 827 451 827 448 738Z"/>
+      <path fill="#4C67DF" d="M469 249C473 191 550 191 555 249C647 269 700 341 702 433C706 536 720 590 763 640Q786 676 748 700Q516 643 276 700Q238 676 261 640C305 584 320 528 322 433C324 342 377 269 469 249Z"/>
+      <path fill="#283C8E" d="M253 655C375 593 641 590 771 655C773 683 758 711 730 710C592 681 427 681 294 710C269 710 251 684 253 655Z"/>
+    </g>
+  </g>
+  <!-- Three slot markers; no invented labels or application data. -->
+  <g stroke="#6D80D3" stroke-width="2" stroke-linecap="round">
+    <path d="M104 165h35m-35 10h22m-22 10h11"/>
+    <path d="M596 134h21m-10.5-10.5v21"/>
+    <circle cx="632" cy="336" r="5" fill="#EDF1FF"/>
+  </g>
+  <circle cx="209" cy="580" r="5" fill="#9CB2FF"/>
+</svg>

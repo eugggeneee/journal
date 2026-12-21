@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from build_docs import PageAudit, audit, heading_id, read_page, relative, rewrite
+from build_docs import GROUPS, PageAudit, audit, heading_id, homepage, pagination, read_page, relative, rewrite
 
 
 class DocsSiteTests(unittest.TestCase):
@@ -39,6 +39,25 @@ class DocsSiteTests(unittest.TestCase):
                 audit(directory)
             with self.assertRaisesRegex(ValueError, "duplicate HTML id"):
                 PageAudit().feed('<p id="a"></p><p id="a"></p>')
+
+    def test_full_screen_home_keeps_usable_routes_outside_artwork(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            first = folder / "start.md"
+            second = folder / "home-schedule.md"
+            for path, title in ((first, "Первый запуск"), (second, "Главная")):
+                path.write_text(f"# {title}\n\nОписание.")
+            home = read_page(first, "")
+            articles = [read_page(p, "user") for p in (first, second)]
+            catalog = {key: articles if key == "user" else [] for key in GROUPS}
+            html = homepage(home, catalog)
+            self.assertIn('<main id="content" class="home-main"', html)
+            self.assertIn('href="#browse"', html)
+            self.assertIn('href="user/start/"', html)
+            self.assertIn('href="user/home-schedule/"', html)
+            self.assertNotIn("<button", html)
+            self.assertIn('rel="next" href="../home-schedule/"', pagination(articles[0], articles))
+            self.assertIn('rel="prev" href="../start/"', pagination(articles[1], articles))
 
     def test_internal_source_links_cannot_escape_repository(self):
         with tempfile.TemporaryDirectory() as work:
