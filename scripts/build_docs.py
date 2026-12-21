@@ -247,13 +247,11 @@ def toc(page: Page) -> str:
 
 def homepage(page: Page, catalog: dict[str, list[Page]]) -> str:
     groups = []
-    section_nav = []
     for group, (title, intro, graphic) in GROUPS.items():
         if not catalog[group]:
             continue
         links = "".join(f"<li>{page_link(page, item)}</li>" for item in catalog[group])
         anchor = f"section-{group}"
-        section_nav.append(f'<a href="#{anchor}">{title}</a>')
         groups.append(
             f'<section class="tile tile-{group}" id="{anchor}"><div class="tile-icon">{icon(graphic)}</div>'
             f'<h3>{title}</h3><p>{intro}</p><ul>{links}</ul></section>'
@@ -272,22 +270,16 @@ def homepage(page: Page, catalog: dict[str, list[Page]]) -> str:
             shortcuts.append(f'<a class="shortcut" href="{target}"><span>{label}</span>{icon("arrow")}</a>')
     quick = relative(page, by_name["start"]) if "start" in by_name else f"{REPO}/releases"
     return (
-        '<main id="content" class="home-main" tabindex="-1">'
-        '<section class="home-intro"><section class="hero" aria-labelledby="home-title"><div class="hero-copy">'
+        '<section class="home-intro hero" aria-labelledby="home-title"><div class="hero-copy">'
         f'<h1 id="home-title">{escape(page.title)}</h1><p>{escape(page.summary)}</p>'
         f'<a class="primary-button" href="{quick}">Настроить Journal {icon("arrow")}</a>'
-        '</div><a class="hero-jump" href="#browse">Все разделы '
-        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-        '<path d="M12 5v14m-6-6 6 6 6-6"/></svg></a></section></section>'
-        '<div class="layout home-directory" id="browse" tabindex="-1">'
-        '<nav class="rail directory-rail" aria-label="Темы документации"><h2>Разделы</h2>'
-        + "".join(section_nav) + f'<a href="{REPO}/releases">Выпуски на GitHub</a>'
-        '</nav><div class="content">'
+        '</div><img class="home-art" src="assets/figures/journal-cover-expressive.svg" '
+        'alt="" width="720" height="610" decoding="async"></section>'
+        '<section id="browse" class="home-directory" aria-labelledby="directory-title">'
         '<section class="home-shortcuts" aria-labelledby="quick-title"><h2 id="quick-title">Что хотите сделать?</h2>'
         '<div class="shortcut-list">' + "".join(shortcuts) + '</div></section>'
-        '<h2 class="directory-title">Вся документация</h2><div class="grid">' + "".join(groups) +
-        '</div></div></div></main>'
+        '<h2 id="directory-title" class="directory-title">Вся документация</h2><div class="grid">' + "".join(groups) +
+        '</div></section>'
     )
 
 
@@ -393,23 +385,26 @@ def build(output: Path) -> None:
     for page in assembled:
         rewrite(page, pages, revision, dimensions)
         root = relative(page, home)
+        menu_control = ('<button class="icon-button menu-button" type="button" data-menu-toggle '
+                        'aria-controls="journal-navigation" aria-expanded="false" aria-label="Меню документации">'
+                        + icon("menu") + '</button>')
+        rail = '<nav class="rail" id="journal-navigation" aria-label="Разделы документации">' + nav(page, home, catalog) + '</nav>'
         if page == home:
             body_class = ' class="home-page"'
-            menu_control = f'<a class="icon-button menu-button" href="#browse" aria-label="Все разделы">{icon("menu")}</a>'
-            body = homepage(page, catalog)
+            menu_control += ('<a class="icon-button menu-fallback" href="#journal-navigation" '
+                             'aria-label="Разделы документации">' + icon("menu") + '</a>')
+            body = ('<div class="layout home-layout">' + rail
+                    + '<main id="content" class="content home-main" tabindex="-1">'
+                    + homepage(page, catalog) + '</main></div>')
         else:
             body_class = ""
-            menu_control = ('<button class="icon-button menu-button" type="button" data-menu-toggle '
-                            'aria-controls="journal-navigation" aria-expanded="false" aria-label="Открыть навигацию">'
-                            + icon("menu") + '</button>')
             group_title = GROUPS[page.group][0]
             breadcrumb = f'<p class="breadcrumb"><a href="{root}">Документация</a> / <a href="{root}#section-{page.group}">{group_title}</a></p>'
             repo_link = link_at_source(page, revision)
             main = breadcrumb + '<article class="prose">' + article_html(page) + "</article>"
             main += f'<div class="article-source"><a href="{repo_link}">Читать исходник на GitHub {icon("arrow")}</a></div>'
             main += pagination(page, catalog[page.group])
-            body = ('<div class="layout"><nav class="rail" id="journal-navigation" aria-label="Разделы документации">'
-                    + nav(page, home, catalog) + '</nav><main class="content" id="content" tabindex="-1">'
+            body = ('<div class="layout">' + rail + '<main class="content" id="content" tabindex="-1">'
                     + main + '</main>' + toc(page) + '</div>')
             for part in page.excerpts:
                 words = " ".join(part["body"].split())

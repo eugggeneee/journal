@@ -10,7 +10,6 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import socket
 import subprocess
@@ -235,28 +234,27 @@ def check_home(driver, base, shots):
         driver.viewport(width, height)
         driver.goto(base)
         check_size(driver, width, height, "Home")
-        header, hero_top, hero_bottom = driver.js("""
+        header, hero_top, art_width, rail_visible, rail_right, hero_left, sidebar_current = driver.js("""
             const heading = document.querySelector('main h1');
-            const intro = heading?.closest('.home-intro');
-            const box = intro?.getBoundingClientRect();
-            return [heading?.innerText || '', box?.top, box?.bottom];
+            const hero = heading.closest('.home-intro').getBoundingClientRect();
+            const art = document.querySelector('.home-art');
+            const rail = document.querySelector('#journal-navigation');
+            return [heading.innerText, hero.top, art.getBoundingClientRect().width,
+              rail.getClientRects().length > 0, rail.getBoundingClientRect().right, hero.left,
+              !!rail.querySelector('a[aria-current="page"]')];
         """)
-        require("Journal" in header and hero_top is not None and 0 <= hero_top < height,
-                f"Home at {width}: visible Journal heading and opening section required")
-        require(hero_bottom >= height - 2,
-                f"Home at {width}: opening section ends at {hero_bottom}px, before viewport edge {height}px")
-        if width >= 390:
-            art = driver.js("""
-                const hero = document.querySelector('.home-intro .hero');
-                const art = getComputedStyle(hero, '::after');
-                return art.display !== 'none' && art.content !== 'none' && parseFloat(art.width) > 0
-                    ? art.backgroundImage : '';
-            """)
-            cover = re.search(r'url\("(.*?)"\)', art)
-            require(cover and cover[1].startswith(base), f"Home at {width}: missing opening illustration")
-            with HTTP.open(cover[1], timeout=5) as response:
-                require(response.headers.get_content_type() == "image/svg+xml" and bool(response.read(256)),
-                        "Opening illustration did not return an SVG")
+        require("Journal" in header and 0 <= hero_top < height and art_width > 100,
+                f"Home at {width}: visible heading and opening illustration required")
+        require(rail_visible == (width > 800) and (not rail_visible or rail_right < hero_left)
+                and sidebar_current, f"Home at {width}: section menu must sit beside the cover on wide screens")
+        cover = wait_for(lambda: driver.js("""
+            const art = document.querySelector('.home-art');
+            return art.complete && art.naturalWidth > 0 ? art.currentSrc : '';
+        """), f"Home at {width}: the opening illustration did not load")
+        require(cover.startswith(base), f"Home at {width}: illustration is not served locally")
+        with HTTP.open(cover, timeout=5) as response:
+            require(response.headers.get_content_type() == "image/svg+xml" and bool(response.read(256)),
+                    "Opening illustration did not return an SVG")
         if width == 390:
             capture(driver, shots, "journal-mobile-light.png")
     capture(driver, shots, "journal-desktop-light.png")
@@ -309,12 +307,22 @@ def check_controls(driver, base, shots):
         check_size(driver, width, height, "Search result")
 
     driver.goto(base)
-    driver.click(".home-intro .hero-jump")
-    require(urlsplit(driver.url()).fragment == "browse" and driver.js("return window.scrollY > 0"),
-            "All sections action did not reach the handbook directory")
-    driver.click("#section-user a")
+    driver.click("#journal-navigation a[href^='user/']")
     require(driver.url().startswith(base + "user/") and driver.js("return !!document.querySelector('main h1')"),
-            "Directory link failed to open the user guide")
+            "Desktop sidebar link failed to open the user guide")
+    driver.viewport(390, 844)
+    driver.goto(base)
+    menu = "[data-menu-toggle]"
+    driver.click(menu)
+    require(driver.js("return document.querySelector(arguments[0]).getAttribute('aria-expanded') === 'true' && "
+                      "document.activeElement.closest('#journal-navigation') !== null", menu),
+            "Mobile navigation did not open and focus the sidebar")
+    driver.press("#journal-navigation a", "\ue00c")  # Escape
+    require(driver.js("return document.querySelector(arguments[0]).getAttribute('aria-expanded') === 'false' && "
+                      "document.activeElement.matches(arguments[0])", menu), "Mobile sidebar did not close on Escape")
+    driver.click(menu)
+    driver.click("#journal-navigation a[href^='user/']")
+    require(driver.url().startswith(base + "user/"), "Mobile sidebar link did not navigate")
     print("Search + keyboard, retained light/dark theme, reduced motion, section navigation")
 
 
@@ -324,10 +332,10 @@ def check_without_javascript(driver, base):
     require(driver.js("return !document.documentElement.classList.contains('js')"),
             "No-JavaScript check unexpectedly ran the page script")
     check_size(driver, 390, 844, "Home without JavaScript")
-    driver.click("a.menu-button")
-    require(urlsplit(driver.url()).fragment == "browse" and driver.js("return window.scrollY > 0"),
-            "Mobile home menu cannot reach the directory without JavaScript")
-    driver.click("#section-user a")
+    driver.click("a.menu-fallback")
+    require(urlsplit(driver.url()).fragment == "journal-navigation",
+            "Mobile no-JavaScript menu does not reach section links")
+    driver.click("#journal-navigation a[href^='user/']")
     require(driver.url().startswith(base + "user/") and driver.js("return !!document.querySelector('main h1')"),
             "The user guide is unreachable without JavaScript")
     check_size(driver, 390, 844, "User guide without JavaScript")
