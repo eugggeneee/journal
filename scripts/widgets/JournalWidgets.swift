@@ -356,13 +356,13 @@ private struct StudyView: View {
                 HStack(spacing:6) {
                     if tasks {
                         Image(systemName:"circle").font(.caption).widgetAccentable()
-                    } else if selected {
-                        Image(systemName:"play.fill").font(.caption2).widgetAccentable()
+                    } else if agenda && rows.contains(where: { $0.hasPrefix("▸ ") }) {
+                        Image(systemName:"play.fill").font(.caption2).widgetAccentable().opacity(selected ? 1 : 0)
                     }
-                    if parts.count > 1 && !tasks {
+                    if parts.count > 1 && !tasks && !(timer && i == 0) {
                         Text(parts[0]).font(.caption.bold()).monospacedDigit().layoutPriority(1)
                     }
-                    Text(tasks || parts.count == 1 ? rows[i] : parts.dropFirst().joined(separator:" · "))
+                    Text(tasks || parts.count == 1 || (timer && i == 0) ? rows[i] : parts.dropFirst().joined(separator:" · "))
                         .font(.subheadline.weight(selected ? .bold : .medium))
                     Spacer(minLength:0)
                 }
@@ -379,7 +379,7 @@ private struct StudyView: View {
         let tall = size.height > 240
         let empty = !numeric || value == "0"
         let rows = empty ? [] : Array(entry.lines.dropFirst(agenda ? 2 : 3))
-        let limit = tall ? max(1,Int((size.height-98)/31)) : small ? 2 : 3
+        let limit = tall ? max(1,Int((size.height-98)/31)) : small ? 1 : 3
         let extra = rows.count - limit
         let standalone = refresh && (!small || empty)
         return VStack(alignment:.leading,spacing:tall ? 8 : 3) {
@@ -424,7 +424,16 @@ private struct StudyView: View {
                 if tall || small { list(rows,capacity:tall ? 6 : 1) }
             } else {
                 if tasks { Text(entry.lines[2]).font(.caption.bold()) }
-                list(rows,capacity:limit)
+                if small && agenda, let item = rows.first(where: { $0.hasPrefix("▸ ") }) ?? rows.first {
+                    let parts = item.replacingOccurrences(of:"▸ ",with:"").components(separatedBy:" · ")
+                    VStack(alignment:.leading,spacing:1) {
+                        HStack(spacing:4) {
+                            if item.hasPrefix("▸ ") { Image(systemName:"play.fill") }
+                            Text(parts[0]).monospacedDigit()
+                        }.font(.caption.bold())
+                        Text(parts.dropFirst().joined(separator:" · ")).font(.subheadline.bold()).lineLimit(2)
+                    }.accessibilityElement(children:.combine)
+                } else { list(rows,capacity:limit) }
                 if extra>0 { Text("Ещё \(extra)").font(.caption2.bold()) }
             }
             Spacer(minLength:0)
