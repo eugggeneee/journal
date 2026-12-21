@@ -37,10 +37,16 @@ def refresh(release, ipa_raw, checksums):
         raise ValueError('Ожидался опубликованный стабильный релиз')
     tag = release['tag_name']
     ipa = safe_asset(release, f'Journal-{tag}-ios.ipa')
-    sums = safe_asset(release, 'SHA256SUMS.txt')
-    if (sums['size'] > 65_536 or len(checksums) != sums['size'] or
-            sums['digest'] != 'sha256:' + hashlib.sha256(checksums).hexdigest()):
-        raise ValueError('Контрольная сумма SHA256SUMS.txt не совпадает')
+    if any(asset['name'] == 'SHA256SUMS.txt' for asset in release['assets']):
+        # Historical releases also provided a manifest with an asset digest.
+        sums = safe_asset(release, 'SHA256SUMS.txt')
+        if (sums['size'] > 65_536 or len(checksums) != sums['size'] or
+                sums['digest'] != 'sha256:' + hashlib.sha256(checksums).hexdigest()):
+            raise ValueError('Контрольная сумма SHA256SUMS.txt не совпадает')
+    else:
+        lines = (release.get('body') or '').splitlines()
+        checksums = '\n'.join(line for line in lines if re.fullmatch(
+            r'[0-9a-f]{64} +\*?' + re.escape(ipa['name']), line.strip())).encode()
     listed = []
     for line in checksums.decode('utf-8').splitlines():
         if line.strip():
@@ -114,7 +120,9 @@ def main():
         if not re.fullmatch(r'v\d+\.\d+\.\d+(?:\.a[1-9]\d*)?',tag):
             raise ValueError('Неожиданный стабильный тег')
         ipa = remote(safe_asset(release,f'Journal-{tag}-ios.ipa')['browser_download_url'],250_000_000)
-        checksums = remote(safe_asset(release,'SHA256SUMS.txt')['browser_download_url'],65_536)
+        checksums = None
+        if any(asset['name'] == 'SHA256SUMS.txt' for asset in release['assets']):
+            checksums = remote(safe_asset(release,'SHA256SUMS.txt')['browser_download_url'],65_536)
     feed = refresh(release, ipa, checksums)
     dist.mkdir(parents=True, exist_ok=True)
     target = dist / 'altstore.json'

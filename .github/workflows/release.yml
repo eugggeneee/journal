@@ -5,7 +5,7 @@ name: Release
 # Тег обязан совпадать с версией в pubspec.yaml и подчиняться docs/VERSIONING.md.
 # Либо вручную: существующий тег или новый выпуск с main после успешных сборок.
 # Итог: Journal-<тег>-android.apk и Journal-<тег>-ios.ipa во вкладке Releases
-# вместе с SHA256SUMS.txt и подписью-аттестацией GitHub.
+# без других вложений. SHA-256 входят в описание, аттестация хранится на GitHub.
 on:
   push:
     tags: ['v*']
@@ -405,7 +405,7 @@ jobs:
           RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: |
           set -euo pipefail
-          FILES=("dist/Journal-$TAG-android.apk" "dist/Journal-$TAG-ios.ipa" dist/SHA256SUMS.txt)
+          FILES=("dist/Journal-$TAG-android.apk" "dist/Journal-$TAG-ios.ipa")
           for file in "${FILES[@]}"; do [[ -s "$file" ]]; done
           REF="refs/tags/$TAG"
           FLAGS=()

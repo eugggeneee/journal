@@ -21,7 +21,7 @@
 gh attestation verify Journal-{{TAG}}-android.apk --repo {{REPO}}
 ```
 
-Контрольные суммы SHA-256 (`SHA256SUMS.txt`):
+Контрольные суммы SHA-256:
 
 ```
 {{SUMS}}
