@@ -6,6 +6,14 @@ import subprocess
 import sys
 
 
+def capture_clock(app):
+    # Keep the historical local fixture for tags before the college clock.
+    dates = Path(app) / "lib/core/dates.dart"
+    if dates.is_file() and "DateTime studyDay(" in dates.read_text():
+        return "2026-11-18T08:10:00Z"  # 11:10 Europe/Minsk
+    return "2026-11-18T11:10:00"
+
+
 def extra_routes(app):
     source = app / "lib/ui/settings/alert_settings.dart"
     if source.is_file() and "class AlertSettingsPage " in source.read_text():
@@ -19,6 +27,11 @@ def inject(source, app):
         if source.count(before) != 1:
             raise ValueError("Unsupported app-screen fixture; review the new source recipe: " + before)
         source = source.replace(before, after)
+    # The tagged beta.17 fixture predates strict recovery. Both orientations
+    # import fixture() from this test file. Never edit the tagged app's store.
+    legacy='{"version":3,"settings":{"followThemeIcon":false}}'
+    if legacy in source:
+        replace_one(legacy, legacy[:-1]+',"grades":[],"absences":[],"marks":[],"tasks":[]}')
     marker = "      await page('$brightness/data', const DataSettingsPage());"
     extras = extra_routes(app)
     lines = [marker]

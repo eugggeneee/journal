@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
+from app_prepare import capture_clock
 from landscape_spec import PROFILES, device as landscape_device
 from record import allowed_scenes, create_device
 from frame_orientation import NativeFrame
@@ -215,7 +216,7 @@ def capture_once(app, output, palettes, model, landscape, attempt):
         only = ['--name', 'Пак Journal · landscape'] if not portrait else []
         version = '--dart-define=JOURNAL_VERSION=' + os.environ['TAG'][1:]
         run_capture(['flutter', 'test', '--no-pub', '-d', udid, '--reporter', 'expanded', version,
-                        '--dart-define=JOURNAL_CLOCK=2026-11-18T11:10:00', *only,
+                        '--dart-define=JOURNAL_CLOCK=' + capture_clock(app), *only,
                         'integration_test/journal_screens_test.dart'], app, output.parent / f'capture-{model}-{attempt}.log')
     finally:
         server.shutdown()

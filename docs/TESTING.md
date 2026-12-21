@@ -164,3 +164,23 @@ scripts/project/test_weights.json получены из интервалов м�
 Сравнение этих счётчиков не измеряет FPS. В verify.py список ожидаемых имён
 строится отдельно от отчёта симулятора. Пропуск хотя бы одного сочетания
 ключа, состояния, темы и размера, как и пустой PNG, прерывает проверку.
+
+### Проверка маршрутов перед нативной съёмкой
+
+Для beta.17 генератор заполняет четыре пустые коллекции копии v3 в тестовой фикстуре. Исходники приложения и проверка восстановления остаются из тега. Из корня репозитория с актуальными скриптами выполните в отдельной копии с закреплённым SDK и Pillow
+
+```bash
+target=$(mktemp -d)
+git worktree add --detach "$target" v1.1.1-beta.17
+python3 scripts/screenshots/app_state_preflight.py "$target"
+(
+  cd "$target" || exit 1
+  flutter pub get --enforce-lockfile || exit 1
+  for platform in ios android; do
+    flutter test --no-pub --dart-define=JOURNAL_CLOCK=2026-11-18T08:10:00Z \
+      --dart-define=JOURNAL_PREFLIGHT_PLATFORM="$platform" test/journal_app_state_preflight_test.dart || exit 1
+  done
+)
+```
+
+Проверяются переходы и полный набор имён портретных сцен в двух темах. За PNG, поворот и геометрию отвечает отдельный нативный прогон «Пак экранов приложения Journal» с точным тегом и SHA исходников.

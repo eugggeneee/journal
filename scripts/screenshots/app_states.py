@@ -106,4 +106,11 @@ def inject(source:str,app:Path)->str:
     source=once(source,"void main() {",types+"\nvoid main() {")
     anchor="      await page('$brightness/data', const DataSettingsPage());"
     source=once(source,anchor,anchor+"\n      {\n"+parts["helpers"]+"\n".join(parts[g] for g in groups)+"\n      }\n")
+    if "DateTime studyDay(" in (app/"lib/core/dates.dart").read_text():
+        source=once(source,"final now = journalNow();","final now = minskClock(journalNow());")
+        source=once(source,"journalNow().hour*60+journalNow().minute",
+                    "minskClock(journalNow()).hour*60+minskClock(journalNow()).minute")
+    if "title: inferred ? 'Возможно, выходной'" in (app/"lib/ui/schedule/day_view.dart").read_text():
+        source=once(source,"RestReason.saturdayNoLessons),'Выходной'",
+                    "RestReason.saturdayNoLessons),'Возможно, выходной'")
     return source

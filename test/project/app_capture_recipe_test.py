@@ -17,6 +17,30 @@ def git(root,*args):
 
 
 class Identity(unittest.TestCase):
+    def test_beta17_fixture_opens_the_shell_and_preflight_keeps_the_whole_suite(self):
+        import json
+        from app_state_preflight import make
+        from app_capture import scenes
+        original=(ROOT/"scripts/screenshots/scenes.dart.in").read_text()
+        legacy='{"version":3,"settings":{"followThemeIcon":false}}'
+        complete=legacy[:-1]+',"grades":[],"absences":[],"marks":[],"tasks":[]}'
+        for snapshot in (legacy,complete):
+            harness=inject(original.replace(complete,snapshot),ROOT)
+            data=json.loads(harness.split("'data_v1': '",1)[1].split("'",1)[0])
+            self.assertEqual(data,json.loads(complete))
+        from app_prepare import capture_clock
+        self.assertEqual(capture_clock(ROOT),"2026-11-18T08:10:00Z")
+        with tempfile.TemporaryDirectory() as legacy_app:
+            self.assertEqual(capture_clock(legacy_app),"2026-11-18T11:10:00")
+        host=make(ROOT)
+        self.assertIn("final now = minskClock(journalNow());",host)
+        self.assertIn("RestReason.saturdayNoLessons),'Возможно, выходной'",host)
+        self.assertIn("await shot('$brightness/welcome-4');",host)
+        self.assertIn("await focusShot('home-focus-schedule',",host)
+        self.assertNotIn("client.postUrl",host)
+        for scene in scenes(ROOT):
+            self.assertIn(repr(scene),host)
+
     def test_only_complete_declared_recipe_closure_controls_reuse(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
@@ -48,7 +72,10 @@ class Identity(unittest.TestCase):
 
     def test_same_phone_harness_preserves_every_palette_and_both_orientations(self):
         try:
-            from palette_capture import fixture
+            from palette_capture import fixture, capture_once
+            import inspect
+            clock=inspect.getclosurevars(capture_once).globals["capture_clock"]
+            self.assertEqual(clock(ROOT),"2026-11-18T08:10:00Z")
         except ModuleNotFoundError as e:
             if e.name!="PIL": raise
             self.skipTest("Gallery package not installed")

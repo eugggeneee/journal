@@ -26,7 +26,6 @@ DPR_HEADER = 'x-journal-native-dpr'
 SETTINGS_SOURCE = 'android-window-manager-display-size'
 METHOD = 'adb exec-out screencap -p'
 ANDROID = 'http://schemas.android.com/apk/res/android'
-CLOCK = '2026-11-18T11:10:00'
 DIGEST = re.compile(r'[0-9a-f]{64}')
 
 
@@ -203,6 +202,7 @@ def prepare_wide(target):
 
 
 def run(app, out):
+    from app_prepare import capture_clock
     from app_capture import required, SIZES, ANDROID_WIDE
     model = os.environ.get("ANDROID_PROFILE", "android")
     tablet = model == "tablet"
@@ -295,7 +295,7 @@ def run(app, out):
     try:
         read(*adb, 'reverse', 'tcp:8765', 'tcp:8765')
         result = subprocess.run(['flutter', 'test', '--no-pub', '-d', serial, '--reporter', 'expanded',
-                '--dart-define=JOURNAL_VERSION=' + tag[1:], '--dart-define=JOURNAL_CLOCK=' + CLOCK,
+                '--dart-define=JOURNAL_VERSION=' + tag[1:], '--dart-define=JOURNAL_CLOCK=' + capture_clock(app),
                 '--dart-define=JOURNAL_APP_SMOKE=' + str(profile == 'smoke').lower(),
                 target], cwd=app, timeout=2700)
         result.check_returncode()

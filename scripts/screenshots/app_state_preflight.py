@@ -1,6 +1,6 @@
 """Generate fast Flutter host navigation QA in a detached checkout (never emits gallery images).
 
-Run from that checkout: flutter test --dart-define=JOURNAL_CLOCK=2026-11-18T11:10:00
+Run from that checkout: flutter test --dart-define=JOURNAL_CLOCK=2026-11-18T08:10:00Z
  --dart-define=JOURNAL_PREFLIGHT_PLATFORM=ios test/journal_app_state_preflight_test.dart
 Repeat with android. Native-runner/PNG evidence is an independent, mandatory gate.
 """
@@ -12,12 +12,7 @@ from android_app import CAPTURE_DPR, SIZE as ANDROID_SIZE
 
 def make(app):
     source=(app/"scripts/screenshots/scenes.dart.in").read_text()
-    fixture=app_states.inject(app_prepare.inject(source,app),app)
-    start=fixture.index('      Future<void> leave()')
-    # Stable predates reminders; in every case extended block is immediately followed by a legacy action.
-    end=fixture.index("\n      }\n\n",start)
-    native=fixture[start:end]
-    base=fixture[:fixture.index("      if (const bool.fromEnvironment('JOURNAL_APP_SMOKE'))")]
+    base=app_states.inject(app_prepare.inject(source,app),app)
     base=base.replace("import 'package:integration_test/integration_test.dart';",
                       "import 'package:flutter/foundation.dart';")
     base=base.replace("IntegrationTestWidgetsFlutterBinding.ensureInitialized();",
@@ -34,16 +29,16 @@ def make(app):
     b=base.index("\n    }",a)
     base=base[:a]+"""      expect(seen.add(name),isTrue,reason:'duplicate $name');
       print('STATE_OK $name');"""+base[b:]
-    want=", ".join(repr(x) for x in app_states.extra_scenes(app))
-    return base+"      {\n"+native+"""\n      }
-      await tester.pumpWidget(const SizedBox.shrink()); await settle();
-    }
+    from app_capture import scenes
+    want=", ".join(repr(x) for x in scenes(app))
+    end="\n    client.close(force: true);"
+    if base.count(end)!=1:
+        raise ValueError("Unexpected end of the portrait capture fixture")
+    return base.replace(end,"""
     expect(seen, {for(final mode in ['light','dark']) for(final scene in ["""+want+"""]) '$mode/$scene'});
     store.dispose();
-    client.close(force:true);
-  }, timeout:const Timeout(Duration(minutes:8)));
-}
-"""
+"""+end)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app",type=Path);args=parser.parse_args();app=args.app.resolve()

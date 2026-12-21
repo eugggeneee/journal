@@ -71,7 +71,7 @@ class DemoRepo extends ScheduleRepo {
 }
 
 Future<AppStore> fixture() async {
-  SharedPreferences.setMockInitialValues({'data_v1': '{"version":3,"settings":{"followThemeIcon":false}}',
+  SharedPreferences.setMockInitialValues({'data_v1': '{"version":3,"settings":{"followThemeIcon":false},"grades":[],"absences":[],"marks":[],"tasks":[]}',
     'release.checked': DateTime.now().millisecondsSinceEpoch});
   final store = await AppStore.load();
   store.settings
