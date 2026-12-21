@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="456" viewBox="0 0 960 456" role="img" aria-labelledby="title description">
+  <title id="title">Три этапа фоновой проверки расписания</title>
+  <desc id="description">Координатор резервирует проверку в транзакции SQLite, загружает страницу и разбирает её вне транзакции, затем записывает результат в другой транзакции, только если запрос актуален и резервирование всё ещё принадлежит ему.</desc>
+  <style>
+    text { font-family:"Segoe UI",Roboto,Arial,sans-serif; fill:#192446 }
+    .canvas { fill:#f0f1f8 }
+    .blue { fill:#dce4ff }
+    .pink { fill:#f6deea }
+    .green { fill:#d8eedf }
+    .heading { font-size:42px; font-weight:700 }
+    .caption { font-size:27px; fill:#40517c }
+    .step { font-size:33px; font-weight:700 }
+    .detail { font-size:29px }
+    .connector { fill:none; stroke:#53628d; stroke-width:4; stroke-linecap:round; stroke-linejoin:round }
+    @media (prefers-color-scheme:dark) {
+      text { fill:#f3efff }
+      .canvas { fill:#252938 }
+      .blue { fill:#344373 }
+      .pink { fill:#57384b }
+      .green { fill:#244737 }
+      .caption { fill:#d0d5f0 }
+      .connector { stroke:#c0ccff }
+    }
+  </style>
+  <rect width="960" height="456" rx="36" class="canvas"/>
+  <text class="heading" x="48" y="71">Фоновая проверка расписания</text>
+  <text class="caption" x="48" y="116">Группа · дата · поколение наблюдения</text>
+  <rect x="48" y="164" width="260" height="186" rx="30" class="blue"/>
+  <rect x="350" y="164" width="260" height="186" rx="30" class="pink"/>
+  <rect x="652" y="164" width="260" height="186" rx="30" class="green"/>
+  <path class="connector" d="M317 257h24m-8-8 8 8-8 8m286-8h24m-8-8 8 8-8 8"/>
+  <text class="step" x="69" y="217">Резерв</text>
+  <text class="detail" x="69" y="274">Короткая</text>
+  <text class="detail" x="69" y="311">транзакция</text>
+  <text class="step" x="373" y="217">Запрос</text>
+  <text class="detail" x="373" y="274">Загрузка</text>
+  <text class="detail" x="373" y="311">вне транзакции</text>
+  <text class="step" x="675" y="217">Запись</text>
+  <text class="detail" x="675" y="274">Если резерв</text>
+  <text class="detail" x="675" y="311">не перехвачен</text>
+  <text class="caption" x="48" y="411">Устаревший ответ не заменяет подтверждённый снимок.</text>
+</svg>

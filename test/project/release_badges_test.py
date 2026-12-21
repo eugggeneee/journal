@@ -52,13 +52,20 @@ class ReleaseBadgesTest(unittest.TestCase):
                     self.assertEqual(node.attrib['height'], '34')
                     self.assertEqual(node.findall('{*}text')[-1].text, tag[1:])
 
-    def test_refresh_keeps_only_the_two_release_badges(self):
+    def test_refresh_keeps_guide_after_the_two_release_badges(self):
         tags = {'stable': 'v1.0.3', 'beta': 'v1.0.4-beta.18'}
         official = badges.readme_block('eugggeneee/journal', tags)
-        self.assertEqual(official.count('<a href='), 2)
-        self.assertEqual(official.count('<img src='), 2)
+        self.assertEqual(official.count('<a href='), 3)
+        self.assertEqual(official.count('<img src='), 3)
         self.assertIn('/releases/tag/v1.0.3', official)
         self.assertIn('/releases/tag/v1.0.4-beta.18', official)
+        guide = '<a href="https://eugggeneee.github.io/journal/docs/"><img src="docs/readme/documentation.svg" alt="Документация"></a>'
+        self.assertIn(guide, official)
+        self.assertGreater(official.index(guide), official.index('/releases/tag/v1.0.4-beta.18'))
+        asset = ElementTree.parse(ROOT / 'docs/readme/documentation.svg').getroot()
+        self.assertEqual(asset.get('height'), '34')
+        self.assertEqual(asset.find('{*}text').text, 'Документация')
+        self.assertIn('prefers-color-scheme: dark', asset.find('{*}style').text)
 
     def test_long_tags_keep_every_character_and_fit(self):
         for channel, base, tail in [

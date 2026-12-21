@@ -20,6 +20,8 @@ from xml.etree import ElementTree
 
 from markdown_it import MarkdownIt
 
+from docs_dependency_graph import dependency_graph_markup
+
 ROOT = Path(__file__).resolve().parents[1]
 HANDBOOK = ROOT / "docs/handbook"
 SITE = ROOT / "docs/site"
@@ -35,7 +37,7 @@ ORDER = {
     "notifications-widgets": 50, "troubleshooting": 60, "architecture": 10,
     "data-and-privacy": 20, "schedule-and-notifications": 30, "native-widgets": 40,
     "delivery": 50, "foundations": 10, "accessibility-motion": 20, "penpot": 30,
-    "generated": 10, "maintenance": 50,
+    "generated": 10, "screen-atlas": 20, "repository-map": 30, "maintenance": 50,
 }
 ICON = {
     "menu": "M4 6h16M4 12h16M4 18h16",
@@ -269,10 +271,12 @@ def homepage(page: Page, catalog: dict[str, list[Page]]) -> str:
             target = escape(relative(page, by_name[slug]))
             shortcuts.append(f'<a class="shortcut" href="{target}"><span>{label}</span>{icon("arrow")}</a>')
     quick = relative(page, by_name["start"]) if "start" in by_name else f"{REPO}/releases"
+    atlas = next((item for item in catalog["reference"] if item.file.stem == "screen-atlas"), None)
+    atlas_link = f'<a class="secondary-button" href="{escape(relative(page, atlas))}">Атлас экранов</a>' if atlas else ""
     return (
         '<section class="home-intro hero" aria-labelledby="home-title"><div class="hero-copy">'
         f'<h1 id="home-title">{escape(page.title)}</h1><p>{escape(page.summary)}</p>'
-        f'<a class="primary-button" href="{quick}">Настроить Journal {icon("arrow")}</a>'
+        f'<a class="primary-button" href="{quick}">Настроить Journal {icon("arrow")}</a>' + atlas_link +
         '</div><img class="home-art" src="assets/figures/journal-cover-expressive.svg" '
         'alt="" width="720" height="610" decoding="async"></section>'
         '<section id="browse" class="home-directory" aria-labelledby="directory-title">'
@@ -338,9 +342,56 @@ def audit(output: Path) -> None:
                 raise ValueError(f"{page}: broken anchor {link}")
 
 
-def figure_dimensions() -> dict[str, tuple[int, int]]:
+def capture_manifest() -> dict:
+    file = SITE / "assets/figures/capture-provenance.json"
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def screen_atlas(root: str, manifest: dict) -> str:
+    pieces = ['<nav class="atlas-jump" aria-label="Группы кадров">'
+              '<a href="#atlas-app-frames">Экраны приложения</a>'
+              '<a href="#atlas-widget-frames">Виджеты</a></nav>']
+    kinds = {
+        "device-capture": "Кадр из симулятора или эмулятора",
+        "flutter-qa": "Кадр тестового запуска Flutter",
+        "widget-render": "Нативный тестовый рендер, не снимок рабочего стола",
+    }
+    for key, prefix, heading in (
+        ("app_frames", "app", "Экраны приложения"),
+        ("widget_frames", "widget", "Виджеты"),
+    ):
+        anchor = key.replace("_", "-")
+        pieces.append(f'<section class="atlas-section" id="atlas-{anchor}"><h2>{heading}</h2><div class="visual-grid atlas-grid">')
+        for entry in manifest[key]:
+            title = entry.get("title") or entry.get("penpot_label") or entry["file"]
+            version = entry.get("version") or manifest[f"{prefix}_capture_version"]
+            themes = {"light": "Светлая тема", "dark": "Тёмная тема", "motion": "Движение"}
+            details = [version, entry.get("platform"), themes.get(entry.get("theme")), kinds.get(entry.get("kind"))]
+            label = " · ".join(str(value) for value in details if value)
+            text = escape(title)
+            src = escape(root + "assets/figures/" + quote(entry["file"]), quote=True)
+            run = entry.get("source_run")
+            reference = entry.get("source_reference")
+            provenance_link = ""
+            if type(run) is int and run > 0:
+                provenance_link = f' <a href="{REPO}/actions/runs/{run}">Источник кадра</a>'
+            elif isinstance(reference, str) and reference.startswith(REPO + "/blob/"):
+                provenance_link = f' <a href="{escape(reference, quote=True)}">Об архиве кадров</a>'
+            w, h = entry["width"], entry["height"]
+            pieces.append(
+                f'<figure class="doc-figure capture atlas-figure"><a href="{src}" aria-label="Открыть кадр: {text}">'
+                f'<img src="{src}" alt="{text}" width="{w}" height="{h}" loading="lazy" decoding="async"></a>'
+                f'<figcaption><strong>{text}</strong><span>{escape(label)}</span>{provenance_link}</figcaption></figure>'
+            )
+        pieces.append("</div></section>")
+    return "".join(pieces)
+
+
+
+def figure_dimensions(manifest: dict | None = None) -> dict[str, tuple[int, int]]:
     folder = SITE / "assets/figures"
-    manifest = json.loads((folder / "capture-provenance.json").read_text(encoding="utf-8"))
+    if manifest is None:
+        manifest = capture_manifest()
     dimensions = {}
     entries = manifest["app_frames"] + manifest["widget_frames"]
     for entry in entries:
@@ -380,7 +431,8 @@ def build(output: Path) -> None:
     shutil.copytree(SITE / "assets", output / "assets", dirs_exist_ok=True)
     shutil.copy2(ROOT / "assets/fonts/RobotoFlex.ttf", output / "assets/roboto-flex.ttf")
     search = []
-    dimensions = figure_dimensions()
+    manifest = capture_manifest()
+    dimensions = figure_dimensions(manifest)
     for page in assembled:
         rewrite(page, pages, revision, dimensions)
         root = relative(page, home)
@@ -400,7 +452,15 @@ def build(output: Path) -> None:
             group_title = GROUPS[page.group][0]
             breadcrumb = f'<p class="breadcrumb"><a href="{root}">Документация</a> / <a href="{root}#section-{page.group}">{group_title}</a></p>'
             repo_link = link_at_source(page, revision)
-            main = breadcrumb + '<article class="prose">' + article_html(page) + "</article>"
+            contents = article_html(page)
+            if page.file.stem == "screen-atlas" and page.group == "reference":
+                contents += screen_atlas(root, manifest)
+                page.headings.extend([(2, "Экраны приложения", "atlas-app-frames"),
+                                      (2, "Виджеты", "atlas-widget-frames")])
+            if page.file == HANDBOOK / "reference/repository-map.md":
+                contents += dependency_graph_markup(ROOT, revision, REPO)
+                page.headings.append((2, "Граф зависимостей Dart", "dependency-graph-title"))
+            main = breadcrumb + '<article class="prose">' + contents + "</article>"
             main += f'<div class="article-source"><a href="{repo_link}">Читать исходник на GitHub {icon("arrow")}</a></div>'
             main += pagination(page, catalog[page.group])
             body = ('<div class="layout">' + rail + '<main class="content" id="content" tabindex="-1">'

@@ -432,3 +432,270 @@ html:not(.js) :is(.theme-button,.search) { display:none }
 .topbar .theme-button { margin-inline-start:auto }
 .topbar > .theme-button + .search { margin-inline-start:0 }
 @media (max-width:570px) { :root:not(.js) { --bar:3.75rem } }
+
+/* Material 3 Expressive: mark the hierarchy with tonal roles and use corner
+   changes to confirm actions. Illustrations and app captures stay untouched. */
+:root {
+  --shape-small: .625rem;
+  --shape-medium: 1rem;
+  --shape-large: 1.5rem;
+  --shape-xl: 2rem;
+  --shape-full: 999px;
+  --secondary-soft: #dcebdc;
+  --on-secondary-soft: #223b2e;
+  --state-primary: var(--primary-soft);
+  --state-pressed: var(--high);
+}
+:root[data-theme="dark"] {
+  --secondary-soft: #304638;
+  --on-secondary-soft: #d9efdf;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --secondary-soft: #304638;
+    --on-secondary-soft: #d9efdf;
+  }
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  :root {
+    --state-primary: color-mix(in srgb, var(--primary) 12%, var(--surface));
+    --state-pressed: color-mix(in srgb, var(--ink) 10%, var(--low));
+  }
+}
+
+@media screen {
+  /* App bar and search: a single tonal field connects to the result panel
+     while results are visible. This does not change order or tab stops. */
+  .topbar { background:var(--surface) }
+  .topbar .brand {
+    padding-inline:.25rem .55rem;
+    border-radius:var(--shape-medium);
+    font-weight:740;
+    transition:background-color var(--short) var(--effects);
+  }
+  .topbar .brand:hover { background:var(--low) }
+  .topbar .icon-button,
+  .topbar .menu-fallback {
+    border-radius:var(--shape-full);
+    background:var(--low);
+    transition:background-color var(--short) var(--effects), border-radius var(--short) var(--spatial);
+  }
+  .topbar .icon-button:hover,
+  .topbar .menu-fallback:hover { background:var(--high) }
+  .topbar .icon-button:is([aria-pressed="true"],[aria-expanded="true"]) {
+    background:var(--primary-soft);
+    color:var(--on-soft);
+    border-radius:var(--shape-medium);
+  }
+  .topbar .icon-button:active { border-radius:var(--shape-small) }
+  .search [data-search] {
+    background:var(--low);
+    border-radius:var(--shape-full);
+    transition:background-color var(--short) var(--effects), border-radius var(--short) var(--spatial);
+  }
+  .search [data-search]:focus-visible { background:var(--surface); outline-offset:-2px }
+  .search:has([data-results]:not([hidden])) [data-search] {
+    border-end-start-radius:var(--shape-small);
+    border-end-end-radius:var(--shape-small);
+  }
+  .search [data-results] {
+    margin-block-start:.25rem;
+    padding:.3rem;
+    border-color:var(--high);
+    border-radius:var(--shape-small) var(--shape-small) var(--shape-large) var(--shape-large);
+  }
+  [data-results] a {
+    padding:.68rem .85rem;
+    border-radius:var(--shape-small);
+    transition:background-color var(--short) var(--effects), border-radius var(--short) var(--spatial);
+  }
+  [data-results] a:first-child { border-start-start-radius:.8rem; border-start-end-radius:.8rem }
+  [data-results] a:last-child { border-end-start-radius:1.15rem; border-end-end-radius:1.15rem }
+  [data-results] a:active { border-radius:var(--shape-small); background:var(--state-pressed) }
+  [data-results] p { padding:.65rem .85rem }
+
+  /* Keep the same navigation rails; use shape and weight as well as color
+     for their current state. Horizontal rhythm differs from article links. */
+  .rail, .layout > .toc {
+    padding:.65rem .55rem .8rem;
+    background:var(--low);
+    border-radius:var(--shape-large);
+  }
+  .rail-group + .rail-group { margin-block-start:.55rem; border-block-start:1px solid var(--high) }
+  .rail .rail-home a { font-weight:710 }
+  .rail a, .toc a { min-block-size:2.75rem; border-radius:var(--shape-medium) }
+  .rail a:hover, .toc a:hover { background:var(--high) }
+  .rail a:is([aria-current="page"],.current,.active),
+  .toc a:is([aria-current="location"],.active) {
+    background:var(--primary-soft);
+    color:var(--on-soft);
+    font-weight:700;
+    border-radius:var(--shape-full);
+  }
+  .rail a:active, .toc a:active { border-radius:var(--shape-small) }
+
+  /* The cover keeps its open contour. Only the action has a bold fill. */
+  .home-intro .primary-button {
+    min-block-size:3rem;
+    padding-inline:1.15rem;
+    border-radius:var(--shape-full);
+    transition:background-color var(--short) var(--effects), border-radius var(--short) var(--spatial);
+  }
+  .home-intro .primary-button:hover {
+    background:color-mix(in srgb, var(--ink) 12%, var(--primary));
+  }
+  .home-intro .primary-button:active { border-radius:var(--shape-medium) }
+
+  /* Connected action shapes, not a segmented selector. Each link still
+     opens an independent task, without implying a selected option. */
+  .shortcut-list { gap:.25rem; }
+  .shortcut-list .shortcut {
+    background:var(--low);
+    border:0;
+    border-radius:var(--shape-small);
+    min-block-size:3.25rem;
+    padding:.65rem .9rem;
+    transition:background-color var(--short) var(--effects), border-radius var(--short) var(--spatial);
+  }
+  .shortcut-list .shortcut:hover, .shortcut-list .shortcut:focus-visible {
+    background:var(--primary-soft);
+    color:var(--on-soft);
+  }
+  .shortcut-list .shortcut:active { background:var(--state-pressed); border-radius:var(--shape-small) }
+  .shortcut:focus-visible { outline-offset:-3px }
+  .shortcut svg { border-radius:var(--shape-full); background:var(--state-primary); box-sizing:content-box; padding:.46rem }
+  .shortcut:hover svg, .shortcut:focus-visible svg { background:var(--surface) }
+  .shortcut-list .shortcut:first-child { border-start-start-radius:var(--shape-xl) }
+  .shortcut-list .shortcut:first-child + .shortcut { border-start-end-radius:var(--shape-xl) }
+  .shortcut-list .shortcut:nth-last-child(2) { border-end-start-radius:var(--shape-xl) }
+  .shortcut-list .shortcut:last-child { border-end-end-radius:var(--shape-xl) }
+
+  /* The directory keeps one label, one icon and one reading group per tile. */
+  .home-directory .grid { gap:.65rem; }
+  .tile, .tile:nth-child(even) { background:var(--low); border-radius:var(--shape-medium) }
+  .tile:nth-child(odd) { border-start-start-radius:var(--shape-xl) }
+  .tile:nth-child(even) { border-start-end-radius:var(--shape-xl) }
+  .tile-icon { border-radius:var(--shape-medium) var(--shape-small); }
+  .tile-user .tile-icon { border-radius:var(--shape-medium) var(--shape-small); background:var(--primary-soft); color:var(--on-soft) }
+  .tile-engineering .tile-icon { background:var(--secondary-soft); color:var(--on-secondary-soft) }
+  .tile-design .tile-icon { background:var(--rose); color:var(--rose-text); border-radius:var(--shape-full) }
+  .tile-reference .tile-icon { background:var(--high); color:var(--ink); border-radius:var(--shape-small) var(--shape-medium) }
+  .tile > ul { border-color:var(--high) }
+  .tile li > a {
+    min-block-size:2.75rem;
+    padding-inline:.5rem;
+    border-radius:var(--shape-small);
+    transition:background-color var(--short) var(--effects);
+  }
+  .tile li > a:is(:hover,:focus-visible) { background:var(--state-primary); outline-offset:-2px }
+  .tile li > a:active { background:var(--state-pressed) }
+
+  /* Reading surfaces. Keep content readable without applying decorative
+     chrome to every heading or altering any of the original image pixels. */
+  .content .breadcrumb a {
+    display:inline-flex; align-items:center;
+    padding:.25rem .58rem;
+    min-block-size:2.25rem;
+    border-radius:var(--shape-full);
+    background:var(--low);
+    text-decoration:none;
+  }
+  .content .breadcrumb a:hover { background:var(--primary-soft); text-decoration:underline }
+  .prose { accent-color:var(--primary) }
+  .prose :is(a,code) { box-decoration-break:clone; -webkit-box-decoration-break:clone }
+  .prose code { border-radius:.36rem }
+  .prose pre { border-radius:var(--shape-large) var(--shape-small) var(--shape-large) var(--shape-small) }
+  .prose blockquote {
+    padding:.85rem 1.1rem;
+    color:var(--on-soft);
+    background:var(--primary-soft);
+    border-radius:var(--shape-small) var(--shape-large) var(--shape-large) var(--shape-small);
+  }
+  .prose blockquote code { background:var(--surface); color:var(--ink) }
+  .prose details { margin:1rem 0; padding:.15rem .85rem .2rem; background:var(--low); border-radius:var(--shape-large) }
+  .prose details summary { min-block-size:2.75rem; padding:.55rem .25rem; border-radius:var(--shape-small); font-weight:640 }
+  .prose details[open] summary { color:var(--primary); }
+  .prose details summary::marker { color:var(--primary) }
+  .content :is(.table-scroll,.table-wrap) { margin-block:1.4rem; border-radius:var(--shape-large) }
+  .content :is(.table-scroll,.table-wrap) > table { margin-block:0 }
+  .content th { background:var(--primary-soft); color:var(--on-soft) }
+  .content th:first-child { border-start-start-radius:var(--shape-large) }
+  .content th:last-child { border-start-end-radius:var(--shape-large) }
+  .content tbody tr:nth-child(odd) > td { background:var(--surface) }
+  .content tbody tr:nth-child(even) > td { background:var(--low) }
+  .content :is(th,td) { border-block-color:var(--high) }
+  .content tbody tr:last-child > :first-child { border-end-start-radius:var(--shape-large) }
+  .content tbody tr:last-child > :last-child { border-end-end-radius:var(--shape-large) }
+  .doc-figure > a {
+    border-radius:var(--shape-large) var(--shape-medium);
+    transition:background-color var(--short) var(--effects), border-radius var(--short) var(--spatial);
+  }
+  .doc-figure > a:hover { background:var(--high) }
+  .doc-figure > a:active { border-radius:var(--shape-medium) }
+  .content .doc-figure img { border-radius:0 }
+  .content .doc-figure figcaption { margin-inline:.32rem }
+  .article-source a, .footer a {
+    padding-inline:.7rem;
+    background:var(--low);
+    border-radius:var(--shape-full);
+    text-decoration:none;
+  }
+  .article-source a:hover, .footer a:hover { background:var(--primary-soft); color:var(--on-soft); text-decoration:underline }
+  .footer a { display:inline-flex; align-items:center; min-block-size:2.5rem }
+  .footer p:last-child { gap:.3rem .55rem }
+  .pagination-link {
+    border-radius:var(--shape-large) var(--shape-small) var(--shape-small) var(--shape-large);
+    transition:background-color var(--short) var(--effects), border-radius var(--short) var(--spatial);
+  }
+  .pagination-link:is(.next,[rel="next"]) { border-radius:var(--shape-small) var(--shape-large) var(--shape-large) var(--shape-small) }
+  .pagination-link:active { border-radius:var(--shape-small) }
+}
+@media screen and (max-width:800px) {
+  .rail[data-open] { border-block-end:0; max-block-size:52vh }
+  .layout > .toc { padding-block-start:.7rem; border-block-start:0 }
+}
+@media screen and (max-width:570px) {
+  .home-directory .grid { gap:.35rem }
+  .tile:nth-child(n) { border-radius:var(--shape-medium) }
+  .tile:first-child { border-start-start-radius:var(--shape-large); border-start-end-radius:var(--shape-large) }
+  .tile:last-child { border-end-start-radius:var(--shape-large); border-end-end-radius:var(--shape-large) }
+}
+@media screen and (max-width:540px) {
+  .shortcut-list .shortcut:nth-child(n) { border-radius:var(--shape-small) }
+  .shortcut-list .shortcut:first-child { border-start-start-radius:var(--shape-large); border-start-end-radius:var(--shape-large) }
+  .shortcut-list .shortcut:last-child { border-end-start-radius:var(--shape-large); border-end-end-radius:var(--shape-large) }
+  .pagination-link:is(.next,[rel="next"]) { border-radius:var(--shape-large) var(--shape-small) var(--shape-small) var(--shape-large) }
+}
+@media screen and (hover:none) {
+  .search > kbd { display:none }
+  .search [data-search] { padding-inline-end:.9rem }
+  .content .breadcrumb a, .footer a { min-block-size:2.75rem }
+}
+@media screen and (forced-colors:active) {
+  .search [data-search], .search [data-results],
+  .shortcut-list .shortcut, .pagination-link, .tile,
+  .rail, .layout > .toc, .doc-figure > a { border:1px solid CanvasText }
+  .article-source a, .footer a, .content .breadcrumb a { color:LinkText; text-decoration:underline }
+  .topbar .icon-button:is([aria-pressed="true"],[aria-expanded="true"]),
+  .rail a:is([aria-current="page"],.current,.active),
+  .toc a:is([aria-current="location"],.active) { border:2px solid Highlight; text-decoration:underline }
+}
+
+/* Captures retain their own framing and are opened at the source resolution. */
+.atlas-jump { display:flex; flex-wrap:wrap; gap:.4rem; margin-block:1.55rem 2rem }
+.atlas-jump a {
+  display:inline-flex; align-items:center; min-block-size:2.75rem;
+  padding:.55rem .95rem; border-radius:999px; background:var(--primary-soft);
+  color:var(--on-soft); text-decoration:none; font-weight:650;
+}
+.atlas-jump a:hover { text-decoration:underline }
+.atlas-jump a:active { border-radius:var(--shape-small,.625rem) }
+.atlas-section { scroll-margin-block-start:1rem }
+.atlas-figure figcaption { display:grid; justify-items:start; gap:.18rem }
+.atlas-figure figcaption strong { color:var(--ink); font-size:.99rem }
+.atlas-figure figcaption a { margin-block-start:.15rem }
+.home-intro .secondary-button { color:var(--primary); padding-inline:.75rem }
+@media print {
+  .atlas-jump { display:none }
+  .atlas-figure { break-inside:avoid }
+}
