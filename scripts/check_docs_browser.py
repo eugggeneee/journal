@@ -470,13 +470,22 @@ def check_atlas_and_graph(driver, base, shots):
         const panel = document.querySelector('[data-graph-map]');
         const legend = panel?.querySelector('[data-graph-legend]');
         const canvas = panel?.querySelector('canvas');
-        if (!panel || panel.hidden || !legend || legend.children.length < 4 || !canvas) return false;
+        if (!panel || panel.hidden || !legend || legend.children.length < 4 || canvas?.dataset.layout !== 'ready') return false;
         const alpha = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
         return alpha.some((value, index) => index % 4 === 3 && value > 0) &&
           !document.querySelector('[data-graph-view]').hidden;
     """), "Full Graphify map and explorer did not load"), "Full graph unavailable")
     driver.js("document.querySelector('#graphify-title').scrollIntoView()")
     capture(driver, shots, "journal-full-graphify.png")
+    driver.click("[data-graph-zoom-in]")
+    require(wait_for(lambda: driver.js("""
+        return Number.parseInt(document.querySelector('[data-graph-zoom-value]').textContent) > 100;
+    """), "Graphify zoom did not change"), "Graph zoom control failed")
+    driver.click("[data-graph-fit]")
+    require(wait_for(lambda: driver.js("""
+        return document.querySelector('[data-graph-zoom-value]').textContent === '100%';
+    """), "Graphify did not reset to fit"), "Graph fit control failed")
+
     driver.click("[data-graph-search]")
     driver.press("[data-graph-search]", "lib/main.dart")
     require(driver.js("""

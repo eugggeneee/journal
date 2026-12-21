@@ -105,7 +105,8 @@ def graphify_markup(root_url: str, repository: str, meta: dict) -> str:
     return f'''
 <section class="graphify-explorer" id="graphify" aria-labelledby="graphify-title"
          data-graphify data-root="{root}assets/graphify/" data-repo="{repo}" data-revision="{revision}"
-         data-nodes="{meta['nodes']}" data-links="{meta['links']}" data-json-hash="{json_hash}">
+         data-nodes="{meta['nodes']}" data-links="{meta['links']}" data-json-hash="{json_hash}"
+         data-worker="{root}assets/graphify-layout.js?v={escape(meta["revision"], quote=True)}">
   <h2 id="graphify-title">Полный граф Graphify</h2>
   <p>{meta['nodes']} узлов · {meta['links']} связей · {escape(meta['tool'])}.
     <a href="{repo}/tree/{quote(revision)}">Коммит снимка <code>{revision[:12]}</code></a>. {status}</p>
@@ -118,7 +119,19 @@ def graphify_markup(root_url: str, repository: str, meta: dict) -> str:
     <h3>Карта всего графа</h3>
     <p>Показаны все {meta['nodes']} узлов и {meta['links']} связей. Цвет различает области исходников.
       Для разбора направления и типа связи выберите узел на карте или в списке ниже.</p>
-    <canvas width="960" height="760" data-graph-canvas aria-hidden="true"></canvas>
+    <div class="graphify-map-tools" role="group" aria-label="Управление картой">
+      <button type="button" data-graph-zoom-out aria-label="Уменьшить карту" disabled>−</button>
+      <button type="button" data-graph-zoom-in aria-label="Увеличить карту" disabled>+</button>
+      <output data-graph-zoom-value aria-label="Масштаб карты">100%</output>
+      <button type="button" data-graph-fit disabled>Весь граф</button>
+      <button type="button" data-graph-center aria-label="Показать выбранный узел в центре" disabled>К узлу</button>
+    </div>
+    <div class="graphify-stage">
+      <canvas width="960" height="760" data-graph-canvas tabindex="0"
+              aria-label="Карта связей: стрелки перемещают, плюс и минус масштабируют, Home показывает весь граф, Enter приближает выбранный узел. Полный текстовый список ниже."></canvas>
+      <div class="graphify-tooltip" data-graph-tooltip aria-hidden="true" hidden></div>
+    </div>
+    <p class="graphify-layout-status" data-graph-layout-status role="status"></p>
     <ul class="graphify-legend" data-graph-legend aria-label="Цвета областей"></ul>
   </div>
   <div data-graph-view hidden>
