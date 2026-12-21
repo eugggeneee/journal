@@ -1,5 +1,7 @@
 # Выпуск релиза
 
+В стабильные версии, беты и RC прикладываем только APK и IPA. Архивы исходников GitHub добавляет автоматически. SHA-256 указываем в описании, аттестации храним в GitHub. Penpot и каталог храним только в репозитории в `docs/designs/penpot/`. Исторические выпуски не меняем.
+
 Релиз автоматический: тег запускает `.github/workflows/release.yml`. Workflow проверяет тег и репозиторий, прогоняет анализ и тесты, собирает Android и iOS, подписывает APK, считает контрольные суммы, создаёт аттестацию и публикует релиз.
 
 Тестовые версии: [PRERELEASES.md](PRERELEASES.md). Нумерация: [VERSIONING.md](VERSIONING.md).
@@ -58,7 +60,7 @@ OUT_DIR=/путь/к/закрытой/папке bash scripts/release/make-keyst
    git tag vX.Y.Z
    git push origin main vX.Y.Z
    ```
-9. Дождаться workflow Release (10-15 минут), открыть релиз и проверить файлы: `Journal-vX.Y.Z-android.apk`, `Journal-vX.Y.Z-ios.ipa`, `SHA256SUMS.txt`.
+9. Дождаться workflow Release (10-15 минут), открыть релиз и проверить файлы: `Journal-vX.Y.Z-android.apk`, `Journal-vX.Y.Z-ios.ipa`. Сверить SHA-256 с описанием.
 10. Установить APK на устройство и проверить запуск, расписание, добавление отметки и пропуска.
 
 Альтернатива шагу 8 без предварительного тега: в **Actions → Release → Run workflow** выберите `main`, укажите точный тег и включите только создание стабильного тега. Тег и релиз появятся после сборки и аттестации обоих файлов. Для повторного запуска используйте исходный запуск, а не новый выпуск.
@@ -76,7 +78,7 @@ OUT_DIR=/путь/к/закрытой/папке bash scripts/release/make-keyst
 ## Проверка файлов
 
 ```bash
-sha256sum -c SHA256SUMS.txt
+sha256sum Journal-vX.Y.Z-android.apk Journal-vX.Y.Z-ios.ipa
 gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 ```
 
@@ -84,7 +86,7 @@ gh attestation verify Journal-vX.Y.Z-android.apk --repo eugggeneee/journal
 
 Сборка без подписи Apple, платный аккаунт разработчика не нужен. Перед установкой подпишите IPA. После сборки Xcode [скрипт упаковки](../scripts/release/prepare_ipa.sh) ставит локальную подпись ad hoc с правом App Groups в Runner и JournalWidgets. Проверка обоих исполняемых файлов до упаковки обязательна для передачи группы в AltStore. При установке AltStore подписывает их заново и записывает разрешённые группы в `ALTAppGroups`. В приложении и расширении работает [один обработчик](../scripts/widgets/WidgetStore.swift). App Store и TestFlight таким способом недоступны.
 
-После публикации проверьте Assets тега на GitHub: APK, IPA и SHA256SUMS. После успешной публикации стабильного релиза workflow Release отдельно запускает обновление источника AltStore и съёмку галереи. Для беты эти запуски не выполняются. Источник AltStore также обновляется по своему расписанию раз в шесть часов. Проверка и пересъёмка: [галереи Journal](screenshots/README.md).
+После публикации проверьте Assets тега на GitHub: только APK и IPA. После успешной публикации стабильного релиза workflow Release отдельно запускает обновление источника AltStore и съёмку галереи. Для беты эти запуски не выполняются. Источник AltStore также обновляется по своему расписанию раз в шесть часов. Проверка и пересъёмка: [галереи Journal](screenshots/README.md).
 
 ## Если релиз содержит ошибку
 

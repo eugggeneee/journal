@@ -33,6 +33,16 @@ def fixture(*, bundle=feed.BUNDLE, version='1.1.0', tag='v1.1.0', sum_override=N
 
 
 class AltStoreFeedTest(unittest.TestCase):
+    def test_inline_checksums_match_github_digest_and_download(self):
+        release, ipa, sums = fixture()
+        release['assets'].pop()
+        release['body'] = 'SHA-256\n```\n' + sums.decode() + '```'
+        self.assertTrue(feed.refresh(release, ipa, None)['apps'])
+        for body in ('', sums.decode() * 2, '0' * 64 + sums.decode()[64:]):
+            release['body'] = body
+            with self.assertRaises(ValueError):
+                feed.refresh(release, ipa, None)
+
     def test_widget_permissions(self):
         for present in (True, False):
             app, = feed.refresh(*fixture(with_widgets=present))['apps']

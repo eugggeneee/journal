@@ -98,6 +98,14 @@ esac
             result, _ = self.simulate(before, create_tag=True, tag=tag, after=after)
             self.assertNotEqual(result.returncode, 0)
 
+    def test_only_installers_attached(self):
+        for tag in ('v9.9.9', 'v9.9.9-beta.1', 'v9.9.9-rc.1'):
+            result, calls = self.simulate('', create_tag=True, tag=tag)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            start = calls.index(tag) + 1
+            self.assertEqual(calls[start:calls.index('--target')], [
+                f'dist/Journal-{tag}-android.apk', f'dist/Journal-{tag}-ios.ipa'])
+
     def test_new_beta_refuses_existing_tag(self):
         result,calls=self.simulate(SHA,create_tag=True)
         self.assertNotEqual(result.returncode,0)
