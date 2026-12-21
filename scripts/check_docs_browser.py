@@ -229,6 +229,40 @@ def check_size(driver, width, height, page):
             f"{page} at {width}x{height}: horizontal page overflow {dimensions}")
 
 
+def scrollbar_style(driver):
+    return driver.js("""
+        const elements = [document.documentElement, document.querySelector('#journal-navigation')];
+        return elements.map(element => {
+            const thumb = getComputedStyle(element, '::-webkit-scrollbar-thumb');
+            return [thumb.backgroundColor, thumb.borderTopLeftRadius];
+        });
+    """)
+
+
+def check_scrollbars(driver, light, dark):
+    require(light == [["rgb(100, 113, 157)", "999px"]] * 2 and
+            dark == [["rgb(144, 158, 202)", "999px"]] * 2,
+            f"Page and sidebar scrollbars must use the active theme and full rounding: {light}, {dark}")
+    require(driver.js("""
+        const rail = document.querySelector('#journal-navigation');
+        rail.scrollTop = 90;
+        window.scrollTo(0, 130);
+        const didScroll = rail.scrollTop > 0 && window.scrollY > 0;
+        rail.scrollTop = 0;
+        window.scrollTo(0, 0);
+        return didScroll;
+    """), "The page and the sidebar must remain independently scrollable")
+    features = [
+        {"name": "prefers-color-scheme", "value": "light"},
+        {"name": "prefers-reduced-motion", "value": "reduce"},
+    ]
+    driver.cdp("Emulation.setEmulatedMedia", features=features + [{"name": "forced-colors", "value": "active"}])
+    require(all(radius != "999px" for _, radius in scrollbar_style(driver)),
+            "Forced-colors mode must retain browser scrollbar styling")
+    driver.cdp("Emulation.setEmulatedMedia", features=features)
+    print("Scrollbar themes, separate sidebar scrolling and forced-color fallback")
+
+
 def check_home(driver, base, shots):
     for width, height in ((320, 568), (390, 844), (820, 1180), (1440, 900)):
         driver.viewport(width, height)
@@ -255,7 +289,15 @@ def check_home(driver, base, shots):
         with HTTP.open(cover, timeout=5) as response:
             require(response.headers.get_content_type() == "image/svg+xml" and bool(response.read(256)),
                     "Opening illustration did not return an SVG")
+        require(driver.js("""
+            const logo = document.querySelector('.brand img');
+            const favicon = document.querySelector('link[rel="icon"]');
+            return logo.complete && logo.naturalWidth > 0 && logo.currentSrc === favicon.href
+                && favicon.type === 'image/svg+xml';
+        """), f"Home at {width}: header and tab must use the same local SVG icon")
         if width == 390:
+            require(all(radius != "999px" for _, radius in scrollbar_style(driver)),
+                    "Touch viewport must retain its native scrollbar")
             capture(driver, shots, "journal-mobile-light.png")
     capture(driver, shots, "journal-desktop-light.png")
     print("Home cover and viewport: 320×568, 390×844, 820×1180, 1440×900")
@@ -266,6 +308,7 @@ def check_controls(driver, base, shots):
     search = "[data-search]"
     result = "[data-results]:not([hidden]) a"
     light = driver.js("return getComputedStyle(document.documentElement).backgroundColor")
+    light_scrollbar = scrollbar_style(driver)
     require(driver.js("return matchMedia('(prefers-reduced-motion: reduce)').matches && "
                       "getComputedStyle(document.documentElement).scrollBehavior === 'auto' && "
                       "getComputedStyle(document.querySelector('.primary-button')).transitionDuration === '0s'"),
@@ -280,6 +323,7 @@ def check_controls(driver, base, shots):
     require(driver.js("return document.documentElement.dataset.theme === 'dark'"),
             "Theme did not survive reopening the page")
     capture(driver, shots, "journal-desktop-dark.png")
+    check_scrollbars(driver, light_scrollbar, scrollbar_style(driver))
     driver.click(theme)
     require(driver.js("return document.documentElement.dataset.theme === 'light'"),
             "Theme toggle could not restore light mode")
