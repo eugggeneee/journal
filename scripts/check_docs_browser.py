@@ -233,21 +233,26 @@ def scrollbar_style(driver):
     return driver.js("""
         const elements = [document.documentElement, document.querySelector('#journal-navigation')];
         return elements.map(element => {
-            const thumb = getComputedStyle(element, '::-webkit-scrollbar-thumb');
-            return [thumb.backgroundColor, thumb.borderTopLeftRadius];
+            const style = getComputedStyle(element);
+            return [style.scrollbarColor, style.scrollbarWidth];
         });
     """)
 
 
 def check_scrollbars(driver, light, dark):
-    require(light == [["rgb(100, 113, 157)", "999px"]] * 2 and
-            dark == [["rgb(144, 158, 202)", "999px"]] * 2,
-            f"Page and sidebar scrollbars must use the active theme and full rounding: {light}, {dark}")
+    native = ["auto", "auto"]
+    require(light == [native, ["rgb(100, 113, 157) rgba(0, 0, 0, 0)", "thin"]] and
+            dark == [native, ["rgb(144, 158, 202) rgba(0, 0, 0, 0)", "thin"]],
+            f"Viewport must stay native; the sidebar uses a thin tonal thumb: {light}, {dark}")
     require(driver.js("""
         const rail = document.querySelector('#journal-navigation');
+        const groups = Array.from(rail.querySelectorAll('details'));
+        const open = groups.map(group => group.open);
+        for (const group of groups) group.open = true;
         rail.scrollTop = 90;
         window.scrollTo(0, 130);
         const didScroll = rail.scrollTop > 0 && window.scrollY > 0;
+        groups.forEach((group, index) => { group.open = open[index]; });
         rail.scrollTop = 0;
         window.scrollTo(0, 0);
         return didScroll;
@@ -257,10 +262,12 @@ def check_scrollbars(driver, light, dark):
         {"name": "prefers-reduced-motion", "value": "reduce"},
     ]
     driver.cdp("Emulation.setEmulatedMedia", features=features + [{"name": "forced-colors", "value": "active"}])
-    require(all(radius != "999px" for _, radius in scrollbar_style(driver)),
+    require(scrollbar_style(driver) == [native, native],
             "Forced-colors mode must retain browser scrollbar styling")
     driver.cdp("Emulation.setEmulatedMedia", features=features)
-    print("Scrollbar themes, separate sidebar scrolling and forced-color fallback")
+    print("Native viewport, thin themed sidebar and forced-color fallback")
+
+
 
 
 def check_home(driver, base, shots):
@@ -296,7 +303,7 @@ def check_home(driver, base, shots):
                 && favicon.type === 'image/svg+xml';
         """), f"Home at {width}: header and tab must use the same local SVG icon")
         if width == 390:
-            require(all(radius != "999px" for _, radius in scrollbar_style(driver)),
+            require(scrollbar_style(driver) == [["auto", "auto"]] * 2,
                     "Touch viewport must retain its native scrollbar")
             capture(driver, shots, "journal-mobile-light.png")
     capture(driver, shots, "journal-desktop-light.png")
@@ -354,6 +361,25 @@ def check_controls(driver, base, shots):
     driver.click("#journal-navigation a[href^='user/']")
     require(driver.url().startswith(base + "user/") and driver.js("return !!document.querySelector('main h1')"),
             "Desktop sidebar link failed to open the user guide")
+    driver.viewport(1440, 900)
+    driver.goto(base)
+    section = '#journal-navigation details[data-section="engineering"]'
+    toggle = section + " > summary"
+    require(driver.js("""
+        const rail = document.querySelector('#journal-navigation');
+        const first = rail.querySelector('details[data-section="user"]');
+        const target = document.querySelector(arguments[0]);
+        return first?.open && !target?.open && rail.querySelector('a[aria-current="page"]')?.textContent === 'Главная';
+    """, section), "Home should initially show user guides and keep other groups compact")
+    driver.press(toggle, "\ue007")  # Native summary activates with Enter.
+    require(driver.js("return document.querySelector(arguments[0]).open", section),
+            "Keyboard could not expand the engineering section")
+    driver.click(section + " a[href^='engineering/']")
+    require(driver.url().startswith(base + "engineering/") and driver.js("""
+        const current = document.querySelector('#journal-navigation a[aria-current="page"]');
+        return current?.closest('details[data-section="engineering"]')?.open === true;
+    """), "The current engineering route must automatically open its section")
+
     driver.viewport(390, 844)
     driver.goto(base)
     menu = "[data-menu-toggle]"
@@ -382,8 +408,13 @@ def check_atlas_and_graph(driver, base, shots):
         return app.length >= 30 && widgets.length >= 10 &&
           [...app, ...widgets].every(frame => {
             const img = frame.querySelector('img');
-            return img && img.loading === 'lazy' && img.parentElement.href === img.src
-              && frame.querySelector('figcaption strong').textContent.length > 0;
+            if (!img || img.loading !== 'lazy' || !frame.querySelector('figcaption strong').textContent) return false;
+            const source = new URL(img.parentElement.href), preview = new URL(img.src);
+            if (!source.pathname.includes('/assets/figures/') || source.origin !== preview.origin) return false;
+            return frame.hasAttribute('data-device-housing')
+              ? preview.pathname.includes('/assets/mockups/') &&
+                source.pathname.split('/').pop() === preview.pathname.split('/').pop()
+              : source.href === preview.href;
           });
     """), "The atlas lacks local full-size, captioned and lazy-loaded captures")
     driver.click('.atlas-jump a[href="#atlas-app-frames"]')
@@ -391,6 +422,20 @@ def check_atlas_and_graph(driver, base, shots):
         const img = document.querySelector('#atlas-app-frames img');
         return img.complete && img.naturalWidth > 0;
     """), "Atlas preview did not load"), "Atlas preview is missing")
+    require(driver.js("""
+        const frame = document.querySelector('#atlas-app-frames [data-device-housing="iPhone 17"] a');
+        const image = frame.querySelector('img');
+        const look = getComputedStyle(frame);
+        const sample = document.createElement('canvas');
+        sample.width = sample.height = 120;
+        const ink = sample.getContext('2d');
+        ink.drawImage(image, 0, 0, 120, 120);
+        const cornerTransparent = ink.getImageData(0, 0, 1, 1).data[3] === 0;
+        const screenOpaque = ink.getImageData(60, 60, 1, 1).data[3] === 255;
+        return look.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          look.borderTopWidth === '0px' && cornerTransparent && screenOpaque &&
+          Math.abs(image.width / image.height - image.naturalWidth / image.naturalHeight) < 0.02;
+    """), "Use the actual transparent iPhone mockup, not CSS borders or a backed card")
     capture(driver, shots, "journal-atlas-mobile.png")
 
     driver.goto(base + "reference/repository-map/")
@@ -406,7 +451,28 @@ def check_atlas_and_graph(driver, base, shots):
     driver.viewport(1440, 900)
     driver.js("document.querySelector('.dependency-graph').scrollIntoView()")
     capture(driver, shots, "journal-graph-desktop.png")
-    print("Real-image atlas and revision-built dependency graph")
+    driver.goto(base + "reference/repository-map/#graphify-title")
+    driver.click("[data-graph-start]")
+    require(wait_for(lambda: driver.js("""
+        const panel = document.querySelector('[data-graph-map]');
+        const legend = panel?.querySelector('[data-graph-legend]');
+        const canvas = panel?.querySelector('canvas');
+        if (!panel || panel.hidden || !legend || legend.children.length < 4 || !canvas) return false;
+        const alpha = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        return alpha.some((value, index) => index % 4 === 3 && value > 0) &&
+          !document.querySelector('[data-graph-view]').hidden;
+    """), "Full Graphify map and explorer did not load"), "Full graph unavailable")
+    driver.js("document.querySelector('#graphify-title').scrollIntoView()")
+    capture(driver, shots, "journal-full-graphify.png")
+    driver.click("[data-graph-search]")
+    driver.press("[data-graph-search]", "lib/main.dart")
+    require(driver.js("""
+        const options = document.querySelector('[data-graph-select]').options;
+        return Array.from(options).some(option => option.value === 'file:lib/main.dart');
+    """), "Graphify search did not return the application entry file")
+    driver.viewport(390, 844)
+    check_size(driver, 390, 844, "Full Graphify explorer")
+    print("Frameless atlas, Dart dependency graph and full Graphify")
 
 def check_without_javascript(driver, base):
     driver.viewport(390, 844)

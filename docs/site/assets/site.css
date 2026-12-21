@@ -9,7 +9,6 @@
   --quiet: #494e67;
   --outline: #bdc1d3;
   --scroll-thumb: #64719d;
-  --scroll-thumb-hover: #304cad;
   --primary: #304cad;
   --primary-soft: #dce3ff;
   --on-soft: #172958;
@@ -34,7 +33,7 @@
   color-scheme: dark;
   --bg: #151721; --surface: #20232f; --low: #252938; --high: #303547;
   --ink: #eaebf9; --quiet: #c1c5db; --outline: #535a70; --primary: #b7c5ff;
-  --scroll-thumb: #909eca; --scroll-thumb-hover: #c4cfff;
+  --scroll-thumb: #909eca;
   --primary-soft: #364371; --on-soft: #e2e8ff; --hero: #303f69; --hero-text: #eff2ff;
   --rose: #493340; --rose-text: #f7dcea; --focus: #acc9ff;
   --code: #202537; --code-text: #f0f1ff; --mark: #665523;
@@ -44,7 +43,7 @@
     color-scheme: dark;
     --bg: #151721; --surface: #20232f; --low: #252938; --high: #303547;
     --ink: #eaebf9; --quiet: #c1c5db; --outline: #535a70; --primary: #b7c5ff;
-    --scroll-thumb: #909eca; --scroll-thumb-hover: #c4cfff;
+    --scroll-thumb: #909eca;
     --primary-soft: #364371; --on-soft: #e2e8ff; --hero: #303f69; --hero-text: #eff2ff;
     --rose: #493340; --rose-text: #f7dcea; --focus: #acc9ff;
     --code: #202537; --code-text: #f0f1ff; --mark: #665523;
@@ -57,26 +56,15 @@ body { margin:0; font:400 1rem/1.6 var(--body); text-rendering:optimizeLegibilit
 img, picture, svg, video { max-inline-size:100% }
 img { block-size:auto }
 
-/* Scrollbars remain native controls. Skin desktop-style layouts, not
-   the OS indicators on touchscreens or in forced-colors mode. */
+/* The viewport and content use the operating system scrollbar. Only the
+   independent navigation panes get a subtler native track on pointer input. */
 @media (forced-colors:none) and (not (pointer:coarse)) {
-  pre { --scroll-thumb:#909eca; --scroll-thumb-hover:#c4cfff }
-  @supports selector(::-webkit-scrollbar-thumb) {
-    ::-webkit-scrollbar { width:14px; height:14px }
-    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent }
-    ::-webkit-scrollbar-thumb {
-      border:3px solid transparent;
-      border-radius:999px;
-      background:var(--scroll-thumb) padding-box;
-    }
-    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active {
-      background-color:var(--scroll-thumb-hover);
-    }
-  }
-  @supports not selector(::-webkit-scrollbar-thumb) {
-    :root, pre { scrollbar-color:var(--scroll-thumb) transparent }
+  .rail, .layout > .toc {
+    scrollbar-width:thin;
+    scrollbar-color:var(--scroll-thumb) transparent;
   }
 }
+
 a { color:var(--primary); text-decoration-thickness:.075em; text-underline-offset:.18em }
 a:hover { text-decoration-thickness:.13em }
 button, input { font:inherit }
@@ -698,4 +686,157 @@ html:not(.js) :is(.theme-button,.search) { display:none }
 @media print {
   .atlas-jump { display:none }
   .atlas-figure { break-inside:avoid }
+}
+
+
+/* Documentation navigation: current section stays open; other routes are
+   available without adding to the initial pane height. No clone for mobile. */
+@media screen {
+  .rail {
+    padding:.75rem;
+    background:var(--low);
+    border-radius:var(--shape-xl) var(--shape-medium) var(--shape-xl) var(--shape-medium);
+    max-height:calc(100dvh - var(--bar) - 2.5rem);
+    scroll-padding-block:.75rem;
+  }
+  .rail .rail-home { margin:0 0 .65rem }
+  .rail .rail-home a {
+    gap:.6rem;
+    min-block-size:3rem;
+    padding:.5rem .75rem;
+    border-radius:var(--shape-full);
+    background:var(--surface);
+    font-size:.95rem;
+    font-weight:710;
+    color:var(--ink);
+  }
+  .rail .rail-home a:hover { background:var(--high) }
+  .rail .rail-home a[aria-current="page"] { background:var(--primary-soft); color:var(--on-soft) }
+  .rail .rail-home a:active { border-radius:var(--shape-medium) }
+  .rail-home svg { inline-size:1.2rem; block-size:1.2rem; flex:none }
+  .rail .rail-group {
+    --rail-accent:var(--primary-soft);
+    --rail-on-accent:var(--on-soft);
+    min-inline-size:0;
+    border:0;
+    border-radius:var(--shape-medium);
+  }
+  .rail-group[data-section="engineering"] { --rail-accent:var(--secondary-soft); --rail-on-accent:var(--on-secondary-soft) }
+  .rail-group[data-section="design"] { --rail-accent:var(--rose); --rail-on-accent:var(--rose-text) }
+  .rail-group[data-section="reference"] { --rail-accent:var(--high); --rail-on-accent:var(--ink) }
+  .rail .rail-group + .rail-group { margin-block-start:.25rem; border:0 }
+  .rail .rail-group[open] { background:var(--surface) }
+  .rail .rail-group summary {
+    display:grid;
+    grid-template-columns:1.9rem minmax(0,1fr) 1rem;
+    align-items:center;
+    gap:.55rem;
+    min-block-size:2.9rem;
+    margin:0;
+    padding:.36rem .45rem;
+    border-radius:var(--shape-medium);
+    list-style:none;
+    color:var(--ink);
+    font-size:.875rem;
+    font-weight:680;
+    overflow-wrap:anywhere;
+  }
+  .rail .rail-group summary::-webkit-details-marker { display:none }
+  .rail-group summary:hover { background:var(--high) }
+  .rail-group summary:active { border-radius:var(--shape-small) }
+  .rail-group summary:focus-visible { outline-offset:-2px }
+  .rail-group-icon {
+    display:grid; place-items:center;
+    inline-size:1.9rem; block-size:1.9rem;
+    border-radius:.6rem .35rem;
+    background:var(--rail-accent);
+    color:var(--rail-on-accent);
+  }
+  .rail-group-icon svg { inline-size:1.03rem; block-size:1.03rem }
+  .rail-group[data-section="design"] .rail-group-icon { border-radius:var(--shape-full) }
+  .rail-group-chevron { display:grid; place-items:center; color:var(--quiet) }
+  .rail-group-chevron svg { inline-size:1rem; block-size:1rem; transition:transform var(--short) var(--spatial) }
+  .rail-group[open] .rail-group-chevron svg { transform:rotate(180deg) }
+  .rail .rail-links {
+    margin:.1rem .45rem .45rem 1.15rem;
+    padding-inline-start:.35rem;
+    padding-block-end:.28rem;
+    border-inline-start:1px solid var(--outline);
+  }
+  .rail-links li + li { margin-block-start:.13rem }
+  .rail-links a {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    min-block-size:2.75rem;
+    padding:.45rem .65rem;
+    font-size:.875rem;
+    border-radius:var(--shape-medium);
+  }
+  .rail-links a[aria-current="page"] {
+    background:var(--primary-soft);
+    color:var(--on-soft);
+    border-radius:var(--shape-medium);
+    font-weight:700;
+  }
+  .rail-links a[aria-current="page"]::before {
+    content:"";
+    grid-area:1 / 1;
+    align-self:center;
+    justify-self:start;
+    inline-size:3px; block-size:1rem;
+    margin-inline-start:-.48rem;
+    border-radius:var(--shape-full);
+    background:var(--primary);
+  }
+  .rail-links a[aria-current="page"] > span { grid-area:1 / 1; padding-inline-start:.05rem; }
+  .layout > .toc {
+    padding:.6rem;
+    border-radius:var(--shape-large) var(--shape-small);
+    max-height:calc(100dvh - var(--bar) - 2.5rem);
+  }
+  .layout > .toc h2 { margin:.3rem 0 .5rem; padding:.3rem .6rem; color:var(--ink); font-size:.875rem; font-weight:720 }
+  .toc a { min-block-size:2.5rem }
+}
+@media screen and (max-width:1200px) {
+  .layout > .toc { max-height:none }
+}
+@media screen and (max-width:800px) {
+  .rail[data-open] { max-block-size:min(62dvh,35rem); padding:.75rem }
+  .home-layout .rail[data-open] { max-block-size:min(62dvh,35rem) }
+  .rail .rail-group summary { font-size:.95rem }
+  .rail-links a { font-size:.95rem }
+  .toc a { min-block-size:2.75rem }
+}
+@media screen and (forced-colors:active) {
+  .rail .rail-group[open] { border:1px solid CanvasText }
+  .rail .rail-links { border-inline-start-color:CanvasText }
+  .rail-links a[aria-current="page"]::before { background:Highlight }
+  .rail-group summary:focus-visible { outline-color:Highlight }
+}
+
+/* Journal’s GitHub mockup derivatives already include the transparent body;
+   keep their alpha and avoid adding any colored container behind the pixels. */
+.content .doc-figure.capture > a,
+.content .doc-figure.capture > a:is(:hover,:active) {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  inline-size:fit-content;
+  max-inline-size:100%;
+  margin-inline:auto;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:none;
+  overflow:visible;
+}
+.content .doc-figure.capture > a > img {
+  flex:0 1 auto;
+  min-inline-size:0;
+  max-inline-size:100%;
+  max-block-size:35rem;
+  inline-size:auto;
+  block-size:auto;
+  border-radius:0;
+  object-fit:contain;
 }

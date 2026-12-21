@@ -1,0 +1,82 @@
+"""Freshness and full-fidelity export tests for the documentation Graphify explorer."""
+import gzip
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from docs_graphify import digest, graphify_markup, project_graph, publish_graphify, read_snapshot
+
+OLD, SITE = "a" * 40, "b" * 40
+FILES = {"lib/main.dart": "c" * 40}
+FULL = {
+    "nodes": [
+        {"id": "file:lib/main.dart", "label": "lib/main.dart", "source_file": "lib/main.dart", "file_type": "file"},
+        {"id": "entity", "label": "main", "source_file": "lib/main.dart", "file_type": "function"},
+    ],
+    "links": [{"source": "file:lib/main.dart", "target": "entity", "relation": "contains"}],
+}
+
+
+def fixture(root):
+    folder = root / "graphify"
+    folder.mkdir()
+    raw = gzip.compress(project_graph.encode(FULL), mtime=0)
+    (folder / "graph.json.gz").write_bytes(raw)
+    (folder / "manifest.json").write_text(json.dumps({
+        "commit": OLD, "files": FILES, "tool": "graphifyy 0.9.122",
+        "date": "2026-01-01T00:00:00Z",
+        "graphSHA256": digest(raw), "treeSHA256": digest(project_graph.encode(FILES)),
+    }), encoding="utf-8")
+
+
+class DocsGraphifyTests(unittest.TestCase):
+    def test_equivalent_tree_keeps_every_real_node_and_link_and_both_revisions(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            fixture(root)
+            output = root / "public"
+            with patch.object(project_graph, "inventory", return_value=FILES), \
+                 patch.object(project_graph, "generate", side_effect=AssertionError("needless regeneration")):
+                m = publish_graphify(root, output, SITE, strict=True)
+            folder = output / "assets" / "graphify"
+            self.assertEqual(json.loads((folder / "snapshot.json").read_bytes()), FULL)
+            self.assertEqual(gzip.decompress((folder / "snapshot.json.gz").read_bytes()),
+                             (folder / "snapshot.json").read_bytes())
+            self.assertEqual((m["revision"], m["graphRevision"], m["treeMatches"]), (SITE, OLD, True))
+            self.assertEqual(digest((folder / "snapshot.json.gz").read_bytes()), m["sha256"])
+            self.assertNotIn("files", m)
+
+    def test_stale_preview_is_labeled_and_release_fails_closed(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            fixture(root)
+            with patch.object(project_graph, "inventory", return_value={"lib/main.dart": "d" * 40}), \
+                 patch("docs_graphify.shutil.which", return_value=None):
+                m = publish_graphify(root, root / "preview", SITE)
+                self.assertFalse(m["treeMatches"])
+                html = graphify_markup("../../", "https://example.invalid/owner/repo", m)
+                self.assertIn("не соответствует коммиту сайта", html)
+                self.assertIn('href="../../assets/graphify/snapshot.json.gz"', html)
+                with self.assertRaises(RuntimeError):
+                    publish_graphify(root, root / "release", SITE, strict=True)
+                self.assertFalse((root / "release").exists())
+            (root / "graphify/graph.json.gz").write_bytes(b"corrupted")
+            self.assertIsNone(read_snapshot(root))
+
+    def test_stale_snapshot_regenerates_exact_requested_revision(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            fixture(root)
+            files = {"lib/main.dart": "d" * 40}
+            with patch.object(project_graph, "inventory", return_value=files), \
+                 patch("docs_graphify.shutil.which", return_value="/usr/local/bin/graphify"), \
+                 patch.object(project_graph, "generate", return_value=FULL) as generate, \
+                 patch("docs_graphify.subprocess.check_output", return_value="2026-01-02T00:00:00Z"):
+                m = publish_graphify(root, root / "release", SITE, strict=True)
+            generate.assert_called_once_with(SITE, files)
+            self.assertEqual(m["graphRevision"], SITE)
+            self.assertTrue(m["treeMatches"])
