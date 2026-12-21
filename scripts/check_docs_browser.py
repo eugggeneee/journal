@@ -82,16 +82,14 @@ def serve(root):
 
 
 class Driver:
-    def __init__(self, endpoint, chrome, *, javascript=True):
+    def __init__(self, endpoint, chrome):
         self.endpoint = endpoint
-        prefs = {} if javascript else {"profile.managed_default_content_settings.javascript": 2}
         chrome_options = {
             "binary": chrome,
             "args": [
                 "--headless", "--no-proxy-server", "--no-first-run",
                 "--disable-background-networking", "--disable-dev-shm-usage",
             ],
-            "prefs": prefs,
         }
         session = self.request("POST", "/session", {
             "capabilities": {"alwaysMatch": {
@@ -188,13 +186,15 @@ def driver_service(executable):
 
 @contextmanager
 def browser(endpoint, chrome, shots, *, javascript=True):
-    driver = Driver(endpoint, chrome, javascript=javascript)
+    driver = Driver(endpoint, chrome)
     try:
         # Keep screenshots deterministic and also exercise the reduced-motion mode.
         driver.cdp("Emulation.setEmulatedMedia", features=[
             {"name": "prefers-color-scheme", "value": "light"},
             {"name": "prefers-reduced-motion", "value": "reduce"},
         ])
+        if not javascript:
+            driver.cdp("Emulation.setScriptExecutionDisabled", value=True)
         yield driver
     except Exception:
         if shots:
@@ -224,7 +224,7 @@ def check_size(driver, width, height, page):
                 document.body.scrollWidth, visualViewport.width];
     """)
     window_width, window_height, client, scroll, body, visual = dimensions
-    require(window_width == width and window_height == height and abs(visual - width) <= 1,
+    require(window_width == width and window_height == height and abs(visual - client) <= 1,
             f"{page} at {width}x{height}: unexpected browser viewport {dimensions}")
     require(scroll <= client + 1 and body <= client + 1,
             f"{page} at {width}x{height}: horizontal page overflow {dimensions}")
@@ -298,7 +298,7 @@ def check_controls(driver, base, shots):
     require(driver.js("return document.querySelector('[data-results]').hidden && "
                       "document.activeElement.matches('[data-search]')"),
             "Escape did not close search and return focus")
-    driver.press(search, "\ue003\ue015")  # Backspace triggers input again.
+    driver.press(search, "\ue003")  # Backspace triggers input again.
     wait_for(lambda: driver.js("return !!document.querySelector(arguments[0])", result),
              "Search did not reopen after editing its query")
     driver.press(search, "\ue007")  # Enter follows the best result.
