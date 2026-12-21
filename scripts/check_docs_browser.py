@@ -422,6 +422,18 @@ def check_graph_gestures(driver):
         """, canvas)
 
     def click(selector):
+        # Wait for the browser's native fling to finish before scrolling a toolbar
+        # button into the viewport; it can otherwise move under the sticky header.
+        previous_y, still_frames = None, 0
+
+        def settled():
+            nonlocal previous_y, still_frames
+            y = driver.js("return window.scrollY")
+            still_frames = still_frames + 1 if y == previous_y else 0
+            previous_y = y
+            return still_frames >= 3
+
+        wait_for(settled, "Page scroll did not settle before using the graph toolbar")
         driver.js("document.querySelector(arguments[0]).scrollIntoView({block:'center', behavior:'instant'})",
                   selector)
         driver.click(selector)
