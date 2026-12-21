@@ -2,9 +2,9 @@
 
 [Значки и логотипы](icon-variants/README.md) · [Снимки приложения](../screenshots/README.md)
 
-[Скачать атлас Journal 1.1.1-beta.16+92](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.16/Journal-1.1.1-beta.16.penpot) · [Каталог сцен](penpot/STATES.md) · [Импорт и архивы](penpot/README.md)
+[Скачать атлас Journal 1.1.1-beta.18+94](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/Journal-1.1.1-beta.18.penpot) · [Каталог сцен](penpot/STATES.md) · [Импорт и архивы](penpot/README.md)
 
-В актуальном экспорте 28 страниц. Обновлены два режима Главной, альбомные кадры на телефонах и планшетах и настройки порядка блоков. Добавлено сравнение цветов отметок. Предыдущие атласы: [beta.14](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.14/Journal-1.1.1-beta.14.penpot) и [beta.12](penpot/Journal-1.1.1-beta.12.penpot). [Виджеты](penpot/Journal-Widgets.png) и [состояния синхронизации](penpot/Journal-Update.png) остаются в историческом разделе.
+В атласе 40 страниц. В него входят 528 нативных снимков приложения, четыре вида виджетов для iOS и Android, проверка настроек и редактируемые компоненты. [Архив beta.16](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.16/Journal-1.1.1-beta.16.penpot), [beta.14](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.14/Journal-1.1.1-beta.14.penpot) и [beta.12](penpot/Journal-1.1.1-beta.12.penpot) сохранены.
 
 Агентам: [работа в Penpot](../../.agents/skills/journal-penpot/SKILL.md) · [проверка полноты макетов](../../.agents/skills/journal-design-qa/SKILL.md) · [гайдлайны Journal](../STYLE.md).
 

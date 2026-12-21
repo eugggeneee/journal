@@ -1,8 +1,31 @@
 # Journal · Penpot
 
-## Текущий экспорт · 1.1.1-beta.16+92
+## Текущий экспорт · 1.1.1-beta.18+94
 
-[Скачать атлас beta.16](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.16/Journal-1.1.1-beta.16.penpot) · [Каталог сцен](STATES.md) · [Исходники сборки 92](https://github.com/eugggeneee/journal/tree/c1af3e32ef5c37990c13ebde4bc7e8fbe672d28f) · [Нативный прогон](https://github.com/eugggeneee/journal/actions/runs/50576128757)
+[Скачать атлас beta.18](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/Journal-1.1.1-beta.18.penpot) · [Каталог сцен](STATES.md) · [Код сборки 94](https://github.com/eugggeneee/journal/tree/cad63372748baaf0b2eb7b75f0cf03ede17feb77) · [Приложение](https://github.com/eugggeneee/journal/actions/runs/50744762468) · [Виджеты](https://github.com/eugggeneee/journal/actions/runs/50744767226)
+
+Откройте копию через **Import files** без распаковки. SHA-256 файла из репозитория `17a58a6d5990b76b315f9ae7b8b40c2df6428897f2bb31102921d803ab85badd`.
+
+| Страницы | Что проверять |
+|---|---|
+| 00–04 | Обзор, роли цветов, типографика, знак, прототип и возврат. |
+| 05–17, 21–22, 26–27 | 528 исходных PNG в двух темах. Для iPhone 17 и Pixel 10 сняты по 122 портретные сцены. Для телефонов и планшетов сняты по пять альбомных сцен на профиль. |
+| 18–20, 23 | Сорок кадров проверок и уведомлений, двенадцать кадров движения. Flutter QA по коду beta.18. |
+| 24–25 | Исторические проверки Flutter. |
+| 28–33 | Все семейства, список пар, ошибки и Android AppWidgetHost на эмуляторах. |
+| 34 | Редактируемые компоненты карточек и состояний с привязкой к цветовым ролям. |
+| 35–38 | Остальные варианты по ключам, размерам и темам. В сумме со страницами 28–33 представлены 3 392 кадра из прогона виджетов beta.18. Одинаковые PNG используют общий объект. |
+| 39 | 24 кадра настроек в тестах Flutter с текстом 100% и 200%. |
+
+[Сценарии съёмки](https://github.com/eugggeneee/journal/tree/cad63372748baaf0b2eb7b75f0cf03ede17feb77/scripts/screenshots) запускают код тега на iOS Simulator и Android Emulator с учебными примерами. Для виджетов использованы SwiftUI ImageRenderer и RemoteViews. На Android отдельно проверен системный AppWidgetHost. Доступность конкретного экрана блокировки зависит от хоста.
+
+В галерее четыре вида. «Задания» доступны только на домашнем экране. На iOS снятые с регистрации виды нужно добавить заново, выбрав подходящий новый вид. Android сохраняет идентификаторы старых экземпляров. Скрытие старых видов в каталоге зависит от поддержки лаунчером.
+
+Проверены контрольная сумма повторной загрузки, размеры PNG, структура страниц, компоненты и адресаты переходов. Живой импорт в редактор и клики в нём не проверялись.
+
+## Архив · 1.1.1-beta.16+92
+
+[Скачать атлас beta.16](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.16/Journal-1.1.1-beta.16.penpot) · [Каталог сцен beta.16](https://github.com/eugggeneee/journal/blob/4ff8619e0f55872a5bc7e0773026e55fa6c95dc1/docs/designs/penpot/STATES.md) · [Исходники сборки 92](https://github.com/eugggeneee/journal/tree/c1af3e32ef5c37990c13ebde4bc7e8fbe672d28f) · [Нативный прогон](https://github.com/eugggeneee/journal/actions/runs/50576128757)
 
 В Penpot выберите **Import files** и откройте файл без распаковки. SHA-256: `1490ee2b43956447cdaf20bea6a9d6de4a973d49dd3a579ac4a7ca878491002c`.
 
