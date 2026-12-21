@@ -128,7 +128,10 @@ def android(pin=False):
     legacy=Path('baseline/scripts/widgets/Widgets.kt').read_text()
     panel=legacy.split('    private class Panel(',1)[1].split('\n}',1)[0]
     start=current.index('    internal class Panel(')
-    src.write_text(current[:start]+'    internal class LegacyPanel('+panel+'\n'+current[start:])
+    # The beta.17 panel kept the asset typeface on its surrounding Widgets object.
+    # Give the copied control renderer a private cache, independent from current fonts.
+    legacy_cache='    private var digits: Typeface? = null\n'
+    src.write_text(current[:start]+legacy_cache+'    internal class LegacyPanel('+panel+'\n'+current[start:])
 
 if __name__=='__main__':
     {'apple':apple,'android':android,'pin':lambda:android(True)}[sys.argv[1]]()
