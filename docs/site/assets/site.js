@@ -39,11 +39,19 @@
   const menuButton = doc.querySelector('[data-menu-toggle]');
   const rail = doc.querySelector('.rail');
   const compact = window.matchMedia('(max-width: 800px)');
-  function setMenu(open, restoreFocus = false) {
+  let menuScroll = null;
+  function setMenu(open, restore = false) {
     if (!rail || !menuButton) return;
+    if (open) menuScroll = { top: window.scrollY, left: window.scrollX };
     rail.toggleAttribute('data-open', open);
     menuButton.setAttribute('aria-expanded', String(open));
-    if (restoreFocus) menuButton.focus();
+    if (!open) {
+      if (restore) {
+        menuButton.focus({ preventScroll: true });
+        if (menuScroll) window.scrollTo({ ...menuScroll, behavior: 'instant' });
+      }
+      menuScroll = null;
+    }
   }
   if (menuButton && rail) {
     rail.id ||= 'docs-navigation';
@@ -51,7 +59,7 @@
     menuButton.setAttribute('aria-expanded', 'false');
     menuButton.addEventListener('click', () => {
       const open = !rail.hasAttribute('data-open');
-      setMenu(open);
+      setMenu(open, !open);
       if (open) rail.querySelector('a[href]')?.focus();
     });
     rail.addEventListener('keydown', (event) => {

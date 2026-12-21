@@ -48,6 +48,7 @@ class DocsGraphifyTests(unittest.TestCase):
                              (folder / "snapshot.json").read_bytes())
             self.assertEqual((m["revision"], m["graphRevision"], m["treeMatches"]), (SITE, OLD, True))
             self.assertEqual(digest((folder / "snapshot.json.gz").read_bytes()), m["sha256"])
+            self.assertEqual(digest((folder / "snapshot.json").read_bytes()), m["jsonSha256"])
             self.assertNotIn("files", m)
 
     def test_stale_preview_is_labeled_and_release_fails_closed(self):
@@ -60,7 +61,7 @@ class DocsGraphifyTests(unittest.TestCase):
                 self.assertFalse(m["treeMatches"])
                 html = graphify_markup("../../", "https://example.invalid/owner/repo", m)
                 self.assertIn("не соответствует коммиту сайта", html)
-                self.assertIn('href="../../assets/graphify/snapshot.json.gz"', html)
+                self.assertIn(f'href="../../assets/graphify/snapshot.json.gz?v={m["jsonSha256"]}"', html)
                 with self.assertRaises(RuntimeError):
                     publish_graphify(root, root / "release", SITE, strict=True)
                 self.assertFalse((root / "release").exists())

@@ -87,6 +87,7 @@ def publish_graphify(root: Path, output: Path, revision: str, *, strict: bool = 
     public = project_graph.encode(graph)
     packed = gzip.compress(public, compresslevel=9, mtime=0)
     meta["sha256"] = digest(packed)
+    meta["jsonSha256"] = digest(public)
     (folder / "snapshot.json").write_bytes(public)
     (folder / "snapshot.json.gz").write_bytes(packed)
     (folder / "snapshot-meta.json").write_bytes(project_graph.encode(meta))
@@ -97,19 +98,20 @@ def graphify_markup(root_url: str, repository: str, meta: dict) -> str:
     root = escape(root_url, quote=True)
     repo = escape(repository, quote=True)
     revision = escape(meta["graphRevision"], quote=True)
+    json_hash = escape(meta["jsonSha256"], quote=True)
     status = (f"Проверен по дереву сайта <code>{escape(meta['revision'][:12])}</code>."
               if meta["treeMatches"] else
               f"Предпросмотр: сохранённый снимок не соответствует коммиту сайта <code>{escape(meta['revision'][:12])}</code>.")
     return f'''
 <section class="graphify-explorer" id="graphify" aria-labelledby="graphify-title"
          data-graphify data-root="{root}assets/graphify/" data-repo="{repo}" data-revision="{revision}"
-         data-nodes="{meta['nodes']}" data-links="{meta['links']}">
+         data-nodes="{meta['nodes']}" data-links="{meta['links']}" data-json-hash="{json_hash}">
   <h2 id="graphify-title">Полный граф Graphify</h2>
   <p>{meta['nodes']} узлов · {meta['links']} связей · {escape(meta['tool'])}.
     <a href="{repo}/tree/{quote(revision)}">Коммит снимка <code>{revision[:12]}</code></a>. {status}</p>
   <p>Выберите файл или сущность. Все связи выбранного узла перечислены под схемой; на самой схеме видно до 12 соседей.</p>
-  <p><a href="{root}assets/graphify/snapshot.json.gz">Скачать полный граф (.json.gz)</a> ·
-    <a href="{root}assets/graphify/snapshot-meta.json">Происхождение и хэш</a></p>
+  <p><a href="{root}assets/graphify/snapshot.json.gz?v={json_hash}">Скачать полный граф (.json.gz)</a> ·
+    <a href="{root}assets/graphify/snapshot-meta.json?v={json_hash}">Происхождение и хэш</a></p>
   <button type="button" class="graphify-start" data-graph-start hidden>Открыть обозреватель</button>
   <p class="graphify-status" data-graph-status role="status"></p>
   <div class="graphify-map" data-graph-map hidden>
@@ -139,6 +141,6 @@ def graphify_markup(root_url: str, repository: str, meta: dict) -> str:
     </div>
   </div>
 </section>
-<link rel="stylesheet" href="{root}assets/graphify-explorer.css">
-<script src="{root}assets/graphify-explorer.js" defer></script>
+<link rel="stylesheet" href="{root}assets/graphify-explorer.css?v={escape(meta["revision"], quote=True)}">
+<script src="{root}assets/graphify-explorer.js?v={escape(meta["revision"], quote=True)}" defer></script>
 '''

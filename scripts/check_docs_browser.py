@@ -393,6 +393,19 @@ def check_controls(driver, base, shots):
     driver.click(menu)
     driver.click("#journal-navigation a[href^='user/']")
     require(driver.url().startswith(base + "user/"), "Mobile sidebar link did not navigate")
+    driver.goto(base + "reference/screen-atlas/")
+    reading_position = driver.js("window.scrollTo(0, 1000); return window.scrollY;")
+    require(reading_position >= 500, "Reading-position fixture must start within a long article")
+    for close_with_escape in (True, False):
+        driver.click(menu)
+        if close_with_escape:
+            driver.press("#journal-navigation a", "\ue00c")
+        else:
+            driver.click(menu)
+        require(driver.js("return Math.abs(window.scrollY - arguments[0]) <= 1 && "
+                          "document.activeElement.matches(arguments[1])", reading_position, menu),
+                "Closing the mobile sidebar must return readers to their previous location")
+
     print("Search + keyboard, retained light/dark theme, reduced motion, section navigation")
 
 
@@ -474,6 +487,34 @@ def check_atlas_and_graph(driver, base, shots):
     check_size(driver, 390, 844, "Full Graphify explorer")
     print("Frameless atlas, Dart dependency graph and full Graphify")
 
+def check_all_pages(driver, base):
+    """Inspect every handbook route, not only the sample articles."""
+    driver.goto(base)
+    routes = driver.js("""
+        const links = [...document.querySelectorAll('#journal-navigation a')];
+        return [...new Set(links.map(link => link.href))];
+    """)
+    require(len(routes) >= 20 and all(route.startswith(base) for route in routes),
+            f"Handbook sidebar must expose all pages: {len(routes)} routes")
+    for width, height in ((320, 568), (390, 844), (820, 1180), (1440, 900)):
+        driver.viewport(width, height)
+        for route in routes:
+            driver.goto(route)
+            check_size(driver, width, height, route[len(base):] or "Home")
+            require(driver.js("""
+                const main = document.querySelector('main');
+                const active = document.querySelectorAll('#journal-navigation [aria-current="page"]');
+                const title = main?.querySelector('h1');
+                const href = active.length === 1 ? new URL(active[0].href) : null;
+                return !!title?.textContent.trim() && href?.pathname === location.pathname &&
+                  (!active[0].closest('details') || active[0].closest('details').open) &&
+                  [...main.querySelectorAll('img')].every(img =>
+                    !img.complete || img.naturalWidth > 0) &&
+                  [...document.querySelectorAll('#journal-navigation a')].length === arguments[0];
+            """, len(routes)), f"{route}: title, navigation or visible image is inconsistent")
+    print(f"All {len(routes)} handbook routes: valid layout, active section and visible images at four widths")
+
+
 def check_without_javascript(driver, base):
     driver.viewport(390, 844)
     driver.goto(base)
@@ -509,6 +550,7 @@ def main():
             check_home(driver, base, args.screenshot_dir)
             check_controls(driver, base, args.screenshot_dir)
             check_atlas_and_graph(driver, base, args.screenshot_dir)
+            check_all_pages(driver, base)
         with browser(endpoint, args.chrome, args.screenshot_dir, javascript=False) as driver:
             check_without_javascript(driver, base)
 

@@ -521,7 +521,7 @@ def build(output: Path) -> None:
             root=escape(root), description=escape(page.summary), title=escape(page.title if page == home else f"{page.title} · Journal"),
             menu_control=menu_control, search_icon=icon("search"), theme_icon=icon("theme"),
             body=body, body_class=body_class, version=escape(version), repository=REPO,
-            source=link_at_source(page, revision),
+            source=link_at_source(page, revision), site_rev=revision[:12],
         ), encoding="utf-8")
     (output / "search-index.json").write_text(json.dumps(search, ensure_ascii=False, separators=(",", ":"))+"\n", encoding="utf-8")
     audit(output)

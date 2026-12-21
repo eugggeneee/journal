@@ -218,21 +218,33 @@
   }
 
   async function local(path) {
-    const response = await fetch(explorer.dataset.root + path, {credentials: "same-origin"});
+    const url = new URL(explorer.dataset.root + path, document.baseURI);
+    url.searchParams.set("v", explorer.dataset.jsonHash);
+    const response = await fetch(url, {credentials: "same-origin"});
     if (!response.ok) throw new Error("Graphify snapshot unavailable");
     return response;
+  }
+
+  async function decodeGraph(response) {
+    const bytes = await response.arrayBuffer();
+    if (globalThis.crypto?.subtle) {
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      const hex = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+      if (hex !== explorer.dataset.jsonHash) throw new Error("Graphify snapshot digest mismatch");
+    }
+    return JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes));
   }
 
   async function fetchGraph() {
     if (typeof DecompressionStream === "function") {
       try {
         const response = await local("snapshot.json.gz");
-        return await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json();
+        return await decodeGraph(new Response(response.body.pipeThrough(new DecompressionStream("gzip"))));
       } catch {
         // Some hosts or browsers transparently decode gzip; use the plain mirror.
       }
     }
-    return (await local("snapshot.json")).json();
+    return decodeGraph(await local("snapshot.json"));
   }
 
   start.hidden = false;
