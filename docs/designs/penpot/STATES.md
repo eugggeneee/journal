@@ -1,6 +1,8 @@
-# Состояния Journal · 1.1.1-beta.18+94
+# Состояния Journal · 1.1.1-beta.19
 
-[Описание экспорта](README.md) · [Съёмка приложения](https://github.com/eugggeneee/journal/actions/runs/50744762468) · [Виджеты](https://github.com/eugggeneee/journal/actions/runs/50744767226) · [Реестр экранов](../../../scripts/screenshots/app_route_catalog.json)
+[Описание экспорта](README.md) · [Съёмка приложения](https://github.com/eugggeneee/journal/actions/runs/50744762468) · [Виджеты beta.19](https://github.com/eugggeneee/journal/actions/runs/50753959248) · [Реестр экранов](../../../scripts/screenshots/app_route_catalog.json)
+
+Страницы 28–38 обновлены по нативным кадрам виджетов beta.19; на странице 34 обновлены редактируемые компоненты.
 
 Страницы 00–17, 21–22, 26–27 используют нативные кадры приложения beta.18. Дополнительные состояния на 04, 18–20 и 23 сняты в тестах Flutter той же версии. На страницах 24–25 оставлены исторические кадры Flutter QA.
 
