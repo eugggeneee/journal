@@ -6,7 +6,7 @@ import sys
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / 'widgets'))
-from install import CARDS, shared_swift, widget_source
+from install import CARDS, CATALOG, shared_swift, widget_source
 from art import resources
 
 def samples():
@@ -54,6 +54,19 @@ def samples():
         sets[str(count)] = cards
     for state in ['Нет данных','Не опубликовано','Нет сети','Выберите группу','Дата не подтверждена','Нет звонков','Не обновилось']:
         sets[state] = {k:[CARDS[k],state,'Расписание'] for k in keys}
+    for active in range(7):
+        rows=[r.removeprefix("▸ ") for r in sets["7"]["day"][2:]]
+        rows[active]="▸ "+rows[active]
+        sets["slot"+str(active+1)]={"day":["Сегодня · Изменения","7"]+rows}
+    for phase in ["до обеда","до продолжения","до первой пары","до конца занятий"]:
+        sets[phase]={"countdown":[phase,"1:20","Пара № 2 · 12:20","Технология машиностроения · 307","12:40 · Информатика"]}
+    for phase in ["Пары окончены","Пары отменены"]:
+        sets[phase]={"countdown":[phase,"18.12","Расписание"]}
+    for status in ["offline","updated","unchanged","loading"]:
+        sets[status]={"day":sets["7"]["day"]}
+    sets["0"]["tasks"]=["Задания","0","Нет заданий"]
+    sets["7"]["tasks"]=["Задания","3","Сегодня: 1","18.12  Материаловедение","19.12  Конспект","19.12  Чертёж"]
+    sets={name:{k:v for k,v in cards.items() if k in CATALOG} for name,cards in sets.items()}
     return json.dumps(sets, ensure_ascii=False)
 
 def apple():
@@ -74,7 +87,7 @@ def apple():
     src=src.replace('.containerBackground(for: .widget) {','.background {')
     Path('Probe.swift').write_text(src+'\n'+(here/'Probe.swift').read_text())
 
-def android():
+def android(pin=False):
     root=Path('android/app/src')
     manifest=root/'debug/AndroidManifest.xml'
     xml=manifest.read_text()
@@ -82,6 +95,12 @@ def android():
     manifest.write_text(xml.replace('</manifest>', '''<application>
         <activity android:name=".Probe" android:exported="true"/>
     </application></manifest>'''))
+    if pin:
+        manifest.write_text(manifest.read_text().replace(".Probe",".Pin"))
+        dest=root/"debug/kotlin/eugggeneee/journal"
+        dest.mkdir(parents=True,exist_ok=True)
+        (dest/"Pin.kt").write_text((here/"Pin.kt").read_text())
+        return
     assets=root/'debug/assets'
     assets.mkdir(exist_ok=True)
     (assets/'cases.json').write_text(samples())
@@ -101,4 +120,4 @@ def android():
     src.write_text(current[:start]+'    internal class LegacyPanel('+panel+'\n'+current[start:])
 
 if __name__=='__main__':
-    {'apple':apple,'android':android}[sys.argv[1]]()
+    {'apple':apple,'android':android,'pin':lambda:android(True)}[sys.argv[1]]()

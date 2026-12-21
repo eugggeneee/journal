@@ -1,9 +1,16 @@
 set -euo pipefail
 mkdir -p evidence/AVD
 pkg=eugggeneee.journal
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
+adb install -r baseline/build/app/outputs/flutter-apk/app-debug.apk
 user=$(adb shell am get-current-user | tr -d '\r')
 adb shell appwidget grantbind --package "$pkg" --user "$user"
+adb shell am start -W -n "$pkg/.Pin"
+adb exec-out run-as "$pkg" cat files/pins.txt > evidence/AVD/before.txt
+test -s evidence/AVD/before.txt
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+adb shell appwidget grantbind --package "$pkg" --user "$user"
+adb exec-out run-as "$pkg" cat files/pins.txt > evidence/AVD/after.txt
+cmp evidence/AVD/{before,after}.txt
 adb shell dumpsys appwidget > evidence/AVD/appwidget.txt
 adb shell am start -W -n "$pkg/.Probe"
 adb shell getprop ro.product.model > evidence/AVD/device.txt
