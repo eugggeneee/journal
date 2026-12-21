@@ -41,6 +41,9 @@ xmlns:android="http://schemas.android.com/apk/res/android">
                 font = root / 'assets/fonts/JournalTimerDigits-Regular.ttf'
                 font.parent.mkdir(parents=True)
                 font.write_bytes(b'fake font for the generation-only test')
+                roboto = font.with_name('RobotoFlex.ttf')
+                roboto.write_bytes(b'body font fixture')
+
                 watched = [activity, gradle, android / 'AndroidManifest.xml', kotlin / 'Widgets.kt',
                            kotlin / 'WidgetRefresh.kt', android / 'res/layout/journal_widget.xml']
                 with patch.object(install, 'ROOT', root), patch.object(install, 'resources'):
@@ -48,6 +51,9 @@ xmlns:android="http://schemas.android.com/apk/res/android">
                     first = [x.read_bytes() for x in watched]
                     install.android()
                     self.assertEqual(first, [x.read_bytes() for x in watched])
+                self.assertEqual((android/'res/font/journal_timer.ttf').read_bytes(), font.read_bytes())
+                self.assertEqual((android/'res/font/journal_roboto_flex.ttf').read_bytes(), roboto.read_bytes())
+
                 receivers = {r.attrib[A+'name']: r for r in ET.parse(watched[2]).findall('application/receiver')}
                 self.assertEqual(len(receivers), len(install.CARDS)+1)
                 self.assertEqual(len(install.CARDS), 21)

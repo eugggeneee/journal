@@ -54,6 +54,14 @@ def samples():
         sets[str(count)] = cards
     for state in ['Нет данных','Не опубликовано','Нет сети','Выберите группу','Дата не подтверждена','Нет звонков','Не обновилось']:
         sets[state] = {k:[CARDS[k],state,'Расписание'] for k in keys}
+    for value in ("9", "10", "60", "1:01"):
+        sets["type-timer-"+value.replace(":", "-")]={
+            "countdown":["До звонка",value,"Пара № 1 · 10:00","Физика · 211","10:10 · Английский язык"]
+        }
+    for hour in ("09:59", "10:00"):
+        sets["type-schedule-"+hour.replace(":", "-")]={
+            "day":["Сегодня","2",f"▸ {hour} · Материаловедение · 211","10:10 · Английский язык · 212"]
+        }
     sets["tinted"]=sets["7"]
     sets["cache"]={k:[v[0]+" · Из кэша"]+v[1:] for k,v in sets["7"].items() if k in keys}
     for active in range(7):
@@ -79,7 +87,7 @@ def apple():
         CFBundleExecutable='Probe', CFBundleName='Probe', CFBundlePackageType='APPL',
         CFBundleIdentifier='org.journalqa.cards', CFBundleVersion='1',
         CFBundleShortVersionString='1.0', MinimumOSVersion='17.0', UIDeviceFamily=[1,2],
-        UILaunchScreen={}, UIAppFonts=['JournalTimerDigits-Regular.ttf'])))
+        UILaunchScreen={}, UIAppFonts=['JournalTimerDigits-Regular.ttf', 'RobotoFlex.ttf'])))
     src=widget_source(shared_swift()).split('private struct CardWidget')[0]
     # WidgetFamily is supplied by the system and read-only outside WidgetKit.
     old=r'@Environment(\.widgetFamily) private var family'

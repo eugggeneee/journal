@@ -231,6 +231,24 @@ private struct StudyView: View {
     }
     private var countdown: Bool { entry.key == "countdown" && numeric }
     private var minutes: Bool { countdown && !entry.lines[1].contains(":") }
+    @ScaledMetric(relativeTo: .caption) private var scheduleTimeWidth: CGFloat = 44
+
+    private func ui(_ size: CGFloat, relativeTo style: Font.TextStyle,
+                    weight: Font.Weight = .regular) -> Font {
+        .custom("RobotoFlex-Regular", size: size, relativeTo: style).weight(weight)
+    }
+
+    private func digits(_ size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
+        .custom("JournalTimerDigits-Regular", size: size, relativeTo: style)
+    }
+
+    private func timerLabel(_ size: CGFloat, relativeTo style: Font.TextStyle) -> Text {
+        let numeral = Text(value).font(digits(size, relativeTo: style))
+        guard minutes else { return numeral }
+        let unit = Text(" мин").font(ui(size * 0.39, relativeTo: style, weight: .semibold))
+        return Text("\(numeral)\(unit)")
+    }
+
     private func color(_ index: Int) -> Color {
         guard full else {
             return index % 2 == 0 ? .primary.opacity(0.16) : .primary
@@ -301,7 +319,7 @@ private struct StudyView: View {
         return value
     }
     private var zone: some View {
-        Text("По Минску").font(.caption2.weight(.semibold))
+        Text("По Минску").font(ui(11, relativeTo: .caption2, weight: .semibold))
             .accessibilityLabel("Время пар — по Минску")
     }
     private var summary: String {
@@ -317,15 +335,19 @@ private struct StudyView: View {
                 if entry.snapshot?.digitsOnly != true && numeric && value != "0" {
                     Text(timer ? (minutes ? "мин" : "ч:мин") : entry.key == "day" ? "Сегодня" : "Завтра").font(.system(size:10))
                 }
-                Text(numeric && value != "0" ? value : measure).font(.system(size:numeric && value != "0" ? 26 : 12,weight:.bold,design:.rounded))
+                Text(numeric && value != "0" ? value : measure)
+                    .font(countdown && value != "0" ? digits(25, relativeTo: .title2)
+                          : ui(numeric && value != "0" ? 26 : 12, relativeTo: .caption, weight: .bold))
                     .monospacedDigit().lineLimit(numeric ? 1 : 2)
                 if showMinsk { Text("Минск").font(.system(size:10)) }
             }.padding(.horizontal,8).multilineTextAlignment(.center)
                 .frame(maxWidth:.infinity,maxHeight:.infinity).clipShape(Circle())
         default:
             VStack(alignment:.leading,spacing:0) {
-                Text(title).font(.caption.bold())
-                Text(measure).font(.title3.bold()).monospacedDigit()
+                Text(title).font(ui(12, relativeTo: .caption, weight: .bold))
+                (countdown && value != "0" ? timerLabel(20, relativeTo: .title3)
+                    : Text(measure).font(ui(20, relativeTo: .title3, weight: .bold)))
+                    .monospacedDigit()
                 if showMinsk { zone }
             }.lineLimit(1)
         }
@@ -335,7 +357,7 @@ private struct StudyView: View {
         Button(intent: JournalWidgetRefreshIntent(key: entry.key, displayed: entry.refreshDate)) {
             HStack(spacing:5) {
                 Image(systemName:refreshSymbol).font(.system(size:19,weight:.semibold))
-                if retry { Text("Обновить").font(.subheadline.bold()) }
+                if retry { Text("Обновить").font(ui(15, relativeTo: .subheadline, weight: .bold)) }
             }
             .frame(minWidth:44,minHeight:44).padding(.horizontal,retry ? 10 : 0)
             .foregroundStyle(color(3)).background(color(2),in:Capsule()).widgetAccentable()
@@ -355,19 +377,25 @@ private struct StudyView: View {
                 let parts = String(rows[i].dropFirst(selected ? 2 : 0)).components(separatedBy:" · ")
                 HStack(spacing:6) {
                     if tasks {
-                        Image(systemName:"circle").font(.caption).widgetAccentable()
-                    } else if agenda && rows.contains(where: { $0.hasPrefix("▸ ") }) {
-                        Image(systemName:"play.fill").font(.caption2).widgetAccentable().opacity(selected ? 1 : 0)
+                        Image(systemName:"circle").font(.caption).frame(width: 11).widgetAccentable()
+                    } else if agenda {
+                        Image(systemName:"play.fill").font(.caption2).frame(width: 11)
+                            .widgetAccentable().opacity(selected ? 1 : 0)
                     }
                     if parts.count > 1 && !tasks && !(timer && i == 0) {
-                        Text(parts[0]).font(.caption.bold()).monospacedDigit().layoutPriority(1)
+                        Text(parts[0]).font(ui(12, relativeTo: .caption, weight: .semibold))
+                            .monospacedDigit().lineLimit(1).minimumScaleFactor(1)
+                            .frame(width: scheduleTimeWidth, alignment: .leading).layoutPriority(1)
                     }
-                    Text(tasks || parts.count == 1 || (timer && i == 0) ? rows[i] : parts.dropFirst().joined(separator:" · "))
-                        .font(.subheadline.weight(selected ? .bold : .medium))
+                    Text(tasks || parts.count == 1 || (timer && i == 0)
+                         ? String(rows[i].dropFirst(selected ? 2 : 0)) : parts.dropFirst().joined(separator:" · "))
+                        .font(ui(15, relativeTo: .subheadline, weight: .semibold))
+                        .lineLimit(1).minimumScaleFactor(1)
                     Spacer(minLength:0)
                 }
-                .padding(.horizontal,5).frame(maxHeight:.infinity)
-                .background(selected ? Color.primary.opacity(0.15) : .clear,in:RoundedRectangle(cornerRadius:8))
+                .padding(.horizontal,6).frame(maxHeight:.infinity)
+                .background(selected ? Color.primary.opacity(0.15) : .clear,
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .accessibilityElement(children:.ignore)
                 .accessibilityLabel((selected ? "Сейчас. " : "") + parts.joined(separator:", "))
             }
@@ -390,16 +418,16 @@ private struct StudyView: View {
                             Image(systemName:tasks ? "checklist" : timer ? "clock.fill" : "calendar")
                                 .widgetAccentable()
                         }
-                        Text(small ? shortTitle : title).font(.subheadline.bold())
+                        Text(small ? shortTitle : title).font(ui(15, relativeTo: .subheadline, weight: .bold))
                     }
                     HStack(spacing:5) {
                         if showMinsk { zone }
-                        if let _ = entry.refreshStatus, !small { Text(refreshMessage).font(.caption2) }
+                        if let _ = entry.refreshStatus, !small { Text(refreshMessage).font(ui(11, relativeTo: .caption2)) }
                     }
                 }
                 Spacer(minLength:0)
                 if !empty && (agenda || tasks) {
-                    Text(measure).font(.system(size:small ? 17 : 25,weight:.bold,design:.rounded))
+                    Text(measure).font(ui(small ? 17 : 25, relativeTo: .title2, weight: .bold))
                         .monospacedDigit().widgetAccentable()
                 }
                 if standalone && !empty { action(false) }
@@ -407,34 +435,37 @@ private struct StudyView: View {
             if empty {
                 Spacer(minLength:0)
                 Text(value == "0" && tasks ? entry.lines[2] : measure)
-                    .font(.headline).lineLimit(2)
+                    .font(ui(17, relativeTo: .headline, weight: .bold)).lineLimit(2)
                 if standalone { action(true) }
-                else if entry.lines.count>2 && value != "0" { Text(entry.lines[2]).font(.caption) }
+                else if entry.lines.count>2 && value != "0" { Text(entry.lines[2]).font(ui(12, relativeTo: .caption)) }
                 Spacer(minLength:0)
             } else if timer {
                 HStack(spacing:8) {
                     VStack(alignment:.leading,spacing:1) {
-                        Text(measure).font(.system(size:tall ? 56 : 36,weight:.bold,design:.rounded))
-                            .monospacedDigit().widgetAccentable()
+                        timerLabel(tall ? 54 : 36, relativeTo: .largeTitle)
+                            .monospacedDigit().lineLimit(1).widgetAccentable()
                             .contentTransition(reduceMotion ? .identity : .numericText(countsDown:true))
-                        Text(entry.lines[2]).font(.caption.weight(.medium))
+                        Text(entry.lines[2]).font(ui(12, relativeTo: .caption, weight: .medium))
                     }
+                    .frame(width: !tall && !small ? floor(size.width * 0.41) : nil, alignment: .leading)
                     if !tall && !small { list(rows,capacity:2) }
                 }
                 if tall || small { list(rows,capacity:tall ? 6 : 1) }
             } else {
-                if tasks { Text(entry.lines[2]).font(.caption.bold()) }
+                if tasks { Text(entry.lines[2]).font(ui(12, relativeTo: .caption, weight: .bold)) }
                 if small && agenda, let item = rows.first(where: { $0.hasPrefix("▸ ") }) ?? rows.first {
                     let parts = item.replacingOccurrences(of:"▸ ",with:"").components(separatedBy:" · ")
                     VStack(alignment:.leading,spacing:1) {
                         HStack(spacing:4) {
-                            if item.hasPrefix("▸ ") { Image(systemName:"play.fill") }
-                            Text(parts[0]).monospacedDigit()
-                        }.font(.caption.bold())
-                        Text(parts.dropFirst().joined(separator:" · ")).font(.subheadline.bold()).lineLimit(2)
+                            Image(systemName:"play.fill").font(.caption2).frame(width: 11)
+                                .opacity(item.hasPrefix("▸ ") ? 1 : 0)
+                            Text(parts[0]).monospacedDigit().minimumScaleFactor(1)
+                        }.font(ui(12, relativeTo: .caption, weight: .semibold))
+                        Text(parts.dropFirst().joined(separator:" · "))
+                            .font(ui(15, relativeTo: .subheadline, weight: .semibold)).lineLimit(2)
                     }.accessibilityElement(children:.combine)
                 } else { list(rows,capacity:limit) }
-                if extra>0 { Text("Ещё \(extra)").font(.caption2.bold()) }
+                if extra>0 { Text("Ещё \(extra)").font(ui(11, relativeTo: .caption2, weight: .bold)) }
             }
             Spacer(minLength:0)
         }

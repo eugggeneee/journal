@@ -60,10 +60,8 @@ class WidgetBridgeTest(unittest.TestCase):
             )
             fonts = root / 'assets/fonts'
             fonts.mkdir(parents=True)
-            shutil.copy(
-                source / 'assets/fonts/JournalTimerDigits-Regular.ttf',
-                fonts / 'JournalTimerDigits-Regular.ttf',
-            )
+            for name in ('JournalTimerDigits-Regular.ttf', 'RobotoFlex.ttf'):
+                shutil.copy(source / 'assets/fonts' / name, fonts / name)
             with patch.object(install, 'resources'):
                 for _ in range(2):
                     install.android()

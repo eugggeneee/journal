@@ -171,7 +171,8 @@ def resources(folder, cards):
     from pathlib import Path
     import shutil
     folder.mkdir(exist_ok=True)
-    font = Path(__file__).resolve().parents[2] / 'assets/fonts/JournalTimerDigits-Regular.ttf'
-    shutil.copyfile(font, folder / font.name)
+    fonts = Path(__file__).resolve().parents[2] / 'assets/fonts'
+    for name in ('JournalTimerDigits-Regular.ttf', 'RobotoFlex.ttf'):
+        shutil.copyfile(fonts / name, folder / name)
     (folder / 'journal-art.json').write_text(json.dumps(
         {key: illustration(key) for key in cards}, separators=(',', ':')))
