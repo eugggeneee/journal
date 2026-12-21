@@ -1,0 +1,232 @@
+name: Publish checked beta.19 Penpot atlas
+on:
+  push:
+    branches: [staging/penpot-beta19]
+    paths: [.github/workflows/publish-penpot-beta19.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'eugggeneee/journal'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: dcd5623c5aa346647aa8ed1b276cbf74937cba92
+      - name: Rebuild and verify atlas before pushing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+          test "$(git ls-remote origin refs/heads/fix/widget-typography | cut -f1)" = "$(git rev-parse HEAD)"
+          git lfs pull --include="docs/designs/penpot/Journal-1.1.1-beta.18.penpot"
+          mkdir -p polish-evidence
+          gh api repos/eugggeneee/journal/actions/artifacts/17418088114/zip > polish-evidence/part0.zip
+          gh api repos/eugggeneee/journal/actions/artifacts/17417877518/zip > polish-evidence/part1.zip
+          gh api repos/eugggeneee/journal/actions/artifacts/17420357293/zip > polish-evidence/part2.zip
+          sha256sum -c <<'HASH'
+          5a9b2aa60c72d95e5edc2b54e44bd47bf1ec4801451356ba5961d2e1fdb92205  polish-evidence/part0.zip
+          e26449f7182e879c1857e8d65d1d40d237ad804b788e060ae4ccdb0a89052542  polish-evidence/part1.zip
+          92d791b5aca5b5be5476b865a4794158467c90d1469b83c15aa349fd54125e7c  polish-evidence/part2.zip
+          HASH
+          cat > polish-evidence/refresh_atlas.py <<'PYGEN'
+          """Refresh widget captures in a verified Journal Penpot export from native CI."""
+          from collections import Counter
+          import hashlib
+          from pathlib import Path
+          import json
+          import re
+          import sys
+          import uuid
+          import zipfile
+          
+          BASE_SHA = '17a58a6d5990b76b315f9ae7b8b40c2df6428897f2bb31102921d803ab85badd'
+          SOURCE_SHA = 'dcd5623c5aa346647aa8ed1b276cbf74937cba92'
+          NAMESPACE = uuid.UUID('c7a6aa01-ab29-4c79-b8d6-742293766fd0')
+          HOSTS = {'iPhone': 'iPhone', 'iPad': 'iPad', 'Phone': 'AVD', 'Tablet': 'AVD'}
+          STAMP = '2026-12-21T08:10:00Z'
+          
+          def sha(block): return hashlib.sha256(block).hexdigest()
+          def encode(obj): return json.dumps(obj,ensure_ascii=False,separators=(',',':')).encode()
+          def new_id(key): return str(uuid.uuid5(NAMESPACE,key))
+          
+          def load_probe(path,host):
+              with zipfile.ZipFile(path) as z:
+                  manifest=json.loads(z.read(f'{host}/manifest.json'))
+                  assert manifest['sha']==SOURCE_SHA, (path,manifest['sha'])
+                  frames={}
+                  for name,w,h,digest in manifest['frames']:
+                      if name.startswith('baseline-'): continue
+                      assert name not in frames
+                      image=z.read(f'{host}/{name}')
+                      assert sha(image)==digest and image.startswith(b'\x89PNG\r\n\x1a\n'),name
+                      frames[name]=(image,w,h,digest)
+                  return frames
+          
+          def walk(x):
+              if isinstance(x,list):
+                  for v in x: yield from walk(v)
+              elif isinstance(x,dict):
+                  yield x
+                  for v in x.values(): yield from walk(v)
+          
+          def refresh(base,probes,dst):
+              with base.open('rb') as f: assert hashlib.file_digest(f,'sha256').hexdigest()==BASE_SHA
+              changes={}; new={}; counts=Counter(); misses=[]; matched=set()
+              with zipfile.ZipFile(base) as z:
+                  manifest=json.loads(z.read('manifest.json'))
+                  file=manifest['files'][0]
+                  root=f"files/{file['id']}"
+                  previous=file['name']
+                  file['name']='Journal · 1.1.1-beta.19 · Виджеты'
+                  changes['manifest.json']=encode(manifest)
+                  meta=json.loads(z.read(root+'.json'));meta['name']=file['name'];changes[root+'.json']=encode(meta)
+                  scopes={}
+                  for n in z.namelist():
+                      if n.startswith(root+'/pages/') and n.count('/')==3:
+                          page=json.loads(z.read(n))
+                          if 28<=page['index']<=38: scopes[page['id']]=page['index']
+                  components_page=next(k for k,v in scopes.items() if v==34)
+                  component_frames={}
+                  for n in z.namelist():
+                      if f'/pages/{components_page}/' not in n: continue
+                      obj=json.loads(z.read(n))
+                      if obj.get('type')=='frame': component_frames[obj['id']]=obj.get('name','')
+                  for n in z.namelist():
+                      parts=n.split('/')
+                      if len(parts)!=5 or parts[2]!='pages' or parts[3] not in scopes: continue
+                      idx=scopes[parts[3]]
+                      node=json.loads(z.read(n)); name=node.get('name','')
+                      if idx==34:
+                          if node.get('type')=='text':
+                              changed=False
+                              for bit in walk(node.get('content')):
+                                  if bit.get('fontId')=='gfont-roboto':
+                                      bit.update(fontId='gfont-roboto-flex',fontFamily='Roboto Flex')
+                                      changed=True
+                              if changed:
+                                  node.pop('positionData',None)
+                                  changes[n]=encode(node)
+                                  counts['components']+=1
+                          elif node.get('type')=='rect':
+                              platform=component_frames.get(node.get('frameId'),'').split(' · ')[0]
+                              limit=min(node['width'],node['height'])/2
+                              caps=(limit,)*4
+                              target=None
+                              if name=='Действие обновления':
+                                  target=caps if platform=='iOS' else (min(24,limit),)*4
+                              elif platform=='iOS' and name=='Строка 1':
+                                  target=(min(9,limit),)*4
+                              elif platform=='Android':
+                                  inner=min(16,limit)
+                                  joint=min(4,inner)
+                                  if name=='Строка 1': target=(inner,inner,joint,joint)
+                                  if name=='Строка 2': target=(joint,)*4
+                                  if name=='Строка 3': target=(joint,joint,inner,inner)
+                                  if name=='Время': target=(inner,inner,joint,joint)
+                              if target is not None:
+                                  node.update(dict(zip(('r1','r2','r3','r4'),target)))
+                                  changes[n]=encode(node)
+                                  counts['shapes']+=1
+                          continue
+                      fills=[f['fillImage'] for f in node.get('fills',[]) if 'fillImage' in f]
+                      if not fills: continue
+                      assert len(fills)==1 and name.startswith('v1.1.1-beta.18 · '),(idx,name)
+                      _,platform,fname=name.split(' · ',2)
+                      candidate=re.sub(r'(?<=-phase)(2[4-9])(?=-)',lambda m:str(int(m[1])+6),fname)
+                      if platform not in probes or candidate not in probes[platform]:
+                          misses.append((platform,fname));continue
+                      bits,w,h,digest=probes[platform][candidate]
+                      ref=fills[0]
+                      assert (ref['width'],ref['height'])==(w,h),(platform,fname,ref['width'],ref['height'],w,h)
+                      label=f'v1.1.1-beta.19 · {platform} · {candidate}'
+                      oid=new_id('png:'+digest)
+                      mid=new_id('media:'+digest)
+                      new.setdefault(f'objects/{oid}.png',bits)
+                      new.setdefault(f'objects/{oid}.json',encode(dict(id=oid,bucket='file-media-object',contentType='image/png',size=len(bits))))
+                      new.setdefault(f'{root}/media/{mid}.json',encode(dict(id=mid,width=w,height=h,name=label,mtype='image/png',mediaId=oid,isLocal=True,createdAt=STAMP)))
+                      ref.update(id=mid,name=label)
+                      node['name']=label
+                      changes[n]=encode(node)
+                      counts[platform]+=1
+                      matched.add((platform,fname))
+                  print(previous,dict(counts),'unique',len(matched),'missing',Counter(p for p,_ in misses),[m for m in misses if m[0] in probes][:25],flush=True)
+                  if dst is None: return
+                  assert not misses
+                  assert len(matched)==3392,(len(matched),counts)
+                  assert not (set(new)&set(z.namelist()))
+                  with zipfile.ZipFile(dst,'x',zipfile.ZIP_DEFLATED,compresslevel=3) as out:
+                      for n in z.namelist():
+                          out.writestr(n,changes[n] if n in changes else z.read(n))
+                      for n,payload in new.items(): out.writestr(n,payload)
+                  with zipfile.ZipFile(dst) as out:
+                      assert out.testzip() is None
+                      assert len(out.namelist())==len(set(out.namelist()))
+                  with dst.open('rb') as f: print('OUTPUT',dst.name,dst.stat().st_size,hashlib.file_digest(f,'sha256').hexdigest())
+          
+          if __name__=='__main__':
+              args=sys.argv[1:]
+              evidence=Path(__file__).resolve().parent
+              probes={'Tablet':load_probe(evidence/'part0.zip','AVD'),
+                      'iPad':load_probe(evidence/'part1.zip','iPad'),
+                      'iPhone':load_probe(evidence/'part1.zip','iPhone')}
+              if (evidence/'part2.zip').exists(): probes['Phone']=load_probe(evidence/'part2.zip','AVD')
+              base=Path('.git/lfs/objects/17/a5')/BASE_SHA
+              refresh(base,probes,Path(args[0]) if args else None)
+          PYGEN
+          dest=docs/designs/penpot/Journal-1.1.1-beta.19.penpot
+          python3 polish-evidence/refresh_atlas.py "$dest"
+          python3 - "$dest" <<'PYVERIFY'
+          import hashlib, sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as f:
+              h = hashlib.sha256()
+              for n in sorted(f.namelist()):
+                  h.update(n.encode()+b'\0'+hashlib.sha256(f.read(n)).digest())
+              assert len(f.namelist()) == 52204
+              assert h.hexdigest() == "337e0ae4e7a03b8f80ea8ecd0352406a2b3b3e9b06ff3628dd43e2534e2f7afd"
+          PYVERIFY
+          export ATLAS_SHA="$(sha256sum "$dest" | cut -d' ' -f1)"
+          python3 - <<'PYDOC'
+          from pathlib import Path
+          import os
+          
+          digest = os.environ["ATLAS_SHA"]
+          root = Path("docs/designs")
+          folder = root / "penpot"
+          old = "Journal-1.1.1-beta.18.penpot"
+          new = "Journal-1.1.1-beta.19.penpot"
+          run = "https://github.com/eugggeneee/journal/actions/runs/50753959248"
+          app = "https://github.com/eugggeneee/journal/actions/runs/50744762468"
+          
+          p = folder / "README.md"
+          text = p.read_text()
+          text = text.replace("## Текущий экспорт · 1.1.1-beta.18+94", "## Архив · 1.1.1-beta.18+94", 1)
+          section = f"""## Текущий экспорт · 1.1.1-beta.19
+          
+          [Скачать атлас beta.19](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/{new}) · [Каталог сцен](STATES.md) · [Нативные проверки виджетов]({run})
+          
+          В атласе 40 страниц. На страницах 28–38 обновлены 3 392 нативных кадра виджетов iOS и Android и редактируемые компоненты на странице 34. Таймер использует Journal Timer Digits, подписи и расписание — Roboto Flex. Слоты времени выровнены и не меняют ширину при смене состояния. Кадры остальных экранов сохранены из beta.18 и более ранних проверок. [Съёмка приложения beta.18]({app}).
+          
+          Откройте файл в Penpot через **Import files** без распаковки. SHA-256: `{digest}`. Архив и содержимое сверены; живой импорт в редактор не проверялся.
+          
+          """
+          p.write_text(text.replace("## Архив · 1.1.1-beta.18+94", section + "## Архив · 1.1.1-beta.18+94", 1))
+          p = folder / "STATES.md"
+          text = p.read_text().replace("# Состояния Journal · 1.1.1-beta.18+94","# Состояния Journal · 1.1.1-beta.19",1).replace("[Виджеты](https://github.com/eugggeneee/journal/actions/runs/50744767226)", f"[Виджеты beta.19]({run})", 1)
+          text = text.replace("Страницы 00–17", "Страницы 28–38 обновлены по нативным кадрам виджетов beta.19; на странице 34 обновлены редактируемые компоненты.\n\nСтраницы 00–17", 1)
+          p.write_text(text)
+          p = root / "README.md"
+          p.write_text(p.read_text().replace("атлас Journal 1.1.1-beta.18+94","атлас Journal 1.1.1-beta.19",1).replace(old,new,1).replace("528 нативных снимков приложения","528 нативных снимков приложения из beta.18",1))
+          PYDOC
+          printf '%s filter=lfs diff=lfs merge=lfs -text\n' "$dest" >> .gitattributes
+          git lfs install --local
+          git add -- .gitattributes "$dest" docs/designs/README.md docs/designs/penpot/README.md docs/designs/penpot/STATES.md
+          git diff --cached --check
+          test "$(git show ":$dest" | sed -n 's/^oid sha256://p')" = "$ATLAS_SHA"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update Journal Penpot atlas for beta.19'
+          git lfs push --object-id origin "$ATLAS_SHA"
+          git push origin HEAD:refs/heads/fix/widget-typography
+          printf 'Penpot atlas uploaded: %s\n' "$ATLAS_SHA"
