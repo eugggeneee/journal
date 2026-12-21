@@ -119,6 +119,7 @@ class WidgetSync {
       'more': store.widgetMore,
       'digitsOnly': store.widgetDigitsOnly,
       if (defaultTargetPlatform == TargetPlatform.android) ...{
+        'wallpaper': theme == 'auto' && !store.settings.oled,
         'personal': store.widgetPrivate,
         'rooms': store.widgetRooms,
       },

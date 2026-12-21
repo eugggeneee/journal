@@ -162,6 +162,19 @@ object Widgets {
             else -> (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
         fun colors(night: Boolean): IntArray {
+            if (android.os.Build.VERSION.SDK_INT >= 31 && data.optBoolean("wallpaper")) {
+                val roles = if (night) intArrayOf(
+                    android.R.color.system_accent1_800,android.R.color.system_accent1_100,
+                    android.R.color.system_accent1_200,android.R.color.system_accent1_900,
+                    android.R.color.system_accent3_800,android.R.color.system_accent3_100,
+                    android.R.color.system_neutral1_900,android.R.color.system_neutral1_50
+                ) else intArrayOf(
+                    android.R.color.system_accent1_100,android.R.color.system_accent1_900,
+                    android.R.color.system_accent1_700,android.R.color.system_accent1_0,
+                    android.R.color.system_accent3_100,android.R.color.system_accent3_900,
+                    android.R.color.system_neutral1_50,android.R.color.system_neutral1_900)
+                return IntArray(8) { c.getColor(roles[it]) }
+            }
             val palette = data.optJSONArray(if (night) "dark" else "light")
             return IntArray(8) { palette?.optLong(it)?.toInt() ?: if (it%2 == 0) Color.LTGRAY else Color.BLACK }
         }
@@ -177,7 +190,13 @@ object Widgets {
         val canStop = android.os.Build.VERSION.SDK_INT<31 || alarm.canScheduleExactAlarms()
         val ticks = linkedMapOf<Triple<Int,Int,Boolean>,Pair<RemoteViews,Int>>()
         var active = false
-        for ((provider, key) in providers) {
+        for ((provider, original) in providers) {
+            val key = when(original) {
+                "now","next","bell","finish" -> "countdown"
+                "first","remaining" -> "day"
+                "overdue","dueTomorrow","deadline" -> "tasks"
+                else -> original
+            }
             for (id in mgr.getAppWidgetIds(ComponentName(c, provider))) {
                 val options = mgr.getAppWidgetOptions(id)
                 val home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
@@ -206,6 +225,8 @@ object Widgets {
                         next=if(next>now) min(next,minute) else minute
                         List(card.length()) { if(it==1) value else card.getString(it) }
                     }
+                    key !in refreshKeys && key !in setOf("tasks","add","addGrade") ->
+                        listOf("Journal", "Открыть раздел", "Добавьте новый виджет")
                     key == "add" -> listOf("Задание", "+", "Добавить")
                     key == "addGrade" -> listOf("Отметка", "+", "Добавить")
                     frames?.length()==0 -> listOf("Journal", "Выберите группу", "Настройки")
@@ -319,114 +340,6 @@ object Widgets {
             },ink)
         }
 
-        fun art(c:Context,key:String,x:Float,y:Float,side:Float) {
-            val library=drawings ?: JSONObject(c.assets.open("journal-art.json").bufferedReader().use { it.readText() })
-                .also { drawings=it }
-            val items=library.getJSONArray(key)
-            canvas.save()
-            canvas.translate(x,y)
-            canvas.scale(side/120,side/120)
-            for(i in 0 until items.length()){
-                val a=items.getJSONArray(i)
-                fun v(n:Int)=a.getDouble(n).toFloat()
-                ink.color=colors[a.getInt(0)]
-                val line=v(1)
-                if(line<0) {
-                    canvas.drawOval(v(2)-v(4),v(3)-v(5),v(2)+v(4),v(3)+v(5),ink)
-                } else {
-                    val path=Path()
-                    path.moveTo(v(2),v(3))
-                    for(j in 4 until a.length() step 2) path.lineTo(v(j),v(j+1))
-                    if(line==0f) path.close() else {
-                        ink.style=Paint.Style.STROKE
-                        ink.strokeWidth=line
-                    }
-                    canvas.drawPath(path,ink)
-                    ink.style=Paint.Style.FILL
-                }
-            }
-            canvas.restore()
-        }
-
-        // Высота строк зависит от числа занятий. На низкой широкой карточке
-        // читаем сначала левую колонку, затем правую.
-        fun agenda(c:Context,key:String,lines:List<String>,offset:Int,showArt:Boolean,fg:Int,accent:Int) {
-            val items=lines.drop(offset)
-            val columns=if (w>=300 && items.size>=5 && h<148) 2 else 1
-            val inset=min(w*.08f, min(18f,h*.09f))
-            val header=max(54f,min(70f,h*(if(showArt) .25f else .21f)))
-            val capacity=max(2,((h-header-inset*.7f)/24).toInt()*columns)
-            val labels=AgendaRows.fit(items,capacity)
-            val count=labels.size
-            val rows=(count+columns-1)/columns
-            val step=min(58f,(h-header-inset*.7f)/rows)
-            val start=(h-header-inset*.7f-step*rows)/2
-            val side=if(showArt && w>=220) min(header*.94f,w*.2f) else 0f
-            if (side>0) art(c,key,inset,start+(header-side)/2,side)
-            label(lines[0]+"  ·  "+lines[1],inset+side,start+header/2,
-                min(23f,header*.59f),w-2*inset-side-54,fg,black,center=!showArt)
-            val col=(w-inset*2)/columns
-            for (i in 0 until count) {
-                val line=labels[i]
-                val selected=line.startsWith("▸ ")
-                val y=start+header+(i%rows+.5f)*step
-                val x=inset+(i/rows)*col
-                val gap=min(4f,step*.12f)
-                val inner=min(11f,col*.055f)
-                if (selected || step>=24) {
-                    strip(x+gap/2,y,col-gap,step-gap,if(selected) accent else 0,i%rows==0,i%rows==rows-1 || i==count-1)
-                }
-                val color=if(selected) colors[accent+1] else if(step>=24) colors[1] else fg
-                label(line,x+inner,y,min(20f,step*.69f),col-inner*2,
-                    color,if(selected) black else bold)
-            }
-        }
-
-        fun numberFace(c:Context,value:String):Typeface {
-            if(value.isEmpty() || !value.all { it in "0123456789:" }) return black
-            return digits ?: Typeface.createFromAsset(c.assets,"JournalTimerDigits-Regular.ttf")
-                .also { digits=it }
-        }
-
-        fun expanded(c:Context,key:String,rv:RemoteViews,lines:List<String>,fg:Int,accent:Int,
-                     timer:Long,live:Boolean,minutes:Boolean) {
-            val wide=w>=245 && w>h*1.24f
-            val inset=min(19f,min(w,h)*.09f)
-            val summary=if(wide) w*.44f else w-inset*2
-            val room=if(wide) h-inset*2 else h*.42f
-            val count=min(lines.size-3,max(1,(room/(if(wide) 32 else 24)).toInt()))
-            val step=min(45f,room/count)
-            val block=count*step
-            val top=h-inset*2-(if(wide) 0f else block)
-            label(lines[0],inset,inset+top*.115f,min(21f,top*.19f),summary,fg,black,center=true)
-            label(lines[2],inset,inset+top*.885f,min(16f,top*.17f),summary,fg,center=true)
-            if(live) {
-                val d=c.resources.displayMetrics.density
-                val left=timer-System.currentTimeMillis()
-                rv.setChronometerCountDown(R.id.countdown,true)
-                rv.setChronometer(R.id.countdown,SystemClock.elapsedRealtime()+left,null,true)
-                rv.setTextColor(R.id.countdown,fg)
-                rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
-                    min(top*.54f,summary/(if(left>=3600000) 5.2f else 3.8f)))
-                rv.setViewPadding(R.id.countdown,(inset*d).toInt(),(inset*d).toInt(),
-                    ((fullWidth-inset-summary)*d).toInt(),((fullHeight-inset-top)*d).toInt())
-            } else {
-                val unit=if(minutes && summary>114) 31f else 0f
-                val mid=inset+top*.5f
-                val len=label(lines[1],inset,mid,min(110f,top*.55f),summary-unit,
-                    fg,numberFace(c,lines[1]),.12f,true)
-                if(unit>0) label("мин",inset+(summary-unit+len)/2+3,mid,13f,unit,fg)
-            }
-            val x=if(wide) summary+inset*1.5f else inset
-            val span=w-x-inset
-            for(i in 0 until count){
-                val mid=(if(wide) (h-block)/2 else inset+top)+(i+.5f)*step
-                if(i==0) capsule(x,mid,span,step*.88f,accent)
-                label(lines[i+3],x+8,mid,min(17f,step*.56f),span-16,
-                    if(i==0) colors[accent+1] else fg,if(i==0) black else bold,center=!wide)
-            }
-        }
-
         fun draw(c:Context,widgetId:Int,key:String,lines:List<String>,showArt:Boolean,timer:Long,
                  locked:Boolean,digitsOnly:Boolean,more:Boolean,indicator:WidgetRefresh.Indicator):RemoteViews {
             val rv=RemoteViews(c.packageName,R.layout.journal_widget)
@@ -443,14 +356,14 @@ object Widgets {
             ink.color=colors[role]
             if (!locked) canvas.drawRoundRect(0f,0f,w,h,radius,radius,ink)
             canvas.clipPath(Path().apply { addRoundRect(0f,0f,w,h,radius,radius,Path.Direction.CW) })
-            val minsk=(key in refreshKeys || key=="note") && java.util.TimeZone.getDefault().id!="Europe/Minsk"
+            val minsk=(key in refreshKeys) && java.util.TimeZone.getDefault().id!="Europe/Minsk"
             if(minsk) {
                 val strip=min(19f,h*.24f)
                 label(if(w<100) "Минск" else "По Минску",0f,h-strip*.6f,strip*.72f,w,fg,bold,.65f,true)
                 h-=strip
             }
-            val refresh=!locked && key in refreshKeys && lines[1]!="Откройте Journal" && "Выберите группу" !in lines
-            val visible=refresh && w>=154 && h>=104
+            val refresh=!locked && w>=154 && h>=104 && key in refreshKeys && lines[1]!="Откройте Journal" && "Выберите группу" !in lines
+            val visible=refresh
             val retry=lines.take(2).any { it in setOf("Нет данных","Нет сети","Не опубликовано","Не обновилось","Дата не подтверждена") }
             val actionText=when {
                 indicator.loading -> "Обновляем"
@@ -460,155 +373,94 @@ object Widgets {
             }
             val fullAction=visible && retry && android.os.Build.VERSION.SDK_INT>=31 && w>=260
             val actionWidth=if(fullAction) 136f else 48f
-            val offset=if(key in listOf("day","tomorrow","note")) 2 else 3
-            val timetable=visible && key in listOf("day","tomorrow","remaining") && lines.size>offset &&
-                (lines.size>3 || lines[2].contains(" · "))
-            // The agenda already reserves the trailing 54 dp in its header.
-            // For other cards keep both paint and the live clock outside the button.
-            if(visible && !timetable) w-=actionWidth+6f
-            val compact=w<115 || h<94 || (refresh && !visible)
-            val wide=w>=216 && w/h>1.18
-            val countdown=key=="countdown" && lines[1].firstOrNull()?.isDigit()==true
-            val extra=more && !compact && !locked && !timetable && lines.size>3 && w>=120 && h>=115
-            val list=!locked && !timetable && key in listOf("tasks","deadline","dueTomorrow","overdue","calendar","note") &&
-                w>=152 && h>=112 && lines.size>3
-            val rowCount=min((lines.size-offset).coerceAtLeast(0),
-                if(locked || compact || timetable || extra) 0 else if(list) ((h-45)/23).toInt() else if(h>=235 && w>=172) ((h-155)/39).toInt() else 0)
-            val step=if(rowCount==0) 0f else min(if(list) 55f else 42f,(h-(if(list) 58 else 164))/rowCount)
-            val top=h-step*rowCount
-            val span=w-2*pad
-            val live=timer>System.currentTimeMillis() && w>=125 && android.os.Build.VERSION.SDK_INT>=24
-            val centered=!showArt
-            if (locked) {
-                val title=!digitsOnly && h>=64
-                if (title) label(lines[0],pad,h*.19f,min(h*.21f,19f),span,fg,black,center=true)
-                if (live) {
-                    val base=SystemClock.elapsedRealtime()+timer-System.currentTimeMillis()
-                    rv.setChronometerCountDown(R.id.countdown,true)
-                    rv.setChronometer(R.id.countdown,base,null,true)
-                    rv.setTextColor(R.id.countdown,fg)
-                    rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
-                        min(h*(if(title) .54f else .77f),span/(if(timer-System.currentTimeMillis()>=3600000) 5.2f else 3.8f)))
-                    rv.setViewPadding(R.id.countdown,0,if(title) (h*.25f*c.resources.displayMetrics.density).toInt() else 0,0,
-                        ((fullHeight-h)*c.resources.displayMetrics.density).toInt())
-                } else label(lines[1],pad,h*(if(title) .61f else .50f),h*(if(title) .61f else .79f),
-                    span,fg,numberFace(c,lines[1]),.1f,true)
-            } else if (refresh && !visible) {
-                val action=if(w>=88) actionText else indicator.glyph
-                label(action,pad,h*.22f,min(16f,h*.31f),span,fg,bold,center=true)
-                if(live) {
-                    val density=c.resources.displayMetrics.density
-                    val left=timer-System.currentTimeMillis()
-                    rv.setChronometerCountDown(R.id.countdown,true)
-                    rv.setChronometer(R.id.countdown,SystemClock.elapsedRealtime()+left,null,true)
-                    rv.setTextColor(R.id.countdown,fg)
-                    rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
-                        min(h*.45f,span/(if(left>=3600000) 5.2f else 3.8f)))
-                    rv.setViewPadding(R.id.countdown,0,(h*.3f*density).toInt(),0,((fullHeight-h)*density).toInt())
-                } else {
-                    val title = when(key) {
-                        "day" -> "Сегодня"
-                        "tomorrow" -> "Завтра"
-                        "remaining" -> "Ещё"
-                        else -> ""
-                    }
-                    if(title.isNotEmpty() && lines[1].firstOrNull()?.isDigit()==true && h>=56 && w>=88) {
-                        label("$title · ${lines[1]}",pad,h*.64f,min(19f,h*.32f),span,fg,black,center=true)
-                    } else label(lines[1],pad,h*.64f,min(46f,h*.45f),span,fg,numberFace(c,lines[1]),center=true)
-                }
-            } else if (timetable) {
-                agenda(c,key,lines,offset,showArt,fg,accent)
-            } else if (extra) {
-                expanded(c,key,rv,lines,fg,accent,timer,live,countdown && !lines[1].contains(':'))
-            } else if (list) {
-                val side=if(showArt) min(top*.83f,64f) else 0f
-                val mid=top*.5f
-                if(showArt) art(c,key,pad*.6f,mid-side/2,side)
-                val size=min(23f,top*.34f)
-                val chip=min(span*.33f,if(lines[1].length>3) 84f else 49f)
-                capsule(w-pad-chip,mid,chip,size*1.65f,accent)
-                label(lines[1],w-pad-chip,mid,size,chip,colors[accent+1],numberFace(c,lines[1]),center=true)
-                label(lines[0],pad+side,mid,size,span-side-chip-6,fg,black)
-            } else if(key.startsWith("add")){
-                val side=min(w,h)*(if(h<65) .83f else .56f)
-                val mid=if(h<65) h/2 else h*.38f
-                if(showArt) art(c,key,(w-side)/2,mid-side/2,side)
-                else label("+",0f,mid,side,w,fg,black,center=true)
-                if(h>=65) label(if(key=="add") "Задание" else "Отметка",
-                    pad,h*.79f,min(26f,h*.18f),span,fg,black,center=true)
-            } else if(retry && visible) {
-                label(lines[0],pad,h*.30f,min(20f,h*.17f),span,fg,bold,center=true)
-                label(lines[1],pad,h*.60f,min(30f,h*.28f),span,fg,black,center=true)
+            val agenda=key=="day" || key=="tomorrow"
+            val tasks=key=="tasks"
+            val timerCard=key=="countdown"
+            val small=w<200
+            val edge=min(20f,min(h,w)*.09f)
+            val span=w-2*edge
+            val scaleText=c.resources.configuration.fontScale.coerceIn(1f,1.45f)
+            val value=lines[1]
+            val number=value.isNotEmpty() && value.all { it.isDigit() || it==':' }
+            val unit=when {
+                timerCard && number && ':' !in value -> " мин"
+                key=="day" && number -> when(value) { "1" -> " пара"; "2","3","4" -> " пары"; else -> " пар" }
+                else -> ""
+            }
+            val main=when {
+                value=="0" && tasks -> lines.getOrNull(2) ?: "Нет заданий"
+                value=="0" && agenda -> "Пар нет"
+                else -> value+unit
+            }
+            val titleSpan=span-if(visible) actionWidth else 0f
+            val compact=locked || h<96 || w<115
+            if(compact) {
+                val digits=locked && digitsOnly && number && value!="0"
+                if(h>=52 && !digits) label(lines[0],edge,h*.24f,min(15f,h*.23f),span,fg,bold,.65f,true)
+                label(if(digits) value else main,edge,if(h<52 || digits) h*.5f else h*.64f,
+                    min(48f,h*(if(digits) .59f else .37f)),span,fg,black,.24f,true)
             } else {
-                val short=lines[1].length<=3 && !live
-                val side=when {
-                    !showArt -> 0f
-                    countdown && compact && w>=165 -> min(h*.92f,w*.34f)
-                    compact -> 0f
-                    wide -> min(top*.9f,w*.43f)
-                    short -> min(top*.46f,w*.45f)
-                    else -> min(top*.27f,w*.26f)
+                val heading=if(indicator!=WidgetRefresh.Idle && !fullAction) {
+                    if(indicator.glyph=="!") "Не обновилось" else actionText
+                } else lines[0]
+                val listCard=agenda || tasks
+                val available=number && value!="0"
+                val head=if(visible) 56f else 43f
+                val countWidth=if(listCard && available && w>=245 && !fullAction) 72f else 0f
+                label(heading,edge,head*.52f,19f*scaleText,titleSpan-countWidth,fg,black)
+                if(countWidth>0) {
+                    capsule(edge+titleSpan-countWidth,head*.52f,countWidth-6,32f,2)
+                    label(main,edge+titleSpan-countWidth,head*.52f,16f,countWidth-6,colors[3],bold,.65f,true)
                 }
-                val corner=!wide && !short && !compact
-                if(side>0) art(c,key,w-pad*.38f-side,if(corner) pad*.25f else top*.49f-side/2,side)
-                val midSpan=span-if(corner) 0f else max(0f,side-pad*.45f)
-                val titleSpan=span-if(!wide && short) 0f else max(0f,side-pad*.42f)
-                val tiny=compact && (w<135 || h<56)
-                if(!tiny) {
-                    val title=if(!wide && lines[1]!="•••") when(lines[0]){
-                        "Последняя отметка" -> "Отметка"
-                        "Пометки на сегодня" -> "Пометки"
-                        "Средний балл" -> "Средний"
-                        else -> lines[0]
-                    } else lines[0]
-                    label(title,pad,top*(if(compact) .27f else .185f),
-                        min(23f,top*(if(compact) .24f else .137f)),titleSpan,fg,center=centered)
-                }
-                if(!compact) {
-                    val chipHeight=min(36f,top*.205f)
-                    val font=chipHeight*.49f
-                    val limit=if(wide) midSpan+side*.25f else span
-                    ink.typeface=bold
-                    ink.textSize=font
-                    val chip=min(limit,ink.measureText(lines[2])+22)
-                    val left=if(centered) (w-chip)/2 else pad
-                    capsule(left,top*.828f,chip,chipHeight,accent)
-                    label(lines[2],left+8,top*.828f,font,chip-16,colors[accent+1],bold,.57f,true)
-                }
-                if(live) {
-                    val base=SystemClock.elapsedRealtime()+timer-System.currentTimeMillis()
-                    rv.setChronometerCountDown(R.id.countdown,true)
-                    rv.setChronometer(R.id.countdown,base,null,true)
-                    rv.setTextColor(R.id.countdown,fg)
-                    rv.setTextViewTextSize(R.id.countdown,TypedValue.COMPLEX_UNIT_DIP,
-                        min(top*.36f,midSpan/(if(timer-System.currentTimeMillis()>=3600000) 5.2f else 3.8f)))
-                    val d=c.resources.displayMetrics.density
-                    rv.setViewPadding(R.id.countdown,(pad*d).toInt(),if(compact && !tiny) (h*.33f*d).toInt() else 0,(max(pad,fullWidth-pad-midSpan)*d).toInt(),((fullHeight-h+rowCount*step)*d).toInt())
+                val body=h-head-edge
+                if(listCard && available) {
+                    val rows=lines.drop(2)
+                    val capacity=max(1,(body/((if(more) 29f else 34f)*scaleText)).toInt())
+                    val count=min(rows.size,capacity)
+                    val current=rows.indexOfFirst { it.startsWith("▸ ") }
+                    val start=current.coerceIn(0,rows.size-count)
+                    val step=min(62f,body/count.coerceAtLeast(1))
+                    for(i in 0 until count) {
+                        val item=rows[start+i]
+                        val selected=item.startsWith("▸ ")
+                        val y=head+step*(i+.5f)
+                        val fill=if(selected) 2 else if(tasks) 6 else 0
+                        strip(edge*.65f,y,w-1.3f*edge,step-3,fill,i==0,i==count-1)
+                        val text=colors[fill+1]
+                        val badge=i==count-1 && rows.size>count
+                        val tail=if(badge) 42f else 0f
+                        val parts=item.removePrefix("▸ ").split(" · ",limit=2)
+                        val track=if(tasks || parts.size<2 || w<232) 0f else if(parts[0].length>6) 96f else 57f
+                        if(track>0) label(parts.first(),edge+5,y,14f*scaleText,track-3,text)
+                        if(selected) {
+                            ink.color=text
+                            canvas.drawCircle(edge+track+6,y,3f,ink)
+                        }
+                        val inset=track+if(selected) 14f else 5f
+                        label(if(track>0) parts.last() else item.removePrefix("▸ "),edge+inset,y,
+                            min(18f*scaleText,step*.56f),span-inset-tail-4,text,if(selected) black else bold)
+                        if(badge) label("Ещё ${rows.size-count}",w-edge-tail,y,12f,tail,text)
+                    }
                 } else {
-                    val unit=countdown && !lines[1].contains(':') && midSpan>=106
-                    val face=numberFace(c,lines[1])
-                    val mid=if(compact && !tiny) top*.67f else top*.50f
-                    val size=top*(if(tiny) .72f else if(compact) .47f else if(showArt) .51f else .55f)
-                    val available=midSpan-if(unit) 37f else 0f
-                    ink.typeface=face
-                    ink.textSize=size
-                    val left=pad+if(centered) max(0f,available-ink.measureText(lines[1]))/2 else 0f
-                    val length=label(lines[1],left,mid,size,available,fg,face,.1f)
-                    if(unit) label("мин",left+length+4,mid+min(size*.17f,17f),15f,33f,fg)
+                    val subtitle=lines.getOrNull(2)?.takeIf { it!=main && body>=50 }
+                    val subject=lines.getOrNull(3)?.takeIf { timerCard && body>=68 }
+                    val split=w>=258 && timerCard && subject!=null
+                    val left=if(split) span*.41f else span
+                    val hero=if(split) body else if(subject!=null) body*.50f else if(subtitle!=null) body*.65f else body
+                    if(timerCard && available) {
+                        strip(edge*.7f,head+hero/2,left,hero-2,2,true,false)
+                    }
+                    label(main,edge,head+hero*.5f,min(68f,hero*.68f),left-edge*.6f,
+                        if(timerCard && available) colors[3] else fg,black,.2f,true)
+                    val dx=if(split) left+9 else 0f
+                    val x=edge+dx
+                    val size=span-dx
+                    if(subtitle!=null) label(subtitle,x,head+body*(if(split) .20f else if(subject!=null) .62f else .82f),15f*scaleText,size,fg,bold,.65f,!split)
+                    if(subject!=null) label(subject,x,head+body*(if(split) .49f else .86f),19f*scaleText,size,fg,black,.7f,!split)
+                    if(split && lines.size>4) label(lines[4],x,head+body*.80f,15f*scaleText,size,fg)
                 }
             }
-            rv.setViewVisibility(R.id.countdown,if(live) View.VISIBLE else View.GONE)
-            for(i in 0 until rowCount) {
-                val item=lines[offset+i]
-                val selected=item.startsWith("▸")
-                val y=top+(i+.5f)*step-7f
-                val fill=if(selected) 2 else if(role==0) 6 else 0
-                strip(pad*.59f,y,w-pad*1.18f,step-4,fill,i==0,i==rowCount-1)
-                val dot=if(selected) 4 else 2
-                ink.color=colors[dot]
-                canvas.drawCircle(pad+5,y,if(selected) 5f else 3f,ink)
-                label(item.removePrefix("▸ "),pad+18,y,min(18f,step*.42f),span-19,colors[fill+1])
-            }
+            rv.setViewVisibility(R.id.countdown,View.GONE)
             rv.setViewVisibility(R.id.panel,View.VISIBLE)
             val description=lines.joinToString(". ")+(if(minsk) ". Время пар — по Минску" else "")
             rv.setContentDescription(R.id.card_art,

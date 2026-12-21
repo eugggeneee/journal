@@ -29,7 +29,7 @@ class WidgetSettingsPage extends StatelessWidget {
       (
         Icons.view_agenda_outlined,
         'Больше контента',
-        'Вместо рисунка показывать подробности и следующие пары',
+        'Показывать интервалы звонков и больше строк',
         store.widgetMore,
         (v) => store.setWidgets(more: v),
       ),
@@ -37,7 +37,7 @@ class WidgetSettingsPage extends StatelessWidget {
         (
           Icons.auto_awesome_rounded,
           'Иллюстрации',
-          'Без рисунка показатели выравниваются по центру',
+          'Значки рядом с заголовками, если хватает места',
           store.widgetArt,
           (v) => store.setWidgets(art: v),
         ),
@@ -51,7 +51,7 @@ class WidgetSettingsPage extends StatelessWidget {
       (
         Icons.lock_outline_rounded,
         'Личные данные',
-        'Показывать отметки, пропуски, тексты заданий и пометки на главном экране.',
+        'Показывать тексты заданий на главном экране.',
         store.widgetPrivate,
         (v) => store.setWidgets(personal: v),
       ),
@@ -114,7 +114,7 @@ class WidgetSettingsPage extends StatelessWidget {
           child: const SettingsTile(
             icon: Icons.widgets_rounded,
             title: 'Главный экран',
-            subtitle: 'Удерживайте свободное место и выберите Journal в галерее виджетов. Для таймера с главной выберите «Отсчёт дня».',
+            subtitle: 'В галерее Journal выберите «Сейчас и дальше», «Сегодня», «Завтра» или «Задания». Если старый виджет недоступен, удалите его с экрана и добавьте новый. Записи сохранятся.',
           ),
         ),
         SegmentCard(

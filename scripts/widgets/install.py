@@ -22,6 +22,10 @@ CARDS = {
 }
 
 
+# Provider IDs and old launch routes are stable across in-place updates.
+CATALOG = {'countdown':'Сейчас и дальше','day':'Сегодня','tomorrow':'Завтра','tasks':'Задания'}
+
+
 def android():
     root = ROOT / 'android/app/src/main'
     resources(root / 'assets', CARDS)
@@ -86,14 +90,16 @@ def android():
     lock_safe = {'countdown', 'bell', 'finish', 'first', 'remaining', 'day', 'tomorrow'}
     for key, title in CARDS.items():
         name = 'Journal' + key[0].upper() + key[1:]
+        title = CATALOG.get(key, title)
+        features = '' if key in CATALOG else 'android:widgetFeatures="2"'  # HIDE_FROM_PICKER
         category = 0x01 | 0x02 if key in lock_safe else home_only
-        min_width, min_height = (125, 120) if key in ('day','tomorrow','remaining') else (40, 40)
+        min_width, min_height = (125, 120) if key in ('day','tomorrow','remaining','tasks','countdown') else (40, 40)
         width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tomorrow','remaining','tasks') else (4,2) if key in ('now', 'countdown') else (2,2)
         (res / f'xml/journal_{key.lower()}.xml').write_text(f'''<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="{width * 70 - 30}dp" android:minHeight="{height * 70 - 30}dp"
     android:targetCellWidth="{width}" android:targetCellHeight="{height}"
     android:minResizeWidth="{min_width}dp" android:minResizeHeight="{min_height}dp"
-    android:resizeMode="horizontal|vertical" android:widgetCategory="{category}"
+    {features} android:resizeMode="horizontal|vertical" android:widgetCategory="{category}"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/journal_widget" />''')
         classes.append(f'class {name} : JournalProvider()')
         receivers.append(f'''        <receiver android:name=".{name}" android:label="{title}" android:exported="false">
@@ -178,7 +184,7 @@ def widget_source(shared):
     swift = shared + (HERE / 'WidgetRefreshIntent.swift').read_text() + '\n' + (
         HERE / 'JournalWidgets.swift').read_text()
     # WidgetBundleBuilder on earlier SDKs has a limited number of children.
-    keys = list(CARDS.items())
+    keys = list(CATALOG.items())
     widgets = []
     for key, title in keys:
         name = 'Journal' + key[0].upper() + key[1:]

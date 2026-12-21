@@ -43,7 +43,9 @@ WidgetCards _summary(AppStore store, DateTime day, List<Task> open, DateTime stu
     'tasks': [
       'Задания',
       '${open.length}',
-      open.isEmpty ? (store.tasks.isEmpty ? 'Нет заданий' : 'Всё сделано') : late > 0 ? 'Просрочено: $late' : 'На завтра: $due',
+      open.isEmpty ? (store.tasks.isEmpty ? 'Нет заданий' : 'Всё сделано') : late > 0 ? 'Просрочено: $late' :
+          todayTasks.isNotEmpty ? 'Сегодня: ${todayTasks.length}' :
+          due > 0 ? 'На завтра: $due' : 'Ближайший срок: ${shortDate(open.first.due)}',
       if (totals) ...[
         'На сегодня · ${todayTasks.length}',
         if (late > 0) 'На завтра · $due',
@@ -283,10 +285,9 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
         );
         final end = minute + countdown.left;
         final context = [
-          if (store.widgetMore) ...[
-            [_name(first), room(first)].where((s) => s.isNotEmpty).join(' · '),
-            for (final s in remaining.skip(1)) row(day, s),
-          ],
+          [_name(first), room(first)].where((s) => s.isNotEmpty).join(' · '),
+          for (final s in remaining.skip(1).take(store.widgetMore ? 6 : 1))
+            row(day, s),
         ];
         cards['countdown'] = [
           countdown.reason,
@@ -386,6 +387,14 @@ List<Map<String, Object>> widgetTimeline(AppStore store, DateTime now) {
         };
         for (final entry in labels.entries) {
           cards[entry.key] = [entry.value, 'Нет звонков', 'Проверьте звонки'];
+        }
+      }
+      for (final key in ['day', 'tomorrow', 'countdown']) {
+        final target = key == 'tomorrow' ? tomorrow : day;
+        final verified = store.cachedSchedule(store.settings.group, target);
+        if (verified?.previousSlots != null) {
+          cards[key] = [...cards[key]!];
+          cards[key]![0] += ' · Изменения';
         }
       }
       frames.add({

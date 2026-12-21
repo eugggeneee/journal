@@ -53,6 +53,19 @@ void main() {
     );
   });
   tearDown(() => store.dispose());
+  test('Изменение привязано к дате, текущая и следующая пары доступны без расширения', () {
+    final current = store.cachedSchedule('0000', day)!;
+    store.putSchedule(current.withPreviousSlots([]));
+    store.setWidgets(more: false, rooms: false);
+    final cards = widgetTimeline(store, day).first['cards'] as WidgetCards;
+    expect(cards['day']!.first, contains('Изменения'));
+    expect(cards['tomorrow']!.first, isNot(contains('Изменения')));
+    expect(cards['countdown']!.first, contains('Изменения'));
+    expect(cards['countdown']![3], 'Предмет 1');
+    expect(cards['countdown']![4], contains('Предмет 2'));
+    expect(jsonEncode(cards), isNot(contains('Аудитория')));
+  });
+
   test('пустой журнал отличается от выполненного списка', () {
     WidgetCards cards() => widgetTimeline(store, day).first['cards'] as WidgetCards;
     store.tasks.clear();
