@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="292" viewBox="0 0 960 292" role="img" aria-labelledby="name description">
+  <title id="name">Публикация документации Journal</title>
+  <desc id="description">Изменения в приложении и тексте проходят проверку в pull request. После слияния документация и источник AltStore попадают в один артефакт Pages.</desc>
+  <rect x="4" y="4" width="952" height="284" rx="38" fill="#e1e7ff"/>
+  <rect x="44" y="66" width="225" height="160" rx="36" fill="#ffffff"/>
+  <rect x="367" y="66" width="225" height="160" rx="36" fill="#f3eaff"/>
+  <rect x="690" y="66" width="225" height="160" rx="36" fill="#d9f4e3"/>
+  <g fill="#20315e" font-family="system-ui,sans-serif" text-anchor="middle" font-weight="700" font-size="31">
+    <text x="156" y="135">Код + текст</text>
+    <text x="480" y="135">Проверки</text>
+    <text x="802" y="135">Pages</text>
+  </g>
+  <g fill="#334470" font-family="system-ui,sans-serif" text-anchor="middle" font-size="24">
+    <text x="156" y="179">Один PR</text>
+    <text x="480" y="179">Факты, ссылки</text>
+    <text x="802" y="179">Сайт + AltStore</text>
+  </g>
+  <g stroke="#3656ad" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M296 146h42m-14-14 14 14-14 14"/>
+    <path d="M620 146h42m-14-14 14 14-14 14"/>
+  </g>
+</svg>

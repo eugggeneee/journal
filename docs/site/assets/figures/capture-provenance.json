@@ -1,0 +1,247 @@
+{
+  "penpot_atlas": "Journal-1.1.1-beta.19.penpot",
+  "app_capture_version": "v1.1.1-beta.18",
+  "app_capture_run": 50744762468,
+  "widget_capture_version": "v1.1.1-beta.19",
+  "widget_capture_run": 50753959248,
+  "app_frames": [
+    {
+      "file": "beta18-welcome-ios.webp",
+      "penpot_page": 5,
+      "penpot_label": "v1.1.1-beta.18 · portrait · light · welcome-1.png",
+      "width": 515,
+      "height": 1120,
+      "sha256": "91c102d48b42103d40bf67326273c43f07140291bd23ceaed7591902e1444867"
+    },
+    {
+      "file": "beta18-onboarding-android.webp",
+      "penpot_page": 5,
+      "penpot_label": "v1.1.1-beta.18 · android · dark · welcome-2.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "f8299d3055d80863b9e13b4501cd4520dafb3e0fff9771e6617420221f408bdf"
+    },
+    {
+      "file": "beta18-home-ios.webp",
+      "penpot_page": 6,
+      "penpot_label": "v1.1.1-beta.18 · portrait · light · home-default.png",
+      "width": 515,
+      "height": 1120,
+      "sha256": "0279227a3a6c0a285cd64c2a10969779d7300688e904cdab3adadb740fdd99a9"
+    },
+    {
+      "file": "beta18-schedule-android.webp",
+      "penpot_page": 8,
+      "penpot_label": "v1.1.1-beta.18 · android · dark · schedule.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "803344c110a7745f84a53d8f1f17d192912f85a4f56dedefb42af1a8d7024c4e"
+    },
+    {
+      "file": "beta18-week-ios.webp",
+      "penpot_page": 8,
+      "penpot_label": "v1.1.1-beta.18 · portrait · light · schedule-week.png",
+      "width": 515,
+      "height": 1120,
+      "sha256": "339dd60d8abb3de3a8928bb1c2ebb93c3b297184c3e71354ded363b28d3db323"
+    },
+    {
+      "file": "beta18-unpublished-ios.webp",
+      "penpot_page": 9,
+      "penpot_label": "v1.1.1-beta.18 · portrait · light · schedule-not-published.png",
+      "width": 515,
+      "height": 1120,
+      "sha256": "e93347c060904290ebd71fd5cb8a932b45c6d7406ac89a54448f32c36977e69d"
+    },
+    {
+      "file": "beta18-archive-android.webp",
+      "penpot_page": 9,
+      "penpot_label": "v1.1.1-beta.18 · android · dark · schedule-archive.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "f1b03e334e3dd4f07fa21d58c65c8722677943fb0f371d9252bef69e9b49e5dc"
+    },
+    {
+      "file": "beta18-teacher-android.webp",
+      "penpot_page": 10,
+      "penpot_label": "v1.1.1-beta.18 · android · light · teacher-schedule.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "527fe06cecf4e2cf2c7359eee5af5722f0335154bd4372daba024a0f1439f61b"
+    },
+    {
+      "file": "beta18-grades-ios.webp",
+      "penpot_page": 11,
+      "penpot_label": "v1.1.1-beta.18 · portrait · light · grades.png",
+      "width": 515,
+      "height": 1120,
+      "sha256": "99c06f937e35b8944ac61e2defaef14c064b566a12215418fe25cf8ad340249a"
+    },
+    {
+      "file": "beta18-absence-android.webp",
+      "penpot_page": 13,
+      "penpot_label": "v1.1.1-beta.18 · android · dark · absence-calendar.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "20645daf568de68f0aeff2101692dbbdab903a499fd820c29e79f27ca400b0b4"
+    },
+    {
+      "file": "beta18-tasks-android.webp",
+      "penpot_page": 14,
+      "penpot_label": "v1.1.1-beta.18 · android · light · tasks.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "94157124140a95fbbf1ce7bdd381ba1e4e3b3c60cfd7d10bf441bf73610fbb9c"
+    },
+    {
+      "file": "beta18-task-editor-ios.webp",
+      "penpot_page": 14,
+      "penpot_label": "v1.1.1-beta.18 · portrait · dark · task-new.png",
+      "width": 515,
+      "height": 1120,
+      "sha256": "81f608205f27566936ef24efd82d2e71f0bcf57a0a127fcd89c852b69dbb3e93"
+    },
+    {
+      "file": "beta18-settings-android.webp",
+      "penpot_page": 15,
+      "penpot_label": "v1.1.1-beta.18 · android · dark · settings.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "d67eb6689a8c85e088a3c071de45924dc53801015abe47f687cd89c110c0cfda"
+    },
+    {
+      "file": "beta18-appearance-ios.webp",
+      "penpot_page": 15,
+      "penpot_label": "v1.1.1-beta.18 · portrait · light · appearance.png",
+      "width": 515,
+      "height": 1120,
+      "sha256": "69ba1d5da62e70a11a0c9b028b8f50c505e155ec69b20ca3308105ba4b2a4ff3"
+    },
+    {
+      "file": "beta18-bells-android.webp",
+      "penpot_page": 16,
+      "penpot_label": "v1.1.1-beta.18 · android · light · bells-week.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "9f1edac062861f80a35579d32efa064d5e5ef4552ccf9c235fc87df24744e080"
+    },
+    {
+      "file": "beta18-palette-ios.webp",
+      "penpot_page": 17,
+      "penpot_label": "v1.1.1-beta.18 · portrait · dark · home-red.png",
+      "width": 515,
+      "height": 1120,
+      "sha256": "70f2b5a4b5e67a43afea6c65abee8e2a1f7fcf70911be806c3cc7178b812269a"
+    },
+    {
+      "file": "beta18-palette-android.webp",
+      "penpot_page": 17,
+      "penpot_label": "v1.1.1-beta.18 · android · light · home-pink.png",
+      "width": 499,
+      "height": 1120,
+      "sha256": "e2f8c4869c2e758679c80a640091136d7fcb6b6b353562d729ccd5df670aa4ec"
+    },
+    {
+      "file": "beta18-offline-flutter-qa.webp",
+      "penpot_page": 18,
+      "penpot_label": "v1.1.1-beta.18 · Flutter QA · dark · offline.png",
+      "width": 461,
+      "height": 1120,
+      "sha256": "ce139c23439ba610271546d5b3e8ca68c2b13495255d7657f5d335ff9616db2e"
+    },
+    {
+      "file": "beta18-history-flutter-qa.webp",
+      "penpot_page": 19,
+      "penpot_label": "v1.1.1-beta.18 · Flutter QA · light · history.png",
+      "width": 461,
+      "height": 1120,
+      "sha256": "d06b1723e7dc3497d454608df0e9a1fd8cdd20e0162b74e54ea4a68fe982e461"
+    },
+    {
+      "file": "beta18-alerts-flutter-qa.webp",
+      "penpot_page": 20,
+      "penpot_label": "v1.1.1-beta.18 · Flutter QA · dark · delivery-exact-required.png",
+      "width": 461,
+      "height": 1120,
+      "sha256": "b0639a06fe62c5e32f7a473f5bf9bd3b9a56e338a1bac9a2d56eeb24fa4bafbf"
+    },
+    {
+      "file": "beta18-landscape-tablet.webp",
+      "penpot_page": 22,
+      "penpot_label": "v1.1.1-beta.18 · tablet · dark · schedule.png",
+      "width": 1100,
+      "height": 688,
+      "sha256": "60c5e32dd5ccbeea4fce534bd15dc8fed7b0c11886d81a7a7fc5a14e7b788ee0"
+    },
+    {
+      "file": "beta18-motion-flutter-qa.webp",
+      "penpot_page": 23,
+      "penpot_label": "v1.1.1-beta.18 · Flutter QA · motion · home-180.png",
+      "width": 524,
+      "height": 1120,
+      "sha256": "0b1b00d397a1ebcdd01dcfd9a435820d164cce93bfb8219310e502cc867aeb4d"
+    }
+  ],
+  "widget_frames": [
+    {
+      "file": "beta19-pixel6-today.webp",
+      "platform": "Android RemoteViews · Pixel 6 Emulator",
+      "width": 840,
+      "height": 787,
+      "sha256": "493616e468106b273a5f9cfcce5ef7ad0f33820a99d87b4efc1eee5ef108f97b"
+    },
+    {
+      "file": "beta19-pixel-tablet-timer.webp",
+      "platform": "Android RemoteViews · Pixel Tablet Emulator",
+      "width": 800,
+      "height": 296,
+      "sha256": "5a4c475957f577455cf67bb9283d52c9a4fc4ef183fc0140b242098c3866b547"
+    },
+    {
+      "file": "beta19-ipad-today.webp",
+      "platform": "WidgetKit SwiftUI ImageRenderer · iPad Simulator",
+      "width": 676,
+      "height": 708,
+      "sha256": "20c9a45efd71f1b5bbc7077f75a221821a1049a3f659a23c6ef78e6b503f6ecf"
+    },
+    {
+      "file": "beta19-iphone-timer.webp",
+      "platform": "WidgetKit SwiftUI ImageRenderer · iPhone Simulator",
+      "width": 676,
+      "height": 316,
+      "sha256": "c886e882f63addaab94ff14733f82d8139a19b822ca4011c058e3c6eba41be8a"
+    },
+    {
+      "file": "beta19-iphone-tomorrow-empty.webp",
+      "platform": "WidgetKit SwiftUI ImageRenderer · iPhone Simulator",
+      "frame": "iPhone/medium-tomorrow-0-false.png",
+      "width": 676,
+      "height": 316,
+      "sha256": "3e41aec9ee419d016caf5e3c7bd3f32c0bf36e010f61d83df3385dfb1c98f45a"
+    },
+    {
+      "file": "beta19-iphone-lock-timer.webp",
+      "platform": "WidgetKit accessoryRectangular · iPhone Simulator",
+      "frame": "iPhone/rect-countdown-7-false.png",
+      "width": 332,
+      "height": 152,
+      "sha256": "482b62db15b5c8a54a8d463b42bc68248721aeb71e10e71de9f483c545b3dcc3"
+    },
+    {
+      "file": "beta19-pixel6-tasks.webp",
+      "platform": "Android RemoteViews · Pixel 6 Emulator",
+      "frame": "AVD/fixture-tasks-7-400-false.png",
+      "width": 980,
+      "height": 362,
+      "sha256": "61fb876757b653954d7a4d5ffaaedd2b12e9caf520e8fd5a59ae2ea9e04c1d5b"
+    },
+    {
+      "file": "beta19-pixel6-tomorrow.webp",
+      "platform": "Android RemoteViews · Pixel 6 Emulator",
+      "frame": "AVD/fixture-tomorrow-7-400-false.png",
+      "width": 980,
+      "height": 362,
+      "sha256": "624a53733a9d5beb8ce10f8c71856b668175ed08415caef14f60f23f8d7f3d95"
+    }
+  ]
+}

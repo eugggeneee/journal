@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ru" width="960" height="308" viewBox="0 0 960 308" role="img" aria-labelledby="title description">
+  <title id="title">Обновление дизайн-атласа Penpot</title>
+  <desc id="description">Сверьте ID затронутых состояний с каталогом. Снимите светлые и тёмные состояния на проверенной ревизии. Обновите копию атласа, опубликуйте её в Git LFS и проверьте SHA-256 скачанного файла.</desc>
+  <rect x="1" y="1" width="958" height="306" rx="40" fill="#eef0f9" stroke="#d7dbea" stroke-width="2"/>
+  <path d="M55 23h226q17 0 17 17v228q0 17-17 17H55q-30 0-30-30V53q0-30 30-30Z" fill="#dce4ff"/>
+  <rect x="343" y="23" width="274" height="262" rx="17" fill="#f6e1ca"/>
+  <path d="M679 23h226q30 0 30 30v202q0 30-30 30H679q-17 0-17-17V40q0-17 17-17Z" fill="#d6ebde"/>
+  <g stroke="#4c5780" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M305 154h30m-11-11 11 11-11 11"/>
+    <path d="M625 154h30m-11-11 11 11-11 11"/>
+  </g>
+  <g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#304cad">
+      <path d="M126 74a10 10 0 0 1 10-10h35l24 23v56a10 10 0 0 1-10 10h-49a10 10 0 0 1-10-10Z"/>
+      <path d="M171 65v23h24m-55 16 6 6 9-10m-15 25 6 6 9-10m12-16h14m-14 21h14"/>
+    </g>
+    <g stroke="#784b1d">
+      <path d="M436 101V88a9 9 0 0 1 9-9h19l6-9h20l6 9h19a9 9 0 0 1 9 9v49a9 9 0 0 1-9 9h-70a9 9 0 0 1-9-9v-13"/>
+      <circle cx="480" cy="111" r="17"/>
+      <path d="M508 92h3m-85 20h19"/>
+    </g>
+    <g stroke="#28503a">
+      <path d="M763 98v44a10 10 0 0 0 10 10h49a10 10 0 0 0 10-10V98m-80-17a7 7 0 0 1 7-7h77a7 7 0 0 1 7 7v17h-91Z"/>
+      <path d="m782 124 11 11 19-21"/>
+    </g>
+  </g>
+  <g text-anchor="middle" font-family="Arial, sans-serif">
+    <g fill="#172958">
+      <text x="161" y="207" font-size="40" font-weight="700">Сверить</text>
+      <text x="161" y="251" font-size="33">Сцены и ID</text>
+    </g>
+    <g fill="#513716">
+      <text x="480" y="207" font-size="40" font-weight="700">Снять</text>
+      <text x="480" y="251" font-size="33">Обе темы</text>
+    </g>
+    <g fill="#163a2c">
+      <text x="798" y="207" font-size="40" font-weight="700">Обновить</text>
+      <text x="798" y="251" font-size="33">Атлас и SHA</text>
+    </g>
+  </g>
+</svg>

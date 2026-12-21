@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="ru" width="960" height="328" viewBox="0 0 960 328" role="img" aria-labelledby="title description">
+  <title id="title">Три режима движения, одно конечное состояние</title>
+  <desc id="description">Выразительные анимации используют полную шкалу времени, спокойные — 70 процентов базовой шкалы. Если в приложении выключено движение или система его ограничивает, декоративной анимации нет. Во всех трёх случаях остаются состояние, действия и фокус.</desc>
+  <rect x="1" y="1" width="958" height="326" rx="40" fill="#eef0f9" stroke="#d7dbea" stroke-width="2"/>
+  <path d="M54 23h248q18 0 18 18v174q0 15-15 15H54q-29 0-29-29V52q0-29 29-29Z" fill="#dce4ff"/>
+  <rect x="330" y="23" width="300" height="207" rx="18" fill="#f1ddf0"/>
+  <path d="M658 23h248q29 0 29 29v149q0 29-29 29H655q-15 0-15-15V41q0-18 18-18Z" fill="#e1ead5"/>
+  <g stroke="#9ba8d5" stroke-width="2" stroke-dasharray="6 7">
+    <path d="M61 114h222"/>
+  </g>
+  <path d="M392 114h176" stroke="#c5a5bf" stroke-width="2" stroke-dasharray="6 7"/>
+  <g fill="none" stroke-linecap="round" stroke-width="6">
+    <path d="M68 135c42 0 53-73 101-73 42 0 33 65 65 65 18 0 26-13 43-13" stroke="#304cad"/>
+    <path d="M397 135c50 0 64-21 100-21h66" stroke="#693554"/>
+  </g>
+  <circle cx="68" cy="135" r="7" fill="#304cad"/>
+  <circle cx="277" cy="114" r="7" fill="#304cad"/>
+  <circle cx="397" cy="135" r="7" fill="#693554"/>
+  <circle cx="563" cy="114" r="7" fill="#693554"/>
+  <rect x="765" y="75" width="45" height="62" rx="21" fill="none" stroke="#36512f" stroke-width="5"/>
+  <path d="M782 95v22m11-22v22" stroke="#36512f" stroke-width="5" stroke-linecap="round"/>
+  <g text-anchor="middle" font-family="Arial, sans-serif">
+    <g fill="#172958">
+      <text x="172" y="178" font-size="32" font-weight="700">Выразительные</text>
+      <text x="172" y="214" font-size="31">100% шкалы</text>
+    </g>
+    <g fill="#47243e">
+      <text x="480" y="178" font-size="36" font-weight="700">Спокойные</text>
+      <text x="480" y="214" font-size="31">70% шкалы</text>
+    </g>
+    <g fill="#243d24">
+      <text x="787" y="178" font-size="36" font-weight="700">Выключены</text>
+      <text x="787" y="214" font-size="31">Без декора</text>
+    </g>
+  </g>
+  <rect x="25" y="241" width="910" height="65" rx="25" fill="#172958"/>
+  <text x="480" y="285" fill="#fff" text-anchor="middle" font-family="Arial, sans-serif" font-size="34" font-weight="700">Состояние и действия сохраняются</text>
+</svg>

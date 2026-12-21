@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru" data-root="$root">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="$description">
+  <title>$title</title>
+  <link rel="icon" href="${root}assets/journal.png">
+  <link rel="stylesheet" href="${root}assets/site.css">
+  <script src="${root}assets/site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+  <header class="topbar">
+    <button class="icon-button menu-button" type="button" data-menu-toggle aria-controls="journal-navigation" aria-expanded="false" aria-label="Открыть навигацию">$menu_icon</button>
+    <a class="brand" href="$root"><img src="${root}assets/journal.png" alt="" width="34" height="34"><span>Journal</span></a>
+    <div class="search" role="search">
+      <label class="sr-only" for="journal-search">Поиск по документации</label>
+      $search_icon
+      <input id="journal-search" type="search" data-search aria-controls="journal-results" placeholder="Поиск по документации" autocomplete="off" spellcheck="false">
+      <kbd aria-hidden="true">/</kbd>
+      <div id="journal-results" class="search-results" data-results hidden></div>
+    </div>
+    <button class="icon-button theme-button" type="button" data-theme-toggle aria-label="Переключить тему">$theme_icon</button>
+  </header>
+  <div class="layout">
+    <nav class="rail" id="journal-navigation" aria-label="Разделы документации">$navigation</nav>
+    <main class="content" id="content" tabindex="-1">$main</main>
+    $toc
+  </div>
+  <footer class="footer"><p>Journal · $version</p><p><a href="$repository">GitHub</a> <a href="$source">Исходник этой страницы</a> <a href="$repository/issues">Сообщить об ошибке</a></p></footer>
+</body>
+</html>

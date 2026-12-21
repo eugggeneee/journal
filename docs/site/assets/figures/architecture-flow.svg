@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320" role="img" aria-labelledby="title summary">
+  <title id="title">Три слоя Journal</title>
+  <desc id="summary">Правка меняет локальный дневник. Обновление запрашивает расписание. Главная и системные виджеты читают оба источника, но не заменяют их.</desc>
+  <style>
+    svg { --canvas:#f0f1f8; --ink:#24283d; --line:#505d91; --paper:#fdfdff; --record:#dce4ff; --schedule:#f7dce9; --output:#273774; --on-output:#fff }
+    @media (prefers-color-scheme:dark) { svg { --canvas:#252938; --ink:#f1eeff; --line:#bdc9ff; --paper:#32374a; --record:#344373; --schedule:#59394c; --output:#d9e2ff; --on-output:#172958 } }
+    text { font-family:"Segoe UI",Roboto,Arial,sans-serif; fill:var(--ink); text-anchor:middle }
+    .section { font-size:32px; font-weight:600 }
+    .label { font-size:40px; font-weight:700 }
+    .wire { fill:none; stroke:var(--line); stroke-width:5; stroke-linecap:round; stroke-linejoin:round }
+  </style>
+  <rect width="960" height="320" rx="35" fill="var(--canvas)"/>
+  <g class="section">
+    <text x="153" y="58">Действие</text>
+    <text x="481" y="58">Источник</text>
+    <text x="801" y="58">Отображение</text>
+  </g>
+  <path class="wire" d="M266 130h73m-13-12 13 12-13 12m-60 92h73m-13-12 13 12-13 12"/>
+  <path class="wire" d="M609 130h26q15 0 15 15v20q0 17 18 17h17m-76 52h26q15 0 15-15v-22q0-15 18-15m4-12 13 12-13 12"/>
+  <g class="label">
+    <rect x="28" y="86" width="252" height="88" rx="44" fill="var(--paper)"/>
+    <rect x="28" y="190" width="252" height="88" rx="44" fill="var(--paper)"/>
+    <text x="154" y="144">Правка</text>
+    <text x="154" y="248">Обновить</text>
+    <rect x="349" y="86" width="261" height="88" rx="24" fill="var(--record)"/>
+    <rect x="349" y="190" width="261" height="88" rx="24" fill="var(--schedule)"/>
+    <text x="479" y="144">Дневник</text>
+    <text x="479" y="248" font-size="37">Расписание</text>
+    <rect x="698" y="86" width="234" height="192" rx="55" fill="var(--output)"/>
+    <text x="815" y="144" style="fill:var(--on-output)">Главная</text>
+    <path d="M736 182h158" opacity=".32" stroke="var(--on-output)" stroke-width="2"/>
+    <text x="815" y="248" style="fill:var(--on-output)">Виджеты</text>
+  </g>
+</svg>

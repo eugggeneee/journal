@@ -31,3 +31,7 @@ __pycache__/
 key.properties
 keystore.base64
 .env
+
+# Локальная сборка руководства
+/.venv-docs/
+/_site/
