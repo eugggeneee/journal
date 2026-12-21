@@ -21,6 +21,7 @@ from xml.etree import ElementTree
 
 from markdown_it import MarkdownIt
 
+from docs_capture_frames import publish_capture_housings
 from docs_dependency_graph import dependency_graph_markup
 from docs_graphify import graphify_markup, publish_graphify
 
@@ -185,28 +186,16 @@ def rewrite(page: Page, pages: dict[Path, Page], revision: str, dimensions: dict
             child.attrSet(field, urlunsplit(("", "", path, url.query, quote(fragment) if fragment else "")))
 
 
-def capture_frame(entry: dict | None) -> str:
-    """Style verified screenshots without changing or clipping their pixels."""
-    if not entry:
-        return ""
-    kind = entry.get("kind")
-    if kind == "widget-render":
-        frame = "widget"
-    elif kind == "flutter-qa":
-        frame = "qa"
-    else:
-        platform = entry.get("platform", "").casefold()
-        family = entry.get("platform_family")
-        if family == "iOS":
-            frame = "ios-tablet" if "ipad" in platform else "ios-phone"
-        elif family == "Android":
-            frame = "android-tablet" if "tablet" in platform else "android-phone"
-        else:
-            frame = "qa"
-    return f' data-capture-frame="{frame}"'
+def mockup_preview(source: str, housing: dict | None) -> str:
+    if not housing:
+        return source
+    base, separator, _ = source.rpartition("assets/figures/")
+    if not separator:
+        raise ValueError(f"Unknown location for framed capture: {source}")
+    return base + "assets/mockups/" + quote(housing["file"])
 
 
-def article_html(page: Page, captures: dict[str, dict] | None = None) -> str:
+def article_html(page: Page, housings: dict[str, dict] | None = None) -> str:
     """Turn standalone Markdown illustrations into semantic grouped figures."""
     result = []
     idx = 0
@@ -226,15 +215,18 @@ def article_html(page: Page, captures: dict[str, dict] | None = None) -> str:
                 result.append(MD.renderer.render(page.tokens[start:idx], MD.options, {}))
                 result.append('<div class="visual-grid">')
                 open_grid = True
-            url = escape(img.attrGet("src"), quote=True)
+            source = img.attrGet("src")
+            url = escape(source, quote=True)
             desc = escape(inline_plain(img), quote=True)
             caption = escape(img.attrGet("title") or inline_plain(img))
-            name = PurePosixPath(unquote(urlsplit(img.attrGet("src")).path)).name
+            name = PurePosixPath(unquote(urlsplit(source).path)).name
             diagram = " diagram" if name.endswith(".svg") else " capture"
-            frame = capture_frame((captures or {}).get(name))
-            width, height = img.attrGet("width"), img.attrGet("height")
+            housing = (housings or {}).get(name)
+            image = escape(mockup_preview(source, housing), quote=True)
+            frame = f' data-device-housing="{escape(housing["model"], quote=True)}"' if housing else ""
+            width, height = (housing["width"], housing["height"]) if housing else (img.attrGet("width"), img.attrGet("height"))
             size = f' width="{width}" height="{height}"' if width and height else ""
-            result.append(f'<figure class="doc-figure{diagram}"{frame}><a href="{url}"><img src="{url}" alt="{desc}"{size} loading="lazy" decoding="async"></a><figcaption>{caption}</figcaption></figure>')
+            result.append(f'<figure class="doc-figure{diagram}"{frame}><a href="{url}"><img src="{image}" alt="{desc}"{size} loading="lazy" decoding="async"></a><figcaption>{caption}</figcaption></figure>')
             idx += 3
             start = idx
             continue
@@ -387,7 +379,7 @@ def capture_manifest() -> dict:
     return json.loads(file.read_text(encoding="utf-8"))
 
 
-def screen_atlas(root: str, manifest: dict) -> str:
+def screen_atlas(root: str, manifest: dict, housings: dict[str, dict]) -> str:
     pieces = ['<nav class="atlas-jump" aria-label="Группы кадров">'
               '<a href="#atlas-app-frames">Экраны приложения</a>'
               '<a href="#atlas-widget-frames">Виджеты</a></nav>']
@@ -409,7 +401,11 @@ def screen_atlas(root: str, manifest: dict) -> str:
             details = [version, entry.get("platform"), themes.get(entry.get("theme")), kinds.get(entry.get("kind"))]
             label = " · ".join(str(value) for value in details if value)
             text = escape(title)
-            src = escape(root + "assets/figures/" + quote(entry["file"]), quote=True)
+            source = root + "assets/figures/" + quote(entry["file"])
+            src = escape(source, quote=True)
+            housing = housings.get(entry["file"])
+            preview = escape(mockup_preview(source, housing), quote=True)
+            frame = f' data-device-housing="{escape(housing["model"], quote=True)}"' if housing else ""
             run = entry.get("source_run")
             reference = entry.get("source_reference")
             provenance_link = ""
@@ -417,10 +413,10 @@ def screen_atlas(root: str, manifest: dict) -> str:
                 provenance_link = f' <a href="{REPO}/actions/runs/{run}">Источник кадра</a>'
             elif isinstance(reference, str) and reference.startswith(REPO + "/blob/"):
                 provenance_link = f' <a href="{escape(reference, quote=True)}">Об архиве кадров</a>'
-            w, h = entry["width"], entry["height"]
+            w, h = (housing["width"], housing["height"]) if housing else (entry["width"], entry["height"])
             pieces.append(
-                f'<figure class="doc-figure capture atlas-figure"{capture_frame(entry)}><a href="{src}" aria-label="Открыть кадр: {text}">'
-                f'<img src="{src}" alt="{text}" width="{w}" height="{h}" loading="lazy" decoding="async"></a>'
+                f'<figure class="doc-figure capture atlas-figure"{frame}><a href="{src}" aria-label="Открыть исходный кадр: {text}">'
+                f'<img src="{preview}" alt="{text}" width="{w}" height="{h}" loading="lazy" decoding="async"></a>'
                 f'<figcaption><strong>{text}</strong><span>{escape(label)}</span>{provenance_link}</figcaption></figure>'
             )
         pieces.append("</div></section>")
@@ -474,7 +470,7 @@ def build(output: Path) -> None:
     search = []
     manifest = capture_manifest()
     dimensions = figure_dimensions(manifest)
-    captures = {entry["file"]: entry for entry in manifest["app_frames"] + manifest["widget_frames"]}
+    housings = publish_capture_housings(output, manifest)
     for page in assembled:
         rewrite(page, pages, revision, dimensions)
         root = relative(page, home)
@@ -494,9 +490,9 @@ def build(output: Path) -> None:
             group_title = GROUPS[page.group][0]
             breadcrumb = f'<p class="breadcrumb"><a href="{root}">Документация</a> / <a href="{root}#section-{page.group}">{group_title}</a></p>'
             repo_link = link_at_source(page, revision)
-            contents = article_html(page, captures)
+            contents = article_html(page, housings)
             if page.file.stem == "screen-atlas" and page.group == "reference":
-                contents += screen_atlas(root, manifest)
+                contents += screen_atlas(root, manifest, housings)
                 page.headings.extend([(2, "Экраны приложения", "atlas-app-frames"),
                                       (2, "Виджеты", "atlas-widget-frames")])
             if page.file == HANDBOOK / "reference/repository-map.md":

@@ -814,73 +814,29 @@ html:not(.js) :is(.theme-button,.search) { display:none }
   .rail-group summary:focus-visible { outline-color:Highlight }
 }
 
-/* Capture contours surround the source pixels. No mat, masks, simulated system bars or device art. */
-.doc-figure[data-capture-frame] {
-  --capture-round: .75rem;
-  --capture-gap: .28rem;
-  --capture-line: var(--scroll-thumb, var(--quiet));
-}
-.doc-figure[data-capture-frame="ios-phone"] {
-  --capture-round: 1.28rem;
-  --capture-gap: .43rem;
-}
-.doc-figure[data-capture-frame="android-phone"] {
-  --capture-round: 1.02rem;
-  --capture-gap: .34rem;
-}
-.doc-figure[data-capture-frame="ios-tablet"] {
-  --capture-round: .94rem;
-  --capture-gap: .48rem;
-}
-.doc-figure[data-capture-frame="android-tablet"] {
-  --capture-round: .73rem;
-  --capture-gap: .42rem;
-}
-.doc-figure[data-capture-frame="widget"] {
-  --capture-round: .64rem;
-  --capture-gap: .22rem;
-}
-.doc-figure[data-capture-frame="qa"] {
-  --capture-round: .52rem;
-  --capture-gap: .22rem;
-}
-
-.doc-figure[data-capture-frame] > a {
+/* Journal’s GitHub mockup derivatives already include the transparent body;
+   keep their alpha and avoid adding any colored container behind the pixels. */
+.content .doc-figure.capture > a,
+.content .doc-figure.capture > a:is(:hover,:active) {
   display:flex;
-  align-items:center;
   justify-content:center;
+  align-items:center;
   inline-size:fit-content;
   max-inline-size:100%;
   margin-inline:auto;
-  padding:var(--capture-gap);
-  border:1px solid var(--capture-line);
-  border-radius:var(--capture-round);
+  padding:0;
+  border:0;
+  border-radius:0;
   background:none;
   overflow:visible;
-  transition:border-color var(--short,180ms) var(--effects,ease);
 }
-.doc-figure[data-capture-frame] > a:is(:hover,:active) {
-  border-radius:var(--capture-round);
-  border-color:var(--primary);
-  background:none;
-}
-.content .doc-figure[data-capture-frame] > a > img {
+.content .doc-figure.capture > a > img {
   flex:0 1 auto;
   min-inline-size:0;
-  inline-size:auto;
-  block-size:auto;
   max-inline-size:100%;
   max-block-size:35rem;
+  inline-size:auto;
+  block-size:auto;
   border-radius:0;
   object-fit:contain;
-}
-@media (prefers-reduced-motion:reduce) {
-  .doc-figure[data-capture-frame] > a { transition:none }
-}
-@media (forced-colors:active) {
-  .doc-figure[data-capture-frame] > a { border-color:CanvasText }
-  .doc-figure[data-capture-frame] > a:is(:hover,:active) { border-color:LinkText }
-}
-@media print {
-  .doc-figure[data-capture-frame] > a { border-color:#555 }
 }

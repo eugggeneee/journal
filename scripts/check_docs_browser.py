@@ -408,8 +408,13 @@ def check_atlas_and_graph(driver, base, shots):
         return app.length >= 30 && widgets.length >= 10 &&
           [...app, ...widgets].every(frame => {
             const img = frame.querySelector('img');
-            return img && img.loading === 'lazy' && img.parentElement.href === img.src
-              && frame.querySelector('figcaption strong').textContent.length > 0;
+            if (!img || img.loading !== 'lazy' || !frame.querySelector('figcaption strong').textContent) return false;
+            const source = new URL(img.parentElement.href), preview = new URL(img.src);
+            if (!source.pathname.includes('/assets/figures/') || source.origin !== preview.origin) return false;
+            return frame.hasAttribute('data-device-housing')
+              ? preview.pathname.includes('/assets/mockups/') &&
+                source.pathname.split('/').pop() === preview.pathname.split('/').pop()
+              : source.href === preview.href;
           });
     """), "The atlas lacks local full-size, captioned and lazy-loaded captures")
     driver.click('.atlas-jump a[href="#atlas-app-frames"]')
@@ -418,14 +423,19 @@ def check_atlas_and_graph(driver, base, shots):
         return img.complete && img.naturalWidth > 0;
     """), "Atlas preview did not load"), "Atlas preview is missing")
     require(driver.js("""
-        const frame = document.querySelector('#atlas-app-frames [data-capture-frame] a');
+        const frame = document.querySelector('#atlas-app-frames [data-device-housing="iPhone 17"] a');
         const image = frame.querySelector('img');
-        const rail = getComputedStyle(frame);
-        return rail.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-          rail.borderTopStyle === 'solid' && rail.overflow === 'visible' &&
-          getComputedStyle(image).objectFit === 'contain' &&
+        const look = getComputedStyle(frame);
+        const sample = document.createElement('canvas');
+        sample.width = sample.height = 120;
+        const ink = sample.getContext('2d');
+        ink.drawImage(image, 0, 0, 120, 120);
+        const cornerTransparent = ink.getImageData(0, 0, 1, 1).data[3] === 0;
+        const screenOpaque = ink.getImageData(60, 60, 1, 1).data[3] === 255;
+        return look.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          look.borderTopWidth === '0px' && cornerTransparent && screenOpaque &&
           Math.abs(image.width / image.height - image.naturalWidth / image.naturalHeight) < 0.02;
-    """), "Atlas must frame the original screenshot without a mat or clipping")
+    """), "Use the actual transparent iPhone mockup, not CSS borders or a backed card")
     capture(driver, shots, "journal-atlas-mobile.png")
 
     driver.goto(base + "reference/repository-map/")
