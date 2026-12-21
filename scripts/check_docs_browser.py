@@ -289,6 +289,12 @@ def check_home(driver, base, shots):
         with HTTP.open(cover, timeout=5) as response:
             require(response.headers.get_content_type() == "image/svg+xml" and bool(response.read(256)),
                     "Opening illustration did not return an SVG")
+        require(driver.js("""
+            const logo = document.querySelector('.brand img');
+            const favicon = document.querySelector('link[rel="icon"]');
+            return logo.complete && logo.naturalWidth > 0 && logo.currentSrc === favicon.href
+                && favicon.type === 'image/svg+xml';
+        """), f"Home at {width}: header and tab must use the same local SVG icon")
         if width == 390:
             require(all(radius != "999px" for _, radius in scrollbar_style(driver)),
                     "Touch viewport must retain its native scrollbar")

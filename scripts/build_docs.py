@@ -378,7 +378,6 @@ def build(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
     (output / ".nojekyll").touch()
     shutil.copytree(SITE / "assets", output / "assets", dirs_exist_ok=True)
-    shutil.copy2(ROOT / "docs/altstore-icon.png", output / "assets/journal.png")
     shutil.copy2(ROOT / "assets/fonts/RobotoFlex.ttf", output / "assets/roboto-flex.ttf")
     search = []
     dimensions = figure_dimensions()
