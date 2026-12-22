@@ -36,6 +36,10 @@ class _HomeFocusSelector extends StatelessWidget {
     segmentKeys: {
       for (final focus in _HomeFocus.values) focus: focus.controlKey,
     },
+    segmentLabels: const {
+      _HomeFocus.tasks: 'Режим главной: Задания',
+      _HomeFocus.schedule: 'Режим главной: Расписание',
+    },
     value: value,
     onChanged: onChanged,
   );

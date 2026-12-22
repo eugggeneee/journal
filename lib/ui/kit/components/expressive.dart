@@ -16,6 +16,7 @@ class ExpressiveSwitch<T> extends StatelessWidget {
     required this.onChanged,
     this.minimumHeight = JournalLayout.touchTarget,
     this.segmentKeys = const {},
+    this.segmentLabels = const {},
   });
 
   final List<ButtonSegment<T>> segments;
@@ -23,6 +24,7 @@ class ExpressiveSwitch<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final double minimumHeight;
   final Map<T, Key> segmentKeys;
+  final Map<T, String> segmentLabels;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +95,11 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                             data: IconThemeData(color: fg, size: 18),
                             child: item.icon!,
                           ),
-                        if (item.label != null) item.label!,
+                        if (item.label != null)
+                          if (segmentLabels.containsKey(item.value))
+                            ExcludeSemantics(child: item.label!)
+                          else
+                            item.label!,
                       ],
                     );
                     return Container(
@@ -141,6 +147,7 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                 }
                 return Semantics(
                   key: segmentKeys[item.value],
+                  label: segmentLabels[item.value],
                   button: true,
                   enabled: item.enabled,
                   selected: selected,

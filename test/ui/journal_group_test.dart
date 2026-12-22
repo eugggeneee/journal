@@ -87,7 +87,7 @@ void main() {
     tester,
   ) async {
     final semanticHandle = tester.ensureSemantics();
-    addTearDown(semanticHandle.dispose);
+
     final buttonFocus = FocusNode();
     addTearDown(buttonFocus.dispose);
     var taps = 0;
@@ -140,6 +140,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(taps, 2);
+    semanticHandle.dispose();
     expect(tester.takeException(), isNull);
   });
 
