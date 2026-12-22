@@ -125,7 +125,7 @@ class _GroupSheetState extends State<GroupSheet> {
       );
     } else {
       stateKey = 'grid';
-      body = SettingsGroup(
+      body = SettingsGroup.controls(
         query.isEmpty
             ? 'Группы на сайте · ${_groups.length}'
             : 'Найдено: ${filtered.length}',

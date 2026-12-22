@@ -64,6 +64,16 @@ void main() {
             findsOneWidget,
           );
         }
+        final goalCard = find.byKey(const ValueKey('subject-goal-card'));
+        expect(tester.widget(goalCard), isA<InkWell>());
+        expect(
+          find.descendant(of: goalCard, matching: find.byType(Material)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: goalCard, matching: find.byType(CookieIcon)),
+          findsNothing,
+        );
         await tester.scrollUntilVisible(
           find.text('Все отметки'),
           240,
@@ -84,6 +94,56 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets(
+    'В истории короткая серия распределена по ширине; числа и порядок доступны',
+    (tester) async {
+      final grades = [
+        for (final (day, value) in [(1, 5), (2, 8), (3, 10)])
+          Grade(
+            id: 'point-$day',
+            value: value,
+            subject: 'Алгебра',
+            date: DateTime(2026, 1, day),
+          ),
+      ];
+      for (final brightness in Brightness.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.themeFor('auto', brightness),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 300,
+                  child: Spark(
+                    grades: grades,
+                    spread: true,
+                    height: 36,
+                    barWidth: 24,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final bars = [
+          for (final grade in grades) find.byKey(ValueKey(grade.id)),
+        ];
+        expect(
+          tester.getCenter(bars.last).dx - tester.getCenter(bars.first).dx,
+          200,
+        );
+        for (final grade in grades)
+          expect(find.text('${grade.value}'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('Отметки: 5, 8, 10')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
       }
     },
   );

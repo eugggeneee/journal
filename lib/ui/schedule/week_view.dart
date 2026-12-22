@@ -11,7 +11,7 @@ import '../../logic/schedule/schedule_service.dart';
 import '../../logic/schedule/day_rules.dart';
 import '../app/scope.dart';
 import '../kit/components/shapes.dart';
-import '../kit/components/widgets.dart' show JournalGroupRow, segmentRadius;
+import '../kit/components/widgets.dart' show segmentRadius;
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -291,12 +291,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
     final titleMotion = context.motion(Motion.short);
     return Padding(
       padding: const JournalInsets.symmetric(horizontal: 12),
-      child: Material(
-        color: journalGroupShell(cs),
-        borderRadius: BorderRadius.circular(JournalLayout.groupRadius),
-        child: Padding(
-          padding: const JournalInsets.all(JournalLayout.groupInset),
-          child: Column(
+      child: Column(
         children: [
           if (MediaQuery.sizeOf(context).width <= 420)
             Text('Листайте дни по горизонтали', style: context.tt.labelSmall),
@@ -331,7 +326,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
             ],
           ),
           Expanded(
-            child: JournalGroupRow(first: true, last: true, child: LayoutBuilder(
+            child: LayoutBuilder(
               builder: (context, box) {
                 final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
                 // Keep all seven readable/tappable on a phone. Scroll the
@@ -499,11 +494,9 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                   ),
                 );
               },
-            )),
+            ),
           ),
         ],
-      ),
-      ),
       ),
     );
   }

@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   test(
-    'оболочка и ряды различаются во всех темах, подписи читаются и в OLED',
+    'цвета карточек и отдельных панелей читаются во всех темах, включая OLED',
     () {
       double contrast(Color a, Color b) {
         final light = [a.computeLuminance(), b.computeLuminance()]..sort();
@@ -127,7 +127,27 @@ void main() {
     final outer = tester.getRect(find.byType(JournalGroup));
     final top = tester.getRect(find.byType(SegmentCard).first);
     final bottom = tester.getRect(find.byType(SegmentCard).last);
-    expect(top.left - outer.left, JournalLayout.groupInset);
+    expect(top.left, outer.left);
+    expect(top.right, outer.right);
+    final innerMaterials = find
+        .descendant(
+          of: find.byType(JournalGroup),
+          matching: find.byType(Material),
+        )
+        .evaluate()
+        .toSet();
+    final headerMaterials = find
+        .ancestor(
+          of: find.byType(JournalGroupHeading),
+          matching: find.byType(Material),
+        )
+        .evaluate()
+        .toSet();
+    expect(
+      innerMaterials.intersection(headerMaterials),
+      isEmpty,
+      reason: 'нет второй заливки за заголовком и карточками',
+    );
     expect(bottom.top - top.bottom, JournalLayout.groupGap);
     expect(tester.getRect(find.text('Параметры')).bottom, lessThan(top.top));
     expect(
@@ -143,6 +163,39 @@ void main() {
     semanticHandle.dispose();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'готовые контролы не получают второй карточки, а соседние ряды замыкаются',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: JournalGroup(
+              children: [
+                Text('Верхний'),
+                JournalGroupContent(
+                  child: SizedBox(height: 32, child: Text('Сетка')),
+                ),
+                Text('Нижний'),
+              ],
+            ),
+          ),
+        ),
+      );
+      final rows = tester.widgetList<JournalGroupRow>(
+        find.byType(JournalGroupRow),
+      );
+      expect(rows.length, 2);
+      expect(rows.every((r) => r.first && r.last), isTrue);
+      expect(
+        find.ancestor(
+          of: find.text('Сетка'),
+          matching: find.byType(JournalGroupRow),
+        ),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets(
     'много разделов остаются одним lazy-делегатом, сохраняющим ключи',
@@ -177,6 +230,8 @@ void main() {
       expect(find.byType(SliverList), findsOneWidget);
       final top = tester.getRect(find.byKey(const ValueKey('item-2')));
       final nextHeading = tester.getRect(find.byKey(const ValueKey('item-3')));
+      expect(top.left, JournalLayout.inset, reason: 'один отступ от страницы');
+      expect(find.byType(DecoratedSliver), findsNothing);
       expect(
         nextHeading.top - top.bottom,
         greaterThanOrEqualTo(JournalLayout.groupSeparation),

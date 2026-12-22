@@ -839,6 +839,11 @@ void main() {
     await tester.pumpAndSettle();
     final grid = find.byKey(const ValueKey('weekly-horizontal-grid'));
     expect(grid, findsOneWidget);
+    expect(
+      find.ancestor(of: grid, matching: find.byType(JournalGroupRow)),
+      findsNothing,
+      reason: 'Cards belong to individual lessons, not the week viewport.',
+    );
     final horizontal = tester.widget<SingleChildScrollView>(grid).controller!;
     expect(horizontal.position.maxScrollExtent, greaterThan(0));
     await tester.drag(grid, const Offset(-300, 0));

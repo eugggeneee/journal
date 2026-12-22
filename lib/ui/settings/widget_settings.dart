@@ -86,7 +86,7 @@ class WidgetSettingsPage extends StatelessWidget {
           times: store.widgetTimes,
         ),
         const SizedBox(height: 12),
-        SettingsGroup(
+        SettingsGroup.controls(
           'Цвет',
           children: [
             const ThemeColorField(forWidgets: true),

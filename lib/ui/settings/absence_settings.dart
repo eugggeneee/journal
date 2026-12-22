@@ -106,8 +106,11 @@ class AbsenceSettingsPage extends StatelessWidget {
     return SettingsScaffold(
       title: 'Пропуски',
       children: [
-        SettingsGroup('Быстрый пропуск', children: [const HoursSelector()]),
-        SettingsGroup(
+        SettingsGroup.controls(
+          'Быстрый пропуск',
+          children: [const HoursSelector()],
+        ),
+        SettingsGroup.controls(
           'Семестр',
           children: [
             Appear(
@@ -299,13 +302,15 @@ class _SemesterGradePickerState extends State<SemesterGradePicker> {
                 SettingsGroup(
                   'Какие отметки удалить?',
                   children: [
-                    const Padding(
-                      padding: JournalInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Text(
-                        'Выберите только те отметки, которые больше не нужны. Без выбора все останутся в журнале.',
+                    const JournalGroupContent(
+                      child: Padding(
+                        padding: JournalInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          'Выберите только те отметки, которые больше не нужны. Без выбора все останутся в журнале.',
+                        ),
                       ),
                     ),
                     CheckboxListTile(

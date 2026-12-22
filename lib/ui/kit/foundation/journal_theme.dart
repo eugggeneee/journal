@@ -30,7 +30,7 @@ abstract final class JournalLayout {
   static const double gutter = 16;
   static const double cardPad = 20;
   static const double groupGap = 2;
-  /// Рамка нейтрального воздуха вокруг соединённых поверхностей.
+  /// Insets for custom composed panels; ordinary groups add no inner gutter.
   static const double groupInset = 8;
   static const double groupRadius = 28;
   static const double groupRowRadius = groupRadius - groupInset;
@@ -377,8 +377,7 @@ Tone hueTone(BuildContext context, double hue) => _hueFamily(context, hue).tone;
 Color hueAccent(BuildContext context, double hue) =>
     _hueFamily(context, hue).strong ?? _hueFamily(context, hue).fg;
 
-/// Группа приподнята относительно страницы; соседние строки разделяет цвет
-/// самой оболочки, а не обводки. В OLED роли берутся из тёмной палитры.
+/// Optional independent feature surface. Regular groups are transparent.
 Color journalGroupShell(ColorScheme scheme) =>
     scheme.brightness == Brightness.light
         ? scheme.surfaceContainerLowest

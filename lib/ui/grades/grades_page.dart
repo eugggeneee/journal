@@ -489,53 +489,97 @@ class _SubjectCard extends StatelessWidget {
   }
 }
 
-/// Мини-график отметок по порядку.
+/// Компактный график в списке предметов, либо полноширинная история на странице предмета.
 class Spark extends StatelessWidget {
   const Spark({
     super.key,
     required this.grades,
     this.height = 28,
     this.barWidth = 8,
+    this.spread = false,
   });
   final List<Grade> grades;
-  final double height;
-  final double barWidth;
+  final double height, barWidth;
+  final bool spread;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: height,
+    height: spread ? null : height,
     child: LayoutBuilder(
       builder: (context, box) {
         if (grades.isEmpty) return const SizedBox.shrink();
         final capacity = (box.maxWidth / 8).floor().clamp(1, 30);
-        final window = grades.skip((grades.length - capacity).clamp(0, grades.length)).toList();
+        final window = grades
+            .skip((grades.length - capacity).clamp(0, grades.length))
+            .toList();
         final change = window.last.value - window.first.value;
-        final trend = change == 0 ? 'без изменений' : change > 0 ? 'рост на $change' : 'снижение на ${-change}';
-        final step = (box.maxWidth / window.length).clamp(0.0, barWidth + 3).toDouble();
+        final trend = change == 0
+            ? 'без изменений'
+            : change > 0
+            ? 'рост на $change'
+            : 'снижение на ${-change}';
+        final slot = box.maxWidth / window.length;
+        final step = slot.clamp(0.0, barWidth + 3).toDouble();
         final gap = step > 4 ? 3.0 : step * .25;
+        final width = spread
+            ? (slot * .72).clamp(0.0, barWidth).toDouble()
+            : step - gap;
+        // Не ужимаем цифры при увеличении шрифта. Густую серию можно прочесть
+        // в журнале ниже; экранному диктору всё равно доступны точные значения.
+        final labels =
+            spread &&
+            window.length <= 8 &&
+            slot >= MediaQuery.textScalerOf(context).scale(18) + 4;
+        Widget bar(Grade g) => AnimatedContainer(
+          key: ValueKey(g.id),
+          duration: context.motion(Motion.medium),
+          curve: Motion.effects,
+          width: width,
+          height: 4 + (height - 4) * g.value / 10,
+          margin: spread ? null : JournalInsets.only(right: gap),
+          decoration: BoxDecoration(
+            color: gradeChartFill(
+              context,
+              g.value,
+              background: journalGroupRow(context.cs),
+            ),
+            borderRadius: BorderRadius.circular(spread ? 100 : 4),
+          ),
+        );
         return Semantics(
-          label: 'Показано ${window.length} из ${grades.length}, с ${shortDate(window.first.date)} по ${shortDate(window.last.date)}, $trend',
+          label: [
+            'Показано ${window.length} из ${grades.length}, с ${shortDate(window.first.date)} по ${shortDate(window.last.date)}, $trend',
+            if (spread) 'Отметки: ${window.map((g) => g.value).join(', ')}',
+          ].join('. '),
           excludeSemantics: true,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               for (final g in window)
-                AnimatedContainer(
-                  key: ValueKey(g.id),
-                  duration: context.motion(Motion.medium),
-                  curve: Motion.effects,
-                  width: step - gap,
-                  height: 4 + (height - 4) * g.value / 10,
-                  margin: JournalInsets.only(right: gap),
-                  decoration: BoxDecoration(
-                    color: gradeChartFill(
-                      context,
-                      g.value,
-                      background: journalGroupRow(context.cs),
+                if (!spread)
+                  bar(g)
+                else
+                  Expanded(
+                    key: ValueKey('history-grade-${g.id}'),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        bar(g),
+                        if (labels) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '${g.value}',
+                            style: context.tt.labelSmall?.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: context.cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    borderRadius: BorderRadius.circular(4),
                   ),
-                ),
             ],
           ),
         );

@@ -58,7 +58,7 @@ class RecordSliver<T> extends StatelessWidget {
   final Widget? header;
   final double top;
 
-  /// Ряды одного ID должны идти подряд. Без callback оболочка одна на список.
+  /// Соседние строки одного ID соединены; смена ID добавляет внешний интервал.
   final Object? Function(T)? groupOf;
   final bool Function(T)? isGroupHeader;
 
@@ -80,8 +80,7 @@ class RecordSliver<T> extends StatelessWidget {
               lead ||
               i == 0 ||
               (group != null && group(entries[i - 1]) != group(entries[i]));
-          final shellFirst = groupFirst && (index == 0 || i != 0);
-          final shellLast =
+          final groupLast =
               index == length - 1 ||
               (!lead &&
                   group != null &&
@@ -99,44 +98,22 @@ class RecordSliver<T> extends StatelessWidget {
                   groupFirst ||
                   (i > 0 && (isGroupHeader?.call(entries[i - 1]) ?? false)),
               last:
-                  shellLast ||
+                  groupLast ||
                   (i + 1 < entries.length &&
                       (isGroupHeader?.call(entries[i + 1]) ?? false)),
               child: child,
             );
           }
-          if (group == null) return KeyedSubtree(key: key, child: row);
-          // For adjacent records, the plain edges paint a continuous shell. Only
-          // true category boundaries receive outer corners and breathing space.
-          final topRadius = shellFirst
-              ? const Radius.circular(JournalLayout.groupRadius)
-              : Radius.zero;
-          final bottomRadius = shellLast
-              ? const Radius.circular(JournalLayout.groupRadius)
-              : Radius.zero;
+          // One keyed wrapper throughout so a row can become the first row of a
+          // section without losing its focus, swipe animation or child state.
           return Padding(
             key: key,
             padding: JournalInsets.only(
-              top: shellFirst && index > 0 ? JournalLayout.groupSeparation : 0,
+              top: group != null && groupFirst && i > 0
+                  ? JournalLayout.groupSeparation
+                  : 0,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: journalGroupShell(Theme.of(context).colorScheme),
-                borderRadius: BorderRadius.vertical(
-                  top: topRadius,
-                  bottom: bottomRadius,
-                ),
-              ),
-              child: Padding(
-                padding: JournalInsets.fromLTRB(
-                  JournalLayout.groupInset,
-                  shellFirst ? JournalLayout.groupInset : 0,
-                  JournalLayout.groupInset,
-                  shellLast ? JournalLayout.groupInset : 0,
-                ),
-                child: row,
-              ),
-            ),
+            child: row,
           );
         },
         childCount: length,
@@ -153,9 +130,7 @@ class RecordSliver<T> extends StatelessWidget {
       JournalLayout.inset,
       0,
     );
-    return group == null
-        ? JournalSliverGroup(sliver: list, margin: margin)
-        : SliverPadding(padding: margin, sliver: list);
+    return JournalSliverGroup(sliver: list, margin: margin);
   }
 }
 

@@ -261,7 +261,7 @@ class _BellsPageState extends State<BellsPage> {
             const SubHeader('Звонки', subtitle: 'Время пар и перерывы'),
             Inset(
               children: [
-                SettingsGroup(
+                SettingsGroup.controls(
                   'Профиль звонков',
                   children: [
                     ExpressiveSwitch<String>(
@@ -373,7 +373,7 @@ class _BellsPageState extends State<BellsPage> {
                           ),
                         ),
                 ),
-                SettingsGroup(
+                SettingsGroup.controls(
                   'Пары',
                   trailing: nums.isEmpty ? null : pairsText(nums.length),
                   children: [

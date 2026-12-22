@@ -427,64 +427,92 @@ class _Forecast extends StatelessWidget {
     final bestCount = result.minimumTens;
     final goal = fmtAvg(target / 100);
     final maximum = fmtAvg(result.maximumAverage);
-    return HeroCard(
-      tone: options.isEmpty ? tertiaryTone(cs) : primaryTone(cs),
-      expressive: true,
-      child: Column(
+    if (options.isEmpty) {
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (options.isEmpty) ...[
-            Text(
-              'За $count ${plural(count, 'отметку', 'отметки', 'отметок')} цель $goal недостижима',
-              style: tt.titleMedium?.copyWith(color: cs.onTertiaryContainer),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              maximum == goal
-                  ? '≈ $maximum получится после округления. Точное значение ниже цели.'
-                  : 'Максимальный средний балл: ≈ $maximum.',
-              style: tt.bodyMedium?.copyWith(color: cs.onTertiaryContainer),
-            ),
-            if (!mixed && rule != GradeCalculationRule.finalOkr) ...[
-              const SizedBox(height: 4),
-              Text(
-                bestCount == null
-                    ? 'Новые текущие десятки не позволят достичь этой цели.'
-                    : 'Минимум для цели: ${gradesText(bestCount)} по 10.',
-                style: tt.bodyMedium?.copyWith(color: cs.onTertiaryContainer),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: CookieIcon(
+                  icon: Icons.flag_outlined,
+                  size: 40,
+                  bg: cs.tertiaryContainer,
+                  fg: cs.onTertiaryContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'За $count ${plural(count, 'отметку', 'отметки', 'отметок')} цель $goal недостижима',
+                  style: tt.titleMedium?.copyWith(color: cs.onSurface),
+                ),
               ),
             ],
-          ] else ...[
+          ),
+          const SizedBox(height: 8),
+          Text(
+            maximum == goal
+                ? '≈ $maximum получится после округления. Точное значение ниже цели.'
+                : 'Максимальный средний балл: ≈ $maximum.',
+            style: tt.bodyMedium?.copyWith(color: cs.onSurface),
+          ),
+          if (!mixed && rule != GradeCalculationRule.finalOkr) ...[
+            const SizedBox(height: 4),
             Text(
-              rule == GradeCalculationRule.finalOkr
-                  ? 'Для цели $goal нужна ОКР не ниже ${(target + 99) ~/ 100}'
-                  : options.length == 1
-                  ? 'Вариант для цели $goal'
-                  : 'Варианты для цели $goal',
-              style: tt.titleMedium?.copyWith(color: cs.onPrimaryContainer),
+              bestCount == null
+                  ? 'Новые текущие десятки не позволят достичь этой цели.'
+                  : 'Минимум для цели: ${gradesText(bestCount)} по 10.',
+              style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
             ),
-            const SizedBox(height: 8),
-            for (var i = 0; i < options.length; i++) ...[
-              if (i > 0) const SizedBox(height: 6),
-              _PlanRow(index: i, plan: options[i]),
-            ],
           ],
         ],
-      ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            rule == GradeCalculationRule.finalOkr
+                ? 'Для цели $goal нужна ОКР не ниже ${(target + 99) ~/ 100}'
+                : options.length == 1
+                ? 'Вариант для цели $goal'
+                : 'Варианты для цели $goal',
+            style: tt.titleMedium?.copyWith(
+              color: cs.onSurface,
+              fontWeight: JournalType.heading,
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(height: 4),
+          _PlanRow(index: i, last: i == options.length - 1, plan: options[i]),
+        ],
+      ],
     );
   }
 }
 
 class _PlanRow extends StatelessWidget {
-  const _PlanRow({required this.index, required this.plan});
+  const _PlanRow({required this.index, required this.last, required this.plan});
   final int index;
+  final bool last;
   final GradePlan plan;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
     final tt = context.tt;
-    Widget line(String label, List<({int grade, int count})> groups) {
+
+    Widget line(
+      String label,
+      List<({int grade, int count})> groups, {
+      required bool okr,
+    }) {
       final smallCount = groups.fold<int>(0, (n, g) => n + g.count) <= 5;
       final entries = [
         for (final group in groups)
@@ -494,25 +522,63 @@ class _PlanRow extends StatelessWidget {
             group,
       ];
       return Wrap(
-        spacing: 4,
+        spacing: 6,
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(
-            label,
-            style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+          Padding(
+            padding: const JournalInsets.only(right: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    okr ? Icons.assignment_outlined : Icons.short_text_rounded,
+                    size: 16,
+                    color: okr ? cs.tertiary : cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: tt.labelMedium?.copyWith(
+                      color: okr ? cs.tertiary : cs.onSurfaceVariant,
+                      fontWeight: JournalType.emphasis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           for (final mark in entries)
-            ValuePill(
-              tone: gradeTone(context, mark.grade),
-              child: Text(
-                mark.count == 1
-                    ? '${mark.grade}'
-                    : '${mark.grade} × ${mark.count}',
-                style: tt.labelLarge?.copyWith(
-                  color: gradeTone(context, mark.grade).fg,
-                ),
-              ),
+            Builder(
+              builder: (context) {
+                final tone = gradeTone(context, mark.grade);
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tone.bg,
+                    borderRadius: BorderRadius.circular(
+                      okr ? JournalLayout.shapeXs : JournalLayout.shapeXl,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const JournalInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      mark.count == 1
+                          ? '${mark.grade}'
+                          : '${mark.grade} × ${mark.count}',
+                      style: tt.labelLarge?.copyWith(
+                        color: tone.fg,
+                        fontWeight: JournalType.heading,
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
         ],
       );
@@ -521,11 +587,18 @@ class _PlanRow extends StatelessWidget {
     return DecoratedBox(
       key: ValueKey('grade-calculator-plan-$index'),
       decoration: BoxDecoration(
-        color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(JournalLayout.shapeM),
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(
+            index == 0 ? JournalLayout.shapeXl : JournalLayout.shapeS,
+          ),
+          bottom: Radius.circular(
+            last ? JournalLayout.shapeXl : JournalLayout.shapeS,
+          ),
+        ),
       ),
       child: Padding(
-        padding: const JournalInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const JournalInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -535,20 +608,50 @@ class _PlanRow extends StatelessWidget {
               spacing: 8,
               runSpacing: 4,
               children: [
-                Text(
-                  'Вариант ${index + 1}',
-                  style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExcludeSemantics(
+                      child: CookieIcon(
+                        size: 28,
+                        icon: Icons.route_outlined,
+                        bg: cs.primaryContainer,
+                        fg: cs.onPrimaryContainer,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Вариант ${index + 1}',
+                        style: tt.titleSmall?.copyWith(
+                          color: cs.onSurface,
+                          fontWeight: JournalType.heading,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  fmtApproxAvg(plan.average),
-                  semanticsLabel:
-                      'Прогноз среднего балла: примерно ${fmtAvg(plan.average)}',
-                  style: tt.titleMedium?.copyWith(color: cs.onSurface),
+                ValuePill(
+                  tone: primaryTone(cs),
+                  child: Text(
+                    fmtApproxAvg(plan.average),
+                    semanticsLabel:
+                        'Прогноз среднего балла: примерно ${fmtAvg(plan.average)}',
+                    style: tt.titleMedium?.copyWith(
+                      color: cs.onPrimaryContainer,
+                      fontWeight: JournalType.heading,
+                    ),
+                  ),
                 ),
               ],
             ),
-            if (plan.groups.isNotEmpty) line('Текущие', plan.groups),
-            if (plan.okrGroups.isNotEmpty) line('ОКР', plan.okrGroups),
+            const SizedBox(height: 8),
+            if (plan.groups.isNotEmpty)
+              line('Текущие', plan.groups, okr: false),
+            if (plan.groups.isNotEmpty && plan.okrGroups.isNotEmpty)
+              const SizedBox(height: 6),
+            if (plan.okrGroups.isNotEmpty)
+              line('ОКР', plan.okrGroups, okr: true),
           ],
         ),
       ),

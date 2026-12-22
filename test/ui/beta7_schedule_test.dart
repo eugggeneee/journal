@@ -10,6 +10,7 @@ import 'package:journal/ui/schedule/day_view.dart';
 import 'package:journal/ui/schedule/schedule_date_heading.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_card.dart';
+import 'package:journal/ui/kit/components/widgets.dart' show JournalGroupRow;
 import 'package:journal/ui/kit/sheets/sheet.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
@@ -137,6 +138,14 @@ void main() {
     expect(find.text('Выходной'), findsNothing);
     expect(find.text('Возможно, выходной'), findsNothing);
     expect(find.text('История'), findsWidgets);
+    expect(
+      find.ancestor(
+        of: find.byType(LessonCard).first,
+        matching: find.byType(JournalGroupRow),
+      ),
+      findsNothing,
+      reason: 'The minute scale must not be wrapped in another painted row.',
+    );
     expect(store.missingPublication(group, date), isNull);
   });
 
