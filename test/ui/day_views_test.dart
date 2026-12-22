@@ -353,7 +353,8 @@ void main() {
   });
 
   testWidgets('отсчёт до внутреннего перерыва, во время перерыва и после занятий', (tester) async {
-    await screen(tester, hero(now));
+    final complete = profile.withSlot(4, const BellSlot(start: 860, end: 920));
+    await screen(tester, hero(now, bells: complete));
     expect(find.text('34'), findsOneWidget);
     expect(find.text('до перерыва'), findsOneWidget);
     expect(find.text('в 12:50'), findsOneWidget);
@@ -361,7 +362,7 @@ void main() {
     await tester.tap(find.byTooltip('Свернуть карточку'));
     expect(store.settings.dayCardFolded, isTrue);
     store.setDayCardFolded(false);
-    await screen(tester, hero(DateTime(2026, 11, 18, 12, 52)), scale: 1.8);
+    await screen(tester, hero(DateTime(2026, 11, 18, 12, 52), bells: complete), scale: 1.8);
     expect(find.text('до продолжения'), findsOneWidget);
     expect(find.text('в 12:55'), findsOneWidget);
     await screen(tester, hero(DateTime(2026, 11, 18, 18)), width: 900, brightness: Brightness.light);
@@ -514,7 +515,8 @@ void main() {
   });
 
   testWidgets('во время пары быстрые действия сохраняют предмет, дату и номер пары', (tester) async {
-    await screen(tester, hero(now));
+    final complete = profile.withSlot(4, const BellSlot(start: 860, end: 920));
+    await screen(tester, hero(now, bells: complete));
     Future<void> tap(String label) async {
       await tester.ensureVisible(find.text(label).last);
       await tester.tap(find.text(label).last);
@@ -540,7 +542,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.markFor(now, 2)?.label, 'Пересдача');
     expect(store.markFor(now, 0), isNull);
-    await screen(tester, hero(DateTime(2026, 11, 18, 18)));
+    await screen(tester, hero(DateTime(2026, 11, 18, 18), bells: complete));
     expect(find.text('Пометка'), findsNothing);
     final tile = find.byKey(const ValueKey('home-day-node-3'));
     await tester.tap(tile);
@@ -1051,7 +1053,7 @@ void main() {
           fetchedAt: day,
           slots: [
             LessonSlot(
-              number: 20, // Без профиля звонков тест не зависит от текущего времени.
+              number: kMaxPairs, // Допустимая пара без звонков не зависит от текущего времени.
               entries: [LessonEntry(subject: 'Предмет $group', room: '', teacher: '')],
             ),
           ],
