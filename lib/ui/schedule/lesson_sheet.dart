@@ -276,23 +276,20 @@ class _LessonDetailsState extends State<LessonDetails> {
         ),
         PairReminder(day:date,number:slot.number),
         const FieldLabel('Пометка', top: 16),
-        Row(
-          children: [
-            Expanded(
-              child: dayMark == null
-                  ? Text(
-                      'ОКР, зачёт, практика или своя',
-                      style: context.tt.bodyMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    )
-                  : Align(
-                      alignment: Alignment.centerLeft,
-                      child: MarkPill(dayMark),
+        LayoutBuilder(
+          builder: (context, box) {
+            final summary = dayMark == null
+                ? Text(
+                    'ОКР, зачёт, практика или своя',
+                    style: context.tt.bodyMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
                     ),
-            ),
-            const SizedBox(width: 12),
-            FilledButton.tonalIcon(
+                  )
+                : Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: MarkPill(dayMark),
+                  );
+            final action = FilledButton.tonalIcon(
               style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
               icon: Icon(
                 dayMark == null
@@ -301,16 +298,31 @@ class _LessonDetailsState extends State<LessonDetails> {
                 size: 20,
               ),
               label: Text(dayMark == null ? 'Добавить' : 'Изменить'),
-              onPressed: () {
-                showMarkSheet(
-                  openAction(),
-                  date,
-                  lesson: slot.number,
-                  edit: dayMark,
-                );
-              },
-            ),
-          ],
+              onPressed: () => showMarkSheet(
+                openAction(),
+                date,
+                lesson: slot.number,
+                edit: dayMark,
+              ),
+            );
+            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            if (box.maxWidth / scale < 240) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [summary, const SizedBox(height: 8), action],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: summary),
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * .6),
+                  child: action,
+                ),
+              ],
+            );
+          },
         ),
         FieldLabel(
           'Задания',

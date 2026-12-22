@@ -67,9 +67,9 @@ Future<AppStore> _mount(
   return store;
 }
 
-Future<void> _reveal(WidgetTester tester, Finder target) async {
+Future<void> _reveal(WidgetTester tester, Finder target, {double delta = 120}) async {
   if (target.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(target, 120,
+    await tester.scrollUntilVisible(target, delta,
         scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     await tester.pumpAndSettle();
   }
@@ -270,7 +270,9 @@ void main() {
       );
       final up = arrow('Выше');
       final down = arrow('Ниже');
-      await _reveal(tester, up);
+      // This row is in the previous section. At 200% it may already be
+      // unmounted, so discover it by scrolling back toward the top.
+      await _reveal(tester, up, delta: -120);
       expect(tester.widget<IconButton>(up).onPressed, isNull);
       await _reveal(tester, down);
       expect(tester.widget<IconButton>(down).onPressed, isNotNull);
