@@ -348,14 +348,17 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
     _choosePeriod(picked.start, picked.end, followsToday: false);
   }
 
-  void _periodMenu() {
-    final current = _today;
+  List<(String, DateTime, DateTime)> _relativePeriods(DateTime current) {
     final monday = addDays(current, 1 - current.weekday);
-    final choices = <(String, DateTime, DateTime)>[
+    return [
       ('Этот день', current, current),
       ('Эта неделя', monday, addDays(monday, 6)),
       ('Следующая неделя', addDays(monday, 7), addDays(monday, 13)),
     ];
+  }
+
+  void _periodMenu() {
+    final choices = _relativePeriods(_today);
     int? selected;
     for (var i = 0; i < choices.length; i++) {
       if (sameDay(choices[i].$2, _from) && sameDay(choices[i].$3, _to))
@@ -375,11 +378,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
         if (index == 3) {
           _pickRange();
         } else {
-          _choosePeriod(
-            choices[index].$2,
-            choices[index].$3,
-            followsToday: index == 0,
-          );
+          // A sheet can stay open through Minsk midnight. Resolve relative
+          // choices on tap; explicitly picked calendar dates remain fixed.
+          final chosen = _relativePeriods(_today)[index];
+          _choosePeriod(chosen.$2, chosen.$3, followsToday: index == 0);
         }
       },
     );

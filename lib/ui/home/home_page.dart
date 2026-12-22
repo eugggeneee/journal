@@ -556,6 +556,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
             secondaryInk: calm.fg,
             markTone: Tone(calm.fg, calm.bg),
             hero: true,
+            eyebrow: 'Расписание на сегодня',
             glyph: SizedBox.square(
               dimension: 24,
               child: CircularProgressIndicator(
@@ -646,6 +647,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         key: const ValueKey('home-today-status'),
         state: st,
         hero: true,
+        eyebrow: 'Расписание на сегодня',
         ink: calm.fg,
         secondaryInk: calm.fg,
         markTone: Tone(calm.fg, calm.bg),

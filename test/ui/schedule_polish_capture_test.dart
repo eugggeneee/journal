@@ -11,6 +11,7 @@ import 'package:journal/core/dates.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
+import 'package:journal/logic/bells.dart';
 import 'package:journal/logic/schedule/schedule_parser.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
@@ -101,13 +102,23 @@ class _FixtureRepo extends ScheduleRepo {
   _FixtureRepo(AppStore store) : super(store, service: _TeacherFixture());
   @override
   Future<DayState> load(DateTime date, {bool force = false}) async {
+    if (date.weekday == DateTime.sunday)
+      return const DayState(DayStatus.dayOff);
+    if (date.weekday == DateTime.saturday)
+      return const DayState(DayStatus.notPublished);
+    final daySlots = switch (date.weekday) {
+      DateTime.monday => [subjects[0], subjects[2]],
+      DateTime.thursday => [subjects[1]],
+      DateTime.friday => [subjects[0], subjects[1]],
+      _ => subjects,
+    };
     return DayState(
       DayStatus.ok,
       schedule: DaySchedule(
         date: date,
         group: store.settings.group,
         fetchedAt: minskInstant(date, 8 * 60),
-        slots: subjects,
+        slots: daySlots,
         previousSlots: [
           const LessonSlot(
             number: 1,
@@ -152,6 +163,10 @@ void main() {
         SharedPreferences.setMockInitialValues({});
         final store = await AppStore.load();
         store.setGroup('6312');
+        store.setBellProfile(
+          kBellWeek,
+          kBellPresets.firstWhere((preset) => preset.id == 'week1').profile,
+        );
         final repo = _FixtureRepo(store);
         final controller = ScheduleController();
         final key = GlobalKey();

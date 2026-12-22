@@ -11,6 +11,7 @@ import '../../logic/bells.dart';
 import '../absences/absence_actions.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/widgets.dart';
+import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
 import '../schedule/lesson_card.dart';
@@ -20,6 +21,7 @@ import '../schedule/marks.dart';
 import '../settings/bells_page.dart';
 import 'day_bar.dart';
 import 'hero_surface.dart';
+import 'hero_reading.dart';
 
 class DayCard extends StatelessWidget {
   const DayCard({
@@ -84,7 +86,15 @@ class DayCard extends StatelessWidget {
         : slots.where((s) => s.number == clock.next).firstOrNull;
     final inLesson =
         clock.phase == DayPhase.lesson || clock.phase == DayPhase.innerBreak;
-    final focus = inLesson ? current : next;
+    final timedFocus =
+        inLesson ||
+        clock.phase == DayPhase.before ||
+        clock.phase == DayPhase.gap;
+    final focus = inLesson
+        ? current
+        : timedFocus
+        ? next
+        : null;
     final bell = current == null ? null : profile[current.number];
     final (:left, :reason) = dayCountdown(
       profile,
@@ -99,15 +109,14 @@ class DayCard extends StatelessWidget {
       DayPhase.gap =>
         gapBetween(profile, current!.number, next!.number) ?? 'Перерыв',
       DayPhase.before => 'Первая пара',
-      DayPhase.after =>
-        completeTimes ? pairsText(slots.length) : 'Без времени звонков',
-      DayPhase.none => 'Сегодня',
+      DayPhase.after => completeTimes ? 'Учебный день' : 'Без времени звонков',
+      DayPhase.none => 'Без времени звонков',
     };
     final title = clock.phase == DayPhase.after && completeTimes
         ? 'Пары закончились'
         : focus != null
         ? _title(focus)
-        : pairsText(slots.length);
+        : 'Расписание на сегодня';
     final bells = numbers.map((n) => profile[n]).whereType<BellSlot>().toList();
     final remaining = bells.where((b) => minute < b.end).length;
     final end = bells.isEmpty
@@ -126,31 +135,43 @@ class DayCard extends StatelessWidget {
     final dense = availableHeight < scale.scale(560);
     // At large type on a narrow phone, keeping the badge and chevron next
     // to the lesson name cuts the useful text column almost in half.
-    final stackedSummary =
-        width < 420 && scale.scale(1) >= 1.5 && focus != null;
-    final captionText = Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: JournalLayout.space1,
-      children: [
-        ExcludeSemantics(child: Icon(
-          switch (clock.phase) {
-            DayPhase.lesson => Icons.play_arrow_rounded,
-            DayPhase.innerBreak || DayPhase.gap => Icons.pause_rounded,
-            DayPhase.before => Icons.schedule_rounded,
-            DayPhase.after => Icons.done_rounded,
-            DayPhase.none => Icons.calendar_today_outlined,
-          },
-          color: fg, size: 16,
-        )),
-        Text(caption, style: tt.labelLarge?.copyWith(color: fg)),
-      ],
+    final stackedSummary = width < 420 && scale.scale(1) >= 1.5;
+    final captionLabel = Text(
+      caption,
+      maxLines: dense ? 1 : null,
+      overflow: dense ? TextOverflow.ellipsis : null,
+      style: tt.labelLarge?.copyWith(color: fg),
     );
+    // The badge already identifies the phase; avoid paying a second line for
+    // a decorative glyph on short phones and at accessibility type sizes.
+    final captionText = dense || stackedSummary
+        ? captionLabel
+        : Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: JournalLayout.space1,
+            children: [
+              ExcludeSemantics(
+                child: Icon(
+                  switch (clock.phase) {
+                    DayPhase.lesson => Icons.play_arrow_rounded,
+                    DayPhase.innerBreak || DayPhase.gap => Icons.pause_rounded,
+                    DayPhase.before => Icons.schedule_rounded,
+                    DayPhase.after => Icons.done_rounded,
+                    DayPhase.none => Icons.calendar_today_outlined,
+                  },
+                  color: fg,
+                  size: 16,
+                ),
+              ),
+              captionLabel,
+            ],
+          );
     final lessonText = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           title,
-          maxLines: 1,
+          maxLines: focus == null ? 3 : 1,
           overflow: TextOverflow.ellipsis,
           style: stackedSummary
               ? tt.titleLarge?.copyWith(
@@ -171,23 +192,36 @@ class DayCard extends StatelessWidget {
         ],
       ],
     );
-    final lessonBadge = focus == null
-        ? null
-        : MotionPart(
-            stage: 2,
-            role: MotionRole.badge,
-            child: CookieIcon(
-              size: 48,
-              bg: fg,
-              glyph: Text(
+    final lessonBadge = MotionPart(
+      stage: 2,
+      role: MotionRole.badge,
+      child: HomePhaseBadge(
+        tone: tone,
+        shape: switch (clock.phase) {
+          DayPhase.lesson => JournalShape.cookie,
+          DayPhase.innerBreak => JournalShape.clover,
+          DayPhase.before => JournalShape.softCookie,
+          DayPhase.gap => JournalShape.squircle,
+          DayPhase.after when completeTimes => JournalShape.sunny,
+          _ => JournalShape.squircle,
+        },
+        child: focus != null
+            ? Text(
                 '${focus.number}',
                 style: tt.headlineSmall?.copyWith(
                   color: tone.bg,
                   fontWeight: FontWeight.w900,
                 ),
+              )
+            : Icon(
+                clock.phase == DayPhase.after && completeTimes
+                    ? Icons.done_all_rounded
+                    : Icons.calendar_today_outlined,
+                color: tone.bg,
+                size: 24,
               ),
-            ),
-          );
+      ),
+    );
     final foldButton = IconButton(
       tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
       color: fg,
@@ -223,7 +257,7 @@ class DayCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        lessonBadge!,
+                        lessonBadge,
                         const SizedBox(width: JournalLayout.space2),
                         Expanded(child: captionText),
                         const SizedBox(width: 56),
@@ -245,10 +279,8 @@ class DayCard extends StatelessWidget {
                 child: openLesson(
                   Row(
                     children: [
-                      if (lessonBadge != null) ...[
-                        lessonBadge,
-                        const SizedBox(width: JournalLayout.space3),
-                      ],
+                      lessonBadge,
+                      const SizedBox(width: JournalLayout.space3),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -527,6 +559,22 @@ class DayCard extends StatelessWidget {
         ),
       ),
     );
+    final completed = clock.phase == DayPhase.after && completeTimes;
+    final untimedOverview =
+        !completeTimes &&
+        (clock.phase == DayPhase.none || clock.phase == DayPhase.after);
+    final reading = completed || untimedOverview
+        ? HomeHeroReading(
+            key: const ValueKey('home-summary-reading'),
+            tone: tone,
+            // A count is known from the timetable even with missing bells;
+            // it is the day's total, never an estimate of remaining lessons.
+            value: completed && end != null ? fmtMin(end) : '${slots.length}',
+            caption: completed
+                ? 'Последний звонок'
+                : '${plural(slots.length, 'пара', 'пары', 'пар')} в расписании',
+          )
+        : null;
     final timelineHeading = Wrap(
       alignment: WrapAlignment.spaceBetween,
       spacing: JournalLayout.space2,
@@ -541,7 +589,9 @@ class DayCard extends StatelessWidget {
         Text(
           remaining > 0
               ? 'ещё ${pairsText(remaining)} · до ${fmtMin(end ?? 0)}'
-              : 'Последний звонок в ${fmtMin(end ?? 0)}',
+              : completeTimes
+              ? pairsText(slots.length)
+              : 'Время указано не для всех пар',
           style: tt.labelLarge?.copyWith(color: fg),
         ),
       ],
@@ -686,6 +736,16 @@ class DayCard extends StatelessWidget {
                   summary,
                   countdown(),
                 ],
+                if (reading != null)
+                  _DayReveal(
+                    amount: open,
+                    child: Padding(
+                      padding: const JournalInsets.only(
+                        top: JournalLayout.space3,
+                      ),
+                      child: reading,
+                    ),
+                  ),
                 if (end != null) ...[
                   SizedBox(
                     height: constrainedVertically

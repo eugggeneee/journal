@@ -10,6 +10,7 @@ import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../schedule/marks.dart';
 import 'hero_surface.dart';
+import 'hero_reading.dart';
 
 /// Выходной использует тот же герой, что и учебный день на главной.
 /// Следующий день и итоги недели остаются доступны под основной карточкой.
@@ -94,36 +95,33 @@ class HomeRestHero extends StatelessWidget {
                   final compactWidth =
                       box.maxWidth <
                       MediaQuery.textScalerOf(context).scale(240);
-                  final badge = Container(
-                    width: 52,
-                    height: 52,
-                    alignment: Alignment.center,
-                    decoration: ShapeDecoration(
-                      color: tone.fg,
-                      shape: expressiveShape(
-                        reason == null
-                            ? JournalShape.clover
-                            : JournalShape.softCookie,
-                      ),
-                    ),
+                  final badge = HomePhaseBadge(
+                    tone: tone,
+                    shape: reason == null
+                        ? JournalShape.clover
+                        : JournalShape.softCookie,
                     child: Icon(
                       reason == null
                           ? Icons.wb_sunny_outlined
                           : Icons.event_outlined,
                       color: tone.bg,
-                      size: 26,
+                      size: 24,
                     ),
                   );
                   final title = Semantics(
                     header: true,
                     child: Text(
                       reason == null ? 'Выходной' : 'Возможно, выходной',
-                      style: tt.headlineMedium?.copyWith(color: tone.fg),
+                      style: tt.headlineMedium?.copyWith(
+                        color: tone.fg,
+                        height: 1.1,
+                        fontWeight: JournalType.heading,
+                      ),
                     ),
                   );
                   final caption = Text(
                     _caption,
-                    style: tt.labelMedium?.copyWith(color: tone.fg),
+                    style: tt.labelLarge?.copyWith(color: tone.fg),
                   );
                   final control = IconButton(
                     tooltip: folded
@@ -177,35 +175,19 @@ class HomeRestHero extends StatelessWidget {
               ),
               if (!folded) ...[
                 const SizedBox(height: JournalLayout.space3),
-                if (reason == null)
-                  Row(
-                    children: [
-                      Text(
-                        '0',
-                        style: JournalType.countdown.copyWith(
-                          color: tone.fg,
-                          fontSize: 88,
-                        ),
-                        textScaler: TextScaler.noScaling,
-                      ),
-                      const SizedBox(width: JournalLayout.space3),
-                      Expanded(
-                        child: Text(
-                          'пар\nсегодня занятий нет',
-                          style: tt.titleMedium?.copyWith(color: tone.fg),
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Text(
-                    showNote && note != null
-                        ? note!
-                        : reason == RestReason.possible
-                        ? 'После 16:00 по Минску проверьте расписание ещё раз.'
-                        : 'Если колледж опубликует пары, они появятся здесь после обновления.',
-                    style: tt.bodyMedium?.copyWith(color: tone.fg),
-                  ),
+                HomeHeroReading(
+                  key: const ValueKey('home-rest-reading'),
+                  tone: tone,
+                  motif: HomeHeroMotif.horizon,
+                  value: reason == null ? '0' : null,
+                  caption: reason == null
+                      ? 'пар\nсегодня занятий нет'
+                      : showNote && note != null
+                      ? note!
+                      : reason == RestReason.possible
+                      ? 'После 16:00 по Минску проверьте расписание ещё раз.'
+                      : 'Если колледж опубликует пары, они появятся здесь после обновления.',
+                ),
                 if (reason == null && showNote && note != null)
                   Text(note!, style: tt.bodySmall?.copyWith(color: tone.fg)),
               ],

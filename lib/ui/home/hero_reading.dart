@@ -1,0 +1,179 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../kit/foundation/journal_theme.dart';
+import '../kit/components/shapes.dart';
+
+/// The focal point between a phase heading and the metrics strip. Only verified
+/// quantities use the Journal numeral; a missing timetable gets an illustration.
+class HomeHeroReading extends StatelessWidget {
+  const HomeHeroReading({
+    super.key,
+    required this.tone,
+    required this.caption,
+    this.value,
+    this.motif = HomeHeroMotif.planner,
+  });
+  final Tone tone;
+  final String caption;
+  final String? value;
+  final HomeHeroMotif motif;
+
+  @override
+  Widget build(BuildContext context) {
+    final figure = value == null
+        ? ExcludeSemantics(
+            child: CustomPaint(
+              size: const Size(114, 94),
+              painter: _PaperEmblem(tone, motif),
+            ),
+          )
+        : Text(
+            value!,
+            textScaler: TextScaler.noScaling,
+            style: TextStyle(
+              fontFamily: 'JournalTimerDigits',
+              fontSize: 106,
+              height: 1,
+              letterSpacing: -2,
+              color: tone.fg,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          );
+    final annotation = Text(
+      caption,
+      style: context.tt.titleMedium?.copyWith(
+        color: tone.fg,
+        height: 1.24,
+        fontWeight: JournalType.emphasis,
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scaler = MediaQuery.textScalerOf(context);
+        // On narrow phones the explanation gets its own line at large type.
+        if (box.maxWidth < scaler.scale(218)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: box.maxWidth,
+                  maxHeight: 76,
+                ),
+                child: FittedBox(fit: BoxFit.scaleDown, child: figure),
+              ),
+              const SizedBox(height: JournalLayout.space2),
+              annotation,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Flexible(
+              flex: value != null && value!.contains(':') ? 6 : 4,
+              fit: FlexFit.loose,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: figure,
+              ),
+            ),
+            const SizedBox(width: JournalLayout.space3),
+            Expanded(flex: 5, child: annotation),
+          ],
+        );
+      },
+    );
+  }
+}
+
+enum HomeHeroMotif { planner, horizon, disconnected }
+
+/// A single cut-paper leaf, drawn in the same foreground and offset edge as
+/// the timer numerals. Its grid, horizon or interrupted stroke signals the
+/// state without a second panel, an invented number or weather information.
+class _PaperEmblem extends CustomPainter {
+  const _PaperEmblem(this.tone, this.motif);
+  final Tone tone;
+  final HomeHeroMotif motif;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 114, size.height / 94);
+    final body = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(13, 11, 80, 65),
+      const Radius.circular(15),
+    );
+    final front = Paint()..color = tone.fg;
+    final shadow = Paint()
+      ..color = Color.alphaBlend(tone.fg.withValues(alpha: .28), tone.bg);
+    final ink = Paint()..color = tone.bg;
+    final pen = Paint()
+      ..color = tone.bg
+      ..strokeWidth = 3.2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.translate(55, 45);
+    canvas.rotate(-.11);
+    canvas.translate(-55, -45);
+    canvas.drawRRect(body.shift(const Offset(6, 8)), shadow);
+    canvas.drawRRect(body, front);
+    canvas.drawLine(const Offset(14, 30), const Offset(92, 30), pen);
+    for (final x in [32.0, 72.0]) {
+      canvas.drawCircle(Offset(x, 20.5), 3.8, ink);
+      canvas.drawLine(Offset(x, 10), Offset(x, 20.5), pen);
+    }
+    switch (motif) {
+      case HomeHeroMotif.horizon:
+        canvas.drawArc(
+          const Rect.fromLTWH(40, 43, 26, 26),
+          3.141593,
+          3.141593,
+          false,
+          pen,
+        );
+        canvas.drawLine(const Offset(30, 56), const Offset(77, 56), pen);
+        canvas.drawLine(const Offset(43, 62), const Offset(64, 62), pen);
+        canvas.drawLine(const Offset(53, 35), const Offset(53, 38), pen);
+        canvas.drawLine(const Offset(35, 40), const Offset(38, 43), pen);
+        canvas.drawLine(const Offset(69, 43), const Offset(72, 40), pen);
+      case HomeHeroMotif.planner:
+        for (final x in [35.0, 53.0, 71.0]) {
+          canvas.drawCircle(Offset(x, 46), 4.1, ink);
+        }
+        canvas.drawLine(const Offset(35, 58), const Offset(53, 58), pen);
+      case HomeHeroMotif.disconnected:
+        canvas.drawLine(const Offset(28, 57), const Offset(42, 57), pen);
+        canvas.drawLine(const Offset(63, 45), const Offset(77, 45), pen);
+        canvas.drawLine(const Offset(56, 38), const Offset(47, 63), pen);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PaperEmblem old) =>
+      old.motif != motif || old.tone.fg != tone.fg || old.tone.bg != tone.bg;
+}
+
+/// Same optical footprint across phases; silhouette changes, layout does not.
+class HomePhaseBadge extends StatelessWidget {
+  const HomePhaseBadge({
+    super.key,
+    required this.tone,
+    required this.shape,
+    required this.child,
+  });
+  final Tone tone;
+  final JournalShape shape;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 48,
+    height: 48,
+    alignment: Alignment.center,
+    decoration: ShapeDecoration(shape: expressiveShape(shape), color: tone.fg),
+    child: child,
+  );
+}

@@ -238,11 +238,11 @@ void main() {
       await shot('$brightness/teacher-schedule-range');
       nav().pop();
       await settle();
-      await tester.tap(find.byWidgetPredicate((w) =>
-        w is FilledButton && w.child is Text &&
-        [...teachers, 'Выбрать преподавателя'].contains((w.child as Text).data),
-      ).first);
+      final teacherPicker = find.byKey(const ValueKey('teacher-picker')).hitTestable();
+      expect(teacherPicker, findsOneWidget);
+      await tester.tap(teacherPicker);
       await settle();
+      expect(find.text('Чьи занятия показывать'), findsOneWidget);
       await shot('$brightness/teacher-schedule-picker');
       nav().pop();
       await settle();

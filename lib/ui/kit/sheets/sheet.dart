@@ -156,6 +156,8 @@ class _SheetScaffoldState extends State<SheetScaffold> {
     // а последний пункт останавливается над ним.
     final tail = keyboard > 0 ? 0.0 : safe;
     final hasFooter = footer != null;
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final compactTitle = textScale >= 1.6 && size.width / textScale < 230;
     Widget heading({bool compact = false, bool preserveSubtitle = false}) =>
         Padding(
           padding: compact
@@ -163,7 +165,9 @@ class _SheetScaffoldState extends State<SheetScaffold> {
               : JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
           child: Row(
             children: [
-              if (leading != null && !compact) ...[
+              // При крупном тексте значок не отнимает ширину у названия.
+              // Действие справа и пояснение остаются доступны.
+              if (leading != null && !compact && !compactTitle) ...[
                 leading,
                 const SizedBox(width: 14),
               ],
@@ -176,7 +180,7 @@ class _SheetScaffoldState extends State<SheetScaffold> {
                       header: true,
                       child: Text(
                         title,
-                        style: compact
+                        style: compact || compactTitle
                             ? context.tt.titleMedium
                             : context.tt.headlineMedium,
                       ),

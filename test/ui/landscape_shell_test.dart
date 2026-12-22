@@ -192,6 +192,43 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('крупный шрифт: компактное добавление не перекрывает пол-экрана', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      platform: TargetPlatform.android,
+      dark: true,
+      scale: 2,
+      padding: const FakeViewPadding(),
+    );
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    for (final (tab, id, label, action) in [
+      (2, 'fab-grade', 'Отметка', 'Добавить отметку'),
+      (3, 'fab-absence', 'Пропуск', 'Добавить пропуск'),
+    ]) {
+      await tester.tap(find.byType(NavigationDestination).at(tab));
+      await tester.pumpAndSettle();
+      final fab = _key(id);
+      expect(tester.getSize(fab), const Size(56, 56));
+      expect(find.byTooltip(action), findsOneWidget);
+      expect(fab.hitTestable(), findsOneWidget);
+      await tester.tap(fab);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      tester.platformDispatcher.textScaleFactorTestValue = 1;
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: fab, matching: find.text(label)), findsOneWidget);
+      expect(tester.getSize(fab).width, greaterThan(56));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (platform, dark) in [
     (TargetPlatform.iOS, false),
     (TargetPlatform.android, true),

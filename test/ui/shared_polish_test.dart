@@ -18,7 +18,7 @@ void main() {
   final captureDir = Platform.environment['JOURNAL_SHARED_CAPTURES'];
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    if (captureDir == null) return;
+
     for (final (family, path) in [
       ('RobotoFlex', 'assets/fonts/RobotoFlex.ttf'),
       ('JournalTimerDigits', 'assets/fonts/JournalTimerDigits-Regular.ttf'),
@@ -98,6 +98,93 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Длинный заголовок сохраняет слово и крупный шрифт', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.themeFor('default', Brightness.light),
+        builder: (context, navigator) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(2)),
+          child: navigator!,
+        ),
+        home: const Scaffold(
+          body: SheetScaffold(
+            title: 'Автозаполнение',
+            subtitle: 'Звонки',
+            leading: Icon(Icons.auto_fix_high_rounded),
+            children: [Text('Пара')],
+          ),
+        ),
+      ),
+    );
+    final label = find.text('Автозаполнение');
+    final p = tester.renderObject<RenderParagraph>(label);
+    final boxes = p.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 14),
+    );
+    expect(boxes.map((box) => box.top).toSet(), hasLength(1));
+    expect(p.textScaler.scale(16), 32);
+    expect(find.text('Звонки'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Поиск сохраняет поле, результат и действия над клавиатурой', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    addTearDown(tester.view.reset);
+    var choice = -1;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.themeFor('default', Brightness.light),
+        builder: (context, navigator) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(2),
+            disableAnimations: true,
+          ),
+          child: navigator!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showSelectSheet<int>(
+                context,
+                title: 'Отметки для прогноза',
+                subtitle: 'Выберите предмет, чтобы рассчитать средний балл',
+                options: [
+                  for (var i = 0; i < 10; i++)
+                    MenuOption(i, 'Предмет $i', section: i < 5 ? 'А' : 'Б'),
+                ],
+                onSelected: (value) => choice = value,
+              ),
+              child: const Text('Выбрать'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Выбрать'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TextField));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+    await tester.enterText(find.byType(TextField), 'Предмет 7');
+    await tester.pumpAndSettle();
+    final tile = tester.widget<OptionTile>(find.byType(OptionTile));
+    expect((tile.first, tile.last), (true, true));
+    expect(tester.getRect(find.byType(EdgeFade)).height, greaterThan(40));
+    expect(tester.getRect(find.byType(TextField)).bottom, lessThan(318));
+    expect(tester.takeException(), isNull);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(choice, 7);
+  });
 
   for (final (name, brightness, size, scale) in [
     ('light', Brightness.light, const Size(393, 852), 1.0),

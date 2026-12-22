@@ -305,6 +305,53 @@ void main() {
     });
   }
 
+  for (final (width, scale, theme) in [
+    (402.0, 1.0, Brightness.light),
+    (320.0, 2.0, Brightness.dark),
+  ]) {
+    testWidgets('единый большой герой: фазы дня, звонки и возрастание текста $width', (tester) async {
+      final store = await _fixture(seedSchedule:false);
+      addTearDown(store.dispose);
+    const timed = BellProfile(slots: {
+      1: BellSlot(start: 500, end: 600, breakStart: 545, breakEnd: 555),
+      2: BellSlot(start: 610, end: 710),
+    });
+    const lessons = [
+      LessonSlot(number: 1, entries: [LessonEntry(subject:'Бухгалтерский учёт', room:'401', teacher:'А. Тестова')]),
+      LessonSlot(number: 2, entries: [LessonEntry(subject:'Экономика', room:'215', teacher:'В. Иванов')]),
+    ];
+      for (final (minute,profile,heading,readout) in [
+        (480,timed,'Первая пара',null),
+        (525,timed,'Идёт сейчас',null),
+        (550,timed,'Перерыв внутри пары',null),
+        (605,timed,'Перерыв 10 мин',null),
+        (720,timed,'Пары закончились','11:50'),
+        (720,const BellProfile(slots:{}),'Без времени звонков','2'),
+        (720,const BellProfile(slots:{1:BellSlot(start:500,end:600)}),'Без времени звонков','2'),
+      ]) {
+        await tester.pumpWidget(MaterialApp(
+          theme: AppTheme.themeFor('default',theme),
+          builder:(ctx,child)=>MediaQuery(data:MediaQuery.of(ctx).copyWith(textScaler:TextScaler.linear(scale),disableAnimations:true),child:child!),
+          home:Scaffold(body:Align(alignment:Alignment.topLeft,child:SizedBox(width:width,child:SingleChildScrollView(child:DayCard(
+            viewportHeight:874, now:DateTime(2026,12,22,0,minute), slots:lessons, profile:profile,store:store,
+            header:(_,_)=>const Text('Вторник, 22 декабря'),onOpenDay:(){},
+          ))))),
+        ));
+        await tester.pumpAndSettle();
+        expect(find.text(heading), findsOneWidget);
+        final metric=find.byKey(const ValueKey('home-summary-reading'));
+        expect(metric,readout == null ? findsNothing : findsOneWidget);
+        if (readout != null) {
+          expect(tester.widget<Text>(find.descendant(of:metric, matching:find.text(readout))).style?.fontFamily,'JournalTimerDigits');
+          expect(find.byKey(const ValueKey('home-timer-clock')),findsNothing);
+        } else {
+          expect(find.byKey(const ValueKey('home-timer-clock')),findsOneWidget);
+        }
+        expect(tester.takeException(),isNull);
+      }
+    });
+  }
+
   for (final (label, state, publishedEmpty, message) in const [
     (
       'нет публикации',

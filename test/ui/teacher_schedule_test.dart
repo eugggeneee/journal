@@ -280,6 +280,29 @@ void main() {
     },
   );
 
+  for (final (label, expected) in const [
+    ('Этот день', 'Сегодня · 21 декабря'),
+    ('Эта неделя', 'Эта неделя · 21 декабря – 27 декабря'),
+    ('Следующая неделя', 'Следующая неделя · 28 декабря – 3 января'),
+  ]) {
+    testWidgets(
+      'меню открыто с воскресенья: $label вычисляется на момент выбора',
+      (tester) async {
+        var now = DateTime.utc(2026, 12, 20, 20, 59, 50);
+        await pumpPage(tester, now: () => now);
+        expect(find.text('Сегодня · 20 декабря'), findsOneWidget);
+        await tester.tap(find.byTooltip('Выбрать период'));
+        await tester.pumpAndSettle();
+        now = DateTime.utc(2026, 12, 20, 21, 0, 5);
+        await tester.pump(const Duration(seconds: 15));
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.text(expected), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('пустой период не просит выбрать недоступного преподавателя', (
     tester,
   ) async {

@@ -355,7 +355,7 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
       title: widget.title,
       subtitle: widget.subtitle,
       leading: widget.leading,
-      adaptiveChrome: widget.adaptiveChrome,
+      adaptiveChrome: widget.adaptiveChrome || searchable,
       fill: fill,
       footer: footerAction == null
           ? null

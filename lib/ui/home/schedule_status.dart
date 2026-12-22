@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
+import 'hero_reading.dart';
 
 /// Одна композиция для состояний расписания. Родитель сохраняет собственную
 /// поверхность и скругления; знак и текст не создают вложенную карточку.
@@ -72,7 +73,7 @@ class HomeScheduleStatus extends StatelessWidget {
       header: true,
       child: Text(
         title,
-        style: (hero ? type.headlineSmall : type.titleLarge)?.copyWith(
+        style: (hero ? type.headlineMedium : type.titleLarge)?.copyWith(
           color: ink,
           fontWeight: JournalType.heading,
           height: 1.15,
@@ -84,6 +85,63 @@ class HomeScheduleStatus extends StatelessWidget {
         // При крупном тексте сохраняем ширину заголовка; не уменьшаем шрифт.
         final stacked =
             box.maxWidth < MediaQuery.textScalerOf(context).scale(240);
+        if (hero) {
+          final titleBlock = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (label != null) ...[
+                label,
+                const SizedBox(height: JournalLayout.space1),
+              ],
+              heading,
+            ],
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!stacked)
+                Row(
+                  children: [
+                    badge,
+                    const SizedBox(width: JournalLayout.space3),
+                    Expanded(child: titleBlock),
+                  ],
+                )
+              else ...[
+                Row(
+                  children: [
+                    badge,
+                    if (label != null) ...[
+                      const SizedBox(width: JournalLayout.space3),
+                      Expanded(child: label),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: JournalLayout.space2),
+                heading,
+              ],
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: JournalLayout.space3),
+                HomeHeroReading(
+                  tone: Tone(markTone.fg, markTone.bg),
+                  caption: details.join('\n'),
+                  motif:
+                      state?.status == DayStatus.offline ||
+                          state?.status == DayStatus.error
+                      ? HomeHeroMotif.disconnected
+                      : HomeHeroMotif.planner,
+                ),
+              ],
+              if (action != null) ...[
+                const SizedBox(height: JournalLayout.space3),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: action,
+                ),
+              ],
+            ],
+          );
+        }
         final copy = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

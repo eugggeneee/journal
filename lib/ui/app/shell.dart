@@ -284,36 +284,53 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   Widget _fab(BuildContext context) {
+    late final String id;
+    late final String label;
+    late final String action;
+    late final VoidCallback open;
     switch (_tab) {
       case 2:
-        if (StoreScope.of(context).grades.isEmpty)
-          return const SizedBox.shrink();
-        return FloatingActionButton.extended(
-          key: const ValueKey('fab-grade'),
-          heroTag: null,
-          onPressed: () {
-            Haptics.selection();
-            showGradeSheet(context);
-          },
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Отметка'),
-        );
+        if (StoreScope.of(context).grades.isEmpty) return const SizedBox.shrink();
+        id = 'fab-grade';
+        label = 'Отметка';
+        action = 'Добавить отметку';
+        open = () => showGradeSheet(context);
       case 3:
-        if (StoreScope.of(context).absences.isEmpty)
-          return const SizedBox.shrink();
-        return FloatingActionButton.extended(
-          key: const ValueKey('fab-absence'),
-          heroTag: null,
-          onPressed: () {
-            Haptics.selection();
-            showAbsenceSheet(context);
-          },
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Пропуск'),
-        );
+        if (StoreScope.of(context).absences.isEmpty) return const SizedBox.shrink();
+        id = 'fab-absence';
+        label = 'Пропуск';
+        action = 'Добавить пропуск';
+        open = () => showAbsenceSheet(context);
       default:
         return const SizedBox.shrink(key: ValueKey('fab-none'));
     }
+    void add() {
+      Haptics.selection();
+      open();
+    }
+
+    final width = MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    const icon = Icon(Icons.add_rounded);
+    if (scale >= 1.6 && width / scale < 230) {
+      // Не перекрываем фильтры длинной плавающей плашкой; назначение
+      // остаётся в подсказке и доступно экранному диктору.
+      return FloatingActionButton(
+        key: ValueKey(id),
+        heroTag: null,
+        tooltip: action,
+        onPressed: add,
+        child: icon,
+      );
+    }
+    return FloatingActionButton.extended(
+      key: ValueKey(id),
+      heroTag: null,
+      onPressed: add,
+      icon: icon,
+      label: Text(label),
+    );
   }
 
   double _navLabelScaleCeiling(BuildContext context) {
