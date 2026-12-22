@@ -106,6 +106,8 @@ Future<void> _mount(
   Size size = const Size(402, 980),
   double textScale = 1,
   Brightness brightness = Brightness.light,
+  TargetPlatform platform = TargetPlatform.android,
+  FakeViewPadding safePadding = FakeViewPadding.zero,
   DayState missing = const DayState(DayStatus.notPublished),
   ScheduleRepo? repo,
   ValueChanged<int>? onTab,
@@ -113,13 +115,15 @@ Future<void> _mount(
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
+  tester.view.padding = safePadding;
+  tester.view.viewPadding = safePadding;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.themeFor(
         'default',
         brightness,
-      ).copyWith(platform: TargetPlatform.android),
+      ).copyWith(platform: platform),
       builder: (context, navigator) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
@@ -181,6 +185,77 @@ Future<void> _selectSchedule(WidgetTester tester) async {
 }
 
 void main() {
+  for (final (platform, size, insets) in const [
+    (TargetPlatform.iOS, Size(402, 874), FakeViewPadding(top: 59, bottom: 34)),
+    (TargetPlatform.android, Size(412, 915), FakeViewPadding(top: 26)),
+    (TargetPlatform.iOS, Size(874, 402), FakeViewPadding(left: 59, right: 59)),
+    (TargetPlatform.android, Size(915, 412), FakeViewPadding(top: 24)),
+  ]) {
+    testWidgets('pull from screen edge on ${platform.name}, $size', (
+      tester,
+    ) async {
+      final store = await _fixture(seedSchedule: false);
+      addTearDown(store.dispose);
+      final request = Completer<DayState>();
+      const state = DayState(DayStatus.notPublished);
+      final repo = _ControlledRepo(
+        store,
+        (_, _, force) => force ? request.future : Future.value(state),
+      );
+      await _mount(
+        tester,
+        store,
+        repo: repo,
+        platform: platform,
+        size: size,
+        safePadding: insets,
+      );
+
+      final pane = find.byKey(_primary);
+      final bounds = tester.getRect(pane);
+      final gesture = await tester.startGesture(
+        Offset(bounds.center.dx, bounds.top + insets.top + 100),
+      );
+      final spinner = find.descendant(
+        of: pane,
+        matching: find.byType(RefreshProgressIndicator),
+      );
+      final reveal = find
+          .ancestor(of: spinner, matching: find.byType(SizeTransition))
+          .first;
+      var sawEdge = false;
+      for (var i = 0; i < 36; i++) {
+        await gesture.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+        if (spinner.evaluate().isEmpty) continue;
+        final clip = tester.getRect(reveal);
+        final circle = tester.getRect(spinner);
+        // Inspect the actual animated clip, not just constructor parameters.
+        expect(clip.top, bounds.top);
+        expect(circle.center.dx, closeTo(bounds.center.dx, .01));
+        if (circle.top < bounds.top && circle.bottom > bounds.top)
+          sawEdge = true;
+      }
+      expect(
+        sawEdge,
+        isTrue,
+        reason: 'Spinner must emerge from the screen edge',
+      );
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(repo.calls.where((call) => call.$3), hasLength(1));
+      expect(
+        tester.getRect(spinner).top,
+        closeTo(bounds.top + insets.top + 40, .1),
+      );
+      request.complete(state);
+      await tester.pumpAndSettle();
+      expect(spinner, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (label, state, publishedEmpty, message) in const [
     (
       'нет публикации',

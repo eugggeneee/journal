@@ -398,8 +398,37 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
             );
           }
 
+          final topInset = MediaQuery.paddingOf(context).top;
+          Widget withStatusBarScrim(Widget child) {
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                child,
+                if (topInset > 0)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: topInset,
+                    child: IgnorePointer(
+                      child: AnimatedBuilder(
+                        animation: _scroll,
+                        child: ColoredBox(color: bodyColor),
+                        builder: (_, scrim) =>
+                            _scroll.hasClients && _scroll.offset > 0
+                            ? scrim!
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          }
+
           final primary = RefreshIndicator(
-            edgeOffset: MediaQuery.paddingOf(context).top,
+            // Reveal at the physical top; only the resting position needs to
+            // clear the status bar. edgeOffset would clip the entire reveal.
+            displacement: topInset + 40,
             onRefresh: () async {
               final preview = _tomorrow.currentState;
               await Future.wait([
@@ -407,35 +436,37 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                 if (preview != null) preview.load(force: true),
               ]);
             },
-            child: CustomScrollView(
-              // A single primary scroll state survives rotation. The
-              // secondary pane never adopts this controller.
-              controller: _scroll,
-              physics: physics,
-              slivers: [
-                SliverToBoxAdapter(
-                  child: ColoredBox(
-                    color: bodyColor,
-                    child: ValueListenableBuilder<DateTime>(
-                      valueListenable: _clock,
-                      builder: (context, now, _) =>
-                          _hero(context, store, day, now, viewport.maxHeight),
-                    ),
-                  ),
-                ),
-                if (!split) sectionsSliver(),
-                if (split)
+            child: withStatusBarScrim(
+              CustomScrollView(
+                // A single primary scroll state survives rotation. The
+                // secondary pane never adopts this controller.
+                controller: _scroll,
+                physics: physics,
+                slivers: [
                   SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: MediaQuery.paddingOf(context).bottom + 8,
+                    child: ColoredBox(
+                      color: bodyColor,
+                      child: ValueListenableBuilder<DateTime>(
+                        valueListenable: _clock,
+                        builder: (context, now, _) =>
+                            _hero(context, store, day, now, viewport.maxHeight),
+                      ),
                     ),
                   ),
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  fillOverscroll: true,
-                  child: ColoredBox(color: bodyColor),
-                ),
-              ],
+                  if (!split) sectionsSliver(),
+                  if (split)
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: MediaQuery.paddingOf(context).bottom + 8,
+                      ),
+                    ),
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    fillOverscroll: true,
+                    child: ColoredBox(color: bodyColor),
+                  ),
+                ],
+              ),
             ),
           );
           return AnimatedBuilder(
@@ -445,18 +476,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
               final background = pulling ? heroColor : bodyColor;
               return AnnotatedRegion<SystemUiOverlayStyle>(
                 value: overlayForSurface(background),
-                child: ColoredBox(
-                  color: background,
-                  child: Stack(fit: StackFit.expand, children: [
-                    if (child != null) child,
-                    if (_scroll.hasClients && _scroll.offset > 0 && MediaQuery.paddingOf(context).top > 0)
-                      Positioned(
-                        top: 0, left: 0, right: 0,
-                        height: MediaQuery.paddingOf(context).top,
-                        child: IgnorePointer(child: ColoredBox(color: background)),
-                      ),
-                  ]),
-                ),
+                child: ColoredBox(color: background, child: child),
               );
             },
             child: ScrollConfiguration(
@@ -478,13 +498,15 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                     Expanded(
                       key: const ValueKey('home-overview-pane'),
                       flex: 9,
-                      child: ColoredBox(
-                        color: bodyColor,
-                        child: CustomScrollView(
-                          key: const PageStorageKey('home-secondary-scroll'),
-                          primary: false,
-                          physics: physics,
-                          slivers: [sectionsSliver()],
+                      child: withStatusBarScrim(
+                        ColoredBox(
+                          color: bodyColor,
+                          child: CustomScrollView(
+                            key: const PageStorageKey('home-secondary-scroll'),
+                            primary: false,
+                            physics: physics,
+                            slivers: [sectionsSliver()],
+                          ),
                         ),
                       ),
                     ),
