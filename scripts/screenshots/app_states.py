@@ -115,6 +115,14 @@ def inject(source:str,app:Path)->str:
         source=once(source,"final now = journalNow();","final now = minskClock(journalNow());")
         source=once(source,"journalNow().hour*60+journalNow().minute",
                     "minskClock(journalNow()).hour*60+minskClock(journalNow()).minute")
+    hero_reading = app/"lib/ui/home/hero_reading.dart"
+    if hero_reading.is_file():
+        source=once(source,"await checkShot('home-no-bells',find.text('Сегодня'));",
+                    "await checkShot('home-no-bells',find.text('Расписание на сегодня'));")
+    focus = app/"lib/ui/home/home_focus.dart"
+    if focus.is_file() and "icon: Icon(" in focus.read_text():
+        source=once(source,"matching: find.byType(Icon)), findsNothing,\n              reason: '$id uses a text-only selector');",
+                    "matching: find.byType(Icon)), findsWidgets,\n              reason: '$id uses the iconic segmented selector');")
     presentation = app/"lib/ui/schedule/day_presentation.dart"
     if ((presentation.is_file() and "Возможно, выходной" in presentation.read_text())
             or "title: inferred ? 'Возможно, выходной'" in (app/"lib/ui/schedule/day_view.dart").read_text()):

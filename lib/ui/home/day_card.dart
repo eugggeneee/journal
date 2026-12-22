@@ -131,7 +131,20 @@ class DayCard extends StatelessWidget {
       height: 1.1,
       fontWeight: JournalType.heading,
     );
-    final place = focus != null ? _place(focus) : '';
+    // A real subject remains useful even when its bells are missing. It is
+    // listed as timetable content, never labelled as current or upcoming.
+    final untimedSubject =
+        !completeTimes &&
+            (clock.phase == DayPhase.none || clock.phase == DayPhase.after)
+        ? (slots.where((slot) => profile[slot.number] == null).toList()
+                ..sort((a, b) => a.number.compareTo(b.number)))
+              .firstOrNull
+        : null;
+    final place = focus != null
+        ? _place(focus)
+        : untimedSubject != null
+        ? _title(untimedSubject)
+        : '';
     final dense = availableHeight < scale.scale(560);
     // At large type on a narrow phone, keeping the badge and chevron next
     // to the lesson name cuts the useful text column almost in half.
@@ -240,9 +253,11 @@ class DayCard extends StatelessWidget {
       },
     );
     Widget openLesson(Widget child) => InkWell(
-      onTap: focus == null
-          ? onOpenDay
-          : () => showLessonSheet(context, now, focus),
+      onTap: focus != null
+          ? () => showLessonSheet(context, now, focus)
+          : untimedSubject != null
+          ? () => showLessonSheet(context, now, untimedSubject)
+          : onOpenDay,
       borderRadius: BorderRadius.circular(12),
       child: child,
     );
