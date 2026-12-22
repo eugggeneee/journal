@@ -128,6 +128,7 @@ class _GradesPageState extends State<GradesPage> {
         header: SectionHeader(
           'Предметы',
           trailing: subjectsText(rows.entries.length),
+          top: 0,
         ),
         itemBuilder: (_, i, subject, key) => Reveal(
           key: key,
@@ -170,12 +171,14 @@ class _GradesPageState extends State<GradesPage> {
       ),
       RecordSliver<_GradeJournalEntry>(
         rows: rows,
+        groupOf: (entry) => entry.month,
+        isGroupHeader: (entry) => entry is _GradeMonth,
         itemBuilder: (_, __, entry, key) => switch (entry) {
           _GradeMonth(:final label, :final count) => SectionHeader(
             label,
             key: key,
             trailing: gradesText(count),
-            top: 12,
+            top: 0,
           ),
           _GradeRow(:final grade, :final index, :final count) => Reveal(
             key: key,
@@ -223,27 +226,28 @@ class _GradeRecords {
           for (final entry in byMonth.entries) ...[
             _GradeMonth(entry.key, entry.value.length),
             for (var i = 0; i < entry.value.length; i++)
-              _GradeRow(entry.value[i], i, entry.value.length),
+              _GradeRow(entry.key, entry.value[i], i, entry.value.length),
           ],
         ], (row) => row.key);
       });
 }
 
 sealed class _GradeJournalEntry {
-  const _GradeJournalEntry();
+  const _GradeJournalEntry(this.month);
+  final String month;
   String get key;
 }
 
 class _GradeMonth extends _GradeJournalEntry {
-  const _GradeMonth(this.label, this.count);
-  final String label;
+  const _GradeMonth(super.month, this.count);
+  String get label => month;
   final int count;
   @override
   String get key => 'month-$label';
 }
 
 class _GradeRow extends _GradeJournalEntry {
-  const _GradeRow(this.grade, this.index, this.count);
+  const _GradeRow(super.month, this.grade, this.index, this.count);
   final Grade grade;
   final int index, count;
   @override
@@ -527,7 +531,7 @@ class Spark extends StatelessWidget {
                     color: gradeChartFill(
                       context,
                       g.value,
-                      background: context.cs.surfaceContainerLow,
+                      background: journalGroupRow(context.cs),
                     ),
                     borderRadius: BorderRadius.circular(4),
                   ),

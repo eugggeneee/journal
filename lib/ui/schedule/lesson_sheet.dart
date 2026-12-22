@@ -96,7 +96,7 @@ class _LessonDetailsState extends State<LessonDetails> {
     final info = <Widget>[
       if (bell != null)
         Padding(
-          padding: const JournalInsets.only(bottom: 8),
+          padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -149,7 +149,7 @@ class _LessonDetailsState extends State<LessonDetails> {
       for (final e in slot.entries)
         if (e.room.isNotEmpty || e.teacher.isNotEmpty)
           Padding(
-            padding: const JournalInsets.only(bottom: 8),
+            padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
                 Container(
@@ -206,7 +206,12 @@ class _LessonDetailsState extends State<LessonDetails> {
         ),
       ),
       children: [
-        ...info,
+        if (info.isNotEmpty)
+          JournalGroup(
+            key: const ValueKey('lesson-information-group'),
+            header: const SectionHeader('О паре', top: 0),
+            children: info,
+          ),
         Smooth(
           child: multi
               ? Column(

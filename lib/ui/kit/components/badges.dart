@@ -101,6 +101,7 @@ class NumberBadge extends StatelessWidget {
       duration: context.motion(Motion.short),
       curve: Motion.standard,
       style: TextStyle(
+        fontFamily: 'RobotoFlex',
         fontSize: size * 0.4,
         fontWeight: JournalType.heading,
         color: tone.fg,

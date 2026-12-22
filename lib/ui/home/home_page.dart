@@ -20,6 +20,7 @@ import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/components/feedback.dart';
+import '../kit/components/expressive.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -267,17 +268,19 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         date: addDays(day, 1),
         onDay: widget.onDay,
       ),
-      kBlockWeek => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      kBlockWeek => JournalGroup(
+        key: const ValueKey('home-week-group'),
+        header: const SectionHeader('Эта неделя', top: 0),
         children: [
-          const SectionHeader('Эта неделя'),
-          _Week(
-            store: store,
-            schedules: scheduleSnapshot,
-            today: day,
-            onDay: widget.onDay,
+          Padding(
+            padding: const JournalInsets.all(4),
+            child: _Week(
+              store: store,
+              schedules: scheduleSnapshot,
+              today: day,
+              onDay: widget.onDay,
+            ),
           ),
-          const SizedBox(height: 8),
         ],
       ),
       _ => _Recent(store: store, onTab: widget.onTab),
@@ -709,13 +712,13 @@ class _HomeMarks extends StatelessWidget {
                 'home-marks-${marks.map((mark) => mark.id).join('-')}',
               ),
               padding: const JournalInsets.only(bottom: 12),
-              child: Column(
+              child: JournalGroup(
+                header: const SectionHeader('Пометки дня', top: 0),
                 children: [
                   for (var i = 0; i < marks.length; i++)
                     SegmentCard(
                       index: i,
                       count: marks.length,
-                      color: context.cs.surfaceContainer,
                       dismissKey: ValueKey('home-note-${marks[i].id}'),
                       onTap: () => showMarkSheet(context, date, edit: marks[i]),
                       onDelete: () {
@@ -803,16 +806,9 @@ class _Tomorrow extends StatelessWidget {
     }
     final cs = context.cs;
     final tt = context.tt;
-    return Material(
-      color: cs.surfaceContainer,
-      borderRadius: const BorderRadius.only(
-        topLeft: Radius.circular(28),
-        topRight: Radius.circular(28),
-        bottomRight: Radius.circular(28),
-        bottomLeft: Radius.circular(16),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
+    return JournalGroup(
+      key: const ValueKey('home-tomorrow-group'),
+      children: [Stack(
         children: [
           Positioned(
             right: -40,
@@ -881,7 +877,7 @@ class _Tomorrow extends StatelessWidget {
             ),
           ),
         ],
-      ),
+      )],
     );
   }
 }
@@ -1006,12 +1002,12 @@ class _Recent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (store.grades.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      return JournalGroup(
+        key: const ValueKey('home-grades-group'),
+        header: const SectionHeader('Отметки', top: 0),
         children: [
-          const SectionHeader('Отметки'),
           JournalRow(
-            padding: const JournalInsets.symmetric(vertical: 10),
+            padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
             leading: IconBox(icon: Icons.add_rounded),
             title: 'Добавьте первую отметку',
             subtitle: 'Приложение посчитает средний балл по каждому предмету',
@@ -1026,14 +1022,15 @@ class _Recent extends StatelessWidget {
         return c != 0 ? c : compareGradeIds(b.id, a.id);
       });
     final shown = list.take(3).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return JournalGroup(
+      key: const ValueKey('home-grades-group'),
+      header: SectionHeader(
+        'Последние отметки',
+        top: 0,
+        trailing: 'Все отметки',
+        onTap: () => onTab(2),
+      ),
       children: [
-        SectionHeader(
-          'Последние отметки',
-          trailing: 'Все отметки',
-          onTap: () => onTab(2),
-        ),
         for (var i = 0; i < shown.length; i++)
           SegmentCard(
             index: i,
@@ -1205,59 +1202,39 @@ class _TasksBlock extends StatelessWidget {
       trailing = 'Все задания';
     }
 
-    final Widget body;
-    if (open.isEmpty) {
-      body = JournalRow(
-        padding: const JournalInsets.symmetric(vertical: 10),
-        leading: IconBox(
-          icon: store.tasks.isEmpty
-              ? Icons.add_task_rounded
-              : Icons.task_alt_rounded,
-        ),
-        title: store.tasks.isEmpty ? 'Добавьте первое задание' : 'Всё сделано',
-        subtitle: store.tasks.isEmpty
-            ? 'Домашнее задание и заметки со сроком'
-            : 'Невыполненных заданий нет',
-        onTap: () =>
-            store.tasks.isEmpty ? showTaskSheet(context) : _openAll(context),
-      );
-    } else {
-      final shown = open.take(3).toList();
-      body = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < shown.length; i++)
-            SegmentCard(
-              key: ValueKey('home-task-${shown[i].id}'),
-              index: i,
-              count: shown.length,
-              onTap: () {
-                showTaskSheet(context, edit: shown[i]);
-              },
-              child: TaskSummary(task: shown[i], store: store),
-            ),
-          if (open.length > 3)
-            Padding(
-              padding: const JournalInsets.only(top: 2, left: 4),
-              child: Text(
-                'и ещё ${open.length - 3}',
-                style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-              ),
-            ),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final shown = open.take(3).toList();
+    return JournalGroup(
+      key: const ValueKey('home-tasks-group'),
+      header: SectionHeader(
+        'Ближайшие задания',
+        top: 0,
+        trailing: store.tasks.isEmpty ? null : trailing,
+        trailingColor: trailingColor,
+        onTap: store.tasks.isEmpty ? null : () => _openAll(context),
+      ),
+      footer: open.length <= shown.length ? null : Text(
+        'и ещё ${open.length - shown.length}',
+        style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+      ),
       children: [
-        SectionHeader(
-          'Ближайшие задания',
-          trailing: store.tasks.isEmpty ? null : trailing,
-          trailingColor: trailingColor,
-          onTap: store.tasks.isEmpty ? null : () => _openAll(context),
-        ),
-        body,
+        if (shown.isEmpty)
+          JournalRow(
+            padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
+            leading: IconBox(icon: store.tasks.isEmpty
+                ? Icons.add_task_rounded : Icons.task_alt_rounded),
+            title: store.tasks.isEmpty ? 'Добавьте первое задание' : 'Всё сделано',
+            subtitle: store.tasks.isEmpty
+                ? 'Домашнее задание и заметки со сроком' : 'Невыполненных заданий нет',
+            onTap: () => store.tasks.isEmpty ? showTaskSheet(context) : _openAll(context),
+          ),
+        for (var i = 0; i < shown.length; i++)
+          SegmentCard(
+            key: ValueKey('home-task-${shown[i].id}'),
+            index: i,
+            count: shown.length,
+            onTap: () => showTaskSheet(context, edit: shown[i]),
+            child: TaskSummary(task: shown[i], store: store),
+          ),
       ],
     );
   }

@@ -11,6 +11,7 @@ import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
 import '../kit/sheets/sheet.dart';
 import '../theme/app_theme.dart';
+import 'settings_group.dart';
 
 /// Образец выбора: контур и галочка дополняют цвет.
 class PaletteSwatch extends StatelessWidget {
@@ -201,6 +202,7 @@ class ThemeColorGrid extends StatelessWidget {
         store.setThemeColor(id);
       }
     }
+
     return ValueListenableBuilder<bool>(
       valueListenable: AppTheme.dynamicAvailable,
       builder: (context, hasDynamic, _) {
@@ -216,7 +218,11 @@ class ThemeColorGrid extends StatelessWidget {
               _ChoiceItem(
                 label: 'Как в Journal',
                 visual: PaletteSwatch(
-                  scheme: AppTheme.schemeFor(store.settings.themeColor, brightness, oled: store.settings.oled),
+                  scheme: AppTheme.schemeFor(
+                    store.settings.themeColor,
+                    brightness,
+                    oled: store.settings.oled,
+                  ),
                   selected: current.isEmpty,
                 ),
                 selected: current.isEmpty,
@@ -296,7 +302,9 @@ class ThemeQuickColors extends StatelessWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: AppTheme.dynamicAvailable,
       builder: (context, hasDynamic, _) {
-        final current = forWidgets ? store.widgetTheme : store.settings.themeColor;
+        final current = forWidgets
+            ? store.widgetTheme
+            : store.settings.themeColor;
         final selected = current == AppPalette.auto && !hasDynamic
             ? AppPalette.standardId
             : current;
@@ -360,29 +368,28 @@ class ThemeQuickColors extends StatelessWidget {
 Future<void> showThemeColorSheet(
   BuildContext context, {
   bool forWidgets = false,
-}) =>
-    showAdaptiveSheet<void>(
-      context,
-      (ctx) => SettingsDetailSheet(
-        child: SheetScaffold(
-          title: forWidgets ? 'Цвет виджетов' : 'Цвет темы',
-          subtitle: forWidgets
-              ? 'Применяется только к виджетам'
-              : 'Применяется сразу ко всему приложению',
-          leading: SettingsBadge(
-            icon: Icons.palette_outlined,
-            tone: Tone(ctx.cs.primaryContainer, ctx.cs.onPrimaryContainer),
-          ),
-          fill: true,
-          footer: FilledButton.icon(
-            onPressed: () => Navigator.of(ctx).pop(),
-            icon: const Icon(Icons.check_rounded),
-            label: const Text('Готово'),
-          ),
-          children: [ThemeColorGrid(forWidgets: forWidgets)],
-        ),
+}) => showAdaptiveSheet<void>(
+  context,
+  (ctx) => SettingsDetailSheet(
+    child: SheetScaffold(
+      title: forWidgets ? 'Цвет виджетов' : 'Цвет темы',
+      subtitle: forWidgets
+          ? 'Применяется только к виджетам'
+          : 'Применяется сразу ко всему приложению',
+      leading: SettingsBadge(
+        icon: Icons.palette_outlined,
+        tone: Tone(ctx.cs.primaryContainer, ctx.cs.onPrimaryContainer),
       ),
-    );
+      fill: true,
+      footer: FilledButton.icon(
+        onPressed: () => Navigator.of(ctx).pop(),
+        icon: const Icon(Icons.check_rounded),
+        label: const Text('Готово'),
+      ),
+      children: [ThemeColorGrid(forWidgets: forWidgets)],
+    ),
+  ),
+);
 
 /// Живой макет приложения: рисуется цветами текущей темы, поэтому на глазах перекрашивается при выборе.
 class ThemePreview extends StatelessWidget {
@@ -421,10 +428,14 @@ class ThemePreview extends StatelessWidget {
                           horizontal: 12,
                           vertical: 8,
                         ),
-                        child: Text(
-                          'Математика',
-                          style: context.tt.labelMedium?.copyWith(
-                            color: cs.onPrimary,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Математика',
+                            maxLines: 1,
+                            style: context.tt.labelMedium?.copyWith(
+                              color: cs.onPrimary,
+                            ),
                           ),
                         ),
                       ),
@@ -519,8 +530,8 @@ class _AppIconSectionState extends State<AppIconSection> {
   Widget build(BuildContext context) {
     if (!AppIcons.platformOk) return const SizedBox.shrink();
     final store = StoreScope.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return SettingsGroup(
+      'Значок приложения',
       children: [
         SegmentCard(
           index: 0,

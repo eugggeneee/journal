@@ -18,6 +18,7 @@ import '../kit/inputs/pickers.dart';
 import '../kit/inputs/settings_tiles.dart';
 import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart';
+import 'settings_group.dart';
 
 /// Выбор времени «чч:мм» (24-часовой формат). Возвращает минуты от полуночи.
 Future<int?> pickMinutes(
@@ -260,70 +261,81 @@ class _BellsPageState extends State<BellsPage> {
             const SubHeader('Звонки', subtitle: 'Время пар и перерывы'),
             Inset(
               children: [
-                ExpressiveSwitch<String>(
-                  segments: [
-                    for (final key in kBellKeys)
-                      ButtonSegment(
-                        value: key,
-                        label: Text(
-                          key == kBellShort ? 'Сокращённый' : bellTitle(key),
-                        ),
-                        icon:
-                            widget.setup &&
-                                store.settings.confirmedBells.contains(key)
-                            ? const Icon(Icons.check_rounded, size: 16)
-                            : null,
-                        tooltip: bellTitle(key),
-                      ),
-                  ],
-                  value: _key,
-                  onChanged: (key) => setState(() => _key = key),
-                ),
-                Padding(
-                  padding: const JournalInsets.fromLTRB(8, 12, 8, 0),
-                  child: Text(
-                    hint,
-                    style: tt.bodyMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      height: 1.35,
+                SettingsGroup(
+                  'Профиль звонков',
+                  children: [
+                    ExpressiveSwitch<String>(
+                      segments: [
+                        for (final key in kBellKeys)
+                          ButtonSegment(
+                            value: key,
+                            label: Text(
+                              key == kBellShort
+                                  ? 'Сокращённый'
+                                  : bellTitle(key),
+                            ),
+                            icon:
+                                widget.setup &&
+                                    store.settings.confirmedBells.contains(key)
+                                ? const Icon(Icons.check_rounded, size: 16)
+                                : null,
+                            tooltip: bellTitle(key),
+                          ),
+                      ],
+                      value: _key,
+                      onChanged: (key) => setState(() => _key = key),
                     ),
-                  ),
+                    Padding(
+                      padding: const JournalInsets.fromLTRB(8, 12, 8, 0),
+                      child: Text(
+                        hint,
+                        style: tt.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 if (presets.isNotEmpty)
-                  const SectionHeader('Готовые расписания', top: 20),
-                for (var i = 0; i < presets.length; i++)
-                  Builder(
-                    builder: (context) {
-                      final preset = presets[i];
-                      final selected = p.sameAs(preset.profile);
-                      return Semantics(
-                        selected: selected,
-                        child: SegmentCard(
-                          index: i,
-                          count: presets.length,
-                          color: selected
-                              ? cs.primaryContainer
-                              : cs.surfaceContainer,
-                          onTap: () => _applyPreset(store, preset),
-                          child: BadgeRow(
-                            tone: selected
-                                ? Tone(cs.primary, cs.onPrimary)
-                                : null,
-                            icon: Icons.schedule_rounded,
-                            title: preset.title,
-                            subtitle: preset.subtitle,
-                            trailing: Icon(
-                              selected
-                                  ? Icons.check_rounded
-                                  : Icons.add_rounded,
-                              color: selected
-                                  ? cs.onPrimaryContainer
-                                  : cs.onSurfaceVariant,
-                            ),
-                          ),
+                  SettingsGroup(
+                    'Готовые расписания',
+                    children: [
+                      for (var i = 0; i < presets.length; i++)
+                        Builder(
+                          builder: (context) {
+                            final preset = presets[i];
+                            final selected = p.sameAs(preset.profile);
+                            return Semantics(
+                              selected: selected,
+                              child: SegmentCard(
+                                index: i,
+                                count: presets.length,
+                                color: selected
+                                    ? cs.primaryContainer
+                                    : cs.surfaceContainer,
+                                onTap: () => _applyPreset(store, preset),
+                                child: BadgeRow(
+                                  tone: selected
+                                      ? Tone(cs.primary, cs.onPrimary)
+                                      : null,
+                                  icon: Icons.schedule_rounded,
+                                  title: preset.title,
+                                  subtitle: preset.subtitle,
+                                  trailing: Icon(
+                                    selected
+                                        ? Icons.check_rounded
+                                        : Icons.add_rounded,
+                                    color: selected
+                                        ? cs.onPrimaryContainer
+                                        : cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
+                    ],
                   ),
                 Smooth(
                   child: problem == null
@@ -361,39 +373,45 @@ class _BellsPageState extends State<BellsPage> {
                           ),
                         ),
                 ),
-                SectionHeader(
+                SettingsGroup(
                   'Пары',
                   trailing: nums.isEmpty ? null : pairsText(nums.length),
-                ),
-                if (nums.isEmpty)
-                  Padding(
-                    padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
-                    child: Text(
-                      'Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.',
-                      style: tt.bodyMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        height: 1.35,
+                  children: [
+                    if (nums.isEmpty)
+                      Padding(
+                        padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
+                        child: Text(
+                          'Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.',
+                          style: tt.bodyMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                            height: 1.35,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ...rows,
-                if (nums.length < kMaxPairs)
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Добавить пару'),
-                      onPressed: () => _addPair(store),
-                    ),
-                  ),
-                const SectionHeader('Дополнительно'),
-                for (var i = 0; i < extra.length; i++)
-                  SegmentCard(
-                    index: i,
-                    count: extra.length,
-                    onTap: extraActions[i],
-                    child: extra[i],
-                  ),
+                    ...rows,
+                    if (nums.length < kMaxPairs)
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Добавить пару'),
+                          onPressed: () => _addPair(store),
+                        ),
+                      ),
+                  ],
+                ),
+                SettingsGroup(
+                  'Дополнительно',
+                  children: [
+                    for (var i = 0; i < extra.length; i++)
+                      SegmentCard(
+                        index: i,
+                        count: extra.length,
+                        onTap: extraActions[i],
+                        child: extra[i],
+                      ),
+                  ],
+                ),
               ],
             ),
             SliverToBoxAdapter(

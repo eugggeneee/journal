@@ -40,84 +40,100 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
     return SettingsScaffold(
       title: 'Расписание',
       children: [
-        SegmentCard(
-          index: 0,
-          count: 1,
-          onTap: () => openGroupPicker(context),
-          child: SettingsTile(
-            icon: Icons.groups_rounded,
-            title: 'Группа ${s.group}',
-            subtitle: 'Нажмите, чтобы сменить',
-            trailing: Icon(
-              Icons.chevron_right_rounded,
-              color: context.cs.onSurfaceVariant,
-            ),
-          ),
-        ),
-        const SectionHeader('Загрузка'),
-        SegmentCard(
-          index: 0,
-          count: 2,
-          onTap: _refreshing ? null : _refresh,
-          child: SettingsTile(
-            icon: Icons.refresh_rounded,
-            title: _refreshing ? 'Обновляю…' : 'Обновить расписание',
-            subtitle: 'Сохранено: ${daysText(cached)} на устройстве',
-            trailing: SizedBox.square(
-              dimension: 24,
-              child: Swap(
-                alignment: Alignment.center,
-                child: _refreshing
-                    ? ExcludeSemantics(
-                        key: const ValueKey('refresh-busy'),
-                        child: context.reduceMotion
-                            ? Icon(
-                                Icons.hourglass_top_rounded,
-                                color: context.cs.onSurfaceVariant,
-                              )
-                            : const CircularProgressIndicator(strokeWidth: 3),
-                      )
-                    : Icon(
-                        Icons.chevron_right_rounded,
-                        key: const ValueKey('refresh-idle'),
-                        color: context.cs.onSurfaceVariant,
-                      ),
+        SettingsGroup(
+          'Учебная группа',
+          children: [
+            SegmentCard(
+              index: 0,
+              count: 1,
+              onTap: () => openGroupPicker(context),
+              child: SettingsTile(
+                icon: Icons.groups_rounded,
+                title: 'Группа ${s.group}',
+                subtitle: 'Нажмите, чтобы сменить',
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: context.cs.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
+          ],
         ),
-        SegmentCard(
-          index: 1,
-          count: 2,
-          onTap: () {
-            Haptics.selection();
-            store.setAutoRefresh(!s.autoRefresh);
-          },
-          child: SettingsTile(
-            icon: Icons.sync_rounded,
-            title: 'Автообновление',
-            subtitle: 'Подгружать расписание при запуске',
-            trailing: SettingsSwitch(
-              value: s.autoRefresh,
-              onChanged: store.setAutoRefresh,
+        SettingsGroup(
+          'Загрузка',
+          children: [
+            SegmentCard(
+              index: 0,
+              count: 2,
+              onTap: _refreshing ? null : _refresh,
+              child: SettingsTile(
+                icon: Icons.refresh_rounded,
+                title: _refreshing ? 'Обновляю…' : 'Обновить расписание',
+                subtitle: 'Сохранено: ${daysText(cached)} на устройстве',
+                trailing: SizedBox.square(
+                  dimension: 24,
+                  child: Swap(
+                    alignment: Alignment.center,
+                    child: _refreshing
+                        ? ExcludeSemantics(
+                            key: const ValueKey('refresh-busy'),
+                            child: context.reduceMotion
+                                ? Icon(
+                                    Icons.hourglass_top_rounded,
+                                    color: context.cs.onSurfaceVariant,
+                                  )
+                                : const CircularProgressIndicator(
+                                    strokeWidth: 3,
+                                  ),
+                          )
+                        : Icon(
+                            Icons.chevron_right_rounded,
+                            key: const ValueKey('refresh-idle'),
+                            color: context.cs.onSurfaceVariant,
+                          ),
+                  ),
+                ),
+              ),
             ),
-          ),
+            SegmentCard(
+              index: 1,
+              count: 2,
+              onTap: () {
+                Haptics.selection();
+                store.setAutoRefresh(!s.autoRefresh);
+              },
+              child: SettingsTile(
+                icon: Icons.sync_rounded,
+                title: 'Автообновление',
+                subtitle: 'Подгружать расписание при запуске',
+                trailing: SettingsSwitch(
+                  value: s.autoRefresh,
+                  onChanged: store.setAutoRefresh,
+                ),
+              ),
+            ),
+          ],
         ),
-        const SectionHeader('Время пар'),
-        SegmentCard(
-          index: 0,
-          count: 1,
-          onTap: () => Navigator.of(context)
-              .push(MaterialPageRoute<void>(builder: (_) => const BellsPage())),
-          child: SettingsTile(
-            icon: Icons.notifications_active_rounded,
-            title: 'Звонки',
-            subtitle: bellsSummary(store.settings),
-            trailing: Icon(
-              Icons.chevron_right_rounded,
-              color: context.cs.onSurfaceVariant,
+        SettingsGroup(
+          'Время пар',
+          children: [
+            SegmentCard(
+              index: 0,
+              count: 1,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const BellsPage()),
+              ),
+              child: SettingsTile(
+                icon: Icons.notifications_active_rounded,
+                title: 'Звонки',
+                subtitle: bellsSummary(store.settings),
+                trailing: Icon(
+                  Icons.chevron_right_rounded,
+                  color: context.cs.onSurfaceVariant,
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ],
     );

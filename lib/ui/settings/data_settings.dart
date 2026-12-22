@@ -1,5 +1,12 @@
 part of 'settings_pages.dart';
 
+typedef _DataAction = (
+  IconData,
+  String,
+  String,
+  Future<void> Function(BuildContext),
+);
+
 class DataSettingsPage extends StatefulWidget {
   const DataSettingsPage({super.key});
 
@@ -171,35 +178,52 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final recovery = store.recoveryRequired;
-    final tiles =
-        <(IconData, String, String, Future<void> Function(BuildContext))>[
-          if (!recovery)
-            (
-              Icons.ios_share_rounded,
-              'Сохранить в файл',
-              'Копия записей, расписания и настроек в файле .journal',
-              _exportFile,
-            ),
+    final files = <_DataAction>[
+      if (!recovery)
+        (
+          Icons.ios_share_rounded,
+          'Сохранить в файл',
+          'Копия записей, расписания и настроек в файле .journal',
+          _exportFile,
+        ),
+      (
+        Icons.file_download_outlined,
+        'Восстановить из файла',
+        'Выбрать копию .journal или старый файл .json',
+        _importFile,
+      ),
+    ];
+    final cleanup = <_DataAction>[
+      if (!recovery)
+        for (final item in [
+          if (store.tasks.isNotEmpty) ('tasks', 'задания'),
+          if (store.grades.isNotEmpty) ('grades', 'отметки'),
+          if (store.marks.isNotEmpty) ('marks', 'пометки'),
+          if (store.absences.isNotEmpty) ('absences', 'пропуски'),
+        ])
           (
-            Icons.file_download_outlined,
-            'Восстановить из файла',
-            'Выбрать копию .journal или старый файл .json',
-            _importFile,
+            Icons.delete_outline_rounded,
+            'Удалить ${item.$2}',
+            'Только после подтверждения',
+            (c) => _clear(c, item.$1, item.$2),
           ),
-          if (!recovery)
-            for (final item in [
-              if (store.tasks.isNotEmpty) ('tasks', 'задания'),
-              if (store.grades.isNotEmpty) ('grades', 'отметки'),
-              if (store.marks.isNotEmpty) ('marks', 'пометки'),
-              if (store.absences.isNotEmpty) ('absences', 'пропуски'),
-            ])
-              (
-                Icons.delete_outline_rounded,
-                'Удалить ${item.$2}',
-                'Только после подтверждения',
-                (c) => _clear(c, item.$1, item.$2),
-              ),
-        ];
+    ];
+    List<Widget> actionRows(List<_DataAction> items) => [
+      for (final (i, action) in items.indexed)
+        Builder(
+          builder: (rowContext) => SegmentCard(
+            index: i,
+            count: items.length,
+            onTap: _busy ? null : () => _run(rowContext, action.$4),
+            child: SettingsTile(
+              icon: action.$1,
+              title: action.$2,
+              subtitle: action.$3,
+              showChevron: true,
+            ),
+          ),
+        ),
+    ];
     final page = SettingsScaffold(
       title: recovery ? 'Восстановление журнала' : 'Данные',
       children: [
@@ -209,23 +233,10 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                 ? 'Журнал повреждён. Оригинал сохранён отдельно. Выберите резервную копию для восстановления.'
                 : 'Журнал не удалось прочитать. Оригинал не изменён. Освободите место и перезапустите Journal.',
           ),
-        for (var i = 0; i < tiles.length; i++)
-          Builder(
-            builder: (rowContext) => SegmentCard(
-              index: i,
-              count: tiles.length,
-              onTap: _busy ? null : () => _run(rowContext, tiles[i].$4),
-              child: SettingsTile(
-                icon: tiles[i].$1,
-                title: tiles[i].$2,
-                subtitle: tiles[i].$3,
-                showChevron: true,
-              ),
-            ),
-          ),
-        Padding(
-          padding: const JournalInsets.fromLTRB(12, 16, 12, 0),
-          child: Text(
+        SettingsGroup(
+          'Резервная копия',
+          children: actionRows(files),
+          footer: Text(
             'Journal хранит данные на устройстве. Для переноса на другое устройство сохраните файл .journal. Копия не защищена паролем.',
             style: context.tt.bodySmall?.copyWith(
               color: context.cs.onSurfaceVariant,
@@ -233,6 +244,8 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
             ),
           ),
         ),
+        if (cleanup.isNotEmpty)
+          SettingsGroup('Очистка записей', children: actionRows(cleanup)),
       ],
     );
     return PopScope(

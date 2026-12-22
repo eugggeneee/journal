@@ -14,8 +14,7 @@ class ContentFrame extends StatelessWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth:
-              maxWidth ?? (usesExpandedLandscape(context) ? 1120 : 840),
+          maxWidth: maxWidth ?? (usesExpandedLandscape(context) ? 1120 : 840),
         ),
         child: child,
       ),
@@ -92,7 +91,14 @@ class PageTitle extends StatelessWidget {
 /// Шапка вложенного экрана (настройки, предмет): та же высота, шрифт и положение названия, что и у вкладок,
 /// слева кнопка «Назад».
 class SubHeader extends StatelessWidget {
-  const SubHeader(this.title, {super.key, this.subtitle, this.maxLines = 1});
+  const SubHeader(
+    this.title, {
+    super.key,
+    this.subtitle,
+    this.maxLines = 1,
+    this.actions,
+  });
+  final List<Widget>? actions;
   final String title;
   final String? subtitle;
   final int maxLines;
@@ -104,6 +110,7 @@ class SubHeader extends StatelessWidget {
     titleSpacing: 0,
     backgroundColor: context.cs.surface,
     title: PageTitle(title, subtitle: subtitle, maxLines: maxLines),
+    actions: actions,
   );
 }
 
@@ -251,7 +258,16 @@ class SectionHeader extends StatelessWidget {
         : InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(12),
-            child: row,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: JournalLayout.touchTarget,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: SizedBox(width: double.infinity, child: row),
+              ),
+            ),
           );
   }
 }

@@ -92,23 +92,45 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                   : '${open.length} ${plural(open.length, 'невыполненное', 'невыполненных', 'невыполненных')}',
             ),
             if (!empty || filtered)
-              SliverToBoxAdapter(
-                child: Wrap(spacing: 8, children: [
-                  if (subjects.isNotEmpty)
-                    PopupMenuButton<String>(
-                      tooltip: 'Фильтр по предмету',
-                      onSelected: (subject) => setState(() => _subject = subject),
-                      itemBuilder: (_) => [for (final s in subjects) PopupMenuItem(value: s, child: Text(s))],
-                      child: Padding(padding: const JournalInsets.all(12), child: Text(_subject ?? 'Все предметы')),
+              Inset(children: [
+                JournalGroup(
+                  key: const ValueKey('task-filters-group'),
+                  children: [
+                    Padding(
+                      padding: const JournalInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Wrap(
+                        spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (subjects.isNotEmpty)
+                            PopupMenuButton<String>(
+                              tooltip: 'Фильтр по предмету',
+                              onSelected: (subject) => setState(() => _subject = subject),
+                              itemBuilder: (_) => [
+                                for (final s in subjects) PopupMenuItem(value: s, child: Text(s)),
+                              ],
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(minHeight: 48),
+                                child: Padding(
+                                  padding: const JournalInsets.symmetric(horizontal: 8, vertical: 8),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    Flexible(child: Text(_subject ?? 'Все предметы')),
+                                    const SizedBox(width: 4), const Icon(Icons.expand_more_rounded, size: 20),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          if (_hideDone || store.tasks.any((t) => t.done))
+                            FilterChip(label: const Text('Только невыполненные', style: TextStyle(fontFamily: 'RobotoFlex')), selected: _hideDone,
+                              onSelected: (value) => setState(() => _hideDone = value)),
+                          if (filtered)
+                            TextButton(onPressed: () => setState(() { _subject = null; _hideDone = false; }),
+                              child: const Text('Сбросить фильтр')),
+                        ],
+                      ),
                     ),
-                  if (_hideDone || store.tasks.any((t) => t.done))
-                    FilterChip(label: const Text('Только невыполненные'), selected: _hideDone,
-                      onSelected: (value) => setState(() => _hideDone = value)),
-                  if (filtered)
-                    TextButton(onPressed: () => setState(() { _subject = null; _hideDone = false; }),
-                      child: const Text('Сбросить фильтр')),
-                ]),
-              ),
+                  ],
+                ),
+              ]),
             if (empty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -130,11 +152,14 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
             else
               RecordSliver<_TaskEntry>(
                 rows: sections.rows,
+                top: 8,
+                groupOf: (entry) => entry.group,
+                isGroupHeader: (entry) => entry is _TaskHeading,
                 itemBuilder: (_, __, entry, key) => switch (entry) {
                   _TaskHeading(:final title, :final count) => Reveal(
                     key: key,
                     animate: _arrivals.isFresh(entry.key),
-                    child: SectionHeader(title, trailing: '$count'),
+                    child: SectionHeader(title, trailing: '$count', top: 4),
                   ),
                   _TaskRow(:final value, :final index, :final count) => Reveal(
                     key: key,
@@ -217,12 +242,15 @@ class _TaskSections {
 
 sealed class _TaskEntry {
   const _TaskEntry();
+  String get group;
   String get key;
 }
 
 class _TaskHeading extends _TaskEntry {
   const _TaskHeading(this.group, this.title, this.count);
-  final String group, title;
+  @override
+  final String group;
+  final String title;
   final int count;
   @override
   String get key => 'task-group-$group';
@@ -230,6 +258,7 @@ class _TaskHeading extends _TaskEntry {
 
 class _TaskRow extends _TaskEntry {
   const _TaskRow(this.group, this.value, this.index, this.count);
+  @override
   final String group;
   final Task value;
   final int index, count;

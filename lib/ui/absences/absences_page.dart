@@ -132,9 +132,10 @@ class _AbsencesPageState extends State<AbsencesPage>
               LayoutBuilder(
                 builder: (context, bounds) {
                   final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-                  final summary = Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  final summary = JournalGroup(
+                    key: const ValueKey('absence-summary-group'),
                     children: [
+                      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       LimitCounters(
                         monthHours: monthHours,
                         semesterHours: semesterHours,
@@ -142,14 +143,13 @@ class _AbsencesPageState extends State<AbsencesPage>
                         onSemesterTap: () =>
                             _openSemester(context, semester, semesterHours),
                       ),
-                      const SizedBox(height: 8),
                       LimitBanners(
                         monthHours: monthHours,
                         semesterHours: semesterHours,
                         semester: semester,
                       ),
+                      ]),
                       AbsencesHero(stats: stats),
-                      const SizedBox(height: 4),
                     ],
                   );
                   final heatMap = AbsenceHeatmap(
@@ -173,7 +173,7 @@ class _AbsencesPageState extends State<AbsencesPage>
                   }
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [summary, heatMap],
+                    children: [summary, const SizedBox(height: 8), heatMap],
                   );
                 },
               ),
@@ -247,6 +247,7 @@ class _AbsencesPageState extends State<AbsencesPage>
         header: SectionHeader(
           'Часы по предметам',
           trailing: subjectsText(rows.entries.length),
+          top: 4,
         ),
         itemBuilder: (_, i, entry, key) => Reveal(
           key: key,
@@ -684,6 +685,7 @@ class _SemesterSheet extends StatelessWidget {
       leading: IconBox(icon: Icons.school_rounded, size: 52),
       footer: compact ? null : settings,
       children: [
+        JournalGroup(key: const ValueKey('semester-details-group'), children: [
         _row(context, Icons.event_rounded, 'Период', period),
         _row(
           context,
@@ -699,6 +701,7 @@ class _SemesterSheet extends StatelessWidget {
               ? hoursText(left)
               : 'лимит ${left == 0 ? 'достигнут' : 'превышен'}',
         ),
+        ]),
         Padding(
           padding: const JournalInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
@@ -718,7 +721,7 @@ class _SemesterSheet extends StatelessWidget {
   Widget _row(BuildContext context, IconData icon, String title, String value) {
     final cs = context.cs;
     return Padding(
-      padding: const JournalInsets.only(bottom: 10),
+      padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
           Container(
@@ -727,7 +730,7 @@ class _SemesterSheet extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: cs.secondaryContainer,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(JournalLayout.shapeM),
             ),
             child: Icon(icon, size: 22, color: cs.onSecondaryContainer),
           ),

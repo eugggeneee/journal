@@ -76,7 +76,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     final saved = _session[service] ??= {};
     final previous = samePeriod
         ? Map<DateTime, List<_TeacherLesson>>.of(_byLoadedDay)
-        : <DateTime, List<_TeacherLesson>>{for (final d in dates) if (saved.containsKey(d)) d: saved[d]!};
+        : <DateTime, List<_TeacherLesson>>{
+            for (final d in dates)
+              if (saved.containsKey(d)) d: saved[d]!,
+          };
     setState(() {
       _loading = true;
       _error = null;
@@ -102,7 +105,8 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
     void preview(DateTime date) {
       if (!sameDay(date, current) || next[date]?.isNotEmpty != true) return;
       final visible = next[date]!;
-      final names = visible.map((e) => e.entry.teacher.trim()).toSet().toList()..sort();
+      final names = visible.map((e) => e.entry.teacher.trim()).toSet().toList()
+        ..sort();
       setState(() {
         _teachers = names;
         if (_teacher.isEmpty) _teacher = names.first;
@@ -440,181 +444,199 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       body: ContentFrame(
         child: RefreshIndicator(
           onRefresh: () => _load(force: true),
-          child: ListView(
+          child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: JournalInsets.fromLTRB(
-              16,
-              compact ? 0 : 8,
-              16,
-              (compact ? 12 : 24) + safe.bottom,
-            ),
-            children: [
-              if (!compact) ...[
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: _teacherPicker(compact: false),
+            slivers: [
+              SliverPadding(
+                padding: JournalInsets.fromLTRB(
+                  16,
+                  compact ? 0 : 8,
+                  16,
+                  (compact ? 12 : 24) + safe.bottom,
                 ),
-                const SizedBox(height: 8),
-                Tooltip(
-                  message: 'Выбрать период',
-                  child: FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      padding: const JournalInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                    ),
-                    onPressed: _loading ? null : _periodMenu,
-                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                    label: Text(_periodLabel, textAlign: TextAlign.center),
-                  ),
-                ),
-              ],
-              if (_loading) ...[
-                SizedBox(height: compact ? 8 : 20),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: const LinearProgressIndicator(minHeight: 6),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Проверяем дни и группы…',
-                  style: context.tt.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              if (_error != null)
-                Padding(
-                  padding: const JournalInsets.only(top: 12),
-                  child: Material(
-                    color: cs.errorContainer,
-                    borderRadius: BorderRadius.circular(
-                      JournalLayout.tileRadius,
-                    ),
-                    child: Padding(
-                      padding: const JournalInsets.all(16),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.cloud_off_rounded,
-                            color: cs.onErrorContainer,
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverList.list(
+                      children: [
+                        if (!compact) ...[
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _teacherPicker(compact: false),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _error!,
-                              style: context.tt.bodyMedium?.copyWith(
-                                color: cs.onErrorContainer,
+                          const SizedBox(height: 8),
+                          Tooltip(
+                            message: 'Выбрать период',
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                padding: const JournalInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
+                              ),
+                              onPressed: _loading ? null : _periodMenu,
+                              icon: const Icon(
+                                Icons.calendar_today_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                _periodLabel,
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                  ),
-                ),
-              if (!_loading && _teacher.isEmpty)
-                const Padding(
-                  padding: JournalInsets.only(top: 56),
-                  child: EmptyState(
-                    icon: Icons.person_search_rounded,
-                    title: 'Выберите преподавателя',
-                    message: 'После загрузки дней здесь будут доступны все преподаватели из таблицы расписания.',
-                  ),
-                ),
-              if (!_loading && _teacher.isNotEmpty && byDay.isEmpty)
-                const Padding(
-                  padding: JournalInsets.only(top: 56),
-                  child: EmptyState(
-                    icon: Icons.event_busy_rounded,
-                    title: 'Пар не найдено',
-                    message: 'В выбранном диапазоне у этого преподавателя нет опубликованных занятий.',
-                  ),
-                ),
-              for (final entry in byDay.entries) ...[
-                Padding(
-                  padding: JournalInsets.fromLTRB(
-                    4,
-                    compact ? 12 : 24,
-                    4,
-                    compact ? 4 : 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          longDate(entry.key),
-                          style: context.tt.titleMedium?.copyWith(
-                            fontWeight: JournalType.heading,
+                        if (_loading) ...[
+                          SizedBox(height: compact ? 8 : 20),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: const LinearProgressIndicator(minHeight: 6),
                           ),
-                        ),
-                      ),
-                      Text(
-                        pairsText(entry.value.length),
-                        style: context.tt.labelLarge?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                for (var i = 0; i < entry.value.length; i++)
-                  SegmentCard(
-                    index: i,
-                    count: entry.value.length,
-                    child: Padding(
-                      padding: JournalInsets.symmetric(
-                        horizontal: 16,
-                        vertical: compact ? 10 : 14,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _TeacherBadge(entry.value[i].lesson),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (store.bellFor(
-                                      entry.key,
-                                      entry.value[i].lesson,
-                                    )
-                                    case final bell?
-                                    when entry.value[i].group == currentGroup)
-                                  Text(
-                                    shortRange(bell.start, bell.end),
-                                    style: context.tt.labelMedium?.copyWith(
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                Text(
-                                  entry.value[i].entry.subject,
-                                  style: context.tt.titleLarge?.copyWith(
-                                    fontWeight: JournalType.heading,
-                                  ),
-                                ),
-                                Text(
-                                  [
-                                    if (entry.value[i].entry.room.isNotEmpty)
-                                      'ауд. ${entry.value[i].entry.room}',
-                                    'гр. ${entry.value[i].group}',
-                                  ].join(' · '),
-                                  style: context.tt.bodyMedium?.copyWith(
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(height: 8),
+                          Text(
+                            'Проверяем дни и группы…',
+                            style: context.tt.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
                             ),
                           ),
                         ],
-                      ),
+                        if (_error != null)
+                          Padding(
+                            padding: const JournalInsets.only(top: 12),
+                            child: Material(
+                              color: cs.errorContainer,
+                              borderRadius: BorderRadius.circular(
+                                JournalLayout.tileRadius,
+                              ),
+                              child: Padding(
+                                padding: const JournalInsets.all(16),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.cloud_off_rounded,
+                                      color: cs.onErrorContainer,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        _error!,
+                                        style: context.tt.bodyMedium?.copyWith(
+                                          color: cs.onErrorContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!_loading && _teacher.isEmpty)
+                          const Padding(
+                            padding: JournalInsets.only(top: 56),
+                            child: EmptyState(
+                              icon: Icons.person_search_rounded,
+                              title: 'Выберите преподавателя',
+                              message: 'После загрузки дней здесь будут доступны все преподаватели из таблицы расписания.',
+                            ),
+                          ),
+                        if (!_loading && _teacher.isNotEmpty && byDay.isEmpty)
+                          const Padding(
+                            padding: JournalInsets.only(top: 56),
+                            child: EmptyState(
+                              icon: Icons.event_busy_rounded,
+                              title: 'Пар не найдено',
+                              message: 'В выбранном диапазоне у этого преподавателя нет опубликованных занятий.',
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-              ],
+                    for (final entry in byDay.entries)
+                      JournalSliverGroup(
+                        key: ValueKey('teacher-day-${ymd(entry.key)}'),
+                        margin: JournalInsets.only(top: compact ? 12 : 20),
+                        sliver: SliverList.builder(
+                          itemCount: 1 + entry.value.length,
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              return JournalGroupHeading(
+                                child: SectionHeader(
+                                  longDate(entry.key),
+                                  top: 0,
+                                  trailing: pairsText(entry.value.length),
+                                ),
+                              );
+                            }
+                            final i = index - 1;
+                            return JournalGroupRow(
+                              key: ValueKey((entry.key, i)),
+                              first: i == 0,
+                              last: index == entry.value.length,
+                              child: Padding(
+                                padding: JournalInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: compact ? 10 : 14,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _TeacherBadge(entry.value[i].lesson),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (store.bellFor(
+                                                entry.key,
+                                                entry.value[i].lesson,
+                                              )
+                                              case final bell?
+                                              when entry.value[i].group ==
+                                                  currentGroup)
+                                            Text(
+                                              shortRange(bell.start, bell.end),
+                                              style: context.tt.labelMedium
+                                                  ?.copyWith(
+                                                    color: cs.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          Text(
+                                            entry.value[i].entry.subject,
+                                            style: context.tt.titleLarge
+                                                ?.copyWith(
+                                                  fontWeight:
+                                                      JournalType.heading,
+                                                ),
+                                          ),
+                                          Text(
+                                            [
+                                              if (entry
+                                                  .value[i]
+                                                  .entry
+                                                  .room
+                                                  .isNotEmpty)
+                                                'ауд. ${entry.value[i].entry.room}',
+                                              'гр. ${entry.value[i].group}',
+                                            ].join(' · '),
+                                            style: context.tt.bodyMedium
+                                                ?.copyWith(
+                                                  color: cs.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

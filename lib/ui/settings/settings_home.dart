@@ -15,6 +15,7 @@ import 'settings_pages.dart';
 import '../theme/app_theme.dart';
 import 'theme_page.dart';
 import 'widget_settings.dart';
+import 'settings_group.dart';
 
 /// Настройки: сверху группа, ниже разделы в том же стиле, что и пары в расписании. Цветом выделяется только карточка группы или доступное действие.
 /// Открываются кнопкой с шестерёнкой в шапке любой вкладки.
@@ -27,11 +28,15 @@ class SettingsHomePage extends StatelessWidget {
   }
 
   /// Группированный список на нейтральной поверхности.
-  List<Widget> _group(BuildContext context, List<_Section> rows) => [
+  List<Widget> _group(
+    BuildContext context,
+    List<_Section> rows, {
+    int extra = 0,
+  }) => [
     for (var i = 0; i < rows.length; i++)
       SegmentCard(
         index: i,
-        count: rows.length,
+        count: rows.length + extra,
         onTap: () => _open(context, rows[i].page),
         child: BadgeRow(
           icon: rows[i].icon,
@@ -142,91 +147,60 @@ class SettingsHomePage extends StatelessWidget {
                           },
                           child: Padding(
                             padding: const JournalInsets.all(20),
-                            child: Row(
-                              children: [
-                                SettingsBadge(
-                                  icon: Icons.school_outlined,
-                                  size: 64,
-                                  tone: Tone(cs.primary, cs.onPrimary),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Группа ${s.group}',
-                                        style: context.tt.headlineMedium
-                                            ?.copyWith(
-                                              color: cs.onPrimaryContainer,
-                                              fontWeight: JournalType.heading,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'МГТЭК · нажмите, чтобы сменить',
-                                        style: context.tt.bodyMedium?.copyWith(
-                                          color: cs.onPrimaryContainer,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: cs.onPrimaryContainer,
-                                ),
-                              ],
-                            ),
+                            child: _ProfileHeading(group: s.group),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-                const SectionHeader('Внешний вид'),
-                ..._group(context, appearance),
-                const SectionHeader('Учёба'),
-                ..._group(context, study),
-                const SectionHeader('Приложение'),
-                ..._group(context, app),
                 const SizedBox(height: 16),
-                ListenableBuilder(
-                  listenable: store.releases,
-                  builder: (context, _) {
-                    final releases = store.releases;
-                    final next = releases.available;
-                    return SegmentCard(
-                      index: 0,
-                      count: 1,
-                      // Доступное обновление — значимое действие, а не декоративный акцент.
-                      color: next == null ? null : cs.primaryContainer,
-                      onTap: next == null
-                          ? null
-                          : () => openRelease(context, releases.page(next)),
-                      child: BadgeRow(
-                        plain: true,
-                        icon: next == null
-                            ? Icons.info_outline_rounded
-                            : Icons.system_update_rounded,
-                        title: 'Версия ${releases.installed}',
-                        titleBadge: releases.isBeta
-                            ? Pill(
-                                'Бета',
-                                tone: Tone(
-                                  cs.secondaryContainer,
-                                  cs.onSecondaryContainer,
-                                ),
-                              )
-                            : null,
-                        subtitle: next == null
-                            ? null
-                            : 'Доступно обновление до $next. Файлы обновления доступны в GitHub Releases.',
-                        showChevron: next != null,
-                      ),
-                    );
-                  },
+                SettingsGroup(
+                  'Внешний вид',
+                  children: _group(context, appearance),
+                ),
+                SettingsGroup('Учёба', children: _group(context, study)),
+                SettingsGroup(
+                  'Приложение',
+                  children: [
+                    ..._group(context, app, extra: 1),
+                    ListenableBuilder(
+                      listenable: store.releases,
+                      builder: (context, _) {
+                        final releases = store.releases;
+                        final next = releases.available;
+                        return SegmentCard(
+                          index: app.length,
+                          count: app.length + 1,
+                          // Доступное обновление — значимое действие, а не декоративный акцент.
+                          color: next == null ? null : cs.primaryContainer,
+                          onTap: next == null
+                              ? null
+                              : () => openRelease(context, releases.page(next)),
+                          child: BadgeRow(
+                            plain: true,
+                            icon: next == null
+                                ? Icons.info_outline_rounded
+                                : Icons.system_update_rounded,
+                            title: 'Версия ${releases.installed}',
+                            titleBadge: releases.isBeta
+                                ? Pill(
+                                    'Бета',
+                                    tone: Tone(
+                                      cs.secondaryContainer,
+                                      cs.onSecondaryContainer,
+                                    ),
+                                  )
+                                : null,
+                            subtitle: next == null
+                                ? null
+                                : 'Доступно обновление до $next. Файлы обновления доступны в GitHub Releases.',
+                            showChevron: next != null,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -238,6 +212,70 @@ class SettingsHomePage extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ProfileHeading extends StatelessWidget {
+  const _ProfileHeading({required this.group});
+
+  final String group;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Группа $group',
+          style: context.tt.headlineMedium?.copyWith(
+            color: cs.onPrimaryContainer,
+            fontWeight: JournalType.heading,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'МГТЭК · нажмите, чтобы сменить',
+          style: context.tt.bodyMedium?.copyWith(color: cs.onPrimaryContainer),
+        ),
+      ],
+    );
+    final next = Icon(
+      Icons.chevron_right_rounded,
+      color: cs.onPrimaryContainer,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        final stacked = box.maxWidth / scale < 205;
+        final badge = SettingsBadge(
+          icon: Icons.school_outlined,
+          size: stacked ? 44 : 64,
+          tone: Tone(cs.primary, cs.onPrimary),
+        );
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [badge, next],
+              ),
+              const SizedBox(height: 8),
+              text,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            badge,
+            const SizedBox(width: 16),
+            Expanded(child: text),
+            next,
+          ],
+        );
+      },
     );
   }
 }

@@ -9,6 +9,7 @@ import '../kit/inputs/settings_tiles.dart';
 import '../theme/app_theme.dart';
 import 'settings_pages.dart';
 import 'theme_widgets.dart';
+import 'settings_group.dart';
 
 class WidgetSettingsPage extends StatelessWidget {
   const WidgetSettingsPage({super.key});
@@ -84,46 +85,61 @@ class WidgetSettingsPage extends StatelessWidget {
           rooms: store.widgetRooms,
           times: store.widgetTimes,
         ),
-        const SectionHeader('Цвет'),
-        const ThemeColorField(forWidgets: true),
         const SizedBox(height: 12),
-        const ThemeQuickColors(forWidgets: true),
-        const SectionHeader('Содержимое'),
-        for (final (i, option) in options.indexed)
-          SegmentCard(
-            index: i,
-            count: options.length,
-            onTap: () {
-              Haptics.selection();
-              option.$5(!option.$4);
-            },
-            child: SettingsTile(
-              icon: option.$1,
-              title: option.$2,
-              subtitle: option.$3,
-              trailing: SettingsSwitch(value: option.$4, onChanged: option.$5),
-            ),
-          ),
-        const SectionHeader('Как добавить'),
-        SegmentCard(
-          index: 0,
-          count: 2,
-          child: const SettingsTile(
-            icon: Icons.widgets_rounded,
-            title: 'Главный экран',
-            subtitle: 'В галерее Journal выберите «Сейчас и дальше», «Сегодня», «Завтра» или «Задания». Если старый виджет недоступен, удалите его с экрана и добавьте новый. Записи сохранятся.',
-          ),
+        SettingsGroup(
+          'Цвет',
+          children: [
+            const ThemeColorField(forWidgets: true),
+            const ThemeQuickColors(forWidgets: true),
+          ],
         ),
-        SegmentCard(
-          index: 1,
-          count: 2,
-          child: SettingsTile(
-            icon: Icons.lock_clock_rounded,
-            title: 'Экран блокировки',
-            subtitle: apple
-                ? 'Удерживайте экран, нажмите «Настроить» и добавьте Journal. Тонировкой управляет iOS.'
-                : 'Добавьте виджет в настройках экрана блокировки, если устройство поддерживает эту функцию.',
-          ),
+        SettingsGroup(
+          'Содержимое',
+          children: [
+            for (final (i, option) in options.indexed)
+              SegmentCard(
+                index: i,
+                count: options.length,
+                onTap: () {
+                  Haptics.selection();
+                  option.$5(!option.$4);
+                },
+                child: SettingsTile(
+                  icon: option.$1,
+                  title: option.$2,
+                  subtitle: option.$3,
+                  trailing: SettingsSwitch(
+                    value: option.$4,
+                    onChanged: option.$5,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        SettingsGroup(
+          'Как добавить',
+          children: [
+            SegmentCard(
+              index: 0,
+              count: 2,
+              child: const SettingsTile(
+                icon: Icons.widgets_rounded,
+                title: 'Главный экран',
+                subtitle: 'В галерее Journal выберите «Сейчас и дальше», «Сегодня», «Завтра» или «Задания». Если старый виджет недоступен, удалите его с экрана и добавьте новый. Записи сохранятся.',
+              ),
+            ),
+            SegmentCard(
+              index: 1,
+              count: 2,
+              child: SettingsTile(
+                icon: Icons.lock_clock_rounded,
+                title: 'Экран блокировки',
+                subtitle: apple
+                    ? 'Удерживайте экран, нажмите «Настроить» и добавьте Journal. Тонировкой управляет iOS.'
+                    : 'Добавьте виджет в настройках экрана блокировки, если устройство поддерживает эту функцию.',
+              ),
+            ),
+          ],
         ),
         ValueListenableBuilder<bool?>(
           valueListenable: WidgetSync.available,
@@ -181,49 +197,98 @@ class _WidgetPreview extends StatelessWidget {
       child: Padding(
         padding: const JournalInsets.all(18),
         child: DefaultTextStyle(
-          style: TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w600),
-          child: Column(children: [
-            Row(children: [
-              if (illustrated) ...[
-                const Icon(Icons.schedule_rounded, size: 20),
-                const SizedBox(width: 6),
-              ],
-              const Text('до обеда'),
-              const Spacer(),
-              CircleAvatar(
-                radius: apple ? 22 : 24,
-                backgroundColor: scheme.primary,
-                foregroundColor: scheme.onPrimary,
-                child: const Icon(Icons.refresh_rounded),
-              ),
-            ]),
-            Expanded(child: Row(children: [
-              Expanded(child: Container(
-                alignment: Alignment.center,
-                decoration: apple ? null : BoxDecoration(
-                  color: scheme.primary,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(38), bottom: Radius.circular(8)),
-                ),
-                child: FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('40 мин', style: TextStyle(
-                    color: apple ? ink : scheme.onPrimary, fontSize: 34,
-                    fontWeight: FontWeight.bold)),
-                  if (apple) const Text('Пара № 2 · 11:50'),
-                ])),
-              )),
-              const SizedBox(width: 12),
-              Expanded(child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                crossAxisAlignment: CrossAxisAlignment.start,
+          style: TextStyle(
+            fontFamily: 'RobotoFlex',
+            color: ink,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+          child: Column(
+            children: [
+              Row(
                 children: [
-                  if (!apple) const Text('Пара № 2 · 11:50'),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text(subject)),
-                  FittedBox(fit: BoxFit.scaleDown, child: Text('$next · Физика')),
+                  if (illustrated) ...[
+                    const Icon(Icons.schedule_rounded, size: 20),
+                    const SizedBox(width: 6),
+                  ],
+                  const Text('до обеда'),
+                  const Spacer(),
+                  CircleAvatar(
+                    radius: apple ? 22 : 24,
+                    backgroundColor: scheme.primary,
+                    foregroundColor: scheme.onPrimary,
+                    child: const Icon(Icons.refresh_rounded),
+                  ),
                 ],
-              )),
-            ])),
-          ]),
+              ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        alignment: Alignment.center,
+                        decoration: apple
+                            ? null
+                            : BoxDecoration(
+                                color: scheme.primary,
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(38),
+                                  bottom: Radius.circular(8),
+                                ),
+                              ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text.rich(
+                                const TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: '40',
+                                      style: TextStyle(
+                                        fontFamily: 'JournalTimerDigits',
+                                        fontWeight: FontWeight.normal,
+                                      ),
+                                    ),
+                                    TextSpan(text: ' мин'),
+                                  ],
+                                ),
+                                style: TextStyle(
+                                  color: apple ? ink : scheme.onPrimary,
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              if (apple) const Text('Пара № 2 · 11:50'),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (!apple) const Text('Пара № 2 · 11:50'),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(subject),
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('$next · Физика'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

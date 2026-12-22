@@ -14,10 +14,14 @@ import '../kit/sheets/sheet.dart';
 
 const gradeCalculatorActionLabel = 'Калькулятор среднего балла';
 
-Future<void> showGradeCalculator(BuildContext context) async {
+Future<void> showGradeCalculator(
+  BuildContext context, {
+  String? subject,
+}) async {
   final store = StoreScope.of(context);
   final all = GradeBalance.of(store.grades);
   final grouped = {for (final name in store.knownSubjects()) name: <Grade>[]};
+  if (subject != null) grouped.putIfAbsent(subject, () => []);
   for (final grade in store.grades) {
     grouped.putIfAbsent(grade.subject, () => []).add(grade);
   }
@@ -26,12 +30,25 @@ Future<void> showGradeCalculator(BuildContext context) async {
   );
   await showAdaptiveSheet<void>(
     context,
-    (_) => _CalculatorSheet(all: all, bySubject: bySubject),
+    (_) => _CalculatorSheet(
+      all: all,
+      bySubject: bySubject,
+      initialSubject: subject ?? '',
+      goals: Map.of(store.settings.goals),
+    ),
   );
 }
 
 class _CalculatorSheet extends StatefulWidget {
-  const _CalculatorSheet({required this.all, required this.bySubject});
+  const _CalculatorSheet({
+    required this.all,
+    required this.bySubject,
+    required this.initialSubject,
+    required this.goals,
+  });
+
+  final String initialSubject;
+  final Map<String, int> goals;
 
   final GradeBalance all;
   final Map<String, GradeBalance> bySubject;
@@ -40,28 +57,86 @@ class _CalculatorSheet extends StatefulWidget {
   State<_CalculatorSheet> createState() => _CalculatorSheetState();
 }
 
+typedef _ScenarioDraft = ({
+  String count,
+  String okr,
+  String target,
+  String course,
+  bool withCourse,
+  GradeCalculationRule rule,
+});
+
 class _CalculatorSheetState extends State<_CalculatorSheet> {
-  String _subject = '';
+  late String _subject = widget.initialSubject;
+  GradeCalculationRule _rule = GradeCalculationRule.professional;
   late final _count = TextEditingController(text: '4');
+  late final _okr = TextEditingController(text: '0');
   late final _target = TextEditingController(text: _initialTarget());
+  final _course = TextEditingController();
+  bool _withCourse = false;
+  final _drafts = <String, _ScenarioDraft>{};
 
   GradeBalance get _recorded => widget.bySubject[_subject] ?? widget.all;
+  bool get _professional => _rule == GradeCalculationRule.professional;
+  bool get _okrOnly => _rule == GradeCalculationRule.finalOkr;
+  static const _ruleNames = {
+    GradeCalculationRule.professional: 'Текущие и ОКР',
+    GradeCalculationRule.general: 'Простое среднее',
+    GradeCalculationRule.finalOkr: 'Итоговая ОКР',
+  };
 
   String _initialTarget() {
-    final values = widget.all;
-    if (values.count == 0) return '8,00';
-    final nextTenth = (values.numerator * 10 ~/ values.denominator + 1).clamp(
-      10,
-      100,
+    final goal = widget.goals[_subject];
+    if (goal != null) return fmtAvg(goal.toDouble());
+    final balance = _recorded;
+    if (balance.count == 0) return '8,00';
+    final tenths = balance.numerator * 10 ~/ balance.denominator + 1;
+    return fmtAvg(tenths.clamp(10, 100) / 10);
+  }
+
+  void _selectSubject(String subject) {
+    if (subject == _subject) return;
+    _drafts[_subject] = (
+      count: _count.text,
+      okr: _okr.text,
+      target: _target.text,
+      course: _course.text,
+      withCourse: _withCourse,
+      rule: _rule,
     );
-    return fmtAvg(nextTenth / 10);
+    final draft = _drafts[subject];
+    setState(() {
+      _subject = subject;
+      _rule = draft?.rule ?? GradeCalculationRule.professional;
+      _count.text = draft?.count ?? '4';
+      _okr.text = draft?.okr ?? '0';
+      _target.text = draft?.target ?? _initialTarget();
+      _course.text = draft?.course ?? '';
+      _withCourse = draft?.withCourse ?? false;
+    });
   }
 
   @override
   void dispose() {
     _target.dispose();
     _count.dispose();
+    _okr.dispose();
+    _course.dispose();
     super.dispose();
+  }
+
+  void _pickRule() {
+    FocusScope.of(context).unfocus();
+    showSelectSheet<GradeCalculationRule>(
+      context,
+      title: 'Как считать средний балл',
+      options: [
+        for (final entry in _ruleNames.entries)
+          MenuOption(entry.key, entry.value, icon: Icons.functions_rounded),
+      ],
+      value: _rule,
+      onSelected: (rule) => setState(() => _rule = rule),
+    );
   }
 
   void _pickSubject() {
@@ -75,7 +150,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
           MenuOption(subject, subject, icon: Icons.book_outlined),
       ],
       value: _subject,
-      onSelected: (subject) => setState(() => _subject = subject),
+      onSelected: _selectSubject,
     );
   }
 
@@ -85,73 +160,113 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
     final tt = context.tt;
     final values = _recorded;
     final target = GradeCalculator.parseTarget(_target.text);
-    final count = int.tryParse(_count.text);
-    final validCount =
-        count != null && count >= 1 && count <= GradeCalculator.maxFutureCount;
-    final result = target == null || !validCount
+    final count = _okrOnly ? 0 : int.tryParse(_count.text);
+    final okr = _okrOnly ? 1 : int.tryParse(_okr.text);
+    final course = _professional && _withCourse
+        ? int.tryParse(_course.text)
+        : null;
+    final limit = GradeCalculator.maxFutureCount;
+    final currentAverage = GradeCalculator.recordedAverage(values, rule: _rule);
+
+    final issue = target == null
+        ? 'Укажите цель от 1 до 10 (например, 8,60).'
+        : count == null || okr == null || count > limit || okr > limit
+        ? 'Введите число от 0 до $limit в каждом поле будущих отметок.'
+        : count + okr == 0
+        ? 'Укажите хотя бы одну будущую текущую отметку или ОКР.'
+        : _professional &&
+              _withCourse &&
+              (course == null || course < 1 || course > 10)
+        ? 'Укажите отметку за курсовую работу от 1 до 10.'
+        : null;
+    final result = issue != null
         ? null
         : GradeCalculator.fromBalance(
             values,
-            targetHundredths: target,
-            futureCount: count,
+            targetHundredths: target!,
+            futureCount: count!,
+            futureOkrCount: okr!,
+            courseMark: course,
+            rule: _rule,
           );
 
     Widget input({
       required String id,
       required String label,
+      required String hint,
+      required IconData icon,
       required TextEditingController controller,
-      required List<TextInputFormatter> formatters,
       bool decimal = false,
+      int digits = 3,
+      bool last = false,
     }) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label, style: tt.labelLarge),
-        const SizedBox(height: 8),
+        ExcludeSemantics(child: Text(label, style: tt.labelLarge)),
+        const SizedBox(height: 4),
         Semantics(
           label: label,
           child: TextField(
             key: ValueKey(id),
             controller: controller,
             keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-            inputFormatters: formatters,
+            inputFormatters: decimal
+                ? [
+                    TextInputFormatter.withFunction(
+                      (before, after) =>
+                          RegExp(r'^\d{0,2}([,.]\d{0,2})?$')
+                              .hasMatch(after.text)
+                          ? after
+                          : before,
+                    ),
+                  ]
+                : [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(digits),
+                  ],
             onChanged: (_) => setState(() {}),
-            textInputAction: decimal
-                ? TextInputAction.next
-                : TextInputAction.done,
-            decoration: InputDecoration(
-              hintText: decimal ? '8,00' : '4',
-              prefixIcon: Icon(
-                decimal
-                    ? Icons.flag_outlined
-                    : Icons.format_list_numbered_rounded,
-              ),
-            ),
+            textInputAction: last ? TextInputAction.done : TextInputAction.next,
+            decoration: InputDecoration(hintText: hint, prefixIcon: Icon(icon)),
           ),
         ),
       ],
     );
-    final targetInput = input(
-      id: 'grade-calculator-target',
-      label: 'Цель',
-      controller: _target,
-      decimal: true,
-      formatters: [
-        TextInputFormatter.withFunction(
-          (before, after) =>
-              RegExp(r'^\d{0,2}([,.]\d{0,2})?$').hasMatch(after.text)
-              ? after
-              : before,
-        ),
-      ],
-    );
-    final countInput = input(
+    final currentField = input(
       id: 'grade-calculator-count',
-      label: 'Будущих отметок',
+      label: 'Будущие текущие',
+      hint: '4',
+      icon: Icons.format_list_numbered_rounded,
       controller: _count,
-      formatters: [
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(3),
-      ],
+    );
+    final okrField = input(
+      id: 'grade-calculator-okr-count',
+      label: 'Будущие ОКР',
+      hint: '0',
+      icon: Icons.assignment_outlined,
+      controller: _okr,
+      last: !_professional || !_withCourse,
+    );
+
+    Widget selector(
+      String label,
+      VoidCallback onPressed, {
+      required Key key,
+      required String semantic,
+    }) => FilledButton.tonal(
+      key: key,
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const JournalInsets.symmetric(horizontal: 14, vertical: 8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(label, semanticsLabel: semantic)),
+          const SizedBox(width: 4),
+          const Icon(Icons.expand_more_rounded, size: 20),
+        ],
+      ),
     );
 
     return SheetScaffold(
@@ -161,72 +276,122 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
       scrollHeader: true,
       children: [
         Text(
-          values.count == 0
+          _okrOnly
+              ? 'Прогноз по одной итоговой ОКР'
+              : currentAverage == null
               ? 'Пока нет отметок'
-              : 'Сейчас ${fmtApproxAvg(values.average!)} · ${gradesText(values.count)}',
+              : 'Сейчас ${fmtApproxAvg(currentAverage)} · ${gradesText(values.count)}',
           style: tt.titleMedium?.copyWith(color: cs.onSurface),
         ),
-        if (widget.bySubject.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.tonal(
-              onPressed: _pickSubject,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                padding: const JournalInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            if (widget.bySubject.isNotEmpty)
+              selector(
+                _subject.isEmpty ? 'Все предметы' : _subject,
+                _pickSubject,
+                key: const ValueKey('grade-calculator-subject'),
+                semantic:
+                    'Предмет: ${_subject.isEmpty ? "все предметы" : _subject}',
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(_subject.isEmpty ? 'Все предметы' : _subject),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.expand_more_rounded, size: 20),
-                ],
-              ),
+            selector(
+              _ruleNames[_rule]!,
+              _pickRule,
+              key: const ValueKey('grade-calculator-rule'),
+              semantic: 'Правило расчёта: ${_ruleNames[_rule]}',
             ),
-          ),
-        ],
-        const SizedBox(height: 20),
-        LayoutBuilder(
-          builder: (context, box) {
-            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-            return box.maxWidth / scale < 280
-                ? Column(
-                    children: [
-                      targetInput,
-                      const SizedBox(height: 12),
-                      countInput,
-                    ],
-                  )
-                : Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: targetInput),
-                      const SizedBox(width: 12),
-                      Expanded(child: countInput),
-                    ],
-                  );
-          },
+          ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 8),
+        if (_subject.isEmpty && widget.bySubject.isNotEmpty)
+          Text(
+            'Общий сценарий. Для прогноза по предмету выберите его в списке.',
+            style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+        const SizedBox(height: 16),
+        input(
+          id: 'grade-calculator-target',
+          label: 'Цель',
+          hint: '8,00',
+          icon: Icons.flag_outlined,
+          controller: _target,
+          decimal: true,
+          last: _okrOnly,
+        ),
+        if (!_okrOnly) const SizedBox(height: 12),
+        if (!_okrOnly)
+          LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              return box.maxWidth / scale < 280
+                  ? Column(
+                      children: [
+                        currentField,
+                        const SizedBox(height: 12),
+                        okrField,
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: currentField),
+                        const SizedBox(width: 12),
+                        Expanded(child: okrField),
+                      ],
+                    );
+            },
+          ),
+        if (_professional) ...[
+          CheckboxListTile(
+            key: const ValueKey('grade-calculator-course-toggle'),
+            contentPadding: const JournalInsets.all(0),
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text('Учесть курсовую работу', style: tt.bodyMedium),
+            value: _withCourse,
+            onChanged: (v) => setState(() => _withCourse = v == true),
+          ),
+          if (_withCourse) ...[
+            input(
+              id: 'grade-calculator-course',
+              label: 'Отметка за курсовую работу',
+              hint: '1–10',
+              icon: Icons.school_outlined,
+              controller: _course,
+              digits: 2,
+              last: true,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Добавляйте известную или ожидаемую отметку только один раз: её не должно быть среди внесённых текущих или ОКР.',
+              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ],
+        ],
+        const SizedBox(height: 16),
         if (result == null)
           Text(
-            target == null
-                ? 'Укажите цель от 1 до 10 (например, 8,60).'
-                : 'Укажите от 1 до ${GradeCalculator.maxFutureCount} будущих отметок.',
+            issue!,
             style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
           )
         else
-          _Forecast(result: result, count: count!, target: target!),
-        const SizedBox(height: 16),
+          _Forecast(
+            result: result,
+            count: count! + okr!,
+            target: target!,
+            mixed: okr > 0,
+            rule: _rule,
+          ),
+        const SizedBox(height: 12),
+        Text(switch (_rule) {
+          GradeCalculationRule.professional => 'Среднее текущих считается одной отметкой. Каждая ОКР и предусмотренная курсовая работа учитываются отдельно.',
+          GradeCalculationRule.general => 'Все отметки равновесны. Для аттестации нужны не менее трёх отметок и все обязательные работы.',
+          GradeCalculationRule.finalOkr => 'Если по учебному плану итог определяет одна ОКР, нужна отметка именно за неё. Предыдущие отметки здесь не учитываются.',
+        }, style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 4),
         Text(
-          'Среднее текущих отметок и каждая ОКР имеют одинаковый вес. Будущие отметки в прогнозе — текущие. Расчёт не меняет журнал.',
+          'Это прогноз, не итоговая отметка. Правило зависит от учебного плана и формы аттестации. Расчёт не меняет журнал.',
           style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
@@ -245,10 +410,14 @@ class _Forecast extends StatelessWidget {
     required this.result,
     required this.count,
     required this.target,
+    required this.mixed,
+    required this.rule,
   });
   final GradeCalculator result;
   final int count;
   final int target;
+  final bool mixed;
+  final GradeCalculationRule rule;
 
   @override
   Widget build(BuildContext context) {
@@ -276,16 +445,20 @@ class _Forecast extends StatelessWidget {
                   : 'Максимальный средний балл: ≈ $maximum.',
               style: tt.bodyMedium?.copyWith(color: cs.onTertiaryContainer),
             ),
-            const SizedBox(height: 4),
-            Text(
-              bestCount == null
-                  ? 'Новые текущие десятки не позволят достичь этой цели.'
-                  : 'Минимум для цели: ${gradesText(bestCount)} по 10.',
-              style: tt.bodyMedium?.copyWith(color: cs.onTertiaryContainer),
-            ),
+            if (!mixed && rule != GradeCalculationRule.finalOkr) ...[
+              const SizedBox(height: 4),
+              Text(
+                bestCount == null
+                    ? 'Новые текущие десятки не позволят достичь этой цели.'
+                    : 'Минимум для цели: ${gradesText(bestCount)} по 10.',
+                style: tt.bodyMedium?.copyWith(color: cs.onTertiaryContainer),
+              ),
+            ],
           ] else ...[
             Text(
-              options.length == 1
+              rule == GradeCalculationRule.finalOkr
+                  ? 'Для цели $goal нужна ОКР не ниже ${(target + 99) ~/ 100}'
+                  : options.length == 1
                   ? 'Вариант для цели $goal'
                   : 'Варианты для цели $goal',
               style: tt.titleMedium?.copyWith(color: cs.onPrimaryContainer),
@@ -311,14 +484,40 @@ class _PlanRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final tt = context.tt;
-    final smallCount = plan.groups.fold<int>(0, (n, g) => n + g.count) <= 5;
-    final entries = [
-      for (final group in plan.groups)
-        if (smallCount)
-          for (var i = 0; i < group.count; i++) (grade: group.grade, count: 1)
-        else
-          group,
-    ];
+    Widget line(String label, List<({int grade, int count})> groups) {
+      final smallCount = groups.fold<int>(0, (n, g) => n + g.count) <= 5;
+      final entries = [
+        for (final group in groups)
+          if (smallCount)
+            for (var i = 0; i < group.count; i++) (grade: group.grade, count: 1)
+          else
+            group,
+      ];
+      return Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            label,
+            style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          for (final mark in entries)
+            ValuePill(
+              tone: gradeTone(context, mark.grade),
+              child: Text(
+                mark.count == 1
+                    ? '${mark.grade}'
+                    : '${mark.grade} × ${mark.count}',
+                style: tt.labelLarge?.copyWith(
+                  color: gradeTone(context, mark.grade).fg,
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
     return DecoratedBox(
       key: ValueKey('grade-calculator-plan-$index'),
       decoration: BoxDecoration(
@@ -327,34 +526,29 @@ class _PlanRow extends StatelessWidget {
       ),
       child: Padding(
         padding: const JournalInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
-              spacing: 4,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               runSpacing: 4,
               children: [
-                for (final mark in entries)
-                  ValuePill(
-                    tone: gradeTone(context, mark.grade),
-                    child: Text(
-                      mark.count == 1
-                          ? '${mark.grade}'
-                          : '${mark.grade} × ${mark.count}',
-                      style: tt.labelLarge?.copyWith(
-                        color: gradeTone(context, mark.grade).fg,
-                      ),
-                    ),
-                  ),
+                Text(
+                  'Вариант ${index + 1}',
+                  style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+                ),
+                Text(
+                  fmtApproxAvg(plan.average),
+                  semanticsLabel:
+                      'Прогноз среднего балла: примерно ${fmtAvg(plan.average)}',
+                  style: tt.titleMedium?.copyWith(color: cs.onSurface),
+                ),
               ],
             ),
-            Text(
-              fmtApproxAvg(plan.average),
-              semanticsLabel: 'Средний балл примерно ${fmtAvg(plan.average)}',
-              style: tt.titleMedium?.copyWith(color: cs.onSurface),
-            ),
+            if (plan.groups.isNotEmpty) line('Текущие', plan.groups),
+            if (plan.okrGroups.isNotEmpty) line('ОКР', plan.okrGroups),
           ],
         ),
       ),

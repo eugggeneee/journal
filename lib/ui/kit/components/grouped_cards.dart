@@ -10,6 +10,159 @@ BorderRadius segmentRadius(
   bottom: Radius.circular(i == n - 1 ? outer : inner),
 );
 
+/// Оболочка для небольших групп; большие наборы записей остаются ленивыми.
+/// Заголовок и пояснение лежат *на* оболочке, элементы — на вложенном тоне.
+class JournalGroup extends StatelessWidget {
+  const JournalGroup({
+    super.key,
+    required this.children,
+    this.header,
+    this.footer,
+    this.margin = JournalInsets.zero,
+  });
+  final List<Widget> children;
+  final Widget? header, footer;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty && header == null && footer == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: margin,
+      child: Material(
+        color: journalGroupShell(context.cs),
+        borderRadius: BorderRadius.circular(JournalLayout.groupRadius),
+        child: Padding(
+          padding: const JournalInsets.all(JournalLayout.groupInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (header != null) JournalGroupHeading(child: header!),
+              for (var i = 0; i < children.length; i++)
+                JournalGroupRow(
+                  key: children[i].key is LocalKey
+                      ? _GroupChildKey(children[i].key!)
+                      : null,
+                  first: i == 0,
+                  last: i == children.length - 1,
+                  child: children[i],
+                ),
+              if (footer != null)
+                Padding(
+                  padding: const JournalInsets.fromLTRB(8, 8, 8, 4),
+                  child: footer!,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Private key namespace: moving a keyed row preserves its state, but its
+/// child's public key (and any GlobalKey) still occurs exactly once.
+class _GroupChildKey extends ValueKey<Key> {
+  const _GroupChildKey(super.value);
+}
+
+/// Same surround for an existing sliver; does not instantiate off-screen rows.
+class JournalSliverGroup extends StatelessWidget {
+  const JournalSliverGroup({
+    super.key,
+    required this.sliver,
+    this.margin = JournalInsets.zero,
+  });
+  final Widget sliver;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: margin,
+    sliver: DecoratedSliver(
+      decoration: BoxDecoration(
+        color: journalGroupShell(context.cs),
+        borderRadius: BorderRadius.circular(JournalLayout.groupRadius),
+      ),
+      sliver: SliverPadding(
+        padding: const JournalInsets.all(JournalLayout.groupInset),
+        sliver: sliver,
+      ),
+    ),
+  );
+}
+
+class JournalGroupHeading extends StatelessWidget {
+  const JournalGroupHeading({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const JournalInsets.fromLTRB(4, 4, 4, 4),
+    child: Semantics(header: true, child: child),
+  );
+}
+
+/// Картинки, InkWell и Dismissible остаются настоящими дочерними элементами:
+/// слой добавляет только цвет/геометрию, не перехватывая фокус или жесты.
+class JournalGroupRow extends StatelessWidget {
+  const JournalGroupRow({
+    super.key,
+    required this.first,
+    required this.last,
+    required this.child,
+  });
+  final bool first, last;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final isSegment = child is SegmentCard;
+    final bounds = _GroupRowBounds(
+      first: first,
+      last: last,
+      isSegment: isSegment,
+      child: isSegment
+          ? child
+          : Material(
+              color: journalGroupRow(context.cs),
+              borderRadius: _innerRadius(first, last),
+              clipBehavior: Clip.antiAlias,
+              child: child,
+            ),
+    );
+    return Padding(
+      padding: JournalInsets.only(bottom: last ? 0 : JournalLayout.groupGap),
+      child: bounds,
+    );
+  }
+}
+
+BorderRadius _innerRadius(bool first, bool last) => BorderRadius.vertical(
+  top: Radius.circular(
+    first ? JournalLayout.groupRowRadius : JournalLayout.joinedRadius,
+  ),
+  bottom: Radius.circular(
+    last ? JournalLayout.groupRowRadius : JournalLayout.joinedRadius,
+  ),
+);
+
+class _GroupRowBounds extends InheritedWidget {
+  const _GroupRowBounds({
+    required this.first,
+    required this.last,
+    required this.isSegment,
+    required super.child,
+  });
+  final bool first, last, isSegment;
+  @override
+  bool updateShouldNotify(_GroupRowBounds oldWidget) =>
+      oldWidget.first != first ||
+      oldWidget.last != last ||
+      oldWidget.isSegment != isSegment;
+}
+
 /// Элемент «сегментированного списка» Material 3 Expressive: крайние карточки скруглены сильнее,
 /// между карточками — тонкий зазор. Умеет смахиваться: влево — удалить, вправо — своё действие.
 /// Значок под карточкой растёт вместе со смахиванием, а когда порог пройден, откликается вибрацией.
@@ -92,7 +245,19 @@ class _SegmentCardState extends State<SegmentCard> {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final r = widget.borderRadius ?? segmentRadius(widget.index, widget.count);
+    final bounds = context
+        .dependOnInheritedWidgetOfExactType<_GroupRowBounds>();
+    final aligned =
+        bounds != null &&
+        (bounds.isSegment ||
+            (bounds.first == (widget.index == 0) &&
+                bounds.last == (widget.index == widget.count - 1)));
+    final r =
+        widget.borderRadius ??
+        (aligned
+            ? _innerRadius(bounds.first, bounds.last)
+            : segmentRadius(widget.index, widget.count));
+
     final d = context.motion(Motion.short);
     Widget inner = InkWell(onTap: widget.onTap, child: widget.child);
     final onLong = widget.onLongPress;
@@ -114,7 +279,9 @@ class _SegmentCardState extends State<SegmentCard> {
       );
     }
     Widget body = Material(
-      color: widget.color ?? cs.surfaceContainerLow,
+      color:
+          widget.color ??
+          (bounds == null ? cs.surfaceContainerLow : journalGroupRow(cs)),
       child: inner,
     );
     if (widget.dismissKey != null) {
@@ -154,7 +321,9 @@ class _SegmentCardState extends State<SegmentCard> {
       duration: d,
       curve: Motion.standard,
       padding: JournalInsets.only(
-        bottom: widget.index == widget.count - 1 ? 0 : 2,
+        bottom: aligned || widget.index == widget.count - 1
+            ? 0
+            : JournalLayout.groupGap,
       ),
       child: PressScale(
         enabled: widget.onTap != null || widget.onLongPress != null,
@@ -364,46 +533,71 @@ class JournalRow extends StatelessWidget {
           // На узком месте дата/число часов переносится целиком в колонку
           // записи, чтобы длинная подпись не вытеснила её заголовок.
           final stacked = trailing is Text && box.maxWidth / scale < 275;
+          final labels = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (titleBadge case final badge?)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [_title(context), badge],
+                )
+              else
+                _title(context),
+              if (subtitle?.isNotEmpty == true)
+                Padding(
+                  padding: const JournalInsets.only(top: 2),
+                  child: Text(
+                    subtitle!,
+                    style:
+                        (compact ? context.tt.bodySmall : context.tt.bodyMedium)
+                            ?.copyWith(
+                              color: context.cs.onSurfaceVariant,
+                              height: 1.25,
+                            ),
+                  ),
+                ),
+              if (stacked)
+                Padding(
+                  padding: const JournalInsets.only(top: 4),
+                  child: trailing!,
+                ),
+            ],
+          );
+          // При крупном шрифте на телефоне даже одно слово может не умещаться
+          // между иконкой и действием. Заголовок получает всю ширину, а кнопка
+          // остаётся самостоятельной (без MergeSemantics/второй зоны нажатия).
+          if (scale >= 1.6 && box.maxWidth / scale < 235) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    leading,
+                    if (trailing != null && !stacked)
+                      trailing!
+                    else if (trailing == null && onTap != null)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: context.cs.onSurfaceVariant,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                labels,
+              ],
+            );
+          }
           return Row(
             children: [
               leading,
               const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (titleBadge case final badge?)
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [_title(context), badge],
-                      )
-                    else
-                      _title(context),
-                    if (subtitle?.isNotEmpty == true)
-                      Padding(
-                        padding: const JournalInsets.only(top: 2),
-                        child: Text(
-                          subtitle!,
-                          style:
-                              (compact
-                                      ? context.tt.bodySmall
-                                      : context.tt.bodyMedium)
-                                  ?.copyWith(
-                                    color: context.cs.onSurfaceVariant,
-                                    height: 1.25,
-                                  ),
-                        ),
-                      ),
-                    if (stacked)
-                      Padding(
-                        padding: const JournalInsets.only(top: 4),
-                        child: trailing!,
-                      ),
-                  ],
-                ),
-              ),
+              Expanded(child: labels),
               if (!stacked && (trailing != null || onTap != null)) ...[
                 const SizedBox(width: 8),
                 if (trailing is Text)

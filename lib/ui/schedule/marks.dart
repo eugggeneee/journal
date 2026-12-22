@@ -307,7 +307,8 @@ class MarksSection extends StatelessWidget {
           : Padding(
               key: ValueKey('marks-${list.map((m) => m.id).join(',')}'),
               padding: const JournalInsets.only(bottom: 12),
-              child: Column(
+              child: JournalGroup(
+                header: const SectionHeader('Пометки дня', top: 0),
                 children: [
                   for (var i = 0; i < list.length; i++)
                     _MarkTile(mark: list[i], store: store, index: i, count: list.length),
