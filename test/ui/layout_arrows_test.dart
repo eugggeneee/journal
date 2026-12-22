@@ -82,8 +82,13 @@ void main() {
           final visible = !(direction == TextDirection.rtl && scale == 2);
           expect(tester.widget<Switch>(control).value, visible);
           expect(store.settings.homeHidden, hidden);
-          await tester.ensureVisible(control);
           for (final nextValue in [!visible, visible]) {
+            await Scrollable.ensureVisible(
+              tester.element(control),
+              alignment: .45,
+            );
+            await tester.pumpAndSettle();
+            expect(control.hitTestable(), findsOneWidget);
             await tester.tap(control);
             await tester.pumpAndSettle();
             expect(tester.widget<Switch>(control).value, nextValue);
