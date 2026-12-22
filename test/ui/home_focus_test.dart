@@ -315,6 +315,40 @@ void main() {
     }
   }
 
+  for (final (theme,folded) in [(Brightness.light,false),(Brightness.dark,true)]) {
+    testWidgets('кнопка пометки выходного: 48 dp, контраст, добавление, замена и отмена · $theme', (tester) async {
+      final store = await _fixture(seedSchedule:false);
+      addTearDown(store.dispose);
+      store.setDayCardFolded(folded);
+      await _mount(tester,store,size:const Size(320,740),textScale:2,brightness:theme,
+          missing:const DayState(DayStatus.dayOff));
+      final action=find.byKey(const ValueKey('home-rest-note-action'));
+      Future<void> tap(Finder item) async {
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+      final style=tester.widget<FilledButton>(action).style!;
+      final bg=style.backgroundColor!.resolve({})!.computeLuminance();
+      final fg=style.foregroundColor!.resolve({})!.computeLuminance();
+      expect(fg>bg?(fg+.05)/(bg+.05):(bg+.05)/(fg+.05),greaterThanOrEqualTo(4.5));
+      expect(tester.getSize(action).height,greaterThanOrEqualTo(48));
+      expect(find.descendant(of: action,matching:find.text('Добавить пометку')),findsOneWidget);
+      await tap(action);
+      await tap(find.text('ОКР').last);
+      expect(store.markFor(studyDay(),0)?.label,'ОКР');
+      expect(find.descendant(of: action,matching:find.text('Изменить пометку')),findsOneWidget);
+      await tap(action);
+      await tap(find.text('Зачёт').last);
+      expect(store.markFor(studyDay(),0)?.label,'Зачёт');
+      await tap(find.text('Отменить').last);
+      expect(store.markFor(studyDay(),0)?.label,'ОКР');
+      expect(store.settings.dayCardFolded,folded);
+      expect(tester.takeException(),isNull);
+    });
+  }
+
   for (final (width, scale, theme) in [
     (402.0, 1.0, Brightness.light),
     (320.0, 2.0, Brightness.dark),

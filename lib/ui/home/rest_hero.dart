@@ -192,21 +192,15 @@ class HomeRestHero extends StatelessWidget {
                 if (reason == null && showNote && note != null)
                   Text(note!, style: tt.bodySmall?.copyWith(color: tone.fg)),
               ],
-              const SizedBox(height: 8),
+              SizedBox(
+                height: folded ? JournalLayout.space2 : JournalLayout.space3,
+              ),
               Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: tone.fg,
-                    foregroundColor: tone.bg,
-                  ),
+                alignment: AlignmentDirectional.centerStart,
+                child: _DayNoteAction(
+                  tone: tone,
+                  editing: store.markFor(date, 0) != null,
                   onPressed: () => showRestDayMarkMenu(context, date),
-                  icon: const Icon(Icons.bookmark_border_rounded),
-                  label: Text(
-                    store.markFor(date, 0) == null
-                        ? 'Добавить пометку'
-                        : 'Изменить пометку',
-                  ),
                 ),
               ),
             ],
@@ -268,6 +262,83 @@ class HomeRestHero extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A secondary action on the hero itself. The expressive leading inset is
+/// decorative, not a second hit target: keyboard and assistive actions stay
+/// on the native Material button.
+class _DayNoteAction extends StatelessWidget {
+  const _DayNoteAction({
+    required this.tone,
+    required this.editing,
+    required this.onPressed,
+  });
+  final Tone tone;
+  final bool editing;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = Color.alphaBlend(tone.fg.withValues(alpha: .13), tone.bg);
+    final a = tone.fg.computeLuminance(), b = fill.computeLuminance();
+    final contrast = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+    final ink = contrast >= 4.5 ? tone.fg : onColorFor(fill);
+    const restShape = RoundedRectangleBorder(
+      borderRadius: BorderRadiusDirectional.only(
+        topStart: Radius.circular(14),
+        bottomStart: Radius.circular(8),
+        topEnd: Radius.circular(24),
+        bottomEnd: Radius.circular(24),
+      ),
+    );
+    const pressedShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(12)),
+    );
+    return FilledButton.tonalIcon(
+      key: const ValueKey('home-rest-note-action'),
+      style:
+          FilledButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            tapTargetSize: MaterialTapTargetSize.padded,
+            visualDensity: VisualDensity.standard,
+            backgroundColor: fill,
+            foregroundColor: ink,
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 16, 7),
+            textStyle: context.tt.labelLarge?.copyWith(
+              fontWeight: JournalType.emphasis,
+            ),
+          ).copyWith(
+            shape: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.pressed)
+                  ? pressedShape
+                  : restShape,
+            ),
+            side: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.focused)
+                  ? BorderSide(color: ink, width: 2)
+                  : BorderSide.none,
+            ),
+          ),
+      onPressed: onPressed,
+      icon: ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: 30,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: expressiveShape(JournalShape.squircle),
+              color: ink,
+            ),
+            child: Icon(
+              editing ? Icons.edit_note_rounded : Icons.bookmark_add_outlined,
+              size: 19,
+              color: fill,
+            ),
+          ),
+        ),
+      ),
+      label: Text(editing ? 'Изменить пометку' : 'Добавить пометку'),
     );
   }
 }
