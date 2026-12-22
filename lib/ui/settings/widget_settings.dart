@@ -198,6 +198,7 @@ class _WidgetPreview extends StatelessWidget {
         padding: const JournalInsets.all(18),
         child: DefaultTextStyle(
           style: TextStyle(
+            fontFamily: 'RobotoFlex',
             color: ink,
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -240,8 +241,19 @@ class _WidgetPreview extends StatelessWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                '40 мин',
+                              Text.rich(
+                                const TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: '40',
+                                      style: TextStyle(
+                                        fontFamily: 'JournalTimerDigits',
+                                        fontWeight: FontWeight.normal,
+                                      ),
+                                    ),
+                                    TextSpan(text: ' мин'),
+                                  ],
+                                ),
                                 style: TextStyle(
                                   color: apple ? ink : scheme.onPrimary,
                                   fontSize: 34,

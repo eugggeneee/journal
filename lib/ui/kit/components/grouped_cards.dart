@@ -533,46 +533,71 @@ class JournalRow extends StatelessWidget {
           // На узком месте дата/число часов переносится целиком в колонку
           // записи, чтобы длинная подпись не вытеснила её заголовок.
           final stacked = trailing is Text && box.maxWidth / scale < 275;
+          final labels = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (titleBadge case final badge?)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [_title(context), badge],
+                )
+              else
+                _title(context),
+              if (subtitle?.isNotEmpty == true)
+                Padding(
+                  padding: const JournalInsets.only(top: 2),
+                  child: Text(
+                    subtitle!,
+                    style:
+                        (compact ? context.tt.bodySmall : context.tt.bodyMedium)
+                            ?.copyWith(
+                              color: context.cs.onSurfaceVariant,
+                              height: 1.25,
+                            ),
+                  ),
+                ),
+              if (stacked)
+                Padding(
+                  padding: const JournalInsets.only(top: 4),
+                  child: trailing!,
+                ),
+            ],
+          );
+          // При крупном шрифте на телефоне даже одно слово может не умещаться
+          // между иконкой и действием. Заголовок получает всю ширину, а кнопка
+          // остаётся самостоятельной (без MergeSemantics/второй зоны нажатия).
+          if (scale >= 1.6 && box.maxWidth / scale < 235) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    leading,
+                    if (trailing != null && !stacked)
+                      trailing!
+                    else if (trailing == null && onTap != null)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: context.cs.onSurfaceVariant,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                labels,
+              ],
+            );
+          }
           return Row(
             children: [
               leading,
               const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (titleBadge case final badge?)
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [_title(context), badge],
-                      )
-                    else
-                      _title(context),
-                    if (subtitle?.isNotEmpty == true)
-                      Padding(
-                        padding: const JournalInsets.only(top: 2),
-                        child: Text(
-                          subtitle!,
-                          style:
-                              (compact
-                                      ? context.tt.bodySmall
-                                      : context.tt.bodyMedium)
-                                  ?.copyWith(
-                                    color: context.cs.onSurfaceVariant,
-                                    height: 1.25,
-                                  ),
-                        ),
-                      ),
-                    if (stacked)
-                      Padding(
-                        padding: const JournalInsets.only(top: 4),
-                        child: trailing!,
-                      ),
-                  ],
-                ),
-              ),
+              Expanded(child: labels),
               if (!stacked && (trailing != null || onTap != null)) ...[
                 const SizedBox(width: 8),
                 if (trailing is Text)

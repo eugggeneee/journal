@@ -147,43 +147,7 @@ class SettingsHomePage extends StatelessWidget {
                           },
                           child: Padding(
                             padding: const JournalInsets.all(20),
-                            child: Row(
-                              children: [
-                                SettingsBadge(
-                                  icon: Icons.school_outlined,
-                                  size: 64,
-                                  tone: Tone(cs.primary, cs.onPrimary),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Группа ${s.group}',
-                                        style: context.tt.headlineMedium
-                                            ?.copyWith(
-                                              color: cs.onPrimaryContainer,
-                                              fontWeight: JournalType.heading,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'МГТЭК · нажмите, чтобы сменить',
-                                        style: context.tt.bodyMedium?.copyWith(
-                                          color: cs.onPrimaryContainer,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: cs.onPrimaryContainer,
-                                ),
-                              ],
-                            ),
+                            child: _ProfileHeading(group: s.group),
                           ),
                         ),
                       ),
@@ -248,6 +212,70 @@ class SettingsHomePage extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ProfileHeading extends StatelessWidget {
+  const _ProfileHeading({required this.group});
+
+  final String group;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Группа $group',
+          style: context.tt.headlineMedium?.copyWith(
+            color: cs.onPrimaryContainer,
+            fontWeight: JournalType.heading,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'МГТЭК · нажмите, чтобы сменить',
+          style: context.tt.bodyMedium?.copyWith(color: cs.onPrimaryContainer),
+        ),
+      ],
+    );
+    final next = Icon(
+      Icons.chevron_right_rounded,
+      color: cs.onPrimaryContainer,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        final stacked = box.maxWidth / scale < 205;
+        final badge = SettingsBadge(
+          icon: Icons.school_outlined,
+          size: stacked ? 44 : 64,
+          tone: Tone(cs.primary, cs.onPrimary),
+        );
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [badge, next],
+              ),
+              const SizedBox(height: 8),
+              text,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            badge,
+            const SizedBox(width: 16),
+            Expanded(child: text),
+            next,
+          ],
+        );
+      },
     );
   }
 }
