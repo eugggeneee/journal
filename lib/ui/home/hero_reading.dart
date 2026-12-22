@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/foundation/journal_theme.dart';
@@ -88,7 +90,7 @@ class HomeHeroReading extends StatelessWidget {
   }
 }
 
-enum HomeHeroMotif { planner, horizon, disconnected }
+enum HomeHeroMotif { planner, sun, horizon, disconnected }
 
 /// A single cut-paper leaf, drawn in the same foreground and offset edge as
 /// the timer numerals. Its grid, horizon or interrupted stroke signals the
@@ -126,11 +128,22 @@ class _PaperEmblem extends CustomPainter {
       canvas.drawLine(Offset(x, 10), Offset(x, 20.5), pen);
     }
     switch (motif) {
+      case HomeHeroMotif.sun:
+        // A whole sun on the same calendar leaf as the inferred day's sunrise.
+        // Rotate the ray, not the emblem, to preserve its folded-paper edge.
+        canvas.save();
+        canvas.translate(53, 53);
+        canvas.drawCircle(Offset.zero, 8.5, ink);
+        for (var ray = 0; ray < 8; ray++) {
+          canvas.drawLine(const Offset(0, -13), const Offset(0, -17), pen);
+          canvas.rotate(math.pi / 4);
+        }
+        canvas.restore();
       case HomeHeroMotif.horizon:
         canvas.drawArc(
           const Rect.fromLTWH(40, 43, 26, 26),
-          3.141593,
-          3.141593,
+          math.pi,
+          math.pi,
           false,
           pen,
         );

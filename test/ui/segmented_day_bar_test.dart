@@ -1,11 +1,7 @@
-import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/ui/home/day_bar.dart';
-import 'package:journal/ui/home/day_progress_rail.dart';
-import 'package:journal/ui/kit/animation/tab_switcher.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -75,159 +71,124 @@ Future<void> _screen(
 
 void main() {
   testWidgets(
-    'шкала останавливает отрисовку вне экрана, вне вкладки, под маршрутом и в фоне',
+    'активная карточка уступает место следующей; пружина непрерывна при прерывании, ряд без полосы и не тикает в покое',
     (tester) async {
-      final scroll = ScrollController();
-      final selected = ValueNotifier(true);
-      final navigator = GlobalKey<NavigatorState>();
-      await tester.pumpWidget(
-        MaterialApp(
-          navigatorKey: navigator,
-          home: Scaffold(
-            body: ValueListenableBuilder<bool>(
-              valueListenable: selected,
-              builder: (_, active, child) =>
-                  TabWorkMode(active: active, child: child!),
-              child: SingleChildScrollView(
-                controller: scroll,
-                child: const Column(
-                  children: [
-                    SizedBox(
-                      height: 7,
-                      width: 280,
-                      child: DayProgressRail(
-                        progress: .6,
-                        inLesson: true,
-                        ink: Colors.white,
-                        track: Colors.indigo,
-                      ),
-                    ),
-                    SizedBox(height: 1800),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      Future<void> check(bool running) async {
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 800));
-        expect(tester.hasRunningAnimations, running);
-      }
-
-      await check(true);
-      scroll.jumpTo(500);
-      await check(false);
-      scroll.jumpTo(0);
-      await check(true);
-      selected.value = false;
-      await check(false);
-      selected.value = true;
-      await check(true);
-      navigator.currentState!.push(
-        MaterialPageRoute<void>(
-          builder: (_) => const Scaffold(body: Text('Следующий экран')),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.hasRunningAnimations, isFalse);
-      navigator.currentState!.pop();
-      await check(true);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      await check(false);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await check(true);
-      await tester.pumpWidget(const SizedBox.shrink());
-      expect(tester.hasRunningAnimations, isFalse);
-      scroll.dispose();
-      selected.dispose();
-    },
-  );
-
-  testWidgets(
-    'во время пары фаза движется без изменения позиции и перестроения цифр, на паузе и при reduce motion останавливается',
-    (tester) async {
-      final wave = find.byKey(const ValueKey('home-day-wave'));
-      Future<List<int>> pixels() async {
-        final result = await tester.runAsync(() async {
-          final image = await tester
-              .renderObject<RenderRepaintBoundary>(wave)
-              .toImage(pixelRatio: 2);
-          try {
-            return (await image.toByteData())!.buffer.asUint8List();
-          } finally {
-            image.dispose();
-          }
-        });
-        return result!;
-      }
-
-      await _screen(tester, minute: 685);
-      await tester.pump(const Duration(milliseconds: 650));
-      final numbers = [
-        for (var i = 1; i <= 4; i++) tester.widget<Text>(find.text('$i')),
+      final parts = [
+        'node-1',
+        'pause-595-615',
+        'node-2',
+        'pause-710-740',
+        'node-3',
+        'pause-835-850',
+        'node-4',
       ];
-      final first = await pixels();
-      await tester.pump(const Duration(milliseconds: 410));
-      expect(listEquals(first, await pixels()), isFalse);
-      expect([
-        for (var i = 1; i <= 4; i++) tester.widget<Text>(find.text('$i')),
-      ], numbers);
-      for (final m in [710, 550, 946, 450]) {
-        await _screen(tester, minute: m);
-        await tester.pumpAndSettle();
-        final still = await pixels();
-        await tester.pump(const Duration(milliseconds: 410));
-        expect(listEquals(still, await pixels()), isTrue);
-        expect(tester.hasRunningAnimations, isFalse);
+      double w(String id) => tester.getSize(_part(id)).width;
+      void geometry() {
+        final track = tester.getRect(_rail);
+        final boxes = [for (final id in parts) tester.getRect(_part(id))];
+        expect(boxes.first.left, closeTo(track.left, .001));
+        expect(boxes.last.right, closeTo(track.right, .001));
+        for (var i = 1; i < boxes.length; i++)
+          expect(boxes[i].left - boxes[i - 1].right, closeTo(3, .001));
+        expect([
+          for (final id in ['node-1', 'node-2', 'node-3', 'node-4']) w(id),
+        ], everyElement(greaterThanOrEqualTo(47.8)));
       }
-      await _screen(tester, minute: 685, reduce: true);
+
+      await _screen(tester, minute: 490);
       await tester.pumpAndSettle();
-      expect(tester.hasRunningAnimations, isFalse);
-      final still = await pixels();
-      await tester.pump(const Duration(milliseconds: 410));
-      expect(listEquals(still, await pixels()), isTrue);
-      Motion.level = 1;
-      addTearDown(() => Motion.level = 0);
-      await _screen(tester, minute: 685);
+      final rest = w('node-2'), neighbor = tester.getRect(_part('node-3')).left;
+      await _screen(tester, minute: 707);
+      expect(w('node-2'), closeTo(rest, .001));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      geometry();
+      final intermediate = w('node-2');
+      expect(intermediate, greaterThan(rest + 3));
       await tester.pumpAndSettle();
+      expect(w('node-2'), greaterThan(rest * 1.14));
+      expect(tester.getRect(_part('node-3')).left, greaterThan(neighbor));
       expect(tester.hasRunningAnimations, isFalse);
+      final peak = w('node-2');
+      await _screen(tester, minute: 710);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      geometry();
+      final beforeInterrupt = w('node-2');
+      expect(beforeInterrupt, lessThan(peak));
+      await _screen(tester, minute: 740);
+      expect(w('node-2'), closeTo(beforeInterrupt, .001));
+      for (var i = 0; i < 32; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        geometry();
+      }
+      await tester.pumpAndSettle();
+      expect(w('node-3'), greaterThan(rest * 1.12));
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(find.byKey(const ValueKey('home-day-wave')), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'нажатие расширяет рисунок, сохраняет высоту, края ряда и исходные зоны касания',
+    'нажатие расширяет саму зону нажатия: край открывает только текущую пару, отмена не открывает ничего',
     (tester) async {
       final opened = <LessonSlot>[];
-      final node = _part('node-2');
-      final visual = find.byKey(
-        const ValueKey('home-day-visual-home-day-node-2'),
-      );
-      final neighbor = find.byKey(
-        const ValueKey('home-day-visual-home-day-pause-595-615'),
-      );
-      await _screen(tester, minute: 450, open: opened.add);
+      await _screen(tester, minute: 490, open: opened.add);
       await tester.pumpAndSettle();
-      final original = tester.getRect(node),
-          originalRail = tester.getRect(_rail);
-      final before = tester.getRect(visual), other = tester.getRect(neighbor);
-      final gesture = await tester.startGesture(original.center);
-      await tester.pump(const Duration(milliseconds: 120));
-      await tester.pump(const Duration(milliseconds: 220));
-      expect(tester.getRect(visual).width, greaterThan(before.width));
-      expect(tester.getRect(neighbor).width, lessThan(other.width));
-      expect(tester.getRect(node), original);
-      expect(tester.getRect(_rail), originalRail);
-      await gesture.cancel();
+      final plain = tester.getRect(_part('node-2'));
+      await _screen(tester, minute: 640, open: opened.add);
       await tester.pumpAndSettle();
-      expect(tester.getRect(visual), before);
+      final active = tester.getRect(_part('node-2'));
+      expect(active.width, greaterThan(plain.width));
+      final g = await tester.startGesture(active.center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(tester.getSize(_part('node-2')).width, greaterThan(active.width));
+      await g.cancel();
+      await tester.pumpAndSettle();
       expect(opened, isEmpty);
-      await tester.tap(node);
+      expect(
+        tester.getSize(_part('node-2')).width,
+        closeTo(active.width, .001),
+      );
+      final edge = Offset(active.left + 1, active.center.dy);
+      expect(plain.contains(edge), isFalse);
+      await tester.tapAt(edge);
       expect(opened, [_slots[1]]);
+      await tester.pumpAndSettle();
     },
   );
 
+  testWidgets(
+    'при отключённом движении фокус сразу точный, при спокойном нет отскока, минуты не двигают границы',
+    (tester) async {
+      final node = _part('node-2');
+      await _screen(tester, minute: 450, reduce: true);
+      final start = tester.getSize(node).width;
+      await _screen(tester, minute: 620, reduce: true);
+      final target = tester.getSize(node).width;
+      expect(target, greaterThan(start));
+      expect(tester.hasRunningAnimations, isFalse);
+      await _screen(tester, minute: 630, reduce: true);
+      expect(tester.getSize(node).width, target);
+      Motion.level = 1;
+      addTearDown(() => Motion.level = 0);
+      await _screen(tester, minute: 450);
+      await tester.pumpAndSettle();
+      await _screen(tester, minute: 620);
+      double last = start;
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final next = tester.getSize(node).width;
+        expect(next, greaterThanOrEqualTo(last - .001));
+        expect(next, lessThanOrEqualTo(target + .001));
+        last = next;
+      }
+      await tester.pumpAndSettle();
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
   testWidgets('паузы внутри и между парами используют реальные звонки', (
     tester,
   ) async {
@@ -268,26 +229,79 @@ void main() {
   });
 
   testWidgets(
-    'положение сегментов не скачет при переходе пара — перерыв — пара',
+    '6–7 пар: быстрые смены цели не сужают соседей ниже минимальной ширины и не разрывают ряд',
     (tester) async {
-      await _screen(tester, minute: 708);
-      final a = _part('node-2'),
-          b = _part('pause-710-740'),
-          c = _part('node-3');
-      final bounds = [
-        for (final part in [a, b, c]) tester.getRect(part),
-      ];
-      for (final m in [710, 725, 740]) {
-        await _screen(tester, minute: m);
-        for (final offset in [0, 80, 240]) {
-          await tester.pump(Duration(milliseconds: offset));
-          expect([
-            for (final part in [a, b, c]) tester.getRect(part),
-          ], bounds);
+      for (final count in [6, 7]) {
+        final slots = [
+          for (var i = 0; i < count; i++)
+            LessonSlot(number: i + 1, entries: _entries),
+        ];
+        int start(int i) => 480 + i * 90;
+        final profile = BellProfile(
+          slots: {
+            for (var i = 0; i < count; i++)
+              i + 1: BellSlot(start: start(i), end: start(i) + 70),
+          },
+        );
+        final keys = [
+          for (var i = 0; i < count; i++) ...[
+            'node-${i + 1}',
+            if (i + 1 < count) 'pause-${start(i) + 70}-${start(i + 1)}',
+          ],
+        ];
+        for (final width in [200.0, 280.0, 320.0, 480.0]) {
+          Future<void> at(int minute) => _screen(
+            tester,
+            slots: slots,
+            profile: profile,
+            width: width,
+            scale: 2,
+            minute: minute,
+          );
+          await at(450);
+          await tester.pumpAndSettle();
+          final initial = [for (final key in keys) tester.getRect(_part(key))];
+          final gap = initial[1].left - initial[0].right;
+          final minimum = [
+            for (var i = 0; i < keys.length; i++)
+              i.isOdd
+                  ? (initial[i].width * .8).clamp(0, 7)
+                  : initial[i].width >= 48
+                  ? 48.0
+                  : (initial[i].width * .84).clamp(
+                      initial[i].width.clamp(0, 24),
+                      initial[i].width,
+                    ),
+          ];
+          for (var step = 0; step < 18; step++) {
+            final i = (step * 5 + step ~/ 3) % count;
+            await at(start(i) + (step % 3 == 0 ? 71 : 22));
+            for (final delta in [17, 54]) {
+              await tester.pump(Duration(milliseconds: delta));
+              final rects = [
+                for (final key in keys) tester.getRect(_part(key)),
+              ];
+              expect(rects.first.left, closeTo(initial.first.left, .00001));
+              expect(rects.last.right, closeTo(initial.last.right, .00001));
+              for (var k = 0; k < keys.length; k++) {
+                expect(
+                  rects[k].width,
+                  greaterThanOrEqualTo(minimum[k] - .00001),
+                  reason: '$count/$width/$step/$k',
+                );
+                if (k > 0)
+                  expect(
+                    rects[k].left - rects[k - 1].right,
+                    closeTo(gap, .00001),
+                  );
+              }
+            }
+          }
+          await tester.pumpAndSettle();
+          expect(tester.hasRunningAnimations, isFalse);
           expect(tester.takeException(), isNull);
         }
       }
-      await tester.pump(const Duration(milliseconds: 600));
     },
   );
 

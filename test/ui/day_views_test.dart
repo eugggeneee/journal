@@ -719,7 +719,7 @@ void main() {
     await screen(tester, HomePage(onTab: (_) {}, onDay: (_) {}), scroll: false);
     final currentDay = find.byType(HeroSurface);
     expect(find.descendant(of: currentDay, matching: find.text('Выходной')), findsOneWidget);
-    expect(find.descendant(of: currentDay, matching: find.text('Пар нет · можно отдохнуть')), findsOneWidget);
+    expect(find.descendant(of: currentDay, matching: find.text('Занятий сегодня нет.')), findsOneWidget);
     expect(find.text(repo.note!), findsNothing);
   });
 

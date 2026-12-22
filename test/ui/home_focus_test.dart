@@ -13,6 +13,7 @@ import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/home_page.dart';
+import 'package:journal/ui/home/hero_reading.dart';
 import 'package:journal/ui/kit/animation/visible_clock.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
@@ -286,23 +287,32 @@ void main() {
     });
   }
 
-  for (final reason in <RestReason?>[null, RestReason.deadline, RestReason.possible, RestReason.sunday]) {
-    testWidgets('герой не выдаёт отсутствие публикации за ноль пар: $reason', (tester) async {
-      final store = await _fixture(seedSchedule: false);
-      addTearDown(store.dispose);
-      await _mount(tester, store,
-          size: const Size(320, 740),
-          textScale: 2,
-          missing: DayState(DayStatus.dayOff, reason: reason));
-      expect(find.text('пар\nсегодня занятий нет'), reason == null ? findsOneWidget : findsNothing);
-      expect(find.text(reason == null ? 'Выходной' : 'Возможно, выходной'), findsOneWidget);
-      final fold = find.byTooltip('Свернуть карточку');
-      await _reveal(tester, fold);
-      await tester.tap(fold);
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Развернуть карточку'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+  for (final theme in Brightness.values) {
+    for (final reason in <RestReason?>[null, RestReason.deadline, RestReason.possible, RestReason.sunday]) {
+      testWidgets('выходной: точный статус и иллюстрация вместо числа, $reason, $theme', (tester) async {
+        final store = await _fixture(seedSchedule: false);
+        addTearDown(store.dispose);
+        await _mount(tester, store,
+            size: const Size(320, 740), textScale: 2, brightness: theme,
+            missing: DayState(DayStatus.dayOff, reason: reason));
+        final reading = find.byKey(const ValueKey('home-rest-reading'));
+        final widget = tester.widget<HomeHeroReading>(reading);
+        expect(widget.value, isNull);
+        expect(widget.motif, reason == null ? HomeHeroMotif.sun : HomeHeroMotif.horizon);
+        expect(find.descendant(of: reading, matching: find.byType(CustomPaint)), findsOneWidget);
+        expect(find.descendant(of: reading, matching: find.text('0')), findsNothing);
+        expect(find.bySemanticsLabel(RegExp(r'(^|\s)0 пар(\s|$)')), findsNothing);
+        expect(find.text('Занятий сегодня нет.'), reason == null ? findsOneWidget : findsNothing);
+        expect(find.text(reason == null ? 'Выходной' : 'Возможно, выходной'), findsOneWidget);
+        expect(find.bySemanticsLabel('Занятий сегодня нет.'), reason == null ? findsOneWidget : findsNothing);
+        final fold = find.byTooltip('Свернуть карточку');
+        await _reveal(tester, fold);
+        await tester.tap(fold);
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Развернуть карточку'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 
   for (final (width, scale, theme) in [

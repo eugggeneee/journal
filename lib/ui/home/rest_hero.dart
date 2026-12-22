@@ -40,7 +40,7 @@ class HomeRestHero extends StatelessWidget {
     RestReason.saturdayNoLessons => 'Суббота · нет расписания',
     RestReason.deadline => 'Расписание пока не опубликовано',
     RestReason.possible => 'Ждём публикацию расписания',
-    null => 'Пар нет · можно отдохнуть',
+    null => 'Расписание на сегодня',
   };
 
   DaySchedule? _nextDay() {
@@ -178,10 +178,11 @@ class HomeRestHero extends StatelessWidget {
                 HomeHeroReading(
                   key: const ValueKey('home-rest-reading'),
                   tone: tone,
-                  motif: HomeHeroMotif.horizon,
-                  value: reason == null ? '0' : null,
+                  motif: reason == null
+                      ? HomeHeroMotif.sun
+                      : HomeHeroMotif.horizon,
                   caption: reason == null
-                      ? 'пар\nсегодня занятий нет'
+                      ? 'Занятий сегодня нет.'
                       : showNote && note != null
                       ? note!
                       : reason == RestReason.possible

@@ -6,12 +6,18 @@ import 'package:material_ui/material_ui.dart';
 import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
-import 'day_progress_rail.dart';
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/scheduler.dart' show Ticker;
+
+import '../kit/animation/tab_switcher.dart';
 import '../kit/animation/motion.dart';
 import '../kit/foundation/journal_theme.dart';
 
-/// Сегменты пар и настоящих перерывов. При смене состояния границы и зоны
-/// нажатия неподвижны: меняются только очертание, цвет и заполнение сегмента.
+/// Текущая пара мягко раздвигает соседей. Сегменты, их подписи, семантика
+/// и области нажатия занимают одни и те же реальные границы.
 class DayBar extends StatelessWidget {
   const DayBar({
     super.key,
@@ -73,12 +79,6 @@ class DayBar extends StatelessWidget {
           final hasPauses = parts.any(
             (part) => part.slot == null || part.innerPause != null,
           );
-          final progress = current == null
-              ? (minute < parts.first.start ? 0.0 : 1.0)
-              : (boxes[currentIndex].$1 +
-                        boxes[currentIndex].$2 *
-                            ((minute - current.start) / current.duration)) /
-                    width;
           return RepaintBoundary(
             key: const ValueKey('home-timeline-track'),
             child: SizedBox(
@@ -94,70 +94,42 @@ class DayBar extends StatelessWidget {
                     height: 48,
                     child: _PressedRow(
                       builder: (pressed, highlight) {
-                        final visual = _pressedBounds(
+                        final target = _focusedWidths(
                           parts,
                           boxes,
-                          parts.indexWhere((p) => p.widgetKey == pressed),
-                          context.reduceMotion
-                              ? 0
-                              : Motion.level == 1
-                              ? .06
-                              : .15,
+                          currentIndex,
+                          pressed,
                         );
-                        return Stack(
-                          clipBehavior: Clip.none,
+                        return _SpringRow(
+                          base: boxes,
+                          widths: target,
+                          parts: parts,
                           children: [
                             for (var i = 0; i < parts.length; i++)
-                              Positioned(
-                                key: parts[i].widgetKey,
-                                left: boxes[i].$1,
-                                width: boxes[i].$2,
-                                top: 0,
-                                height: 48,
-                                child: MotionPart(
-                                  stage: i + 1,
-                                  role: MotionRole.row,
-                                  child: _DaySegment(
-                                    part: parts[i],
-                                    selected: i == currentIndex,
-                                    minute: minute,
-                                    first: i == 0,
-                                    last: i == parts.length - 1,
-                                    expansion: open,
-                                    duration: duration,
-                                    bg: bg,
-                                    fg: fg,
-                                    pauseTone: pauseTone,
-                                    fillTone: fillTone,
-                                    onOpen: onOpen,
-                                    visualOffset: (
-                                      visual[i].$1 - boxes[i].$1,
-                                      boxes[i].$1 +
-                                          boxes[i].$2 -
-                                          visual[i].$1 -
-                                          visual[i].$2,
-                                    ),
-                                    pressed: parts[i].widgetKey == pressed,
-                                    onHighlight: (down) =>
-                                        highlight(parts[i].widgetKey, down),
-                                  ),
+                              MotionPart(
+                                stage: i + 1,
+                                role: MotionRole.row,
+                                child: _DaySegment(
+                                  part: parts[i],
+                                  selected: i == currentIndex,
+                                  minute: minute,
+                                  first: i == 0,
+                                  last: i == parts.length - 1,
+                                  expansion: open,
+                                  duration: duration,
+                                  bg: bg,
+                                  fg: fg,
+                                  pauseTone: pauseTone,
+                                  fillTone: fillTone,
+                                  onOpen: onOpen,
+                                  pressed: parts[i].widgetKey == pressed,
+                                  onHighlight: (down) =>
+                                      highlight(parts[i].widgetKey, down),
                                 ),
                               ),
                           ],
                         );
                       },
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: 7,
-                    child: DayProgressRail(
-                      progress: progress,
-                      inLesson: current?.slot != null && !isInternalPause,
-                      ink: fg,
-                      track: Color.lerp(bg, fg, .30)!,
                     ),
                   ),
                   if (open > 0)
@@ -323,41 +295,241 @@ List<(double, double)> _bounds(List<_Part> parts, double width) {
   return boxes;
 }
 
-// При нажатии ширина заимствуется у ближайших соседей, а не у всей строки.
-// У номеров сохраняем доступный минимум; в плотном расписании остаётся
-// смена формы без раздвигания. Исходные зоны касания не перемещаются.
-List<(double, double)> _pressedBounds(
+// Strong active card, quieter pressure response. Adjacent cards give up most
+// of the space; distant ones contribute just enough to keep all labels legible.
+List<double> _focusedWidths(
   List<_Part> parts,
   List<(double, double)> boxes,
-  int index,
-  double fraction,
+  int active,
+  Key? pressed,
 ) {
-  if (index < 0 || fraction <= 0 || boxes.length < 2) return boxes;
-  final delta = List<double>.filled(boxes.length, 0);
-  var need = math.min(boxes[index].$2 * fraction, 14.0);
-  for (var d = 1; d < boxes.length && need > .001; d++) {
-    final neighbors = [
-      if (index - d >= 0) index - d,
-      if (index + d < boxes.length) index + d,
-    ];
-    double slack(int i) =>
-        math.max(0, boxes[i].$2 - (parts[i].slot == null ? 7 : 48));
-    final available = neighbors.fold(0.0, (a, i) => a + slack(i));
-    if (available == 0) continue;
-    final take = math.min(need, available);
-    for (final i in neighbors) {
-      delta[i] -= take * slack(i) / available;
+  final w = [for (final box in boxes) box.$2];
+  final floors = [
+    for (var i = 0; i < w.length; i++) _minimumWidth(parts[i], w[i]),
+  ];
+  void expand(int index, double request, {int protected = -1}) {
+    if (index < 0 || w.length < 2) return;
+    var need = request;
+    // Water-fill by proximity, skipping exhausted and protected donors.
+    for (var round = 0; round < w.length && need > .001; round++) {
+      final weights = [
+        for (var i = 0; i < w.length; i++)
+          i == index || i == protected || w[i] - floors[i] < .001
+              ? 0.0
+              : 1 / math.pow((i - index).abs(), 1.45).toDouble(),
+      ];
+      final total = weights.fold(0.0, (a, b) => a + b);
+      if (total == 0) break;
+      var taken = 0.0;
+      for (var i = 0; i < w.length; i++) {
+        if (weights[i] == 0) continue;
+        final part = math.min(w[i] - floors[i], need * weights[i] / total);
+        w[i] -= part;
+        taken += part;
+      }
+      w[index] += taken;
+      need -= taken;
     }
-    delta[index] += take;
-    need -= take;
   }
-  var shift = 0.0;
-  final result = <(double, double)>[];
-  for (var i = 0; i < boxes.length; i++) {
-    result.add((boxes[i].$1 + shift, boxes[i].$2 + delta[i]));
-    shift += delta[i];
+
+  if (active >= 0) {
+    final pause = parts[active].slot == null;
+    expand(
+      active,
+      pause ? math.min(12.0, w[active] * .58) : math.min(30.0, w[active] * .24),
+    );
   }
-  return result;
+  final touch = parts.indexWhere((p) => p.widgetKey == pressed);
+  if (touch >= 0)
+    expand(touch, math.min(10.0, boxes[touch].$2 * .10), protected: active);
+  return w;
+}
+
+double _minimumWidth(_Part part, double original) => part.slot == null
+    ? math.min(7.0, original * .80)
+    : (original >= 48
+          ? 48.0
+          : math.min(original, math.max(24.0, original * .84)));
+
+// A quick reversal can otherwise briefly undershoot the donors' minimum.
+// Bound the displayed geometry only: the underlying springs keep their velocity.
+List<double> _readableWidths(List<double> raw, List<double> minimum) {
+  var deficit = 0.0, slack = 0.0;
+  for (var i = 0; i < raw.length; i++) {
+    final delta = raw[i] - minimum[i];
+    if (delta < 0) {
+      deficit -= delta;
+    } else {
+      slack += delta;
+    }
+  }
+  if (deficit <= 1e-8) return raw;
+  if (slack <= deficit) return minimum;
+  final keep = 1 - deficit / slack;
+  return [
+    for (var i = 0; i < raw.length; i++)
+      minimum[i] + math.max(0.0, raw[i] - minimum[i]) * keep,
+  ];
+}
+
+// A finite spatial spring per width, driven by one ticker. Coordinates sum
+// to the same width, so neither the outer edges nor the gutters can drift.
+class _SpringRow extends StatefulWidget {
+  const _SpringRow({
+    required this.base,
+    required this.widths,
+    required this.parts,
+    required this.children,
+  });
+  final List<(double, double)> base;
+  final List<double> widths;
+  final List<_Part> parts;
+  final List<Widget> children;
+  @override
+  State<_SpringRow> createState() => _SpringRowState();
+}
+
+class _SpringRowState extends State<_SpringRow>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_tick);
+  late List<double> _widths;
+  late List<double> _minimum;
+  List<SpringSimulation> _springs = const [];
+  double _t = 0;
+  bool _enabled = false;
+  static final _jelly = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 325,
+    ratio: .66,
+  );
+  static final _calm = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 520,
+    ratio: 1,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _minimum = [
+      for (var i = 0; i < widget.parts.length; i++)
+        _minimumWidth(widget.parts[i], widget.base[i].$2),
+    ];
+    _widths = widget.widths;
+  }
+
+  void _snap() {
+    if (_ticker.isActive) _ticker.stop();
+    _springs = const [];
+    _t = 0;
+    _widths = widget.widths;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _enabled =
+        !context.reduceMotion &&
+        TickerMode.valuesOf(context).enabled &&
+        TabWorkMode.activeOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    if (!_enabled) _snap();
+  }
+
+  bool get _inView {
+    final appState = WidgetsBinding.instance.lifecycleState;
+    if (appState != null && appState != AppLifecycleState.resumed) return false;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final view = RenderAbstractViewport.maybeOf(box);
+    return view == null ||
+        MatrixUtils.transformRect(
+          box.getTransformTo(view),
+          box.paintBounds,
+        ).overlaps(view.paintBounds);
+  }
+
+  @override
+  void didUpdateWidget(_SpringRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.base, widget.base) ||
+        !listEquals(
+          [for (final p in oldWidget.parts) p.widgetKey],
+          [for (final p in widget.parts) p.widgetKey],
+        )) {
+      _minimum = [
+        for (var i = 0; i < widget.parts.length; i++)
+          _minimumWidth(widget.parts[i], widget.base[i].$2),
+      ];
+      _snap();
+      return;
+    }
+    if (listEquals(oldWidget.widths, widget.widths)) return;
+    if (!_enabled || !_inView) {
+      _snap();
+      return;
+    }
+    final spring = Motion.level == 1 ? _calm : _jelly;
+    final velocities = [
+      for (var i = 0; i < _widths.length; i++)
+        _springs.isEmpty ? 0.0 : _springs[i].dx(_t),
+    ];
+    if (_ticker.isActive) _ticker.stop();
+    _springs = [
+      for (var i = 0; i < _widths.length; i++)
+        SpringSimulation(
+          spring,
+          _widths[i],
+          widget.widths[i],
+          velocities[i],
+          tolerance: const Tolerance(distance: .025, velocity: .45),
+        ),
+    ];
+    _t = 0;
+    _ticker.start();
+  }
+
+  void _tick(Duration elapsed) {
+    _t = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    setState(() {
+      if (!_inView || _springs.every((s) => s.isDone(_t))) {
+        _snap();
+      } else {
+        _widths = [for (final spring in _springs) spring.x(_t)];
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = widget.base;
+    final widths = _readableWidths(_widths, _minimum);
+    final right = base.last.$1 + base.last.$2;
+    final gap = base.length < 2 ? 0.0 : base[1].$1 - base[0].$2;
+    var left = 0.0;
+    final tiles = <Widget>[];
+    for (var i = 0; i < base.length; i++) {
+      final width = i == base.length - 1 ? right - left : widths[i];
+      tiles.add(
+        Positioned(
+          key: widget.parts[i].widgetKey,
+          left: left,
+          width: math.max(0, width),
+          top: 0,
+          height: 48,
+          child: widget.children[i],
+        ),
+      );
+      left += width + gap;
+    }
+    return Stack(children: tiles);
+  }
 }
 
 typedef _Highlight = void Function(Key key, bool down);
@@ -487,12 +659,10 @@ class _DaySegment extends StatelessWidget {
     required this.pauseTone,
     required this.fillTone,
     required this.onOpen,
-    required this.visualOffset,
     required this.pressed,
     required this.onHighlight,
   });
 
-  final (double, double) visualOffset;
   final bool pressed;
   final ValueChanged<bool> onHighlight;
   final _Part part;
@@ -544,14 +714,8 @@ class _DaySegment extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          AnimatedPositioned(
+          Positioned.fill(
             key: ValueKey('home-day-visual-${part.widgetKey.value}'),
-            left: visualOffset.$1,
-            right: visualOffset.$2,
-            top: 0,
-            bottom: 0,
-            duration: context.motion(Motion.shape),
-            curve: Motion.standard,
             child: TweenAnimationBuilder<_Frame>(
               tween: _FrameTween(end: target),
               duration: duration,
