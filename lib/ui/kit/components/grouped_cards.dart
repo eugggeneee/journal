@@ -10,8 +10,8 @@ BorderRadius segmentRadius(
   bottom: Radius.circular(i == n - 1 ? outer : inner),
 );
 
-/// Оболочка для небольших групп; большие наборы записей остаются ленивыми.
-/// Заголовок и пояснение лежат *на* оболочке, элементы — на вложенном тоне.
+/// A heading and joined cards on the page itself, without a second panel.
+/// The enclosing page supplies its gutter; margin adds only an explicit gap.
 class JournalGroup extends StatelessWidget {
   const JournalGroup({
     super.key,
@@ -31,36 +31,44 @@ class JournalGroup extends StatelessWidget {
     }
     return Padding(
       padding: margin,
-      child: Material(
-        color: journalGroupShell(context.cs),
-        borderRadius: BorderRadius.circular(JournalLayout.groupRadius),
-        child: Padding(
-          padding: const JournalInsets.all(JournalLayout.groupInset),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (header != null) JournalGroupHeading(child: header!),
-              for (var i = 0; i < children.length; i++)
-                JournalGroupRow(
-                  key: children[i].key is LocalKey
-                      ? _GroupChildKey(children[i].key!)
-                      : null,
-                  first: i == 0,
-                  last: i == children.length - 1,
-                  child: children[i],
-                ),
-              if (footer != null)
-                Padding(
-                  padding: const JournalInsets.fromLTRB(8, 8, 8, 4),
-                  child: footer!,
-                ),
-            ],
-          ),
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null) JournalGroupHeading(child: header!),
+          for (var i = 0; i < children.length; i++)
+            if (children[i] is JournalGroupContent)
+              children[i]
+            else
+              JournalGroupRow(
+                key: children[i].key is LocalKey
+                    ? _GroupChildKey(children[i].key!)
+                    : null,
+                first: i == 0 || children[i - 1] is JournalGroupContent,
+                last:
+                    i == children.length - 1 ||
+                    children[i + 1] is JournalGroupContent,
+                child: children[i],
+              ),
+          if (footer != null)
+            Padding(
+              padding: const JournalInsets.fromLTRB(8, 8, 8, 4),
+              child: footer!,
+            ),
+        ],
       ),
     );
   }
+}
+
+/// Use for controls/grids that already draw their own shape. As a direct
+/// child of JournalGroup it receives neither a surface nor a clip; it owns
+/// its own spacing. Ordinary rows on either side finish their own shape.
+class JournalGroupContent extends StatelessWidget {
+  const JournalGroupContent({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// Private key namespace: moving a keyed row preserves its state, but its
@@ -69,7 +77,7 @@ class _GroupChildKey extends ValueKey<Key> {
   const _GroupChildKey(super.value);
 }
 
-/// Same surround for an existing sliver; does not instantiate off-screen rows.
+/// Optional page margin around a lazy collection; never paints a background.
 class JournalSliverGroup extends StatelessWidget {
   const JournalSliverGroup({
     super.key,
@@ -80,19 +88,9 @@ class JournalSliverGroup extends StatelessWidget {
   final EdgeInsetsGeometry margin;
 
   @override
-  Widget build(BuildContext context) => SliverPadding(
-    padding: margin,
-    sliver: DecoratedSliver(
-      decoration: BoxDecoration(
-        color: journalGroupShell(context.cs),
-        borderRadius: BorderRadius.circular(JournalLayout.groupRadius),
-      ),
-      sliver: SliverPadding(
-        padding: const JournalInsets.all(JournalLayout.groupInset),
-        sliver: sliver,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => margin == JournalInsets.zero
+      ? sliver
+      : SliverPadding(padding: margin, sliver: sliver);
 }
 
 class JournalGroupHeading extends StatelessWidget {

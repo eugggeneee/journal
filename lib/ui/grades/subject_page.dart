@@ -170,29 +170,32 @@ class _GradeTrend extends StatelessWidget {
   final List<Grade> grades;
 
   @override
-  Widget build(BuildContext context) => SegmentCard(
-    index: 1,
-    count: 2,
-    child: Padding(
-      padding: const JournalInsets.fromLTRB(16, 12, 16, 14),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final capacity = (box.maxWidth / 8).floor().clamp(1, 24);
-          final window = grades
-              .skip((grades.length - capacity).clamp(0, grades.length))
-              .toList();
-          final first = window.first.date, last = window.last.date;
-          final dates = sameDay(first, last)
-              ? shortDate(last)
-              : '${shortDate(first)} – ${shortDate(last)}';
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text('Динамика отметок', style: context.tt.titleMedium),
-              ),
-              const SizedBox(height: 3),
+  Widget build(BuildContext context) => Padding(
+    padding: const JournalInsets.fromLTRB(16, 14, 16, 16),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final capacity = (box.maxWidth / 8).floor().clamp(1, 24);
+        final window = grades
+            .skip((grades.length - capacity).clamp(0, grades.length))
+            .toList();
+        final first = window.first.date, last = window.last.date;
+        final dates = sameDay(first, last)
+            ? shortDate(last)
+            : '${shortDate(first)} – ${shortDate(last)}';
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text('Динамика отметок', style: context.tt.titleMedium),
+            ),
+            const SizedBox(height: 4),
+            if (window.length == 1)
+              Text(
+                'Первая отметка: ${window.single.value} · $dates',
+                style: context.tt.bodyMedium,
+              )
+            else ...[
               Text(
                 '${gradesText(window.length)} · $dates',
                 style: context.tt.bodySmall?.copyWith(
@@ -200,11 +203,11 @@ class _GradeTrend extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              Spark(grades: window, height: 32, barWidth: 8),
+              Spark(grades: window, height: 36, barWidth: 24, spread: true),
             ],
-          );
-        },
-      ),
+          ],
+        );
+      },
     ),
   );
 }

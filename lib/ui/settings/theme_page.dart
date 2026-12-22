@@ -28,7 +28,7 @@ class ThemePage extends StatelessWidget {
                 SettingsGroup(
                   'Режим',
                   children: [
-                    const ThemeSelector(),
+                    const JournalGroupContent(child: ThemeSelector()),
                     SettingsTile(
                       icon: Icons.contrast_rounded,
                       title: 'Режим OLED',
@@ -42,7 +42,7 @@ class ThemePage extends StatelessWidget {
                     ),
                   ],
                 ),
-                SettingsGroup(
+                SettingsGroup.controls(
                   'Цвет',
                   children: [const ThemeColorField(), const ThemeQuickColors()],
                 ),

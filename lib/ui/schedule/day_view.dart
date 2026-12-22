@@ -228,22 +228,14 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
               ),
             ),
           MarksSection(date: date, store: store, slots: slots),
-          // The timeline uses one uninterrupted time scale. Group its surface,
-          // not each CalendarBand, so the minute marker still meets every row.
-          JournalGroup(
+          // Lesson cards provide the only fill; empty hours stay on the page.
+          DayTimeline(
             key: const ValueKey('schedule-day-timeline'),
-            children: [
-              Padding(
-                padding: const JournalInsets.symmetric(horizontal: 4, vertical: 6),
-                child: DayTimeline(
-                  date: date,
-                  slots: slots,
-                  store: store,
-                  now: minskClock(_sampled),
-                  cachedWarning: cachedWarning,
-                ),
-              ),
-            ],
+            date: date,
+            slots: slots,
+            store: store,
+            now: minskClock(_sampled),
+            cachedWarning: cachedWarning,
           ),
           Padding(
             padding: const JournalInsets.only(top: 12),

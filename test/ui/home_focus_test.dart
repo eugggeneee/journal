@@ -195,6 +195,14 @@ void main() {
         of: find.byKey(const ValueKey('home-week-group')),
         matching: find.text('Эта неделя'),
       ), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('home-week-group')),
+          matching: find.byType(JournalGroupRow),
+        ),
+        findsNothing,
+        reason: 'The six day buttons should not sit on a seventh card.',
+      );
       expect(tester.element(hero), same(heroElement));
       expect(tester.getSize(hero), heroSize);
 

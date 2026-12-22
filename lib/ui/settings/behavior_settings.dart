@@ -29,7 +29,7 @@ class BehaviorSettingsPage extends StatelessWidget {
             ),
           ],
         ),
-        SettingsGroup(
+        SettingsGroup.controls(
           'Анимации',
           children: [
             const MotionSelector(),

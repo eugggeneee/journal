@@ -5,7 +5,6 @@ import '../../core/haptics.dart';
 import '../../data/store.dart';
 import '../../logic/forecast.dart';
 import '../../logic/grade_balance.dart';
-import '../kit/animation/motion.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -58,116 +57,101 @@ class GoalCard extends StatelessWidget {
         ? Forecast.none
         : Forecast.fromBalance(balance, goal);
     final accent = f.reached
-        ? absenceAccent(context, excused: true)
+        ? gradeChartFill(context, 10, background: journalGroupRow(cs))
         : cs.primary;
 
-    return SegmentCard(
-      index: 0,
-      count: 2,
-      onTap: () => _pick(context),
-      child: Padding(
-        padding: const JournalInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LayoutBuilder(
-              builder: (context, box) {
-                final compact =
-                    box.maxWidth / MediaQuery.textScalerOf(context).scale(1) <
-                    225;
-                return Row(
-                  children: [
-                    CookieIcon(
-                      icon: Icons.flag_outlined,
-                      size: compact ? 36 : 48,
-                      bg: cs.primaryContainer,
-                      fg: cs.onPrimaryContainer,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Цель по предмету',
-                            style: tt.titleMedium?.copyWith(
-                              fontWeight: JournalType.emphasis,
-                              height: 1.2,
-                            ),
-                          ),
-                          Text(
-                            goal == null
-                                ? 'Не задана: нажмите, чтобы выбрать'
-                                : 'Средний балл $goal',
-                            style: tt.bodyMedium?.copyWith(
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!compact)
-                      ExcludeSemantics(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainerHigh,
-                            shape: BoxShape.circle,
-                          ),
-                          child: SizedBox.square(
-                            dimension: 48,
-                            child: Icon(
-                              Icons.edit_outlined,
-                              size: 20,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-            if (goal != null && avg != null) ...[
-              const SizedBox(height: 14),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.end,
-                spacing: 4,
+    // JournalGroupRow уже рисует и обрезает карточку. Внутри нужен лишь
+    // доступный InkWell: отдельные плиты под флагом и карандашом не нужны.
+    return Semantics(
+      button: true,
+      child: InkWell(
+        key: const ValueKey('subject-goal-card'),
+        onTap: () => _pick(context),
+        child: Padding(
+          padding: const JournalInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
                 children: [
-                  Text(
-                    fmtApproxAvg(avg),
-                    style: tt.headlineSmall?.copyWith(
-                      fontWeight: JournalType.heading,
+                  ExcludeSemantics(
+                    child: Icon(
+                      f.reached ? Icons.flag_rounded : Icons.flag_outlined,
+                      color: accent,
+                      size: 23,
                     ),
                   ),
-                  Text(
-                    'из $goal',
-                    style: tt.titleMedium?.copyWith(color: cs.onSurfaceVariant),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Цель по предмету',
+                      style: tt.titleMedium?.copyWith(
+                        fontWeight: JournalType.emphasis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.edit_outlined,
+                      color: cs.onSurfaceVariant,
+                      size: 20,
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(
-                  end: (avg / goal).clamp(0.0, 1.0).toDouble(),
+              if (goal == null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Выберите средний балл',
+                  style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
                 ),
-                duration: context.motion(Motion.long),
-                curve: Motion.standard,
-                builder: (context, v, _) => ExpressiveProgress(
-                  value: v,
+              ] else if (avg != null) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      fmtApproxAvg(avg),
+                      style: tt.headlineSmall?.copyWith(
+                        fontWeight: JournalType.heading,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text(
+                      'цель $goal',
+                      style: tt.labelLarge?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // ExpressiveProgress уже интерполирует значение и уважает Reduced Motion.
+                ExpressiveProgress(
+                  value: (avg / goal).clamp(0.0, 1.0).toDouble(),
                   color: accent,
-                  trackColor: f.reached
-                      ? context.accents.mint.bg
-                      : cs.primaryContainer,
+                  trackColor: Color.alphaBlend(
+                    accent.withValues(alpha: .18),
+                    journalGroupRow(cs),
+                  ),
                   semanticLabel: 'Прогресс до цели',
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                forecastText(f, goal),
-                style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
-              ),
+                const SizedBox(height: 10),
+                Text(
+                  forecastText(f, goal),
+                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ] else ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Средний балл $goal',
+                  style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

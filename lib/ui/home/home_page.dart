@@ -268,18 +268,16 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         date: addDays(day, 1),
         onDay: widget.onDay,
       ),
-      kBlockWeek => JournalGroup(
+      kBlockWeek => Column(
         key: const ValueKey('home-week-group'),
-        header: const SectionHeader('Эта неделя', top: 0),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const JournalInsets.all(4),
-            child: _Week(
-              store: store,
-              schedules: scheduleSnapshot,
-              today: day,
-              onDay: widget.onDay,
-            ),
+          const SectionHeader('Эта неделя', top: 0),
+          _Week(
+            store: store,
+            schedules: scheduleSnapshot,
+            today: day,
+            onDay: widget.onDay,
           ),
         ],
       ),

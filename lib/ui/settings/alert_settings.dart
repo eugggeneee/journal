@@ -468,7 +468,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           ],
         ),
         if (sync != null) ...[
-          SettingsGroup(
+          SettingsGroup.controls(
             'Статус по датам · время Минска',
             children: [
               _watchStatus(sync),
@@ -485,7 +485,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
               ),
             ],
           ),
-          SettingsGroup(
+          SettingsGroup.controls(
             'Разрешение устройства',
             children: [
               _AlertDeliveryTile(
