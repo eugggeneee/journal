@@ -248,9 +248,16 @@ void main() {
     expect(nine, findsOneWidget);
     await tester.tap(nine);
     await tester.pumpAndSettle();
+    final kind = find.text('Не указан');
+    await tester.ensureVisible(kind);
+    await tester.tap(kind);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(Grade.okrKind).hitTestable());
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
     expect(store.grades.single.value, 9);
+    expect(store.grades.single.isOkr, isTrue);
     await tester.tap(find.text('Предметы'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Алгебра'));

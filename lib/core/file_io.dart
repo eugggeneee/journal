@@ -3,9 +3,13 @@ import 'dart:typed_data';
 import 'dart:ui' show Rect;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:share_plus/share_plus.dart';
 
-enum PickTextStatus { selected, cancelled, tooLarge, unreadable }
+enum PickTextStatus { selected, cancelled, wrongType, tooLarge, unreadable }
+
+enum BackupSaveStatus { saved, handedOff, cancelled, failed }
 
 typedef PickedText = ({PickTextStatus status, String? text});
 
@@ -13,27 +17,40 @@ typedef PickedText = ({PickTextStatus status, String? text});
 class FileIo {
   const FileIo._();
 
-  /// Отдаёт текст как файл [name] через системное меню «Поделиться» (там можно сохранить в «Файлы», на диск
-  /// или отправить себе). Возвращает false, если системное меню не открылось.
-  static Future<bool> shareText(
+  static const backupMime = 'application/vnd.eugggeneee.journal';
+
+  /// Android записывает байты через системный диалог создания документа.
+  /// На iOS «Поделиться» также позволяет сохранить файл в «Файлы».
+  static Future<BackupSaveStatus> saveBackup(
     String name,
     String content, {
     required Rect origin,
-    String mimeType = 'application/json',
   }) async {
     try {
       final bytes = Uint8List.fromList(utf8.encode(content));
-      final file = XFile.fromData(bytes, mimeType: mimeType, name: name);
-      await SharePlus.instance.share(
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final destination = await FilePicker.platform.saveFile(
+          fileName: name,
+          bytes: bytes,
+        );
+        return destination == null
+            ? BackupSaveStatus.cancelled
+            : BackupSaveStatus.saved;
+      }
+      final file = XFile.fromData(bytes, mimeType: backupMime, name: name);
+      final result = await SharePlus.instance.share(
         ShareParams(
           files: [file],
           fileNameOverrides: [name],
           sharePositionOrigin: origin,
         ),
       );
-      return true;
+      // Системное меню не сообщает, был ли файл действительно записан.
+      return result.status == ShareResultStatus.dismissed
+          ? BackupSaveStatus.cancelled
+          : BackupSaveStatus.handedOff;
     } catch (_) {
-      return false;
+      return BackupSaveStatus.failed;
     }
   }
 
@@ -42,6 +59,8 @@ class FileIo {
   static Future<PickedText> pickText({required int maxBytes}) async {
     try {
       final result = await FilePicker.platform.pickFiles(
+        // Облачные провайдеры не всегда объявляют MIME для .journal. Фильтруем
+        // имя сами, а содержимое проверяет хранилище до изменения данных.
         type: FileType.any,
         withData: false,
         withReadStream: true,
@@ -51,6 +70,10 @@ class FileIo {
       }
 
       final file = result.files.first;
+      final name = file.name.toLowerCase();
+      if (!name.endsWith('.journal') && !name.endsWith('.json')) {
+        return (status: PickTextStatus.wrongType, text: null);
+      }
       if (file.size > maxBytes) {
         return (status: PickTextStatus.tooLarge, text: null);
       }

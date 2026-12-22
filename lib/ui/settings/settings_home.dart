@@ -113,7 +113,7 @@ class SettingsHomePage extends StatelessWidget {
       _Section(
         icon: Icons.cloud_sync_rounded,
         title: 'Данные',
-        subtitle: 'Копия, восстановление, буфер обмена',
+        subtitle: 'Резервная копия .journal и восстановление из файла',
         page: const DataSettingsPage(),
       ),
     ];

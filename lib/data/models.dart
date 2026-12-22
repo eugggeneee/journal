@@ -130,6 +130,14 @@ class Grade {
   final int value; // 1..10
   final DateTime date;
   final String kind; // тип работы (ответ, контрольная, ...)
+  static const okrKind = 'ОКР';
+
+  /// Только явно обозначенная обязательная контрольная имеет отдельный вес.
+  /// Старые обычные контрольные и пометки календаря не переклассифицируются.
+  bool get isOkr => switch (kind.trim().toLowerCase()) {
+    'окр' || 'обязательная контрольная работа' => true,
+    _ => false,
+  };
   final String note;
 
   Grade copyWith({String? subject, int? value, DateTime? date, String? kind, String? note}) => Grade(

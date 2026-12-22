@@ -4,6 +4,7 @@ import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/store.dart';
 import '../../logic/forecast.dart';
+import '../../logic/grade_balance.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/widgets.dart';
@@ -16,11 +17,11 @@ class GoalCard extends StatelessWidget {
   const GoalCard({
     super.key,
     required this.subject,
-    required this.values,
+    required this.balance,
     required this.store,
   });
   final String subject;
-  final List<int> values;
+  final GradeBalance balance;
   final AppStore store;
 
   void _pick(BuildContext context) {
@@ -52,10 +53,8 @@ class GoalCard extends StatelessWidget {
     final cs = context.cs;
     final tt = context.tt;
     final goal = store.settings.goals[subject];
-    final avg = values.isEmpty
-        ? null
-        : values.fold<int>(0, (a, v) => a + v) / values.length;
-    final f = goal == null ? Forecast.none : Forecast.to(values, goal);
+    final avg = balance.average;
+    final f = goal == null ? Forecast.none : Forecast.fromBalance(balance, goal);
     final accent = f.reached
         ? absenceAccent(context, excused: true)
         : cs.primary;
@@ -125,7 +124,7 @@ class GoalCard extends StatelessWidget {
                 spacing: 4,
                 children: [
                   Text(
-                    fmtAvg(avg),
+                    fmtApproxAvg(avg),
                     style: tt.headlineSmall?.copyWith(
                       fontWeight: JournalType.heading,
                     ),

@@ -317,7 +317,7 @@ class GradesHero extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: AnimatedNumber(
             value: stats.average ?? 0,
-            format: fmtAvg,
+            format: fmtApproxAvg,
             style: tt.displayMedium?.copyWith(
               color: fg,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -458,7 +458,7 @@ class _SubjectCard extends StatelessWidget {
         children: [
           ValuePill(
             tone: tone,
-            child: AnimatedNumber(value: stat.average, format: fmtAvg),
+            child: AnimatedNumber(value: stat.average, format: fmtApproxAvg),
           ),
           if (impact != null && impact.abs() >= 0.005)
             Padding(

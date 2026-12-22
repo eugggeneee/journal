@@ -3,28 +3,59 @@ part of 'settings_pages.dart';
 class AbsenceSettingsPage extends StatelessWidget {
   const AbsenceSettingsPage({super.key});
 
-  Future<void> _end(BuildContext context) async {
+  /// Экран выбора и подтверждение работают с одной календарной границей,
+  /// даже если дата на устройстве меняется, пока открыт диалог.
+  static Future<void> reviewSemesterEnd(
+    BuildContext context,
+    DateTime t,
+  ) async {
     final store = StoreScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final t = today();
+    final originalSettings = store.settings;
     final sem = store.semesterOn(t);
-    final ok = await _confirmSettingsAction(
+    final grades = store.semesterResetCandidates(t)
+      ..sort((a, b) {
+        final subject = a.subject.compareTo(b.subject);
+        if (subject != 0) return subject;
+        final day = b.date.compareTo(a.date);
+        return day != 0 ? day : compareGradeIds(b.id, a.id);
+      });
+    final selected = grades.isEmpty
+        ? <Grade>{}
+        : await Navigator.of(context).push<Set<Grade>>(
+            MaterialPageRoute(
+              builder: (_) => SemesterGradePicker(grades: grades),
+            ),
+          );
+    if (selected == null || !context.mounted) return;
+    final ok = await confirmDialog(
       context,
       icon: Icons.flag_outlined,
       title: 'Завершить 1-й семестр?',
       message:
           'С ${fullDate(t)} начнётся 2-й семестр: счётчик в $kSemesterLimit часов начнётся заново и закончится '
-          '1 августа ${sem.year + 1}. Пропуски 1-го семестра останутся в журнале.',
-      confirmLabel: 'Завершить',
+          '1 августа ${sem.year + 1}. Пропуски 1-го семестра останутся в журнале.\n\n'
+          '${selected.isEmpty ? 'Все отметки сохранятся.' : 'Будут удалены только выбранные отметки: ${selected.length}. Остальные сохранятся.'}',
+      confirmLabel: selected.isEmpty ? 'Завершить' : 'Завершить и удалить',
+      destructive: selected.isNotEmpty,
     );
-    if (!ok || !context.mounted) return;
-    if (!store.endFirstSemester(t)) return;
+    if (!ok || !context.mounted || !identical(store.settings, originalSettings))
+      return;
+    final undo = store.finishFirstSemester(t, reset: selected);
+    if (undo == null) return;
+    if (!await store.flushData()) {
+      undo();
+      if (context.mounted) {
+        showProblem(
+          messenger,
+          'Не удалось сохранить переход. Семестр и отметки оставлены без изменений.',
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
     Haptics.medium();
-    showUndo(
-      messenger,
-      'Начался 2-й семестр',
-      () => store.reopenFirstSemester(sem.year),
-    );
+    showUndo(messenger, 'Начался 2-й семестр', undo);
   }
 
   Future<void> _reopen(BuildContext context) async {
@@ -35,7 +66,7 @@ class AbsenceSettingsPage extends StatelessWidget {
     final ok = await confirmDialog(
       context,
       title: 'Вернуть 1-й семестр?',
-      message: 'Завершение 1-го семестра отменится, а пропуски 2-го семестра снова будут считаться в 1-м.',
+      message: 'Завершение 1-го семестра отменится, а пропуски 2-го семестра снова будут считаться в 1-м. Удалённые отметки не восстановятся.',
       confirmLabel: 'Вернуть',
       destructive: true,
     );
@@ -153,7 +184,8 @@ class AbsenceSettingsPage extends StatelessWidget {
                               child: FilledButton.icon(
                                 icon: const Icon(Icons.flag_rounded),
                                 label: const Text('Завершить 1-й семестр'),
-                                onPressed: () => _end(context),
+                                onPressed: () =>
+                                    reviewSemesterEnd(context, today()),
                               ),
                             )
                           : second
@@ -196,6 +228,123 @@ class AbsenceSettingsPage extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Выбор только формирует набор. Запись в журнал происходит после отдельного
+/// подтверждения на предыдущем экране.
+class SemesterGradePicker extends StatefulWidget {
+  const SemesterGradePicker({super.key, required this.grades});
+
+  final List<Grade> grades;
+
+  @override
+  State<SemesterGradePicker> createState() => _SemesterGradePickerState();
+}
+
+class _SemesterGradePickerState extends State<SemesterGradePicker> {
+  final _selected = <Grade>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _selected.length == widget.grades.length;
+    return Scaffold(
+      body: ContentFrame(
+        child: CustomScrollView(
+          slivers: [
+            const SubHeader('Отметки семестра'),
+            Inset(
+              children: [
+                Text('Какие отметки удалить?', style: context.tt.titleLarge),
+                const SizedBox(height: 4),
+                const Text(
+                  'Выберите только те отметки, которые больше не нужны. Без выбора все останутся в журнале.',
+                ),
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  tristate: true,
+                  value: all ? true : (_selected.isEmpty ? false : null),
+                  title: const Text('Выбрать все'),
+                  subtitle: Text(
+                    'Выбрано: ${_selected.length} из ${widget.grades.length}',
+                  ),
+                  onChanged: (_) => setState(() {
+                    if (all) {
+                      _selected.clear();
+                    } else {
+                      _selected.addAll(widget.grades);
+                    }
+                  }),
+                ),
+              ],
+            ),
+            SliverPadding(
+              padding: const JournalInsets.symmetric(horizontal: 16),
+              sliver: SliverList.builder(
+                itemCount: widget.grades.length,
+                itemBuilder: (context, index) {
+                  final grade = widget.grades[index];
+                  final tone = gradeTone(context, grade.value);
+                  return CheckboxListTile(
+                    key: ValueKey('semester-grade-${grade.id}'),
+                    value: _selected.contains(grade),
+                    selected: _selected.contains(grade),
+                    secondary: CircleAvatar(
+                      backgroundColor: tone.bg,
+                      foregroundColor: tone.fg,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('${grade.value}'),
+                      ),
+                    ),
+                    title: Text(
+                      grade.subject.isEmpty ? 'Без предмета' : grade.subject,
+                    ),
+                    subtitle: Text(
+                      [
+                        fullDate(grade.date),
+                        if (grade.kind.isNotEmpty) grade.kind,
+                        if (grade.note.isNotEmpty) grade.note,
+                      ].join(' · '),
+                    ),
+                    onChanged: (v) => setState(() {
+                      if (v == true) {
+                        _selected.add(grade);
+                      } else {
+                        _selected.remove(grade);
+                      }
+                    }),
+                  );
+                },
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 16)),
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const JournalInsets.fromLTRB(16, 8, 16, 12),
+          child: Align(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () =>
+                      Navigator.pop(context, Set<Grade>.of(_selected)),
+                  child: Text(
+                    _selected.isEmpty ? 'Сохранить все отметки' : 'Продолжить',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

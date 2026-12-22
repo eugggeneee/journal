@@ -6,7 +6,7 @@
 
 | Параметр | Значение | Источник |
 | --- | --- | --- |
-| Версия в рабочем дереве | `1.1.1-beta.19+95` | [pubspec.yaml](../../../pubspec.yaml) |
+| Версия в рабочем дереве | `1.2.0-beta.1+96` | [pubspec.yaml](../../../pubspec.yaml) |
 | Dart SDK | `>=3.13.0 <4.0.0` | [pubspec.yaml](../../../pubspec.yaml) |
 | Ограничение Flutter SDK | `>=3.47.0` | [pubspec.yaml](../../../pubspec.yaml) |
 | Закреплённая версия Flutter | `3.50.3` | [.fvmrc](../../../.fvmrc) |

@@ -3,6 +3,7 @@ import '../data/models.dart';
 import '../data/store.dart';
 import 'bells.dart';
 import 'forecast.dart';
+import 'grade_balance.dart';
 import 'limits.dart';
 
 // Строки карточки: заголовок, показатель, подпись, затем подробности.
@@ -131,10 +132,7 @@ WidgetCards _grades(AppStore store) {
   if (!store.widgetPrivate) return {};
   final cards = <String, List<String>>{};
   final grades = store.grades;
-  final average = grades.isEmpty
-      ? null
-      : grades.fold<int>(0, (total, grade) => total + grade.value) /
-            grades.length;
+  final average = GradeBalance.of(grades).average;
   final recent = [...store.grades]
     ..sort((a, b) {
       final date = b.date.compareTo(a.date);
@@ -145,7 +143,7 @@ WidgetCards _grades(AppStore store) {
   ];
   cards['grades'] = [
     'Средний балл',
-    average == null ? 'Нет отметок' : fmtAvg(average),
+    average == null ? 'Нет отметок' : fmtApproxAvg(average),
     'Отметок: ${recent.length}',
     ...entries,
   ];
@@ -162,7 +160,7 @@ WidgetCards _grades(AppStore store) {
           _short(goals.first.key),
           '→ ${goals.first.value}',
           for (final g in goals.take(4))
-            '${g.key == goals.first.key ? '' : '${_short(g.key)} · '}${forecastText(Forecast.to(store.gradesOf(g.key).map((v) => v.value).toList(), g.value), g.value)}',
+            '${g.key == goals.first.key ? '' : '${_short(g.key)} · '}${forecastText(Forecast.fromBalance(GradeBalance.of(store.gradesOf(g.key)), g.value), g.value)}',
         ];
   return cards;
 }

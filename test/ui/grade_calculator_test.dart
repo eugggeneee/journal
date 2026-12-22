@@ -69,10 +69,10 @@ void main() {
       seed();
       await start(tester);
       final snapshot = store.exportJson();
-      expect(find.text('Сейчас 8,56 · 25 отметок'), findsOneWidget);
+      expect(find.text('Сейчас ≈ 8,56 · 25 отметок'), findsOneWidget);
       expect(find.text('Варианты для цели 8,60'), findsOneWidget);
-      expect(find.text('→ 8,62'), findsNWidgets(2));
-      expect(find.text('→ 8,69'), findsOneWidget);
+      expect(find.text('≈ 8,62'), findsNWidgets(2));
+      expect(find.text('≈ 8,69'), findsOneWidget);
 
       await tester.enterText(find.byKey(targetKey), '9,00');
       await tester.pumpAndSettle();
@@ -83,7 +83,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          '8,76 получится после округления. Точное значение ниже цели.',
+          '≈ 8,76 получится после округления. Точное значение ниже цели.',
         ),
         findsOneWidget,
       );
@@ -94,7 +94,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Математика').hitTestable());
       await tester.pumpAndSettle();
-      expect(find.text('Сейчас 9,00 · 14 отметок'), findsOneWidget);
+      expect(find.text('Сейчас ≈ 9,00 · 14 отметок'), findsOneWidget);
       expect(find.text('За 4 отметки цель 9,00 недостижима'), findsNothing);
 
       await tester.enterText(find.byKey(countKey), '');

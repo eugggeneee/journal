@@ -1,3 +1,5 @@
+import 'grade_balance.dart';
+
 /// Прогноз по целым отметкам 1…10; округляется только отображаемый результат.
 class GradeCalculator {
   const GradeCalculator._({
@@ -10,8 +12,7 @@ class GradeCalculator {
   final double? currentAverage;
   final double maximumAverage;
 
-  /// Минимум новых десяток (0, если цель уже достигнута). Null: точные 10,00
-  /// невозможны, если в журнале уже есть хоть одна отметка ниже 10.
+  /// Минимум новых текущих десяток (0, если цель достигнута; null — недостижима).
   final int? minimumTens;
   final List<GradePlan> plans;
 
@@ -34,26 +35,35 @@ class GradeCalculator {
     required int targetHundredths,
     required int futureCount,
   }) {
+    return fromBalance(
+      GradeBalance.current(recorded),
+      targetHundredths: targetHundredths,
+      futureCount: futureCount,
+    );
+  }
+
+  static GradeCalculator fromBalance(
+    GradeBalance balance, {
+    required int targetHundredths,
+    required int futureCount,
+  }) {
     RangeError.checkValueInInterval(targetHundredths, 100, 1000, 'target');
     RangeError.checkValueInInterval(futureCount, 1, maxFutureCount, 'count');
-    var n = 0;
-    var sum = 0;
-    for (final mark in recorded) {
-      RangeError.checkValueInInterval(mark, 1, 10, 'mark');
-      sum += mark;
-      n++;
-    }
+    final n = balance.currentCount, sum = balance.currentSum;
+    final currentTarget = balance.requiredCurrentHundredths(targetHundredths);
     final total = n + futureCount;
     final maximum = futureCount * 10;
-    final missing = targetHundredths * n - 100 * sum;
-    final stepByTen = 1000 - targetHundredths;
-    final minimumTens = missing <= 0
+    final missing = currentTarget * n - 100 * sum;
+    final stepByTen = 1000 - currentTarget;
+    final minimumTens = balance.meets(targetHundredths)
         ? 0
-        : stepByTen == 0
+        : stepByTen < 0 || (stepByTen == 0 && missing > 0)
         ? null
+        : missing <= 0
+        ? 1
         : _ceil(missing, stepByTen);
     final needed = _ceil(
-      targetHundredths * total - 100 * sum,
+      currentTarget * total - 100 * sum,
       100,
     ).clamp(futureCount, maximum + 1);
     final plans = <GradePlan>[];
@@ -76,7 +86,7 @@ class GradeCalculator {
             for (var grade = 10; grade >= 1; grade--)
               if (counts[grade] != 0) (grade: grade, count: counts[grade]),
           ]),
-          average: (sum + points) / total,
+          average: balance.afterCurrent(points, futureCount),
         ),
       );
     }
@@ -113,8 +123,8 @@ class GradeCalculator {
       }
     }
     return GradeCalculator._(
-      currentAverage: n == 0 ? null : sum / n,
-      maximumAverage: (sum + maximum) / total,
+      currentAverage: balance.average,
+      maximumAverage: balance.afterCurrent(maximum, futureCount),
       minimumTens: minimumTens,
       plans: List.unmodifiable(plans),
     );
