@@ -1,6 +1,6 @@
 {
-  "commit": "4a6188173ecd315456fb2c11f7d5eb609cd38224",
-  "date": "2026-12-22T09:06:15+01:00",
+  "commit": "22d73133d1f943c8996ce08c0380e25953e672b2",
+  "date": "2026-12-22T09:16:04+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -73,7 +73,7 @@
     ".github/releases/v1.1.1-beta.19.md": "5fc52d9531cc9c6741eeddca1f7663c33de76be2",
     ".github/releases/v1.1.1-beta.2.md": "bd0768753577788de371067f15dc0ea06875dc4b",
     ".github/releases/v1.1.1-beta.20.md": "6c4174adf7c419932e52b94fbe7f2f6a5f99e260",
-    ".github/releases/v1.1.1-beta.21.md": "b0ead4a4fb29a9d9e46b1ec9cac746c1147ffbf7",
+    ".github/releases/v1.1.1-beta.21.md": "a1422d0c662ed413addc180a6b92ad6c6fc045ab",
     ".github/releases/v1.1.1-beta.3.md": "ecbbcdda5a7c6f62502c55ab4728a9bee010e2d9",
     ".github/releases/v1.1.1-beta.5.md": "93a364daa3d31183f93f7038f24a3e062d14ab54",
     ".github/releases/v1.1.1-beta.6.md": "9f28a6949820b2d2e7f3e967c7b1dea7a3f70ad4",
@@ -96,7 +96,7 @@
     ".github/workflows/widgetkit.yml": "5f60daabdb1654014b8ba4845c24f73d1d7296cd",
     ".gitignore": "f4888751d1b971c077ce65a9f989ce33d2dad96d",
     "AGENTS.md": "268bf3150c3185458a9859f94165a2813d8262fe",
-    "CHANGELOG.md": "5e944dc81d9a281e13b8a2194b88e7be6f8af538",
+    "CHANGELOG.md": "a48c7e5a7f1d0e8353d9a208d8d2cc5f10951a43",
     "CONTRIBUTING.md": "8b074b56c7175c129d38e10fe4dff160323a2792",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "README.md": "61ce7abab3e4c542ec5580531deafdc24700dacf",
@@ -537,7 +537,7 @@
     "docs/handbook/reference/maintenance.md": "8ba4f130a8816866d3b706f13e882f783a19d4bc",
     "docs/handbook/reference/repository-map.md": "74239aaf823135759ade0820ad8ab9d829b8f387",
     "docs/handbook/reference/screen-atlas.md": "45221686d0149b3305e353a60ec08554dbab993f",
-    "docs/handbook/user/home-schedule.md": "58483cf19c135a91d58d6c2ce21f7ca294bc06bc",
+    "docs/handbook/user/home-schedule.md": "1a78d2050e4dc46cb660b678a41a1704e6445d02",
     "docs/handbook/user/notifications-widgets.md": "1ee298402537808138e62f0f60abd033841dcdfc",
     "docs/handbook/user/records.md": "21144c356a45937c5c252b00591705ba95ff0c4b",
     "docs/handbook/user/settings-data.md": "c2013269411f2c58320f1ba933a65c63a379bdb8",
@@ -745,7 +745,7 @@
     "lib/ui/home/day_metrics.dart": "eedd96afa0a2e1275494e0b3297af3cd194a876b",
     "lib/ui/home/hero_surface.dart": "9f3718cf318e2a49722793082c1ff9c50a2655bf",
     "lib/ui/home/home_focus.dart": "76aeedacb35db503ef92f54c64b27beb864592f2",
-    "lib/ui/home/home_page.dart": "35a8f6a4eeafd8a300108229e21dd33800aa1617",
+    "lib/ui/home/home_page.dart": "f925bfb973aaebb7971ff4c3817fe0df29133091",
     "lib/ui/home/home_schedule.dart": "25a9851726138cdf4038d805d7cc1de68ebcac0f",
     "lib/ui/home/rest_hero.dart": "a897934502d3fae6d897ae01e93db85b2710dd08",
     "lib/ui/kit/animation/motion.dart": "7d4439cd9c09fa9e44bd2f88b114a86c487499c5",
@@ -1024,7 +1024,7 @@
     "test/ui/group_picker_expressive_test.dart": "e913b6885affcef03199683cebfd263b3e38c008",
     "test/ui/grouped_task_absence_test.dart": "398db53f5c43df58d236758c25f17cd217a323b0",
     "test/ui/home_countdown_wrap_test.dart": "c2972320e93c7b344fa9e5b2b31f1dd858af792c",
-    "test/ui/home_focus_test.dart": "49707712417f346ef1400da781dac74d2471c57b",
+    "test/ui/home_focus_test.dart": "cabbdad54b75ccc08f05a8a3c99b3818632ae61c",
     "test/ui/home_schedule_motion_test.dart": "f4a7b2d1f2d752db83ab67a9d5e7c5294392a695",
     "test/ui/journal_group_test.dart": "e2df940546283a565dc7324f5ce61eb13e12df84",
     "test/ui/landscape_shell_test.dart": "459b6fc124021f14a0bde53d1fb3ff3cbc3d68d7",
@@ -1055,6 +1055,6 @@
     "test/ui/visible_clock_test.dart": "cebeb2d6e7ad121ac4a14dd6883447604d7ab1b6",
     "test/ui/widget_route_notification_test.dart": "289c646e51c50e8b5cad3993df55433223b7b95a"
   },
-  "treeSHA256": "c48f4ca88cff5a71ef00e2abcc4a066ba3990effa284f1cbbc6eb5428e8708e5",
-  "graphSHA256": "658d9b9dcaf2bed27220ebde528d2b71a94e0f6ce811c932e80991a5b10bf20c"
+  "treeSHA256": "f6e5baa4967c9528481ecafbd232992cb7c8279ac09ebdc35a9fbff72fa2fc6a",
+  "graphSHA256": "97a468cb01d2adf7140b71fa877c676cd0adcf1a4632210122daec2ae4fdbfe8"
 }
