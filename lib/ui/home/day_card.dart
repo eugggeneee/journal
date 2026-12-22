@@ -777,18 +777,16 @@ class DayCard extends StatelessWidget {
                         child: timelineHeading,
                       ),
                     ),
-                  MotionPart(
-                    stage: 3,
-                    role: MotionRole.row,
-                    child: DayBar(
-                      slots: slots,
-                      profile: profile,
-                      minute: minute,
-                      fg: fg,
-                      bg: tone.bg,
-                      expansion: dense ? 0 : open,
-                      onOpen: (slot) => showLessonSheet(context, now, slot),
-                    ),
+                  // The row supplies its own continuous spatial transition.
+                  // Fading/scaling it a second time would mask the handoff.
+                  DayBar(
+                    slots: slots,
+                    profile: profile,
+                    minute: minute,
+                    fg: fg,
+                    bg: tone.bg,
+                    expansion: dense ? 0 : open,
+                    onOpen: (slot) => showLessonSheet(context, now, slot),
                   ),
                 ],
                 if (expandedMetrics != null)

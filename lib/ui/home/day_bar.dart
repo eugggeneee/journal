@@ -3,7 +3,6 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
 
@@ -106,26 +105,22 @@ class DayBar extends StatelessWidget {
                           parts: parts,
                           children: [
                             for (var i = 0; i < parts.length; i++)
-                              MotionPart(
-                                stage: i + 1,
-                                role: MotionRole.row,
-                                child: _DaySegment(
-                                  part: parts[i],
-                                  selected: i == currentIndex,
-                                  minute: minute,
-                                  first: i == 0,
-                                  last: i == parts.length - 1,
-                                  expansion: open,
-                                  duration: duration,
-                                  bg: bg,
-                                  fg: fg,
-                                  pauseTone: pauseTone,
-                                  fillTone: fillTone,
-                                  onOpen: onOpen,
-                                  pressed: parts[i].widgetKey == pressed,
-                                  onHighlight: (down) =>
-                                      highlight(parts[i].widgetKey, down),
-                                ),
+                              _DaySegment(
+                                part: parts[i],
+                                selected: i == currentIndex,
+                                minute: minute,
+                                first: i == 0,
+                                last: i == parts.length - 1,
+                                expansion: open,
+                                duration: duration,
+                                bg: bg,
+                                fg: fg,
+                                pauseTone: pauseTone,
+                                fillTone: fillTone,
+                                onOpen: onOpen,
+                                pressed: parts[i].widgetKey == pressed,
+                                onHighlight: (down) =>
+                                    highlight(parts[i].widgetKey, down),
                               ),
                           ],
                         );
