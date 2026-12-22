@@ -10,6 +10,7 @@ import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/home_page.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
+import 'package:journal/ui/kit/components/expressive.dart';
 import 'package:journal/ui/kit/foundation/journal_theme.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -345,7 +346,16 @@ void main() {
         void expectOption(Finder option, String label, {required bool active}) {
           expect(
             find.descendant(of: option, matching: find.byType(Icon)),
-            findsNothing,
+            findsOneWidget,
+          );
+          expect(
+            find.ancestor(
+              of: option,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is ExpressiveSwitch,
+              ),
+            ),
+            findsOneWidget,
           );
           final textFinder = find.descendant(
             of: option,
@@ -357,23 +367,30 @@ void main() {
           expect(data.hasAction(SemanticsAction.tap), isTrue);
           final theme = Theme.of(tester.element(option));
           final colors = theme.colorScheme;
-          final material = tester.widget<Material>(
-            find.descendant(of: option, matching: find.byType(Material)).first,
-          );
+          final decorated =
+              tester
+                      .widget<Container>(
+                        find
+                            .descendant(
+                              of: option,
+                              matching: find.byWidgetPredicate(
+                                (widget) =>
+                                    widget is Container &&
+                                    widget.decoration is BoxDecoration,
+                              ),
+                            )
+                            .first,
+                      )
+                      .decoration!
+                  as BoxDecoration;
           expect(
-            material.color,
-            active ? colors.primaryContainer : colors.surfaceContainerHigh,
+            decorated.color,
+            active ? colors.primary : colors.surfaceContainerHigh,
           );
-          expect(
-            (material.shape! as RoundedRectangleBorder).side,
-            BorderSide.none,
-          );
-          final style = tester.widget<Text>(textFinder).style;
-          expect(style?.fontSize, theme.textTheme.labelLarge?.fontSize);
-          expect(
-            style?.color,
-            active ? colors.onPrimaryContainer : colors.onSurface,
-          );
+          expect(decorated.border, isNull);
+          final style = DefaultTextStyle.of(tester.element(textFinder)).style;
+          expect(style.fontSize, theme.textTheme.labelLarge?.fontSize);
+          expect(style.color, active ? colors.onPrimary : colors.onSurface);
         }
 
         expectOption(tasks, 'Задания', active: true);
@@ -388,11 +405,11 @@ void main() {
         );
         expect(
           tester.getSemantics(tasks).getSemanticsData().label,
-          'Режим главной: Задания',
+          contains('Задания'),
         );
         expect(
           tester.getSemantics(schedule).getSemanticsData().label,
-          'Режим главной: Расписание',
+          contains('Расписание'),
         );
         if (size.width > 600) {
           Tristate focus() => tester

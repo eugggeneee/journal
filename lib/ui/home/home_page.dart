@@ -20,6 +20,7 @@ import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/components/feedback.dart';
+import '../kit/components/expressive.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';

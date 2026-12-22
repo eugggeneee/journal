@@ -15,12 +15,14 @@ class ExpressiveSwitch<T> extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.minimumHeight = JournalLayout.touchTarget,
+    this.segmentKeys = const {},
   });
 
   final List<ButtonSegment<T>> segments;
   final T value;
   final ValueChanged<T> onChanged;
   final double minimumHeight;
+  final Map<T, Key> segmentKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -138,7 +140,9 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                   button = Tooltip(message: tooltip, child: button);
                 }
                 return Semantics(
+                  key: segmentKeys[item.value],
                   button: true,
+                  enabled: item.enabled,
                   selected: selected,
                   inMutuallyExclusiveGroup: true,
                   child: button,
