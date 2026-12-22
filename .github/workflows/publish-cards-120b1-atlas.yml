@@ -1,0 +1,71 @@
+name: Проверка и отправка атласа Journal 1.2.0-beta.1
+on:
+  push:
+    branches: [staging/journal-120b1-cards-atlas]
+    paths: ['.atlas-input/**', '.github/workflows/publish-cards-120b1-atlas.yml']
+permissions:
+  contents: read
+env:
+  GIT_LFS_SKIP_SMUDGE: '1'
+jobs:
+  publish_verified_object:
+    if: github.repository == 'eugggeneee/journal' && github.ref == 'refs/heads/staging/journal-120b1-cards-atlas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 1
+          lfs: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r scripts/screenshots/requirements.txt
+      - name: Скачать исходный проверочный артефакт из этого репозитория
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api '/repos/eugggeneee/journal/actions/artifacts/17513834743/zip' > .atlas-input/captures.zip
+      - name: Проверить исходный архив и пакет снимков Flutter
+        env:
+          N: '140'
+        run: |
+          set -euo pipefail
+          git lfs install --local
+          git lfs pull --include='docs/designs/penpot/Journal-1.1.1-beta.19.penpot' --exclude=''
+          echo '0eb25fcc24d70623bb892b744ce1940746fdcfa26012d9a6f8d527d4df147509  docs/designs/penpot/Journal-1.1.1-beta.19.penpot' | sha256sum --check
+          echo '527f891a1c5fa11f5f1fa48d4f27f8aa6d2bc7ac4fdc3919e8fdc17dcb8702e3  .atlas-input/captures.zip' | sha256sum --check
+          echo 'ebbf1f2c3116e42104488004ca7e0111be0d8ce29d627bf497403c0cc2a521d1  .atlas-input/update.py' | sha256sum --check
+          python - <<'PYSEG'
+          import os, re, zipfile
+          from pathlib import Path
+          folder=Path(os.environ['RUNNER_TEMP'])/'shots'
+          folder.mkdir()
+          with zipfile.ZipFile('.atlas-input/captures.zip') as archive:
+              names=archive.namelist()
+              assert len(set(names))==len(names)==int(os.environ['N'])
+              for i in archive.infolist():
+                  assert re.fullmatch(r'(iOS|android)-(dark|light)-\d\d-[\w-]+\.png',i.filename)
+                  assert 0 < i.file_size <= 16*1024*1024
+                  (folder/i.filename).write_bytes(archive.read(i))
+          PYSEG
+      - name: Собрать архив, сверить хеш и передать только LFS-объект
+        env:
+          OID: '288b5794bb0a27d421393041d2bde9c54074440f1a4bfbb0abded2c8ea99e813'
+          SIZE: '307010643'
+        run: |
+          set -euo pipefail
+          dst="$RUNNER_TEMP/Journal-1.2.0-beta.1.penpot"
+          path='docs/designs/penpot/Journal-1.2.0-beta.1.penpot'
+          python .atlas-input/update.py docs/designs/penpot/Journal-1.1.1-beta.19.penpot "$RUNNER_TEMP/shots" "$dst"
+          echo "$OID  $dst" | sha256sum --check
+          test "$(stat -c%s "$dst")" = "$SIZE"
+          git lfs clean -- "$path" < "$dst" > "$RUNNER_TEMP/atlas.pointer"
+          grep -Fx "oid sha256:$OID" "$RUNNER_TEMP/atlas.pointer"
+          git lfs push --object-id origin "$OID"
+          # Read through a separate empty LFS cache: this check requires the remote object.
+          unset GIT_LFS_SKIP_SMUDGE
+          git -c lfs.storage="$RUNNER_TEMP/lfs-recheck" lfs smudge -- "$path" < "$RUNNER_TEMP/atlas.pointer" | sha256sum > "$RUNNER_TEMP/lfs-digest"
+          grep -F "$OID" "$RUNNER_TEMP/lfs-digest"
