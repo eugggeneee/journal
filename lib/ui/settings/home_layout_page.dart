@@ -28,10 +28,9 @@ class HomeLayoutPage extends StatelessWidget {
     ),
     kBlockTomorrow: (
       Icons.event_rounded,
-      'Ближайший учебный день',
-      'Пары следующего дня с расписанием, если не показаны сегодняшние',
+      'На завтра',
+      'Пары или статус расписания на завтрашнюю дату',
     ),
-    kBlockWeek: (Icons.today_rounded, 'Сегодня', 'Пары сегодняшнего дня'),
     kBlockRecent: (
       Icons.star_rounded,
       'Последние отметки',
@@ -55,11 +54,7 @@ class HomeLayoutPage extends StatelessWidget {
         for (var i = 1; i < order.length; i++)
           if (kHomeTaskBlocks.contains(order[i])) i,
       ],
-      [
-        // This is a fixed fallback policy, not two reorderable panels.
-        order.indexOf(kBlockWeek),
-        order.indexOf(kBlockTomorrow),
-      ],
+      [order.indexOf(kBlockTomorrow)],
     ];
 
     int? neighborInMode(int i, int delta) {
@@ -84,8 +79,11 @@ class HomeLayoutPage extends StatelessWidget {
 
     void toggle(String id, bool visible) {
       Haptics.selection();
-      final next = [...hidden]..remove(id);
-      if (!visible) next.add(id);
+      // A single control represents both legacy schedule blocks. Leave
+      // their stored visibility untouched until this control is changed.
+      final ids = id == kBlockTomorrow ? kHomeScheduleBlocks : {id};
+      final next = hidden.where((block) => !ids.contains(block)).toList();
+      if (!visible) next.addAll(ids);
       store.setHomeLayout(order, next);
     }
 
@@ -100,7 +98,7 @@ class HomeLayoutPage extends StatelessWidget {
                 Padding(
                   padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
                   child: Text(
-                    'В «Заданиях» блоки можно скрыть или переставить. В «Расписании» выберите, какие дни показывать. Карточка дня всегда сверху.',
+                    'В «Заданиях» блоки можно скрывать и переставлять. Расписание на завтра можно показать или скрыть. Карточка дня всегда сверху.',
                     style: tt.bodyMedium?.copyWith(
                       color: cs.onSurfaceVariant,
                       height: 1.35,
@@ -126,7 +124,11 @@ class HomeLayoutPage extends StatelessWidget {
                               builder: (context) {
                                 final id = order[i];
                                 final info = _info[id]!;
-                                final visible = !hidden.contains(id);
+                                final visible = id == kBlockTomorrow
+                                    ? kHomeScheduleBlocks.any(
+                                        (key) => !hidden.contains(key),
+                                      )
+                                    : !hidden.contains(id);
                                 final area = group == groups[1]
                                     ? 'Заданиях'
                                     : 'Расписании';

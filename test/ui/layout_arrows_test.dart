@@ -25,7 +25,13 @@ void main() {
             kBlockRecent,
             kBlockTomorrow,
           ];
-          store.setHomeLayout(order, []);
+          // Exercise all four visibility combinations from older backups.
+          final hidden = [
+            kBlockMetrics,
+            if (direction == TextDirection.rtl) kBlockTomorrow,
+            if (scale == 2) kBlockWeek,
+          ];
+          store.setHomeLayout(order, hidden);
           tester.view.devicePixelRatio = 1;
           tester.view.physicalSize = const Size(360, 1800);
           addTearDown(tester.view.reset);
@@ -58,15 +64,35 @@ void main() {
           );
           expect(arrow(kBlockMetrics, 'Выше'), findsNothing);
           expect(arrow(kBlockMetrics, 'Ниже'), findsNothing);
-          for (final id in [kBlockWeek, kBlockTomorrow]) {
-            expect(arrow(id, 'Выше'), findsNothing);
-            expect(arrow(id, 'Ниже'), findsNothing);
+          expect(
+            find.byKey(const ValueKey('layout-$kBlockWeek')),
+            findsNothing,
+          );
+          expect(arrow(kBlockTomorrow, 'Выше'), findsNothing);
+          expect(arrow(kBlockTomorrow, 'Ниже'), findsNothing);
+          final row = find.byKey(const ValueKey('layout-$kBlockTomorrow'));
+          expect(
+            find.descendant(of: row, matching: find.text('На завтра')),
+            findsOneWidget,
+          );
+          final control = find.descendant(
+            of: row,
+            matching: find.byType(Switch),
+          );
+          final visible = !(direction == TextDirection.rtl && scale == 2);
+          expect(tester.widget<Switch>(control).value, visible);
+          expect(store.settings.homeHidden, hidden);
+          await tester.ensureVisible(control);
+          for (final nextValue in [!visible, visible]) {
+            await tester.tap(control);
+            await tester.pumpAndSettle();
+            expect(tester.widget<Switch>(control).value, nextValue);
             expect(
-              find.descendant(
-                of: find.byKey(ValueKey('layout-$id')),
-                matching: find.byType(Switch),
-              ),
-              findsOneWidget,
+              store.settings.homeHidden,
+              unorderedEquals([
+                kBlockMetrics,
+                if (!nextValue) ...kHomeScheduleBlocks,
+              ]),
             );
           }
           const first = kBlockTasks, last = kBlockRecent;

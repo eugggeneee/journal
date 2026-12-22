@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/home_page.dart';
+import 'package:journal/ui/kit/animation/visible_clock.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
 import 'package:journal/ui/kit/foundation/journal_theme.dart';
@@ -44,6 +46,29 @@ class _FakeRepo extends ScheduleRepo {
     return schedule == null
         ? missing
         : DayState(DayStatus.ok, schedule: schedule);
+  }
+}
+
+class _ControlledRepo extends ScheduleRepo {
+  _ControlledRepo(super.store, this.handler);
+  final Future<DayState> Function(String, DateTime, bool) handler;
+  final calls = <(String, DateTime, bool)>[];
+
+  @override
+  Future<DayState> load(DateTime date, {bool force = false}) {
+    final group = store.settings.group;
+    calls.add((group, date, force));
+    return handler(group, date, force);
+  }
+}
+
+class _MissingPageService extends ScheduleService {
+  final dates = <DateTime>[];
+
+  @override
+  Future<FetchResult> fetch(DateTime date, String group) async {
+    dates.add(date);
+    return const FetchResult(FetchStatus.notPublished);
   }
 }
 
@@ -82,6 +107,7 @@ Future<void> _mount(
   double textScale = 1,
   Brightness brightness = Brightness.light,
   DayState missing = const DayState(DayStatus.notPublished),
+  ScheduleRepo? repo,
   ValueChanged<int>? onTab,
   ValueChanged<DateTime>? onDay,
 }) async {
@@ -101,7 +127,7 @@ Future<void> _mount(
         ),
         child: StoreScope(
           store: store,
-          repo: _FakeRepo(store, missing),
+          repo: repo ?? _FakeRepo(store, missing),
           child: navigator!,
         ),
       ),
@@ -160,43 +186,57 @@ void main() {
       'нет публикации',
       DayState(DayStatus.notPublished),
       false,
-      'Расписания пока нет',
+      'Расписание не опубликовано',
     ),
     (
       'предположительный выходной',
       DayState(DayStatus.dayOff, reason: RestReason.possible),
       false,
-      'Расписания пока нет',
+      'Возможно, выходной',
     ),
     (
-      'выходной подтверждён',
-      DayState(DayStatus.dayOff),
+      'воскресенье без подтверждения',
+      DayState(DayStatus.dayOff, reason: RestReason.sunday),
       false,
-      'Сегодня без пар',
+      'Нет подтверждённого расписания',
     ),
+    ('выходной подтверждён', DayState(DayStatus.dayOff), false, 'Выходной'),
     (
       'пустая публикация',
       DayState(DayStatus.notPublished),
       true,
-      'Сегодня без пар',
+      'Занятий нет',
     ),
     (
-      'офлайн',
-      DayState(DayStatus.offline),
+      'группа не найдена',
+      DayState(DayStatus.noGroup),
       false,
-      'Нет сохранённого расписания',
+      'Расписание не найдено',
+    ),
+    ('офлайн', DayState(DayStatus.offline), false, 'Нет интернета'),
+    (
+      'ошибка источника',
+      DayState(DayStatus.error, note: 'Сайт не подтвердил дату расписания'),
+      false,
+      'Сайт не подтвердил дату расписания',
+    ),
+    (
+      'архив',
+      DayState(DayStatus.archiveUnavailable),
+      false,
+      'Архив недоступен',
     ),
   ]) {
     testWidgets(
-      'главная без пар: $label, одна статичная карточка на 320dp / 200%',
+      'завтра: $label, одна карточка, без подстановки соседних дней',
       (tester) async {
         final store = await _fixture(seedSchedule: false);
         addTearDown(store.dispose);
-        final date = studyDay();
-        if (publishedEmpty) _cache(store, date, const []);
-        _cache(store, addDays(date, -1), const [_lesson]);
-        _cache(store, addDays(date, 8), const [_lesson]);
-        _cache(store, addDays(date, 1), const [_lesson], group: '4321');
+        final day = studyDay(), tomorrow = addDays(day, 1);
+        if (publishedEmpty) _cache(store, tomorrow, const []);
+        _cache(store, day, const [_lesson]);
+        _cache(store, addDays(day, 2), const [_lesson]);
+        _cache(store, tomorrow, const [_lesson], group: '4321');
         final opened = <DateTime>[];
         await _mount(
           tester,
@@ -207,25 +247,30 @@ void main() {
           onDay: opened.add,
         );
         await _selectSchedule(tester);
-        final pane = find.byKey(_schedulePane),
-            empty = find.byKey(const ValueKey('home-schedule-empty'));
-        await _reveal(tester, empty);
+        final empty = find.byKey(const ValueKey('home-schedule-empty'));
         expect(empty, findsOneWidget);
         expect(
           find.descendant(of: empty, matching: find.text(message)),
           findsOneWidget,
         );
         expect(
-          find.descendant(of: pane, matching: find.byType(LessonCard)),
+          find.descendant(
+            of: empty,
+            matching: find.text('Завтра · ${shortDate(tomorrow)}'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(_schedulePane),
+            matching: find.byType(LessonCard),
+          ),
           findsNothing,
         );
-        expect(find.byKey(const ValueKey('home-schedule-day')), findsNothing);
         expect(
           find.byKey(const ValueKey('home-schedule-open-day')),
           findsNothing,
         );
-        await tester.tap(empty);
-        await tester.pumpAndSettle();
         expect(opened, isEmpty);
         expect(tester.takeException(), isNull);
       },
@@ -233,35 +278,32 @@ void main() {
   }
 
   testWidgets(
-    'реальные пары, текущая и следующая, с деталями на 320dp / 200%',
+    'завтрашние пары и действия открывают правильную дату на 320dp / 200%',
     (tester) async {
       final store = await _fixture(seedSchedule: false);
       addTearDown(store.dispose);
-      final now = minskClock(journalNow()), date = dateOnly(now);
-      final minute = now.hour * 60 + now.minute;
-      // Leave room for a slow CI job to cross a minute; never assume a timezone
-      // or fabricate a start time after midnight when running late at night.
-      final nextStart = (minute + 30).clamp(1, 1439);
+      final day = studyDay(), tomorrow = addDays(day, 1);
       const second = LessonSlot(
         number: 3,
         entries: [
           LessonEntry(subject: 'История', room: '301', teacher: 'А. Вера'),
         ],
       );
-      final profile = BellProfile(
-        slots: {
-          1: BellSlot(start: 0, end: nextStart),
-          3: BellSlot(start: nextStart, end: 1440),
-        },
-      );
-      for (final key in [kBellWeek, kBellSat]) {
-        store.setBellProfile(key, profile);
-      }
-      _cache(store, date, const [_lesson, second]);
-      _cache(store, addDays(date, 1), const [
+      _cache(store, day, const [
+        LessonSlot(
+          number: 6,
+          entries: [
+            LessonEntry(subject: 'Только сегодня', room: '', teacher: ''),
+          ],
+        ),
+      ]);
+      _cache(store, tomorrow, const [second, _lesson]);
+      _cache(store, addDays(day, 2), const [
         LessonSlot(
           number: 7,
-          entries: [LessonEntry(subject: 'Не сегодня', room: '', teacher: '')],
+          entries: [
+            LessonEntry(subject: 'Только послезавтра', room: '', teacher: ''),
+          ],
         ),
       ]);
       final opened = <DateTime>[];
@@ -274,77 +316,204 @@ void main() {
       );
       await _selectSchedule(tester);
       final pane = find.byKey(_schedulePane);
-      final one = find.byKey(const ValueKey('home-schedule-lesson-1'));
-      final three = find.byKey(const ValueKey('home-schedule-lesson-3'));
+      final cards = tester
+          .widgetList<LessonCard>(
+            find.descendant(of: pane, matching: find.byType(LessonCard)),
+          )
+          .toList();
+      expect(cards.map((c) => c.slot.number), [1, 3]);
       expect(
-        find.descendant(of: pane, matching: find.byType(LessonCard)),
-        findsNWidgets(2),
+        cards.every((c) => c.date == tomorrow && c.minute == null && !c.next),
+        isTrue,
       );
       expect(
-        find.byKey(const ValueKey('home-schedule-lesson-2')),
+        find.descendant(of: pane, matching: find.text('Только сегодня')),
         findsNothing,
       );
-      expect(find.text('Не сегодня'), findsNothing);
-      await _reveal(tester, one);
       expect(
-        find.descendant(of: one, matching: find.text('Математика')),
-        findsOneWidget,
+        find.descendant(of: pane, matching: find.text('Только послезавтра')),
+        findsNothing,
       );
-      if (minute < 1438) {
-        expect(
-          find.descendant(of: one, matching: find.text('Идёт сейчас')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: three, matching: find.textContaining('Через ')),
-          findsOneWidget,
-        );
-      }
-      await _reveal(tester, three);
+      final three = find.byKey(const ValueKey('home-schedule-lesson-3'));
       final target = find.descendant(of: three, matching: find.text('История'));
-      await tester.ensureVisible(target);
-      await tester.pumpAndSettle();
+      await _reveal(tester, target);
       await tester.tap(target);
       await tester.pumpAndSettle();
       final detail = tester.widget<LessonDetails>(find.byType(LessonDetails));
       expect(detail.slot.number, 3);
-      expect(detail.date, date);
+      expect(detail.date, tomorrow);
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await tester.pumpAndSettle();
       final open = find.byKey(const ValueKey('home-schedule-open-day'));
       await _reveal(tester, open);
       await tester.tap(open);
       await tester.pumpAndSettle();
-      expect(opened, [date]);
+      expect(opened, [tomorrow]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('незавершённая загрузка, смена группы и поздний ответ', (
+    tester,
+  ) async {
+    final store = await _fixture(seedSchedule: false);
+    addTearDown(store.dispose);
+    final day = studyDay(), target = addDays(day, 1);
+    final old = Completer<DayState>();
+    final fresh = DaySchedule(
+      date: target,
+      group: '4321',
+      slots: const [_lesson],
+      fetchedAt: journalNow(),
+    );
+    final repo = _ControlledRepo(store, (group, date, force) async {
+      if (date != target) return const DayState(DayStatus.noGroup);
+      if (group == '0000') return old.future;
+      return DayState(DayStatus.ok, schedule: fresh);
+    });
+    await _mount(tester, store, repo: repo);
+    await _selectSchedule(tester);
+    final empty = find.byKey(const ValueKey('home-schedule-empty'));
+    expect(
+      find.descendant(
+        of: empty,
+        matching: find.text('Загружаем расписание дня…'),
+      ),
+      findsOneWidget,
+    );
+    expect(repo.calls, [('0000', day, false), ('0000', target, false)]);
+    store.setGroup('4321');
+    await tester.pumpAndSettle();
+    old.complete(const DayState(DayStatus.offline));
+    await tester.pumpAndSettle();
+    final only = tester.widget<LessonCard>(
+      find.descendant(
+        of: find.byKey(_schedulePane),
+        matching: find.byType(LessonCard),
+      ),
+    );
+    expect(only.date, target);
+    expect(
+      find.descendant(
+        of: find.byKey(_schedulePane),
+        matching: find.text('Нет интернета'),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'повтор загрузки и предупреждение о сохранённой копии на завтра',
+    (tester) async {
+      final store = await _fixture(seedSchedule: false);
+      addTearDown(store.dispose);
+      final day = studyDay(), target = addDays(day, 1);
+      final saved = DaySchedule(
+        date: target,
+        group: '0000',
+        slots: const [_lesson],
+        fetchedAt: journalNow(),
+      );
+      final repo = _ControlledRepo(store, (group, date, force) async {
+        if (date == target && force) {
+          return DayState(
+            DayStatus.ok,
+            schedule: saved,
+            fromCache: true,
+            note: 'Нет сети — показано сохранённое расписание',
+          );
+        }
+        return const DayState(DayStatus.offline);
+      });
+      await _mount(tester, store, repo: repo);
+      await _selectSchedule(tester);
+      final retry = find.descendant(
+        of: find.byKey(_schedulePane),
+        matching: find.text('Повторить'),
+      );
+      await _reveal(tester, retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(repo.calls.last, ('0000', target, true));
+      expect(
+        find.descendant(
+          of: find.byKey(_schedulePane),
+          matching: find.text('Нет сети — показано сохранённое расписание'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('home-schedule-day')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'ближайшая опубликованная дата: без чужих групп и фальшивого отсчёта',
+    'после полуночи Минска завтра переходит на следующий календарный день',
     (tester) async {
       final store = await _fixture(seedSchedule: false);
       addTearDown(store.dispose);
-      final today = studyDay(), future = addDays(today, 2);
-      _cache(store, today, const []);
-      _cache(store, addDays(today, 1), const []);
-      _cache(store, addDays(today, 1), const [_lesson], group: '4321');
-      _cache(store, future, const [_lesson]);
-      _cache(store, addDays(today, 3), const [_lesson]);
-      final opened = <DateTime>[];
-      await _mount(tester, store, onDay: opened.add);
-      await _selectSchedule(tester);
-      final pane = find.byKey(_schedulePane);
-      final lesson = tester.widget<LessonCard>(
-        find.descendant(of: pane, matching: find.byType(LessonCard)),
+      final day = studyDay(),
+          tomorrow = addDays(day, 1),
+          following = addDays(day, 2);
+      final repo = _ControlledRepo(
+        store,
+        (group, date, force) async => DayState(
+          DayStatus.ok,
+          schedule: DaySchedule(
+            date: date,
+            group: group,
+            slots: const [_lesson],
+            fetchedAt: journalNow(),
+          ),
+        ),
       );
-      expect(lesson.date, future);
-      expect(lesson.minute, isNull);
-      final open = find.byKey(const ValueKey('home-schedule-open-day'));
-      await _reveal(tester, open);
-      await tester.tap(open);
+      await _mount(tester, store, repo: repo);
+      await _selectSchedule(tester);
+      final home =
+          tester.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+      home.onVisibleClock(minskInstant(tomorrow, 0), resumed: false);
       await tester.pumpAndSettle();
-      expect(opened, [future]);
+      final cards = find.descendant(
+        of: find.byKey(_schedulePane),
+        matching: find.byType(LessonCard),
+      );
+      expect(tester.widget<LessonCard>(cards).date, following);
+      expect(repo.calls.last, ('0000', following, false));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'реальный репозиторий: подтверждённая 404 до 13:30 и после границы публикации',
+    (tester) async {
+      final store = await _fixture(seedSchedule: false);
+      addTearDown(store.dispose);
+      store.setAutoRefresh(true);
+      final day = DateTime(2026, 12, 22), target = addDays(day, 1);
+      var instant = minskInstant(day, 10 * 60 + 50);
+      final service = _MissingPageService();
+      final repo = ScheduleRepo(store, service: service, clock: () => instant);
+      await _mount(tester, store, repo: repo);
+      final home =
+          tester.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+      home.onVisibleClock(instant, resumed: false);
+      await tester.pumpAndSettle();
+      await _selectSchedule(tester);
+      final empty = find.byKey(const ValueKey('home-schedule-empty'));
+      Finder inEmpty(String text) =>
+          find.descendant(of: empty, matching: find.text(text));
+      expect(service.dates.last, target);
+      expect(inEmpty('Ещё не готово'), findsOneWidget);
+      expect(inEmpty('Выходной'), findsNothing);
+      instant = minskInstant(day, 16 * 60);
+      final retry = inEmpty('Проверить снова');
+      await _reveal(tester, retry);
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(service.dates.last, target);
+      expect(inEmpty('Возможно, выходной'), findsOneWidget);
+      expect(inEmpty('Выходной'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -434,7 +603,7 @@ void main() {
       await _reveal(tester, openDay);
       await tester.tap(openDay);
       await tester.pumpAndSettle();
-      expect(dates, [studyDay()]);
+      expect(dates, [addDays(studyDay(), 1)]);
       expect(tabs, isEmpty);
 
       await _reveal(tester, find.byKey(_tasksTab));
@@ -513,7 +682,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(_schedulePane), findsOneWidget);
 
-    store.setHomeLayout(kHomeBlocks, [kBlockWeek, kBlockTomorrow]);
+    store.setHomeLayout(kHomeBlocks, kHomeScheduleBlocks.toList());
     await tester.pumpAndSettle();
     expect(tasks, findsNothing);
     expect(schedule, findsNothing);
