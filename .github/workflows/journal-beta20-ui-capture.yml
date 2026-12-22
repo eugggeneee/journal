@@ -1,0 +1,35 @@
+name: Journal beta.20 final UI visual QA
+on:
+  push:
+    branches: [staging/journal-111b20-final-ui-verified]
+permissions:
+  contents: read
+env:
+  GIT_LFS_SKIP_SMUDGE: '1'
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    if: github.repository == 'eugggeneee/journal'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: .fvmrc
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Render actual Flutter screens
+        run: |
+          mkdir -p "$RUNNER_TEMP/j20-captures"
+          export J20_CAPTURE_DIR="$RUNNER_TEMP/j20-captures"
+          flutter test --no-pub --concurrency=1 --dart-define=JOURNAL_CLOCK=2026-12-22T11:10:00 test/calculator_visual_test.dart test/groups_visual_test.dart test/home_visual_test.dart test/j20_semester_visual_tmp_test.dart test/j20_visual_tmp_test.dart
+          test "$(find "$J20_CAPTURE_DIR" -type f -name '*.png' | wc -l)" = 144
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: always()
+        with:
+          name: journal-beta20-final-flutter-qa
+          path: ${{ runner.temp }}/j20-captures/*.png
+          if-no-files-found: warn
+          retention-days: 7
