@@ -526,6 +526,8 @@ const String kBlockWeek = 'week';
 const String kBlockRecent = 'recent';
 const List<String> kHomeBlocks = [kBlockMetrics, kBlockTasks, kBlockTomorrow, kBlockWeek, kBlockRecent];
 const Set<String> kHomeTaskBlocks = {kBlockTasks, kBlockRecent};
+/// Both persisted IDs represent one tomorrow panel. Older backups can have
+/// either ID hidden; keep the panel if any legacy schedule block was visible.
 const Set<String> kHomeScheduleBlocks = {kBlockTomorrow, kBlockWeek};
 
 /// Порядок блоков без повторов и неизвестных значений; недостающие добавляются в конец в обычном порядке.

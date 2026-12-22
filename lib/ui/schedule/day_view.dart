@@ -15,6 +15,7 @@ import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/group_picker.dart';
 import 'day_actions.dart';
+import 'day_presentation.dart';
 import 'day_timeline.dart';
 import 'marks.dart';
 import 'rest_day.dart';
@@ -117,20 +118,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final missing = store.missingPublication(store.settings.group, widget.date);
-    final observed = missing == null
-        ? _st
-        : unpublishedDay(widget.date, missing);
-    final cached = store.cachedSchedule(store.settings.group, widget.date);
-    // Warm refreshes can finish while this page stays mounted. Follow the
-    // latest verified cache, even when the previous visible state was empty.
-    final previous = observed?.schedule;
-    final st =
-        cached != null &&
-            (previous == null || !identical(cached, previous)) &&
-            (previous == null || !cached.fetchedAt.isBefore(previous.fetchedAt))
-        ? DayState(DayStatus.ok, schedule: cached)
-        : observed;
+    final st = displayedScheduleDay(store, widget.date, _st);
     final schedule = st?.schedule;
     final content =
         st?.status == DayStatus.ok &&
@@ -258,6 +246,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
 
   Widget _statusPanel(BuildContext context, AppStore store, DayState? st) {
     final date = widget.date;
+    final copy = scheduleDayCopy(st, store.settings.group);
     final marks = [
       if (store.marksOn(date).isNotEmpty)
         MarksSection(date: date, store: store, slots: const []),
@@ -266,8 +255,8 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
       return ScheduleStatePanel(
         date: date,
         icon: Icons.schedule_rounded,
-        title: 'Загружаем расписание дня…',
-        message: 'На это может уйти несколько секунд.',
+        title: copy.title,
+        message: copy.message,
         loading: true,
         details: marks,
       );
@@ -279,8 +268,8 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           store: store,
           onJump: widget.onJump,
           icon: Icons.event_available_outlined,
-          title: 'Занятий нет',
-          message: 'В расписании на этот день нет пар.',
+          title: copy.title,
+          message: copy.message,
           topAction: st.schedule?.previousSlots == null
               ? null
               : ScheduleChangesButton(
@@ -290,24 +279,14 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
                 ),
         );
       case DayStatus.dayOff:
-        final possible = st.reason == RestReason.possible;
-        final inferred = st.reason != null;
         return RestDay(
           date: date,
           store: store,
           onJump: widget.onJump,
           icon: Icons.light_mode_outlined,
-          title: inferred ? 'Возможно, выходной' : 'Выходной',
-          eyebrow: st.reason == RestReason.sunday
-              ? 'Нет подтверждённого расписания'
-              : inferred ? 'Расписание не опубликовано' : null,
-          message: st.showNote && st.note != null
-              ? st.note!
-              : possible
-              ? 'После 16:00 по Минску проверьте расписание ещё раз.'
-              : inferred
-              ? 'Если колледж опубликует пары позже, они появятся здесь после обновления.'
-              : 'Занятий нет. Можно отдохнуть или подготовиться к неделе.',
+          title: copy.title,
+          eyebrow: copy.eyebrow,
+          message: copy.message,
           recap: true,
         );
       case DayStatus.noGroup:
@@ -316,19 +295,18 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           store: store,
           onJump: widget.onJump,
           icon: Icons.groups_outlined,
-          title: 'Выберите свою группу',
-          eyebrow: 'Расписание не найдено',
-          message:
-              'Группа ${store.settings.group} не найдена на эту дату. Проверьте номер группы или выберите другую.',
+          title: copy.title,
+          eyebrow: copy.eyebrow,
+          message: copy.message,
           onChooseGroup: () => openGroupPicker(context),
         );
       case DayStatus.notPublished:
         return ScheduleStatePanel(
           date: date,
           icon: Icons.hourglass_empty_rounded,
-          eyebrow: 'Расписание не опубликовано',
-          title: 'Ещё не готово',
-          message: st.note ?? 'Колледж пока не выложил пары на этот день. Загляните позже или обновите расписание.',
+          eyebrow: copy.eyebrow,
+          title: copy.title,
+          message: copy.message,
           action: (
             icon: Icons.refresh_rounded,
             label: 'Проверить снова',
@@ -340,8 +318,8 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
         return ScheduleStatePanel(
           date: date,
           icon: Icons.history_toggle_off_rounded,
-          title: 'Архив недоступен',
-          message: 'Старое расписание не сохранено на устройстве, а сайт его больше не публикует.',
+          title: copy.title,
+          message: copy.message,
           details: marks,
         );
       case DayStatus.offline:
@@ -351,11 +329,9 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           icon: st.status == DayStatus.offline
               ? Icons.wifi_off_rounded
               : Icons.error_outline_rounded,
-          eyebrow: st.status == DayStatus.offline
-              ? 'Нет сети'
-              : 'Ошибка загрузки',
-          title: st.status == DayStatus.offline ? 'Нет интернета' : 'Не удалось загрузить',
-          message: st.note ?? (st.status == DayStatus.offline ? 'Подключитесь к сети и повторите.' : 'Не удалось подтвердить расписание. Повторите позже.'),
+          eyebrow: copy.eyebrow,
+          title: copy.title,
+          message: copy.message,
           action: (
             icon: Icons.refresh_rounded,
             label: 'Повторить',

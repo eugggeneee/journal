@@ -45,6 +45,11 @@ def available(app: Path):
             route=(app/"lib/ui/schedule/schedule_page.dart").read_text()
             if "final week = wide && store.settings.weekView;" in route:
                 continue  # Available on wide screens only; never pretend on a phone.
+        # beta.21 shares the daily presentation between Home and Schedule.
+        # Older tagged releases still house these same states in DayView.
+        if group == "rest" and (app/"lib/ui/schedule/day_presentation.dart").is_file():
+            files = dict(files)
+            files["ui/schedule/day_presentation.dart"] = files.pop("ui/schedule/day_view.dart")
         missing=[rel for rel in files if not (app/"lib"/rel).is_file()]
         if missing and group in NEW and int(m[1])<86 and len(missing)==len(files):
             continue
@@ -110,7 +115,9 @@ def inject(source:str,app:Path)->str:
         source=once(source,"final now = journalNow();","final now = minskClock(journalNow());")
         source=once(source,"journalNow().hour*60+journalNow().minute",
                     "minskClock(journalNow()).hour*60+minskClock(journalNow()).minute")
-    if "title: inferred ? 'Возможно, выходной'" in (app/"lib/ui/schedule/day_view.dart").read_text():
+    presentation = app/"lib/ui/schedule/day_presentation.dart"
+    if ((presentation.is_file() and "Возможно, выходной" in presentation.read_text())
+            or "title: inferred ? 'Возможно, выходной'" in (app/"lib/ui/schedule/day_view.dart").read_text()):
         source=once(source,"RestReason.saturdayNoLessons),'Выходной'",
                     "RestReason.saturdayNoLessons),'Возможно, выходной'")
     return source

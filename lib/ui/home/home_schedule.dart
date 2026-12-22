@@ -1,69 +1,102 @@
 part of 'home_page.dart';
 
-/// One published day, never a placeholder for every date in the week.
-class _HomeSchedule extends StatelessWidget {
+/// One calendar day in Minsk: never substitute today or the next cached day.
+class _HomeSchedule extends StatefulWidget {
   const _HomeSchedule({
-    required this.store,
-    required this.day,
-    required this.current,
-    required this.showToday,
-    required this.showNext,
-    required this.clock,
+    super.key,
+    required this.group,
+    required this.date,
     required this.onDay,
   });
 
-  final AppStore store;
-  final DateTime day;
-  final DayState? current;
-  final bool showToday, showNext;
-  final ValueNotifier<DateTime> clock;
+  final String group;
+  final DateTime date;
   final ValueChanged<DateTime> onDay;
 
   @override
+  State<_HomeSchedule> createState() => _HomeScheduleState();
+}
+
+class _HomeScheduleState extends State<_HomeSchedule> {
+  (String, DateTime)? _identity;
+  DayState? _state;
+  int _request = 0;
+  bool _checking = false;
+  late DateTime _sampled = journalNow();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(_HomeSchedule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _bind();
+  }
+
+  void _bind() {
+    final identity = (widget.group, widget.date);
+    if (_identity == identity) return;
+    _identity = identity;
+    _sampled = journalNow();
+    _state = null;
+    _checking = false;
+    unawaited(load());
+  }
+
+  void clockChanged(DateTime now, {required bool resumed}) {
+    final crossed = crossedPublicationBoundary(widget.date, _sampled, now);
+    _sampled = now;
+    if (!(resumed || crossed) || _state?.schedule != null || _checking) return;
+    final store = StoreScope.of(context);
+    if (store.settings.autoRefresh || store.checkSchedule) unawaited(load());
+  }
+
+  Future<void> load({bool force = false}) async {
+    final revision = ++_request;
+    final repo = StoreScope.repoOf(context);
+    if (force) setState(() => _checking = true);
+    final state = await repo
+        .load(widget.date, force: force)
+        .catchError((_) => const DayState(DayStatus.error));
+    if (!mounted || revision != _request) return;
+    setState(() {
+      _state = state;
+      _checking = false;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final group = store.settings.group;
-    final cached = store.cachedSchedule(group, day);
-    final observed = current?.schedule;
-    final today =
-        observed != null &&
-            observed.group == group &&
-            sameDay(observed.date, day) &&
-            (cached == null || observed.fetchedAt.isAfter(cached.fetchedAt))
-        ? observed
-        : cached;
-    // Old imports can contain an empty entry list. LessonDetails expects an
-    // actual subject, so never present such a placeholder as an openable pair.
-    bool valid(LessonSlot slot) =>
-        slot.number >= 1 && slot.number <= kMaxPairs && slot.entries.isNotEmpty;
-    DaySchedule? target = showToday && today?.slots.any(valid) == true
-        ? today
-        : null;
-    if (target == null && showNext) {
-      // Seven indexed lookups, no new requests or scan of the history.
-      for (var offset = 1; offset <= 7; offset++) {
-        final next = store.cachedSchedule(group, addDays(day, offset));
-        if (next != null && next.slots.any(valid)) {
-          target = next;
-          break;
-        }
-      }
+    final store = StoreScope.of(context);
+    final date = widget.date;
+    var state = displayedScheduleDay(store, date, _state);
+    final schedule = state?.schedule;
+    final slots = [
+      for (final slot in schedule?.slots ?? const <LessonSlot>[])
+        if (slot.number >= 1 &&
+            slot.number <= kMaxPairs &&
+            slot.entries.isNotEmpty)
+          slot,
+    ]..sort((a, b) => a.number.compareTo(b.number));
+    if (state?.status == DayStatus.ok &&
+        (schedule == null || (schedule.slots.isNotEmpty && slots.isEmpty))) {
+      // A malformed old import is not evidence that the day is free.
+      state = const DayState(
+        DayStatus.error,
+        note: 'Не удалось прочитать пары на эту дату.',
+      );
     }
-    if (target == null) {
-      final status = current?.status;
-      final confirmedFree =
-          showToday &&
-          (today?.slots.isEmpty == true ||
-              (status == DayStatus.dayOff && current?.reason == null));
-      final text = confirmedFree
-          ? 'Сегодня без пар'
-          : !showToday
-          ? 'Расписания пока нет'
-          : switch (status) {
-              null => 'Проверяем расписание…',
-              DayStatus.error ||
-              DayStatus.offline => 'Нет сохранённого расписания',
-              _ => 'Расписания пока нет',
-            };
+    final label = 'Завтра · ${shortDate(date)}';
+    final progress = LinearProgressIndicator(
+      semanticsLabel: 'Проверяем расписание',
+      value: context.reduceMotion ? .5 : null,
+      minHeight: 2,
+    );
+    if (state?.status != DayStatus.ok || slots.isEmpty) {
+      final copy = scheduleDayCopy(state, widget.group);
       return SegmentCard(
         key: const ValueKey('home-schedule-empty'),
         index: 0,
@@ -73,63 +106,48 @@ class _HomeSchedule extends StatelessWidget {
         borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
         child: Padding(
           padding: const JournalInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Text(text, style: context.tt.titleMedium),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(label, style: context.tt.labelLarge),
+              const SizedBox(height: 4),
+              if (copy.eyebrow case final eyebrow?)
+                Text(eyebrow, style: context.tt.bodySmall),
+              Text(copy.title, style: context.tt.titleMedium),
+              if (state?.showNote == true || state?.status == DayStatus.error)
+                Text(copy.message, style: context.tt.bodySmall),
+              if ((state?.fromCache == true ? state?.note : null)
+                  case final String note)
+                Text(note, style: context.tt.bodySmall),
+              if (state?.status == DayStatus.noGroup)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => openGroupPicker(context),
+                    child: const Text('Сменить группу'),
+                  ),
+                )
+              else if (state?.status == DayStatus.notPublished ||
+                  state?.status == DayStatus.offline ||
+                  state?.status == DayStatus.error)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: _checking ? null : () => load(force: true),
+                    child: Text(
+                      state?.status == DayStatus.notPublished
+                          ? 'Проверить снова'
+                          : 'Повторить',
+                    ),
+                  ),
+                ),
+              if (_checking || state == null) progress,
+            ],
+          ),
         ),
       );
     }
-
-    final date = target.date;
-    final isToday = sameDay(date, day);
-    final label = isToday
-        ? 'Сегодня · ${shortDate(date)}'
-        : sameDay(date, addDays(day, 1))
-        ? 'Завтра · ${shortDate(date)}'
-        : longDate(date);
-    final slots = target.slots.where(valid).toList()
-      ..sort((a, b) => a.number.compareTo(b.number));
     final darker = darkerLessons(slots);
-    final bells = store.bellProfileFor(date);
-    Widget cards(int? minute) {
-      int? nextNumber;
-      int? firstStart;
-      if (minute != null) {
-        for (final slot in slots) {
-          final start = bells[slot.number]?.start;
-          if (start != null &&
-              start > minute &&
-              (firstStart == null || start < firstStart)) {
-            firstStart = start;
-            nextNumber = slot.number;
-          }
-        }
-      }
-      return Column(
-        key: ValueKey((group, ymd(date))),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, slot) in slots.indexed) ...[
-            if (i > 0) const SizedBox(height: JournalLayout.groupGap),
-            LessonCard(
-              key: ValueKey('home-schedule-lesson-${slot.number}'),
-              date: date,
-              slot: slot,
-              store: store,
-              minute: minute,
-              next: nextNumber == slot.number,
-              darker: darker.contains(slot.number),
-              borderRadius: segmentRadius(
-                i,
-                slots.length,
-                outer: JournalLayout.tileRadius,
-                inner: JournalLayout.gap,
-              ),
-            ),
-          ],
-        ],
-      );
-    }
-
-    final warning = current?.fromCache == true && current?.note != null;
     return Column(
       key: const ValueKey('home-schedule-day'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -139,15 +157,28 @@ class _HomeSchedule extends StatelessWidget {
           key: const ValueKey('home-schedule-open-day'),
           top: 0,
           trailing: 'Открыть день',
-          onTap: () => onDay(date),
+          onTap: () => widget.onDay(date),
         ),
-        if (isToday && !warning)
-          ValueListenableBuilder<DateTime>(
-            valueListenable: clock,
-            builder: (_, now, _) => cards(now.hour * 60 + now.minute),
-          )
-        else
-          cards(null),
+        if (_checking) progress,
+        if ((state?.fromCache == true ? state?.note : null)
+            case final String note)
+          Text(note, style: context.tt.bodySmall),
+        for (final (i, slot) in slots.indexed) ...[
+          if (i > 0) const SizedBox(height: JournalLayout.groupGap),
+          LessonCard(
+            key: ValueKey('home-schedule-lesson-${slot.number}'),
+            date: date,
+            slot: slot,
+            store: store,
+            darker: darker.contains(slot.number),
+            borderRadius: segmentRadius(
+              i,
+              slots.length,
+              outer: JournalLayout.tileRadius,
+              inner: JournalLayout.gap,
+            ),
+          ),
+        ],
       ],
     );
   }

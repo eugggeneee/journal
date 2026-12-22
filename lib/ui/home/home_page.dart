@@ -27,6 +27,7 @@ import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
 import '../schedule/calendar_grid.dart' show darkerLessons;
 import '../schedule/lesson_card.dart';
+import '../schedule/day_presentation.dart';
 import '../schedule/marks.dart';
 import '../settings/settings_button.dart';
 import '../settings/group_picker.dart';
@@ -61,6 +62,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   String? _loadedGroup;
   int _gen = 0;
   final _scroll = ScrollController();
+  final _tomorrow = GlobalKey<_HomeScheduleState>();
   final _focus = ValueNotifier(_HomeFocus.tasks);
   late final _clock = ValueNotifier(minskClock(journalNow()));
   late DateTime _day = dateOnly(_clock.value);
@@ -87,7 +89,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   @override
   void onVisibleClock(DateTime now, {required bool resumed}) {
     if (resumed) unawaited(_readZone());
-    if (_syncClock(minskClock(now)) || resumed) _load();
+    final newDay = _syncClock(minskClock(now));
+    if (newDay || resumed) _load();
+    if (!newDay) _tomorrow.currentState?.clockChanged(now, resumed: resumed);
   }
 
   bool _syncClock(DateTime now) {
@@ -99,7 +103,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         _st = null;
       });
     }
-    // The hero and a visible schedule for today observe this clock directly;
+    // The hero observes this clock directly;
     // a minute tick must not rebuild the rest of the home feed.
     if (newDay || previous.hour != now.hour || previous.minute != now.minute) {
       _clock.value = now;
@@ -314,12 +318,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                     children: [
                       if (active == _HomeFocus.schedule)
                         _HomeSchedule(
-                          store: store,
-                          day: day,
-                          current: dayState,
-                          showToday: blocks.contains(kBlockWeek),
-                          showNext: blocks.contains(kBlockTomorrow),
-                          clock: _clock,
+                          key: _tomorrow,
+                          group: store.settings.group,
+                          date: addDays(day, 1),
                           onDay: widget.onDay,
                         )
                       else
@@ -399,7 +400,13 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
 
           final primary = RefreshIndicator(
             edgeOffset: MediaQuery.paddingOf(context).top,
-            onRefresh: () => _load(force: true),
+            onRefresh: () async {
+              final preview = _tomorrow.currentState;
+              await Future.wait([
+                _load(force: true),
+                if (preview != null) preview.load(force: true),
+              ]);
+            },
             child: CustomScrollView(
               // A single primary scroll state survives rotation. The
               // secondary pane never adopts this controller.
