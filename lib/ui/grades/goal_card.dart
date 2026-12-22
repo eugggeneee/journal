@@ -54,68 +54,78 @@ class GoalCard extends StatelessWidget {
     final tt = context.tt;
     final goal = store.settings.goals[subject];
     final avg = balance.average;
-    final f = goal == null ? Forecast.none : Forecast.fromBalance(balance, goal);
+    final f = goal == null
+        ? Forecast.none
+        : Forecast.fromBalance(balance, goal);
     final accent = f.reached
         ? absenceAccent(context, excused: true)
         : cs.primary;
 
     return SegmentCard(
       index: 0,
-      count: 1,
+      count: 2,
       onTap: () => _pick(context),
       child: Padding(
-        padding: const JournalInsets.all(20),
+        padding: const JournalInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                CookieIcon(
-                  icon: Icons.flag_outlined,
-                  size: 48,
-                  bg: cs.primaryContainer,
-                  fg: cs.onPrimaryContainer,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Цель по предмету',
-                        style: tt.titleMedium?.copyWith(
-                          fontWeight: JournalType.emphasis,
-                          height: 1.2,
-                        ),
-                      ),
-                      Text(
-                        goal == null
-                            ? 'Не задана: нажмите, чтобы выбрать'
-                            : 'Средний балл $goal',
-                        style: tt.bodyMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                ExcludeSemantics(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: cs.surfaceContainerHigh,
-                      shape: BoxShape.circle,
+            LayoutBuilder(
+              builder: (context, box) {
+                final compact =
+                    box.maxWidth / MediaQuery.textScalerOf(context).scale(1) <
+                    225;
+                return Row(
+                  children: [
+                    CookieIcon(
+                      icon: Icons.flag_outlined,
+                      size: compact ? 36 : 48,
+                      bg: cs.primaryContainer,
+                      fg: cs.onPrimaryContainer,
                     ),
-                    child: SizedBox.square(
-                      dimension: 48,
-                      child: Icon(
-                        Icons.edit_outlined,
-                        size: 20,
-                        color: cs.onSurface,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Цель по предмету',
+                            style: tt.titleMedium?.copyWith(
+                              fontWeight: JournalType.emphasis,
+                              height: 1.2,
+                            ),
+                          ),
+                          Text(
+                            goal == null
+                                ? 'Не задана: нажмите, чтобы выбрать'
+                                : 'Средний балл $goal',
+                            style: tt.bodyMedium?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ),
-              ],
+                    if (!compact)
+                      ExcludeSemantics(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerHigh,
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(
+                            dimension: 48,
+                            child: Icon(
+                              Icons.edit_outlined,
+                              size: 20,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
             if (goal != null && avg != null) ...[
               const SizedBox(height: 14),

@@ -5,6 +5,7 @@ import '../kit/components/widgets.dart';
 import '../kit/inputs/settings_tiles.dart';
 import '../kit/inputs/selectors.dart';
 import 'theme_widgets.dart';
+import 'settings_group.dart';
 
 /// Экран «Тема и значок»: режим (светлая/тёмная), цвет и значок приложения.
 class ThemePage extends StatelessWidget {
@@ -23,25 +24,28 @@ class ThemePage extends StatelessWidget {
             Inset(
               children: [
                 const ThemePreview(),
-                const SectionHeader('Режим'),
-                const ThemeSelector(),
-                const SizedBox(height: 8),
-                SettingsTile(
-                  icon: Icons.contrast_rounded,
-                  title: 'Режим OLED',
-                  subtitle: 'Чёрный фон в тёмной теме. Цвет акцентов сохраняется.',
-                  plain: true,
-                  onTap: () => store.setOled(!store.settings.oled),
-                  trailing: SettingsSwitch(
-                    value: store.settings.oled,
-                    onChanged: store.setOled,
-                  ),
-                ),
-                const SectionHeader('Цвет'),
-                const ThemeColorField(),
                 const SizedBox(height: 12),
-                const ThemeQuickColors(),
-                const SectionHeader('Значок приложения'),
+                SettingsGroup(
+                  'Режим',
+                  children: [
+                    const ThemeSelector(),
+                    SettingsTile(
+                      icon: Icons.contrast_rounded,
+                      title: 'Режим OLED',
+                      subtitle: 'Чёрный фон в тёмной теме. Цвет акцентов сохраняется.',
+                      plain: true,
+                      onTap: () => store.setOled(!store.settings.oled),
+                      trailing: SettingsSwitch(
+                        value: store.settings.oled,
+                        onChanged: store.setOled,
+                      ),
+                    ),
+                  ],
+                ),
+                SettingsGroup(
+                  'Цвет',
+                  children: [const ThemeColorField(), const ThemeQuickColors()],
+                ),
                 const AppIconSection(),
               ],
             ),

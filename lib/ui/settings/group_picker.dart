@@ -7,6 +7,7 @@ import '../kit/animation/reveal.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
 import '../kit/inputs/settings_tiles.dart';
+import 'settings_group.dart';
 
 /// Открывает нижнюю шторку выбора группы (из профиля и меню расписания).
 Future<void> openGroupPicker(BuildContext context) {
@@ -124,24 +125,18 @@ class _GroupSheetState extends State<GroupSheet> {
       );
     } else {
       stateKey = 'grid';
-      body = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      body = SettingsGroup(
+        query.isEmpty
+            ? 'Группы на сайте · ${_groups.length}'
+            : 'Найдено: ${filtered.length}',
         children: [
           Padding(
-            padding: const JournalInsets.fromLTRB(8, 4, 8, 10),
-            child: Text(
-              query.isEmpty
-                  ? 'Группы на сайте · ${_groups.length}'
-                  : 'Найдено: ${filtered.length}',
-              style: context.tt.labelLarge?.copyWith(
-                color: cs.onSurfaceVariant,
-              ),
+            padding: const JournalInsets.all(8),
+            child: _GroupGrid(
+              groups: filtered,
+              selected: widget.selected,
+              onTap: widget.onSelected,
             ),
-          ),
-          _GroupGrid(
-            groups: filtered,
-            selected: widget.selected,
-            onTap: widget.onSelected,
           ),
         ],
       );

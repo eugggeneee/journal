@@ -197,15 +197,16 @@ class _ScheduleChangesSheet extends StatelessWidget {
             child: const Text('Понятно'),
           ),
           children: [
-            for (final (index, change) in changes.indexed) ...[
-              if (index > 0) const SizedBox(height: JournalLayout.groupGap),
-              _ChangeRow(
-                key: ValueKey('schedule-change-${change.number}'),
-                change: change,
-                index: index,
-                count: changes.length,
-              ),
-            ],
+            JournalGroup(
+              key: const ValueKey('schedule-change-list'),
+              children: [
+                for (final change in changes)
+                  _ChangeRow(
+                    key: ValueKey('schedule-change-${change.number}'),
+                    change: change,
+                  ),
+              ],
+            ),
           ],
         ),
       );
@@ -330,71 +331,54 @@ _ChangeSummary _summarize(LessonChange change) {
 }
 
 class _ChangeRow extends StatelessWidget {
-  const _ChangeRow({
-    super.key,
-    required this.change,
-    required this.index,
-    required this.count,
-  });
+  const _ChangeRow({super.key, required this.change});
 
   final LessonChange change;
-  final int index;
-  final int count;
 
   @override
   Widget build(BuildContext context) {
     final (:kind, :title, :details) = _summarize(change);
     final tt = context.tt;
     final muted = context.cs.onSurfaceVariant;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: context.cs.surfaceContainer,
-        borderRadius: segmentRadius(index, count),
-      ),
-      child: Padding(
-        padding: const JournalInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Row(
-          children: [
-            ExcludeSemantics(
-              child: IconBox(
-                icon: kind.icon,
-                size: 40,
-                tone: kind.tone(context),
-              ),
-            ),
-            const SizedBox(width: JournalLayout.space3),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${change.number}-я пара · ${kind.caption}',
-                    style: tt.bodySmall?.copyWith(color: muted),
+    return Padding(
+      padding: const JournalInsets.symmetric(horizontal: 12, vertical: 12),
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            child: IconBox(icon: kind.icon, size: 40, tone: kind.tone(context)),
+          ),
+          const SizedBox(width: JournalLayout.space3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${change.number}-я пара · ${kind.caption}',
+                  style: tt.bodySmall?.copyWith(color: muted),
+                ),
+                Text(
+                  title,
+                  style: tt.titleMedium?.copyWith(
+                    fontWeight: JournalType.emphasis,
                   ),
+                ),
+                for (final detail in details)
                   Text(
-                    title,
-                    style: tt.titleMedium?.copyWith(
-                      fontWeight: JournalType.emphasis,
-                    ),
+                    detail.text,
+                    semanticsLabel: detail.spoken,
+                    // Сохраняем порядок «было → стало» и в зеркальной шапке.
+                    textDirection: detail.spoken == null
+                        ? null
+                        : TextDirection.ltr,
+                    textAlign: Directionality.of(context) == TextDirection.rtl
+                        ? TextAlign.right
+                        : TextAlign.left,
+                    style: tt.bodyMedium?.copyWith(color: muted),
                   ),
-                  for (final detail in details)
-                    Text(
-                      detail.text,
-                      semanticsLabel: detail.spoken,
-                      // Сохраняем порядок «было → стало» и в зеркальной шапке.
-                      textDirection: detail.spoken == null
-                          ? null
-                          : TextDirection.ltr,
-                      textAlign: Directionality.of(context) == TextDirection.rtl
-                          ? TextAlign.right
-                          : TextAlign.left,
-                      style: tt.bodyMedium?.copyWith(color: muted),
-                    ),
-                ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

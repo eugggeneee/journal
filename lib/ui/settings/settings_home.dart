@@ -15,6 +15,7 @@ import 'settings_pages.dart';
 import '../theme/app_theme.dart';
 import 'theme_page.dart';
 import 'widget_settings.dart';
+import 'settings_group.dart';
 
 /// Настройки: сверху группа, ниже разделы в том же стиле, что и пары в расписании. Цветом выделяется только карточка группы или доступное действие.
 /// Открываются кнопкой с шестерёнкой в шапке любой вкладки.
@@ -27,11 +28,15 @@ class SettingsHomePage extends StatelessWidget {
   }
 
   /// Группированный список на нейтральной поверхности.
-  List<Widget> _group(BuildContext context, List<_Section> rows) => [
+  List<Widget> _group(
+    BuildContext context,
+    List<_Section> rows, {
+    int extra = 0,
+  }) => [
     for (var i = 0; i < rows.length; i++)
       SegmentCard(
         index: i,
-        count: rows.length,
+        count: rows.length + extra,
         onTap: () => _open(context, rows[i].page),
         child: BadgeRow(
           icon: rows[i].icon,
@@ -185,48 +190,53 @@ class SettingsHomePage extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SectionHeader('Внешний вид'),
-                ..._group(context, appearance),
-                const SectionHeader('Учёба'),
-                ..._group(context, study),
-                const SectionHeader('Приложение'),
-                ..._group(context, app),
                 const SizedBox(height: 16),
-                ListenableBuilder(
-                  listenable: store.releases,
-                  builder: (context, _) {
-                    final releases = store.releases;
-                    final next = releases.available;
-                    return SegmentCard(
-                      index: 0,
-                      count: 1,
-                      // Доступное обновление — значимое действие, а не декоративный акцент.
-                      color: next == null ? null : cs.primaryContainer,
-                      onTap: next == null
-                          ? null
-                          : () => openRelease(context, releases.page(next)),
-                      child: BadgeRow(
-                        plain: true,
-                        icon: next == null
-                            ? Icons.info_outline_rounded
-                            : Icons.system_update_rounded,
-                        title: 'Версия ${releases.installed}',
-                        titleBadge: releases.isBeta
-                            ? Pill(
-                                'Бета',
-                                tone: Tone(
-                                  cs.secondaryContainer,
-                                  cs.onSecondaryContainer,
-                                ),
-                              )
-                            : null,
-                        subtitle: next == null
-                            ? null
-                            : 'Доступно обновление до $next. Файлы обновления доступны в GitHub Releases.',
-                        showChevron: next != null,
-                      ),
-                    );
-                  },
+                SettingsGroup(
+                  'Внешний вид',
+                  children: _group(context, appearance),
+                ),
+                SettingsGroup('Учёба', children: _group(context, study)),
+                SettingsGroup(
+                  'Приложение',
+                  children: [
+                    ..._group(context, app, extra: 1),
+                    ListenableBuilder(
+                      listenable: store.releases,
+                      builder: (context, _) {
+                        final releases = store.releases;
+                        final next = releases.available;
+                        return SegmentCard(
+                          index: app.length,
+                          count: app.length + 1,
+                          // Доступное обновление — значимое действие, а не декоративный акцент.
+                          color: next == null ? null : cs.primaryContainer,
+                          onTap: next == null
+                              ? null
+                              : () => openRelease(context, releases.page(next)),
+                          child: BadgeRow(
+                            plain: true,
+                            icon: next == null
+                                ? Icons.info_outline_rounded
+                                : Icons.system_update_rounded,
+                            title: 'Версия ${releases.installed}',
+                            titleBadge: releases.isBeta
+                                ? Pill(
+                                    'Бета',
+                                    tone: Tone(
+                                      cs.secondaryContainer,
+                                      cs.onSecondaryContainer,
+                                    ),
+                                  )
+                                : null,
+                            subtitle: next == null
+                                ? null
+                                : 'Доступно обновление до $next. Файлы обновления доступны в GitHub Releases.',
+                            showChevron: next != null,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),

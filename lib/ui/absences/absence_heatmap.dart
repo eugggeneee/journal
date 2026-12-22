@@ -84,34 +84,24 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
         title: longDate(date),
         subtitle: '${hoursText(hours)} пропущено',
         children: [
-          for (final e in subjects.entries)
-            Padding(
-              padding: const JournalInsets.only(bottom: 8),
-              child: Container(
-                padding: const JournalInsets.fromLTRB(16, 14, 16, 14),
-                decoration: BoxDecoration(
-                  color: ctx.cs.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+          JournalGroup(
+            key: const ValueKey('absence-day-subjects-group'),
+            children: [
+              for (final e in subjects.entries)
+                Padding(
+                  padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12, runSpacing: 4,
+                    children: [
+                      Text(e.key, style: ctx.tt.titleSmall?.copyWith(fontWeight: JournalType.emphasis)),
+                      Pill(hoursText(e.value), tone: neutralTone(ctx)),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        e.key,
-                        style: ctx.tt.titleSmall?.copyWith(
-                          fontWeight: JournalType.emphasis,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Pill(
-                      hoursText(e.value),
-                      tone: absenceTone(ctx, excused: false),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            ],
+          ),
         ],
       ),
     );
@@ -326,8 +316,10 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
               ),
             ),
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 4,
               children: [
                 Text(
                   'меньше',

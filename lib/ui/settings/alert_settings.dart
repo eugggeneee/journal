@@ -154,8 +154,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
             journalNow(),
           ).take(Theme.of(ctx).platform == TargetPlatform.iOS ? 48 : 60);
           final delivery = switch (sync.status) {
-            AlertStatus.needsExact =>
-              'Точные будильники отключены. План сохранён, но напоминания не поставлены в очередь.',
+            AlertStatus.needsExact => 'Точные будильники отключены. План сохранён, но напоминания не поставлены в очередь.',
             AlertStatus.blocked =>
               'Система не разрешила доставку. Настроенное время сохранено.',
             AlertStatus.failed =>
@@ -455,115 +454,143 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
     return SettingsScaffold(
       title: 'Уведомления',
       children: [
-        const SectionHeader('Расписание'),
-        _AlertRows(options: scheduleOptions, enabled: !_requesting),
-        const SettingsTile(
-          icon: Icons.calendar_month_outlined,
-          title: 'Какие даты проверяем',
-          subtitle:
-              'Сегодня и ближайший учебный день. С четверга следим также '
-              'за пятницей, субботой и понедельником, пока эти даты не прошли.',
+        SettingsGroup(
+          'Расписание',
+          children: [
+            ..._alertRows(options: scheduleOptions, enabled: !_requesting),
+            const SettingsTile(
+              icon: Icons.calendar_month_outlined,
+              title: 'Какие даты проверяем',
+              subtitle:
+                  'Сегодня и ближайший учебный день. С четверга следим также '
+                  'за пятницей, субботой и понедельником, пока эти даты не прошли.',
+            ),
+          ],
         ),
         if (sync != null) ...[
-          const SectionHeader('Статус по датам · время Минска'),
-          _watchStatus(sync),
-          OutlinedButton.icon(
-            onPressed: _checking || !store.hasGroup
-                ? null
-                : () => _manual(sync),
-            icon: const Icon(Icons.refresh_rounded),
-            label: Text(_checking ? 'Проверяем…' : 'Проверить расписание'),
+          SettingsGroup(
+            'Статус по датам · время Минска',
+            children: [
+              _watchStatus(sync),
+              OutlinedButton.icon(
+                onPressed: _checking || !store.hasGroup
+                    ? null
+                    : () => _manual(sync),
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(_checking ? 'Проверяем…' : 'Проверить расписание'),
+              ),
+              TextButton(
+                onPressed: () => _log(sync),
+                child: const Text('История расписания'),
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => _log(sync),
-            child: const Text('История расписания'),
+          SettingsGroup(
+            'Разрешение устройства',
+            children: [
+              _AlertDeliveryTile(
+                sync: sync,
+                requestExact: _requesting ? null : () => _allowExact(sync),
+                openSettings: _openSystemSettings,
+                requestPermission: _requesting
+                    ? null
+                    : () => _requestPermission(sync),
+              ),
+              TextButton(
+                onPressed: _openSystemSettings,
+                child: const Text('Открыть настройки телефона'),
+              ),
+              if (store.hasAlerts)
+                TextButton(
+                  onPressed: () => _upcoming(sync),
+                  child: const Text('Предстоящие напоминания'),
+                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.notifications_outlined),
+                label: const Text('Пробное уведомление'),
+                onPressed: _requesting ? null : () => _testDelivery(sync),
+              ),
+            ],
           ),
-          const SectionHeader('Разрешение устройства'),
-          _AlertDeliveryTile(
-            sync: sync,
-            requestExact: _requesting ? null : () => _allowExact(sync),
-            openSettings: _openSystemSettings,
-            requestPermission: _requesting
-                ? null
-                : () => _requestPermission(sync),
-          ),
-          TextButton(
-            onPressed: _openSystemSettings,
-            child: const Text('Открыть настройки телефона'),
-          ),
-          if (store.hasAlerts)
-            TextButton(
-              onPressed: () => _upcoming(sync),
-              child: const Text('Предстоящие напоминания'),
+        ],
+        SettingsGroup(
+          'Пары',
+          children: [
+            ..._alertRows(options: pairOptions, enabled: !_requesting),
+            if (store.lessonAlerts) ...[
+              const SectionHeader('До начала пары', top: 4),
+              ExpressiveSwitch<int>(
+                segments: [
+                  for (final m in [5, 10, 15, 30, 60])
+                    ButtonSegment(value: m, label: Text('$m мин')),
+                ],
+                value: store.alertLead,
+                onChanged: (v) => store.setAlerts(lead: v),
+              ),
+            ],
+          ],
+        ),
+        SettingsGroup(
+          'Задания и пометки',
+          children: [
+            ..._alertRows(options: taskOptions, enabled: !_requesting),
+            if (store.taskAlerts ||
+                store.digestAlerts ||
+                store.personal.isNotEmpty) ...[
+              const SectionHeader('Вечером', top: 4),
+              ExpressiveSwitch<int>(
+                segments: [
+                  for (final h in [17, 18, 19, 20])
+                    ButtonSegment(value: h, label: Text('$h:00')),
+                ],
+                value: store.alertHour,
+                onChanged: (v) => store.setAlerts(hour: v),
+              ),
+            ],
+            if (store.newTaskAlerts ||
+                (store.taskAlerts && store.morningAlerts) ||
+                store.personal.isNotEmpty) ...[
+              const SectionHeader('В день сдачи', top: 4),
+              ExpressiveSwitch<int>(
+                segments: [
+                  for (final h in [6, 7, 8, 9, 10])
+                    ButtonSegment(value: h, label: Text('$h:00')),
+                ],
+                value: store.morningHour,
+                onChanged: (v) => store.setAlerts(morningTime: v),
+              ),
+            ],
+          ],
+        ),
+        SettingsGroup(
+          'Тишина ночью',
+          children: [
+            ..._alertRows(options: quietOptions, enabled: !_requesting),
+          ],
+        ),
+        SettingsGroup(
+          'Управление уведомлениями',
+          children: [
+            if (store.hasAlerts)
+              TextButton(
+                onPressed: () async {
+                  final confirmed = await _confirmSettingsAction(
+                    context,
+                    icon: Icons.notifications_off_outlined,
+                    title: 'Отключить уведомления?',
+                    message: 'Все назначенные напоминания будут удалены. Автопроверка расписания продолжит работать по вашим настройкам. Задания и пометки сохранятся.',
+                    confirmLabel: 'Отключить',
+                  );
+                  if (mounted && confirmed) store.disableAlerts();
+                },
+                child: const Text('Отключить и отменить запланированное'),
+              ),
+            const SettingsTile(
+              icon: Icons.info_outline_rounded,
+              title: 'На этом устройстве',
+              subtitle: 'Задание или пометка → Напомнить. Личные сигналы работают без сети по времени телефона. На Android для доставки нужно разрешить точные будильники. После принудительной остановки или восстановления откройте приложение.',
             ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.notifications_outlined),
-            label: const Text('Пробное уведомление'),
-            onPressed: _requesting ? null : () => _testDelivery(sync),
-          ),
-        ],
-        const SectionHeader('Пары'),
-        _AlertRows(options: pairOptions, enabled: !_requesting),
-        if (store.lessonAlerts) ...[
-          const SectionHeader('До начала пары'),
-          ExpressiveSwitch<int>(
-            segments: [
-              for (final m in [5, 10, 15, 30, 60])
-                ButtonSegment(value: m, label: Text('$m мин')),
-            ],
-            value: store.alertLead,
-            onChanged: (v) => store.setAlerts(lead: v),
-          ),
-        ],
-        const SectionHeader('Задания и пометки'),
-        _AlertRows(options: taskOptions, enabled: !_requesting),
-        if (store.taskAlerts ||
-            store.digestAlerts ||
-            store.personal.isNotEmpty) ...[
-          const SectionHeader('Вечером'),
-          ExpressiveSwitch<int>(
-            segments: [
-              for (final h in [17, 18, 19, 20])
-                ButtonSegment(value: h, label: Text('$h:00')),
-            ],
-            value: store.alertHour,
-            onChanged: (v) => store.setAlerts(hour: v),
-          ),
-        ],
-        if (store.newTaskAlerts ||
-            (store.taskAlerts && store.morningAlerts) ||
-            store.personal.isNotEmpty) ...[
-          const SectionHeader('В день сдачи'),
-          ExpressiveSwitch<int>(
-            segments: [
-              for (final h in [6, 7, 8, 9, 10])
-                ButtonSegment(value: h, label: Text('$h:00')),
-            ],
-            value: store.morningHour,
-            onChanged: (v) => store.setAlerts(morningTime: v),
-          ),
-        ],
-        const SectionHeader('Тишина ночью'),
-        _AlertRows(options: quietOptions, enabled: !_requesting),
-        const SizedBox(height: 16),
-        if (store.hasAlerts)
-          TextButton(
-            onPressed: () async {
-              final confirmed = await _confirmSettingsAction(
-                context,
-                icon: Icons.notifications_off_outlined,
-                title: 'Отключить уведомления?',
-                message: 'Все назначенные напоминания будут удалены. Автопроверка расписания продолжит работать по вашим настройкам. Задания и пометки сохранятся.',
-                confirmLabel: 'Отключить',
-              );
-              if (mounted && confirmed) store.disableAlerts();
-            },
-            child: const Text('Отключить и отменить запланированное'),
-          ),
-        const SettingsTile(
-          icon: Icons.info_outline_rounded,
-          title: 'На этом устройстве',
-          subtitle: 'Задание или пометка → Напомнить. Личные сигналы работают без сети по времени телефона. На Android для доставки нужно разрешить точные будильники. После принудительной остановки или восстановления откройте приложение.',
+          ],
         ),
       ],
     );
@@ -578,40 +605,32 @@ typedef _AlertOption = (
   ValueChanged<bool> change,
 );
 
-class _AlertRows extends StatelessWidget {
-  const _AlertRows({required this.options, required this.enabled});
-
-  final List<_AlertOption> options;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final (i, option) in options.indexed)
-        SegmentCard(
-          index: i,
-          count: options.length,
-          onTap: enabled
-              ? () {
-                  Haptics.selection();
-                  option.$5(!option.$4);
-                }
-              : null,
-          child: SettingsTile(
-            plain: true,
-            icon: option.$1,
-            title: option.$2,
-            subtitle: option.$3,
-            trailing: SettingsSwitch(
-              value: option.$4,
-              onChanged: enabled ? option.$5 : null,
-            ),
-          ),
+List<Widget> _alertRows({
+  required List<_AlertOption> options,
+  required bool enabled,
+}) => [
+  for (final (i, option) in options.indexed)
+    SegmentCard(
+      index: i,
+      count: options.length,
+      onTap: enabled
+          ? () {
+              Haptics.selection();
+              option.$5(!option.$4);
+            }
+          : null,
+      child: SettingsTile(
+        plain: true,
+        icon: option.$1,
+        title: option.$2,
+        subtitle: option.$3,
+        trailing: SettingsSwitch(
+          value: option.$4,
+          onChanged: enabled ? option.$5 : null,
         ),
-    ],
-  );
-}
+      ),
+    ),
+];
 
 class _WatchDateTile extends StatelessWidget {
   const _WatchDateTile({required this.day, required this.record});

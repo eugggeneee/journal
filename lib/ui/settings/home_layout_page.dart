@@ -8,6 +8,7 @@ import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
+import 'settings_group.dart';
 
 /// Главная: какие блоки показывать и в каком порядке. Переключатель скрывает блок, стрелки двигают его
 /// выше или ниже. Цветной блок дня всегда остаётся сверху.
@@ -50,8 +51,14 @@ class HomeLayoutPage extends StatelessWidget {
     final hidden = store.settings.homeHidden;
     final groups = [
       [0],
-      [for (var i = 1; i < order.length; i++) if (kHomeTaskBlocks.contains(order[i])) i],
-      [for (var i = 1; i < order.length; i++) if (kHomeScheduleBlocks.contains(order[i])) i],
+      [
+        for (var i = 1; i < order.length; i++)
+          if (kHomeTaskBlocks.contains(order[i])) i,
+      ],
+      [
+        for (var i = 1; i < order.length; i++)
+          if (kHomeScheduleBlocks.contains(order[i])) i,
+      ],
     ];
 
     int? neighborInMode(int i, int delta) {
@@ -101,159 +108,185 @@ class HomeLayoutPage extends StatelessWidget {
                     ),
                   ),
                 ),
-                for (final group in groups) ...[
-                  if (group.isNotEmpty && group.first != 0)
-                    SectionHeader(group == groups[1] ? 'Задания' : 'Расписание'),
-                  for (final i in group)
-                  SegmentCard(
-                    key: ValueKey('layout-${order[i]}'),
-                    index: group.indexOf(i),
-                    count: group.length,
-                    appear: false,
-                    child: Builder(
-                      builder: (context) {
-                        final id = order[i];
-                        final info = _info[id]!;
-                        final visible = !hidden.contains(id);
-                        final area = group == groups[1] ? 'Заданиях' : 'Расписании';
-                        final previous = neighborInMode(i, -1);
-                        final next = neighborInMode(i, 1);
-                        Widget controls({required bool vertical}) {
-                          final arrows = [
-                            if (i != 0)
-                              Semantics(
-                                label: 'Переместить ${info.$2} выше в $area',
-                                enabled: previous != null,
-                                child: IconButton(
-                                tooltip: 'Выше',
-                                icon: const Icon(
-                                  Icons.arrow_upward_rounded,
-                                  size: 20,
-                                ),
-                                onPressed: previous == null
-                                    ? null
-                                    : () => move(i, previous),
-                              )),
-                            if (i != 0)
-                              Semantics(
-                                label: 'Переместить ${info.$2} ниже в $area',
-                                enabled: next != null,
-                                child: IconButton(
-                                tooltip: 'Ниже',
-                                icon: const Icon(
-                                  Icons.arrow_downward_rounded,
-                                  size: 20,
-                                ),
-                                onPressed: next == null
-                                    ? null
-                                    : () => move(i, next),
-                              )),
-                            SettingsSwitch(
-                              value: visible,
-                              onChanged: (v) => toggle(id, v),
-                            ),
-                          ];
-                          return vertical
-                              ? Wrap(
-                                  alignment: WrapAlignment.end,
-                                  children: arrows,
-                                )
-                              : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: arrows,
-                                );
-                        }
+                for (final group in groups)
+                  if (group.isNotEmpty)
+                    SettingsGroup(
+                      group.first == 0
+                          ? 'Карточка дня'
+                          : group == groups[1]
+                          ? 'Задания'
+                          : 'Расписание',
+                      children: [
+                        for (final i in group)
+                          SegmentCard(
+                            key: ValueKey('layout-${order[i]}'),
+                            index: group.indexOf(i),
+                            count: group.length,
+                            appear: false,
+                            child: Builder(
+                              builder: (context) {
+                                final id = order[i];
+                                final info = _info[id]!;
+                                final visible = !hidden.contains(id);
+                                final area = group == groups[1]
+                                    ? 'Заданиях'
+                                    : 'Расписании';
+                                final previous = neighborInMode(i, -1);
+                                final next = neighborInMode(i, 1);
+                                Widget controls({required bool vertical}) {
+                                  final arrows = [
+                                    if (i != 0)
+                                      Semantics(
+                                        label:
+                                            'Переместить ${info.$2} выше в $area',
+                                        enabled: previous != null,
+                                        child: IconButton(
+                                          tooltip: 'Выше',
+                                          icon: const Icon(
+                                            Icons.arrow_upward_rounded,
+                                            size: 20,
+                                          ),
+                                          onPressed: previous == null
+                                              ? null
+                                              : () => move(i, previous),
+                                        ),
+                                      ),
+                                    if (i != 0)
+                                      Semantics(
+                                        label:
+                                            'Переместить ${info.$2} ниже в $area',
+                                        enabled: next != null,
+                                        child: IconButton(
+                                          tooltip: 'Ниже',
+                                          icon: const Icon(
+                                            Icons.arrow_downward_rounded,
+                                            size: 20,
+                                          ),
+                                          onPressed: next == null
+                                              ? null
+                                              : () => move(i, next),
+                                        ),
+                                      ),
+                                    SettingsSwitch(
+                                      value: visible,
+                                      onChanged: (v) => toggle(id, v),
+                                    ),
+                                  ];
+                                  return vertical
+                                      ? Wrap(
+                                          alignment: WrapAlignment.end,
+                                          children: arrows,
+                                        )
+                                      : Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: arrows,
+                                        );
+                                }
 
-                        final details = Row(
-                          children: [
-                            AnimatedOpacity(
-                              opacity: visible ? 1 : .5,
-                              duration: context.motion(Motion.short),
-                              curve: Motion.effects,
-                              child: AnimatedScale(
-                                scale: visible ? 1 : .92,
-                                duration: context.motion(Motion.short),
-                                curve: Motion.effects,
-                                child: SettingsBadge(icon: info.$1),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Semantics(
-                                    liveRegion: true,
-                                    value: '${visible ? "Показан" : "Скрыт"} · ${group.indexOf(i)+1} из ${group.length}',
-                                    child: Text(
-                                    info.$2,
-                                    style: tt.titleMedium?.copyWith(
-                                      fontWeight: JournalType.emphasis,
-                                      height: 1.2,
+                                final details = Row(
+                                  children: [
+                                    AnimatedOpacity(
+                                      opacity: visible ? 1 : .5,
+                                      duration: context.motion(Motion.short),
+                                      curve: Motion.effects,
+                                      child: AnimatedScale(
+                                        scale: visible ? 1 : .92,
+                                        duration: context.motion(Motion.short),
+                                        curve: Motion.effects,
+                                        child: SettingsBadge(icon: info.$1),
+                                      ),
                                     ),
-                                  )),
-                                  Text(
-                                    info.$3,
-                                    style: tt.bodySmall?.copyWith(
-                                      color: cs.onSurfaceVariant,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Semantics(
+                                            liveRegion: true,
+                                            value:
+                                                '${visible ? "Показан" : "Скрыт"} · ${group.indexOf(i) + 1} из ${group.length}',
+                                            child: Text(
+                                              info.$2,
+                                              style: tt.titleMedium?.copyWith(
+                                                fontWeight:
+                                                    JournalType.emphasis,
+                                                height: 1.2,
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            info.$3,
+                                            style: tt.bodySmall?.copyWith(
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
+                                  ],
+                                );
+                                return Padding(
+                                  padding: const JournalInsets.fromLTRB(
+                                    16,
+                                    10,
+                                    6,
+                                    10,
                                   ),
-                                ],
-                              ),
+                                  child: LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      final narrow =
+                                          constraints.maxWidth /
+                                              MediaQuery.textScalerOf(context)
+                                                  .scale(1) <
+                                          280;
+                                      return narrow
+                                          ? Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                details,
+                                                controls(vertical: true),
+                                              ],
+                                            )
+                                          : Row(
+                                              children: [
+                                                Expanded(child: details),
+                                                controls(vertical: false),
+                                              ],
+                                            );
+                                    },
+                                  ),
+                                );
+                              },
                             ),
-                          ],
-                        );
-                        return Padding(
-                          padding: const JournalInsets.fromLTRB(16, 10, 6, 10),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final narrow =
-                                  constraints.maxWidth /
-                                      MediaQuery.textScalerOf(context)
-                                          .scale(1) <
-                                  280;
-                              return narrow
-                                  ? Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        details,
-                                        controls(vertical: true),
-                                      ],
-                                    )
-                                  : Row(
-                                      children: [
-                                        Expanded(child: details),
-                                        controls(vertical: false),
-                                      ],
-                                    );
-                            },
+                          ),
+                      ],
+                    ),
+                SettingsGroup(
+                  'Порядок блоков',
+                  children: [
+                    Builder(
+                      builder: (context) {
+                        final messenger = ScaffoldMessenger.of(context);
+                        return SegmentCard(
+                          index: 0,
+                          count: 1,
+                          onTap: () {
+                            Haptics.selection();
+                            store.setHomeLayout(kHomeBlocks, const []);
+                            showSuccess(messenger, 'Главная в обычном виде');
+                          },
+                          child: const SettingsTile(
+                            showChevron: true,
+                            icon: Icons.restart_alt_rounded,
+                            title: 'Вернуть обычный вид',
+                            subtitle: 'Все блоки в первоначальном порядке',
                           ),
                         );
                       },
                     ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Builder(
-                  builder: (context) {
-                    final messenger = ScaffoldMessenger.of(context);
-                    return SegmentCard(
-                      index: 0,
-                      count: 1,
-                      onTap: () {
-                        Haptics.selection();
-                        store.setHomeLayout(kHomeBlocks, const []);
-                        showSuccess(messenger, 'Главная в обычном виде');
-                      },
-                      child: const SettingsTile(
-                        showChevron: true,
-                        icon: Icons.restart_alt_rounded,
-                        title: 'Вернуть обычный вид',
-                        subtitle: 'Все блоки в первоначальном порядке',
-                      ),
-                    );
-                  },
+                  ],
                 ),
               ],
             ),

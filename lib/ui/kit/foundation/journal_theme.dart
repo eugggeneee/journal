@@ -30,6 +30,11 @@ abstract final class JournalLayout {
   static const double gutter = 16;
   static const double cardPad = 20;
   static const double groupGap = 2;
+  /// Рамка нейтрального воздуха вокруг соединённых поверхностей.
+  static const double groupInset = 8;
+  static const double groupRadius = 28;
+  static const double groupRowRadius = groupRadius - groupInset;
+  static const double groupSeparation = 20;
   static const double itemGap = 8;
   static const double sectionGap = 24;
   static const double titleGap = 12;
@@ -371,6 +376,18 @@ Tone hueTone(BuildContext context, double hue) => _hueFamily(context, hue).tone;
 /// Насыщенный цвет заданного оттенка: для полос, точек и значков.
 Color hueAccent(BuildContext context, double hue) =>
     _hueFamily(context, hue).strong ?? _hueFamily(context, hue).fg;
+
+/// Группа приподнята относительно страницы; соседние строки разделяет цвет
+/// самой оболочки, а не обводки. В OLED роли берутся из тёмной палитры.
+Color journalGroupShell(ColorScheme scheme) =>
+    scheme.brightness == Brightness.light
+        ? scheme.surfaceContainerLowest
+        : scheme.surfaceContainerLow;
+
+Color journalGroupRow(ColorScheme scheme) =>
+    scheme.brightness == Brightness.light
+        ? scheme.surfaceContainer
+        : scheme.surfaceContainerHigh;
 
 /// OLED changes neutral backgrounds only, preserving accent contrast pairs.
 ColorScheme oledScheme(ColorScheme base) {

@@ -106,126 +106,133 @@ class AbsenceSettingsPage extends StatelessWidget {
     return SettingsScaffold(
       title: 'Пропуски',
       children: [
-        const SectionHeader('Быстрый пропуск', top: 0),
-        const HoursSelector(),
-        const SectionHeader('Семестр'),
-        Appear(
-          index: 1,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: tone.bg,
-              borderRadius: SettingsHeroArtwork.radius,
-            ),
-            child: SettingsHeroArtwork(
-              color: cs.primary,
-              child: Padding(
-                padding: const JournalInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+        SettingsGroup('Быстрый пропуск', children: [const HoursSelector()]),
+        SettingsGroup(
+          'Семестр',
+          children: [
+            Appear(
+              index: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tone.bg,
+                  borderRadius: SettingsHeroArtwork.radius,
+                ),
+                child: SettingsHeroArtwork(
+                  color: cs.primary,
+                  child: Padding(
+                    padding: const JournalInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                sem.title,
-                                style: context.tt.titleLarge?.copyWith(
-                                  color: tone.fg,
-                                  fontWeight: JournalType.heading,
-                                ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    sem.title,
+                                    style: context.tt.titleLarge?.copyWith(
+                                      color: tone.fg,
+                                      fontWeight: JournalType.heading,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Учебный год ${sem.years}',
+                                    style: context.tt.bodyMedium?.copyWith(
+                                      color: tone.fg,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                'Учебный год ${sem.years}',
-                                style: context.tt.bodyMedium?.copyWith(
-                                  color: tone.fg,
-                                ),
+                            ),
+                            Text(
+                              '$hours / $kSemesterLimit ч',
+                              style: context.tt.titleMedium?.copyWith(
+                                color: tone.fg,
+                                fontWeight: JournalType.heading,
                               ),
-                            ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(end: hours / kSemesterLimit),
+                          duration: context.motion(Motion.long),
+                          curve: Motion.standard,
+                          builder: (context, v, _) => ExpressiveProgress(
+                            value: v,
+                            color: hours >= kSemesterLimit
+                                ? absenceAccent(context, excused: false)
+                                : cs.primary,
+                            trackColor: cs.surface,
+                            semanticLabel: 'Пропуски за семестр',
                           ),
                         ),
+                        const SizedBox(height: 12),
                         Text(
-                          '$hours / $kSemesterLimit ч',
-                          style: context.tt.titleMedium?.copyWith(
+                          period,
+                          style: context.tt.bodyMedium?.copyWith(
                             color: tone.fg,
-                            fontWeight: JournalType.heading,
+                            height: 1.35,
                           ),
+                        ),
+                        Smooth(
+                          child: canEnd
+                              ? Padding(
+                                  key: const ValueKey('end'),
+                                  padding: const JournalInsets.only(top: 16),
+                                  child: FilledButton.icon(
+                                    icon: const Icon(Icons.flag_rounded),
+                                    label: const Text('Завершить 1-й семестр'),
+                                    onPressed: () =>
+                                        reviewSemesterEnd(context, today()),
+                                  ),
+                                )
+                              : second
+                              ? Padding(
+                                  key: const ValueKey('reopen'),
+                                  padding: const JournalInsets.only(top: 16),
+                                  child: OutlinedButton.icon(
+                                    icon: const Icon(Icons.undo_rounded),
+                                    label: const Text('Вернуть 1-й семестр'),
+                                    onPressed: () => _reopen(context),
+                                  ),
+                                )
+                              : const SizedBox.shrink(key: ValueKey('none')),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    TweenAnimationBuilder<double>(
-                      tween: Tween<double>(end: hours / kSemesterLimit),
-                      duration: context.motion(Motion.long),
-                      curve: Motion.standard,
-                      builder: (context, v, _) => ExpressiveProgress(
-                        value: v,
-                        color: hours >= kSemesterLimit
-                            ? absenceAccent(context, excused: false)
-                            : cs.primary,
-                        trackColor: cs.surface,
-                        semanticLabel: 'Пропуски за семестр',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      period,
-                      style: context.tt.bodyMedium?.copyWith(
-                        color: tone.fg,
-                        height: 1.35,
-                      ),
-                    ),
-                    Smooth(
-                      child: canEnd
-                          ? Padding(
-                              key: const ValueKey('end'),
-                              padding: const JournalInsets.only(top: 16),
-                              child: FilledButton.icon(
-                                icon: const Icon(Icons.flag_rounded),
-                                label: const Text('Завершить 1-й семестр'),
-                                onPressed: () =>
-                                    reviewSemesterEnd(context, today()),
-                              ),
-                            )
-                          : second
-                          ? Padding(
-                              key: const ValueKey('reopen'),
-                              padding: const JournalInsets.only(top: 16),
-                              child: OutlinedButton.icon(
-                                icon: const Icon(Icons.undo_rounded),
-                                label: const Text('Вернуть 1-й семестр'),
-                                onPressed: () => _reopen(context),
-                              ),
-                            )
-                          : const SizedBox.shrink(key: ValueKey('none')),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ),
-        const SectionHeader('Лимиты'),
-        SegmentCard(
-          index: 0,
-          count: 2,
-          child: SettingsTile(
-            icon: Icons.calendar_month_rounded,
-            title: 'В месяц: $kMonthLimit ч',
-            subtitle:
-                'Сейчас $month ч без уважительной. Счётчик обнуляется с 1-го числа каждого месяца',
-          ),
-        ),
-        SegmentCard(
-          index: 1,
-          count: 2,
-          child: SettingsTile(
-            icon: Icons.school_rounded,
-            title: 'В семестр: $kSemesterLimit ч',
-            subtitle:
-                'Предупреждение с $kSemesterWarnFrom ч без уважительной причины',
-          ),
+        SettingsGroup(
+          'Лимиты',
+          children: [
+            SegmentCard(
+              index: 0,
+              count: 2,
+              child: SettingsTile(
+                icon: Icons.calendar_month_rounded,
+                title: 'В месяц: $kMonthLimit ч',
+                subtitle:
+                    'Сейчас $month ч без уважительной. Счётчик обнуляется с 1-го числа каждого месяца',
+              ),
+            ),
+            SegmentCard(
+              index: 1,
+              count: 2,
+              child: SettingsTile(
+                icon: Icons.school_rounded,
+                title: 'В семестр: $kSemesterLimit ч',
+                subtitle:
+                    'Предупреждение с $kSemesterWarnFrom ч без уважительной причины',
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -245,6 +252,20 @@ class SemesterGradePicker extends StatefulWidget {
 
 class _SemesterGradePickerState extends State<SemesterGradePicker> {
   final _selected = <Grade>{};
+  late RecordRows<Grade> _rows = _rowsFor(widget.grades);
+
+  static RecordRows<Grade> _rowsFor(List<Grade> grades) =>
+      RecordRows(grades, (grade) => 'semester-grade-${grade.id}');
+
+  @override
+  void didUpdateWidget(covariant SemesterGradePicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.grades, widget.grades)) {
+      _rows = _rowsFor(widget.grades);
+      final current = widget.grades.toSet();
+      _selected.removeWhere((grade) => !current.contains(grade));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -256,38 +277,47 @@ class _SemesterGradePickerState extends State<SemesterGradePicker> {
             const SubHeader('Отметки семестра'),
             Inset(
               children: [
-                Text('Какие отметки удалить?', style: context.tt.titleLarge),
-                const SizedBox(height: 4),
-                const Text(
-                  'Выберите только те отметки, которые больше не нужны. Без выбора все останутся в журнале.',
-                ),
-                const SizedBox(height: 12),
-                CheckboxListTile(
-                  tristate: true,
-                  value: all ? true : (_selected.isEmpty ? false : null),
-                  title: const Text('Выбрать все'),
-                  subtitle: Text(
-                    'Выбрано: ${_selected.length} из ${widget.grades.length}',
-                  ),
-                  onChanged: (_) => setState(() {
-                    if (all) {
-                      _selected.clear();
-                    } else {
-                      _selected.addAll(widget.grades);
-                    }
-                  }),
+                SettingsGroup(
+                  'Какие отметки удалить?',
+                  children: [
+                    const Padding(
+                      padding: JournalInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Text(
+                        'Выберите только те отметки, которые больше не нужны. Без выбора все останутся в журнале.',
+                      ),
+                    ),
+                    CheckboxListTile(
+                      tristate: true,
+                      value: all ? true : (_selected.isEmpty ? false : null),
+                      title: const Text('Выбрать все'),
+                      subtitle: Text(
+                        'Выбрано: ${_selected.length} из ${widget.grades.length}',
+                      ),
+                      onChanged: (_) => setState(() {
+                        if (all) {
+                          _selected.clear();
+                        } else {
+                          _selected.addAll(widget.grades);
+                        }
+                      }),
+                    ),
+                  ],
                 ),
               ],
             ),
-            SliverPadding(
-              padding: const JournalInsets.symmetric(horizontal: 16),
-              sliver: SliverList.builder(
-                itemCount: widget.grades.length,
-                itemBuilder: (context, index) {
-                  final grade = widget.grades[index];
-                  final tone = gradeTone(context, grade.value);
-                  return CheckboxListTile(
-                    key: ValueKey('semester-grade-${grade.id}'),
+            RecordSliver<Grade>(
+              rows: _rows,
+              itemBuilder: (context, index, grade, key) {
+                final tone = gradeTone(context, grade.value);
+                return SegmentCard(
+                  key: key,
+                  index: index,
+                  count: _rows.entries.length,
+                  appear: false,
+                  child: CheckboxListTile(
                     value: _selected.contains(grade),
                     selected: _selected.contains(grade),
                     secondary: CircleAvatar(
@@ -315,9 +345,9 @@ class _SemesterGradePickerState extends State<SemesterGradePicker> {
                         _selected.remove(grade);
                       }
                     }),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 16)),
           ],

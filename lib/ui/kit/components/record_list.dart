@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../foundation/journal_theme.dart';
+import 'widgets.dart';
 
 /// Проекция неизменяемых записей из изменяемого списка AppStore.
 class RecordProjection<T, P extends Object> {
@@ -40,7 +41,8 @@ class RecordRows<T> {
   final _indices = <String, int>{};
 }
 
-/// Те же поля, что у Inset, но строки создаются только по запросу viewport.
+/// Одна ленивая лента и единое пространство ключей. Не создаёт отдельный
+/// SliverList для каждой даты: иначе viewport строил бы первый ряд *всех* групп.
 class RecordSliver<T> extends StatelessWidget {
   const RecordSliver({
     super.key,
@@ -48,40 +50,117 @@ class RecordSliver<T> extends StatelessWidget {
     required this.itemBuilder,
     this.header,
     this.top = 0,
+    this.groupOf,
+    this.isGroupHeader,
   });
-
   final RecordRows<T> rows;
   final Widget Function(BuildContext, int, T, Key) itemBuilder;
   final Widget? header;
   final double top;
 
+  /// Ряды одного ID должны идти подряд. Без callback оболочка одна на список.
+  final Object? Function(T)? groupOf;
+  final bool Function(T)? isGroupHeader;
+
   @override
   Widget build(BuildContext context) {
+    final entries = rows.entries;
     final leading = header == null ? 0 : 1;
-    return SliverPadding(
-      padding: JournalInsets.fromLTRB(16, top, 16, 0),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (context, index) {
-            if (index < leading) return header;
-            final i = index - leading;
-            return itemBuilder(
-              context,
-              i,
-              rows.entries[i],
-              ValueKey(rows.keys[i]),
+    final length = entries.length + leading;
+    if (length == 0) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    final group = groupOf;
+    final list = SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (context, index) {
+          final i = index - leading;
+          final lead = i < 0;
+          final entryHeader =
+              !lead && (isGroupHeader?.call(entries[i]) ?? false);
+          final groupFirst =
+              lead ||
+              i == 0 ||
+              (group != null && group(entries[i - 1]) != group(entries[i]));
+          final shellFirst = groupFirst && (index == 0 || i != 0);
+          final shellLast =
+              index == length - 1 ||
+              (!lead &&
+                  group != null &&
+                  group(entries[i]) != group(entries[i + 1]));
+          final Key? key = lead ? null : _RecordLayoutKey(rows.keys[i]);
+          final child = lead
+              ? header!
+              : itemBuilder(context, i, entries[i], ValueKey(rows.keys[i]));
+          Widget row;
+          if (lead || entryHeader) {
+            row = JournalGroupHeading(child: child);
+          } else {
+            row = JournalGroupRow(
+              first:
+                  groupFirst ||
+                  (i > 0 && (isGroupHeader?.call(entries[i - 1]) ?? false)),
+              last:
+                  shellLast ||
+                  (i + 1 < entries.length &&
+                      (isGroupHeader?.call(entries[i + 1]) ?? false)),
+              child: child,
             );
-          },
-          childCount: leading + rows.entries.length,
-          // После вставки или удаления Flutter сохраняет состояние видимых
-          // элементов по ключу, а не переиспользует его для соседней строки.
-          findChildIndexCallback: (key) {
-            if (key is! ValueKey<String>) return null;
-            final index = rows._indices[key.value];
-            return index == null ? null : index + leading;
-          },
-        ),
+          }
+          if (group == null) return KeyedSubtree(key: key, child: row);
+          // For adjacent records, the plain edges paint a continuous shell. Only
+          // true category boundaries receive outer corners and breathing space.
+          final topRadius = shellFirst
+              ? const Radius.circular(JournalLayout.groupRadius)
+              : Radius.zero;
+          final bottomRadius = shellLast
+              ? const Radius.circular(JournalLayout.groupRadius)
+              : Radius.zero;
+          return Padding(
+            key: key,
+            padding: JournalInsets.only(
+              top: shellFirst && index > 0 ? JournalLayout.groupSeparation : 0,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: journalGroupShell(Theme.of(context).colorScheme),
+                borderRadius: BorderRadius.vertical(
+                  top: topRadius,
+                  bottom: bottomRadius,
+                ),
+              ),
+              child: Padding(
+                padding: JournalInsets.fromLTRB(
+                  JournalLayout.groupInset,
+                  shellFirst ? JournalLayout.groupInset : 0,
+                  JournalLayout.groupInset,
+                  shellLast ? JournalLayout.groupInset : 0,
+                ),
+                child: row,
+              ),
+            ),
+          );
+        },
+        childCount: length,
+        findChildIndexCallback: (key) {
+          if (key is! ValueKey<String>) return null;
+          final i = rows._indices[key.value];
+          return i == null ? null : i + leading;
+        },
       ),
     );
+    final margin = JournalInsets.fromLTRB(
+      JournalLayout.inset,
+      top,
+      JournalLayout.inset,
+      0,
+    );
+    return group == null
+        ? JournalSliverGroup(sliver: list, margin: margin)
+        : SliverPadding(padding: margin, sliver: list);
   }
+}
+
+/// The public key belongs to the original row; this key is used only by the
+/// sliver's findChildIndexCallback to move the layout shell with its record.
+class _RecordLayoutKey extends ValueKey<String> {
+  const _RecordLayoutKey(super.value);
 }

@@ -180,7 +180,10 @@ void main() {
       await _reveal(tester, find.byKey(_tasksTab));
       expect(find.byKey(_tasksPane), findsOneWidget);
       expect(find.byKey(_schedulePane), findsNothing);
-      expect(find.text(_task), findsOneWidget);
+      expect(find.descendant(
+        of: find.byKey(const ValueKey('home-tasks-group')),
+        matching: find.text(_task),
+      ), findsOneWidget);
       expect(find.text('Эта неделя'), findsNothing);
 
       await tester.tap(find.byKey(_scheduleTab));
@@ -188,7 +191,10 @@ void main() {
       expect(find.byKey(_schedulePane), findsOneWidget);
       expect(find.byKey(_tasksPane), findsNothing);
       expect(find.text(_task), findsNothing);
-      expect(find.text('Эта неделя'), findsOneWidget);
+      expect(find.descendant(
+        of: find.byKey(const ValueKey('home-week-group')),
+        matching: find.text('Эта неделя'),
+      ), findsOneWidget);
       expect(tester.element(hero), same(heroElement));
       expect(tester.getSize(hero), heroSize);
 
