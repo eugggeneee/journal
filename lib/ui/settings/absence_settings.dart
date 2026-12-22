@@ -124,36 +124,55 @@ class AbsenceSettingsPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    sem.title,
-                                    style: context.tt.titleLarge?.copyWith(
-                                      color: tone.fg,
-                                      fontWeight: JournalType.heading,
-                                    ),
+                        LayoutBuilder(
+                          builder: (context, box) {
+                            final title = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  sem.title,
+                                  style: context.tt.titleLarge?.copyWith(
+                                    color: tone.fg,
+                                    fontWeight: JournalType.heading,
                                   ),
-                                  Text(
-                                    'Учебный год ${sem.years}',
-                                    style: context.tt.bodyMedium?.copyWith(
-                                      color: tone.fg,
-                                    ),
+                                ),
+                                Text(
+                                  'Учебный год ${sem.years}',
+                                  style: context.tt.bodyMedium?.copyWith(
+                                    color: tone.fg,
                                   ),
-                                ],
-                              ),
-                            ),
-                            Text(
+                                ),
+                              ],
+                            );
+                            final hoursLabel = Text(
                               '$hours / $kSemesterLimit ч',
                               style: context.tt.titleMedium?.copyWith(
                                 color: tone.fg,
                                 fontWeight: JournalType.heading,
                               ),
-                            ),
-                          ],
+                            );
+                            if (box.maxWidth /
+                                    (MediaQuery.textScalerOf(context)
+                                            .scale(16) /
+                                        16) <
+                                225) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  title,
+                                  const SizedBox(height: 8),
+                                  hoursLabel,
+                                ],
+                              );
+                            }
+                            return Row(
+                              children: [
+                                Expanded(child: title),
+                                const SizedBox(width: 8),
+                                hoursLabel,
+                              ],
+                            );
+                          },
                         ),
                         const SizedBox(height: 14),
                         TweenAnimationBuilder<double>(

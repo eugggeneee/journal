@@ -428,10 +428,14 @@ class ThemePreview extends StatelessWidget {
                           horizontal: 12,
                           vertical: 8,
                         ),
-                        child: Text(
-                          'Математика',
-                          style: context.tt.labelMedium?.copyWith(
-                            color: cs.onPrimary,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Математика',
+                            maxLines: 1,
+                            style: context.tt.labelMedium?.copyWith(
+                              color: cs.onPrimary,
+                            ),
                           ),
                         ),
                       ),

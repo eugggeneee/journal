@@ -120,7 +120,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                               ),
                             ),
                           if (_hideDone || store.tasks.any((t) => t.done))
-                            FilterChip(label: const Text('Только невыполненные'), selected: _hideDone,
+                            FilterChip(label: const Text('Только невыполненные', style: TextStyle(fontFamily: 'RobotoFlex')), selected: _hideDone,
                               onSelected: (value) => setState(() => _hideDone = value)),
                           if (filtered)
                             TextButton(onPressed: () => setState(() { _subject = null; _hideDone = false; }),
