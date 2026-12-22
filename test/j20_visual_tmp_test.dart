@@ -54,6 +54,7 @@ void main() {
           await tester.pumpWidget(RepaintBoundary(
             key:key,
             child: MaterialApp(
+              debugShowCheckedModeBanner: false,
               key:UniqueKey(),
               theme: AppTheme.themeFor('auto',brightness),
               builder:(context,navigator)=>MediaQuery(
