@@ -263,13 +263,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.settings.homeHidden, contains(kBlockTomorrow));
       Finder arrow(String label) => find.descendant(
-        of: row,
+        of: find.byKey(const ValueKey('layout-$kBlockTasks')),
         matching: find.byWidgetPredicate(
           (widget) => widget is IconButton && widget.tooltip == label,
         ),
       );
       final up = arrow('Выше');
       final down = arrow('Ниже');
+      await _reveal(tester, up);
       expect(tester.widget<IconButton>(up).onPressed, isNull);
       await _reveal(tester, down);
       expect(tester.widget<IconButton>(down).onPressed, isNotNull);
@@ -277,10 +278,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.settings.homeOrder, [
         kBlockMetrics,
-        kBlockTasks,
-        kBlockWeek,
         kBlockRecent,
         kBlockTomorrow,
+        kBlockTasks,
+        kBlockWeek,
       ]);
       expect(store.settings.homeHidden, contains(kBlockTomorrow));
       await _reveal(tester, down);
