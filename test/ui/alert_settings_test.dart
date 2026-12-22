@@ -117,7 +117,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Предстоящие напоминания'), 140);
+    // Кнопки одной группы строятся вместе. Прокручиваем до зоны касания,
+    // а не только до появления Text в дереве.
+    await tester.scrollUntilVisible(
+      find.text('Предстоящие напоминания').hitTestable(),
+      140,
+    );
     await tester.tap(find.text('Предстоящие напоминания'));
     await tester.pumpAndSettle();
     expect(find.text('План Journal · время телефона'), findsOneWidget);

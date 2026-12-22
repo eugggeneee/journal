@@ -38,6 +38,51 @@ void main() {
     },
   );
 
+  testWidgets(
+    '200%: подпись получает всю ширину, действие не перехватывает строку',
+    (tester) async {
+      var rows = 0, actions = 0;
+      const leading = ValueKey('leading'), action = ValueKey('action');
+      Widget page(double scale) => MaterialApp(
+        home: Scaffold(
+          body: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 280,
+                child: JournalRow(
+                  leading: const SizedBox(key: leading, width: 44, height: 44),
+                  title: 'Оформление',
+                  trailing: IconButton(
+                    key: action,
+                    icon: const Icon(Icons.info_outline),
+                    onPressed: () => actions++,
+                  ),
+                  onTap: () => rows++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(page(1));
+      final left = tester.getTopLeft(find.byKey(leading)).dx;
+      expect(tester.getTopLeft(find.text('Оформление')).dx, left + 44 + 12);
+      await tester.pumpWidget(page(2));
+      final title = tester.getRect(find.text('Оформление'));
+      expect(title.left, left);
+      expect(
+        title.top,
+        greaterThan(tester.getBottomLeft(find.byKey(leading)).dy),
+      );
+      await tester.tap(find.byKey(action));
+      expect([actions, rows], [1, 0]);
+      await tester.tap(find.text('Оформление'));
+      expect([actions, rows], [1, 1]);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('поля, ровно один шов, отдельные действия и клавиатура', (
     tester,
   ) async {
