@@ -58,38 +58,44 @@ void main() {
           );
           expect(arrow(kBlockMetrics, 'Выше'), findsNothing);
           expect(arrow(kBlockMetrics, 'Ниже'), findsNothing);
-          for (final pair in [
-            [kBlockTasks, kBlockRecent],
-            [kBlockWeek, kBlockTomorrow],
-          ]) {
-            final first = pair.first, last = pair.last;
-            for (final step in ['Ниже', 'Выше']) {
-              final down = step == 'Ниже';
-              final disabled = arrow(first, down ? 'Выше' : 'Ниже');
-              final active = arrow(first, step);
-              expect(tester.widget<IconButton>(disabled).onPressed, isNull);
-              expect(tester.widget<IconButton>(active).onPressed, isNotNull);
-              expect(
-                tester.widget<IconButton>(arrow(last, step)).onPressed,
-                isNull,
-              );
-              await tester.ensureVisible(active);
-              await tester.pumpAndSettle();
-              await tester.tap(active);
-              await tester.pumpAndSettle();
-              final expected = order.map(
-                (id) => down && id == first
-                    ? last
-                    : down && id == last
-                    ? first
-                    : id,
-              );
-              expect(
-                store.settings.homeOrder.where((id) => id != kBlockMetrics),
-                expected.skip(1),
-              );
-              expect(tester.takeException(), isNull);
-            }
+          for (final id in [kBlockWeek, kBlockTomorrow]) {
+            expect(arrow(id, 'Выше'), findsNothing);
+            expect(arrow(id, 'Ниже'), findsNothing);
+            expect(
+              find.descendant(
+                of: find.byKey(ValueKey('layout-$id')),
+                matching: find.byType(Switch),
+              ),
+              findsOneWidget,
+            );
+          }
+          const first = kBlockTasks, last = kBlockRecent;
+          for (final step in ['Ниже', 'Выше']) {
+            final down = step == 'Ниже';
+            final disabled = arrow(first, down ? 'Выше' : 'Ниже');
+            final active = arrow(first, step);
+            expect(tester.widget<IconButton>(disabled).onPressed, isNull);
+            expect(tester.widget<IconButton>(active).onPressed, isNotNull);
+            expect(
+              tester.widget<IconButton>(arrow(last, step)).onPressed,
+              isNull,
+            );
+            await tester.ensureVisible(active);
+            await tester.pumpAndSettle();
+            await tester.tap(active);
+            await tester.pumpAndSettle();
+            final expected = order.map(
+              (id) => down && id == first
+                  ? last
+                  : down && id == last
+                  ? first
+                  : id,
+            );
+            expect(
+              store.settings.homeOrder.where((id) => id != kBlockMetrics),
+              expected.skip(1),
+            );
+            expect(tester.takeException(), isNull);
           }
           await tester.pumpWidget(const SizedBox());
         });

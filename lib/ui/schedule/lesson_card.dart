@@ -27,6 +27,7 @@ class LessonCard extends StatelessWidget {
     this.selected = false,
     this.readOnly = false,
     this.onOpen,
+    this.borderRadius,
   });
 
   final LessonSlot slot;
@@ -38,6 +39,7 @@ class LessonCard extends StatelessWidget {
   final bool selected;
   final bool readOnly;
   final VoidCallback? onOpen;
+  final BorderRadius? borderRadius;
 
   static String roomText(String r) =>
       r.isEmpty ? '' : (RegExp(r'^\d').hasMatch(r) ? 'ауд. $r' : r);
@@ -86,6 +88,7 @@ class LessonCard extends StatelessWidget {
           index: 0,
           count: 1,
           appear: false,
+          borderRadius: borderRadius,
           color: highlighted
               ? cs.primaryContainer
               : lessonSurface(context, darker),

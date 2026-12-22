@@ -28,10 +28,10 @@ class HomeLayoutPage extends StatelessWidget {
     ),
     kBlockTomorrow: (
       Icons.event_rounded,
-      'Завтра',
-      'Сколько пар и когда начало',
+      'Ближайший учебный день',
+      'Пары следующего дня с расписанием, если не показаны сегодняшние',
     ),
-    kBlockWeek: (Icons.view_week_rounded, 'Эта неделя', 'Число пар по дням'),
+    kBlockWeek: (Icons.today_rounded, 'Сегодня', 'Пары сегодняшнего дня'),
     kBlockRecent: (
       Icons.star_rounded,
       'Последние отметки',
@@ -56,17 +56,16 @@ class HomeLayoutPage extends StatelessWidget {
           if (kHomeTaskBlocks.contains(order[i])) i,
       ],
       [
-        for (var i = 1; i < order.length; i++)
-          if (kHomeScheduleBlocks.contains(order[i])) i,
+        // This is a fixed fallback policy, not two reorderable panels.
+        order.indexOf(kBlockWeek),
+        order.indexOf(kBlockTomorrow),
       ],
     ];
 
     int? neighborInMode(int i, int delta) {
       final id = order[i];
-      if (id == kBlockMetrics) return null;
-      final peers = kHomeTaskBlocks.contains(id)
-          ? kHomeTaskBlocks
-          : kHomeScheduleBlocks;
+      if (!kHomeTaskBlocks.contains(id)) return null;
+      const peers = kHomeTaskBlocks;
       for (var j = i + delta; j >= 1 && j < order.length; j += delta) {
         if (peers.contains(order[j])) return j;
       }
@@ -101,7 +100,7 @@ class HomeLayoutPage extends StatelessWidget {
                 Padding(
                   padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
                   child: Text(
-                    'Порядок блоков действует внутри режимов «Задания» и «Расписание». Ненужное можно скрыть. Карточка дня всегда сверху.',
+                    'В «Заданиях» блоки можно скрыть или переставить. В «Расписании» выберите, какие дни показывать. Карточка дня всегда сверху.',
                     style: tt.bodyMedium?.copyWith(
                       color: cs.onSurfaceVariant,
                       height: 1.35,
@@ -135,7 +134,7 @@ class HomeLayoutPage extends StatelessWidget {
                                 final next = neighborInMode(i, 1);
                                 Widget controls({required bool vertical}) {
                                   final arrows = [
-                                    if (i != 0)
+                                    if (kHomeTaskBlocks.contains(id))
                                       Semantics(
                                         label:
                                             'Переместить ${info.$2} выше в $area',
@@ -151,7 +150,7 @@ class HomeLayoutPage extends StatelessWidget {
                                               : () => move(i, previous),
                                         ),
                                       ),
-                                    if (i != 0)
+                                    if (kHomeTaskBlocks.contains(id))
                                       Semantics(
                                         label:
                                             'Переместить ${info.$2} ниже в $area',

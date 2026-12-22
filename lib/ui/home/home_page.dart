@@ -25,6 +25,8 @@ import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
+import '../schedule/calendar_grid.dart' show darkerLessons;
+import '../schedule/lesson_card.dart';
 import '../schedule/marks.dart';
 import '../settings/settings_button.dart';
 import '../settings/group_picker.dart';
@@ -37,6 +39,7 @@ import 'hero_surface.dart';
 import 'rest_hero.dart';
 
 part 'home_focus.dart';
+part 'home_schedule.dart';
 
 /// Главная: герой дня от верхней границы, быстрые действия и
 /// нейтральные группы, порядок и видимость которых определяет студент.
@@ -96,8 +99,8 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         _st = null;
       });
     }
-    // Only the hero resamples time. Tasks, week strip and notes are unchanged
-    // during a minute tick, so do not rebuild or re-layout that sliver list.
+    // The hero and a visible schedule for today observe this clock directly;
+    // a minute tick must not rebuild the rest of the home feed.
     if (newDay || previous.hour != now.hour || previous.minute != now.minute) {
       _clock.value = now;
     }
@@ -249,57 +252,23 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final day = _day;
-    final slots = _latest(store)?.schedule?.slots ?? const <LessonSlot>[];
-    final scheduleSnapshot = <String, DaySchedule>{
-      for (final schedule in store.schedulesFor(store.settings.group))
-        ymd(schedule.date): schedule,
-    };
+    final dayState = _latest(store);
+    final slots = dayState?.schedule?.slots ?? const <LessonSlot>[];
 
     // Блоки идут в порядке, который выбрал пользователь, скрытые пропускаются.
     final shown = [
       for (final b in store.settings.homeOrder)
         if (b != kBlockMetrics && !store.settings.homeHidden.contains(b)) b,
     ];
-    Widget block(String id) => switch (id) {
-      kBlockTasks => _TasksBlock(store: store),
-      kBlockTomorrow => _Tomorrow(
-        store: store,
-        schedules: scheduleSnapshot,
-        date: addDays(day, 1),
-        onDay: widget.onDay,
-      ),
-      kBlockWeek => Column(
-        key: const ValueKey('home-week-group'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionHeader('Эта неделя', top: 0),
-          _Week(
-            store: store,
-            schedules: scheduleSnapshot,
-            today: day,
-            onDay: widget.onDay,
-          ),
-        ],
-      ),
-      _ => _Recent(store: store, onTab: widget.onTab),
-    };
-    Widget animatedBlock(String id) => MotionChange(
+    Widget taskBlock(String id) => MotionChange(
       key: ValueKey(id),
       role: MotionRole.row,
-      value: switch (id) {
-        kBlockTasks => Object.hashAll(store.openTasks),
-        kBlockTomorrow => lessonRevision(
-          scheduleSnapshot[ymd(addDays(day, 1))]?.slots ?? const [],
-        ),
-        kBlockWeek => Object.hashAll(
-          List.generate(7, (i) {
-            final date = addDays(day, 1 - day.weekday + i);
-            return scheduleSnapshot[ymd(date)]?.slots.length;
-          }),
-        ),
-        _ => Object.hashAll(store.grades.take(5)),
-      },
-      child: block(id),
+      value: id == kBlockTasks
+          ? Object.hashAll(store.openTasks)
+          : Object.hashAll(store.grades.take(5)),
+      child: id == kBlockTasks
+          ? _TasksBlock(store: store)
+          : _Recent(store: store, onTab: widget.onTab),
     );
     final available = <_HomeFocus, List<String>>{
       for (final focus in _HomeFocus.values)
@@ -343,11 +312,22 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                     },
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final (index, id) in blocks.indexed) ...[
-                        if (index > 0)
-                          const SizedBox(height: JournalLayout.sectionGap),
-                        animatedBlock(id),
-                      ],
+                      if (active == _HomeFocus.schedule)
+                        _HomeSchedule(
+                          store: store,
+                          day: day,
+                          current: dayState,
+                          showToday: blocks.contains(kBlockWeek),
+                          showNext: blocks.contains(kBlockTomorrow),
+                          clock: _clock,
+                          onDay: widget.onDay,
+                        )
+                      else
+                        for (final (index, id) in blocks.indexed) ...[
+                          if (index > 0)
+                            const SizedBox(height: JournalLayout.sectionGap),
+                          taskBlock(id),
+                        ],
                     ],
                   ),
                 ),
@@ -753,240 +733,6 @@ class _HomeMarks extends StatelessWidget {
                 ],
               ),
             ),
-    );
-  }
-}
-
-/// Завтра: сколько пар и когда начало. Берётся из сохранённых расписаний, без ожидания сети.
-class _Tomorrow extends StatelessWidget {
-  const _Tomorrow({
-    required this.store,
-    required this.schedules,
-    required this.date,
-    required this.onDay,
-  });
-  final AppStore store;
-  final Map<String, DaySchedule> schedules;
-  final DateTime date;
-  final ValueChanged<DateTime> onDay;
-
-  @override
-  Widget build(BuildContext context) {
-    final sched = schedules[ymd(date)];
-    String title;
-    String sub;
-    final missing = store.missingPublication(store.settings.group, date);
-    final reason = defaultRestReason(
-      date,
-      now: missing,
-      unpublished: missing != null,
-      hasSlots: sched?.slots.isNotEmpty == true,
-    );
-    if (reason != null && sched == null) {
-      title = 'Возможно, выходной';
-      sub = reason == RestReason.possible
-          ? 'Проверить после 16:00 по Минску'
-          : 'Нет подтверждённого расписания';
-    } else if (sched != null && sched.slots.isEmpty) {
-      title = 'Выходной';
-      sub = 'Пар нет, можно отдохнуть';
-    } else if (sched == null) {
-      title = 'Расписания пока нет';
-      sub = 'Расписание ещё не загружено';
-    } else {
-      final profile = store.bellProfileFor(date);
-      final first = [...sched.slots]
-        ..sort((a, b) => a.number.compareTo(b.number));
-      final bell = profile[first.first.number];
-      title = pairsText(sched.slots.length);
-      final name = first.first.subjects.join(' / ');
-      sub = [if (bell != null) 'с ${fmtMin(bell.start)}', name].join(' · ');
-    }
-    final cs = context.cs;
-    final tt = context.tt;
-    return JournalGroup(
-      key: const ValueKey('home-tomorrow-group'),
-      children: [Stack(
-        children: [
-          Positioned(
-            right: -40,
-            bottom: -40,
-            child: IgnorePointer(
-              child: Container(
-                height: 156,
-                width: 156,
-                decoration: ShapeDecoration(
-                  color: cs.primary.withValues(alpha: .08),
-                  shape: expressiveShape(JournalShape.softCookie),
-                ),
-              ),
-            ),
-          ),
-          InkWell(
-            onTap: () => onDay(date),
-            child: Padding(
-              padding: const JournalInsets.all(JournalLayout.cardPad),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Завтра · ${weekdayName(date).toLowerCase()}',
-                          style: tt.labelMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        LayoutBuilder(
-                          builder: (context, box) {
-                            final narrowPane =
-                                usesLandscapeLayout(context) &&
-                                box.maxWidth < 260;
-                            return Text(
-                              title,
-                              style:
-                                  (narrowPane
-                                          ? tt.headlineSmall
-                                          : tt.headlineLarge)
-                                      ?.copyWith(color: cs.onSurface),
-                            );
-                          },
-                        ),
-                        Text(
-                          sub,
-                          style: tt.bodyMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  CookieIcon(
-                    icon: Icons.chevron_right_rounded,
-                    size: 52,
-                    bg: cs.surfaceContainerHigh,
-                    fg: cs.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      )],
-    );
-  }
-}
-
-/// Неделя одним взглядом: шесть учебных дней, у каждого число пар. Сегодняшний день выделен.
-class _Week extends StatelessWidget {
-  const _Week({
-    required this.store,
-    required this.schedules,
-    required this.today,
-    required this.onDay,
-  });
-  final AppStore store;
-  final Map<String, DaySchedule> schedules;
-  final DateTime today;
-  final ValueChanged<DateTime> onDay;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = context.cs;
-    final tt = context.tt;
-    final monday = addDays(today, -(today.weekday - 1));
-    final absentDays = <String>{for (final a in store.absences) ymd(a.date)};
-    return Row(
-      children: [
-        for (var i = 0; i < 6; i++) ...[
-          if (i > 0) const SizedBox(width: 4),
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                final d = addDays(monday, i);
-                final sel = sameDay(d, today);
-                final sched = schedules[ymd(d)];
-                final n = sched?.slots.length;
-                final bg = sel ? cs.primary : cs.surfaceContainerLow;
-                final fg = sel ? cs.onPrimary : cs.onSurface;
-                final muted = sel ? cs.onPrimary : cs.onSurfaceVariant;
-                return Semantics(
-                  button: true,
-                  label:
-                      '${weekdayName(d)}, ${n == null ? 'расписание не загружено' : pairsText(n)}',
-                  excludeSemantics: true,
-                  child: Material(
-                    color: bg,
-                    borderRadius: BorderRadius.circular(100),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () {
-                        Haptics.selection();
-                        onDay(d);
-                      },
-                      child: Padding(
-                        padding: const JournalInsets.symmetric(vertical: 10),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                weekdayShort(d),
-                                style: tt.labelMedium?.copyWith(
-                                  color: isWeekend(d) && !sel
-                                      ? cs.error
-                                      : muted,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${d.day}',
-                                style: tt.titleMedium?.copyWith(
-                                  color: fg,
-                                  fontWeight: JournalType.heading,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                n == null ? '–' : '$n',
-                                style: tt.labelLarge?.copyWith(
-                                  color: sel ? cs.onPrimary : cs.primary,
-                                  fontWeight: JournalType.heading,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: absentDays.contains(ymd(d))
-                                      ? (sel
-                                            ? cs.onPrimary
-                                            : absenceAccent(
-                                                context,
-                                                excused: false,
-                                              ))
-                                      : const Color(0x00000000),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ],
     );
   }
 }

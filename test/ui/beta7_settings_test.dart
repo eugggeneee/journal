@@ -67,9 +67,9 @@ Future<AppStore> _mount(
   return store;
 }
 
-Future<void> _reveal(WidgetTester tester, Finder target) async {
+Future<void> _reveal(WidgetTester tester, Finder target, {double delta = 120}) async {
   if (target.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(target, 120,
+    await tester.scrollUntilVisible(target, delta,
         scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     await tester.pumpAndSettle();
   }
@@ -263,13 +263,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.settings.homeHidden, contains(kBlockTomorrow));
       Finder arrow(String label) => find.descendant(
-        of: row,
+        of: find.byKey(const ValueKey('layout-$kBlockTasks')),
         matching: find.byWidgetPredicate(
           (widget) => widget is IconButton && widget.tooltip == label,
         ),
       );
       final up = arrow('Выше');
       final down = arrow('Ниже');
+      // This row is in the previous section. At 200% it may already be
+      // unmounted, so discover it by scrolling back toward the top.
+      await _reveal(tester, up, delta: -120);
       expect(tester.widget<IconButton>(up).onPressed, isNull);
       await _reveal(tester, down);
       expect(tester.widget<IconButton>(down).onPressed, isNotNull);
@@ -277,10 +280,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.settings.homeOrder, [
         kBlockMetrics,
-        kBlockTasks,
-        kBlockWeek,
         kBlockRecent,
         kBlockTomorrow,
+        kBlockTasks,
+        kBlockWeek,
       ]);
       expect(store.settings.homeHidden, contains(kBlockTomorrow));
       await _reveal(tester, down);
