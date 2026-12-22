@@ -46,7 +46,29 @@ class GradeBalance {
   // При прогнозе меняется только среднее текущих; вклад каждой ОКР фиксирован.
   int requiredCurrentHundredths(int targetHundredths) =>
       targetHundredths * (1 + okrCount) - 100 * okrSum;
-  double afterCurrent(int points, int addedCount) =>
-      (currentSum + points + (currentCount + addedCount) * okrSum) /
-      ((currentCount + addedCount) * (1 + okrCount));
+
+  /// Снимок для сценария: исходные отметки и журнал не меняются.
+  GradeBalance plus({
+    int currentPoints = 0,
+    int newCurrent = 0,
+    int okrPoints = 0,
+    int newOkr = 0,
+  }) {
+    assert(
+      newCurrent >= 0 &&
+          currentPoints >= newCurrent &&
+          currentPoints <= 10 * newCurrent,
+    );
+    assert(newOkr >= 0 && okrPoints >= newOkr && okrPoints <= 10 * newOkr);
+    return GradeBalance._(
+      currentSum + currentPoints,
+      currentCount + newCurrent,
+      okrSum + okrPoints,
+      okrCount + newOkr,
+    );
+  }
+
+  /// Для простого среднего у всех записанных отметок одинаковый вес.
+  GradeBalance get unweighted =>
+      GradeBalance._(currentSum + okrSum, count, 0, 0);
 }

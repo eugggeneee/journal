@@ -10,6 +10,7 @@ import '../kit/components/expressive.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'goal_card.dart';
+import 'grade_calculator_sheet.dart';
 import 'grade_sheet.dart';
 import 'grades_page.dart';
 
@@ -64,7 +65,10 @@ class _SubjectPageState extends State<SubjectPage> {
       body: ContentFrame(
         child: CustomScrollView(
           slivers: [
-            SubHeader(subject, maxLines: 2),
+            SubHeader(subject, maxLines: 2, actions: [
+              IconButton(tooltip: gradeCalculatorActionLabel, icon: const Icon(Icons.calculate_outlined),
+                onPressed: () => showGradeCalculator(context, subject: subject)),
+            ]),
             if (grades.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,

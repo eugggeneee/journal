@@ -92,7 +92,8 @@ class PageTitle extends StatelessWidget {
 /// Шапка вложенного экрана (настройки, предмет): та же высота, шрифт и положение названия, что и у вкладок,
 /// слева кнопка «Назад».
 class SubHeader extends StatelessWidget {
-  const SubHeader(this.title, {super.key, this.subtitle, this.maxLines = 1});
+  const SubHeader(this.title, {super.key, this.subtitle, this.maxLines = 1, this.actions});
+  final List<Widget>? actions;
   final String title;
   final String? subtitle;
   final int maxLines;
@@ -104,6 +105,7 @@ class SubHeader extends StatelessWidget {
     titleSpacing: 0,
     backgroundColor: context.cs.surface,
     title: PageTitle(title, subtitle: subtitle, maxLines: maxLines),
+    actions: actions,
   );
 }
 

@@ -38,7 +38,7 @@ void main() {
       expect(f.reached, isFalse);
       expect(f.count, 2);
       expect(f.value, 10);
-      expect(forecastText(f, 8), 'До 8 нужно 2 отметки по 10');
+      expect(forecastText(f, 8), 'До 8 нужно 2 текущие отметки по 10');
     });
 
     test('одна отметка достаточна, когда до цели недалеко', () {
@@ -54,14 +54,14 @@ void main() {
       // сумма 23, n 3: одна: 32 − 23 = 9 → 9
       expect(h.count, 1);
       expect(h.value, 9);
-      expect(forecastText(h, 8), 'До 8 нужна одна отметка 9');
+      expect(forecastText(h, 8), 'До 8 нужна одна текущая отметка 9');
     });
 
     test('несколько отметок и склонение', () {
       final f = Forecast.to([5, 5, 5, 5, 5], 8);
       // сумма 25, n 5: k=3: 8·8 − 25 = 39 → 13, нельзя; k=6: 8·11 − 25 = 63 → 10.5 → 11, нельзя
       expect(f.possible, isFalse);
-      expect(forecastText(f, 8), 'До 8 не дотянуть за ближайшие отметки');
+      expect(forecastText(f, 8), 'Ближайших текущих отметок недостаточно для цели 8');
       final g = Forecast.to([6, 6, 6], 7, maxCount: 6);
       // сумма 18, n 3: k=1: 28 − 18 = 10 → 10
       expect(g.count, 1);
@@ -70,7 +70,7 @@ void main() {
       // сумма 24, n 4: k=1: 35 − 24 = 11 нельзя; k=2: 42 − 24 = 18 → 9
       expect(h.count, 2);
       expect(h.value, 9);
-      expect(forecastText(h, 7), 'До 7 нужно 2 отметки по 9');
+      expect(forecastText(h, 7), 'До 7 нужно 2 текущие отметки по 9');
     });
 
     test('без отметок или с неверной целью прогноза нет', () {

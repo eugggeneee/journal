@@ -5,6 +5,7 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/grades/grade_calculator_sheet.dart';
 import 'package:journal/ui/grades/grades_page.dart';
+import 'package:journal/ui/grades/subject_page.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,6 +22,11 @@ void main() {
 
   const targetKey = ValueKey('grade-calculator-target');
   const countKey = ValueKey('grade-calculator-count');
+  const okrKey = ValueKey('grade-calculator-okr-count');
+  const courseKey = ValueKey('grade-calculator-course');
+  const courseToggle = ValueKey('grade-calculator-course-toggle');
+  const ruleKey = ValueKey('grade-calculator-rule');
+  const subjectKey = ValueKey('grade-calculator-subject');
 
   void seed() {
     for (var i = 0; i < 25; i++) {
@@ -39,6 +45,7 @@ void main() {
     WidgetTester tester, {
     Brightness brightness = Brightness.light,
     double scale = 1,
+    String? subject,
     Size size = const Size(402, 874),
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -55,7 +62,9 @@ void main() {
           ),
           child: StoreScope(store: store, repo: repo, child: navigator!),
         ),
-        home: const Scaffold(body: GradesPage()),
+        home: subject == null
+            ? const Scaffold(body: GradesPage())
+            : SubjectPage(subject: subject),
       ),
     );
     await tester.pumpAndSettle();
@@ -90,7 +99,8 @@ void main() {
       await tester.enterText(find.byKey(targetKey), '9,00');
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Все предметы'));
+      await tester.ensureVisible(find.byKey(subjectKey));
+      await tester.tap(find.byKey(subjectKey));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Математика').hitTestable());
       await tester.pumpAndSettle();
@@ -99,9 +109,85 @@ void main() {
 
       await tester.enterText(find.byKey(countKey), '');
       await tester.pumpAndSettle();
-      expect(find.text('Укажите от 1 до 999 будущих отметок.'), findsOneWidget);
+      expect(
+        find.text('Введите число от 0 до 999 в каждом поле будущих отметок.'),
+        findsOneWidget,
+      );
 
       expect(store.exportJson(), snapshot);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'subject entry, courses, scenario switching and single final OKR',
+    (tester) async {
+      seed();
+      store.setGoal('Математика', 8);
+      await start(tester, subject: 'Математика');
+      final before = store.exportJournal();
+      String value(Key key) =>
+          tester.widget<TextField>(find.byKey(key)).controller!.text;
+      Future<void> tap(Finder item) async {
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> write(Key key, String text) async {
+        await tester.ensureVisible(find.byKey(key));
+        await tester.enterText(find.byKey(key), text);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> choose(Key key, String text) async {
+        await tap(find.byKey(key));
+        await tap(find.text(text).hitTestable());
+      }
+
+      expect(value(targetKey), '8,00');
+      expect(value(okrKey), '0');
+      await write(countKey, '0');
+      expect(
+        find.text('Укажите хотя бы одну будущую текущую отметку или ОКР.'),
+        findsOneWidget,
+      );
+      await write(okrKey, '1');
+      expect(find.text('ОКР'), findsWidgets);
+      expect(find.text('Текущие'), findsNothing);
+      await write(countKey, '2');
+      expect(find.text('Текущие'), findsWidgets);
+      await tap(find.byKey(courseToggle));
+      await write(courseKey, '11');
+      expect(
+        find.text('Укажите отметку за курсовую работу от 1 до 10.'),
+        findsOneWidget,
+      );
+      await write(courseKey, '9');
+      expect(
+        find.byKey(const ValueKey('grade-calculator-plan-0')),
+        findsOneWidget,
+      );
+      await choose(subjectKey, 'Экономика');
+      expect(value(okrKey), '0');
+      expect(value(countKey), '4');
+      expect(find.byKey(courseKey), findsNothing);
+      await choose(ruleKey, 'Простое среднее');
+      expect(find.byKey(courseToggle), findsNothing);
+      await choose(subjectKey, 'Математика');
+      expect(value(countKey), '2');
+      expect(value(okrKey), '1');
+      expect(value(courseKey), '9');
+      expect(find.text('Текущие и ОКР'), findsOneWidget);
+      await choose(ruleKey, 'Итоговая ОКР');
+      expect(find.byKey(okrKey), findsNothing);
+      expect(find.byKey(countKey), findsNothing);
+      expect(find.byKey(courseKey), findsNothing);
+      await write(targetKey, '8,60');
+      expect(find.text('Для цели 8,60 нужна ОКР не ниже 9'), findsOneWidget);
+      expect(find.text('Прогноз по одной итоговой ОКР'), findsOneWidget);
+      expect(store.exportJournal(), before);
       expect(tester.takeException(), isNull);
     },
   );
@@ -134,6 +220,9 @@ void main() {
         for (final key in [
           targetKey,
           countKey,
+          okrKey,
+          courseToggle,
+          ruleKey,
           const ValueKey('grade-calculator-plan-2'),
         ]) {
           final item = find.byKey(key);
