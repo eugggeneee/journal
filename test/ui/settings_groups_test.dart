@@ -128,7 +128,7 @@ void main() {
         }
         final vertical = find.byType(Scrollable).first;
         await tester.scrollUntilVisible(
-          find.text(last).last,
+          find.text(last),
           300,
           scrollable: vertical,
           maxScrolls: 100,

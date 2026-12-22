@@ -41,6 +41,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('свайпы сгруппированных строк сохраняют действия и отмену', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    addTearDown(store.dispose);
+    store.saveTask(Task(id: 'a', text: 'Проверить конспект', due: today()));
+    store.saveAbsence(
+      Absence(id: 'a', date: today(), lesson: 1, subject: 'Алгебра', hours: 2),
+    );
+    Future<void> swipe(String key, double dx) async {
+      final item = find.byKey(ValueKey(key));
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.drag(item, Offset(dx, 0));
+      await tester.pumpAndSettle();
+    }
+
+    await start(tester, store, const TasksPage(), Brightness.light);
+    await swipe('task-a', -280);
+    expect(store.tasks, isEmpty);
+    await tester.tap(find.text('Отменить'));
+    await tester.pumpAndSettle();
+    expect(store.tasks.single.id, 'a');
+    await start(tester, store, const AbsencesPage(), Brightness.dark);
+    await tester.tap(find.text('Журнал').hitTestable());
+    await tester.pumpAndSettle();
+    await swipe('a-a', 280);
+    expect(store.absences.single.excused, isTrue);
+    await tester.tap(find.text('Отменить'));
+    await tester.pumpAndSettle();
+    expect(store.absences.single.excused, isFalse);
+    await swipe('a-a', -280);
+    expect(store.absences, isEmpty);
+    await tester.tap(find.text('Отменить'));
+    await tester.pumpAndSettle();
+    expect(store.absences.single.subject, 'Алгебра');
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'группы заданий и их действия доступны при 200% · ${brightness.name}',
