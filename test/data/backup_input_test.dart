@@ -36,9 +36,13 @@ class _Picker extends FilePicker {
     return result;
   }
 
-  void select(int size, Stream<List<int>>? stream) {
+  void select(
+    int size,
+    Stream<List<int>>? stream, {
+    String name = 'local-example.json',
+  }) {
     result = FilePickerResult([
-      PlatformFile(name: 'local-example.json', size: size, readStream: stream),
+      PlatformFile(name: name, size: size, readStream: stream),
     ]);
   }
 }
@@ -57,6 +61,33 @@ void main() {
     expect(result.text, isNull);
     expect(picker.streaming, isTrue);
     expect(picker.eagerBytes, isFalse);
+  });
+
+  test('принимает обе версии файла без учёта регистра, отклоняет чужой суффикс до чтения', () async {
+    final picker = _Picker();
+    final previous = FilePicker.platform;
+    FilePicker.platform = picker;
+    addTearDown(() => FilePicker.platform = previous);
+    final bytes = utf8.encode('Journal');
+    for (final name in ['копия.JOURNAL', 'копия.json']) {
+      picker.select(bytes.length, Stream.value(bytes), name: name);
+      expect(
+        (await FileIo.pickText(maxBytes: 16)).status,
+        PickTextStatus.selected,
+      );
+    }
+    var read = false;
+    Stream<List<int>> data() async* {
+      read = true;
+      yield bytes;
+    }
+
+    picker.select(0, data(), name: 'копия.journal.txt');
+    expect(
+      (await FileIo.pickText(maxBytes: 16)).status,
+      PickTextStatus.wrongType,
+    );
+    expect(read, isFalse);
   });
 
   test(
@@ -146,6 +177,8 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      expect(find.textContaining('буфер'), findsNothing);
+      expect(find.text('Сохранить в файл'), findsOneWidget);
       await tap();
       expect(find.text('Восстановить данные?'), findsNothing);
       expect(find.text('Не удалось прочитать файл'), findsNothing);
@@ -160,6 +193,64 @@ void main() {
       expect(find.text('Восстановить данные?'), findsNothing);
     },
   );
+
+  for (final legacy in [false, true]) {
+    final extension = legacy ? 'json' : 'journal';
+    testWidgets('импорт .$extension меняет данные только после согласия', (
+      tester,
+    ) async {
+      final picker = _Picker();
+      final previous = FilePicker.platform;
+      FilePicker.platform = picker;
+      addTearDown(() => FilePicker.platform = previous);
+      SharedPreferences.setMockInitialValues({});
+      final store = await AppStore.load();
+      addTearDown(store.dispose);
+      final date = DateTime(2026, 12, 21);
+      store.saveGrade(
+        Grade(id: 'from-file', subject: 'Алгебра', value: 8, date: date),
+      );
+      final payload = utf8.encode(
+        legacy ? store.exportJson() : store.exportJournal(),
+      );
+      store.saveGrade(
+        Grade(id: 'local', subject: 'Алгебра', value: 5, date: date),
+      );
+      await store.flushData();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StoreScope(
+            store: store,
+            repo: ScheduleRepo(store),
+            child: const DataSettingsPage(),
+          ),
+        ),
+      );
+      Future<void> pick() async {
+        picker.select(
+          payload.length,
+          Stream.value(payload),
+          name: 'копия.$extension',
+        );
+        await tester.tap(find.text('Восстановить из файла'));
+        await tester.pumpAndSettle();
+        expect(find.text('Восстановить данные?'), findsOneWidget);
+        expect(store.grades.map((g) => g.id), contains('local'));
+      }
+
+      await pick();
+      await tester.tap(find.text('Отмена'));
+      await tester.pumpAndSettle();
+      expect(store.grades, hasLength(2));
+      await pick();
+      await tester.tap(find.text('Восстановить'));
+      await tester.pumpAndSettle();
+      expect(store.grades.map((g) => g.id), ['from-file']);
+      final reopened = await AppStore.load();
+      addTearDown(reopened.dispose);
+      expect(reopened.grades.map((g) => g.id), ['from-file']);
+    });
+  }
 
   test('лимит учитывает байты UTF-8, не длину кодовых единиц', () async {
     SharedPreferences.setMockInitialValues({});

@@ -12,6 +12,8 @@ import 'models.dart';
 import 'journal_encoder.dart';
 import 'task_index.dart';
 
+part 'journal_backup.dart';
+
 /// Всё состояние приложения + сохранение на устройстве.
 class AppStore extends ChangeNotifier {
   AppStore._(this._prefs) : _widgetEpoch = _prefs.getInt('widgetEpoch') ?? 0;
@@ -213,14 +215,23 @@ class AppStore extends ChangeNotifier {
   Timer? _cacheSaveTimer;
   bool _cacheDirty = false;
   bool _cacheWriting = false;
+  Completer<void>? _cacheWriteDone;
+  bool _restoringFile = false;
+  bool _fileWriting = false;
+  int _recordRevision = 0;
   bool _cacheFlushQueued = false;
   bool _cacheDisposed = false;
   final Map<String, DaySchedule> _cache = {}; // 'группа|yyyy-MM-dd'
   bool get hasGroup => settings.group.isNotEmpty;
   int get absencesVersion => _absenceVersion;
 
-  static Future<AppStore> load() async {
+  static Future<AppStore> load({bool background = false}) async {
     final prefs = await SharedPreferences.getInstance();
+    if (prefs.containsKey(_restoreUndo)) {
+      if (background || !await _undoRestore(prefs)) {
+        return AppStore._(prefs).._recoveryRequired = true;
+      }
+    }
     for (final obsolete in ['publishedAlerts', 'changeAlerts']) {
       if (prefs.containsKey(obsolete)) await prefs.remove(obsolete);
     }
@@ -367,7 +378,7 @@ class AppStore extends ChangeNotifier {
   /// Пока платформа пишет, собираем правки в следующий актуальный снимок.
   /// Отказ не запускает бесконечный повтор и не откатывает новые правки.
   Future<bool> flushData() {
-    if (_recoveryRequired) return Future.value(false);
+    if (_recoveryRequired || _fileWriting) return Future.value(false);
     if (!_dataDirty && _writingData == null) return Future.value(true);
     return _writingData ??= _writeSnapshots();
   }
@@ -398,12 +409,13 @@ class AppStore extends ChangeNotifier {
   void flushScheduleCache() {
     _cacheSaveTimer?.cancel();
     _cacheSaveTimer = null;
-    if (!_cacheDirty) return;
+    if (!_cacheDirty || _restoringFile) return;
     if (_cacheWriting) {
       _cacheFlushQueued = true;
       return;
     }
     _cacheWriting = true;
+    _cacheWriteDone = Completer<void>();
     _cacheDirty = false;
     final snapshot = jsonEncode(_cache.values.map((s) => s.toJson()).toList());
     unawaited(_prefs.setString(_kSched, snapshot).then<void>(
@@ -414,6 +426,8 @@ class AppStore extends ChangeNotifier {
 
   void _finishCacheWrite(bool stored) {
     _cacheWriting = false;
+    _cacheWriteDone?.complete();
+    _cacheWriteDone = null;
     if (!stored) _cacheDirty = true;
     if (_cacheFlushQueued) {
       _cacheFlushQueued = false;
@@ -430,7 +444,10 @@ class AppStore extends ChangeNotifier {
     super.dispose();
   }
 
+  void _notifyRestored() => notifyListeners();
+
   void _changed() {
+    _recordRevision++;
     _saveData();
     notifyListeners();
   }
@@ -745,19 +762,72 @@ class AppStore extends ChangeNotifier {
   /// Текущий семестр (на сегодня или на указанную дату).
   Semester semesterOn([DateTime? now]) => semesterFor(now ?? journalNow(), settings.semesterSplits);
 
-  /// Завершает 1-й семестр: со дня [from] идёт 2-й, до 1 августа.
-  bool endFirstSemester(DateTime from) {
-    final now = dateOnly(from);
-    if (!canEndSemester(now, settings.semesterSplits)) return false;
-    final sem = semesterFor(now, settings.semesterSplits);
-    settings.semesterSplits['${sem.year}'] = ymd(now);
-    _changed();
-    return true;
+  int _semesterChange = 0;
+
+  /// Отметки от начала первого семестра до дня перехода включительно.
+  List<Grade> semesterResetCandidates(DateTime from) {
+    final day = dateOnly(from);
+    if (!canEndSemester(day, settings.semesterSplits)) return [];
+    final start = semesterOn(day).start;
+    return grades.where((grade) {
+      final date = dateOnly(grade.date);
+      return !date.isBefore(start) && !date.isAfter(day);
+    }).toList();
   }
 
-  /// Возвращает 1-й семестр (отмена завершения) в указанном учебном году.
+  /// Меняет границу периода без удаления записей (в том числе при отмене возврата).
+  bool endFirstSemester(DateTime from) => finishFirstSemester(from) != null;
+
+  /// Удаляются только просмотренные записи. Изменённая после выбора отметка
+  /// с тем же ID — другой неизменяемый объект, её не затрагиваем.
+  VoidCallback? finishFirstSemester(DateTime from, {Set<Grade> reset = const {}}) {
+    final day = dateOnly(from);
+    if (!canEndSemester(day, settings.semesterSplits)) return null;
+    final originalSettings = settings;
+    final year = semesterOn(day).year;
+    final split = ymd(day);
+    final token = ++_semesterChange;
+    final removed = <(int, Grade)>[];
+    if (reset.isNotEmpty) {
+      final allowed = semesterResetCandidates(day).where(reset.contains).toSet();
+      var i = 0;
+      grades.removeWhere((grade) {
+        final index = i++;
+        if (!allowed.contains(grade)) return false;
+        removed.add((index, grade));
+        return true;
+      });
+    }
+    settings.semesterSplits['$year'] = split;
+    _changed();
+    // Отмена действует только на этот переход; импорт или новый переход
+    // не получают старые записи из предыдущего состояния журнала.
+    return () {
+      if (_semesterChange != token || !identical(settings, originalSettings) ||
+          settings.semesterSplits['$year'] != split) return;
+      if (removed.isNotEmpty) {
+        final existing = grades.map((g) => g.id).toSet();
+        final restored = <Grade>[];
+        var i = 0;
+        for (final (index, grade) in removed) {
+          if (!existing.add(grade.id)) continue;
+          while (restored.length < index && i < grades.length) {
+            restored.add(grades[i++]);
+          }
+          restored.add(grade);
+        }
+        grades = restored..addAll(grades.skip(i));
+      }
+      reopenFirstSemester(year);
+    };
+  }
+
+  /// Возвращает границу семестра; ранее удалённые записи не восстанавливает.
   void reopenFirstSemester(int year) {
-    if (settings.semesterSplits.remove('$year') != null) _changed();
+    if (settings.semesterSplits.remove('$year') != null) {
+      _semesterChange++;
+      _changed();
+    }
   }
 
   int dismissedLevel(String key) => settings.dismissed[key] ?? 0;

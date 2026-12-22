@@ -15,6 +15,7 @@ import '../kit/sheets/sheet.dart';
 
 const _kinds = [
   'Ответ',
+  Grade.okrKind,
   'Контрольная',
   'Лабораторная',
   'Практическая',

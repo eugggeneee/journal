@@ -1,4 +1,5 @@
 import '../data/models.dart';
+import 'grade_balance.dart';
 
 class SubjectStat {
   SubjectStat(this.subject, this.grades);
@@ -6,14 +7,14 @@ class SubjectStat {
   final List<Grade> grades; // по возрастанию даты
 
   int get count => grades.length;
-  double get average => grades.fold<int>(0, (a, g) => a + g.value) / grades.length;
+  double get average => GradeBalance.of(grades).average!;
   Grade get last => grades.last;
 
   /// Как последняя отметка изменила средний балл (null, если отметка одна).
   double? get lastImpact {
     if (grades.length < 2) return null;
     final before = grades.sublist(0, grades.length - 1);
-    final prev = before.fold<int>(0, (a, g) => a + g.value) / before.length;
+    final prev = GradeBalance.of(before).average!;
     return average - prev;
   }
 }
@@ -35,14 +36,12 @@ class GradeStats {
         return c != 0 ? c : compareGradeIds(a.id, b.id);
       });
     final by = <String, List<Grade>>{};
-    var sum = 0;
     for (final g in sorted) {
       by.putIfAbsent(g.subject, () => []).add(g);
-      sum += g.value;
       dist[(g.value - 1).clamp(0, 9).toInt()]++;
     }
     final subjects = [for (final e in by.entries) SubjectStat(e.key, e.value)];
-    return GradeStats._(sorted.length, sum / sorted.length, subjects, dist);
+    return GradeStats._(sorted.length, GradeBalance.of(grades).average, subjects, dist);
   }
 }
 

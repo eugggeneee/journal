@@ -1,6 +1,7 @@
 """Generate Flutter platform scaffolding without replacing Journal's dependency lock."""
 
 import argparse
+import plistlib
 from pathlib import Path
 import subprocess
 
@@ -64,6 +65,30 @@ def notifications(root: Path, platforms: str) -> None:
 ''')
 
 
+def backup_document_type(root: Path, platforms: str) -> None:
+    """Describe our file in iOS Files without registering an Open In handler."""
+    if 'ios' not in platforms.split(','):
+        return
+    path = root / 'ios/Runner/Info.plist'
+    info = plistlib.loads(path.read_bytes())
+    identifier = 'eugggeneee.journal.backup'
+    declaration = {
+        'UTTypeIdentifier': identifier,
+        'UTTypeDescription': 'Резервная копия Journal',
+        'UTTypeConformsTo': ['public.data', 'public.content'],
+        'UTTypeTagSpecification': {
+            'public.filename-extension': ['journal'],
+            'public.mime-type': 'application/vnd.eugggeneee.journal',
+        },
+    }
+    existing = info.get('UTExportedTypeDeclarations', [])
+    declarations = [item for item in existing if item.get('UTTypeIdentifier') != identifier]
+    declarations.append(declaration)
+    if existing != declarations:
+        info['UTExportedTypeDeclarations'] = declarations
+        path.write_bytes(plistlib.dumps(info, sort_keys=False))
+
+
 def create_native(root: Path, platforms: str) -> None:
     lock = root / 'pubspec.lock'
     original = lock.read_bytes()
@@ -87,3 +112,4 @@ if __name__ == '__main__':
     platforms = parser.parse_args().platforms
     create_native(ROOT, platforms)
     notifications(ROOT, platforms)
+    backup_document_type(ROOT, platforms)

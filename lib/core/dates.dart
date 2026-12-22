@@ -106,6 +106,8 @@ String hoursText(int h) => '$h ${plural(h, 'час', 'часа', 'часов')}'
 String pairsText(int n) => '$n ${plural(n, 'пара', 'пары', 'пар')}';
 
 /// 8.5 → «8,50»
+String fmtApproxAvg(double v) => '≈ ${fmtAvg(v)}';
+
 String fmtAvg(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
 
 String gradesText(int n) => '$n ${plural(n, 'отметка', 'отметки', 'отметок')}';

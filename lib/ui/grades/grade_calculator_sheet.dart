@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
+import '../../data/models.dart';
+import '../../logic/grade_balance.dart';
 import '../../logic/grade_calculator.dart';
 import '../app/scope.dart';
 import '../kit/components/overview.dart';
@@ -14,12 +16,14 @@ const gradeCalculatorActionLabel = 'Калькулятор среднего ба
 
 Future<void> showGradeCalculator(BuildContext context) async {
   final store = StoreScope.of(context);
-  final all = <int>[];
-  final bySubject = {for (final name in store.knownSubjects()) name: <int>[]};
+  final all = GradeBalance.of(store.grades);
+  final grouped = {for (final name in store.knownSubjects()) name: <Grade>[]};
   for (final grade in store.grades) {
-    all.add(grade.value);
-    bySubject.putIfAbsent(grade.subject, () => []).add(grade.value);
+    grouped.putIfAbsent(grade.subject, () => []).add(grade);
   }
+  final bySubject = grouped.map(
+    (name, list) => MapEntry(name, GradeBalance.of(list)),
+  );
   await showAdaptiveSheet<void>(
     context,
     (_) => _CalculatorSheet(all: all, bySubject: bySubject),
@@ -29,8 +33,8 @@ Future<void> showGradeCalculator(BuildContext context) async {
 class _CalculatorSheet extends StatefulWidget {
   const _CalculatorSheet({required this.all, required this.bySubject});
 
-  final List<int> all;
-  final Map<String, List<int>> bySubject;
+  final GradeBalance all;
+  final Map<String, GradeBalance> bySubject;
 
   @override
   State<_CalculatorSheet> createState() => _CalculatorSheetState();
@@ -41,13 +45,15 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
   late final _count = TextEditingController(text: '4');
   late final _target = TextEditingController(text: _initialTarget());
 
-  List<int> get _recorded => widget.bySubject[_subject] ?? widget.all;
+  GradeBalance get _recorded => widget.bySubject[_subject] ?? widget.all;
 
   String _initialTarget() {
     final values = widget.all;
-    if (values.isEmpty) return '8,00';
-    final sum = values.fold<int>(0, (a, v) => a + v);
-    final nextTenth = (sum * 10 ~/ values.length + 1).clamp(10, 100);
+    if (values.count == 0) return '8,00';
+    final nextTenth = (values.numerator * 10 ~/ values.denominator + 1).clamp(
+      10,
+      100,
+    );
     return fmtAvg(nextTenth / 10);
   }
 
@@ -78,14 +84,13 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
     final cs = context.cs;
     final tt = context.tt;
     final values = _recorded;
-    final sum = values.fold<int>(0, (a, v) => a + v);
     final target = GradeCalculator.parseTarget(_target.text);
     final count = int.tryParse(_count.text);
     final validCount =
         count != null && count >= 1 && count <= GradeCalculator.maxFutureCount;
     final result = target == null || !validCount
         ? null
-        : GradeCalculator.solve(
+        : GradeCalculator.fromBalance(
             values,
             targetHundredths: target,
             futureCount: count,
@@ -156,9 +161,9 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
       scrollHeader: true,
       children: [
         Text(
-          values.isEmpty
+          values.count == 0
               ? 'Пока нет отметок'
-              : 'Сейчас ${fmtAvg(sum / values.length)} · ${gradesText(values.length)}',
+              : 'Сейчас ${fmtApproxAvg(values.average!)} · ${gradesText(values.count)}',
           style: tt.titleMedium?.copyWith(color: cs.onSurface),
         ),
         if (widget.bySubject.isNotEmpty) ...[
@@ -221,7 +226,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
           _Forecast(result: result, count: count!, target: target!),
         const SizedBox(height: 16),
         Text(
-          'Все отметки имеют одинаковый вес. Расчёт не меняет отметки в журнале.',
+          'Среднее текущих отметок и каждая ОКР имеют одинаковый вес. Будущие отметки в прогнозе — текущие. Расчёт не меняет журнал.',
           style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
@@ -267,14 +272,14 @@ class _Forecast extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               maximum == goal
-                  ? '$maximum получится после округления. Точное значение ниже цели.'
-                  : 'Максимальный средний балл: $maximum.',
+                  ? '≈ $maximum получится после округления. Точное значение ниже цели.'
+                  : 'Максимальный средний балл: ≈ $maximum.',
               style: tt.bodyMedium?.copyWith(color: cs.onTertiaryContainer),
             ),
             const SizedBox(height: 4),
             Text(
               bestCount == null
-                  ? 'Точный средний 10,00 возможен, только если все отметки — 10.'
+                  ? 'Новые текущие десятки не позволят достичь этой цели.'
                   : 'Минимум для цели: ${gradesText(bestCount)} по 10.',
               style: tt.bodyMedium?.copyWith(color: cs.onTertiaryContainer),
             ),
@@ -346,8 +351,8 @@ class _PlanRow extends StatelessWidget {
               ],
             ),
             Text(
-              '→ ${fmtAvg(plan.average)}',
-              semanticsLabel: 'Средний балл ${fmtAvg(plan.average)}',
+              fmtApproxAvg(plan.average),
+              semanticsLabel: 'Средний балл примерно ${fmtAvg(plan.average)}',
               style: tt.titleMedium?.copyWith(color: cs.onSurface),
             ),
           ],

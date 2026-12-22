@@ -38,12 +38,16 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
   if (request == null) return true;
   final prefs = await SharedPreferences.getInstance();
   await prefs.reload();
-  final store = await AppStore.load();
+  final store = await AppStore.load(background: true);
+  if (store.recoveryRequired) {
+    store.dispose();
+    return false;
+  }
   final group = store.settings.group;
   final generation = store.watchGeneration;
   Future<bool> currentProfile() async {
     await prefs.reload();
-    final live = await AppStore.load();
+    final live = await AppStore.load(background: true);
     final current =
         live.onboarded &&
         group == live.settings.group &&
@@ -76,7 +80,7 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
                 compareScheduleSlots(old.slots, fresh.slots).isNotEmpty);
         status = widgetRefreshStatus(result, changed: differs);
         if (result.schedule != null && await currentProfile()) {
-          final latest = await AppStore.load();
+          final latest = await AppStore.load(background: true);
           final merged = ScheduleCheckCoordinator(latest, background: true);
           try {
             await merged.restore();
@@ -113,12 +117,16 @@ void scheduleDispatcher() {
     if (Platform.isAndroid && !inCheckWindow(journalNow())) return true;
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final store = await AppStore.load();
+    final store = await AppStore.load(background: true);
+    if (store.recoveryRequired) {
+      store.dispose();
+      return false;
+    }
     final generation = store.watchGeneration;
     final group = store.settings.group;
     Future<bool> current() async {
       await prefs.reload();
-      final latest = await AppStore.load();
+      final latest = await AppStore.load(background: true);
       final ok =
           latest.checkSchedule &&
           latest.watchGeneration == generation &&

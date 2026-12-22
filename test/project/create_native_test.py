@@ -2,6 +2,7 @@
 
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+import plistlib
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
@@ -41,6 +42,32 @@ class NativeScaffoldingTest(unittest.TestCase):
                 self.assertEqual(1, manifest.read_text().count('android.intent.action.' + action))
             ElementTree.parse(manifest.parent / 'res/drawable/ic_journal_alert.xml')
             ElementTree.parse(manifest.parent / 'res/raw/journal_keep.xml')
+
+    def test_journal_type_survives_regeneration_without_claiming_external_opens(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            MODULE.backup_document_type(root, 'android')  # No iOS scaffold.
+            path = root / 'ios/Runner/Info.plist'
+            path.parent.mkdir(parents=True)
+            other = {'UTTypeIdentifier': 'example.other', 'UTTypeDescription': 'Other'}
+            stale = {'UTTypeIdentifier': 'eugggeneee.journal.backup'}
+            path.write_bytes(plistlib.dumps({'CFBundleName': 'Runner',
+                                            'UTExportedTypeDeclarations': [other, stale]}))
+            MODULE.backup_document_type(root, 'ios')
+            first = path.read_bytes()
+            MODULE.backup_document_type(root, 'android,ios')
+            self.assertEqual(first, path.read_bytes())
+            info = plistlib.loads(first)
+            self.assertNotIn('CFBundleDocumentTypes', info)
+            self.assertEqual(info['CFBundleName'], 'Runner')
+            preserved, backup = info['UTExportedTypeDeclarations']
+            self.assertEqual(preserved, other)
+            self.assertEqual(backup['UTTypeIdentifier'], 'eugggeneee.journal.backup')
+            self.assertEqual(set(backup['UTTypeConformsTo']), {'public.data', 'public.content'})
+            self.assertEqual(backup['UTTypeTagSpecification'], {
+                'public.filename-extension': ['journal'],
+                'public.mime-type': 'application/vnd.eugggeneee.journal',
+            })
 
     def test_keep_project_lock_on_success_and_failure(self):
         for fail in (False, True):

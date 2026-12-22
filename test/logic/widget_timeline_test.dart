@@ -266,7 +266,7 @@ void main() {
     for (final frame in frames.take(frames.length - 1)) {
       final cards = frame['cards'] as WidgetCards;
       expect(cards['recent']!.sublist(1, 3), ['9', 'Химия']);
-      expect(cards['grades']![1], '7,00');
+      expect(cards['grades']![1], '≈ 7,00');
       expect(cards.length, 19);
       expect(cards.values.every((v) => v.length >= 3), isTrue);
     }

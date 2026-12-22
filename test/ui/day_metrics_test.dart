@@ -157,7 +157,7 @@ void main() {
         expect(tester.getRect(tile(i)).height, greaterThanOrEqualTo(48));
         expect(inside(i, Text), findsNWidgets(compact ? 2 : 3));
       }
-      expect(find.bySemanticsLabel(RegExp('Средний балл, 8')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Средний балл, ≈ 8')), findsOneWidget);
       await tester.tap(tile(0));
       await tester.tap(tile(1));
       expect(tester.takeException(), isNull);

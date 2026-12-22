@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../logic/stats.dart';
+import '../../logic/grade_balance.dart';
 import '../app/scope.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/expressive.dart';
@@ -35,9 +36,7 @@ class _SubjectPageState extends State<SubjectPage> {
         return c != 0 ? c : compareGradeIds(b.id, a.id);
       });
     _fresh.sync(grades.map((g) => g.id));
-    final avg = grades.isEmpty
-        ? null
-        : grades.fold<int>(0, (a, g) => a + g.value) / grades.length;
+    final balance = GradeBalance.of(grades);
     final chrono = grades.reversed.toList();
     final minValue = grades.isEmpty
         ? 0
@@ -48,8 +47,7 @@ class _SubjectPageState extends State<SubjectPage> {
     String? trend;
     if (grades.length >= 2) {
       final before = chrono.sublist(0, chrono.length - 1);
-      final prev = before.fold<int>(0, (a, g) => a + g.value) / before.length;
-      final diff = avg! - prev;
+      final diff = balance.average! - GradeBalance.of(before).average!;
       if (diff.abs() >= 0.005) {
         trend = '${diff > 0 ? '+' : '−'}${fmtAvg(diff.abs())}';
       }
@@ -97,7 +95,7 @@ class _SubjectPageState extends State<SubjectPage> {
                   const SizedBox(height: 8),
                   GoalCard(
                     subject: subject,
-                    values: [for (final g in grades) g.value],
+                    balance: balance,
                     store: store,
                   ),
                   SectionHeader('Все отметки', trailing: '${grades.length}'),

@@ -4,7 +4,7 @@ import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/store.dart';
 import '../../logic/limits.dart';
-import '../../logic/stats.dart';
+import '../../logic/grade_balance.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -25,7 +25,7 @@ class DayMetrics extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final avg = GradeStats.of(store.grades).average;
+    final avg = GradeBalance.of(store.grades).average;
     final hours = monthUnexcusedHours(store.absences, today());
     final open = store.openTasks;
     final tomorrow = open
@@ -34,7 +34,7 @@ class DayMetrics extends StatelessWidget {
     final items = <(String, String, String, VoidCallback)>[
       (
         'Средний балл',
-        avg == null ? '—' : fmtAvg(avg),
+        avg == null ? '—' : fmtApproxAvg(avg),
         gradesText(store.grades.length),
         () => onTab(2),
       ),
