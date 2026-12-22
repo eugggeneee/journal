@@ -40,6 +40,24 @@ class WeekView extends StatefulWidget {
 class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   final _states = <DateTime, DayState>{};
   final _horizontal = ScrollController();
+  DateTime? _revealedDay;
+
+  void _revealDay(double contentWidth, double gutter, double viewport) {
+    final date = widget.selected;
+    if (_revealedDay == date) return;
+    _revealedDay = date;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_horizontal.hasClients || widget.selected != date) return;
+      final column = (contentWidth - gutter) / 7;
+      final left = gutter + column * (date.weekday - 1);
+      final right = left + column;
+      final position = _horizontal.position;
+      final offset = position.pixels;
+      final target = left < offset ? left : math.max(offset, right - viewport);
+      final visible = target.clamp(position.minScrollExtent, position.maxScrollExtent).toDouble();
+      if ((visible - offset).abs() >= 1) _horizontal.jumpTo(visible);
+    });
+  }
 
   @override
   void dispose() {
@@ -88,9 +106,11 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
     bool active(BellSlot bell, int minute) =>
         minute >= bell.start && minute < bell.end;
     if (!sameDay(previous, current) ||
-        StoreScope.of(context).bellProfileFor(dateOnly(current)).slots.values.any(
-          (bell) => active(bell, before) != active(bell, after),
-        )) {
+        StoreScope.of(context)
+            .bellProfileFor(dateOnly(current))
+            .slots
+            .values
+            .any((bell) => active(bell, before) != active(bell, after))) {
       setState(() {});
     }
   }
@@ -231,34 +251,49 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
       final status = switch (state?.status) {
         null => 'Загрузка…',
         DayStatus.dayOff =>
-          state?.reason != null
-              ? 'Возможно, выходной'
-              : 'Выходной',
+          state?.reason != null ? 'Возможно, выходной' : 'Выходной',
         DayStatus.noGroup => 'Группа не найдена',
         DayStatus.notPublished => 'Не опубликовано',
         DayStatus.archiveUnavailable => 'Архив недоступен',
         DayStatus.offline => 'Нет сети',
         DayStatus.error => 'Ошибка загрузки',
-        DayStatus.ok =>
-          state?.note?.startsWith('Нет сети') == true ? 'Нет сети · кэш' : state?.fromCache == true && state?.note != null ? 'Сохранённое расписание' : null,
+        DayStatus.ok when state?.fromCache == true && state?.note != null =>
+          state!.note!.startsWith('Нет сети') ||
+                  state.note!.startsWith('Нет связи')
+              ? 'Нет сети · кэш'
+              : 'Сохранённое расписание',
+        DayStatus.ok when slots[i].isEmpty => 'Занятий нет',
+        DayStatus.ok => null,
       };
       Widget entry(String label, VoidCallback tap, {Color? background}) =>
           Padding(
-            padding: const JournalInsets.all(2),
-            child: Material(
-              color: background ?? cs.surfaceContainer,
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                onTap: tap,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const JournalInsets.all(5),
-                  child: Text(
-                    label,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.tt.labelMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
+            padding: const JournalInsets.all(JournalLayout.groupGap),
+            child: Semantics(
+              button: true,
+              label: '${longDate(date)}, $label',
+              onTap: tap,
+              excludeSemantics: true,
+              child: Material(
+                color: background ?? cs.surfaceContainer,
+                borderRadius: BorderRadius.circular(JournalLayout.shapeS),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: tap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: JournalLayout.touchTarget,
+                    ),
+                    child: Padding(
+                      padding: const JournalInsets.all(JournalLayout.space2),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          label,
+                          style: context.tt.labelMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -331,10 +366,14 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                 final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
                 // Keep all seven readable/tappable on a phone. Scroll the
                 // headings and grid together instead of shrinking the cells.
-                final minimum =
-                    (pairGrid ? 0.0 : calendarGutter) +
-                    7 * math.max(92.0, 70 * scale);
+                // Phones show two readable columns and the edge of the next
+                // one. Wide tablets retain a seven-day overview at normal size.
+                final column = box.maxWidth >= 820
+                    ? math.max(112.0, 100.0 * scale)
+                    : math.max(156.0, 122.0 * scale);
+                final minimum = (pairGrid ? 0.0 : calendarGutter) + 7 * column;
                 final width = math.max(box.maxWidth, minimum);
+                _revealDay(width, pairGrid ? 0.0 : calendarGutter, box.maxWidth);
                 return Scrollbar(
                   controller: _horizontal,
                   thumbVisibility: width > box.maxWidth,
@@ -467,15 +506,16 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                                   else
                                     ValueListenableBuilder<int>(
                                       valueListenable: _marker,
-                                      builder: (context, value, grid) => CalendarBand(
-                                        start: start,
-                                        end: end,
-                                        columns: 7,
-                                        minute: value,
-                                        todayColumn: todayIndex,
-                                        pixelsPerMinute: scale,
-                                        child: grid!,
-                                      ),
+                                      builder: (context, value, grid) =>
+                                          CalendarBand(
+                                            start: start,
+                                            end: end,
+                                            columns: 7,
+                                            minute: value,
+                                            todayColumn: todayIndex,
+                                            pixelsPerMinute: scale,
+                                            child: grid!,
+                                          ),
                                       child: Row(
                                         children: [
                                           for (var i = 0; i < 7; i++)
@@ -736,7 +776,13 @@ class _WeekEvent extends StatelessWidget {
       role: MotionRole.row,
       child: Semantics(
         button: true,
-        label: [longDate(date), name, ...details].join(', '),
+        label: [
+          longDate(date),
+          '${slot.number} пара',
+          name,
+          ...details,
+        ].join(', '),
+        onTap: () => showLessonSheet(context, date, slot),
         excludeSemantics: true,
         child: Material(
           color: bg,

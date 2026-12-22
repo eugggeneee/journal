@@ -53,6 +53,36 @@ class _ReloadTeacherService extends _TeacherScheduleService {
       fail ? const FetchResult(FetchStatus.offline) : super.download(date);
 }
 
+class _EmptyTeacherService extends ScheduleService {
+  @override
+  Future<FetchResult> download(DateTime date) async =>
+      const FetchResult(FetchStatus.notPublished);
+}
+
+class _DifferentWeekService extends _TeacherScheduleService {
+  @override
+  Future<FetchResult> download(DateTime date) async => sameDay(date, studyDay())
+      ? super.download(date)
+      : const FetchResult(
+          FetchStatus.ok,
+          page: ParsedPage(
+            rows: [
+              ParsedRow(
+                'ИС-31',
+                1,
+                LessonEntry(
+                  subject: 'Предмет Альфа',
+                  room: '101',
+                  teacher: 'Альфа А. А.',
+                ),
+              ),
+            ],
+            headerDates: {},
+            hasText: true,
+          ),
+        );
+}
+
 class _ControlledTeacherService extends _TeacherScheduleService {
   final dates = <DateTime>[];
   final waiting = <Completer<void>>[];
@@ -83,7 +113,11 @@ void main() {
     repo = ScheduleRepo(store, service: _TeacherScheduleService());
   });
 
-  Future<void> pumpPage(WidgetTester tester, {bool settle = true}) async {
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    bool settle = true,
+    DateTime Function() now = journalNow,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
@@ -93,7 +127,7 @@ void main() {
         home: StoreScope(
           store: store,
           repo: repo,
-          child: const TeacherSchedulePage(),
+          child: TeacherSchedulePage(now: now),
         ),
       ),
     );
@@ -128,28 +162,148 @@ void main() {
   });
 
   testWidgets(
-    'сегодня первым, не больше двух запросов, закрытие отменяет хвост',
+    'первый экран: только сегодня, свежая дата повторно не загружается',
     (tester) async {
       final service = _ControlledTeacherService();
       repo = ScheduleRepo(store, service: service);
       await pumpPage(tester, settle: false);
       await tester.pump();
-      expect(service.dates, hasLength(2));
-      expect(service.dates.first, today());
-      expect(service.maximumActive, 2);
-
-      // Second response arrives first; a worker immediately advances.
-      service.waiting[1].complete();
-      await tester.pump();
-      expect(service.dates, hasLength(3));
-      expect(service.maximumActive, 2);
-      // Returning before the range finishes must not launch the remaining days.
+      expect(service.dates, [studyDay()]);
+      expect(find.text('Проверяем расписание…'), findsOneWidget);
+      service.waiting.single.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Предмет Альфа'), findsOneWidget);
+      expect(find.text('Сегодня · ${shortDate(studyDay())}'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
+      await pumpPage(tester);
+      expect(service.dates, hasLength(1));
+      expect(find.text('Предмет Альфа'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'две очереди на неделю, быстрый возврат на сегодня игнорирует запоздалые ответы',
+    (tester) async {
+      final service = _ControlledTeacherService();
+      repo = ScheduleRepo(store, service: service);
+      await pumpPage(tester, settle: false);
       service.waiting.first.complete();
+      await tester.pumpAndSettle();
+      Future<void> period(String value) async {
+        await tester.tap(find.byTooltip('Выбрать период'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.tap(find.text(value).last);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 450));
+      }
+
+      await period('Эта неделя');
+      expect(
+        service.dates,
+        hasLength(3),
+      ); // today is already cached, not re-requested
+      expect(service.maximumActive, 2);
+      expect(
+        find.text('Предмет Альфа'),
+        findsOneWidget,
+      ); // cached before network
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('teacher-picker')))
+            .onPressed,
+        isNotNull,
+      );
       service.waiting[2].complete();
       await tester.pump();
-      expect(service.dates, hasLength(3));
+      expect(service.dates, hasLength(4));
+      await period('Этот день'); // no need to wait for unfinished week
+      expect(find.text('Предмет Альфа'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      service.waiting[1].complete();
+      service.waiting[3].complete();
+      await tester.pump();
+      expect(
+        service.dates,
+        hasLength(4),
+      ); // stale worker did not launch more dates
       expect(service.active, 0);
+      expect(find.text('Предмет Альфа'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('смена недели не подменяет выбранного преподавателя другим', (
+    tester,
+  ) async {
+    repo = ScheduleRepo(store, service: _DifferentWeekService());
+    await pumpPage(tester);
+    await tester.tap(find.byKey(const ValueKey('teacher-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Бета Б. Б.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Выбрать период'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Следующая неделя'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Бета Б. Б.'), findsOneWidget);
+    expect(find.text('Пар не найдено'), findsOneWidget);
+    expect(find.text('Предмет Альфа'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('teacher-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Альфа А. А.'));
+    await tester.pumpAndSettle();
+    expect(find.text('Предмет Альфа'), findsWidgets);
+  });
+
+  testWidgets(
+    'минская полночь переключает сегодняшний день, но не ручную неделю',
+    (tester) async {
+      var now = DateTime.utc(2026, 12, 21, 20, 59, 59);
+      await pumpPage(tester, now: () => now);
+      expect(find.text('Сегодня · 21 декабря'), findsOneWidget);
+      now = DateTime.utc(2026, 12, 21, 21);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Сегодня · 22 декабря'), findsOneWidget);
+      await tester.tap(find.byTooltip('Выбрать период'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Следующая неделя'));
+      await tester.pumpAndSettle();
+      final period = find.text('Следующая неделя · 28 декабря – 3 января');
+      expect(period, findsOneWidget);
+      now = DateTime.utc(2026, 12, 22, 21);
+      await tester.pump(const Duration(days: 1));
+      await tester.pumpAndSettle();
+      expect(period, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('пустой период не просит выбрать недоступного преподавателя', (
+    tester,
+  ) async {
+    repo = ScheduleRepo(store, service: _EmptyTeacherService());
+    await pumpPage(tester);
+    expect(find.text('Расписание не опубликовано'), findsOneWidget);
+    expect(find.text('Выберите преподавателя'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('teacher-picker')))
+          .onPressed,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'сбой первой загрузки не выглядит как подтверждённое отсутствие занятий',
+    (tester) async {
+      repo = ScheduleRepo(store, service: _ReloadTeacherService()..fail = true);
+      await pumpPage(tester);
+      expect(find.textContaining('Не удалось подтвердить дни'), findsOneWidget);
+      expect(find.text('Преподаватели не найдены'), findsNothing);
+      expect(find.text('Пар не найдено'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

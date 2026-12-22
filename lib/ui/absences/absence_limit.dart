@@ -143,67 +143,88 @@ class _Banner extends StatelessWidget {
         : gradeAccent(context, 4);
     final bg = tone.bg;
     final fg = tone.fg;
+    final symbol = ExcludeSemantics(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: .5, end: 1),
+        duration: context.motion(Motion.ms(650)),
+        curve: Motion.spring,
+        builder: (context, v, child) => Transform.scale(scale: v, child: child),
+        child: CookieIcon(
+          icon: reached
+              ? Icons.warning_amber_rounded
+              : Icons.hourglass_bottom_rounded,
+          size: 48,
+          bg: accent,
+          fg: onColorFor(accent),
+        ),
+      ),
+    );
+    final close = onClose == null
+        ? null
+        : IconButton(
+            tooltip: 'Скрыть предупреждение: $title',
+            icon: Icon(Icons.close_rounded, color: fg),
+            onPressed: onClose,
+          );
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: context.tt.titleMedium?.copyWith(
+              color: fg,
+              fontWeight: JournalType.heading,
+            ),
+          ),
+        ),
+        const SizedBox(height: JournalLayout.space1),
+        Text(text, style: context.tt.bodyMedium?.copyWith(color: fg)),
+      ],
+    );
     return Padding(
-      padding: const JournalInsets.only(bottom: 12),
+      padding: const JournalInsets.only(bottom: JournalLayout.itemGap),
       child: Semantics(
         container: true,
-        label: '$title. $text',
+        explicitChildNodes: true,
         child: Container(
           width: double.infinity,
-          padding: const JournalInsets.fromLTRB(16, 14, 6, 14),
+          padding: const JournalInsets.all(JournalLayout.inset),
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
           ),
-          child: Row(
-            children: [
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0.5, end: 1),
-                duration: context.motion(Motion.ms(650)),
-                curve: Motion.spring,
-                builder: (context, v, child) =>
-                    Transform.scale(scale: v, child: child),
-                child: CookieIcon(
-                  icon: reached
-                      ? Icons.warning_amber_rounded
-                      : Icons.hourglass_bottom_rounded,
-                  size: 48,
-                  bg: accent,
-                  fg: onColorFor(accent),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              if (box.maxWidth / scale < 250) {
+                // На 200% текст не зажат между значком и кнопкой закрытия.
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      title,
-                      style: context.tt.titleMedium?.copyWith(
-                        color: fg,
-                        fontWeight: JournalType.heading,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [symbol, ?close],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      text,
-                      style: context.tt.bodyMedium?.copyWith(
-                        color: fg.withValues(alpha: 0.92),
-                        height: 1.3,
-                      ),
-                    ),
+                    const SizedBox(height: JournalLayout.itemGap),
+                    copy,
                   ],
-                ),
-              ),
-              if (onClose != null)
-                IconButton(
-                  tooltip: 'Скрыть',
-                  icon: Icon(Icons.close_rounded, color: fg),
-                  onPressed: onClose,
-                )
-              else
-                const SizedBox(width: 10),
-            ],
+                );
+              }
+              return Row(
+                children: [
+                  symbol,
+                  const SizedBox(width: JournalLayout.titleGap),
+                  Expanded(child: copy),
+                  if (close != null) ...[
+                    const SizedBox(width: JournalLayout.space1),
+                    close,
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ),

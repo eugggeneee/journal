@@ -9,6 +9,9 @@ import '../foundation/window_layout.dart';
 import '../components/widgets.dart';
 import '../components/shapes.dart';
 import '../inputs/calendar_picker.dart';
+import 'scroll_edges.dart';
+
+export 'scroll_edges.dart' show EdgeFade;
 
 const double _wideBreakpoint = 700;
 
@@ -380,36 +383,6 @@ class _PinnedSheetLayout extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(covariant _PinnedSheetLayout oldDelegate) => false;
-}
-
-/// Мягкое затухание краёв прокручиваемого списка: содержимое не «обрезается» резко
-/// под строкой поиска и у нижнего края шторки, а уходит плавно.
-class EdgeFade extends StatelessWidget {
-  const EdgeFade({super.key, required this.child, this.extent = 12});
-  final Widget child;
-  final double extent;
-
-  @override
-  Widget build(BuildContext context) => ShaderMask(
-    blendMode: BlendMode.dstIn,
-    shaderCallback: (rect) {
-      final f = rect.height <= 0
-          ? 0.0
-          : (extent / rect.height).clamp(0.0, 0.5).toDouble();
-      return LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: const [
-          const Color(0x00000000),
-          const Color(0xFF000000),
-          const Color(0xFF000000),
-          const Color(0x00000000),
-        ],
-        stops: [0, f, 1 - f, 1],
-      ).createShader(rect);
-    },
-    child: child,
-  );
 }
 
 /// Задаёт шторке со списком и поиском постоянную высоту: список меняется при вводе,

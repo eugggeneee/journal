@@ -121,6 +121,53 @@ class _GradeFormState extends State<_GradeForm> {
     final accent = v == null ? cs.surfaceContainerLow : gradeAccent(context, v);
     final onAccent = v == null ? cs.onSurfaceVariant : onColorFor(accent);
     final details = [dayCaption(date), if (kind.isNotEmpty) kind].join(' · ');
+    final badge = AnimatedContainer(
+      duration: context.motion(Motion.ms(260)),
+      curve: Motion.standard,
+      width: 60,
+      height: 60,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: accent,
+        shape: expressiveShape(JournalShape.cookie),
+      ),
+      // Считывание формы остаётся мгновенным, даже пока цифра
+      // плавно меняется; уходящая цифра не дублируется в семантике.
+      child: Semantics(
+        label: v == null ? 'Отметка не выбрана' : 'Отметка $v',
+        excludeSemantics: true,
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey(v),
+          duration: context.motion(Motion.short),
+          curve: Motion.effects,
+          tween: Tween(begin: .90, end: 1),
+          builder: (context, scale, child) =>
+              Transform.scale(scale: scale, child: child),
+          child: Padding(
+            padding: const JournalInsets.all(8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                v == null ? '–' : '$v',
+                style: context.tt.headlineMedium?.copyWith(color: onAccent),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          subject.isEmpty ? 'Предмет не выбран' : subject,
+          style: context.tt.titleLarge?.copyWith(color: tone.fg),
+        ),
+        const SizedBox(height: 2),
+        Text(details, style: context.tt.bodyMedium?.copyWith(color: tone.fg)),
+      ],
+    );
     return AnimatedContainer(
       duration: context.motion(Motion.ms(260)),
       curve: Motion.standard,
@@ -134,64 +181,26 @@ class _GradeFormState extends State<_GradeForm> {
           bottomLeft: Radius.circular(12),
         ),
       ),
-      child: Row(
-        children: [
-          AnimatedContainer(
-            duration: context.motion(Motion.ms(260)),
-            curve: Motion.standard,
-            width: 60,
-            height: 60,
-            alignment: Alignment.center,
-            decoration: ShapeDecoration(
-              color: accent,
-              shape: expressiveShape(JournalShape.cookie),
-            ),
-            // Считывание формы остаётся мгновенным, даже пока цифра
-            // плавно меняется; уходящая цифра не дублируется в семантике.
-            child: Semantics(
-              label: v == null ? 'Отметка не выбрана' : 'Отметка $v',
-              excludeSemantics: true,
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey(v),
-                duration: context.motion(Motion.short),
-                curve: Motion.effects,
-                tween: Tween(begin: .90, end: 1),
-                builder: (context, scale, child) =>
-                    Transform.scale(scale: scale, child: child),
-                child: Padding(
-                  padding: const JournalInsets.all(8),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      v == null ? '–' : '$v',
-                      style: context.tt.headlineMedium?.copyWith(
-                        color: onAccent,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  subject.isEmpty ? 'Предмет не выбран' : subject,
-                  style: context.tt.titleLarge?.copyWith(color: tone.fg),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  details,
-                  style: context.tt.bodyMedium?.copyWith(color: tone.fg),
-                ),
-              ],
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          return box.maxWidth / scale < 180
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    badge,
+                    const SizedBox(height: JournalLayout.itemGap),
+                    copy,
+                  ],
+                )
+              : Row(
+                  children: [
+                    badge,
+                    const SizedBox(width: JournalLayout.inset),
+                    Expanded(child: copy),
+                  ],
+                );
+        },
       ),
     );
   }

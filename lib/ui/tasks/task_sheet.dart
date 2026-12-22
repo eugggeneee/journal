@@ -105,16 +105,25 @@ class _TaskFormState extends State<_TaskForm> {
         : (base.isBefore(today()) ? today() : base);
   }
 
-  bool get _canSave => text.text.trim().isNotEmpty;
+  late bool _canSave;
+
+  void _updateSaveState() {
+    final canSave = text.text.trim().isNotEmpty;
+    if (_canSave == canSave) return;
+    setState(() => _canSave = canSave);
+  }
 
   @override
   void initState() {
     super.initState();
-    text.addListener(() => setState(() {}));
+    // Печать и перемещение курсора не требуют перекладывать всю шторку.
+    _canSave = text.text.trim().isNotEmpty;
+    text.addListener(_updateSaveState);
   }
 
   @override
   void dispose() {
+    text.removeListener(_updateSaveState);
     text.dispose();
     super.dispose();
   }

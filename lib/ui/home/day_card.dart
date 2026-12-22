@@ -128,11 +128,22 @@ class DayCard extends StatelessWidget {
     // to the lesson name cuts the useful text column almost in half.
     final stackedSummary =
         width < 420 && scale.scale(1) >= 1.5 && focus != null;
-    final captionText = Text(
-      caption,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: tt.labelLarge?.copyWith(color: fg),
+    final captionText = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: JournalLayout.space1,
+      children: [
+        ExcludeSemantics(child: Icon(
+          switch (clock.phase) {
+            DayPhase.lesson => Icons.play_arrow_rounded,
+            DayPhase.innerBreak || DayPhase.gap => Icons.pause_rounded,
+            DayPhase.before => Icons.schedule_rounded,
+            DayPhase.after => Icons.done_rounded,
+            DayPhase.none => Icons.calendar_today_outlined,
+          },
+          color: fg, size: 16,
+        )),
+        Text(caption, style: tt.labelLarge?.copyWith(color: fg)),
+      ],
     );
     final lessonText = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

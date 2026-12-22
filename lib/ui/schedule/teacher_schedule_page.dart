@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -12,12 +14,15 @@ import '../kit/inputs/calendar_picker.dart';
 import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart' show infoDialog;
 import 'schedule_date_heading.dart';
+import 'lesson_labels.dart';
 
 /// Расписание одного преподавателя, собранное из тех же строк, что и расписание
 /// группы. Важно: группировка выполняется после загрузки страницы целиком, поэтому
 /// в результат попадают все группы, а не только выбранная пользователем.
 class TeacherSchedulePage extends StatefulWidget {
-  const TeacherSchedulePage({super.key});
+  const TeacherSchedulePage({super.key, this.now = journalNow});
+
+  final DateTime Function() now;
 
   @override
   State<TeacherSchedulePage> createState() => _TeacherSchedulePageState();
@@ -36,172 +41,269 @@ class _TeacherLesson {
   final LessonEntry entry;
 }
 
-class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
-  late DateTime _from = addDays(studyDay(), 1 - studyDay().weekday);
-  late DateTime _to = addDays(_from, 6);
+class _TeacherSnapshot {
+  const _TeacherSnapshot(this.lessons, this.checkedAt, this.published);
+  final List<_TeacherLesson> lessons;
+  final Duration checkedAt;
+  final bool published;
+}
+
+class _TeacherSession {
+  final clock = Stopwatch()..start();
+  final days = <DateTime, _TeacherSnapshot>{};
+  static const freshness = Duration(seconds: 30);
+
+  void put(
+    DateTime day,
+    List<_TeacherLesson> lessons,
+    int limit, {
+    required bool published,
+  }) {
+    days.remove(day);
+    days[day] = _TeacherSnapshot(lessons, clock.elapsed, published);
+    if (days.length > limit) days.remove(days.keys.first);
+  }
+}
+
+class _TeacherSchedulePageState extends State<TeacherSchedulePage>
+    with WidgetsBindingObserver {
+  DateTime get _today => studyDay(widget.now());
+  late DateTime _displayDay;
+  late DateTime _from = _displayDay;
+  late DateTime _to = _from;
+  bool _followsToday = true;
+  Timer? _midnight;
+  Timer? _paintTimer;
   String _teacher = '';
+  String _preferredTeacher = '';
   List<String> _teachers = const [];
-  // Полный снимок загруженных пар. Каждый выбор преподавателя фильтруется
-  // только из него, поэтому последовательность A → B → A восстанавливается.
   List<_TeacherLesson> _allLessons = const [];
   List<_TeacherLesson> _lessons = const [];
   static const _maxDays = 90;
-  // Снимки живут не дольше репозитория текущей сессии.
-  static final _session = Expando<Map<DateTime, List<_TeacherLesson>>>();
-  List<DateTime> _loadedDates = const [];
-  final _byLoadedDay = <DateTime, List<_TeacherLesson>>{};
+  // Projected, bounded snapshots only; the raw page and HTTP request
+  // coalescing remain the responsibility of ScheduleService.
+  static final _sessions = Expando<_TeacherSession>();
+  ScheduleService? _service;
   String? _error;
   bool _loading = false;
+  bool _notPublished = false;
+  int _completed = 0;
+  int _total = 1;
   int _generation = 0;
 
   String _key(String value) => value.trim().toLowerCase().replaceAll('ё', 'е');
 
   @override
+  void initState() {
+    super.initState();
+    _displayDay = _today;
+    WidgetsBinding.instance.addObserver(this);
+    _armClock();
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _paintTimer?.cancel();
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _armClock() {
+    _midnight?.cancel();
+    _midnight = Timer(untilStudyMidnight(widget.now()), _onClock);
+  }
+
+  void _onClock() {
+    if (!mounted) return;
+    final today = _today;
+    if (!sameDay(_displayDay, today)) {
+      _displayDay = today;
+      if (_followsToday) {
+        _choosePeriod(today, today, followsToday: true);
+      } else {
+        // Keep the explicit dates; only their relative label can change.
+        setState(() {});
+      }
+    }
+    _armClock();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _onClock();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_loadedDates.isEmpty && !_loading) _load();
+    final service = StoreScope.repoOf(context).service;
+    if (!identical(service, _service)) {
+      _service = service;
+      _preferredTeacher = '';
+      _load();
+    }
   }
 
   Future<void> _load({bool force = false}) async {
     if (_loading && force) return;
-    final service = StoreScope.repoOf(context).service;
+    final service = _service!;
     final store = StoreScope.of(context);
     final length = dayDiff(_to, _from) + 1;
     if (length < 1 || length > _maxDays) return;
     final generation = ++_generation;
+    _paintTimer?.cancel();
+    bool active() => mounted && generation == _generation;
     final dates = [for (var i = 0; i < length; i++) addDays(_from, i)];
-    final samePeriod =
-        _loadedDates.length == dates.length &&
-        _loadedDates.firstOrNull == dates.first;
-    final saved = _session[service] ??= {};
-    final previous = samePeriod
-        ? Map<DateTime, List<_TeacherLesson>>.of(_byLoadedDay)
-        : <DateTime, List<_TeacherLesson>>{
-            for (final d in dates)
-              if (saved.containsKey(d)) d: saved[d]!,
-          };
-    setState(() {
-      _loading = true;
-      _error = null;
-      if (!samePeriod) {
-        _allLessons = const [];
-        _lessons = const [];
-        _byLoadedDay.clear();
+    final session = _sessions[service] ??= _TeacherSession();
+    final now = session.clock.elapsed;
+    final byDate = <DateTime, List<_TeacherLesson>>{};
+    final pending = <DateTime>[];
+    final unpublished = <DateTime>{};
+    var automatic = _key(_teacher);
+    for (final date in dates) {
+      final cached = session.days[date];
+      if (cached != null) {
+        byDate[date] = cached.lessons;
+        if (!cached.published) unpublished.add(date);
       }
-      _loadedDates = dates;
-    });
-
-    final current = studyDay();
-    final work = <DateTime>[
-      if (dates.contains(current)) current,
-      for (final date in dates)
-        if (!sameDay(date, current)) date,
-    ];
-    final next = <DateTime, List<_TeacherLesson>>{};
+      if (force ||
+          cached == null ||
+          now - cached.checkedAt >= _TeacherSession.freshness) {
+        pending.add(date);
+      }
+    }
+    final current = _today;
+    if (pending.remove(current)) pending.insert(0, current);
+    var completed = dates.length - pending.length;
     var failed = 0;
     var retained = 0;
     var cursor = 0;
 
-    void preview(DateTime date) {
-      if (!sameDay(date, current) || next[date]?.isNotEmpty != true) return;
-      final visible = next[date]!;
-      final names = visible.map((e) => e.entry.teacher.trim()).toSet().toList()
-        ..sort();
+    void publish({required bool loading}) {
+      if (!active()) return;
+      final rows = [for (final date in dates) ...?byDate[date]];
+      final namesByKey = <String, String>{};
+      final local = <String>{};
+      final group = store.settings.group;
+      for (final row in rows) {
+        final name = row.entry.teacher.trim();
+        final key = _key(name);
+        namesByKey.putIfAbsent(key, () => name);
+        if (row.group == group) local.add(key);
+      }
+      final names = namesByKey.keys.toList()
+        ..sort((a, b) {
+          if (local.contains(a) != local.contains(b))
+            return local.contains(a) ? -1 : 1;
+          return a.compareTo(b);
+        });
+      // A selected teacher belongs to the user, not to the result set:
+      // a genuinely empty day must not silently switch to a different person.
+      final preferred = namesByKey[_key(_preferredTeacher)];
+      final selected =
+          preferred ??
+          (_preferredTeacher.isNotEmpty
+              ? _preferredTeacher
+              : names.isEmpty
+              ? ''
+              : namesByKey[automatic] ?? namesByKey[names.first]!);
+      if (selected.isNotEmpty) automatic = _key(selected);
       setState(() {
-        _teachers = names;
-        if (_teacher.isEmpty) _teacher = names.first;
-        _allLessons = visible;
-        _lessons = _filterLessons(visible, _teacher, store.settings.group);
+        _allLessons = rows;
+        _teachers = [
+          if (names.isNotEmpty &&
+              preferred == null &&
+              _preferredTeacher.isNotEmpty)
+            _preferredTeacher,
+          for (final name in names) namesByKey[name]!,
+        ];
+        _teacher = selected;
+        _lessons = _filterLessons(rows, selected, group);
+        _loading = loading;
+        _total = dates.length;
+        _notPublished = unpublished.length == dates.length;
+        _completed = completed;
+        _error = loading || failed == 0
+            ? null
+            : retained > 0
+            ? 'Не удалось подтвердить дни: $failed. Сохранены предыдущие данные за ${daysText(retained)}. Потяните вниз, чтобы повторить.'
+            : 'Не удалось подтвердить дни: $failed. Потяните вниз, чтобы повторить.';
       });
     }
 
-    Future<void> downloadWorker() async {
-      while (mounted && generation == _generation && cursor < work.length) {
-        final date = work[cursor++];
+    publish(loading: pending.isNotEmpty);
+    if (pending.isEmpty) return;
+
+    Future<void> worker() async {
+      while (active() && cursor < pending.length) {
+        final date = pending[cursor++];
         if (force) service.invalidateDownload(date);
-        final FetchResult result;
+        FetchResult result;
         try {
-          result = await service.download(date);
+          final request = service.download(date);
+          if (sameDay(date, current)) service.prioritize(date);
+          result = await request;
         } catch (_) {
-          if (!mounted || generation != _generation) return;
-          failed++;
-          if (previous[date] case final old? when old.isNotEmpty) {
-            next[date] = old;
-            retained++;
-            preview(date);
-          }
-          continue;
+          result = const FetchResult(FetchStatus.error);
         }
-        if (!mounted || generation != _generation) return;
-        if (result.status == FetchStatus.offline ||
-            result.status == FetchStatus.error ||
-            !result.dateVerified) {
-          failed++;
-          if (previous[date] case final old? when old.isNotEmpty) {
-            next[date] = old;
-            retained++;
-            preview(date);
-          }
-          continue;
-        }
+        if (!active()) return;
         final page = result.page;
-        if (result.status != FetchStatus.ok || page == null) continue;
-        // Project lessons now; do not retain full downloaded/parsed responses.
-        next[date] = [
-          for (final row in page.rows)
-            if (row.entry.teacher.trim().isNotEmpty)
-              _TeacherLesson(
-                date: date,
-                group: row.group,
-                lesson: row.lesson,
-                entry: row.entry,
-              ),
-        ];
-        saved.remove(date);
-        saved[date] = next[date]!;
-        if (saved.length > _maxDays) saved.remove(saved.keys.first);
-        preview(date);
+        if (result.dateVerified &&
+            result.status == FetchStatus.ok &&
+            page != null) {
+          final lessons = [
+            for (final row in page.rows)
+              if (row.entry.teacher.trim().isNotEmpty)
+                _TeacherLesson(
+                  date: date,
+                  group: row.group,
+                  lesson: row.lesson,
+                  entry: row.entry,
+                ),
+          ];
+          byDate[date] = lessons;
+          unpublished.remove(date);
+          session.put(date, lessons, _maxDays, published: true);
+        } else if (result.dateVerified &&
+            result.status == FetchStatus.notPublished) {
+          // A confirmed removal must evict the earlier published entries.
+          byDate[date] = const [];
+          unpublished.add(date);
+          session.put(date, const [], _maxDays, published: false);
+        } else {
+          failed++;
+          if (byDate[date]?.isNotEmpty == true) retained++;
+        }
+        completed++;
+        if (completed < dates.length) {
+          if (_allLessons.isEmpty && byDate[date]?.isNotEmpty == true) {
+            publish(loading: true);
+          } else if (_paintTimer?.isActive != true) {
+            // Batch closely spaced results instead of sorting a 90-day
+            // projection and rebuilding the filter for every HTTP response.
+            _paintTimer = Timer(
+              const Duration(milliseconds: 100),
+              () => publish(loading: true),
+            );
+          }
+        }
       }
     }
 
-    await Future.wait([downloadWorker(), downloadWorker()]);
-    if (!mounted || generation != _generation) return;
-    final all = [for (final date in dates) ...?next[date]];
-    final teachers = <String, Set<String>>{};
-    for (final lesson in all) {
-      teachers
-          .putIfAbsent(lesson.entry.teacher.trim(), () => <String>{})
-          .add(lesson.group);
-    }
+    await Future.wait([worker(), if (pending.length > 1) worker()]);
+    if (!active()) return;
+    _paintTimer?.cancel();
+    publish(loading: false);
+  }
 
-    final currentGroup = store.settings.group;
-    final names = teachers.keys.toList()
-      ..sort((a, b) {
-        final ag = teachers[a]!.contains(currentGroup);
-        final bg = teachers[b]!.contains(currentGroup);
-        if (ag != bg) return ag ? -1 : 1;
-        return a.toLowerCase().compareTo(b.toLowerCase());
-      });
-    final selected = names.contains(_teacher)
-        ? _teacher
-        : (names.isEmpty ? '' : names.first);
-    final filtered = _filterLessons(all, selected, currentGroup);
-    if (!mounted || generation != _generation) return;
-    setState(() {
-      _teachers = names;
-      _teacher = selected;
-      _allLessons = all;
-      _byLoadedDay
-        ..clear()
-        ..addAll(next);
-      _lessons = filtered;
-      _loading = false;
-      _error = failed == 0
-          ? null
-          : retained > 0
-          ? 'Не удалось подтвердить дни: $failed. Сохранены предыдущие данные за $retained дн. Потяните вниз, чтобы повторить.'
-          : 'Не удалось подтвердить дни: $failed. Потяните вниз, чтобы повторить.';
-    });
+  void _choosePeriod(DateTime from, DateTime to, {required bool followsToday}) {
+    _followsToday = followsToday;
+    if (sameDay(from, _from) && sameDay(to, _to)) return;
+    _from = dateOnly(from);
+    _to = dateOnly(to);
+    _load();
   }
 
   List<_TeacherLesson> _filterLessons(
@@ -214,14 +316,13 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         .where((x) => _key(x.entry.teacher) == _key(teacher))
         .toList();
     filtered.sort((a, b) {
-      final groupA = a.group == currentGroup ? 0 : 1;
-      final groupB = b.group == currentGroup ? 0 : 1;
-      final group = groupA.compareTo(groupB);
-      if (group != 0) return group;
       final date = a.date.compareTo(b.date);
       if (date != 0) return date;
       final lesson = a.lesson.compareTo(b.lesson);
       if (lesson != 0) return lesson;
+      if ((a.group == currentGroup) != (b.group == currentGroup)) {
+        return a.group == currentGroup ? -1 : 1;
+      }
       return a.group.compareTo(b.group);
     });
     return filtered;
@@ -244,17 +345,11 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       );
       return;
     }
-    setState(() {
-      _from = dateOnly(picked.start);
-      _to = dateOnly(picked.end);
-      _teacher = '';
-      _loadedDates = const [];
-    });
-    _load();
+    _choosePeriod(picked.start, picked.end, followsToday: false);
   }
 
   void _periodMenu() {
-    final current = studyDay();
+    final current = _today;
     final monday = addDays(current, 1 - current.weekday);
     final choices = <(String, DateTime, DateTime)>[
       ('Этот день', current, current),
@@ -280,22 +375,25 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
         if (index == 3) {
           _pickRange();
         } else {
-          setState(() {
-            _from = choices[index].$2;
-            _to = choices[index].$3;
-            _loadedDates = const [];
-          });
-          _load();
+          _choosePeriod(
+            choices[index].$2,
+            choices[index].$3,
+            followsToday: index == 0,
+          );
         }
       },
     );
   }
 
   String get _periodLabel {
-    final current = studyDay();
+    final current = _today;
     final monday = addDays(current, 1 - current.weekday);
     final range = '${shortDate(_from)} – ${shortDate(_to)}';
-    if (sameDay(_from, _to)) return shortDate(_from);
+    if (sameDay(_from, _to)) {
+      return sameDay(_from, _today)
+          ? 'Сегодня · ${shortDate(_from)}'
+          : shortDate(_from);
+    }
     if (sameDay(monday, _from) && sameDay(addDays(monday, 6), _to))
       return 'Эта неделя · $range';
     if (sameDay(addDays(monday, 7), _from) && sameDay(addDays(monday, 13), _to))
@@ -317,7 +415,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
       onSelected: (name) {
         final currentGroup = StoreScope.of(context).settings.group;
         setState(() {
-          _teacher = name;
+          _preferredTeacher = _teacher = name;
           _lessons = _filterLessons(_allLessons, name, currentGroup);
         });
       },
@@ -334,40 +432,49 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
 
   Widget _teacherPicker({required bool compact}) {
     final cs = context.cs;
-    final pick = _loading || _teachers.isEmpty ? null : _pickTeacher;
-    final name = Text(
-      _teacher.isEmpty ? 'Выбрать преподавателя' : _teacher,
-      style: compact
-          ? context.tt.titleMedium?.copyWith(fontWeight: JournalType.heading)
-          : context.tt.headlineLarge,
-      maxLines: compact ? 1 : null,
-      overflow: TextOverflow.ellipsis,
-    );
+    final pick = _teachers.isEmpty ? null : _pickTeacher;
     final button = FilledButton.tonal(
       key: const ValueKey('teacher-picker'),
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, JournalLayout.touchTarget),
-        backgroundColor: const Color(0x00000000),
-        foregroundColor: cs.onSurface,
-        padding: JournalInsets.zero,
+        minimumSize: Size(0, compact ? JournalLayout.touchTarget : 60),
+        padding: JournalInsets.symmetric(
+          horizontal: compact ? 12 : 16,
+          vertical: compact ? 4 : 12,
+        ),
+        backgroundColor: cs.primaryContainer,
+        foregroundColor: cs.onPrimaryContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(compact ? 24 : 20),
+        ),
       ),
       onPressed: pick,
-      child: compact
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(child: name),
-                if (pick != null) ...[
-                  const SizedBox(width: 4),
-                  const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
-                ],
-              ],
-            )
-          : name,
+      child: Row(
+        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+        children: [
+          if (!compact) ...[
+            const Icon(Icons.person_outline_rounded, size: 24),
+            const SizedBox(width: 12),
+          ],
+          Flexible(
+            fit: compact ? FlexFit.loose : FlexFit.tight,
+            child: Text(
+              _teacher.isEmpty ? 'Преподаватели' : _teacher,
+              style: (compact ? context.tt.titleMedium : context.tt.titleLarge)
+                  ?.copyWith(fontWeight: JournalType.heading),
+              maxLines: compact ? 1 : null,
+              overflow: compact ? TextOverflow.ellipsis : null,
+            ),
+          ),
+          if (pick != null) ...[
+            SizedBox(width: compact ? 4 : 12),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+          ],
+        ],
+      ),
     );
-    return compact
-        ? Tooltip(message: 'Выбрать преподавателя', child: button)
-        : button;
+    return pick == null
+        ? button
+        : Tooltip(message: 'Выбрать преподавателя', child: button);
   }
 
   String get _compactPeriodLabel {
@@ -382,7 +489,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
   Widget _landscapePeriod(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final onPressed = _loading ? null : _periodMenu;
+    final onPressed = _periodMenu;
     const key = ValueKey('teacher-compact-period');
     if (width < 620 || scale > 1.15) {
       return IconButton(
@@ -474,7 +581,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                                   vertical: 8,
                                 ),
                               ),
-                              onPressed: _loading ? null : _periodMenu,
+                              onPressed: _periodMenu,
                               icon: const Icon(
                                 Icons.calendar_today_outlined,
                                 size: 18,
@@ -490,11 +597,17 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                           SizedBox(height: compact ? 8 : 20),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(4),
-                            child: const LinearProgressIndicator(minHeight: 6),
+                            child: LinearProgressIndicator(
+                              value: _total > 1 ? _completed / _total : null,
+                              minHeight: 6,
+                              semanticsLabel: 'Загрузка расписания',
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Проверяем дни и группы…',
+                            _total == 1
+                                ? 'Проверяем расписание…'
+                                : 'Проверено дней: $_completed из $_total',
                             style: context.tt.bodySmall?.copyWith(
                               color: cs.onSurfaceVariant,
                             ),
@@ -531,16 +644,28 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                               ),
                             ),
                           ),
-                        if (!_loading && _teacher.isEmpty)
-                          const Padding(
-                            padding: JournalInsets.only(top: 56),
+                        if (!_loading &&
+                            (_teacher.isEmpty || _notPublished) &&
+                            _error == null)
+                          Padding(
+                            padding: const JournalInsets.only(top: 48),
                             child: EmptyState(
-                              icon: Icons.person_search_rounded,
-                              title: 'Выберите преподавателя',
-                              message: 'После загрузки дней здесь будут доступны все преподаватели из таблицы расписания.',
+                              icon: _notPublished
+                                  ? Icons.event_note_rounded
+                                  : Icons.person_search_rounded,
+                              title: _notPublished
+                                  ? 'Расписание не опубликовано'
+                                  : 'Преподаватели не найдены',
+                              message: _notPublished
+                                  ? 'За выбранный период расписания пока нет. Выберите другие даты или проверьте позже.'
+                                  : 'В опубликованном расписании нет занятий с именами преподавателей. Выберите другой период.',
                             ),
                           ),
-                        if (!_loading && _teacher.isNotEmpty && byDay.isEmpty)
+                        if (!_loading &&
+                            _error == null &&
+                            _teacher.isNotEmpty &&
+                            !_notPublished &&
+                            byDay.isEmpty)
                           const Padding(
                             padding: JournalInsets.only(top: 56),
                             child: EmptyState(
@@ -563,7 +688,12 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                                 child: SectionHeader(
                                   longDate(entry.key),
                                   top: 0,
-                                  trailing: pairsText(entry.value.length),
+                                  trailing: pairsText(
+                                    entry.value
+                                        .map((row) => row.lesson)
+                                        .toSet()
+                                        .length,
+                                  ),
                                 ),
                               );
                             }
@@ -616,7 +746,9 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage> {
                                                   .entry
                                                   .room
                                                   .isNotEmpty)
-                                                'ауд. ${entry.value[i].entry.room}',
+                                                lessonRoomLabel(
+                                                  entry.value[i].entry.room,
+                                                ),
                                               'гр. ${entry.value[i].group}',
                                             ].join(' · '),
                                             style: context.tt.bodyMedium
@@ -658,6 +790,13 @@ class _TeacherBadge extends StatelessWidget {
       color: context.cs.surfaceContainer,
       shape: expressiveShape(JournalShape.cookie),
     ),
-    child: Text('$lesson', style: context.tt.titleMedium),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        '$lesson',
+        semanticsLabel: '$lesson пара',
+        style: context.tt.titleMedium,
+      ),
+    ),
   );
 }

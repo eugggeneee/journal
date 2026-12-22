@@ -52,7 +52,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         final group = find.byKey(const ValueKey('subject-insights-group'));
-        await tester.ensureVisible(group);
+        // При крупном шрифте диаграмма занимает два ряда, поэтому группа
+        // может ещё не попасть в кэш ленивого списка.
+        await tester.scrollUntilVisible(group, 180, maxScrolls: 15);
         expect(tester.widget(group), isA<JournalGroup>());
         for (final title in [
           'Сводка по предмету',

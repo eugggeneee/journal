@@ -256,6 +256,55 @@ void main() {
     });
   }
 
+  for (final brightness in Brightness.values) {
+    testWidgets('статус на завтра сохраняет исходную поверхность и доступное действие: ${brightness.name}', (tester) async {
+      final store = await _fixture(seedSchedule: false);
+      addTearDown(store.dispose);
+      _cache(store, studyDay(), const [_lesson]);
+      await _mount(
+        tester, store,
+        size: const Size(320, 740),
+        textScale: 2,
+        brightness: brightness,
+      );
+      await _selectSchedule(tester);
+      final panel = find.byKey(const ValueKey('home-schedule-empty'));
+      final card = tester.widget<SegmentCard>(panel);
+      final scheme = Theme.of(tester.element(panel)).colorScheme;
+      expect(card.color, journalGroupRow(scheme));
+      expect(card.borderRadius, BorderRadius.circular(JournalLayout.tileRadius));
+      expect(card.onTap, isNull);
+      final eyebrow = find.descendant(of: panel,
+          matching: find.text('Завтра · ${shortDate(addDays(studyDay(), 1))}'));
+      final heading = find.descendant(of: panel, matching: find.text('Ещё не готово'));
+      final action = find.descendant(of: panel,
+          matching: find.byWidgetPredicate((w) => w is TextButton));
+      expect(tester.getRect(heading).top, greaterThan(tester.getRect(eyebrow).bottom));
+      await _reveal(tester, action);
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final reason in <RestReason?>[null, RestReason.deadline, RestReason.possible, RestReason.sunday]) {
+    testWidgets('герой не выдаёт отсутствие публикации за ноль пар: $reason', (tester) async {
+      final store = await _fixture(seedSchedule: false);
+      addTearDown(store.dispose);
+      await _mount(tester, store,
+          size: const Size(320, 740),
+          textScale: 2,
+          missing: DayState(DayStatus.dayOff, reason: reason));
+      expect(find.text('пар\nсегодня занятий нет'), reason == null ? findsOneWidget : findsNothing);
+      expect(find.text(reason == null ? 'Выходной' : 'Возможно, выходной'), findsOneWidget);
+      final fold = find.byTooltip('Свернуть карточку');
+      await _reveal(tester, fold);
+      await tester.tap(fold);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Развернуть карточку'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (label, state, publishedEmpty, message) in const [
     (
       'нет публикации',

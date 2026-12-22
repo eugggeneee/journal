@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../kit/animation/scene.dart';
 import '../../core/dates.dart';
 import '../../data/models.dart';
+import 'day_progress_rail.dart';
 import '../kit/animation/motion.dart';
 import '../kit/foundation/journal_theme.dart';
 
@@ -72,6 +73,12 @@ class DayBar extends StatelessWidget {
           final hasPauses = parts.any(
             (part) => part.slot == null || part.innerPause != null,
           );
+          final progress = current == null
+              ? (minute < parts.first.start ? 0.0 : 1.0)
+              : (boxes[currentIndex].$1 +
+                        boxes[currentIndex].$2 *
+                            ((minute - current.start) / current.duration)) /
+                    width;
           return RepaintBoundary(
             key: const ValueKey('home-timeline-track'),
             child: SizedBox(
@@ -80,32 +87,79 @@ class DayBar extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  for (var i = 0; i < parts.length; i++)
-                    Positioned(
-                      key: parts[i].widgetKey,
-                      left: boxes[i].$1,
-                      width: boxes[i].$2,
-                      top: 0,
-                      height: 48,
-                      child: MotionPart(
-                        stage: i + 1,
-                        role: MotionRole.row,
-                        child: _DaySegment(
-                          part: parts[i],
-                          selected: i == currentIndex,
-                          minute: minute,
-                          first: i == 0,
-                          last: i == parts.length - 1,
-                          expansion: open,
-                          duration: duration,
-                          bg: bg,
-                          fg: fg,
-                          pauseTone: pauseTone,
-                          fillTone: fillTone,
-                          onOpen: onOpen,
-                        ),
-                      ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 48,
+                    child: _PressedRow(
+                      builder: (pressed, highlight) {
+                        final visual = _pressedBounds(
+                          parts,
+                          boxes,
+                          parts.indexWhere((p) => p.widgetKey == pressed),
+                          context.reduceMotion
+                              ? 0
+                              : Motion.level == 1
+                              ? .06
+                              : .15,
+                        );
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (var i = 0; i < parts.length; i++)
+                              Positioned(
+                                key: parts[i].widgetKey,
+                                left: boxes[i].$1,
+                                width: boxes[i].$2,
+                                top: 0,
+                                height: 48,
+                                child: MotionPart(
+                                  stage: i + 1,
+                                  role: MotionRole.row,
+                                  child: _DaySegment(
+                                    part: parts[i],
+                                    selected: i == currentIndex,
+                                    minute: minute,
+                                    first: i == 0,
+                                    last: i == parts.length - 1,
+                                    expansion: open,
+                                    duration: duration,
+                                    bg: bg,
+                                    fg: fg,
+                                    pauseTone: pauseTone,
+                                    fillTone: fillTone,
+                                    onOpen: onOpen,
+                                    visualOffset: (
+                                      visual[i].$1 - boxes[i].$1,
+                                      boxes[i].$1 +
+                                          boxes[i].$2 -
+                                          visual[i].$1 -
+                                          visual[i].$2,
+                                    ),
+                                    pressed: parts[i].widgetKey == pressed,
+                                    onHighlight: (down) =>
+                                        highlight(parts[i].widgetKey, down),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: 7,
+                    child: DayProgressRail(
+                      progress: progress,
+                      inLesson: current?.slot != null && !isInternalPause,
+                      ink: fg,
+                      track: Color.lerp(bg, fg, .30)!,
+                    ),
+                  ),
                   if (open > 0)
                     Positioned(
                       left: 0,
@@ -269,6 +323,64 @@ List<(double, double)> _bounds(List<_Part> parts, double width) {
   return boxes;
 }
 
+// При нажатии ширина заимствуется у ближайших соседей, а не у всей строки.
+// У номеров сохраняем доступный минимум; в плотном расписании остаётся
+// смена формы без раздвигания. Исходные зоны касания не перемещаются.
+List<(double, double)> _pressedBounds(
+  List<_Part> parts,
+  List<(double, double)> boxes,
+  int index,
+  double fraction,
+) {
+  if (index < 0 || fraction <= 0 || boxes.length < 2) return boxes;
+  final delta = List<double>.filled(boxes.length, 0);
+  var need = math.min(boxes[index].$2 * fraction, 14.0);
+  for (var d = 1; d < boxes.length && need > .001; d++) {
+    final neighbors = [
+      if (index - d >= 0) index - d,
+      if (index + d < boxes.length) index + d,
+    ];
+    double slack(int i) =>
+        math.max(0, boxes[i].$2 - (parts[i].slot == null ? 7 : 48));
+    final available = neighbors.fold(0.0, (a, i) => a + slack(i));
+    if (available == 0) continue;
+    final take = math.min(need, available);
+    for (final i in neighbors) {
+      delta[i] -= take * slack(i) / available;
+    }
+    delta[index] += take;
+    need -= take;
+  }
+  var shift = 0.0;
+  final result = <(double, double)>[];
+  for (var i = 0; i < boxes.length; i++) {
+    result.add((boxes[i].$1 + shift, boxes[i].$2 + delta[i]));
+    shift += delta[i];
+  }
+  return result;
+}
+
+typedef _Highlight = void Function(Key key, bool down);
+
+class _PressedRow extends StatefulWidget {
+  const _PressedRow({required this.builder});
+  final Widget Function(Key?, _Highlight) builder;
+  @override
+  State<_PressedRow> createState() => _PressedRowState();
+}
+
+class _PressedRowState extends State<_PressedRow> {
+  Key? _pressed;
+  void _highlight(Key key, bool down) {
+    if (!mounted || (!down && _pressed != key)) return;
+    final next = down ? key : null;
+    if (next != _pressed) setState(() => _pressed = next);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_pressed, _highlight);
+}
+
 // Keep numbered segments readable even at full fill, including custom themes.
 Color _safeFill(Color background, Color foreground) {
   final label = foreground.computeLuminance();
@@ -375,8 +487,14 @@ class _DaySegment extends StatelessWidget {
     required this.pauseTone,
     required this.fillTone,
     required this.onOpen,
+    required this.visualOffset,
+    required this.pressed,
+    required this.onHighlight,
   });
 
+  final (double, double) visualOffset;
+  final bool pressed;
+  final ValueChanged<bool> onHighlight;
   final _Part part;
   final bool selected;
   final int minute;
@@ -404,9 +522,7 @@ class _DaySegment extends StatelessWidget {
           .toDouble(),
       complete: completed ? 1 : 0,
       inset: insetActive ? 1 : 0,
-      // Finite motion on the existing visible clock; no extra timer/ticker,
-      // and the phase is never reset on a lesson/pause boundary.
-      phase: duration == Duration.zero ? 0 : minute * math.pi / 5,
+      press: pressed ? 1 : 0,
     );
     final label = pause
         ? '${part.pause}, ${fmtMin(part.start)}–${fmtMin(part.end)}, ${part.duration} мин'
@@ -425,59 +541,74 @@ class _DaySegment extends StatelessWidget {
       selected: selected,
       onTap: pause ? null : () => onOpen(slot),
       excludeSemantics: true,
-      child: TweenAnimationBuilder<_Frame>(
-        tween: _FrameTween(end: target),
-        duration: duration,
-        curve: Curves.easeInOutCubic,
-        builder: (context, frame, child) {
-          final segment = CustomPaint(
-            painter: _SegmentPainter(
-              frame: frame,
-              pause: pause,
-              first: first,
-              last: last,
-              expansion: expansion,
-              bg: bg,
-              fg: fg,
-              pauseTone: pauseTone,
-              fillTone: fillTone,
-              inset: insetPause == null
-                  ? null
-                  : (
-                      (insetPause.start - part.start) / part.duration,
-                      (insetPause.end - part.start) / part.duration,
-                    ),
-            ),
-            child: child,
-          );
-          return pause
-              ? segment
-              : InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => onOpen(slot),
-                  child: segment,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          AnimatedPositioned(
+            key: ValueKey('home-day-visual-${part.widgetKey.value}'),
+            left: visualOffset.$1,
+            right: visualOffset.$2,
+            top: 0,
+            bottom: 0,
+            duration: context.motion(Motion.shape),
+            curve: Motion.standard,
+            child: TweenAnimationBuilder<_Frame>(
+              tween: _FrameTween(end: target),
+              duration: duration,
+              curve: Curves.easeInOutCubic,
+              builder: (context, frame, child) {
+                return CustomPaint(
+                  painter: _SegmentPainter(
+                    frame: frame,
+                    pause: pause,
+                    first: first,
+                    last: last,
+                    expansion: expansion,
+                    bg: bg,
+                    fg: fg,
+                    pauseTone: pauseTone,
+                    fillTone: fillTone,
+                    inset: insetPause == null
+                        ? null
+                        : (
+                            (insetPause.start - part.start) / part.duration,
+                            (insetPause.end - part.start) / part.duration,
+                          ),
+                  ),
+                  child: child,
                 );
-        },
-        child: SizedBox.expand(
-          child: pause
-              ? null
-              : Center(
-                  child: SizedBox(
-                    height: 20,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '${slot.number}',
-                        maxLines: 1,
-                        style: context.tt.labelLarge?.copyWith(
-                          color: fg,
-                          fontWeight: FontWeight.w800,
+              },
+              child: SizedBox.expand(
+                child: pause
+                    ? null
+                    : Center(
+                        child: SizedBox(
+                          height: 20,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${slot.number}',
+                              maxLines: 1,
+                              style: context.tt.labelLarge?.copyWith(
+                                color: fg,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
-        ),
+              ),
+            ),
+          ),
+          if (!pause)
+            Positioned.fill(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => onOpen(slot),
+                onHighlightChanged: onHighlight,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -489,14 +620,14 @@ class _Frame {
     required this.progress,
     required this.complete,
     required this.inset,
-    required this.phase,
+    required this.press,
   });
 
   final double focus;
   final double progress;
   final double complete;
   final double inset;
-  final double phase;
+  final double press;
 
   @override
   bool operator ==(Object other) =>
@@ -505,10 +636,10 @@ class _Frame {
       progress == other.progress &&
       complete == other.complete &&
       inset == other.inset &&
-      phase == other.phase;
+      press == other.press;
 
   @override
-  int get hashCode => Object.hash(focus, progress, complete, inset, phase);
+  int get hashCode => Object.hash(focus, progress, complete, inset, press);
 }
 
 class _FrameTween extends Tween<_Frame> {
@@ -523,7 +654,7 @@ class _FrameTween extends Tween<_Frame> {
       progress: lerpDouble(x.progress, y.progress, t)!,
       complete: lerpDouble(x.complete, y.complete, t)!,
       inset: lerpDouble(x.inset, y.inset, t)!,
-      phase: lerpDouble(x.phase, y.phase, t)!,
+      press: lerpDouble(x.press, y.press, t)!,
     );
   }
 }
@@ -565,8 +696,12 @@ class _SegmentPainter extends CustomPainter {
       width: size.width,
       height: h,
     );
-    Radius radius(double a, double b) =>
-        Radius.circular(math.min(size.width / 2, lerpDouble(a, b, f)!));
+    Radius radius(double a, double b) => Radius.circular(
+      math.min(
+        size.width / 2,
+        lerpDouble(lerpDouble(a, b, f)!, 6, frame.press)!,
+      ),
+    );
     final shape = RRect.fromRectAndCorners(
       box,
       topLeft: radius(
@@ -612,44 +747,10 @@ class _SegmentPainter extends CustomPainter {
       canvas.save();
       canvas.clipRRect(shape);
       final x = size.width * frame.progress;
-      final amp = math.min(2.0, math.min(x, size.width - x) * .28) * f;
-      final face = Path()
-        ..moveTo(0, box.top)
-        ..lineTo(x, box.top);
-      for (var i = 1; i <= 18; i++) {
-        final p = i / 18;
-        final ripple =
-            math.sin(p * math.pi) * math.sin(p * math.pi * 1.1 + frame.phase);
-        face.lineTo(x + amp * ripple, box.top + h * p);
-      }
-      face
-        ..lineTo(0, box.bottom)
-        ..close();
-      canvas.drawPath(face, Paint()..color = Color.lerp(base, fill, f)!);
-      if (size.width > 12) {
-        canvas.clipPath(face);
-        final ribbon = Path();
-        for (var i = 0; i <= 20; i++) {
-          final p = i / 20;
-          final y =
-              box.center.dy +
-              h * .17 +
-              math.sin(p * 2 * math.pi - frame.phase) * 1.25 * f;
-          if (i == 0) {
-            ribbon.moveTo(0, y);
-          } else {
-            ribbon.lineTo(size.width * p, y);
-          }
-        }
-        ribbon
-          ..lineTo(size.width, box.bottom)
-          ..lineTo(0, box.bottom)
-          ..close();
-        canvas.drawPath(
-          ribbon,
-          Paint()..color = Color.lerp(base, fill, f * .64)!,
-        );
-      }
+      canvas.drawRect(
+        Rect.fromLTRB(0, box.top, x, box.bottom),
+        Paint()..color = Color.lerp(base, fill, f)!,
+      );
       canvas.restore();
     }
     if (inset case (final start, final end) when size.width >= 12) {

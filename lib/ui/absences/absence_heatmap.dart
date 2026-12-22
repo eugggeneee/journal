@@ -6,7 +6,6 @@ import '../../data/store.dart';
 import '../../logic/heatmap.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
-import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/calendar_picker.dart';
@@ -44,8 +43,6 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
   /// Куда листали в последний раз: 1 — вперёд, -1 — назад (задаёт сторону въезда нового месяца).
   int _direction = 1;
 
-  static const double _gap = 0;
-
   bool get _isCurrent {
     final n = journalNow();
     return _month.year == n.year && _month.month == n.month;
@@ -66,7 +63,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
     Haptics.selection();
     final n = journalNow();
     setState(() {
-      _direction = -1;
+      _direction = 1;
       _month = DateTime(n.year, n.month);
     });
     widget.onMonthChanged?.call(_month);
@@ -89,13 +86,22 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
             children: [
               for (final e in subjects.entries)
                 Padding(
-                  padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const JournalInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   child: Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12, runSpacing: 4,
+                    spacing: 12,
+                    runSpacing: 4,
                     children: [
-                      Text(e.key, style: ctx.tt.titleSmall?.copyWith(fontWeight: JournalType.emphasis)),
+                      Text(
+                        e.key,
+                        style: ctx.tt.titleSmall?.copyWith(
+                          fontWeight: JournalType.emphasis,
+                        ),
+                      ),
                       Pill(hoursText(e.value), tone: neutralTone(ctx)),
                     ],
                   ),
@@ -125,73 +131,118 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
     final rowCount = ((leading + days) / 7).ceil();
     final now = journalNow();
     final dayCount = data.hoursByDay.length;
+    final summary = data.totalHours == 0
+        ? 'Пропусков нет'
+        : '${hoursText(data.totalHours)} · ${daysText(dayCount)} с пропусками';
+    final absence = absenceTone(context, excused: false);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final dateStyle = tt.labelMedium;
+    final hoursStyle = tt.labelSmall;
+    final dateExtent = textScaler.scale(dateStyle?.fontSize ?? 14) + 18;
+    final hoursExtent =
+        textScaler.scale(hoursStyle?.fontSize ?? 12) *
+        (hoursStyle?.height ?? 1.4);
+    // Одинаковая высота всей недели: часы не сдвигают соседние даты.
+    final extent = (dateExtent + hoursExtent + 6).clamp(48.0, double.infinity);
+    Color fill(double k) => k == 0
+        ? cs.surfaceContainerLow
+        : Color.lerp(cs.surfaceContainerLow, absence.bg, .52 + .48 * k)!;
+    // И ячейки, и легенда используют одну шкалу: чем больше нагрузка,
+    // тем круглее форма. На обычных днях не рисуем лишнюю плитку.
+    ShapeBorder shape(
+      double k,
+      double size, [
+      BorderSide side = BorderSide.none,
+    ]) => RoundedRectangleBorder(
+      side: side,
+      borderRadius: BorderRadius.circular(size * (.14 + .36 * k)),
+    );
 
     Widget cell(int index) {
       final day = index - leading + 1;
-      if (day < 1 || day > days) return const SizedBox(height: 48);
+      if (day < 1 || day > days) return SizedBox(height: extent);
       final k = data.intensity(day);
-      final recorded = k > 0;
+      final hours = data.hoursByDay[day] ?? 0;
+      final recorded = hours > 0;
       final isToday = _isCurrent && day == now.day;
-      final absence = absenceTone(context, excused: false);
-      final bg = Color.lerp(
-        cs.surfaceContainerLow,
-        absence.bg,
-        recorded ? .52 + .48 * k : 0,
-      )!;
-      final fg = recorded ? absence.fg : cs.onSurface;
       final tap = recorded ? () => _openDay(context, data, day) : null;
       return SizedBox(
-        height: 48,
+        height: extent,
         child: Semantics(
           button: recorded,
           onTap: tap,
           label: recorded
-              ? '$day число, ${hoursText(data.hoursByDay[day]!)} пропущено'
+              ? '$day число, ${hoursText(hours)} пропущено'
               : '$day число, пропусков нет',
+          value: isToday ? 'Сегодня' : null,
           excludeSemantics: true,
           child: InkWell(
             onTap: tap,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(JournalLayout.shapeM),
             child: LayoutBuilder(
               builder: (context, box) {
-                final size = box.maxWidth.clamp(22.0, 34.0).toDouble();
-                final shape = MaterialShapeBorder(
-                  shape: MaterialShapes.cookie9Sided,
-                  side: isToday
-                      ? BorderSide(
-                          color: recorded
-                              ? absenceAccent(context, excused: false)
-                              : cs.primary,
-                          width: 1.5,
-                        )
-                      : BorderSide.none,
-                );
-                return Center(
-                  child: AnimatedContainer(
-                    duration: context.motion(Motion.short),
-                    curve: Motion.effects,
-                    decoration: ShapeDecoration(color: bg, shape: shape),
-                    child: SizedBox.square(
-                      dimension: size,
+                final size = dateExtent.clamp(0.0, box.maxWidth).toDouble();
+                final side = isToday
+                    ? BorderSide(
+                        color: recorded ? absence.fg : cs.primary,
+                        width: 1.5,
+                      )
+                    : BorderSide.none;
+                return Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      height: dateExtent,
                       child: Center(
-                        child: Padding(
+                        child: AnimatedContainer(
+                          width: size,
+                          height: size,
+                          duration: context.motion(Motion.short),
+                          curve: Motion.effects,
+                          decoration: ShapeDecoration(
+                            color: recorded ? fill(k) : null,
+                            shape: shape(k, size, side),
+                          ),
                           padding: const JournalInsets.symmetric(horizontal: 2),
+                          alignment: Alignment.center,
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
                               '$day',
-                              style: tt.labelMedium?.copyWith(
-                                color: fg,
+                              style: dateStyle?.copyWith(
+                                color: recorded ? absence.fg : cs.onSurface,
                                 fontWeight: recorded || isToday
                                     ? JournalType.heading
                                     : FontWeight.w400,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                    SizedBox(
+                      height: hoursExtent,
+                      child: recorded
+                          ? FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '$hours ч',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: hoursStyle?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ],
                 );
               },
             ),
@@ -204,16 +255,10 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
       key: ValueKey('${_month.year}-${_month.month}'),
       children: [
         for (var r = 0; r < rowCount; r++)
-          Padding(
-            padding: const JournalInsets.only(bottom: _gap),
-            child: Row(
-              children: [
-                for (var c = 0; c < 7; c++) ...[
-                  if (c > 0) const SizedBox(width: _gap),
-                  Expanded(child: cell(r * 7 + c)),
-                ],
-              ],
-            ),
+          Row(
+            children: [
+              for (var c = 0; c < 7; c++) Expanded(child: cell(r * 7 + c)),
+            ],
           ),
       ],
     );
@@ -236,16 +281,23 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                 Expanded(
                   child: Semantics(
                     button: !_isCurrent,
+                    value: summary,
+                    onTap: _isCurrent ? null : _toCurrent,
                     label: _isCurrent
                         ? monthYear(_month)
                         : '${monthYear(_month)}. Вернуться к текущему месяцу',
                     excludeSemantics: true,
                     child: InkWell(
                       onTap: _isCurrent ? null : _toCurrent,
+                      excludeFromSemantics: true,
                       borderRadius: BorderRadius.circular(
                         JournalLayout.tileRadius,
                       ),
-                      child: Padding(
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: JournalLayout.touchTarget,
+                        ),
+                        alignment: Alignment.center,
                         padding: const JournalInsets.symmetric(vertical: 4),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -255,6 +307,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                               child: Text(
                                 monthYear(_month),
                                 key: ValueKey((_month.year, _month.month)),
+                                textAlign: TextAlign.center,
                                 style: tt.titleMedium?.copyWith(
                                   fontWeight: JournalType.heading,
                                 ),
@@ -262,9 +315,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              data.totalHours == 0
-                                  ? 'Пропусков нет'
-                                  : '${hoursText(data.totalHours)} · ${daysText(dayCount)} с пропусками',
+                              summary,
                               textAlign: TextAlign.center,
                               style: tt.bodySmall?.copyWith(
                                 color: cs.onSurfaceVariant,
@@ -326,20 +377,14 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                   style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(width: 8),
-                for (final k in const [0.0, 0.3, 0.6, 1.0])
+                for (final k in const [0.3, 0.6, 1.0])
                   Container(
                     width: 18,
                     height: 18,
                     margin: const JournalInsets.only(right: 4),
                     decoration: ShapeDecoration(
-                      color: k == 0
-                          ? cs.surfaceContainerHigh
-                          : Color.lerp(
-                              cs.surfaceContainerLow,
-                              absenceTone(context, excused: false).bg,
-                              .52 + .48 * k,
-                            )!,
-                      shape: expressiveShape(JournalShape.cookie),
+                      color: fill(k),
+                      shape: shape(k, 18),
                     ),
                   ),
                 const SizedBox(width: 4),

@@ -89,37 +89,43 @@ class HomeRestHero extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 56,
-                    height: 56,
+              LayoutBuilder(
+                builder: (context, box) {
+                  final compactWidth =
+                      box.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(240);
+                  final badge = Container(
+                    width: 52,
+                    height: 52,
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(
                       color: tone.fg,
-                      shape: expressiveShape(JournalShape.clover),
+                      shape: expressiveShape(
+                        reason == null
+                            ? JournalShape.clover
+                            : JournalShape.softCookie,
+                      ),
                     ),
-                    child: Icon(Icons.remove_rounded, color: tone.bg, size: 28),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _caption,
-                          style: tt.labelMedium?.copyWith(color: tone.fg),
-                        ),
-                        Text(
-                          reason != null
-                              ? 'Возможно, выходной'
-                              : 'Выходной',
-                          style: tt.headlineMedium?.copyWith(color: tone.fg),
-                        ),
-                      ],
+                    child: Icon(
+                      reason == null
+                          ? Icons.wb_sunny_outlined
+                          : Icons.event_outlined,
+                      color: tone.bg,
+                      size: 26,
                     ),
-                  ),
-                  IconButton(
+                  );
+                  final title = Semantics(
+                    header: true,
+                    child: Text(
+                      reason == null ? 'Выходной' : 'Возможно, выходной',
+                      style: tt.headlineMedium?.copyWith(color: tone.fg),
+                    ),
+                  );
+                  final caption = Text(
+                    _caption,
+                    style: tt.labelMedium?.copyWith(color: tone.fg),
+                  );
+                  final control = IconButton(
                     tooltip: folded
                         ? 'Развернуть карточку'
                         : 'Свернуть карточку',
@@ -136,25 +142,53 @@ class HomeRestHero extends StatelessWidget {
                       Haptics.selection();
                       store.setDayCardFolded(!folded);
                     },
-                  ),
-                ],
+                  );
+                  if (compactWidth) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(children: [badge, const Spacer(), control]),
+                        const SizedBox(height: JournalLayout.space2),
+                        caption,
+                        const SizedBox(height: JournalLayout.space1),
+                        title,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      badge,
+                      const SizedBox(width: JournalLayout.space3),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            caption,
+                            const SizedBox(height: JournalLayout.space1),
+                            title,
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: JournalLayout.space2),
+                      control,
+                    ],
+                  );
+                },
               ),
               if (!folded) ...[
-                const SizedBox(height: 8),
-                LayoutBuilder(
-                  builder: (context, box) => Row(
+                const SizedBox(height: JournalLayout.space3),
+                if (reason == null)
+                  Row(
                     children: [
                       Text(
                         '0',
                         style: JournalType.countdown.copyWith(
                           color: tone.fg,
-                          fontSize: box.maxWidth < 270
-                              ? 88
-                              : JournalType.countdown.fontSize,
+                          fontSize: 88,
                         ),
                         textScaler: TextScaler.noScaling,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: JournalLayout.space3),
                       Expanded(
                         child: Text(
                           'пар\nсегодня занятий нет',
@@ -162,12 +196,18 @@ class HomeRestHero extends StatelessWidget {
                         ),
                       ),
                     ],
+                  )
+                else
+                  Text(
+                    showNote && note != null
+                        ? note!
+                        : reason == RestReason.possible
+                        ? 'После 16:00 по Минску проверьте расписание ещё раз.'
+                        : 'Если колледж опубликует пары, они появятся здесь после обновления.',
+                    style: tt.bodyMedium?.copyWith(color: tone.fg),
                   ),
-                ),
-                if (showNote && note != null)
+                if (reason == null && showNote && note != null)
                   Text(note!, style: tt.bodySmall?.copyWith(color: tone.fg)),
-                const SizedBox(height: 12),
-                Text('Ход дня', style: tt.labelLarge?.copyWith(color: tone.fg)),
               ],
               const SizedBox(height: 8),
               Align(

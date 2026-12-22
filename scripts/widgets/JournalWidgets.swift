@@ -363,7 +363,7 @@ private struct StudyView: View {
             .foregroundStyle(color(3)).background(color(2),in:Capsule()).widgetAccentable()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(entry.key == "tomorrow" ? "Обновить завтра" : "Обновить сегодня")
+        .accessibilityLabel(entry.key == "tomorrow" ? "Обновить расписание на завтра" : "Обновить расписание на сегодня")
         .accessibilityValue(Text(refreshValue))
     }
 
@@ -494,6 +494,7 @@ private struct StudyView: View {
 private struct CardWidget {
     let key: String
     let title: String
+    let galleryDescription: String
     @MainActor var configuration: some WidgetConfiguration {
         let lock = key != "tasks"
         let home: [WidgetFamily] = [.systemSmall,.systemMedium,.systemLarge,.systemExtraLarge]
@@ -502,7 +503,7 @@ private struct CardWidget {
         }
         .contentMarginsDisabled()
         .configurationDisplayName(Text(title))
-        .description(Text(title))
+        .description(Text(galleryDescription))
         .supportedFamilies(lock ? home + [.accessoryInline,.accessoryCircular,.accessoryRectangular] : home)
     }
 }

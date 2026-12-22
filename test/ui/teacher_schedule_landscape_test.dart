@@ -219,7 +219,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(_period), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Бета Б. Б.'), findsOneWidget);
-      expect(find.text(shortDate(today())), findsOneWidget);
+      expect(find.text('Сегодня · ${shortDate(studyDay())}'), findsOneWidget);
       expect(find.text('Физика').hitTestable(), findsWidgets);
       expect(tester.takeException(), isNull);
     },

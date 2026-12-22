@@ -482,44 +482,51 @@ class _LandscapeRail extends StatelessWidget {
 
   bool _wide(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    return size.width >= 1120 && size.height >= 600 && MediaQuery.textScalerOf(context).scale(1) <= 1.3;
+    return size.width >= 1120 &&
+        size.height >= 600 &&
+        MediaQuery.textScalerOf(context).scale(14) / 14 <= 1.3;
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    key: const ValueKey('compact-phone-rail'),
-    width: _wide(context) ? 168 : 56,
-    height: double.infinity,
-    child: Column(
-      children: [
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: box.maxHeight),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var i = 0; i < items.length; i++)
-                      _destination(context, i),
-                  ],
+  Widget build(BuildContext context) {
+    final wide = _wide(context);
+    return SizedBox(
+      key: const ValueKey('compact-phone-rail'),
+      width: wide ? 168 : 56,
+      height: double.infinity,
+      child: Column(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var i = 0; i < items.length; i++)
+                        _destination(context, i, wide),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 4),
-        const SettingsButton(),
-        const SizedBox(height: 4),
-      ],
-    ),
-  );
+          const SizedBox(height: 4),
+          const SettingsButton(),
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
 
-  Widget _destination(BuildContext context, int index) {
+  Widget _destination(BuildContext context, int index, bool wide) {
     final (idle, active, label) = items[index];
     final current = index == selected;
     final cs = context.cs;
     final tones = iconTone(cs);
+    final ink = current ? tones.fg : cs.onSurfaceVariant;
+    final glyph = Icon(current ? active : idle, size: 24, color: ink);
     return Semantics(
       key: ValueKey('compact-phone-rail-$index'),
       button: true,
@@ -530,7 +537,7 @@ class _LandscapeRail extends StatelessWidget {
       child: Tooltip(
         message: label,
         child: SizedBox(
-          width: _wide(context) ? 168 : 56,
+          width: wide ? 168 : 56,
           height: JournalLayout.touchTarget,
           child: Material(
             type: MaterialType.transparency,
@@ -542,23 +549,36 @@ class _LandscapeRail extends StatelessWidget {
                   duration: duration,
                   curve: Motion.effects,
                   alignment: Alignment.center,
-                  width: _wide(context) ? 164 : 43,
-                  height: 32,
+                  width: wide ? 152 : 44,
+                  height: wide ? 40 : 32,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(wide ? 20 : 16),
                     color: current ? tones.bg : null,
                   ),
-                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Icon(
-                    current ? active : idle,
-                    size: 23,
-                    color: current ? tones.fg : cs.onSurfaceVariant,
-                  ),
-                  if (_wide(context)) ...[
-                    const SizedBox(width: 6),
-                    Flexible(child: Text(label, maxLines: 1, style: context.tt.labelMedium?.copyWith(color: current ? tones.fg : cs.onSurfaceVariant))),
-                  ],
-                  ]),
+                  // Единая направляющая: метки не сдвигают значок
+                  // при смене вкладки или разной длине названий.
+                  child: wide
+                      ? Padding(
+                          padding: const JournalInsets.symmetric(
+                            horizontal: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              glyph,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  style: context.tt.labelMedium?.copyWith(
+                                    color: ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : glyph,
                 ),
               ),
             ),

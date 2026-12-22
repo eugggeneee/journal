@@ -28,7 +28,7 @@ class PaletteSwatch extends StatelessWidget {
     final color = scheme.primary;
     final shape = MaterialShapeBorder(shape: MaterialShapes.cookie9Sided);
     return AnimatedContainer(
-      duration: Motion.short,
+      duration: context.motion(Motion.short),
       curve: Motion.standard,
       decoration: ShapeDecoration(
         color: color,
@@ -69,16 +69,12 @@ class _ChoiceGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final effectiveWidth =
-          box.maxWidth / MediaQuery.textScalerOf(context).scale(1);
-      final cols = effectiveWidth >= 520
-          ? 6
-          : effectiveWidth < 220
-          ? 3
-          : 4;
+      final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+      // Ширина ячейки зависит от кегля подписи, а не только от устройства.
+      final cols = (box.maxWidth / (72 * scale)).floor().clamp(1, 6);
       final w = box.maxWidth / cols;
       return Wrap(
-        runSpacing: 6,
+        runSpacing: JournalLayout.itemGap,
         children: [
           for (final it in items)
             SizedBox(

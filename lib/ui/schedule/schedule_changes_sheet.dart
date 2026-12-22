@@ -343,6 +343,7 @@ class _ChangeRow extends StatelessWidget {
     return Padding(
       padding: const JournalInsets.symmetric(horizontal: 12, vertical: 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ExcludeSemantics(
             child: IconBox(icon: kind.icon, size: 40, tone: kind.tone(context)),
@@ -356,13 +357,17 @@ class _ChangeRow extends StatelessWidget {
                   '${change.number}-я пара · ${kind.caption}',
                   style: tt.bodySmall?.copyWith(color: muted),
                 ),
+                const SizedBox(height: JournalLayout.space1),
                 Text(
                   title,
                   style: tt.titleMedium?.copyWith(
                     fontWeight: JournalType.emphasis,
                   ),
                 ),
-                for (final detail in details)
+                if (details.isNotEmpty)
+                  const SizedBox(height: JournalLayout.space1),
+                for (final (i, detail) in details.indexed) ...[
+                  if (i > 0) const SizedBox(height: JournalLayout.space1),
                   Text(
                     detail.text,
                     semanticsLabel: detail.spoken,
@@ -375,6 +380,7 @@ class _ChangeRow extends StatelessWidget {
                         : TextAlign.left,
                     style: tt.bodyMedium?.copyWith(color: muted),
                   ),
+                ],
               ],
             ),
           ),

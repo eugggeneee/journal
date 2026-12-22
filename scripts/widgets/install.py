@@ -1,6 +1,7 @@
 """Install native providers after generating the platform projects and launcher icons."""
 from pathlib import Path
 import plistlib
+from xml.etree import ElementTree as ET
 import re
 import shutil
 import sys
@@ -24,6 +25,13 @@ CARDS = {
 
 # Provider IDs and old launch routes are stable across in-place updates.
 CATALOG = {'countdown':'Сейчас и дальше','day':'Сегодня','tomorrow':'Завтра','tasks':'Задания'}
+CATALOG_HELP = {
+    'countdown': 'Сколько времени осталось до звонка или перерыва и какая пара будет следующей.',
+    'day': 'Пары на сегодня и их порядок. Текущая пара выделена в списке.',
+    'tomorrow': 'Когда начинаются занятия завтра, какие пары стоят в расписании и где они пройдут.',
+    'tasks': 'Сколько заданий осталось и что нужно сдать в ближайшие дни.',
+}
+
 
 
 def android():
@@ -58,8 +66,12 @@ def android():
     manifest = root / 'AndroidManifest.xml'
     xml = re.sub(r'\s*<!-- JournalWidgets -->.*?<!-- /JournalWidgets -->', '', manifest.read_text(), flags=re.S)
     res = root / 'res'
-    for folder in ('layout', 'xml', 'font'):
+    for folder in ('layout', 'xml', 'font', 'values'):
         (res / folder).mkdir(exist_ok=True)
+    strings = ET.Element('resources')
+    for key, help_text in CATALOG_HELP.items():
+        ET.SubElement(strings, 'string', name=f'journal_widget_{key}_description').text = help_text
+    ET.ElementTree(strings).write(res / 'values/journal_widget_catalog.xml', encoding='utf-8', xml_declaration=True)
     shutil.copy(ROOT / 'assets/fonts/JournalTimerDigits-Regular.ttf', res / 'font/journal_timer.ttf')
     shutil.copy(ROOT / 'assets/fonts/RobotoFlex.ttf', res / 'font/journal_roboto_flex.ttf')
     (res / 'drawable').mkdir(exist_ok=True)
@@ -93,6 +105,7 @@ def android():
         name = 'Journal' + key[0].upper() + key[1:]
         title = CATALOG.get(key, title)
         features = '' if key in CATALOG else 'android:widgetFeatures="2"'  # HIDE_FROM_PICKER
+        description = f'android:description="@string/journal_widget_{key}_description"' if key in CATALOG else ''
         category = 0x01 | 0x02 if key in lock_safe else home_only
         min_width, min_height = (125, 120) if key in ('day','tomorrow','remaining','tasks','countdown') else (40, 40)
         width, height = (1, 1) if key.startswith('add') else (4, 3) if key in ('day','tomorrow','remaining','tasks') else (4,2) if key in ('now', 'countdown') else (2,2)
@@ -100,7 +113,7 @@ def android():
     android:minWidth="{width * 70 - 30}dp" android:minHeight="{height * 70 - 30}dp"
     android:targetCellWidth="{width}" android:targetCellHeight="{height}"
     android:minResizeWidth="{min_width}dp" android:minResizeHeight="{min_height}dp"
-    {features} android:resizeMode="horizontal|vertical" android:widgetCategory="{category}"
+    {features} {description} android:resizeMode="horizontal|vertical" android:widgetCategory="{category}"
     android:updatePeriodMillis="1800000" android:initialLayout="@layout/journal_widget" />''')
         classes.append(f'class {name} : JournalProvider()')
         receivers.append(f'''        <receiver android:name=".{name}" android:label="{title}" android:exported="false">
@@ -192,7 +205,7 @@ def widget_source(shared):
         swift += f"""
 private struct {name}: Widget {{
     var body: some WidgetConfiguration {{
-        CardWidget(key: "{key}", title: "{title}").configuration
+        CardWidget(key: "{key}", title: "{title}", galleryDescription: "{CATALOG_HELP[key]}").configuration
     }}
 }}
 """

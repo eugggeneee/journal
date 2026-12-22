@@ -37,6 +37,9 @@ class OptionTile extends StatelessWidget {
     required this.onTap,
     this.icon,
     this.card = true,
+    this.first = true,
+    this.last = true,
+    this.isAction = false,
   });
   final String label;
   final bool selected;
@@ -46,23 +49,43 @@ class OptionTile extends StatelessWidget {
   /// Невыбранная строка с лёгкой заливкой (для списков внутри форм).
   final bool card;
 
+  /// Края относятся к видимой группе, в том числе после фильтрации.
+  final bool first, last;
+  final bool isAction;
+
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
     final fg = selected ? cs.onPrimaryContainer : cs.onSurface;
+    final shape = BorderRadius.vertical(
+      top: Radius.circular(
+        selected
+            ? JournalLayout.shapeXl
+            : first
+            ? JournalLayout.groupRowRadius
+            : JournalLayout.joinedRadius,
+      ),
+      bottom: Radius.circular(
+        selected
+            ? JournalLayout.shapeXl
+            : last
+            ? JournalLayout.groupRowRadius
+            : JournalLayout.joinedRadius,
+      ),
+    );
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     return Padding(
-      padding: const JournalInsets.only(bottom: 4),
+      padding: JournalInsets.only(bottom: last ? 0 : JournalLayout.groupGap),
       child: Semantics(
         button: true,
-        selected: selected,
+        selected: isAction ? null : selected,
+        inMutuallyExclusiveGroup: !isAction,
         child: Material(
           animationDuration: context.motion(Motion.short),
           color: selected
               ? cs.primaryContainer
               : (card ? cs.surfaceContainerHigh : const Color(0x00000000)),
-          borderRadius: BorderRadius.circular(
-            selected ? 999 : JournalLayout.shapeS,
-          ),
+          borderRadius: shape,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () {
@@ -73,36 +96,60 @@ class OptionTile extends StatelessWidget {
               constraints: const BoxConstraints(
                 minHeight: JournalLayout.touchTarget + 8,
               ),
-              child: Padding(
-                padding: const JournalInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    if (icon != null) ...[
-                      Icon(
-                        icon,
-                        size: 22,
-                        color: selected
-                            ? cs.onPrimaryContainer
-                            : cs.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 14),
-                    ],
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: context.tt.titleMedium?.copyWith(color: fg),
-                      ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final compact = box.maxWidth / scale < 180;
+                  final labelWidget = Text(
+                    label,
+                    style: context.tt.titleMedium?.copyWith(color: fg),
+                  );
+                  final glyph = icon == null
+                      ? null
+                      : Icon(
+                          icon,
+                          size: 22,
+                          color: selected ? fg : cs.onSurfaceVariant,
+                        );
+                  final mark = SelectionMark(
+                    selected: selected,
+                    color: cs.onPrimaryContainer,
+                  );
+                  // При крупном тексте обе пиктограммы занимают одну строку,
+                  // а название не зажимается между ними в узкую колонку.
+                  final stacked = compact && glyph != null && scale > 1.4;
+                  return Padding(
+                    padding: JournalInsets.symmetric(
+                      horizontal: compact ? 16 : 20,
+                      vertical: 12,
                     ),
-                    const SizedBox(width: 8),
-                    SelectionMark(
-                      selected: selected,
-                      color: cs.onPrimaryContainer,
-                    ),
-                  ],
-                ),
+                    child: stacked
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [glyph, if (!isAction) mark],
+                              ),
+                              const SizedBox(height: 8),
+                              labelWidget,
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              if (glyph != null) ...[
+                                glyph,
+                                SizedBox(width: compact ? 8 : 12),
+                              ],
+                              Expanded(child: labelWidget),
+                              if (!isAction) ...[
+                                const SizedBox(width: 8),
+                                mark,
+                              ],
+                            ],
+                          ),
+                  );
+                },
               ),
             ),
           ),
@@ -128,8 +175,10 @@ class ChoiceList<T> extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final o in options)
+      for (final (index, o) in options.indexed)
         OptionTile(
+          first: index == 0,
+          last: index == options.length - 1,
           label: o.label,
           icon: o.icon,
           card: true,
@@ -231,16 +280,19 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
 
     final children = <Widget>[];
     String? lastSection;
-    for (final o in visible) {
+    for (final (index, o) in visible.indexed) {
       if (o.section != null && o.section != lastSection) {
         children.add(
           Padding(
             padding: JournalInsets.fromLTRB(8, children.isEmpty ? 4 : 16, 8, 6),
-            child: Text(
-              o.section!,
-              style: context.tt.labelLarge?.copyWith(
-                color: cs.primary,
-                fontWeight: JournalType.emphasis,
+            child: Semantics(
+              header: true,
+              child: Text(
+                o.section!,
+                style: context.tt.labelLarge?.copyWith(
+                  color: cs.primary,
+                  fontWeight: JournalType.emphasis,
+                ),
               ),
             ),
           ),
@@ -249,6 +301,10 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
       lastSection = o.section;
       children.add(
         OptionTile(
+          first: index == 0 || visible[index - 1].section != o.section,
+          last:
+              index == visible.length - 1 ||
+              visible[index + 1].section != o.section,
           label: o.label,
           icon: o.icon,
           selected: widget.value != null && o.value == widget.value,
@@ -278,9 +334,12 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
           child: Divider(height: 1, color: cs.outlineVariant),
         ),
       );
-      for (final a in widget.actions) {
+      for (final (index, a) in widget.actions.indexed) {
         children.add(
           OptionTile(
+            first: index == 0,
+            last: index == widget.actions.length - 1,
+            isAction: true,
             label: a.label,
             icon: a.icon,
             selected: false,
@@ -323,7 +382,7 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
               decoration: InputDecoration(
                 hintText: 'Поиск',
                 prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: query.isEmpty
+                suffixIcon: _q.text.isEmpty
                     ? null
                     : IconButton(
                         tooltip: 'Очистить',

@@ -67,7 +67,14 @@ xmlns:android="http://schemas.android.com/apk/res/android">
                 self.assertEqual(active, set(install.CATALOG))
                 swift = install.widget_source("")
                 self.assertEqual(swift.count("CardWidget(key:"),4)
+                catalog_labels = {node.attrib['name']: node.text for node in
+                                  ET.parse(android/'res/values/journal_widget_catalog.xml').getroot()}
                 for key in active:
+                    provider = ET.parse(android/f'res/xml/journal_{key}.xml').getroot()
+                    resource = provider.attrib[A+'description'].removeprefix('@string/')
+                    self.assertEqual(catalog_labels[resource], install.CATALOG_HELP[key])
+                    self.assertNotEqual(catalog_labels[resource], install.CATALOG[key])
+                    self.assertIn(f'galleryDescription: "{install.CATALOG_HELP[key]}"', swift)
                     self.assertIn(f'CardWidget(key: "{key}"',swift)
                 keys = [x.attrib[A+'widgetCategory'] for x in
                         (ET.parse(p).getroot() for p in (android/'res/xml').glob('journal_*.xml'))]

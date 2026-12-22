@@ -344,19 +344,49 @@ class GradesHero extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       label: 'Распределение отметок',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var i = 0; i < stats.distribution.length; i++)
-            Expanded(
-              child: _DistributionBar(
-                grade: i + 1,
-                count: stats.distribution[i],
-                highest: highest,
-                color: fg,
-              ),
-            ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // На крупном шрифте «10» не сжимается относительно остальных
+          // делений: две строки используют прежнюю общую шкалу высот.
+          final minSlot =
+              MediaQuery.textScalerOf(context)
+                      .scale(tt.labelMedium?.fontSize ?? 14) *
+                  1.4 +
+              4;
+          final perRow = box.maxWidth >= minSlot * stats.distribution.length
+              ? stats.distribution.length
+              : 5;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (
+                var start = 0;
+                start < stats.distribution.length;
+                start += perRow
+              ) ...[
+                if (start > 0) const SizedBox(height: JournalLayout.titleGap),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (
+                      var i = start;
+                      i < start + perRow && i < stats.distribution.length;
+                      i++
+                    )
+                      Expanded(
+                        child: _DistributionBar(
+                          grade: i + 1,
+                          count: stats.distribution[i],
+                          highest: highest,
+                          color: fg,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
     return HeroCard(

@@ -208,7 +208,7 @@ class _WidgetPreview extends StatelessWidget {
               Row(
                 children: [
                   if (illustrated) ...[
-                    const Icon(Icons.schedule_rounded, size: 20),
+                    Icon(Icons.schedule_rounded, size: 20, color: ink),
                     const SizedBox(width: 6),
                   ],
                   const Text('до обеда'),
@@ -294,16 +294,21 @@ class _WidgetPreview extends StatelessWidget {
     );
     return ExcludeSemantics(
       child: MediaQuery.withNoTextScaling(
-        child: AspectRatio(
-          key: const ValueKey('widget-native-preview'),
-          aspectRatio: width / height,
-          child: FittedBox(
-            child: SizedBox(
-              width: width,
-              height: height,
-              child: apple
-                  ? ClipRSuperellipse(borderRadius: radius, child: body)
-                  : ClipRRect(borderRadius: radius, child: body),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width),
+            child: AspectRatio(
+              key: const ValueKey('widget-native-preview'),
+              aspectRatio: width / height,
+              child: FittedBox(
+                child: SizedBox(
+                  width: width,
+                  height: height,
+                  child: apple
+                      ? ClipRSuperellipse(borderRadius: radius, child: body)
+                      : ClipRRect(borderRadius: radius, child: body),
+                ),
+              ),
             ),
           ),
         ),

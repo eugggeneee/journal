@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
+import '../../data/models.dart';
 import '../../logic/limits.dart';
 import '../app/scope.dart';
 import '../app/release_link.dart';
@@ -53,6 +54,10 @@ class SettingsHomePage extends StatelessWidget {
     final s = store.settings;
     const modeNames = ['как в системе', 'светлая', 'тёмная'];
     final sem = store.semesterOn();
+    // В настройках «На завтра» заменяет два старых идентификатора.
+    final hiddenBlocks =
+        s.homeHidden.where((id) => !kHomeScheduleBlocks.contains(id)).length +
+        (kHomeScheduleBlocks.every(s.homeHidden.contains) ? 1 : 0);
 
     final appearance = <_Section>[
       _Section(
@@ -65,9 +70,9 @@ class SettingsHomePage extends StatelessWidget {
       _Section(
         icon: Icons.dashboard_customize_rounded,
         title: 'Главная',
-        subtitle: s.homeHidden.isEmpty
+        subtitle: hiddenBlocks == 0
             ? 'Все блоки показаны'
-            : 'Скрыто блоков: ${s.homeHidden.length}',
+            : 'Скрыто блоков: $hiddenBlocks',
         page: const HomeLayoutPage(),
       ),
       const _Section(

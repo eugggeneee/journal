@@ -226,9 +226,20 @@ void main() {
           expect(find.byType(NavigationBar), findsNothing);
           expect(tester.getSize(_key('compact-phone-rail')).width, 168);
           expect(find.descendant(of: _key('compact-phone-rail'), matching: find.text('Расписание')), findsOneWidget);
+          final iconStarts = <double>{};
+          final labelStarts = <double>{};
           for (var index = 0; index < 4; index++) {
-            expect(destination(index).hitTestable(), findsOneWidget);
+            final row = destination(index);
+            expect(row.hitTestable(), findsOneWidget);
+            iconStarts.add(tester.getTopLeft(find.descendant(
+              of: row, matching: find.byType(Icon),
+            )).dx);
+            labelStarts.add(tester.getTopLeft(find.descendant(
+              of: row, matching: find.byType(Text),
+            )).dx);
           }
+          expect(iconStarts, hasLength(1));
+          expect(labelStarts, hasLength(1));
           await tester.tap(destination(0));
           await tester.pumpAndSettle();
           final primary = tester.getRect(_key('home-primary-pane'));

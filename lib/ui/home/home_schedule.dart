@@ -90,58 +90,75 @@ class _HomeScheduleState extends State<_HomeSchedule> {
       );
     }
     final label = 'Завтра · ${shortDate(date)}';
-    final progress = LinearProgressIndicator(
-      semanticsLabel: 'Проверяем расписание',
-      value: context.reduceMotion ? .5 : null,
-      minHeight: 2,
+    final progress = Semantics(
+      label: 'Проверяем расписание',
+      liveRegion: true,
+      // В неподвижном режиме декоративная полоса не обозначает проценты.
+      excludeSemantics: true,
+      child: LinearProgressIndicator(
+        value: context.reduceMotion ? .5 : null,
+        minHeight: 2,
+      ),
     );
     if (state?.status != DayStatus.ok || slots.isEmpty) {
       final copy = scheduleDayCopy(state, widget.group);
+      final cs = context.cs;
+      final cachedNote = state?.fromCache == true ? state?.note : null;
+      final explain =
+          state?.showNote == true || state?.status == DayStatus.error;
+      final notes = <String>{
+        if (copy.eyebrow case final String text) text,
+        if (explain) copy.message,
+        if (cachedNote != null && cachedNote.isNotEmpty) cachedNote,
+      };
+      final action = switch (state?.status) {
+        DayStatus.noGroup => TextButton.icon(
+          onPressed: () => openGroupPicker(context),
+          icon: const Icon(Icons.groups_outlined),
+          label: const Text('Сменить группу'),
+        ),
+        DayStatus.notPublished ||
+        DayStatus.offline ||
+        DayStatus.error => TextButton.icon(
+          onPressed: _checking ? null : () => load(force: true),
+          icon: const Icon(Icons.refresh_rounded),
+          label: Text(
+            state?.status == DayStatus.notPublished
+                ? 'Проверить снова'
+                : 'Повторить',
+          ),
+        ),
+        _ => null,
+      };
       return SegmentCard(
         key: const ValueKey('home-schedule-empty'),
         index: 0,
         count: 1,
         appear: false,
-        color: journalGroupRow(context.cs),
+        color: journalGroupRow(cs),
         borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
         child: Padding(
-          padding: const JournalInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: const JournalInsets.symmetric(
+            horizontal: JournalLayout.cardPad,
+            vertical: JournalLayout.space4,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(label, style: context.tt.labelLarge),
-              const SizedBox(height: 4),
-              if (copy.eyebrow case final eyebrow?)
-                Text(eyebrow, style: context.tt.bodySmall),
-              Text(copy.title, style: context.tt.titleMedium),
-              if (state?.showNote == true || state?.status == DayStatus.error)
-                Text(copy.message, style: context.tt.bodySmall),
-              if ((state?.fromCache == true ? state?.note : null)
-                  case final String note)
-                Text(note, style: context.tt.bodySmall),
-              if (state?.status == DayStatus.noGroup)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    onPressed: () => openGroupPicker(context),
-                    child: const Text('Сменить группу'),
-                  ),
-                )
-              else if (state?.status == DayStatus.notPublished ||
-                  state?.status == DayStatus.offline ||
-                  state?.status == DayStatus.error)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton(
-                    onPressed: _checking ? null : () => load(force: true),
-                    child: Text(
-                      state?.status == DayStatus.notPublished
-                          ? 'Проверить снова'
-                          : 'Повторить',
-                    ),
-                  ),
-                ),
-              if (_checking || state == null) progress,
+              HomeScheduleStatus(
+                state: state,
+                eyebrow: label,
+                title: copy.title,
+                ink: cs.onSurface,
+                secondaryInk: cs.onSurfaceVariant,
+                markTone: Tone(cs.primaryContainer, cs.onPrimaryContainer),
+                details: notes.toList(growable: false),
+                action: action,
+              ),
+              if (_checking || state == null) ...[
+                const SizedBox(height: JournalLayout.space3),
+                progress,
+              ],
             ],
           ),
         ),

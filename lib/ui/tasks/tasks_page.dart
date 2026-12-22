@@ -56,12 +56,15 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     final cs = context.cs;
     final subjects = store.tasks.map((t) => t.subject).where((s) => s.isNotEmpty).toSet().toList()..sort();
     final filtered = _subject != null || _hideDone;
+    final hasDone = store.tasks.any((task) => task.done);
+    final hasFilters = filtered || subjects.isNotEmpty || hasDone;
     final source = filtered ? store.tasks.where((t) =>
         (!_hideDone || !t.done) && (_subject == null || t.subject == _subject)).toList() : store.tasks;
     final records = _projection.read(source, _TaskRecords.new);
     final sections = records.sections(today());
     final open = records.open;
     final empty = store.tasks.isEmpty;
+    void resetFilter() => setState(() { _subject = null; _hideDone = false; });
     if (!identical(_tracked, sections)) {
       _tracked = sections;
       _arrivals.sync(sections.rows.keys);
@@ -91,7 +94,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                   ? 'Всё сделано'
                   : '${open.length} ${plural(open.length, 'невыполненное', 'невыполненных', 'невыполненных')}',
             ),
-            if (!empty || filtered)
+            if (!empty && hasFilters)
               Inset(children: [
                 JournalGroup(
                   key: const ValueKey('task-filters-group'),
@@ -104,8 +107,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                           if (subjects.isNotEmpty)
                             PopupMenuButton<String>(
                               tooltip: 'Фильтр по предмету',
-                              onSelected: (subject) => setState(() => _subject = subject),
+                              initialValue: _subject ?? '',
+                              onSelected: (subject) => setState(() => _subject = subject.isEmpty ? null : subject),
                               itemBuilder: (_) => [
+                                const PopupMenuItem(value: '', child: Text('Все предметы')),
                                 for (final s in subjects) PopupMenuItem(value: s, child: Text(s)),
                               ],
                               child: ConstrainedBox(
@@ -119,11 +124,20 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                 ),
                               ),
                             ),
-                          if (_hideDone || store.tasks.any((t) => t.done))
-                            FilterChip(label: const Text('Только невыполненные', style: TextStyle(fontFamily: 'RobotoFlex')), selected: _hideDone,
-                              onSelected: (value) => setState(() => _hideDone = value)),
-                          if (filtered)
-                            TextButton(onPressed: () => setState(() { _subject = null; _hideDone = false; }),
+                          if (_hideDone || hasDone)
+                            FilterChip(
+                              label: Text(
+                                'Только невыполненные',
+                                style: context.tt.labelLarge?.copyWith(
+                                  color: _hideDone ? cs.onSecondaryContainer : cs.onSurface,
+                                ),
+                              ),
+                              selectedColor: cs.secondaryContainer,
+                              selected: _hideDone,
+                              onSelected: (value) => setState(() => _hideDone = value),
+                            ),
+                          if (filtered && source.isNotEmpty)
+                            TextButton(onPressed: resetFilter,
                               child: const Text('Сбросить фильтр')),
                         ],
                       ),
@@ -149,6 +163,21 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                   ),
                 ),
               )
+            else if (source.isEmpty)
+              Inset(top: JournalLayout.itemGap, children: [
+                SegmentCard(
+                  index: 0,
+                  count: 1,
+                  appear: false,
+                  onTap: resetFilter,
+                  child: JournalRow(
+                    leading: Icon(Icons.filter_alt_off_outlined, color: cs.onSurfaceVariant),
+                    title: 'Сбросить фильтр',
+                    subtitle: 'По выбранным условиям заданий нет. Показать все задания.',
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ),
+              ])
             else
               RecordSliver<_TaskEntry>(
                 rows: sections.rows,

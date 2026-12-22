@@ -103,8 +103,6 @@ class DayToolbar extends StatelessWidget {
                 padding: const JournalInsets.only(top: 8),
                 child: Text(
                   summary,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: summaryStyle,
                 ),
               ),

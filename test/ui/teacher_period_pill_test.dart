@@ -23,8 +23,8 @@ void main() {
     final repo = ScheduleRepo(store, service: _EmptyScheduleService());
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final todayLabel = shortDate(today());
-    final nextWeek = addDays(today(), 8 - today().weekday);
+    final todayLabel = 'Сегодня · ${shortDate(studyDay())}';
+    final nextWeek = addDays(studyDay(), 8 - studyDay().weekday);
     final nextWeekLabel =
         'Следующая неделя · ${shortDate(nextWeek)} – ${shortDate(addDays(nextWeek, 6))}';
 

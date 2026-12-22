@@ -168,18 +168,23 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
     final limit = GradeCalculator.maxFutureCount;
     final currentAverage = GradeCalculator.recordedAverage(values, rule: _rule);
 
-    final issue = target == null
+    final targetIssue = target == null
         ? 'Укажите цель от 1 до 10 (например, 8,60).'
-        : count == null || okr == null || count > limit || okr > limit
+        : null;
+    final futureIssue =
+        count == null || okr == null || count > limit || okr > limit
         ? 'Введите число от 0 до $limit в каждом поле будущих отметок.'
         : count + okr == 0
         ? 'Укажите хотя бы одну будущую текущую отметку или ОКР.'
-        : _professional &&
-              _withCourse &&
-              (course == null || course < 1 || course > 10)
+        : null;
+    final courseIssue =
+        _professional &&
+            _withCourse &&
+            (course == null || course < 1 || course > 10)
         ? 'Укажите отметку за курсовую работу от 1 до 10.'
         : null;
-    final result = issue != null
+    final result =
+        targetIssue != null || futureIssue != null || courseIssue != null
         ? null
         : GradeCalculator.fromBalance(
             values,
@@ -199,6 +204,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
       bool decimal = false,
       int digits = 3,
       bool last = false,
+      String? error,
     }) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -226,7 +232,14 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
                   ],
             onChanged: (_) => setState(() {}),
             textInputAction: last ? TextInputAction.done : TextInputAction.next,
-            decoration: InputDecoration(hintText: hint, prefixIcon: Icon(icon)),
+            decoration: InputDecoration(
+              hintText: hint,
+              prefixIcon: Icon(icon),
+              // Не ограничиваем ошибку одной строкой при крупном шрифте.
+              error: error == null
+                  ? null
+                  : Text(error, style: tt.bodySmall?.copyWith(color: cs.error)),
+            ),
           ),
         ),
       ],
@@ -304,12 +317,13 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        if (_subject.isEmpty && widget.bySubject.isNotEmpty)
+        if (_subject.isEmpty && widget.bySubject.isNotEmpty) ...[
+          const SizedBox(height: 8),
           Text(
             'Общий сценарий. Для прогноза по предмету выберите его в списке.',
             style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
+        ],
         const SizedBox(height: 16),
         input(
           id: 'grade-calculator-target',
@@ -318,6 +332,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
           icon: Icons.flag_outlined,
           controller: _target,
           decimal: true,
+          error: targetIssue,
           last: _okrOnly,
         ),
         if (!_okrOnly) const SizedBox(height: 12),
@@ -343,6 +358,16 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
                     );
             },
           ),
+        if (!_okrOnly && futureIssue != null) ...[
+          const SizedBox(height: 4),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              futureIssue,
+              style: tt.bodySmall?.copyWith(color: cs.error),
+            ),
+          ),
+        ],
         if (_professional) ...[
           CheckboxListTile(
             key: const ValueKey('grade-calculator-course-toggle'),
@@ -360,6 +385,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
               icon: Icons.school_outlined,
               controller: _course,
               digits: 2,
+              error: courseIssue,
               last: true,
             ),
             const SizedBox(height: 4),
@@ -369,13 +395,8 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
             ),
           ],
         ],
-        const SizedBox(height: 16),
-        if (result == null)
-          Text(
-            issue!,
-            style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-          )
-        else
+        if (result != null) ...[
+          const SizedBox(height: 16),
           _Forecast(
             result: result,
             count: count! + okr!,
@@ -383,6 +404,7 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
             mixed: okr > 0,
             rule: _rule,
           ),
+        ],
         const SizedBox(height: 12),
         Text(switch (_rule) {
           GradeCalculationRule.professional => 'Среднее текущих считается одной отметкой. Каждая ОКР и предусмотренная курсовая работа учитываются отдельно.',

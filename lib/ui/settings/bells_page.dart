@@ -942,7 +942,7 @@ class _HalvesBar extends StatelessWidget {
               '${slot.firstHalf}-${slot.breakMinutes}-${slot.secondHalf}',
             ),
             tween: Tween<double>(begin: 0.85, end: 1),
-            duration: Motion.ms(380),
+            duration: context.motion(Motion.ms(380)),
             curve: Motion.spring,
             builder: (context, v, child) =>
                 Transform.scale(scale: v, child: child),
@@ -1031,7 +1031,7 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
           trailing: Icon(Icons.edit_outlined, color: cs.onSurfaceVariant),
           onTap: () async {
             final m = await pickMinutes(context, first, help: 'Начало 1 пары');
-            if (m != null) setState(() => first = m);
+            if (mounted && m != null) setState(() => first = m);
           },
         ),
         const SizedBox(height: 8),
@@ -1153,57 +1153,76 @@ class _Stepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    final valueText = value == 0 && zeroLabel != null
+        ? zeroLabel!
+        : '$value$suffix';
+    final name = Text(
+      label,
+      style: context.tt.bodyLarge?.copyWith(fontWeight: JournalType.emphasis),
+    );
+    Widget button(bool increase) => IconButton(
+      tooltip: '${increase ? 'Увеличить' : 'Уменьшить'}: $label',
+      icon: Icon(increase ? Icons.add_rounded : Icons.remove_rounded),
+      onPressed: (increase ? value >= max : value <= min)
+          ? null
+          : () {
+              Haptics.selection();
+              onChanged(
+                (value + (increase ? step : -step)).clamp(min, max).toInt(),
+              );
+            },
+    );
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        button(false),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 64),
+            child: Text(
+              valueText,
+              textAlign: TextAlign.center,
+              style: context.tt.titleMedium?.copyWith(
+                fontWeight: JournalType.heading,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+        button(true),
+      ],
+    );
     return Padding(
-      padding: const JournalInsets.only(bottom: 6),
+      padding: const JournalInsets.only(bottom: JournalLayout.itemGap),
       child: Material(
         color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(JournalLayout.shapeL),
         child: Padding(
-          padding: const JournalInsets.fromLTRB(18, 4, 6, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: context.tt.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Меньше',
-                icon: const Icon(Icons.remove_rounded),
-                onPressed: value <= min
-                    ? null
-                    : () {
-                        Haptics.selection();
-                        onChanged((value - step).clamp(min, max).toInt());
-                      },
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 64),
-                child: Text(
-                  value == 0 && zeroLabel != null
-                      ? zeroLabel!
-                      : '$value$suffix',
-                  textAlign: TextAlign.center,
-                  style: context.tt.titleMedium?.copyWith(
-                    fontWeight: JournalType.heading,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Больше',
-                icon: const Icon(Icons.add_rounded),
-                onPressed: value >= max
-                    ? null
-                    : () {
-                        Haptics.selection();
-                        onChanged((value + step).clamp(min, max).toInt());
-                      },
-              ),
-            ],
+          padding: const JournalInsets.fromLTRB(16, 8, 8, 8),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              if (box.maxWidth / scale < 280) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    name,
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: controls,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: name),
+                  const SizedBox(width: 8),
+                  controls,
+                ],
+              );
+            },
           ),
         ),
       ),

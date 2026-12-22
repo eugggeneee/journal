@@ -19,6 +19,7 @@ import '../kit/sheets/sheet.dart';
 import '../tasks/task_sheet.dart';
 import '../tasks/task_tile.dart';
 import 'marks.dart';
+import 'lesson_labels.dart';
 
 /// Действия с парой: пропуск (причина и часы), снять пропуск, добавить отметку.
 Future<void> showLessonSheet(
@@ -149,34 +150,44 @@ class _LessonDetailsState extends State<LessonDetails> {
       for (final e in slot.entries)
         if (e.room.isNotEmpty || e.teacher.isNotEmpty)
           Padding(
-            padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const JournalInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.meeting_room_rounded,
-                    size: 20,
-                    color: cs.onSurfaceVariant,
-                  ),
+                IconBox(
+                  icon: e.room.isEmpty
+                      ? Icons.person_outline_rounded
+                      : Icons.meeting_room_rounded,
+                  size: 36,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: JournalLayout.space3),
                 Expanded(
-                  child: Text(
-                    [
-                      if (e.room.isNotEmpty)
-                        (RegExp(r'\d').hasMatch(e.room)
-                            ? 'ауд. ${e.room}'
-                            : e.room),
-                      if (e.teacher.isNotEmpty) e.teacher,
-                    ].join(' · '),
-                    style: context.tt.bodyLarge?.copyWith(color: cs.onSurface),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (multi) ...[
+                        Text(
+                          e.subject,
+                          style: context.tt.labelLarge?.copyWith(
+                            color: cs.onSurface,
+                            fontWeight: JournalType.emphasis,
+                          ),
+                        ),
+                        const SizedBox(height: JournalLayout.space1),
+                      ],
+                      Text(
+                        [
+                          if (e.room.isNotEmpty) lessonRoomLabel(e.room),
+                          if (e.teacher.isNotEmpty) e.teacher,
+                        ].join(' · '),
+                        style: context.tt.bodyLarge?.copyWith(
+                          color: multi ? cs.onSurfaceVariant : cs.onSurface,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -274,7 +285,7 @@ class _LessonDetailsState extends State<LessonDetails> {
                 )
               : const SizedBox.shrink(key: ValueKey('absence-none')),
         ),
-        PairReminder(day:date,number:slot.number),
+        PairReminder(day: date, number: slot.number),
         const FieldLabel('Пометка', top: 16),
         LayoutBuilder(
           builder: (context, box) {

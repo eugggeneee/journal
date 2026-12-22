@@ -875,6 +875,22 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('в узкой неделе сразу виден выбранный выходной без ручной прокрутки', (tester) async {
+    final sunday = DateTime(2031, 3, 9);
+    DateTime? opened;
+    await screen(tester, WeekView(refresh: 0, selected: sunday, onShift: (_) {}, onOpenDay: (day) => opened = day),
+        width: 360, scroll: false);
+    final grid = find.byKey(const ValueKey('weekly-horizontal-grid'));
+    final scroll = tester.widget<SingleChildScrollView>(grid).controller!;
+    expect(scroll.offset, greaterThan(0));
+    final day = find.bySemanticsLabel(longDate(sunday)).hitTestable();
+    expect(day, findsOneWidget);
+    expect(tester.getSize(day).width, greaterThanOrEqualTo(150));
+    await tester.tap(day);
+    expect(opened, sunday);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('минутный тик двигает маркер без перестройки пар до границы', (tester) async {
     final monday = DateTime(2031, 3, 3);
     store.setBellProfile(kBellSat, const BellProfile(slots: {2: BellSlot(start: 600, end: 710)}));
@@ -934,9 +950,49 @@ void main() {
     final hour = tester.getTopLeft(find.text('09:00')).dy - tester.getTopLeft(find.text('08:00')).dy;
     expect(event('Курс 5').top - event('Курс 0').top, closeTo(hour, .01));
     expect(find.text('Практика'), findsOneWidget);
-    await tester.tap(find.text('Курс 5'));
+    final semantics = tester.ensureSemantics();
+    final eventNode = tester.getSemantics(find.bySemanticsLabel(RegExp(r'1 пара, Курс 5,')));
+    expect(eventNode.getSemanticsData().hasAction(ui.SemanticsAction.tap), isTrue);
+    eventNode.owner!.performAction(eventNode.id, ui.SemanticsAction.tap);
     await tester.pumpAndSettle();
+    semantics.dispose();
     expect(find.text('Добавить отметку по предмету'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('крупный текст в узкой карточке занимает ширину без двух боковых колонок', (tester) async {
+    const title = 'Информационные технологии в профессиональной деятельности';
+    const slot = LessonSlot(number: 2, entries: [
+      LessonEntry(subject: title, room: 'Лаборатория 2', teacher: 'А. А. Примеров'),
+    ]);
+    for (final brightness in Brightness.values) {
+      await screen(tester, LessonCard(slot: slot, date: now, store: store),
+          width: 320, scale: 2, brightness: brightness);
+      final action = find.byTooltip('Отметить пропуск');
+      final titleBox = tester.getRect(find.text(title));
+      expect(titleBox.top, greaterThanOrEqualTo(tester.getBottomLeft(action).dy));
+      expect(titleBox.width, greaterThan(270));
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+      expect(find.text('Лаборатория 2 · А. А. Примеров'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('пустой опубликованный день недели отличим от ошибки и доступен нажатием', (tester) async {
+    final monday = DateTime(2031, 3, 3);
+    store.putSchedule(DaySchedule(
+      date: monday, group: store.settings.group, fetchedAt: now, slots: const [],
+    ));
+    DateTime? opened;
+    await screen(tester, WeekView(refresh: 0, selected: monday, onShift: (_) {}, onOpenDay: (d) => opened = d),
+        width: 320, scale: 2, scroll: false);
+    final empty = find.text('Занятий нет');
+    expect(empty, findsOneWidget);
+    final button = find.ancestor(of: empty, matching: find.byType(InkWell)).first;
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+    await tester.tap(empty);
+    expect(opened, monday);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -85,7 +85,12 @@ void main() {
         home: Scaffold(body: body),
       ),
     );
-    await tester.pumpAndSettle();
+    if (!reduce &&
+        find.byKey(const ValueKey('home-day-wave')).evaluate().isNotEmpty) {
+      await tester.pump(const Duration(milliseconds: 650));
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
 
   testWidgets('соседний день выбирается сразу, повторный тап меняет цель', (
@@ -275,13 +280,15 @@ void main() {
         tester.widget<FadeTransition>(fade.first).opacity.value,
         reduce ? 1 : lessThan(1),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
       await tester.tap(find.byTooltip('Свернуть карточку'));
       await tester.pump();
       expect(store.settings.dayCardFolded, isTrue);
       expect(find.byTooltip('Развернуть карточку'), findsOneWidget);
       final initial = tester.getSize(card).height;
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
       final settled = tester.getSize(card).height;
       expect(settled, lessThan(fullHeight));
       expect(initial, reduce ? settled : fullHeight);

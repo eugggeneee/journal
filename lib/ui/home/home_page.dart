@@ -38,6 +38,7 @@ import 'day_card.dart';
 import 'day_metrics.dart';
 import 'hero_surface.dart';
 import 'rest_hero.dart';
+import 'schedule_status.dart';
 
 part 'home_focus.dart';
 part 'home_schedule.dart';
@@ -528,7 +529,6 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     double viewportHeight,
   ) {
     final cs = context.cs;
-    final tt = context.tt;
     Widget hdr(Color fg) => _header(context, fg, now);
     final calm = Tone(cs.primaryContainer, cs.onPrimaryContainer);
     final showMetrics = !store.settings.homeHidden.contains(kBlockMetrics);
@@ -545,15 +545,22 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         tone: calm,
         header: hdr,
         footer: showMetrics ? metrics(calm, true) : null,
-        child: SizedBox(
-          height: 140,
-          child: Center(
-            child: Semantics(
-              label: 'Загружаем расписание',
-              liveRegion: true,
-              excludeSemantics: true,
+        child: Semantics(
+          label: 'Загружаем расписание',
+          liveRegion: true,
+          excludeSemantics: true,
+          child: HomeScheduleStatus(
+            state: null,
+            title: 'Загружаем расписание',
+            ink: calm.fg,
+            secondaryInk: calm.fg,
+            markTone: Tone(calm.fg, calm.bg),
+            hero: true,
+            glyph: SizedBox.square(
+              dimension: 24,
               child: CircularProgressIndicator(
-                color: calm.fg,
+                strokeWidth: 3,
+                color: calm.bg,
                 value: reduced ? .25 : null,
               ),
             ),
@@ -575,10 +582,21 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       );
       if (!st.fromCache || st.note == null) return card;
       final checked = st.schedule!.fetchedAt.toLocal();
-      return Column(children: [
-        card,
-        Text('${st.note} · Сохранённое расписание · ${shortDate(checked)} ${hhmm(checked)} по времени устройства'),
-      ]);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          card,
+          Padding(
+            padding: const JournalInsets.fromLTRB(
+              JournalLayout.inset, JournalLayout.space3, JournalLayout.inset, 0,
+            ),
+            child: Text(
+              '${st.note} · Сохранённое расписание · ${shortDate(checked)} ${hhmm(checked)} по времени устройства',
+              style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+          ),
+        ],
+      );
     }
     if (st.status == DayStatus.dayOff) {
       return HomeRestHero(
@@ -592,103 +610,70 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         metrics: showMetrics ? metrics : null,
       );
     }
-    final (
-      IconData icon,
-      String title,
-      String message,
-      bool retry,
-    ) = switch (st.status) {
+    final (title, message, retry) = switch (st.status) {
       DayStatus.noGroup => (
-        Icons.search_off_rounded,
         'Расписание не найдено',
         'Группа ${store.settings.group} не найдена в расписании на сегодня.',
         false,
       ),
       DayStatus.notPublished => (
-        Icons.hourglass_empty_rounded,
         'Расписание пока отсутствует',
-        st.note ?? 'Колледж публикует расписание только на ближайшие дни. Потяните вниз, чтобы проверить ещё раз.',
+        st.note ?? 'Колледж ещё не опубликовал пары на сегодня. Потяните вниз, чтобы проверить снова.',
         false,
       ),
       DayStatus.archiveUnavailable => (
-        Icons.history_toggle_off_rounded,
         'Архив недоступен',
         'Старое расписание не сохранено на устройстве, а сайт его больше не публикует.',
         false,
       ),
       DayStatus.offline => (
-        Icons.wifi_off_rounded,
         'Нет интернета',
         st.note ?? 'Проверьте подключение и попробуйте ещё раз.',
         true,
       ),
       _ => (
-        Icons.error_outline_rounded,
         'Не удалось загрузить',
-        st.note ?? 'Что-то пошло не так. Попробуйте ещё раз.',
+        st.note ?? 'Не удалось подтвердить расписание. Попробуйте ещё раз.',
         true,
       ),
     };
-    final canMark =
-        st.status == DayStatus.dayOff || st.status == DayStatus.noGroup;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        HeroSurface(
-          revision: (day, st.status, st.note, st.reason),
-          tone: calm,
-          header: hdr,
-          footer: showMetrics ? metrics(calm, true) : null,
-          child: Row(
-            children: [
-              IconBox(icon: icon, size: 48),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  style: tt.titleLarge?.copyWith(
-                    color: calm.fg,
-                    fontWeight: JournalType.heading,
-                  ),
+    return HeroSurface(
+      revision: (day, st.status, st.note, st.reason),
+      tone: calm,
+      header: hdr,
+      footer: showMetrics ? metrics(calm, true) : null,
+      child: HomeScheduleStatus(
+        key: const ValueKey('home-today-status'),
+        state: st,
+        hero: true,
+        ink: calm.fg,
+        secondaryInk: calm.fg,
+        markTone: Tone(calm.fg, calm.bg),
+        title: title,
+        details: [message],
+        action: st.status == DayStatus.noGroup
+            ? FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: calm.fg,
+                  foregroundColor: calm.bg,
                 ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const JournalInsets.fromLTRB(16, 16, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                message,
-                style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-              ),
-              if (canMark)
-                Padding(
-                  padding: const JournalInsets.only(top: 12),
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => showRestDayMarkMenu(context, day),
-                    icon: const Icon(Icons.bookmark_add_outlined),
-                    label: Text(
-                      store.markFor(day, 0) == null
-                          ? 'Добавить пометку'
-                          : 'Изменить пометку',
+                onPressed: () => showRestDayMarkMenu(context, day),
+                icon: const Icon(Icons.bookmark_add_outlined),
+                label: Text(store.markFor(day, 0) == null
+                    ? 'Добавить пометку' : 'Изменить пометку'),
+              )
+            : retry
+                ? FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: calm.fg,
+                      foregroundColor: calm.bg,
                     ),
-                  ),
-                ),
-              if (retry)
-                Padding(
-                  padding: const JournalInsets.only(top: 8),
-                  child: FilledButton.tonal(
                     onPressed: () => _load(force: true),
-                    child: const Text('Повторить'),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Повторить'),
+                  )
+                : null,
+      ),
     );
   }
 }

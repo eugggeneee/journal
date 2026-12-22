@@ -109,7 +109,11 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (reduce || Motion.level != 0) {
+      await tester.pumpAndSettle();
+    } else {
+      await tester.pump(const Duration(milliseconds: 650));
+    }
   }
 
   void expectWholeWords(WidgetTester tester, String reason, String scenario) {
@@ -322,7 +326,8 @@ void main() {
           await tester.tap(unfold);
           await tester.pump();
           expect(tester.getSize(day).height, closeTo(reversing, .01));
-          await tester.pumpAndSettle();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 650));
           expect(tester.getSize(day).height, greaterThan(first));
           expect(tester.getRect(summary), anchor);
           expect(tester.getRect(fold), control);
@@ -332,7 +337,8 @@ void main() {
           expect(tester.takeException(), isNull);
 
           await tester.tap(fold);
-          await tester.pumpAndSettle();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 650));
           expect(tester.getSize(day).height, closeTo(initial, .01));
           expect(chip, findsOneWidget);
         }
