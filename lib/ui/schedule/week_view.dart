@@ -656,7 +656,7 @@ class _AgendaLesson extends StatelessWidget {
     final flags = [
       if (absence != null) absence.excused ? 'Уважительный пропуск' : 'Пропуск',
       if (mark != null) mark.label,
-      if (tasks > 0) 'Заданий: $tasks',
+      if (tasks > 0) 'Заданий:\u00a0$tasks',
     ];
     final fg = live ? cs.onPrimaryContainer : cs.onSurface;
     final muted = live ? cs.onPrimaryContainer : cs.onSurfaceVariant;
