@@ -40,6 +40,7 @@ void main() {
     required double scale,
     required bool compact,
     ValueChanged<int>? onTab,
+    bool? variant,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 874);
@@ -60,14 +61,21 @@ void main() {
               padding: const EdgeInsets.symmetric(
                 horizontal: JournalLayout.inset,
               ),
-              child: DayMetrics(
-                store: store,
-                onTab: onTab ?? (_) {},
-                tone: Tone(
-                  Theme.of(context).colorScheme.primaryContainer,
-                  Theme.of(context).colorScheme.onPrimaryContainer,
-                ),
-                compact: compact,
+              child: Builder(
+                builder: (context) {
+                  final metrics = DayMetrics(
+                    store: store,
+                    onTab: onTab ?? (_) {},
+                    tone: Tone(
+                      Theme.of(context).colorScheme.primaryContainer,
+                      Theme.of(context).colorScheme.onPrimaryContainer,
+                    ),
+                    compact: compact,
+                  );
+                  return variant == null
+                      ? metrics
+                      : DayMetricVariant(expanded: variant, child: metrics);
+                },
               ),
             ),
           ),
@@ -157,7 +165,10 @@ void main() {
         expect(tester.getRect(tile(i)).height, greaterThanOrEqualTo(48));
         expect(inside(i, Text), findsNWidgets(compact ? 2 : 3));
       }
-      expect(find.bySemanticsLabel(RegExp('Средний балл, ≈ 8')), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Средний балл, ≈ 8')),
+        findsOneWidget,
+      );
       await tester.tap(tile(0));
       await tester.tap(tile(1));
       expect(tester.takeException(), isNull);
@@ -165,4 +176,109 @@ void main() {
     expect(navigation, [2, 3, 2, 3]);
     handle.dispose();
   });
+  testWidgets(
+    'свёрнутые показатели: реальные числа, единый размер и доступная разбивка строк',
+    (tester) async {
+      store.setDayCardFolded(true);
+      final now = DateTime.now();
+      store.saveAbsence(
+        Absence(
+          id: 'test-hours',
+          date: now,
+          subject: 'Математика',
+          lesson: 1,
+          hours: 2,
+        ),
+      );
+      store.saveTask(
+        Task(
+          id: 'test-due',
+          text: 'Отчёт',
+          due: DateTime(now.year, now.month, now.day + 1),
+        ),
+      );
+      for (final (width, scale, stacked) in [
+        (402.0, 1.0, false),
+        (320.0, 2.0, true),
+      ]) {
+        for (final mode in Brightness.values) {
+          await screen(
+            tester,
+            palette: 'auto',
+            brightness: mode,
+            width: width,
+            scale: scale,
+            compact: false,
+          );
+          expect(
+            tester.getSize(find.byType(DayMetrics)).height,
+            closeTo(86 * scale, .01),
+          );
+          final a = tester.getRect(tile(0)),
+              b = tester.getRect(tile(1)),
+              c = tester.getRect(tile(2));
+          if (stacked) {
+            expect(a.left, b.left);
+            expect(b.right, c.right);
+            expect(b.top, greaterThan(a.bottom));
+            expect(c.top, greaterThan(b.bottom));
+          } else {
+            expect(a.top, b.top);
+            expect(c.bottom, a.bottom);
+            expect(c.left, greaterThan(b.right));
+          }
+          for (var i = 0; i < 3; i++) {
+            final art = find.byKey(ValueKey('metric-readout-art-$i'));
+            expect(art, findsOneWidget);
+            expect(
+              tester.getRect(tile(i)).contains(tester.getCenter(art)),
+              isTrue,
+            );
+          }
+          expect(
+            find.bySemanticsLabel('Пропуски, 2 ч, из 10 ч'),
+            findsOneWidget,
+          );
+          expect(find.bySemanticsLabel('Задания, 1, завтра 1'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      }
+      store.setDayCardFolded(false);
+      await screen(
+        tester,
+        palette: 'auto',
+        brightness: Brightness.dark,
+        width: 402,
+        scale: 1,
+        compact: false,
+      );
+      expect(find.byKey(const ValueKey('metric-readout-art-0')), findsNothing);
+      expect(tester.getSize(find.byType(DayMetrics)).height, 86);
+      await screen(
+        tester,
+        palette: 'auto',
+        brightness: Brightness.dark,
+        width: 402,
+        scale: 1,
+        compact: false,
+        variant: false,
+      );
+      expect(
+        find.byKey(const ValueKey('metric-readout-art-0')),
+        findsOneWidget,
+      );
+      store.setDayCardFolded(true);
+      await screen(
+        tester,
+        palette: 'auto',
+        brightness: Brightness.dark,
+        width: 402,
+        scale: 1,
+        compact: false,
+        variant: true,
+      );
+      expect(find.byKey(const ValueKey('metric-readout-art-0')), findsNothing);
+      await store.flushData();
+    },
+  );
 }

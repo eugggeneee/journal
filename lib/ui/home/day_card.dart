@@ -20,7 +20,10 @@ import '../grades/grade_sheet.dart';
 import '../schedule/marks.dart';
 import '../settings/bells_page.dart';
 import 'day_bar.dart';
+import 'day_metrics.dart' show DayMetricVariant;
+import 'countdown_roll.dart';
 import 'hero_surface.dart';
+import 'schedule_facts.dart';
 import 'hero_reading.dart';
 
 class DayCard extends StatelessWidget {
@@ -77,7 +80,7 @@ class DayCard extends StatelessWidget {
     final minute = now.hour * 60 + now.minute;
     final numbers = slots.map((s) => s.number).toList();
     final completeTimes = numbers.every((n) => profile[n] != null);
-    final clock = dayClock(profile, numbers, minute);
+    final clock = homeDayClock(profile, numbers, minute);
     final current = slots.where((s) => s.number == clock.pair).firstOrNull;
     final following = slots.where((s) => s.number > (clock.pair ?? 0)).toList()
       ..sort((a, b) => a.number.compareTo(b.number));
@@ -109,7 +112,10 @@ class DayCard extends StatelessWidget {
       DayPhase.gap =>
         gapBetween(profile, current!.number, next!.number) ?? 'Перерыв',
       DayPhase.before => 'Первая пара',
-      DayPhase.after => completeTimes ? 'Учебный день' : 'Без времени звонков',
+      DayPhase.after =>
+        completeTimes
+            ? 'Итог дня · ${pairsText(slots.length)}'
+            : 'Без времени звонков',
       DayPhase.none => 'Без времени звонков',
     };
     final title = clock.phase == DayPhase.after && completeTimes
@@ -144,6 +150,11 @@ class DayCard extends StatelessWidget {
         ? _place(focus)
         : untimedSubject != null
         ? _title(untimedSubject)
+        : folded &&
+              clock.phase == DayPhase.after &&
+              completeTimes &&
+              end != null
+        ? 'Последний звонок в ${fmtMin(end)}'
         : '';
     final dense = availableHeight < scale.scale(560);
     // At large type on a narrow phone, keeping the badge and chevron next
@@ -169,7 +180,7 @@ class DayCard extends StatelessWidget {
                     DayPhase.lesson => Icons.play_arrow_rounded,
                     DayPhase.innerBreak || DayPhase.gap => Icons.pause_rounded,
                     DayPhase.before => Icons.schedule_rounded,
-                    DayPhase.after => Icons.done_rounded,
+                    DayPhase.after => Icons.flag_outlined,
                     DayPhase.none => Icons.calendar_today_outlined,
                   },
                   color: fg,
@@ -228,7 +239,7 @@ class DayCard extends StatelessWidget {
               )
             : Icon(
                 clock.phase == DayPhase.after && completeTimes
-                    ? Icons.done_all_rounded
+                    ? Icons.task_alt_rounded
                     : Icons.calendar_today_outlined,
                 color: tone.bg,
                 size: 24,
@@ -316,14 +327,13 @@ class DayCard extends StatelessWidget {
           );
     final endTime = fmtMin(minute + left);
     final showHours = left > 60;
+    final unitLabel = showHours ? 'ч:мин' : 'мин';
     final hours = left ~/ 60;
     final minutes = showHours ? left % 60 : left;
     final minuteDigits = showHours
         ? minutes.toString().padLeft(2, '0')
         : '$minutes';
-    final durationLabel = showHours
-        ? '$hours:$minuteDigits мин'
-        : '$minutes мин';
+    final clockDigits = showHours ? '$hours:$minuteDigits' : minuteDigits;
     final spokenMinutes = plural(minutes, 'минута', 'минуты', 'минут');
     final spokenDuration = showHours
         ? '${hoursText(hours)} $minutes $spokenMinutes'
@@ -373,7 +383,7 @@ class DayCard extends StatelessWidget {
           vertical: 4,
         ),
         child: Text(
-          'мин',
+          unitLabel,
           style: labelStyle?.copyWith(
             color: Theme.of(context).brightness == Brightness.light
                 ? fg
@@ -401,7 +411,7 @@ class DayCard extends StatelessWidget {
         )..layout();
         final wordWidth = measure.minIntrinsicWidth.ceilToDouble();
         measure
-          ..text = TextSpan(text: 'мин', style: style)
+          ..text = TextSpan(text: unitLabel, style: style)
           ..layout();
         final unitWidth = measure.width.ceilToDouble() + 2 * unitPadding;
         measure.dispose();
@@ -521,10 +531,16 @@ class DayCard extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: _CountdownDigits(
-                  value: showHours ? '$hours:$minuteDigits' : minuteDigits,
-                  style: digits,
-                  compact: dense,
+                child: Transform.translate(
+                  key: const ValueKey('home-timer-visual-offset'),
+                  offset: const Offset(0, -8),
+                  child: CountdownRoll(
+                    value: clockDigits,
+                    minutes: left,
+                    style: digits,
+                    textKey: const ValueKey('home-timer-clock'),
+                    textScaler: dense ? TextScaler.noScaling : null,
+                  ),
                 ),
               ),
             ),
@@ -566,9 +582,12 @@ class DayCard extends StatelessWidget {
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              '$durationLabel $reason',
-              style: tt.labelMedium?.copyWith(color: tone.bg),
+            child: CountdownRoll(
+              value: clockDigits,
+              minutes: left,
+              suffix: ' $unitLabel $reason',
+              textKey: const ValueKey('home-compact-timer-text'),
+              style: tt.labelMedium!.copyWith(color: tone.bg),
             ),
           ),
         ),
@@ -585,6 +604,9 @@ class DayCard extends StatelessWidget {
             // A count is known from the timetable even with missing bells;
             // it is the day's total, never an estimate of remaining lessons.
             value: completed && end != null ? fmtMin(end) : '${slots.length}',
+            detail: completed && bells.isNotEmpty
+                ? 'Начало в ${fmtMin(bells.map((b) => b.start).reduce(math.min))}'
+                : null,
             caption: completed
                 ? 'Последний звонок'
                 : '${plural(slots.length, 'пара', 'пары', 'пар')} в расписании',
@@ -602,8 +624,8 @@ class DayCard extends StatelessWidget {
           ),
         ),
         Text(
-          remaining > 0
-              ? 'ещё ${pairsText(remaining)} · до ${fmtMin(end ?? 0)}'
+          remaining > 0 && completeTimes
+              ? 'ещё ${pairsText(remaining)} · до ${fmtMin(end!)}'
               : completeTimes
               ? pairsText(slots.length)
               : 'Время указано не для всех пар',
@@ -761,13 +783,13 @@ class DayCard extends StatelessWidget {
                       child: reading,
                     ),
                   ),
-                if (end != null) ...[
+                if (end != null && completeTimes) ...[
                   SizedBox(
                     height: constrainedVertically
                         ? JournalLayout.space1
                         : JournalLayout.space2,
                   ),
-                  if (!dense)
+                  if (!dense && !completed)
                     _DayReveal(
                       amount: open,
                       child: Padding(
@@ -799,7 +821,10 @@ class DayCard extends StatelessWidget {
                             ? JournalLayout.space2
                             : JournalLayout.space3,
                       ),
-                      child: expandedMetrics,
+                      child: DayMetricVariant(
+                        expanded: true,
+                        child: expandedMetrics,
+                      ),
                     ),
                   ),
               ],
@@ -820,7 +845,10 @@ class DayCard extends StatelessWidget {
                       padding: const JournalInsets.only(
                         top: JournalLayout.space3,
                       ),
-                      child: foldedMetrics,
+                      child: DayMetricVariant(
+                        expanded: false,
+                        child: foldedMetrics,
+                      ),
                     ),
                   ),
                 if (inLesson && current != null) ...[
@@ -883,77 +911,6 @@ class _DayReveal extends StatelessWidget {
             ),
           ),
         );
-}
-
-/// Меняются только новые цифры, без копии старого счётчика, промежуточных
-/// значений или перелэйаута строки на каждом кадре.
-class _CountdownDigits extends StatefulWidget {
-  const _CountdownDigits({
-    required this.value,
-    required this.style,
-    required this.compact,
-  });
-  final String value;
-  final TextStyle style;
-  final bool compact;
-
-  @override
-  State<_CountdownDigits> createState() => _CountdownDigitsState();
-}
-
-class _CountdownDigitsState extends State<_CountdownDigits>
-    with SingleTickerProviderStateMixin {
-  late final _arrival = AnimationController(vsync: this, value: 1);
-  late final _fade = _arrival.drive(
-    Tween(begin: .84, end: 1.0).chain(CurveTween(curve: Motion.effects)),
-  );
-  late final _slide = _arrival.drive(
-    Tween(
-      begin: const Offset(0, .035),
-      end: Offset.zero,
-    ).chain(CurveTween(curve: Motion.standard)),
-  );
-
-  @override
-  void didUpdateWidget(_CountdownDigits oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final duration = context.motion(Motion.short);
-    if (duration == Duration.zero) {
-      _arrival.value = 1;
-    } else if (oldWidget.value != widget.value) {
-      _arrival.duration = duration;
-      _arrival.forward(from: 0);
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (context.reduceMotion) _arrival.value = 1;
-  }
-
-  @override
-  void dispose() {
-    _arrival.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _fade,
-    child: SlideTransition(
-      position: _slide,
-      child: Transform.translate(
-        offset: const Offset(0, -8),
-        child: Text(
-          widget.value,
-          key: const ValueKey('home-timer-clock'),
-          style: widget.style,
-          textScaler: widget.compact ? TextScaler.noScaling : null,
-        ),
-      ),
-    ),
-  );
 }
 
 class _LessonActions extends StatelessWidget {

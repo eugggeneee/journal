@@ -460,7 +460,11 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
           Flexible(
             fit: compact ? FlexFit.loose : FlexFit.tight,
             child: Text(
-              _teacher.isEmpty ? 'Преподаватели' : _teacher,
+              _loading
+                  ? 'Загрузка…'
+                  : _teacher.isEmpty
+                  ? 'Преподаватели'
+                  : _teacher,
               style: (compact ? context.tt.titleMedium : context.tt.titleLarge)
                   ?.copyWith(fontWeight: JournalType.heading),
               maxLines: compact ? 1 : null,
@@ -595,23 +599,14 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
                             ),
                           ),
                         ],
-                        if (_loading) ...[
-                          SizedBox(height: compact ? 8 : 20),
+                        if (_loading && _total > 1) ...[
+                          SizedBox(height: compact ? 8 : 12),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(4),
                             child: LinearProgressIndicator(
-                              value: _total > 1 ? _completed / _total : null,
-                              minHeight: 6,
-                              semanticsLabel: 'Загрузка расписания',
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _total == 1
-                                ? 'Проверяем расписание…'
-                                : 'Проверено дней: $_completed из $_total',
-                            style: context.tt.bodySmall?.copyWith(
-                              color: cs.onSurfaceVariant,
+                              value: _completed / _total,
+                              minHeight: 4,
+                              semanticsLabel: 'Проверено дней: $_completed из $_total',
                             ),
                           ),
                         ],

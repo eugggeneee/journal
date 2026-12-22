@@ -39,6 +39,7 @@ import 'day_metrics.dart';
 import 'hero_surface.dart';
 import 'rest_hero.dart';
 import 'schedule_status.dart';
+import 'schedule_facts.dart';
 
 part 'home_focus.dart';
 part 'home_schedule.dart';
@@ -141,7 +142,10 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     // При включённом мониторинге запуск и возврат уже обрабатывает
     // ScheduleMonitor. Не дублируем его запрос и не обходим окно Минска.
     if (!force && store.checkSchedule && repo.manualCheck != null) {
-      _st ??= const DayState(DayStatus.error, note: 'Данные на сегодня ещё не получены. Обновите расписание.');
+      _st ??= const DayState(
+        DayStatus.error,
+        note: 'Данные на сегодня ещё не получены. Обновите расписание.',
+      );
       return;
     }
     final st = await repo
@@ -168,7 +172,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                 final calendarDate = _showZone
                     ? '${longDate(now)}\nВремя пар — по Минску'
                     : longDate(now);
-                final date = _latest(StoreScope.of(context))?.schedule?.previousSlots == null
+                final date =
+                    _latest(StoreScope.of(context))?.schedule?.previousSlots ==
+                        null
                     ? calendarDate
                     : '$calendarDate\nРасписание изменилось';
                 return FittedBox(
@@ -538,32 +544,73 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       tone: tone,
       compact: compact,
     );
-    final st = _latest(store);
+    final folded = store.settings.dayCardFolded;
+    Widget foldButton() => IconButton(
+      key: const ValueKey('home-status-fold'),
+      tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
+      style: IconButton.styleFrom(
+        backgroundColor: calm.fg.withValues(alpha: .09),
+        foregroundColor: calm.fg,
+      ),
+      icon: Icon(
+        folded
+            ? Icons.keyboard_double_arrow_down_rounded
+            : Icons.keyboard_double_arrow_up_rounded,
+      ),
+      onPressed: () => store.setDayCardFolded(!folded),
+    );
+    Widget statusSurface({required Widget child, Object? revision}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HeroSurface(
+          revision: revision,
+          compact: folded,
+          tone: calm,
+          header: hdr,
+          footer: showMetrics && !folded
+              ? DayMetricVariant(expanded: true, child: metrics(calm, true))
+              : null,
+          child: child,
+        ),
+        if (showMetrics && folded)
+          Padding(
+            padding: const JournalInsets.fromLTRB(
+              JournalLayout.inset,
+              JournalLayout.space3,
+              JournalLayout.inset,
+              0,
+            ),
+            child: DayMetricVariant(
+              expanded: false,
+              child: metrics(calm, false),
+            ),
+          ),
+      ],
+    );
+    final st = homeScheduleFacts(_latest(store), day, store.settings.group);
     if (st == null) {
       final reduced = context.reduceMotion;
-      return HeroSurface(
-        tone: calm,
-        header: hdr,
-        footer: showMetrics ? metrics(calm, true) : null,
-        child: Semantics(
-          label: 'Загружаем расписание',
-          liveRegion: true,
-          excludeSemantics: true,
-          child: HomeScheduleStatus(
-            state: null,
-            title: 'Загружаем расписание',
-            ink: calm.fg,
-            secondaryInk: calm.fg,
-            markTone: Tone(calm.fg, calm.bg),
-            hero: true,
-            eyebrow: 'Расписание на сегодня',
-            glyph: SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                color: calm.bg,
-                value: reduced ? .25 : null,
-              ),
+      return statusSurface(
+        revision: ('loading', day, folded),
+        child: HomeScheduleStatus(
+          key: const ValueKey('home-today-status'),
+          state: null,
+          trailing: foldButton(),
+          details: folded
+              ? const []
+              : const ['Получаем расписание на сегодня.'],
+          title: 'Загружаем расписание',
+          ink: calm.fg,
+          secondaryInk: calm.fg,
+          markTone: Tone(calm.fg, calm.bg),
+          hero: true,
+          eyebrow: 'Расписание на сегодня',
+          glyph: SizedBox.square(
+            dimension: 24,
+            child: CircularProgressIndicator(
+              strokeWidth: 3,
+              color: calm.bg,
+              value: reduced ? .25 : null,
             ),
           ),
         ),
@@ -589,7 +636,10 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
           card,
           Padding(
             padding: const JournalInsets.fromLTRB(
-              JournalLayout.inset, JournalLayout.space3, JournalLayout.inset, 0,
+              JournalLayout.inset,
+              JournalLayout.space3,
+              JournalLayout.inset,
+              0,
             ),
             child: Text(
               '${st.note} · Сохранённое расписание · ${shortDate(checked)} ${hhmm(checked)} по времени устройства',
@@ -638,21 +688,19 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         true,
       ),
     };
-    return HeroSurface(
-      revision: (day, st.status, st.note, st.reason),
-      tone: calm,
-      header: hdr,
-      footer: showMetrics ? metrics(calm, true) : null,
+    return statusSurface(
+      revision: (day, st.status, st.note, st.reason, folded),
       child: HomeScheduleStatus(
         key: const ValueKey('home-today-status'),
         state: st,
+        trailing: foldButton(),
         hero: true,
         eyebrow: 'Расписание на сегодня',
         ink: calm.fg,
         secondaryInk: calm.fg,
         markTone: Tone(calm.fg, calm.bg),
         title: title,
-        details: [message],
+        details: folded ? const [] : [message],
         action: st.status == DayStatus.noGroup
             ? FilledButton.icon(
                 style: FilledButton.styleFrom(
@@ -661,20 +709,23 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                 ),
                 onPressed: () => showRestDayMarkMenu(context, day),
                 icon: const Icon(Icons.bookmark_add_outlined),
-                label: Text(store.markFor(day, 0) == null
-                    ? 'Добавить пометку' : 'Изменить пометку'),
+                label: Text(
+                  store.markFor(day, 0) == null
+                      ? 'Добавить пометку'
+                      : 'Изменить пометку',
+                ),
               )
             : retry
-                ? FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: calm.fg,
-                      foregroundColor: calm.bg,
-                    ),
-                    onPressed: () => _load(force: true),
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Повторить'),
-                  )
-                : null,
+            ? FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: calm.fg,
+                  foregroundColor: calm.bg,
+                ),
+                onPressed: () => _load(force: true),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Повторить'),
+              )
+            : null,
       ),
     );
   }
@@ -767,7 +818,10 @@ class _Recent extends StatelessWidget {
         header: const SectionHeader('Отметки', top: 0),
         children: [
           JournalRow(
-            padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const JournalInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
             leading: IconBox(icon: Icons.add_rounded),
             title: 'Добавьте первую отметку',
             subtitle: 'Приложение посчитает средний балл по каждому предмету',
@@ -795,9 +849,11 @@ class _Recent extends StatelessWidget {
           SegmentCard(
             index: i,
             count: shown.length,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => SubjectPage(subject: shown[i].subject),
-            )),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SubjectPage(subject: shown[i].subject),
+              ),
+            ),
             child: JournalRow(
               padding: const JournalInsets.symmetric(
                 horizontal: 12,
@@ -972,20 +1028,33 @@ class _TasksBlock extends StatelessWidget {
         trailingColor: trailingColor,
         onTap: store.tasks.isEmpty ? null : () => _openAll(context),
       ),
-      footer: open.length <= shown.length ? null : Text(
-        'и ещё ${open.length - shown.length}',
-        style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-      ),
+      footer: open.length <= shown.length
+          ? null
+          : Text(
+              'и ещё ${open.length - shown.length}',
+              style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
       children: [
         if (shown.isEmpty)
           JournalRow(
-            padding: const JournalInsets.symmetric(horizontal: 12, vertical: 10),
-            leading: IconBox(icon: store.tasks.isEmpty
-                ? Icons.add_task_rounded : Icons.task_alt_rounded),
-            title: store.tasks.isEmpty ? 'Добавьте первое задание' : 'Всё сделано',
+            padding: const JournalInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
+            leading: IconBox(
+              icon: store.tasks.isEmpty
+                  ? Icons.add_task_rounded
+                  : Icons.task_alt_rounded,
+            ),
+            title: store.tasks.isEmpty
+                ? 'Добавьте первое задание'
+                : 'Всё сделано',
             subtitle: store.tasks.isEmpty
-                ? 'Домашнее задание и заметки со сроком' : 'Невыполненных заданий нет',
-            onTap: () => store.tasks.isEmpty ? showTaskSheet(context) : _openAll(context),
+                ? 'Домашнее задание и заметки со сроком'
+                : 'Невыполненных заданий нет',
+            onTap: () => store.tasks.isEmpty
+                ? showTaskSheet(context)
+                : _openAll(context),
           ),
         for (var i = 0; i < shown.length; i++)
           SegmentCard(

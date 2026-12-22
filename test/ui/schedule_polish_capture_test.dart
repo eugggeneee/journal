@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -59,43 +60,47 @@ const subjects = [
 ];
 
 class _TeacherFixture extends ScheduleService {
+  Completer<void>? hold;
   @override
-  Future<FetchResult> download(DateTime date) async => FetchResult(
-    FetchStatus.ok,
-    page: ParsedPage(
-      rows: [
-        const ParsedRow(
-          '6312',
-          1,
-          LessonEntry(
-            subject: 'Финансовая грамотность',
-            room: '205',
-            teacher: 'А. А. Примерова',
+  Future<FetchResult> download(DateTime date) async {
+    if (hold case final gate?) await gate.future;
+    return FetchResult(
+      FetchStatus.ok,
+      page: ParsedPage(
+        rows: [
+          const ParsedRow(
+            '6312',
+            1,
+            LessonEntry(
+              subject: 'Финансовая грамотность',
+              room: '205',
+              teacher: 'А. А. Примерова',
+            ),
           ),
-        ),
-        const ParsedRow(
-          '6314',
-          2,
-          LessonEntry(
-            subject: 'Основы экономики',
-            room: '301',
-            teacher: 'А. А. Примерова',
+          const ParsedRow(
+            '6314',
+            2,
+            LessonEntry(
+              subject: 'Основы экономики',
+              room: '301',
+              teacher: 'А. А. Примерова',
+            ),
           ),
-        ),
-        const ParsedRow(
-          '6312',
-          3,
-          LessonEntry(
-            subject: 'Правоведение',
-            room: '104',
-            teacher: 'В. А. Примеров',
+          const ParsedRow(
+            '6312',
+            3,
+            LessonEntry(
+              subject: 'Правоведение',
+              room: '104',
+              teacher: 'В. А. Примеров',
+            ),
           ),
-        ),
-      ],
-      headerDates: {},
-      hasText: true,
-    ),
-  );
+        ],
+        headerDates: {},
+        hasText: true,
+      ),
+    );
+  }
 }
 
 class _FixtureRepo extends ScheduleRepo {
@@ -247,16 +252,36 @@ void main() {
         await capture('menu');
         await tester.tap(find.text('Показать неделю'));
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('weekly-horizontal-grid')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('weekly-agenda')), findsOneWidget);
         await capture('week');
+        final cell = find.byKey(const ValueKey('week-lesson-2026-12-22-2'));
+        await tester.ensureVisible(cell);
+        await tester.tap(cell);
+        await tester.pumpAndSettle();
+        expect(find.byType(LessonDetails), findsOneWidget);
+        await capture('week-detail');
+        Navigator.of(tester.element(find.byType(LessonDetails))).pop();
+        await tester.pumpAndSettle();
+
         await tester.tap(find.byKey(const ValueKey('open-teacher-schedule')));
         await tester.pumpAndSettle();
         expect(find.text('А. А. Примерова'), findsOneWidget);
         expect(find.text('Основы экономики'), findsOneWidget);
         await capture('teacher');
+        final source = repo.service as _TeacherFixture;
+        final gate = source.hold = Completer<void>();
+        await tester.tap(find.byTooltip('Обновить'));
+        await tester.pump(const Duration(milliseconds: 220));
+        expect(find.widgetWithText(FilledButton, 'Загрузка…'), findsOneWidget);
+        expect(find.text('Основы экономики'), findsOneWidget);
+        await capture('teacher-loading');
+        source.hold = null;
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(FilledButton, 'А. А. Примерова'),
+          findsOneWidget,
+        );
         await tester.tap(find.byKey(const ValueKey('teacher-picker')));
         await tester.pumpAndSettle();
         expect(find.text('В. А. Примеров'), findsOneWidget);

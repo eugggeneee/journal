@@ -1,0 +1,233 @@
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/rendering.dart'
+    show RenderParagraph, RenderRepaintBoundary;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/ui/home/countdown_roll.dart';
+import 'package:journal/ui/kit/animation/motion.dart';
+import 'package:material_ui/material_ui.dart';
+
+const txt = ValueKey('counter-value'), frame = ValueKey('counter-frame');
+const face = TextStyle(
+  fontFamily: 'JournalTimerDigits',
+  fontSize: 64,
+  height: 1,
+  letterSpacing: -1,
+  color: Colors.white,
+  fontFeatures: [FontFeature.tabularFigures()],
+);
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    final f = FontLoader('JournalTimerDigits')
+      ..addFont(rootBundle.load('assets/fonts/JournalTimerDigits-Regular.ttf'));
+    await f.load();
+  });
+  Future<void> mount(
+    WidgetTester t,
+    String value,
+    int minutes, {
+    bool reduced = false,
+    String suffix = '',
+    bool plain = false,
+    double scale = 1,
+  }) => t.pumpWidget(
+    MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(
+          disableAnimations: reduced,
+          textScaler: TextScaler.linear(scale),
+        ),
+        child: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: frame,
+              child: plain
+                  ? Text(value + suffix, key: txt, style: face)
+                  : CountdownRoll(
+                      value: value,
+                      minutes: minutes,
+                      suffix: suffix,
+                      textKey: txt,
+                      style: face,
+                    ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  Future<({int w, int h, Uint8List px})> image(WidgetTester t) async =>
+      (await t.runAsync(() async {
+        final im = await t
+            .renderObject<RenderRepaintBoundary>(find.byKey(frame))
+            .toImage(pixelRatio: 1);
+        try {
+          return (
+            w: im.width,
+            h: im.height,
+            px: (await im.toByteData())!.buffer.asUint8List(),
+          );
+        } finally {
+          im.dispose();
+        }
+      }))!;
+  List<int> area(({int w, int h, Uint8List px}) shot, int l, int r) => [
+    for (var y = 0; y < shot.h; y++)
+      ...shot.px.sublist(4 * (y * shot.w + l), 4 * (y * shot.w + r)),
+  ];
+  testWidgets(
+    'все десять цифр прокручиваются отдельно; двоеточие, часы, десятки и подпись попиксельно неподвижны',
+    (t) async {
+      const suffix = ' мин';
+      final semantics = t.ensureSemantics();
+      for (var n = 9; n >= 0; n--) {
+        final nw = (n + 9) % 10;
+        final a = '1:2$n', b = '1:2$nw';
+        await mount(t, a, 80 + n, suffix: suffix);
+        await t.pumpAndSettle();
+        final still = await image(t);
+        final box = t
+            .renderObject<RenderParagraph>(find.byKey(txt))
+            .getBoxesForSelection(
+              const TextSelection(baseOffset: 3, extentOffset: 4),
+            )
+            .single
+            .toRect();
+        await mount(t, b, 79 + n, suffix: suffix);
+        final start = await image(t);
+        expect(
+          listEquals(start.px, still.px),
+          isTrue,
+          reason: 'entering reel must start at the resting glyph for $a',
+        );
+        await t.pump(const Duration(milliseconds: 90));
+        final mid = await image(t);
+        expect(find.bySemanticsLabel('$b$suffix'), findsOneWidget);
+        expect(find.bySemanticsLabel('$a$suffix'), findsNothing);
+        expect(still.w, mid.w);
+        expect(still.h, mid.h);
+        expect(
+          area(still, 0, box.left.floor() - 1),
+          area(mid, 0, box.left.floor() - 1),
+        );
+        expect(
+          area(still, box.right.ceil() + 1, still.w),
+          area(mid, box.right.ceil() + 1, mid.w),
+        );
+        expect(listEquals(still.px, mid.px), isFalse);
+        await t.pumpAndSettle();
+        final end = await image(t);
+        expect(listEquals(mid.px, end.px), isFalse);
+        await mount(t, b, 79 + n, suffix: suffix, plain: true);
+        final control = await image(t);
+        expect(end.px, control.px);
+        expect(t.hasRunningAnimations, isFalse);
+      }
+      semantics.dispose();
+    },
+  );
+  testWidgets(
+    'прерванное колесо сохраняет текущий кадр; обратный отсчёт и новый интервал вращаются в противоположные стороны',
+    (t) async {
+      Future<int> outgoingShift(String from, String to, int n, int m) async {
+        await mount(t, from, n);
+        await t.pumpAndSettle();
+        final old = await image(t);
+        await mount(t, to, m);
+        await t.pump(const Duration(milliseconds: 72));
+        final now = await image(t);
+        var best = 0;
+        var min = double.infinity;
+        for (var d = -now.h ~/ 2; d <= now.h ~/ 2; d++) {
+          var err = 0.0, weight = 0;
+          for (var y = 3; y < old.h - 3; y++) {
+            if (y + d < 0 || y + d >= now.h) continue;
+            for (var x = 0; x < old.w; x++) {
+              final a = old.px[4 * (y * old.w + x) + 3];
+              if (a < 50) continue;
+              err += (a - now.px[4 * ((y + d) * now.w + x) + 3]).abs();
+              weight++;
+            }
+          }
+          if (weight > 20 && err / weight < min) {
+            min = err / weight;
+            best = d;
+          }
+        }
+        return best;
+      }
+
+      expect(await outgoingShift('8', '7', 8, 7), lessThan(0));
+      final inFlight = await image(t);
+      final ink = [
+        for (var i = 3; i < inFlight.px.length; i += 4) inFlight.px[i],
+      ];
+      expect(
+        ink.reduce((a, b) => a > b ? a : b),
+        inInclusiveRange(40, 254),
+        reason: 'flight must optically fade the glyphs instead of passing fully opaque behind a cover',
+      );
+      await mount(t, '6', 6);
+      final retarget = await image(t);
+      expect(
+        listEquals(retarget.px, inFlight.px),
+        isTrue,
+        reason: 'the same virtual time must produce the same frame at retarget',
+      );
+      expect(await outgoingShift('7', '8', 7, 8), greaterThan(0));
+      await t.pumpAndSettle();
+      expect(t.hasRunningAnimations, isFalse);
+    },
+  );
+  testWidgets(
+    '61↔60, 10↔9: финальная ширина сразу, без сдвига окружения по кадрам и без лишних значений',
+    (t) async {
+      for (final scale in [1.0, 2.0]) {
+        for (final (a, b, aa, bb) in [
+          ('1:01', '60', 61, 60),
+          ('60', '1:01', 60, 61),
+          ('10', '9', 10, 9),
+          ('9', '10', 9, 10),
+        ]) {
+          await mount(t, a, aa, scale: scale);
+          await t.pumpAndSettle();
+          await mount(t, b, bb, scale: scale);
+          final rect = t.getRect(find.byKey(frame));
+          for (var i = 0; i < 25; i++) {
+            await t.pump(const Duration(milliseconds: 18));
+            expect(t.getRect(find.byKey(frame)), rect);
+            expect(t.widget<Text>(find.byKey(txt)).data, b);
+          }
+          final finalShot = await image(t);
+          await mount(t, b, bb, scale: scale, plain: true);
+          expect((await image(t)).px, finalShot.px);
+        }
+      }
+    },
+  );
+  testWidgets(
+    'сокращённое движение, отключение в процессе и спокойный режим не оставляют фоновых тиков',
+    (t) async {
+      await mount(t, '18', 18);
+      await mount(t, '17', 17);
+      await t.pump(const Duration(milliseconds: 50));
+      await mount(t, '17', 17, reduced: true);
+      expect(t.hasRunningAnimations, isFalse);
+      final still = await image(t);
+      await t.pump(const Duration(milliseconds: 100));
+      expect((await image(t)).px, still.px);
+      await mount(t, '16', 16, reduced: true);
+      expect(t.hasRunningAnimations, isFalse);
+      Motion.level = 1;
+      addTearDown(() => Motion.level = 0);
+      await mount(t, '18', 18);
+      await mount(t, '17', 17);
+      await t.pump(const Duration(milliseconds: 200));
+      expect(t.hasRunningAnimations, isFalse);
+      await t.pumpWidget(const SizedBox.shrink());
+      expect(t.hasRunningAnimations, isFalse);
+    },
+  );
+}

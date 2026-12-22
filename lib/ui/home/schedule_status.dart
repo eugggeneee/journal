@@ -19,6 +19,7 @@ class HomeScheduleStatus extends StatelessWidget {
     this.details = const [],
     this.action,
     this.glyph,
+    this.trailing,
     this.hero = false,
   });
 
@@ -28,7 +29,7 @@ class HomeScheduleStatus extends StatelessWidget {
   final List<String> details;
   final Color ink, secondaryInk;
   final Tone markTone;
-  final Widget? action, glyph;
+  final Widget? action, glyph, trailing;
   final bool hero;
 
   @override
@@ -70,6 +71,10 @@ class HomeScheduleStatus extends StatelessWidget {
         ? null
         : Text(eyebrow!, style: type.labelLarge?.copyWith(color: secondaryInk));
     final heading = Semantics(
+      container: true,
+      label: title,
+      excludeSemantics: true,
+      liveRegion: state == null,
       header: true,
       child: Text(
         title,
@@ -105,6 +110,10 @@ class HomeScheduleStatus extends StatelessWidget {
                     badge,
                     const SizedBox(width: JournalLayout.space3),
                     Expanded(child: titleBlock),
+                    if (trailing != null) ...[
+                      const SizedBox(width: JournalLayout.space2),
+                      trailing!,
+                    ],
                   ],
                 )
               else ...[
@@ -114,7 +123,9 @@ class HomeScheduleStatus extends StatelessWidget {
                     if (label != null) ...[
                       const SizedBox(width: JournalLayout.space3),
                       Expanded(child: label),
-                    ],
+                    ] else
+                      const Spacer(),
+                    if (trailing != null) trailing!,
                   ],
                 ),
                 const SizedBox(height: JournalLayout.space2),

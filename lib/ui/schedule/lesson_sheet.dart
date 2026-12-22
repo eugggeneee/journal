@@ -202,7 +202,10 @@ class _LessonDetailsState extends State<LessonDetails> {
       return host;
     }
 
+    // A subgroup title is real schedule data and can span many lines. Keep
+    // every subject readable without reserving the whole sheet for its heading.
     return SheetScaffold(
+      scrollHeader: true,
       title: slot.subjects.join(' / '),
       subtitle: '${slot.number} пара · ${dayCaption(date)}',
       leading: const CookieIcon(icon: Icons.menu_book_outlined, size: 48),

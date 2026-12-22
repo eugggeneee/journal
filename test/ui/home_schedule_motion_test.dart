@@ -267,14 +267,7 @@ void main() {
       time.value = DateTime(2026, 11, 18, 10, 11);
       await tester.pump();
       expect(tester.widget<Text>(clock).data, '1:09');
-      final fade = find.ancestor(
-        of: clock,
-        matching: find.byType(FadeTransition),
-      );
-      expect(
-        tester.widget<FadeTransition>(fade.first).opacity.value,
-        reduce ? 1 : lessThan(1),
-      );
+      expect(tester.hasRunningAnimations, !reduce);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Свернуть карточку'));
       await tester.pump();

@@ -159,12 +159,7 @@ void main() {
         expect(style.fontFamily, 'JournalTimerDigits');
         final translation = tester
             .widget<Transform>(
-              find.ancestor(
-                of: digits,
-                matching: find.byWidgetPredicate(
-                  (widget) => widget is Transform && widget.child is Text,
-                ),
-              ),
+              find.byKey(const ValueKey('home-timer-visual-offset')),
             )
             .transform
             .getTranslation();

@@ -169,7 +169,8 @@ void main() {
       await pumpPage(tester, settle: false);
       await tester.pump();
       expect(service.dates, [studyDay()]);
-      expect(find.text('Проверяем расписание…'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Загрузка…'), findsOneWidget);
+      expect(find.text('Проверяем расписание…'), findsNothing);
       service.waiting.single.complete();
       await tester.pumpAndSettle();
       expect(find.text('Предмет Альфа'), findsOneWidget);
@@ -204,6 +205,8 @@ void main() {
         hasLength(3),
       ); // today is already cached, not re-requested
       expect(service.maximumActive, 2);
+      expect(find.widgetWithText(FilledButton, 'Загрузка…'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Альфа А. А.'), findsNothing);
       expect(
         find.text('Предмет Альфа'),
         findsOneWidget,
@@ -228,6 +231,8 @@ void main() {
         hasLength(4),
       ); // stale worker did not launch more dates
       expect(service.active, 0);
+      expect(find.widgetWithText(FilledButton, 'Альфа А. А.'), findsOneWidget);
+      expect(find.text('Загрузка…'), findsNothing);
       expect(find.text('Предмет Альфа'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -309,6 +314,8 @@ void main() {
     repo = ScheduleRepo(store, service: _EmptyTeacherService());
     await pumpPage(tester);
     expect(find.text('Расписание не опубликовано'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Преподаватели'), findsOneWidget);
+    expect(find.text('Загрузка…'), findsNothing);
     expect(find.text('Выберите преподавателя'), findsNothing);
     expect(
       tester

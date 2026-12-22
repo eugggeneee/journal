@@ -118,12 +118,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Widget hero(DateTime time, {double viewportHeight = 812}) => DayCard(
+  Widget hero(DateTime time, {double viewportHeight = 812, BellProfile bells = profile}) => DayCard(
     viewportHeight: viewportHeight,
     metrics: (tone, compact) => DayMetrics(store: store, onTab: (_) {}, tone: tone, compact: compact),
     now: time,
     slots: slots,
-    profile: profile,
+    profile: bells,
     store: store,
     header: (fg, _) => Text('Среда, 18 ноября', style: TextStyle(color: fg)),
     onOpenDay: () {},
@@ -372,10 +372,11 @@ void main() {
     tester,
   ) async {
     for (final (left, visual, spoken) in [
-      (121, '2:01 мин', '2 часа 1 минута'),
-      (120, '2:00 мин', '2 часа 0 минут'),
-      (119, '1:59 мин', '1 час 59 минут'),
-      (61, '1:01 мин', '1 час 1 минута'),
+      (130, '2:10 ч:мин', '2 часа 10 минут'),
+      (121, '2:01 ч:мин', '2 часа 1 минута'),
+      (120, '2:00 ч:мин', '2 часа 0 минут'),
+      (119, '1:59 ч:мин', '1 час 59 минут'),
+      (61, '1:01 ч:мин', '1 час 1 минута'),
       (60, '60', '60 минут'),
       (59, '59', '59 минут'),
       (10, '10', '10 минут'),
@@ -408,7 +409,7 @@ void main() {
         expect(tester.widget<Text>(digits).data,
             left > 60 ? visual.split(' ').first : '$left');
         expect(tester.widget<Text>(digits).style!.fontFamily, 'JournalTimerDigits');
-        expect(find.descendant(of: minBadge, matching: find.text('мин')), findsOneWidget);
+        expect(find.descendant(of: minBadge, matching: find.text(left > 60 ? 'ч:мин' : 'мин')), findsOneWidget);
         expect(find.descendant(of: caption, matching: minBadge), findsOneWidget);
         expect(find.descendant(of: caption, matching: find.text('до начала')), findsOneWidget);
         expect(tester.getRect(digits).right, lessThan(tester.getRect(minBadge).left));
@@ -447,7 +448,7 @@ void main() {
         await screen(tester, hero(time), palette: palette.id, brightness: brightness);
         for (final (fillKey, textFinder) in [
           ('home-timer-caption', find.byKey(const ValueKey('home-timer-reason'))),
-          ('home-timer-minute-unit', find.text('мин')),
+          ('home-timer-minute-unit', find.text('ч:мин')),
         ]) {
           final badge = find.byKey(ValueKey(fillKey));
           final box = tester.widget<DecoratedBox>(badge).decoration as BoxDecoration;
@@ -489,7 +490,13 @@ void main() {
       tester.view.padding = FakeViewPadding(top: top);
       await screen(
         tester,
-        hero(now, viewportHeight: height - bottom),
+        hero(
+          now,
+          viewportHeight: height - bottom,
+          // A complete schedule has a visible day-progress rail. The
+          // unrelated partial-profile cases keep testing its absence.
+          bells: profile.withSlot(4, const BellSlot(start: 860, end: 920)),
+        ),
         width: width,
         height: height,
         scale: scale,
@@ -837,18 +844,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Показать неделю'));
     await tester.pumpAndSettle();
-    final grid = find.byKey(const ValueKey('weekly-horizontal-grid'));
+    final grid = find.byKey(const ValueKey('weekly-agenda'));
     expect(grid, findsOneWidget);
     expect(
       find.ancestor(of: grid, matching: find.byType(JournalGroupRow)),
       findsNothing,
       reason: 'Cards belong to individual lessons, not the week viewport.',
     );
-    final horizontal = tester.widget<SingleChildScrollView>(grid).controller!;
-    expect(horizontal.position.maxScrollExtent, greaterThan(0));
-    await tester.drag(grid, const Offset(-300, 0));
+    final vertical = tester.widget<SingleChildScrollView>(grid);
+    expect(vertical.scrollDirection, Axis.vertical);
+    expect(vertical.controller!.position.maxScrollExtent, greaterThan(0));
+    await tester.drag(grid, const Offset(0, -180));
     await tester.pumpAndSettle();
-    expect(horizontal.offset, greaterThan(0));
+    expect(vertical.controller!.offset, greaterThan(0));
     tester.view.physicalSize = const Size(900, 812);
     await tester.pumpAndSettle();
     expect(find.byType(WeekView), findsOneWidget);
@@ -879,19 +887,19 @@ void main() {
     final sunday = DateTime(2031, 3, 9);
     DateTime? opened;
     await screen(tester, WeekView(refresh: 0, selected: sunday, onShift: (_) {}, onOpenDay: (day) => opened = day),
-        width: 360, scroll: false);
-    final grid = find.byKey(const ValueKey('weekly-horizontal-grid'));
+        width: 360, height: 380, scroll: false);
+    final grid = find.byKey(const ValueKey('weekly-agenda'));
     final scroll = tester.widget<SingleChildScrollView>(grid).controller!;
     expect(scroll.offset, greaterThan(0));
-    final day = find.bySemanticsLabel(longDate(sunday)).hitTestable();
+    final day = find.byKey(ValueKey('week-date-${ymd(sunday)}')).hitTestable();
     expect(day, findsOneWidget);
-    expect(tester.getSize(day).width, greaterThanOrEqualTo(150));
+    expect(tester.getSize(day).width, greaterThanOrEqualTo(48));
     await tester.tap(day);
     expect(opened, sunday);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('минутный тик двигает маркер без перестройки пар до границы', (tester) async {
+  testWidgets('минутный тик ленты не перестраивает пары до фактической границы', (tester) async {
     final monday = DateTime(2031, 3, 3);
     store.setBellProfile(kBellSat, const BellProfile(slots: {2: BellSlot(start: 600, end: 710)}));
     await screen(tester, WeekView(refresh: 0, selected: monday, onShift: (_) {}, onOpenDay: (_) {}),
@@ -900,10 +908,10 @@ void main() {
     Future<void> tick(int minute) async {
       state.onVisibleClock(minskInstant(monday, minute), resumed: false);
       await tester.pump();
-      expect(tester.widget<CalendarBand>(find.byType(CalendarBand)).minute, minute);
+
     }
     await tick(700);
-    final events = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_WeekEvent');
+    final events = find.byWidgetPredicate((w) => w.runtimeType.toString() == '_AgendaLesson');
     final before = events.evaluate().map((e) => e.widget).toList();
     expect(before, isNotEmpty);
     await tick(701);
@@ -918,7 +926,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('в недельной сетке время общее для разных профилей звонков', (tester) async {
+  testWidgets('лента показывает время собственной даты и сохраняет действия пары и дня', (tester) async {
     final monday = DateTime(2031, 3, 3);
     store.setBellProfile(kBellWeek, const BellProfile(slots: {1: BellSlot(start: 480, end: 540)}));
     store.setBellProfile(kBellSat, const BellProfile(slots: {1: BellSlot(start: 540, end: 600)}));
@@ -945,11 +953,18 @@ void main() {
       width: 960,
       scroll: false,
     );
-    Rect event(String name) => tester.getRect(find.ancestor(of: find.text(name), matching: find.byType(InkWell)).first);
-    expect(event('Курс 0').top, event('Курс 1').top);
-    final hour = tester.getTopLeft(find.text('09:00')).dy - tester.getTopLeft(find.text('08:00')).dy;
-    expect(event('Курс 5').top - event('Курс 0').top, closeTo(hour, .01));
+    final monCell=find.byKey(ValueKey('week-lesson-${ymd(monday)}-1'));
+    expect(find.descendant(of:monCell,matching:find.text('08:00')),findsOneWidget);
     expect(find.text('Практика'), findsOneWidget);
+    final sat=addDays(monday,5);
+    final toggle=find.byKey(ValueKey('week-toggle-${ymd(sat)}'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    final satCell=find.byKey(ValueKey('week-lesson-${ymd(sat)}-1'));
+    await tester.ensureVisible(satCell);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of:satCell,matching:find.text('09:00')),findsOneWidget);
     final semantics = tester.ensureSemantics();
     final eventNode = tester.getSemantics(find.bySemanticsLabel(RegExp(r'1 пара, Курс 5,')));
     expect(eventNode.getSemanticsData().hasAction(ui.SemanticsAction.tap), isTrue);

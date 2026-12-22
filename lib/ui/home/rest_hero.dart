@@ -11,6 +11,7 @@ import '../kit/foundation/journal_theme.dart';
 import '../schedule/marks.dart';
 import 'hero_surface.dart';
 import 'hero_reading.dart';
+import 'day_metrics.dart';
 
 /// Выходной использует тот же герой, что и учебный день на главной.
 /// Следующий день и итоги недели остаются доступны под основной карточкой.
@@ -195,13 +196,11 @@ class HomeRestHero extends StatelessWidget {
               SizedBox(
                 height: folded ? JournalLayout.space2 : JournalLayout.space3,
               ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: _DayNoteAction(
-                  tone: tone,
-                  editing: store.markFor(date, 0) != null,
-                  onPressed: () => showRestDayMarkMenu(context, date),
-                ),
+              _DayNoteAction(
+                tone: tone,
+                joinedToMetrics: !folded && metrics != null,
+                editing: store.markFor(date, 0) != null,
+                onPressed: () => showRestDayMarkMenu(context, date),
               ),
             ],
           ),
@@ -266,81 +265,103 @@ class HomeRestHero extends StatelessWidget {
   }
 }
 
-/// A secondary action on the hero itself. The expressive leading inset is
-/// decorative, not a second hit target: keyboard and assistive actions stay
-/// on the native Material button.
+/// A solid native Material action aligned with the metrics strip, not a
+/// floating pill. Flutter owns the inkwell, focus, state layers and semantics.
 class _DayNoteAction extends StatelessWidget {
   const _DayNoteAction({
     required this.tone,
+    required this.joinedToMetrics,
     required this.editing,
     required this.onPressed,
   });
   final Tone tone;
-  final bool editing;
+  final bool joinedToMetrics, editing;
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final fill = Color.alphaBlend(tone.fg.withValues(alpha: .13), tone.bg);
-    final a = tone.fg.computeLuminance(), b = fill.computeLuminance();
-    final contrast = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
-    final ink = contrast >= 4.5 ? tone.fg : onColorFor(fill);
-    const restShape = RoundedRectangleBorder(
-      borderRadius: BorderRadiusDirectional.only(
-        topStart: Radius.circular(14),
-        bottomStart: Radius.circular(8),
-        topEnd: Radius.circular(24),
-        bottomEnd: Radius.circular(24),
-      ),
-    );
-    const pressedShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
-    );
-    return FilledButton.tonalIcon(
-      key: const ValueKey('home-rest-note-action'),
-      style:
-          FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
-            visualDensity: VisualDensity.standard,
-            backgroundColor: fill,
-            foregroundColor: ink,
-            padding: const EdgeInsetsDirectional.fromSTEB(8, 7, 16, 7),
-            textStyle: context.tt.labelLarge?.copyWith(
-              fontWeight: JournalType.emphasis,
-            ),
-          ).copyWith(
-            shape: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.pressed)
-                  ? pressedShape
-                  : restShape,
-            ),
-            side: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.focused)
-                  ? BorderSide(color: ink, width: 2)
-                  : BorderSide.none,
-            ),
-          ),
-      onPressed: onPressed,
-      icon: ExcludeSemantics(
-        child: SizedBox.square(
-          dimension: 30,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              shape: expressiveShape(JournalShape.squircle),
-              color: ink,
-            ),
-            child: Icon(
-              editing ? Icons.edit_note_rounded : Icons.bookmark_add_outlined,
-              size: 19,
-              color: fill,
-            ),
-          ),
+  Widget build(BuildContext context) => FilledButton.icon(
+    key: const ValueKey('home-rest-note-action'),
+    style: FilledButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      visualDensity: VisualDensity.standard,
+      tapTargetSize: MaterialTapTargetSize.padded,
+      foregroundColor: tone.bg,
+      backgroundColor: tone.fg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: const Radius.circular(24),
+          bottom: Radius.circular(joinedToMetrics ? 10 : 24),
         ),
       ),
-      label: Text(editing ? 'Изменить пометку' : 'Добавить пометку'),
-    );
-  }
+      padding: const JournalInsets.symmetric(horizontal: 16, vertical: 10),
+      backgroundBuilder: (context, _, content) => LayoutBuilder(
+        builder: (context, box) {
+          // Leave the native icon and scalable label on the original solid ink.
+          // In a narrow accessibility layout the decorative band can disappear.
+          final measure = TextPainter(
+            text: TextSpan(
+              text: editing ? 'Изменить пометку' : 'Добавить пометку',
+              style:
+                  Theme.of(context).filledButtonTheme.style?.textStyle
+                      ?.resolve({}) ??
+                  context.tt.labelLarge,
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.maybeLocaleOf(context),
+          )..layout();
+          // 20-dp glyph, an 8-dp native gap and 16-dp breathing room.
+          final width = ((box.maxWidth - measure.width - 28) / 2 - 16)
+              .clamp(0.0, 52.0)
+              .toDouble();
+          measure.dispose();
+          return Stack(
+            fit: StackFit.passthrough,
+            children: [
+              if (width > 0)
+                PositionedDirectional(
+                  end: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: width,
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: ClipRect(
+                        key: const ValueKey('home-note-ornament-clip'),
+                        child: Stack(
+                          children: [
+                            PositionedDirectional(
+                              end: -11,
+                              bottom: -13,
+                              width: 61,
+                              height: 52,
+                              child: CustomPaint(
+                                key: const ValueKey('home-note-background-art'),
+                                painter: HomeMetricDetail(
+                                  1,
+                                  tone.bg.withValues(alpha: .13),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (content != null) content,
+            ],
+          );
+        },
+      ),
+    ),
+    onPressed: onPressed,
+    icon: Icon(
+      editing ? Icons.edit_note_rounded : Icons.bookmark_add_outlined,
+      size: 20,
+    ),
+    label: Text(editing ? 'Изменить пометку' : 'Добавить пометку'),
+  );
 }
 
 class _RecapTile extends StatelessWidget {

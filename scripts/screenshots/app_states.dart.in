@@ -142,7 +142,7 @@ Future<void> _gradeCalculator(
         if (m == 61) {
           store.setDayCardFolded(true);
           await settle();
-          await checkShot('home-countdown-folded-61', find.text('1:01 мин до начала'));
+          await checkShot('home-countdown-folded-61', find.text('1:01 ч:мин до начала'));
           store.setDayCardFolded(false);
         }
       }

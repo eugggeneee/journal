@@ -10,6 +10,21 @@ import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../tasks/tasks_page.dart';
 
+/// The two sides of the fold coexist during the transition. Keep each
+/// strip's layout stable until its own reveal completes.
+class DayMetricVariant extends InheritedWidget {
+  const DayMetricVariant({
+    super.key,
+    required this.expanded,
+    required super.child,
+  });
+  final bool expanded;
+  static bool? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DayMetricVariant>()?.expanded;
+  @override
+  bool updateShouldNotify(DayMetricVariant old) => old.expanded != expanded;
+}
+
 class DayMetrics extends StatelessWidget {
   const DayMetrics({
     super.key,
@@ -26,11 +41,11 @@ class DayMetrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final avg = GradeBalance.of(store.grades).average;
-    final hours = monthUnexcusedHours(store.absences, today());
+    final day = today();
+    final nextDay = addDays(day, 1);
+    final hours = monthUnexcusedHours(store.absences, day);
     final open = store.openTasks;
-    final tomorrow = open
-        .where((t) => sameDay(t.due, addDays(today(), 1)))
-        .length;
+    final tomorrow = open.where((t) => sameDay(t.due, nextDay)).length;
     final items = <(String, String, String, VoidCallback)>[
       (
         'Средний балл',
@@ -61,6 +76,17 @@ class DayMetrics extends StatelessWidget {
     );
 
     final scaler = MediaQuery.textScalerOf(context);
+    final expanded =
+        DayMetricVariant.of(context) ?? !store.settings.dayCardFolded;
+    if (!expanded && !compact) {
+      return _FoldedMetrics(
+        items: items,
+        amounts: [avg ?? 0, hours.toDouble(), open.length.toDouble()],
+        weights: weights,
+        valueColor: valueColor,
+        corner: corner,
+      );
+    }
     Widget line(String text, TextStyle? style, {Key? key}) => SizedBox(
       key: key,
       // Reserve the same row height in every tile, even when one label
@@ -113,7 +139,7 @@ class DayMetrics extends StatelessWidget {
                                 width: 61,
                                 height: 52,
                                 child: CustomPaint(
-                                  painter: _MetricDetail(
+                                  painter: HomeMetricDetail(
                                     i,
                                     cs.primary.withValues(alpha: .13),
                                   ),
@@ -189,8 +215,271 @@ class DayMetrics extends StatelessWidget {
   }
 }
 
-class _MetricDetail extends CustomPainter {
-  const _MetricDetail(this.index, this.color);
+/// Three editorial readouts share one silhouette. The value comes first;
+/// the tiny diagrams are paint-only companions, never extra controls.
+class _FoldedMetrics extends StatelessWidget {
+  const _FoldedMetrics({
+    required this.items,
+    required this.amounts,
+    required this.weights,
+    required this.valueColor,
+    required this.corner,
+  });
+  final List<(String, String, String, VoidCallback)> items;
+  final List<double> amounts, weights;
+  final Color valueColor;
+  final Radius corner;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs, tt = context.tt;
+    final scaler = MediaQuery.textScalerOf(context);
+    final scale = scaler.scale(14) / 14;
+    final h = scaler.scale(86).clamp(86.0, 172.0);
+    final dir = Directionality.of(context);
+    Widget textLine(String value, TextStyle? style) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Text(value, maxLines: 1, style: style?.copyWith(height: 1.05)),
+    );
+    final number = tt.headlineMedium?.copyWith(
+      color: valueColor,
+      fontWeight: JournalType.heading,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final title = tt.labelLarge?.copyWith(color: cs.onSurface);
+    final caption = tt.bodySmall?.copyWith(color: cs.onSurfaceVariant);
+    return SizedBox(
+      height: h,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // Use three two-column reading rows rather than shrinking highly
+          // magnified text to a third of a phone. Keep the hero's height.
+          final stacked = scale >= 1.55 && box.maxWidth / scale < 250;
+          Widget tile(int i) {
+            final (label, value, detail, onTap) = items[i];
+            final background = Color.lerp(
+              cs.surfaceContainerLow,
+              cs.primaryContainer,
+              weights[i],
+            )!;
+            final tight = box.maxWidth < 355;
+            final diagram = SizedBox(
+              width: stacked ? 21 : 27,
+              height: stacked ? 21 : 17,
+              child: CustomPaint(
+                key: ValueKey('metric-readout-art-$i'),
+                painter: _ReadoutMark(
+                  i,
+                  amounts[i],
+                  valueColor,
+                  Color.alphaBlend(
+                    valueColor.withValues(alpha: .18),
+                    background,
+                  ),
+                ),
+              ),
+            );
+            final top = Radius.circular(stacked ? 18 : 24);
+            const join = Radius.circular(6);
+            final radius = stacked
+                ? BorderRadius.only(
+                    topLeft: i == 0 ? top : join,
+                    topRight: i == 0 ? top : join,
+                    bottomLeft: i == 2 ? corner : join,
+                    bottomRight: i == 2 ? corner : join,
+                  )
+                : BorderRadiusDirectional.only(
+                    topStart: i == 0 ? top : join,
+                    topEnd: i == 2 ? top : join,
+                    bottomStart: i == 0 ? corner : join,
+                    bottomEnd: i == 2 ? corner : join,
+                  ).resolve(dir);
+            final primary = textLine(value, number);
+            final labelLine = textLine(label, title);
+            final detailLine = textLine(detail, caption);
+            return MotionPart(
+              stage: i + 2,
+              role: MotionRole.row,
+              child: Material(
+                key: ValueKey('metric-tile-$i'),
+                color: background,
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: Semantics(
+                  button: true,
+                  label: '$label, $value, $detail',
+                  onTap: onTap,
+                  excludeSemantics: true,
+                  child: InkWell(
+                    onTap: onTap,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        stacked ? 13 : (tight ? 9 : 12),
+                        stacked ? 2 : 7,
+                        stacked ? 14 : (tight ? 9 : 12),
+                        stacked ? 2 : 7,
+                      ),
+                      child: stacked
+                          ? Row(
+                              children: [
+                                Expanded(
+                                  flex: 4,
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 6,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Flexible(child: labelLine),
+                                      Flexible(child: detailLine),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                diagram,
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  flex: 5,
+                                  child: Align(
+                                    alignment: AlignmentDirectional.topStart,
+                                    child: primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Expanded(
+                                  flex: 3,
+                                  child: Align(
+                                    alignment: AlignmentDirectional.topStart,
+                                    child: labelLine,
+                                  ),
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Align(
+                                          alignment:
+                                              AlignmentDirectional.topStart,
+                                          child: detailLine,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      diagram,
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          final tiles = <Widget>[
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0)
+                stacked ? const SizedBox(height: 3) : const SizedBox(width: 3),
+              Expanded(child: tile(i)),
+            ],
+          ];
+          return stacked
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: tiles,
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: tiles,
+                );
+        },
+      ),
+    );
+  }
+}
+
+/// Average on the ten-point scale, hours against the monthly limit, and a
+/// bounded representation of the task stack. The text always gives the exact
+/// value; an empty record does not fabricate a score, hour or task.
+class _ReadoutMark extends CustomPainter {
+  const _ReadoutMark(this.index, this.amount, this.ink, this.track);
+  final int index;
+  final double amount;
+  final Color ink, track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final p = Paint()
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    if (index == 0) {
+      final r = Rect.fromCenter(
+        center: Offset(w / 2, h / 2),
+        width: h - 4,
+        height: h - 4,
+      );
+      p.style = PaintingStyle.stroke;
+      canvas.drawArc(r, 2.25, 4.93, false, p..color = track);
+      if (amount > 0)
+        canvas.drawArc(
+          r,
+          2.25,
+          4.93 * (amount / 10).clamp(0, 1),
+          false,
+          p..color = ink,
+        );
+    } else if (index == 1) {
+      for (var n = 0; n < kMonthLimit; n++) {
+        final width = w / kMonthLimit;
+        final top = h * (n.isEven ? .28 : .42);
+        final bar = RRect.fromRectAndRadius(
+          Rect.fromLTWH(n * width, top, width * .62, h * .82 - top),
+          const Radius.circular(1),
+        );
+        canvas.drawRRect(bar, p..color = n < amount ? ink : track);
+      }
+    } else {
+      final count = amount.toInt().clamp(0, 3);
+      final lines = count == 0 ? 1 : count;
+      for (var n = 0; n < lines; n++) {
+        final y = h / 2 + (n - (lines - 1) / 2) * 4;
+        canvas.drawLine(
+          Offset(w * .17, y),
+          Offset(w * (.83 - .11 * n), y),
+          p..color = count == 0 ? track : ink,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ReadoutMark old) =>
+      old.index != index ||
+      old.amount != amount ||
+      old.ink != ink ||
+      old.track != track;
+}
+
+/// Shared corner artwork for the hero metrics and its integrated note action.
+class HomeMetricDetail extends CustomPainter {
+  const HomeMetricDetail(this.index, this.color);
   final int index;
   final Color color;
 
@@ -227,6 +516,6 @@ class _MetricDetail extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MetricDetail old) =>
+  bool shouldRepaint(HomeMetricDetail old) =>
       index != old.index || color != old.color;
 }

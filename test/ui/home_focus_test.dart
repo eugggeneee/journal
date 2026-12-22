@@ -12,6 +12,7 @@ import 'package:journal/ui/schedule/lesson_card.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/day_card.dart';
+import 'package:journal/ui/home/day_metrics.dart';
 import 'package:journal/ui/home/home_page.dart';
 import 'package:journal/ui/home/hero_reading.dart';
 import 'package:journal/ui/kit/animation/visible_clock.dart';
@@ -258,142 +259,413 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    testWidgets('статус на завтра сохраняет исходную поверхность и доступное действие: ${brightness.name}', (tester) async {
-      final store = await _fixture(seedSchedule: false);
-      addTearDown(store.dispose);
-      _cache(store, studyDay(), const [_lesson]);
-      await _mount(
-        tester, store,
-        size: const Size(320, 740),
-        textScale: 2,
-        brightness: brightness,
-      );
-      await _selectSchedule(tester);
-      final panel = find.byKey(const ValueKey('home-schedule-empty'));
-      final card = tester.widget<SegmentCard>(panel);
-      final scheme = Theme.of(tester.element(panel)).colorScheme;
-      expect(card.color, journalGroupRow(scheme));
-      expect(card.borderRadius, BorderRadius.circular(JournalLayout.tileRadius));
-      expect(card.onTap, isNull);
-      final eyebrow = find.descendant(of: panel,
-          matching: find.text('Завтра · ${shortDate(addDays(studyDay(), 1))}'));
-      final heading = find.descendant(of: panel, matching: find.text('Ещё не готово'));
-      final action = find.descendant(of: panel,
-          matching: find.byWidgetPredicate((w) => w is TextButton));
-      expect(tester.getRect(heading).top, greaterThan(tester.getRect(eyebrow).bottom));
-      await _reveal(tester, action);
-      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'статус на завтра сохраняет исходную поверхность и доступное действие: ${brightness.name}',
+      (tester) async {
+        final store = await _fixture(seedSchedule: false);
+        addTearDown(store.dispose);
+        _cache(store, studyDay(), const [_lesson]);
+        await _mount(
+          tester,
+          store,
+          size: const Size(320, 740),
+          textScale: 2,
+          brightness: brightness,
+        );
+        await _selectSchedule(tester);
+        final panel = find.byKey(const ValueKey('home-schedule-empty'));
+        final card = tester.widget<SegmentCard>(panel);
+        final scheme = Theme.of(tester.element(panel)).colorScheme;
+        expect(card.color, journalGroupRow(scheme));
+        expect(
+          card.borderRadius,
+          BorderRadius.circular(JournalLayout.tileRadius),
+        );
+        expect(card.onTap, isNull);
+        final eyebrow = find.descendant(
+          of: panel,
+          matching: find.text('Завтра · ${shortDate(addDays(studyDay(), 1))}'),
+        );
+        final heading = find.descendant(
+          of: panel,
+          matching: find.text('Ещё не готово'),
+        );
+        final action = find.descendant(
+          of: panel,
+          matching: find.byWidgetPredicate((w) => w is TextButton),
+        );
+        expect(
+          tester.getRect(heading).top,
+          greaterThan(tester.getRect(eyebrow).bottom),
+        );
+        await _reveal(tester, action);
+        expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   for (final theme in Brightness.values) {
-    for (final reason in <RestReason?>[null, RestReason.deadline, RestReason.possible, RestReason.sunday]) {
-      testWidgets('выходной: точный статус и иллюстрация вместо числа, $reason, $theme', (tester) async {
-        final store = await _fixture(seedSchedule: false);
-        addTearDown(store.dispose);
-        await _mount(tester, store,
-            size: const Size(320, 740), textScale: 2, brightness: theme,
-            missing: DayState(DayStatus.dayOff, reason: reason));
-        final reading = find.byKey(const ValueKey('home-rest-reading'));
-        final widget = tester.widget<HomeHeroReading>(reading);
-        expect(widget.value, isNull);
-        expect(widget.motif, reason == null ? HomeHeroMotif.sun : HomeHeroMotif.horizon);
-        expect(find.descendant(of: reading, matching: find.byType(CustomPaint)), findsOneWidget);
-        expect(find.descendant(of: reading, matching: find.text('0')), findsNothing);
-        expect(find.bySemanticsLabel(RegExp(r'(^|\s)0 пар(\s|$)')), findsNothing);
-        expect(find.text('Занятий сегодня нет.'), reason == null ? findsOneWidget : findsNothing);
-        expect(find.text(reason == null ? 'Выходной' : 'Возможно, выходной'), findsOneWidget);
-        expect(find.bySemanticsLabel('Занятий сегодня нет.'), reason == null ? findsOneWidget : findsNothing);
-        final fold = find.byTooltip('Свернуть карточку');
-        await _reveal(tester, fold);
-        await tester.tap(fold);
-        await tester.pumpAndSettle();
-        expect(find.byTooltip('Развернуть карточку'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      });
+    for (final reason in <RestReason?>[
+      null,
+      RestReason.deadline,
+      RestReason.possible,
+      RestReason.sunday,
+    ]) {
+      testWidgets(
+        'выходной: точный статус и иллюстрация вместо числа, $reason, $theme',
+        (tester) async {
+          final store = await _fixture(seedSchedule: false);
+          addTearDown(store.dispose);
+          await _mount(
+            tester,
+            store,
+            size: const Size(320, 740),
+            textScale: 2,
+            brightness: theme,
+            missing: DayState(DayStatus.dayOff, reason: reason),
+          );
+          final reading = find.byKey(const ValueKey('home-rest-reading'));
+          final widget = tester.widget<HomeHeroReading>(reading);
+          expect(widget.value, isNull);
+          expect(
+            widget.motif,
+            reason == null ? HomeHeroMotif.sun : HomeHeroMotif.horizon,
+          );
+          expect(
+            find.descendant(of: reading, matching: find.byType(CustomPaint)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: reading, matching: find.text('0')),
+            findsNothing,
+          );
+          expect(
+            find.bySemanticsLabel(RegExp(r'(^|\s)0 пар(\s|$)')),
+            findsNothing,
+          );
+          expect(
+            find.text('Занятий сегодня нет.'),
+            reason == null ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.text(reason == null ? 'Выходной' : 'Возможно, выходной'),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel('Занятий сегодня нет.'),
+            reason == null ? findsOneWidget : findsNothing,
+          );
+          final fold = find.byTooltip('Свернуть карточку');
+          await _reveal(tester, fold);
+          await tester.tap(fold);
+          await tester.pumpAndSettle();
+          expect(find.byTooltip('Развернуть карточку'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
   }
 
-  for (final (theme,folded) in [(Brightness.light,false),(Brightness.dark,true)]) {
-    testWidgets('кнопка пометки выходного: 48 dp, контраст, добавление, замена и отмена · $theme', (tester) async {
-      final store = await _fixture(seedSchedule:false);
-      addTearDown(store.dispose);
-      store.setDayCardFolded(folded);
-      await _mount(tester,store,size:const Size(320,740),textScale:2,brightness:theme,
-          missing:const DayState(DayStatus.dayOff));
-      final action=find.byKey(const ValueKey('home-rest-note-action'));
-      Future<void> tap(Finder item) async {
-        await tester.ensureVisible(item);
+  for (final (theme, folded) in [
+    (Brightness.light, false),
+    (Brightness.dark, true),
+  ]) {
+    testWidgets(
+      'кнопка пометки выходного: 48 dp, контраст, добавление, замена и отмена · $theme',
+      (tester) async {
+        final store = await _fixture(seedSchedule: false);
+        addTearDown(store.dispose);
+        store.setDayCardFolded(folded);
+        await _mount(
+          tester,
+          store,
+          size: const Size(320, 740),
+          textScale: 2,
+          brightness: theme,
+          missing: const DayState(DayStatus.dayOff),
+        );
+        final action = find.byKey(const ValueKey('home-rest-note-action'));
+        Future<void> tap(Finder item) async {
+          await tester.ensureVisible(item);
+          await tester.pumpAndSettle();
+          await tester.tap(item);
+          await tester.pumpAndSettle();
+        }
+
+        final style = tester.widget<FilledButton>(action).style!;
+        final colors = Theme.of(tester.element(action)).colorScheme;
+        expect(style.backgroundColor!.resolve({}), colors.onPrimaryContainer);
+        expect(style.foregroundColor!.resolve({}), colors.primaryContainer);
+        expect(
+          find.descendant(
+            of: action,
+            matching: find.byIcon(Icons.bookmark_add_outlined),
+          ),
+          findsOneWidget,
+        );
+        if (!folded) {
+          final edge = tester.getRect(action);
+          final first = tester.getRect(
+            find.byKey(const ValueKey('metric-tile-0')),
+          );
+          final last = tester.getRect(
+            find.byKey(const ValueKey('metric-tile-2')),
+          );
+          expect(edge.left, closeTo(first.left, .01));
+          expect(edge.right, closeTo(last.right, .01));
+        }
+        final bg = style.backgroundColor!.resolve({})!.computeLuminance();
+        final fg = style.foregroundColor!.resolve({})!.computeLuminance();
+        expect(
+          fg > bg ? (fg + .05) / (bg + .05) : (bg + .05) / (fg + .05),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+        expect(
+          find.descendant(of: action, matching: find.text('Добавить пометку')),
+          findsOneWidget,
+        );
+        await tap(action);
+        await tap(find.text('ОКР').last);
+        expect(store.markFor(studyDay(), 0)?.label, 'ОКР');
+        expect(
+          find.descendant(of: action, matching: find.text('Изменить пометку')),
+          findsOneWidget,
+        );
+        await tap(action);
+        await tap(find.text('Зачёт').last);
+        expect(store.markFor(studyDay(), 0)?.label, 'Зачёт');
+        await tap(find.text('Отменить').last);
+        expect(store.markFor(studyDay(), 0)?.label, 'ОКР');
+        expect(store.settings.dayCardFolded, folded);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final theme in Brightness.values) {
+    testWidgets(
+      'декор пометки взят из метрик и не пересекается с подписью · $theme',
+      (tester) async {
+        final store = await _fixture(seedSchedule: false);
+        addTearDown(store.dispose);
+        await _mount(
+          tester,
+          store,
+          size: const Size(402, 874),
+          brightness: theme,
+          missing: const DayState(DayStatus.dayOff),
+        );
+        final paint = find.byKey(const ValueKey('home-note-background-art'));
+        final action = find.byKey(const ValueKey('home-rest-note-action'));
+        final text = find.descendant(
+          of: action,
+          matching: find.text('Добавить пометку'),
+        );
+        final painter =
+            tester.widget<CustomPaint>(paint).painter! as HomeMetricDetail;
+        final tone = Theme.of(tester.element(action)).colorScheme;
+        expect(painter.index, 1);
+        expect(painter.color, tone.primaryContainer.withValues(alpha: .13));
+        final clip = find.byKey(const ValueKey('home-note-ornament-clip'));
+        expect(
+          tester.getRect(clip).left,
+          greaterThanOrEqualTo(tester.getRect(text).right + 1),
+        );
+        expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final (status, title) in <(DayStatus?, String)>[
+    (null, 'Загружаем расписание'),
+    (DayStatus.offline, 'Нет интернета'),
+    (DayStatus.error, 'Не удалось загрузить'),
+    (DayStatus.archiveUnavailable, 'Архив недоступен'),
+    (DayStatus.noGroup, 'Расписание не найдено'),
+    (DayStatus.notPublished, 'Расписание пока отсутствует'),
+  ]) {
+    testWidgets(
+      'статус сохраняет смысл, действия и реальное сворачивание: $title',
+      (tester) async {
+        final store = await _fixture(seedSchedule: false);
+        addTearDown(store.dispose);
+        final waiting = Completer<DayState>();
+        final repo = _ControlledRepo(
+          store,
+          (_, d, _) => status == null && sameDay(d, studyDay())
+              ? waiting.future
+              : Future.value(DayState(status ?? DayStatus.notPublished)),
+        );
+        await _mount(
+          tester,
+          store,
+          repo: repo,
+          size: const Size(320, 740),
+          textScale: 2,
+        );
+        final statusCard = find.byKey(const ValueKey('home-today-status'));
+        final fold = find.byKey(const ValueKey('home-status-fold'));
+        final expanded = tester.getSize(statusCard).height;
+        // The short strip inside the expanded status hero is unchanged.
+        final strip = find.byType(DayMetrics);
+        expect(tester.widget<DayMetrics>(strip).compact, isTrue);
+        expect(
+          find.byKey(const ValueKey('metric-readout-art-0')),
+          findsNothing,
+        );
+        await _reveal(tester, fold);
+        await tester.tap(fold);
         await tester.pumpAndSettle();
-        await tester.tap(item);
+        expect(store.settings.dayCardFolded, isTrue);
+        expect(
+          find.descendant(of: statusCard, matching: find.text(title)),
+          findsOneWidget,
+        );
+        expect(tester.getSize(statusCard).height, lessThan(expanded));
+        expect(tester.widget<DayMetrics>(strip).compact, isFalse);
+        expect(
+          find.byKey(const ValueKey('metric-readout-art-0')),
+          findsOneWidget,
+        );
+        if (status == DayStatus.offline || status == DayStatus.error) {
+          expect(
+            find.descendant(of: statusCard, matching: find.text('Повторить')),
+            findsOneWidget,
+          );
+        }
+        await _reveal(tester, fold);
+        await tester.tap(fold);
         await tester.pumpAndSettle();
-      }
-      final style=tester.widget<FilledButton>(action).style!;
-      final bg=style.backgroundColor!.resolve({})!.computeLuminance();
-      final fg=style.foregroundColor!.resolve({})!.computeLuminance();
-      expect(fg>bg?(fg+.05)/(bg+.05):(bg+.05)/(fg+.05),greaterThanOrEqualTo(4.5));
-      expect(tester.getSize(action).height,greaterThanOrEqualTo(48));
-      expect(find.descendant(of: action,matching:find.text('Добавить пометку')),findsOneWidget);
-      await tap(action);
-      await tap(find.text('ОКР').last);
-      expect(store.markFor(studyDay(),0)?.label,'ОКР');
-      expect(find.descendant(of: action,matching:find.text('Изменить пометку')),findsOneWidget);
-      await tap(action);
-      await tap(find.text('Зачёт').last);
-      expect(store.markFor(studyDay(),0)?.label,'Зачёт');
-      await tap(find.text('Отменить').last);
-      expect(store.markFor(studyDay(),0)?.label,'ОКР');
-      expect(store.settings.dayCardFolded,folded);
-      expect(tester.takeException(),isNull);
-    });
+        expect(store.settings.dayCardFolded, isFalse);
+        if (!waiting.isCompleted)
+          waiting.complete(const DayState(DayStatus.notPublished));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   for (final (width, scale, theme) in [
     (402.0, 1.0, Brightness.light),
     (320.0, 2.0, Brightness.dark),
   ]) {
-    testWidgets('единый большой герой: фазы дня, звонки и возрастание текста $width', (tester) async {
-      final store = await _fixture(seedSchedule:false);
-      addTearDown(store.dispose);
-    const timed = BellProfile(slots: {
-      1: BellSlot(start: 500, end: 600, breakStart: 545, breakEnd: 555),
-      2: BellSlot(start: 610, end: 710),
-    });
-    const lessons = [
-      LessonSlot(number: 1, entries: [LessonEntry(subject:'Бухгалтерский учёт', room:'401', teacher:'А. Тестова')]),
-      LessonSlot(number: 2, entries: [LessonEntry(subject:'Экономика', room:'215', teacher:'В. Иванов')]),
-    ];
-      for (final (minute,profile,heading,readout) in [
-        (480,timed,'Первая пара',null),
-        (525,timed,'Идёт сейчас',null),
-        (550,timed,'Перерыв внутри пары',null),
-        (605,timed,'Перерыв 10 мин',null),
-        (720,timed,'Пары закончились','11:50'),
-        (720,const BellProfile(slots:{}),'Без времени звонков','2'),
-        (720,const BellProfile(slots:{1:BellSlot(start:500,end:600)}),'Без времени звонков','2'),
-      ]) {
-        await tester.pumpWidget(MaterialApp(
-          theme: AppTheme.themeFor('default',theme),
-          builder:(ctx,child)=>MediaQuery(data:MediaQuery.of(ctx).copyWith(textScaler:TextScaler.linear(scale),disableAnimations:true),child:child!),
-          home:Scaffold(body:Align(alignment:Alignment.topLeft,child:SizedBox(width:width,child:SingleChildScrollView(child:DayCard(
-            viewportHeight:874, now:DateTime(2026,12,22,0,minute), slots:lessons, profile:profile,store:store,
-            header:(_,_)=>const Text('Вторник, 22 декабря'),onOpenDay:(){},
-          ))))),
-        ));
-        await tester.pumpAndSettle();
-        expect(find.text(heading), findsOneWidget);
-        final metric=find.byKey(const ValueKey('home-summary-reading'));
-        expect(metric,readout == null ? findsNothing : findsOneWidget);
-        if (readout != null) {
-          expect(tester.widget<Text>(find.descendant(of:metric, matching:find.text(readout))).style?.fontFamily,'JournalTimerDigits');
-          expect(find.byKey(const ValueKey('home-timer-clock')),findsNothing);
-        } else {
-          expect(find.byKey(const ValueKey('home-timer-clock')),findsOneWidget);
+    testWidgets(
+      'единый большой герой: фазы дня, звонки и возрастание текста $width',
+      (tester) async {
+        final store = await _fixture(seedSchedule: false);
+        addTearDown(store.dispose);
+        const timed = BellProfile(
+          slots: {
+            1: BellSlot(start: 500, end: 600, breakStart: 545, breakEnd: 555),
+            2: BellSlot(start: 610, end: 710),
+          },
+        );
+        const lessons = [
+          LessonSlot(
+            number: 1,
+            entries: [
+              LessonEntry(
+                subject: 'Бухгалтерский учёт',
+                room: '401',
+                teacher: 'А. Тестова',
+              ),
+            ],
+          ),
+          LessonSlot(
+            number: 2,
+            entries: [
+              LessonEntry(
+                subject: 'Экономика',
+                room: '215',
+                teacher: 'В. Иванов',
+              ),
+            ],
+          ),
+        ];
+        for (final (minute, profile, heading, readout) in [
+          (480, timed, 'Первая пара', null),
+          (525, timed, 'Идёт сейчас', null),
+          (550, timed, 'Перерыв внутри пары', null),
+          (605, timed, 'Перерыв 10 мин', null),
+          (720, timed, 'Пары закончились', '11:50'),
+          (720, const BellProfile(slots: {}), 'Без времени звонков', '2'),
+          (
+            720,
+            const BellProfile(slots: {1: BellSlot(start: 500, end: 600)}),
+            'Без времени звонков',
+            '2',
+          ),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.themeFor('default', theme),
+              builder: (ctx, child) => MediaQuery(
+                data: MediaQuery.of(ctx).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                  disableAnimations: true,
+                ),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: width,
+                    child: SingleChildScrollView(
+                      child: DayCard(
+                        viewportHeight: 874,
+                        now: DateTime(2026, 12, 22, 0, minute),
+                        slots: lessons,
+                        profile: profile,
+                        store: store,
+                        header: (_, _) => const Text('Вторник, 22 декабря'),
+                        onOpenDay: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(heading), findsOneWidget);
+          final metric = find.byKey(const ValueKey('home-summary-reading'));
+          expect(metric, readout == null ? findsNothing : findsOneWidget);
+          if (heading == 'Пары закончились') {
+            expect(find.text('Итог дня · 2 пары'), findsOneWidget);
+            expect(find.text('Последний звонок'), findsOneWidget);
+            expect(find.text('Начало в 08:20'), findsOneWidget);
+            expect(find.text('Ход дня'), findsNothing);
+          } else {
+            expect(find.text('Последний звонок'), findsNothing);
+          }
+          if (readout != null) {
+            expect(
+              tester
+                  .widget<Text>(
+                    find.descendant(of: metric, matching: find.text(readout)),
+                  )
+                  .style
+                  ?.fontFamily,
+              'JournalTimerDigits',
+            );
+            expect(
+              find.byKey(const ValueKey('home-timer-clock')),
+              findsNothing,
+            );
+          } else {
+            expect(
+              find.byKey(const ValueKey('home-timer-clock')),
+              findsOneWidget,
+            );
+          }
+          expect(tester.takeException(), isNull);
         }
-        expect(tester.takeException(),isNull);
-      }
-    });
+      },
+    );
   }
 
   for (final (label, state, publishedEmpty, message) in const [

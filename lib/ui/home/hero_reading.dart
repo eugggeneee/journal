@@ -13,11 +13,12 @@ class HomeHeroReading extends StatelessWidget {
     required this.tone,
     required this.caption,
     this.value,
+    this.detail,
     this.motif = HomeHeroMotif.planner,
   });
   final Tone tone;
   final String caption;
-  final String? value;
+  final String? value, detail;
   final HomeHeroMotif motif;
 
   @override
@@ -41,7 +42,7 @@ class HomeHeroReading extends StatelessWidget {
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           );
-    final annotation = Text(
+    final plainCaption = Text(
       caption,
       style: context.tt.titleMedium?.copyWith(
         color: tone.fg,
@@ -49,6 +50,43 @@ class HomeHeroReading extends StatelessWidget {
         fontWeight: JournalType.emphasis,
       ),
     );
+    final annotation = detail == null
+        ? plainCaption
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tone.fg,
+                  borderRadius: const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(14),
+                    topEnd: Radius.circular(14),
+                    bottomStart: Radius.circular(5),
+                    bottomEnd: Radius.circular(14),
+                  ),
+                ),
+                child: Padding(
+                  padding: const JournalInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    caption,
+                    style: context.tt.labelMedium?.copyWith(
+                      color: tone.bg,
+                      fontWeight: JournalType.emphasis,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: JournalLayout.space1),
+              Text(
+                detail!,
+                style: context.tt.labelLarge?.copyWith(color: tone.fg),
+              ),
+            ],
+          );
     return LayoutBuilder(
       builder: (context, box) {
         final scaler = MediaQuery.textScalerOf(context);
@@ -73,7 +111,11 @@ class HomeHeroReading extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Flexible(
-              flex: value != null && value!.contains(':') ? 6 : 4,
+              flex: detail != null
+                  ? 8
+                  : value != null && value!.contains(':')
+                  ? 6
+                  : 4,
               fit: FlexFit.loose,
               child: FittedBox(
                 fit: BoxFit.scaleDown,

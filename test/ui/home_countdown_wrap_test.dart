@@ -192,14 +192,8 @@ void main() {
         await tester.pump(Motion.short * .5);
         final digits = find.byKey(_clockKey);
         expect(tester.widget<Text>(digits).data, expected);
-        final fade = find.ancestor(
-          of: digits,
-          matching: find.byType(FadeTransition),
-        );
-        expect(
-          tester.widget<FadeTransition>(fade.first).opacity.value,
-          inExclusiveRange(0.8, 1.0),
-        );
+        expect(tester.hasRunningAnimations, isTrue);
+        expect(find.bySemanticsLabel(RegExp('$reason в')), findsOneWidget);
         expectWholeWords(
           tester,
           reason,

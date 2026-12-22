@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/core/dates.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
@@ -555,7 +556,7 @@ void main() {
   );
 
   testWidgets(
-    'одинаковые звонки образуют сетку, а нажатие открывает действия пары',
+    'лента раскрывает выбранный день; строка открывает действия пары',
     (tester) async {
       await screen(
         tester,
@@ -567,13 +568,10 @@ void main() {
         ),
         size: const Size(1100, 800),
       );
-      final history = find.text('История');
-      expect(history, findsNWidgets(7));
-      expect(
-        tester.getTopLeft(history.first).dy,
-        tester.getTopLeft(history.last).dy,
-      );
-      await tester.tap(history.first);
+      final history = find.byKey(ValueKey('week-lesson-${ymd(date)}-1'));
+      expect(history, findsOneWidget);
+      await tester.ensureVisible(history);
+      await tester.tap(history);
       await tester.pumpAndSettle();
       expect(find.text('Добавить отметку по предмету'), findsOneWidget);
       expect(tester.takeException(), isNull);
