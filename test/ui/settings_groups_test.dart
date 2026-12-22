@@ -12,6 +12,7 @@ import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
+import 'package:journal/ui/kit/inputs/selectors.dart';
 import 'package:journal/ui/settings/bells_page.dart';
 import 'package:journal/ui/settings/home_layout_page.dart';
 import 'package:journal/ui/settings/settings_group.dart';
@@ -109,6 +110,19 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(JournalGroup), findsWidgets, reason: '$id · $name');
         expect(tester.takeException(), isNull, reason: '$id · $name');
+        if (name == 'theme' || name == 'behavior' || name == 'absence') {
+          final picker = find.byType(switch (name) {
+            'theme' => ThemeSelector,
+            'behavior' => MotionSelector,
+            _ => HoursSelector,
+          });
+          expect(picker, findsOneWidget);
+          expect(
+            find.ancestor(of: picker, matching: find.byType(JournalGroupRow)),
+            findsNothing,
+            reason: '$name: вокруг самостоятельного контрола нет ещё одной карточки',
+          );
+        }
         if (captureDir != null) {
           final boundary =
               imageKey.currentContext!.findRenderObject()!
