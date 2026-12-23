@@ -9,12 +9,16 @@ import WidgetKit
 struct JournalProbeApp: App {
     var body: some Scene { WindowGroup { Text("Journal · тест виджетов").task { await render() } } }
     @MainActor private func render() async {
-        let docs=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+        let showcase=ProcessInfo.processInfo.arguments.contains("--journal-proof=showcase")
+        let docs=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent(showcase ? "showcase":"full")
         do {
+            try FileManager.default.createDirectory(at:docs,withIntermediateDirectories:true)
+            try Data("decoding fixture".utf8).write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
             let input=try Data(contentsOf:Bundle.main.url(forResource:"journal-widget-probe",withExtension:"json")!)
             let data=try JSONDecoder().decode(Suite.self,from:input)
             let device=UIDevice.current.userInterfaceIdiom == .pad ? "iPad":"iPhone"
-            let plan=data.plans[device]!
+            let all=data.plans[device]!
+            let plan=showcase ? all.filter{$0.id==$0.kind+"-medium-dark"}:all
             for test in data.railCases {
                 guard let day=data.railDays[test.signature] else {throw Failure(why:"missing day "+test.id)}
                 let parts=JournalDaySegment.make(day),time=day.startMs+Int64(test.minute)*60000
@@ -33,6 +37,8 @@ struct JournalProbeApp: App {
 
             var results=[ResultLine]()
             for (ix,c) in plan.enumerated() {
+                try Data("\(ix+1)/\(plan.count) \(c.id)".utf8).write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
+                try autoreleasepool {
                 let set=data.sets[c.caseName]!
                 guard let day=set.home.days[data.studyDate],let board=JournalBoard(rawValue:c.kind) else {throw Failure(why:"invalid fixture")}
                 let date=Date(timeIntervalSince1970:Double(day.startMs+Int64(c.minute)*60000)/1000)
@@ -53,9 +59,13 @@ struct JournalProbeApp: App {
                 let renderer=ImageRenderer(content:picture); renderer.scale=2
                 guard let image=renderer.uiImage,let png=image.pngData(),
                       Int(image.size.width.rounded())==c.width,Int(image.size.height.rounded())==c.height else {throw Failure(why:"invalid render "+c.id)}
-                try png.write(to:docs.appendingPathComponent(name));results.append(ResultLine(id:c.id,kind:c.kind,png:name,
+                try png.write(to:docs.appendingPathComponent(name),options:.atomic);results.append(ResultLine(id:c.id,kind:c.kind,png:name,
                     width:c.width,height:c.height,renderer:"SwiftUI-ImageRenderer",family:c.family,locked:c.locked))
-                if ix%8==0 {await Task.yield()}
+                }
+                if showcase || ix%8==0 {
+                    try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
+                    await Task.yield()
+                }
             }
             try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
             try Data("ok\n".utf8).write(to:docs.appendingPathComponent("done.txt"),options:.atomic)

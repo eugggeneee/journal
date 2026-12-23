@@ -4,6 +4,22 @@ device="${JOURNAL_PROBE_DEVICE:?missing AVD profile}"
 pkg=eugggeneee.journal
 uid=$(adb shell am get-current-user | tr -d '\r')
 out="evidence/$device"; mkdir -p "$out"
+diagnose() {
+  local code=$?
+  if (( code != 0 ));then
+    adb shell dumpsys activity lastanr > "$out/last-anr.txt" 2>&1 || true
+    adb logcat -b events -d -s am_anr am_crash > "$out/anr-events.txt" 2>&1 || true
+    adb logcat -d -s JournalProbe ActivityManager AndroidRuntime > "$out/probe-log.txt" 2>&1 || true
+    adb exec-out screencap -p > "$out/failure-screen.png" 2>/dev/null || true
+  fi
+}
+trap diagnose EXIT
+reject_anr() {
+  adb logcat -b events -d -s am_anr > "$out/anr-events.txt"
+  if grep -F "$pkg" "$out/anr-events.txt" >&2;then
+    echo "Journal ANR: refusing both capture and editor validation" >&2;return 1
+  fi
+}
 args=()
 if [[ "${JOURNAL_UPGRADE:-false}" == "true" ]]; then
   adb install -r baseline/build/app/outputs/flutter-apk/app-debug.apk
@@ -24,6 +40,8 @@ for ((i=0;i<480;i++));do
 done
 adb shell run-as "$pkg" test -s files/shots-v2/done.txt
 adb exec-out run-as "$pkg" tar cf - -C files/shots-v2 . | tar xf - -C "$out"
+reject_anr
+if [[ -s "$out/failed.txt" ]];then cat "$out/failed.txt" >&2;exit 1;fi
 adb exec-out screencap -p > "$out/probe-activity.png"
 { adb shell getprop ro.product.model; adb shell getprop ro.build.fingerprint; adb shell wm size; adb shell wm density; } > "$out/device.txt"
 adb shell dumpsys appwidget > "$out/appwidget.txt"
@@ -44,9 +62,11 @@ while IFS=$'\t' read -r kind widget_id <&3; do
     if python3 scripts/acceptance/configure_check.py "$xml" "$kind";then break;fi
     sleep 1
   done
+  reject_anr
   python3 scripts/acceptance/configure_check.py "$xml" "$kind"
   adb exec-out screencap -p > "$out/configure/$kind.png"
   adb shell input keyevent KEYCODE_BACK
   count=$((count+1))
 done 3< "$out/configure-ids.tsv"
 test "$count" = 7
+reject_anr

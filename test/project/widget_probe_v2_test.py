@@ -101,6 +101,14 @@ class WidgetProbeV2Tests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'different Android bound child'):verify.bound_host_proof(d)
             mock.save(d/'bound-child.png');container.paste(wrong,(6,6));container.save(d/'bound-host.png')
             with self.assertRaisesRegex(ValueError,'different Android bound host composition'):verify.bound_host_proof(d)
+    def test_ui_budget_never_accepts_anr_threshold_or_partial_operation_count(self):
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t);f=d/'ui-budget.json'
+            for ms,steps,valid in [(3999,327,True),(4000,327,False),(-1,327,False),(170,314,False)]:
+                f.write_text(json.dumps(dict(maxUiMs=ms,steps=steps,deadlineMs=4000)))
+                if valid:self.assertEqual(verify.require_ui_budget(d,315)['maxUiMs'],3999)
+                else:
+                    with self.assertRaisesRegex(ValueError,'blocked Android'):verify.require_ui_budget(d,315)
     def test_missing_case_is_not_verified(self):
         with tempfile.TemporaryDirectory() as path:
             d=Path(path)/'pixel_6';d.mkdir();(d/'rows.json').write_text('[]')

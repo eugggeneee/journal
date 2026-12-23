@@ -22,8 +22,15 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apple:
+    name: apple (${{ matrix.device }})
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: 50
+    env:
+      DEVICE: ${{ matrix.device }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -32,16 +39,55 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.13'
-      - run: python3 -m pip install pillow==11.3.0
-      - run: |
+      - name: Select actual Apple SDK 27
+        timeout-minutes: 3
+        run: |
+          python3 -m pip install pillow==11.3.0
           JOURNAL_XCODE_MAJOR=27 bash scripts/icons/select_xcode.sh
-          bash scripts/acceptance/apple.sh
-          python3 scripts/acceptance/verify.py iPhone iPad
-      - if: always()
+      - name: Compile signed production SwiftUI probe
+        timeout-minutes: 7
+        run: bash scripts/acceptance/apple.sh prepare "$DEVICE"
+      - name: Boot and install on one bounded simulator
+        timeout-minutes: 12
+        run: bash scripts/acceptance/apple.sh boot "$DEVICE"
+      - name: Render and verify seven real medium widgets first
+        timeout-minutes: 5
+        run: bash scripts/acceptance/apple.sh showcase "$DEVICE"
+      - name: Preserve verified native seven-widget showcase immediately
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
-          name: widget-v2-ios-render-${{ github.run_id }}
+          name: widget-v2-ios-showcase-${{ matrix.device }}-${{ github.run_id }}
+          path: quick/
+          if-no-files-found: error
+      - name: Independent reason, timeline and Russian grammar oracles
+        timeout-minutes: 10
+        run: bash scripts/acceptance/apple.sh truth "$DEVICE"
+      - name: Render entire native family and state matrix
+        timeout-minutes: 13
+        run: bash scripts/acceptance/apple.sh full "$DEVICE"
+      - name: Verify every planned image and record exact source
+        timeout-minutes: 7
+        run: python3 scripts/acceptance/verify.py "$DEVICE"
+      - name: Preserve full verified native matrix
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-v2-ios-render-${{ matrix.device }}-${{ github.run_id }}
           path: evidence/
+          if-no-files-found: error
+      - name: Read simulator state and stop disposable runner device
+        if: always()
+        timeout-minutes: 3
+        run: bash scripts/acceptance/apple.sh diagnose "$DEVICE"
+      - name: Preserve diagnostics (and actual partial outputs on failure)
+        if: always()
+        timeout-minutes: 4
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-v2-ios-diagnostics-${{ matrix.device }}-${{ github.run_id }}
+          path: |
+            diagnostics/
+            ${{ (failure() || cancelled()) && 'evidence/' || 'diagnostics/' }}
+            ${{ (failure() || cancelled()) && 'quick/' || 'diagnostics/' }}
           if-no-files-found: warn
   android:
     runs-on: ubuntu-latest

@@ -1,0 +1,87 @@
+"""Bound each simulator subprocess. Copy only real, atomically written case files."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+
+def bounded(seconds, args):
+    print(f'[{time.strftime("%H:%M:%S")}] deadline={seconds}s: {args[0]}',file=sys.stderr,flush=True)
+    proc=subprocess.Popen(args,start_new_session=True)
+    try:
+        return proc.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        # Only the process group created for this one disposable CI command.
+        os.killpg(proc.pid,signal.SIGTERM)
+        try:proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid,signal.SIGKILL);proc.wait()
+        print(f'::error::Timed out after {seconds}s: {args[0]}',file=sys.stderr,flush=True)
+        return 124
+
+
+def sync_progress(src, dst, timeout, idle):
+    start=last=time.monotonic(); seen=set();rows=-1; progress=''
+    dst.mkdir(parents=True,exist_ok=True)
+    while True:
+        for pic in src.glob('*.png'):
+            if pic.name not in seen:
+                shutil.copyfile(pic,dst/pic.name);seen.add(pic.name)
+        for key in ('rows.json','daybar.txt','progress.txt','done.txt','failed.txt'):
+            fp=src/key
+            if fp.is_file():
+                data=fp.read_bytes()
+                if not (dst/key).exists() or (dst/key).read_bytes()!=data:
+                    temp=dst/(key+'.part');temp.write_bytes(data);temp.replace(dst/key)
+        info=(dst/'progress.txt').read_text() if (dst/'progress.txt').exists() else ''
+        if len(seen)!=rows or info!=progress:
+            rows=len(seen);progress=info;last=time.monotonic()
+            print(f'[{time.strftime("%H:%M:%S")}] {dst.name}: {rows} PNG; {info}',flush=True)
+        if (dst/'failed.txt').exists():
+            raise SystemExit('Native renderer: '+(dst/'failed.txt').read_text())
+        if (dst/'done.txt').exists():
+            return
+        if time.monotonic()-start>timeout or time.monotonic()-last>idle:
+            raise SystemExit(f'Native renderer timed out: {len(seen)} complete PNG; '+info)
+        time.sleep(2)
+
+
+def preview(folder,revision):
+    from PIL import Image
+    from cases_v2 import KINDS,manifest
+    from verify import has_visible_content
+    expected=[k+'-medium-dark' for k in KINDS]
+    plan={c['id']:c for c in manifest(folder.name)}
+    rows=json.loads((folder/'rows.json').read_text()); found={r['id']:r for r in rows}
+    if set(expected)!=set(found) or len(rows)!=len(expected):
+        raise SystemExit('Incomplete real 7-widget showcase')
+    captures=[]
+    for name in expected:
+        p=plan[name];r=found[name];fp=folder/(name+'.png')
+        if (p['case']!='showcase' or r['kind']!=p['kind'] or r['family']!='medium' or
+            r['renderer']!='SwiftUI-ImageRenderer' or r['locked'] or r['png']!=fp.name):
+            raise SystemExit('Wrong source '+name)
+        with Image.open(fp) as image:
+            if image.format!='PNG' or image.size!=(2*p['width'],2*p['height']) or not has_visible_content(image):
+                raise SystemExit('Invalid or blank '+name)
+            digest=hashlib.sha256(fp.read_bytes()).hexdigest()
+            captures.append(dict(id=name,kind=r['kind'],family=r['family'],fixture=p['case'],pixels=image.size,sha256=digest,renderer=r['renderer']))
+    if len({c['sha256'] for c in captures})!=7:
+        raise SystemExit('Distinct seven widgets rendered identically')
+    (folder/'manifest.json').write_text(json.dumps(dict(sha=revision,captureType='SwiftUI-ImageRenderer',
+        verifiedScope='seven-medium-showcase-only',fullMatrixVerified=False,device=(folder/'device.txt').read_text(),captures=captures),ensure_ascii=False))
+    print(folder.name,'7/7 verified native showcase only; full suite is separate',flush=True)
+
+
+if __name__=='__main__':
+    args=sys.argv[1:]
+    if args[0]=='bounded':sys.exit(bounded(int(args[1]),args[2:]))
+    if args[0]=='watch':sync_progress(Path(args[1]),Path(args[2]),int(args[3]),int(args[4]))
+    elif args[0]=='preview':preview(Path(args[1]),args[2])
+    else:raise SystemExit('Unknown supervision action')

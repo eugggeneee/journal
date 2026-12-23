@@ -17,6 +17,13 @@ def has_visible_content(image):
             return True
     return False
 
+def require_ui_budget(folder,count):
+    d=json.loads((folder/'ui-budget.json').read_text())
+    if (type(d.get('maxUiMs')) is not int or not 0<=d['maxUiMs']<4000 or d.get('deadlineMs')!=4000
+            or type(d.get('steps')) is not int or d['steps']<count):
+        raise ValueError('incomplete or blocked Android main-thread probe: '+str(d))
+    return d
+
 def bound_host_proof(folder):
     """Check that the actual captured binder child AND its composite display the expected pixels."""
     proof=json.loads((folder/'bound-proof.json').read_text())
@@ -91,7 +98,7 @@ def verify(folder,revision):
         if not (folder/name).read_text().strip():raise ValueError('missing native content oracle: '+name)
     supplemental=[];host_proof=None
     if not is_apple:
-        host_proof=bound_host_proof(folder)
+        host_proof=bound_host_proof(folder);host_proof['uiBudget']=require_ui_budget(folder,len(evidence))
         for kind in KINDS:
             shot=folder/'configure'/(kind+'.png')
             require_editor(shot.with_suffix('.xml'),kind)
