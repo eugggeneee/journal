@@ -75,7 +75,7 @@ struct JournalDayRail: View {
             }.frame(maxHeight:.infinity,alignment:.center)
         }.frame(height:compact ? 28:33).accessibilityElement(children:.ignore)
          .accessibilityLabel("Ход дня").accessibilityValue(parts.map { p in
-            p.label + (p.covers(date) ? ", сейчас" : p.end<=date ? ", завершено":"")
+            p.label + (p.covers(date) ? ", сейчас" : p.end<=date ? ", уже в прошлом":"")
          }.joined(separator:"; "))
     }
 }

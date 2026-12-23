@@ -783,7 +783,7 @@ class _HomeMarks extends StatelessWidget {
                         title: marks[i].label,
                         subtitle: marks[i].wholeDay
                             ? null
-                            : '${marks[i].lesson} пара',
+                            : '${marks[i].lesson}-я пара',
                         trailing: Text(
                           'Изменить',
                           style: context.tt.labelMedium?.copyWith(
@@ -908,11 +908,11 @@ class _LimitNote extends StatelessWidget {
       if (monthLevel == LimitLevel.reached)
         'Лимит месяца достигнут: $month из $kMonthLimit ч',
       if (monthLevel == LimitLevel.near)
-        'До лимита месяца осталось ${hoursText(kMonthLimit - month)}',
+        'До лимита месяца ${hoursRemaining(kMonthLimit - month)}',
       if (semLevel == LimitLevel.reached)
         'Лимит семестра достигнут: $sem из $kSemesterLimit ч',
       if (semLevel == LimitLevel.near)
-        'До лимита семестра осталось ${hoursText(kSemesterLimit - sem)}',
+        'До лимита семестра ${hoursRemaining(kSemesterLimit - sem)}',
     ];
     final reached =
         monthLevel == LimitLevel.reached || semLevel == LimitLevel.reached;

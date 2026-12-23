@@ -217,7 +217,7 @@ class _LessonDetailsState extends State<LessonDetails> {
     return SheetScaffold(
       scrollHeader: true,
       title: slot.subjects.join(' / '),
-      subtitle: '${slot.number} пара · ${dayCaption(date)}',
+      subtitle: '${slot.number}-я пара · ${dayCaption(date)}',
       leading: const CookieIcon(icon: Icons.menu_book_outlined, size: 48),
       footer: SizedBox(
         width: double.infinity,

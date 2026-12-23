@@ -160,7 +160,7 @@ class _BellsPageState extends State<BellsPage> {
         title: 'Обед',
         subtitle: p.lunchAfter == 0
             ? 'Без обеда между парами'
-            : 'После ${p.lunchAfter} пары',
+            : 'После ${p.lunchAfter}-й пары',
         trailing: Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
       ),
       if (_key != kBellWeek && !week.isEmpty)
@@ -203,7 +203,7 @@ class _BellsPageState extends State<BellsPage> {
         options: [
           const MenuOption(0, 'Без обеда', icon: Icons.block_rounded),
           for (var n = 1; n < kMaxPairs; n++)
-            MenuOption(n, 'После $n пары', icon: Icons.restaurant_rounded),
+            MenuOption(n, 'После $n-й пары', icon: Icons.restaurant_rounded),
         ],
         onSelected: (v) => store.setBellProfile(_key, p.withLunch(v)),
       ),
@@ -578,7 +578,7 @@ class _PairSheet extends StatelessWidget {
     BellProfile p,
     BellSlot slot,
   ) async {
-    final m = await pickMinutes(context, slot.start, help: '$n пара · начало');
+    final m = await pickMinutes(context, slot.start, help: '$n-я пара · начало');
     if (m == null || !context.mounted) return;
     if (m >= 24 * 60 - 1)
       return _warn(context, 'Слишком поздно для начала пары');
@@ -602,7 +602,7 @@ class _PairSheet extends StatelessWidget {
     BellProfile p,
     BellSlot slot,
   ) async {
-    final m = await pickMinutes(context, slot.end, help: '$n пара · конец');
+    final m = await pickMinutes(context, slot.end, help: '$n-я пара · конец');
     if (m == null || !context.mounted) return;
     if (m <= slot.start)
       return _warn(context, 'Конец пары должен быть позже начала');
@@ -627,7 +627,7 @@ class _PairSheet extends StatelessWidget {
     final m = await pickMinutes(
       context,
       start ? slot.breakStart! : slot.breakEnd!,
-      help: '$n пара · перерыв ${start ? 'с' : 'до'}',
+      help: '$n-я пара · перерыв ${start ? 'с' : 'до'}',
     );
     if (m == null || !context.mounted) return;
     final next = BellSlot(
@@ -679,7 +679,7 @@ class _PairSheet extends StatelessWidget {
     Haptics.light();
     store.setBellProfile(key, p.withSlot(n, null));
     Navigator.of(context).pop();
-    showUndo(messenger, '$n пара удалена', () => store.setBellProfile(key, p));
+    showUndo(messenger, '$n-я пара удалена', () => store.setBellProfile(key, p));
   }
 
   @override
@@ -691,7 +691,7 @@ class _PairSheet extends StatelessWidget {
     final s = p[n];
     if (s == null) {
       return SheetScaffold(
-        title: '$n пара',
+        title: '$n-я пара',
         fill: true,
         subtitle: 'Пара удалена',
         footer: FilledButton.icon(
@@ -703,7 +703,7 @@ class _PairSheet extends StatelessWidget {
       );
     }
     return SheetScaffold(
-      title: '$n пара',
+      title: '$n-я пара',
       fill: true,
       subtitle: '${bellTitle(bellKey)} · ${spanText(s.minutes)}',
       leading: SettingsBadge(
@@ -1025,12 +1025,12 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
       children: [
         const SizedBox(height: 4),
         FieldTile(
-          label: 'Начало 1 пары',
+          label: 'Начало 1-й пары',
           icon: Icons.wb_twilight_rounded,
           valueLabel: fmtMin(first),
           trailing: Icon(Icons.edit_outlined, color: cs.onSurfaceVariant),
           onTap: () async {
-            final m = await pickMinutes(context, first, help: 'Начало 1 пары');
+            final m = await pickMinutes(context, first, help: 'Начало 1-й пары');
             if (mounted && m != null) setState(() => first = m);
           },
         ),
@@ -1079,12 +1079,12 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
           value: lunchAfter >= count ? 0 : lunchAfter,
           valueLabel: (lunchAfter == 0 || lunchAfter >= count)
               ? 'Без обеда'
-              : 'После $lunchAfter пары',
+              : 'После $lunchAfter-й пары',
           sheetTitle: 'Перерыв на обед',
           options: [
             const MenuOption(0, 'Без обеда', icon: Icons.block_rounded),
             for (final n in lunchOptions)
-              MenuOption(n, 'После $n пары', icon: Icons.restaurant_rounded),
+              MenuOption(n, 'После $n-й пары', icon: Icons.restaurant_rounded),
           ],
           onSelected: (v) => setState(() => lunchAfter = v),
         ),
@@ -1110,7 +1110,7 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
           child: Text(
             last == null
                 ? 'Слишком поздно: пары не помещаются в сутки.'
-                : 'Получится: 1 пара в ${fmtMin(preview.slots[1]!.start)}, ${preview.slots.length}-я заканчивается в ${fmtMin(last.end)}.'
+                : 'Получится: 1-я пара в ${fmtMin(preview.slots[1]!.start)}, ${preview.slots.length}-я заканчивается в ${fmtMin(last.end)}.'
                       '${preview.slots[1]!.hasBreak ? ' Пара: ${halvesText(preview.slots[1]!)}.' : ''}',
             style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
           ),

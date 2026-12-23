@@ -100,7 +100,7 @@ class RestDay extends StatelessWidget {
                 : Tone(cs.surfaceContainerHigh, cs.onSurfaceVariant),
             title: 'Итоги недели',
             subtitle: hours > 0
-                ? '${pairsText(pairs)} · пропущено ${hoursText(hours)}'
+                ? '${pairsText(pairs)} · ${hoursMissed(hours)}'
                 : '${pairsText(pairs)} · без пропусков',
           ),
         );

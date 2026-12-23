@@ -154,7 +154,7 @@ void main() {
 
   test('проверка: наложение пар и перерыв вне пары', () {
     final overlap = const BellProfile().withSlot(1, const BellSlot(start: 500, end: 600)).withSlot(2, const BellSlot(start: 590, end: 680));
-    expect(overlap.problem, contains('2 пара'));
+    expect(overlap.problem, contains('2-я пара'));
     const bad = BellSlot(start: 500, end: 590, breakStart: 480, breakEnd: 520);
     expect(bad.valid, isFalse);
     expect(const BellSlot(start: 600, end: 600).valid, isFalse);

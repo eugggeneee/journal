@@ -92,7 +92,7 @@ final List<BellPreset> kBellPresets = [
     id: 'week1',
     key: kBellWeek,
     title: 'Обед 11:50–12:20',
-    subtitle: 'Пн–Пт · 7 пар · обед между 2 и 3 парой',
+    subtitle: 'Пн–Пт · 7 пар · обед между 2-й и 3-й парами',
     profile: BellProfile(
       lunchAfter: 2,
       slots: {
@@ -110,7 +110,7 @@ final List<BellPreset> kBellPresets = [
     id: 'week2',
     key: kBellWeek,
     title: 'Обед 12:45–13:15',
-    subtitle: 'Пн–Пт · 7 пар · обед посреди 3 пары',
+    subtitle: 'Пн–Пт · 7 пар · обед внутри 3-й пары',
     profile: BellProfile(
       slots: {
         1: _pair(8, 20, 9, 5, 9, 15, 10, 0),

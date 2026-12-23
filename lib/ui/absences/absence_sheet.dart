@@ -241,7 +241,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
     String? subtitle;
     if (single != null) {
       title = single.subjects.join(' / ');
-      subtitle = '${single.number} пара · ${dayCaption(date)}';
+      subtitle = '${single.number}-я пара · ${dayCaption(date)}';
     } else if (widget.wholeDay) {
       title = 'Пропуск всего дня';
       subtitle = '${dayCaption(date)} · ${pairsText(fixed!.length)}';
@@ -404,7 +404,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
           for (final s in sched.slots)
             ChoiceSquare(
               label: '${s.number}',
-              semantics: '${s.number} пара',
+              semantics: '${s.number}-я пара',
               size: 52,
               selected: !whole && picked.contains(s.number),
               marked: store.absenceFor(date, s.number) != null,
@@ -517,7 +517,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
       final replace = await confirmDialog(
         context,
         title: 'Заменить пропуск?',
-        message: '${fullDate(date)}, $lesson пара. Предыдущая запись и её примечание будут заменены.',
+        message: '${fullDate(date)}, $lesson-я пара. Предыдущая запись и её примечание будут заменены.',
         confirmLabel: 'Заменить',
         destructive: true,
       );
@@ -649,7 +649,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
                 for (var n = 1; n <= 8; n++)
                   ChoiceSquare(
                     label: '$n',
-                    semantics: '$n пара',
+                    semantics: '$n-я пара',
                     size: size,
                     selected: lesson == n,
                     tone: neutralTone(context),

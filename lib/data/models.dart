@@ -407,10 +407,10 @@ class BellProfile {
     final nums = slots.keys.toList()..sort();
     for (var i = 0; i < nums.length; i++) {
       final slot = slots[nums[i]]!;
-      if (!slot.valid) return '${nums[i]} пара: проверьте время и перерыв внутри пары';
+      if (!slot.valid) return '${nums[i]}-я пара: проверьте время и перерыв внутри пары';
       if (i > 0) {
         final prev = slots[nums[i - 1]]!;
-        if (slot.start < prev.end) return '${nums[i]} пара начинается раньше конца ${nums[i - 1]}-й';
+        if (slot.start < prev.end) return '${nums[i]}-я пара начинается раньше конца ${nums[i - 1]}-й';
       }
     }
     return null;

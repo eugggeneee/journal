@@ -18,7 +18,7 @@ final class JournalWidgetLiveV2 {
     static Map<String,Boolean> status(Context c){Map<String,Boolean> s=new HashMap<>();s.put("supported",Build.VERSION.SDK_INT>=36);s.put("active",active(c));return s;}
     static boolean stop(Context c){c.getSystemService(NotificationManager.class).cancel(TAG,ID);prefs(c).edit().remove("liveKey").remove("liveEnd").apply();return true;}
     static boolean eligibleAt(JSONObject d,long at){
-        long verified=d.optLong("verifiedAtMs");if(!"scheduled".equals(d.optString("status"))||verified<=0||verified>at||at-verified>20*60_000L||d.optBoolean("stale")||d.has("warning"))return false;
+        long verified=d.optLong("verifiedAtMs");if(!"scheduled".equals(d.optString("status"))||verified<=0||verified>at||at-verified>=20*60_000L||d.optBoolean("loading")||d.optBoolean("stale")||d.has("warning"))return false;
         JournalWidgetModelV2.Phase p=JournalWidgetModelV2.phase(d,at,true);
         return p.valid&&p.active!=null&&!p.inner&&p.end>at;
     }
@@ -32,10 +32,10 @@ final class JournalWidgetLiveV2 {
         if(m.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)return false;
         PendingIntent stop=PendingIntent.getBroadcast(c,ID,new Intent(c,JournalWidgetEventsV2.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         // Public version contains no subjects, room, group, tasks or grades.
-        Notification.Builder b=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.v2_status_bell).setContentTitle("Идёт "+number+" пара").setContentText("До звонка в "+JournalWidgetModelV2.time(p.end)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(true).setWhen(p.end).setUsesChronometer(true).setChronometerCountDown(true).setTimeoutAfter(p.end-at).setVisibility(Notification.VISIBILITY_PUBLIC).setDeleteIntent(stop).addAction(new Notification.Action.Builder(null,"Открепить",stop).build()).setContentIntent(JournalWidgetRenderV2.open(c,-1,"now"));
+        Notification.Builder b=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.v2_status_bell).setContentTitle("Идёт "+number+"-я пара").setContentText("До звонка в "+JournalWidgetModelV2.time(p.end)).setOngoing(true).setOnlyAlertOnce(true).setShowWhen(true).setWhen(p.end).setUsesChronometer(true).setChronometerCountDown(true).setTimeoutAfter(p.end-at).setVisibility(Notification.VISIBILITY_PUBLIC).setDeleteIntent(stop).addAction(new Notification.Action.Builder(null,"Открепить",stop).build()).setContentIntent(JournalWidgetRenderV2.open(c,-1,"now"));
         // AndroidX uses this documented extras key; it also works against the base API 36 SDK.
         b.getExtras().putBoolean("android.requestPromotedOngoing",true);
         try{m.notify(TAG,ID,b.build());prefs(c).edit().putString("liveKey",day(at)+":"+number+":"+start).putLong("liveEnd",p.end).apply();return true;}catch(SecurityException denied){return false;}
     }
-    static void reconcile(Context c){if(!prefs(c).contains("liveKey"))return;long at=System.currentTimeMillis();JSONObject s=snapshot(c,true,at);JournalWidgetModelV2 model=JournalWidgetModelV2.build(s,new JSONObject(),"now",at,true);if(at>=prefs(c).getLong("liveEnd",0)||!model.liveKey.equals(prefs(c).getString("liveKey",""))||!active(c))stop(c);}
+    static void reconcile(Context c){if(!prefs(c).contains("liveKey"))return;long at=System.currentTimeMillis();JSONObject s=snapshot(c,true,at);JournalWidgetModelV2 model=JournalWidgetModelV2.build(s,new JSONObject(),"now",at,true);if(!eligibleAt(obj(obj(s,"days"),day(at)),at)||at>=prefs(c).getLong("liveEnd",0)||!model.liveKey.equals(prefs(c).getString("liveKey",""))||!active(c))stop(c);}
 }

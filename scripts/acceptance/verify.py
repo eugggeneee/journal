@@ -5,6 +5,17 @@ from pathlib import Path
 from PIL import Image,ImageStat
 from cases_v2 import KINDS,manifest
 
+def has_visible_content(image):
+    # WidgetKit monochrome accessories may contain black ink on a transparent
+    # backdrop. Dropping alpha would discard that legitimate system rendering.
+    rgba=image.convert('RGBA')
+    for shade in (64,192):
+        background=Image.new('RGBA',rgba.size,(shade,shade,shade,255))
+        background.alpha_composite(rgba)
+        if max(ImageStat.Stat(background.convert('RGB')).stddev)>=1.:
+            return True
+    return False
+
 def verify(folder,revision):
     plans={row['id']:row for row in manifest(folder.name)}
     is_apple=folder.name in ('iPad','iPhone')
@@ -20,7 +31,7 @@ def verify(folder,revision):
             raise ValueError('wrong provenance '+name)
         with Image.open(folder/name) as image:
             image.load()
-            if image.format!='PNG' or max(ImageStat.Stat(image.convert('RGB')).stddev)<1.:
+            if image.format!='PNG' or not has_visible_content(image):
                 raise ValueError('blank or malformed capture '+name)
             w,h=case['width'],case['height']
             if is_apple:expected=(w*2,h*2)

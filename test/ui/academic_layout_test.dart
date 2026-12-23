@@ -100,7 +100,7 @@ void main() {
           await start(AbsenceHeatmap(store: store, initialMonth: previous));
           final hours = find.text('5 ч');
           expect(hours, findsOneWidget);
-          final assigned = find.bySemanticsLabel('2 число, 5 часов пропущено');
+          final assigned = find.bySemanticsLabel('2-е число, 5 часов пропущено');
           expect(
             find.descendant(of: assigned, matching: hours),
             findsOneWidget,

@@ -7,6 +7,8 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 import sys
 
+from PIL import Image,ImageDraw
+
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts/acceptance'))
 import cases_v2
@@ -14,6 +16,13 @@ import prepare
 import verify
 
 class WidgetProbeV2Tests(unittest.TestCase):
+    def test_alpha_only_system_glyph_is_visible_but_blank_output_is_not(self):
+        for shade in (0,255):
+            img=Image.new('RGBA',(60,60),(0,0,0,0))
+            self.assertFalse(verify.has_visible_content(img))
+            ImageDraw.Draw(img).rectangle((25,15,34,44),fill=(shade,shade,shade,255))
+            self.assertTrue(verify.has_visible_content(img))
+        self.assertFalse(verify.has_visible_content(Image.new('RGB',(60,60),(25,40,55))))
     def test_exact_profiles_and_catalog(self):
         for device in ('iPhone','iPad','pixel_6','pixel_tablet'):
             with self.subTest(device=device):

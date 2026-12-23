@@ -206,7 +206,7 @@ void main() {
     expect(find.text('Перерыв · 10 мин'), findsOneWidget);
     expect(
       find.bySemanticsLabel(
-        '1 пара, Математика, 08:20, перерыв внутри пары, 09:05–09:15, сейчас на перерыве',
+        '1-я пара, Математика, 08:20, перерыв внутри пары, 09:05–09:15, сейчас на перерыве',
       ),
       findsOneWidget,
     );
@@ -214,7 +214,7 @@ void main() {
     expect(opens, [_slots.first]);
     await _screen(tester, minute: 575);
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('1 пара · до 09:55'), findsOneWidget);
+    expect(find.text('1-я пара · до 09:55'), findsOneWidget);
     await _screen(tester, minute: 721);
     await tester.pumpAndSettle();
     expect(find.text('Перерыв · 30 мин'), findsOneWidget);

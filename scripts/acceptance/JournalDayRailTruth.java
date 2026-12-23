@@ -21,7 +21,7 @@ final class JournalDayRailTruth {
   return rails.length();
  }
  public static void main(String[] args)throws Exception{
-  String json=java.nio.file.Files.readString(java.nio.file.Path.of(args[0]));
+  String json=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[0])),java.nio.charset.StandardCharsets.UTF_8);
   System.out.println(run(new JSONObject(json))+" native geometry cases passed");
  }
 }

@@ -93,8 +93,12 @@ String monthKey(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${two(d.mon
 DateTime monthEnd(DateTime d) => DateTime(d.year, d.month + 1, 0);
 
 /// Склонение: plural(2, 'час', 'часа', 'часов') → 'часа'.
-String plural(int n, String one, String few, String many) {
-  final a = n.abs() % 100;
+String plural(num n, String one, String few, String many) {
+  if (!n.isFinite) throw ArgumentError.value(n, 'n', 'Число должно быть конечным');
+  // A true fraction takes the genitive singular: 0,5 пары, 2,1 часа.
+  // Never apply last-digit rules to the visible fractional digits.
+  if (n is double && n != n.truncateToDouble()) return few;
+  final a = n < 0 ? (100 - n % 100) % 100 : n % 100;
   final b = a % 10;
   if (a > 10 && a < 20) return many;
   if (b > 1 && b < 5) return few;
@@ -103,7 +107,19 @@ String plural(int n, String one, String few, String many) {
 }
 
 String hoursText(int h) => '$h ${plural(h, 'час', 'часа', 'часов')}';
-String pairsText(int n) => '$n ${plural(n, 'пара', 'пары', 'пар')}';
+String pairsText(num n) {
+  final form = plural(n, 'пара', 'пары', 'пар');
+  final number = n is double && n == n.truncateToDouble()
+      ? n.toInt().toString()
+      : n.toString().replaceAll('.', ',');
+  return '$number $form';
+}
+
+/// Prefixed/qualifying verbs agree with a single hour (including 21, 31…).
+String hoursRemaining(int n) =>
+    '${plural(n, 'остался', 'осталось', 'осталось')} ${hoursText(n)}';
+String hoursMissed(int n) =>
+    '${hoursText(n)} ${plural(n, 'пропущен', 'пропущено', 'пропущено')}';
 
 /// 8.5 → «8,50»
 String fmtApproxAvg(double v) => '≈ ${fmtAvg(v)}';
@@ -111,6 +127,7 @@ String fmtApproxAvg(double v) => '≈ ${fmtAvg(v)}';
 String fmtAvg(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
 
 String gradesText(int n) => '$n ${plural(n, 'отметка', 'отметки', 'отметок')}';
+String tasksText(int n) => '$n ${plural(n, 'задание', 'задания', 'заданий')}';
 String subjectsText(int n) => '$n ${plural(n, 'предмет', 'предмета', 'предметов')}';
 String daysText(int n) => '$n ${plural(n, 'день', 'дня', 'дней')}';
 String absencesText(int n) => '$n ${plural(n, 'пропуск', 'пропуска', 'пропусков')}';

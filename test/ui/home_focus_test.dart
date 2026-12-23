@@ -1279,12 +1279,15 @@ void main() {
                   as BoxDecoration;
           expect(
             decorated.color,
-            active ? colors.primary : colors.surfaceContainerHigh,
+            active ? navigationTone(colors).bg : colors.surfaceContainer,
           );
           expect(decorated.border, isNull);
           final style = DefaultTextStyle.of(tester.element(textFinder)).style;
           expect(style.fontSize, theme.textTheme.labelLarge?.fontSize);
-          expect(style.color, active ? colors.onPrimary : colors.onSurface);
+          expect(
+            style.color,
+            active ? navigationTone(colors).fg : colors.onSurfaceVariant,
+          );
         }
 
         expectOption(tasks, 'Задания', active: true);

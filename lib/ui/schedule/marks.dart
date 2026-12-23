@@ -161,7 +161,7 @@ class _MarkSheetState extends State<_MarkSheet> {
 
     return SheetScaffold(
       title: editing ? 'Изменить пометку' : 'Новая пометка',
-      subtitle: widget.customEntry ? '${widget.lesson} пара · ${dayCaption(date)}' : dayCaption(date),
+      subtitle: widget.customEntry ? '${widget.lesson}-я пара · ${dayCaption(date)}' : dayCaption(date),
       leading: IconBox(icon: Icons.bookmark_rounded, size: 52),
       trailing: editing
           ? IconButton(
@@ -248,7 +248,7 @@ class _MarkSheetState extends State<_MarkSheet> {
               for (var n = 1; n <= kMaxPairs; n++)
                 ChoiceSquare(
                   label: '$n',
-                  semantics: '$n пара',
+                  semantics: '$n-я пара',
                   size: 44,
                   selected: lesson == n,
                   marked: store.markFor(date, n) != null,
@@ -272,7 +272,7 @@ class _MarkSheetState extends State<_MarkSheet> {
                   child: Text(
                     [
                       if (shortHint) 'Звонки этого дня станут сокращёнными: пары по часу.',
-                      if (lessonName != null && !shortHint) '$lesson пара: $lessonName',
+                      if (lessonName != null && !shortHint) '$lesson-я пара: $lessonName',
                       if (replaces) 'Прежняя пометка «${existing.label}» заменится.',
                     ].join('\n'),
                     style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
@@ -345,7 +345,7 @@ class _MarkTile extends StatelessWidget {
       },
       onTap: () => showMarkSheet(context, m.date, edit: m),
       child: JournalRow(leading: IconBox(icon: markIcon(m.label)), title: m.label,
-        subtitle: m.wholeDay ? 'Весь день' : '${m.lesson} пара',
+        subtitle: m.wholeDay ? 'Весь день' : '${m.lesson}-я пара',
         trailing: Icon(Icons.edit_outlined, size: 20, color: cs.onSurfaceVariant)),
     );
   }

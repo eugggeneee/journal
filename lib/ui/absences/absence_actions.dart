@@ -18,7 +18,7 @@ void toggleLessonAbsence(BuildContext context, AppStore store, DateTime date, Le
   final before = store.snapshotDay(date);
   store.deleteAbsence(existing.id);
   Haptics.light();
-  showUndo(m, '${slot.number} пара — пропуск снят', () => store.restoreDay(date, before));
+  showUndo(m, '${slot.number}-я пара — пропуск снят', () => store.restoreDay(date, before));
 }
 
 /// «Весь день»: если не всё отмечено — шторка с выбором причины; если всё — отметки снимаются.

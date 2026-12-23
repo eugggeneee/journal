@@ -966,7 +966,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.descendant(of:satCell,matching:find.text('09:00')),findsOneWidget);
     final semantics = tester.ensureSemantics();
-    final eventNode = tester.getSemantics(find.bySemanticsLabel(RegExp(r'1 пара, Курс 5,')));
+    final eventNode = tester.getSemantics(find.bySemanticsLabel(RegExp(r'1-я пара, Курс 5,')));
     expect(eventNode.getSemanticsData().hasAction(ui.SemanticsAction.tap), isTrue);
     eventNode.owner!.performAction(eventNode.id, ui.SemanticsAction.tap);
     await tester.pumpAndSettle();

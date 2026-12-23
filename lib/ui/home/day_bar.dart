@@ -56,7 +56,7 @@ class DayBar extends StatelessWidget {
         '${internalPause!.label} · ${internalPause.end - internalPause.start} мин',
       final _Part p when p.slot == null => '${p.pause} · ${p.duration} мин',
       final _Part p =>
-        '${p.slot!.number} пара · до ${fmtMin(internalPause != null && minute < internalPause.start ? internalPause.start : p.end)}',
+        '${p.slot!.number}-я пара · до ${fmtMin(internalPause != null && minute < internalPause.start ? internalPause.start : p.end)}',
       _ when minute < parts.first.start =>
         'Начало в ${fmtMin(parts.first.start)}',
       _ when minute >= end => 'День завершён',
@@ -680,7 +680,7 @@ class _DaySegment extends StatelessWidget {
     );
     final label = pause
         ? '${part.pause}, ${fmtMin(part.start)}–${fmtMin(part.end)}, ${part.duration} мин'
-        : '${slot.number} пара, ${slot.subjects.join(' / ')}, ${fmtMin(part.start)}'
+        : '${slot.number}-я пара, ${slot.subjects.join(' / ')}, ${fmtMin(part.start)}'
               '${insetPause == null ? '' : ', ${insetPause.label.toLowerCase()} внутри пары, ${fmtMin(insetPause.start)}–${fmtMin(insetPause.end)}'}';
     return Semantics(
       label:

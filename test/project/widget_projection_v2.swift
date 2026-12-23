@@ -16,6 +16,30 @@ struct WidgetV2Tests {
             if [.grades,.absences,.tasks].contains(kind) {precondition(privateCard.title=="Данные скрыты" && privateCard.rows.isEmpty)}
             precondition(!privateCard.sensitive && !privateCard.rows.contains{$0.detail.contains("Б-215")})
         }
+        // Independent expected endings repeated across complete hundreds.
+        let table=["пар","пара","пары","пары","пары","пар","пар","пар","пар","пар"]
+        for n in 0...212 {
+            let ideal=(11...14).contains(n%100) ? "пар":table[n%10]
+            precondition(JournalRussian.plural(n,"пара","пары","пар")==ideal &&
+                         JournalRussian.plural(-n,"пара","пары","пар")==ideal)
+            for forms in [("день","дня","дней"),("отметка","отметки","отметок"),
+                ("час","часа","часов"),("минута","минуты","минут"),("пропуск","пропуска","пропусков"),
+                ("задание","задания","заданий"),("изменение","изменения","изменений")] {
+                let noun=ideal=="пар" ? forms.2:ideal=="пара" ? forms.0:forms.1
+                precondition(JournalRussian.count(n,forms.0,forms.1,forms.2)=="\(n) "+noun)
+            }
+        }
+        precondition(JournalRussian.duration(121)=="2 часа 1 минута" &&
+                     JournalRussian.duration(112)=="1 час 52 минуты" && JournalRussian.duration(0)=="0 минут")
+        let currentAction=JournalContent.make(.actions,h,now:n,options:.init(),safe:false)
+        precondition(currentAction.badge=="1" && currentAction.unit=="номер пары" && currentAction.rows.map(\.link)==["addGrade","addAbsence","addMark"])
+        let privateAction=JournalContent.make(.actions,l,now:n,options:.init(),safe:true)
+        precondition(privateAction.title=="Пара № 1" && !privateAction.sensitive)
+        let grades=JournalContent.make(.grades,h,now:n,options:.init(),safe:false)
+        precondition(grades.gradeFraction==0.75 && grades.hint=="3 отметки")
+        let week=JournalContent.make(.week,h,now:n,options:.init(),safe:false)
+        precondition(week.rows.contains{$0.detail=="3 пары"} || week.rows.contains{$0.detail=="4 пары"} ||
+                     week.rows.contains{$0.detail=="2 пары"} || week.rows.contains{$0.detail=="1 пара"})
         let expired=JournalContent.make(.now,h,now:h.validUntilMs,options:.init(),safe:false)
         precondition(expired.reading.isEmpty && expired.segments.isEmpty && expired.title=="Обновите данные")
         func variant(_ mutate:(inout [String:Any])->Void) throws -> JournalBoardData {
@@ -30,6 +54,10 @@ struct WidgetV2Tests {
         precondition(unsure.reading.isEmpty && unsure.title=="Нет времени звонков" && !unsure.rows.contains(where:\.active))
         let recess=JournalContent.make(.now,h,now:day.slots[0].breakStartMs!+1_000,options:.init(),safe:false)
         precondition(recess.eyebrow.hasPrefix("Перерыв") && !recess.eyebrow.contains("Идёт"))
+        let breaking=JournalContent.make(.schedule,h,now:day.slots[0].breakStartMs!+1_000,options:.init(),safe:false)
+        precondition(!breaking.rows.contains(where:\.active))
+        let teaching=JournalContent.make(.schedule,h,now:day.slots[0].breakEndMs!,options:.init(),safe:false)
+        precondition(teaching.rows.first?.active==true)
         let removed=try variant { object in
             var days=object["days"] as! [String:Any];var day=days[h.studyDate] as! [String:Any]
             day["status"]="empty";day["slots"]=[];day["changes"]=[["number":1,"type":"removed"]]

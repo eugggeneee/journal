@@ -38,7 +38,7 @@ void main() {
       expect(f.reached, isFalse);
       expect(f.count, 2);
       expect(f.value, 10);
-      expect(forecastText(f, 8), 'До 8 нужно 2 текущие отметки по 10');
+      expect(forecastText(f, 8), 'До 8 нужны 2 текущие отметки по 10');
     });
 
     test('одна отметка достаточна, когда до цели недалеко', () {
@@ -70,7 +70,7 @@ void main() {
       // сумма 24, n 4: k=1: 35 − 24 = 11 нельзя; k=2: 42 − 24 = 18 → 9
       expect(h.count, 2);
       expect(h.value, 9);
-      expect(forecastText(h, 7), 'До 7 нужно 2 текущие отметки по 9');
+      expect(forecastText(h, 7), 'До 7 нужны 2 текущие отметки по 9');
     });
 
     test('без отметок или с неверной целью прогноза нет', () {

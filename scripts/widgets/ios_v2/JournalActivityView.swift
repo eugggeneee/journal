@@ -12,7 +12,7 @@ struct JournalLessonLiveWidget: Widget {
             HStack(spacing:12) {
                 Image(systemName:c.isStale ? "checkmark.circle":"clock").font(.title2)
                 VStack(alignment:.leading,spacing:4) {
-                    Text(c.isStale ? "Отсчёт завершён":"Идёт пара \(c.state.lesson)").font(.headline)
+                    Text(c.isStale ? "Отсчёт завершён":"Идёт пара № \(c.state.lesson)").font(.headline)
                     Text(c.isStale ? "Открыть расписание":"До ближайшего звонка").font(.caption)
                 }; Spacer(); if !c.isStale {timer(c.state).font(.title2.bold())}
             }.padding(16).widgetURL(JournalWidgetRoute.url("now"))
@@ -20,7 +20,7 @@ struct JournalLessonLiveWidget: Widget {
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { Image(systemName:"clock") }
                 DynamicIslandExpandedRegion(.trailing) { if !c.isStale {timer(c.state)} }
-                DynamicIslandExpandedRegion(.center) {Text(c.isStale ? "Отсчёт завершён":"Пара \(c.state.lesson)").font(.headline)}
+                DynamicIslandExpandedRegion(.center) {Text(c.isStale ? "Отсчёт завершён":"Пара № \(c.state.lesson)").font(.headline)}
                 DynamicIslandExpandedRegion(.bottom) {Text(c.isStale ? "Открыть расписание":"До ближайшего звонка").font(.caption)}
             } compactLeading: { Image(systemName:"clock") }
               compactTrailing: { if c.isStale {Image(systemName:"checkmark")} else {timer(c.state).frame(maxWidth:58)} }

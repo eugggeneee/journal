@@ -78,7 +78,23 @@ final class JournalWidgetTruthProbe {
         JSONObject fresh=day(1).put("verifiedAtMs",at(450));
         must(JournalWidgetLiveV2.eligibleAt(fresh,at(460)),"fresh ongoing interval");
         must(!JournalWidgetLiveV2.eligibleAt(fresh,at(449)),"future verification or before pair");
+        must(!JournalWidgetLiveV2.eligibleAt(fresh,at(470)),"twenty-minute freshness boundary is exclusive");
         must(!JournalWidgetLiveV2.eligibleAt(fresh,at(471)),"verification exceeded twenty minutes");
+        JSONObject pending=day(1).put("verifiedAtMs",at(455)).put("loading",true);
+        must(!JournalWidgetLiveV2.eligibleAt(pending,at(460)),"do not start tracking during an in-flight check");
+        JSONObject window=day(5).put("loading",true);
+        window.getJSONArray("slots").getJSONObject(1).put("gapBefore","window");
+        JSONObject locked=snapshot(window).put("scope","lock").put("epoch",3)
+            .put("weekStart","2026-12-28").put("roomsAllowed",false).put("personalAllowed",false);
+        JSONObject redacted=JournalWidgetStoreV2.lockCopy(locked).getJSONObject("days").getJSONObject(DATE);
+        must(redacted.optBoolean("loading")&&JournalWidgetModelV2.phase(redacted,at(600),true).window,
+           "sanitized numeric calendar must preserve its known gap type and loading state");
+        JSONObject unknown=day(0).put("status","unknown").put("loading",true);
+        must(view(unknown,"schedule",460,new JSONObject()).title.toLowerCase(java.util.Locale.ROOT).contains("загруз"),
+            "loading is not a permanent missing schedule");
+        window.getJSONArray("slots").getJSONObject(1).put("gapBefore","PRIVATE-FREE-TEXT");
+        must(!JournalWidgetStoreV2.lockCopy(locked).toString().contains("PRIVATE-FREE-TEXT"),
+            "only enum values may cross the lock boundary");
         for(String flag:new String[]{"stale","warning"}) {
             JSONObject d=day(1).put("verifiedAtMs",at(455)).put(flag,flag.equals("stale")?(Object)true:"offline");
             must(!JournalWidgetLiveV2.eligibleAt(d,at(460)),"must not start on "+flag);

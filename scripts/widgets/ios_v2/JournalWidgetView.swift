@@ -73,8 +73,8 @@ struct JournalWidgetFace: View {
         HStack(alignment:.top,spacing:6) {
             if !accessible { badge(size) }
             VStack(alignment:.leading,spacing:1) {
-                Text(card.eyebrow).font(journalFont(window ? 10:12,.caption2,.semibold)).foregroundStyle(ink.opacity(0.82))
-                titleText(card.title,size:window ? 14:17)
+                Text(card.eyebrow).font(journalFont(window ? 11:13,.caption2,.semibold)).foregroundStyle(ink.opacity(0.82))
+                titleText(card.title,size:window ? 15:18)
             }.frame(maxWidth:.infinity,alignment:.leading)
         }
     }
@@ -86,6 +86,7 @@ struct JournalWidgetFace: View {
             }
             t.lineLimit(1).minimumScaleFactor(0.60).monospacedDigit().widgetAccentable()
                 .contentTransition(reduceMotion ? .identity:.numericText(countsDown:entry.kind == .now))
+                .accessibilityLabel(card.spokenReading ?? [card.reading,card.unit].filter{!$0.isEmpty}.joined(separator:" "))
         }
     }
     private func chip(_ value:String,_ strong:Bool) -> some View {
@@ -98,7 +99,7 @@ struct JournalWidgetFace: View {
         Group {
             if wide && !accessible {
                 HStack(alignment:.bottom,spacing:6) {
-                    reading(window ? 50:61)
+                    reading(window ? (card.reading.count>=4 ? 42:54):65)
                     VStack(alignment:.leading,spacing:3) {
                         if !card.unit.isEmpty { chip(card.unit,false) }
                         if !card.hint.isEmpty {chip(card.hint,true)}
@@ -133,20 +134,32 @@ struct JournalWidgetFace: View {
                     } else {rowLabel(row,fg:fg)}
                 }.foregroundStyle(fg).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
                  .background(fill,in:RoundedRectangle(cornerRadius:window ? 14:11,style:.continuous))
-                 .accessibilityElement(children:.combine).accessibilityLabel([row.label,row.detail,row.active ? "Сейчас":""].filter{!$0.isEmpty}.joined(separator:", "))
+                 .accessibilityElement(children:.combine).accessibilityLabel([row.speech ?? row.label,row.detail,row.auxiliary.map{"аудитория "+$0} ?? "",row.active ? "Сейчас":""].filter{!$0.isEmpty}.joined(separator:", "))
             }
         }
     }
     private func rowLabel(_ row:JournalLine,fg:Color) -> some View {
         HStack(spacing:5) {
-            Text(row.label).font(journalFont(window ? 10:12,.caption,.semibold)).monospacedDigit()
-                .fixedSize(horizontal:false,vertical:true).frame(minWidth:26,alignment:.leading)
+            VStack(alignment:.leading,spacing:1) {
+                Text(row.label).font(journalFont(window ? 11:12,.caption,.semibold)).monospacedDigit()
+                if let aux=row.auxiliary {Text(aux).font(journalFont(window ? 10:11,.caption2,.regular)).foregroundStyle(fg.opacity(0.80))}
+            }.fixedSize(horizontal:false,vertical:true).frame(minWidth:26,alignment:.leading)
             if !row.detail.isEmpty { titleText(row.detail,size:window ? 11:13,lines:2) }
         }.padding(.horizontal,7).padding(.vertical,3).frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
     }
     @ViewBuilder private var rail:some View {
         if !card.segments.isEmpty && (entry.kind == .now || entry.kind == .schedule) {
             JournalDayRail(parts:card.segments,date:card.nowMs,ink:ink,paper:paper,compact:window,monochrome:mono,appearance:entry.options.color)
+        }
+    }
+    @ViewBuilder private var gradeScale:some View {
+        if entry.kind == .grades,let fraction=card.gradeFraction,!safe {
+            GeometryReader { g in
+                ZStack(alignment:.leading) {
+                    Capsule().fill(ink.opacity(0.19))
+                    Capsule().fill(ink).frame(width:max(2,g.size.width*min(1,max(0,fraction))))
+                }
+            }.frame(height:4).accessibilityLabel("Средний балл по десятибалльной шкале").accessibilityValue(card.reading)
         }
     }
     @ViewBuilder private var footer:some View {
@@ -164,7 +177,7 @@ struct JournalWidgetFace: View {
     @ViewBuilder private var changes:some View {
         if let key=card.changesLink,let url=JournalWidgetRoute.url(key),!safe {
             Link(destination:url) {
-                Label("Изменения: \(card.changeCount)",systemImage:"arrow.triangle.2.circlepath")
+                Label(JournalRussian.count(card.changeCount,"изменение","изменения","изменений"),systemImage:"arrow.triangle.2.circlepath")
                     .font(journalFont(11,.caption,.bold)).padding(.horizontal,7).padding(.vertical,4)
                     .background(ink.opacity(0.13),in:Capsule())
             }.accessibilityLabel("Изменения расписания: \(card.changeCount)")
@@ -173,7 +186,9 @@ struct JournalWidgetFace: View {
     @ViewBuilder private var refresh:some View {
         if !safe,let id=card.refreshID {
             Button(intent:JournalWidgetRefreshIntent(key:id == JournalContent.dayID(card.nowMs,offset:1) ? "tomorrow":"day",displayed:id)) {
-                Image(systemName:"arrow.clockwise").font(.body.bold()).frame(width:44,height:44).background(ink.opacity(0.13),in:Capsule())
+                Image(systemName:"arrow.clockwise").font(.system(size:15,weight:.semibold))
+                    .frame(width:28,height:28).background(ink.opacity(0.13),in:Circle())
+                    .frame(width:44,height:44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Обновить расписание")
         }
     }
@@ -206,14 +221,27 @@ struct JournalWidgetFace: View {
                             }.accessibilityHidden(true).allowsHitTesting(false)
                         }
                         let pad=compact ? 12.0:15.0
-                        if family == .systemMedium && !accessible && !card.rows.isEmpty {
+                        if accessible && window {
+                            // On small system canvases reserve the limited space for one
+                            // useful state plus its primary value, not several shrunken rows.
+                            VStack(alignment:.leading,spacing:3) {
+                                titleText(card.title,size:14)
+                                Spacer(minLength:0)
+                                if !card.reading.isEmpty {
+                                    HStack(alignment:.lastTextBaseline,spacing:4) {
+                                        reading(compact ? 29:35)
+                                        if !card.unit.isEmpty {Text(card.unit).font(.caption.bold())}
+                                    }
+                                } else {titleText(card.hint,size:12)}
+                            }.frame(maxWidth:.infinity,alignment:.leading).padding(pad)
+                        } else if family == .systemMedium && !card.rows.isEmpty {
                             HStack(alignment:.top,spacing:10) {
-                                VStack(alignment:.leading,spacing:2) {head(29);Spacer(minLength:2);numberBlock(wide:true);rail}
+                                VStack(alignment:.leading,spacing:3) {head(29);Spacer(minLength:1);numberBlock(wide:true);rail;gradeScale}
                                     .frame(width:max(90,(g.size.width-2*pad)*0.51),alignment:.leading)
                                 if card.refreshID != nil && !safe {
                                     VStack(spacing:4) {
                                         HStack(spacing:4) {
-                                            if card.rows.count>2 { if card.changesLink != nil {changes} else {Text("Пар: \(card.rows.count)").font(journalFont(11,.caption,.semibold))} }
+                                            if card.changesLink != nil {changes}
                                             Spacer(minLength:0);refresh
                                         }
                                         rows(2)
@@ -224,14 +252,18 @@ struct JournalWidgetFace: View {
                             VStack(alignment:.leading,spacing:2) {
                                 head(27);Spacer(minLength:1)
                                 if card.changesLink != nil && card.reading.isEmpty {changes}
-                                if entry.kind == .actions { chip("Выбрать действие",true) }
-                                else { numberBlock(wide:false) }
+                                numberBlock(wide:false)
+                                gradeScale
                             }.frame(maxWidth:.infinity,alignment:.leading).padding(pad)
                         } else {
-                            VStack(alignment:.leading,spacing:6) {
+                            VStack(alignment:.leading,spacing:accessible ? 3:7) {
                                 HStack(alignment:.top) { head(32);changes;refresh }
                                 if !card.reading.isEmpty || !card.hint.isEmpty { numberBlock(wide:true) }
                                 rail
+                                gradeScale
+                                if let target=card.hintTitle,entry.kind == .grades,!accessible {
+                                    Text(target).font(journalFont(12,.caption,.semibold))
+                                }
                                 if !card.rows.isEmpty {
                                     rows(accessible ? min(2,card.rows.count) : min(7,max(2,Int((g.size.height-165)/38))))
                                 } else { Spacer(minLength:0) }

@@ -1,3 +1,4 @@
+import '../core/dates.dart';
 import 'grade_balance.dart';
 
 /// Прогноз среднего балла: что нужно получить, чтобы дотянуть до цели.
@@ -53,10 +54,6 @@ String forecastText(Forecast f, int goal) {
   final k = f.count, v = f.value;
   if (k == null || v == null) return 'Ближайших текущих отметок недостаточно для цели $goal';
   if (k == 1) return 'До $goal нужна одна текущая отметка $v';
-  final words = (k % 10 == 1 && k % 100 != 11)
-      ? 'текущая отметка'
-      : ((k % 10 >= 2 && k % 10 <= 4 && (k % 100 < 12 || k % 100 > 14))
-            ? 'текущие отметки'
-            : 'текущих отметок');
-  return 'До $goal нужно $k $words по $v';
+  final words = plural(k, 'нужна $k текущая отметка', 'нужны $k текущие отметки', 'нужно $k текущих отметок');
+  return 'До $goal $words по $v';
 }

@@ -284,8 +284,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
   double _navLabelScaleCeiling(BuildContext context) {
     final media = MediaQuery.of(context);
-    if (media.size.width >= 360) return double.infinity;
-    final slot = (media.size.width - media.padding.horizontal) / _items.length;
+    final usable = (media.size.width - media.padding.horizontal).clamp(
+      0.0,
+      840.0,
+    );
+    final slot = usable / _items.length;
     final theme = NavigationBarTheme.of(context);
     final resolve = theme.labelTextStyle;
     var longest = 0.0;
@@ -311,7 +314,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final padding =
         theme.labelPadding?.resolve(Directionality.of(context)).horizontal ?? 0;
     if (longest == 0) return double.infinity;
-    return ((slot - padding - 4) / longest).clamp(.65, 1.3).toDouble();
+    return ((slot - padding - 4) / longest).clamp(.50, 3.0).toDouble();
   }
 
   @override

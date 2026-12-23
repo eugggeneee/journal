@@ -28,6 +28,7 @@ jobs:
         with:
           python-version: '3.13'
       - run: python3 -m pip install --require-hashes -r docs/site/requirements.txt
+      - run: python3 -m pip install pillow==11.3.0
       - run: python3 scripts/project/check.py
       - run: python3 -m unittest discover -s test/project -p "*_test.py"
 

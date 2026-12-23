@@ -92,7 +92,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                   ? 'Нет совпадений'
                   : open.isEmpty
                   ? 'Всё сделано'
-                  : '${open.length} ${plural(open.length, 'невыполненное', 'невыполненных', 'невыполненных')}',
+                  : 'К выполнению: ${tasksText(open.length)}',
             ),
             if (!empty && hasFilters)
               Inset(children: [

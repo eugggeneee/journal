@@ -364,7 +364,7 @@ void main() {
       (w) =>
           w is Semantics &&
           w.properties.label ==
-              '${date.day} число, ${hoursText(hours)} пропущено',
+              '${date.day}-е число, ${hoursMissed(hours)}',
     );
     final scroll = find.byType(Scrollable).hitTestable().first;
     await tester.scrollUntilVisible(cell(2), 180, scrollable: scroll);

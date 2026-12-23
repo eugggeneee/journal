@@ -1,5 +1,22 @@
 import Foundation
 
+/// Russian cardinal nouns: 11–14 override the final digit, including 111–114.
+enum JournalRussian {
+    static func plural(_ n:Int,_ one:String,_ few:String,_ many:String)->String {
+        let v=n.magnitude, lastTwo=v%100
+        if (11...14).contains(lastTwo) { return many }
+        switch v%10 { case 1:return one;case 2...4:return few;default:return many }
+    }
+    static func count(_ n:Int,_ one:String,_ few:String,_ many:String)->String {
+        "\(n) "+plural(n,one,few,many)
+    }
+    static func lessons(_ n:Int)->String { count(n,"пара","пары","пар") }
+    static func hours(_ n:Int)->String { count(n,"час","часа","часов") }
+    static func duration(_ minutes:Int)->String {
+        let value=max(0,minutes),h=value/60,m=value%60
+        return [h>0 ? hours(h):"",m>0 || h==0 ? count(m,"минута","минуты","минут"):""].filter{!$0.isEmpty}.joined(separator:" ")
+    }
+}
 enum JournalBoard: String, CaseIterable {
     case now, schedule, tasks, grades, absences, week, actions
     var kind: String { "Journal.v2." + rawValue }
@@ -53,6 +70,10 @@ struct JournalBoardData: Decodable {
         let lunchInside, lunchAfter, changed: Bool?
         let gapBefore: JournalWidgetBoundary.Gap?
         let entries: [Lesson]?
+        var roomLabel:String? {
+            let places=(entries ?? []).compactMap(\.room).filter{!$0.isEmpty}.reduce(into:[String]()){if !$0.contains($1){$0.append($1)}}
+            return places.isEmpty ? nil : places.joined(separator:" / ")
+        }
         func text(rooms: Bool) -> String {
             let names = entries?.map(\.subject).filter { !$0.isEmpty }.joined(separator:" / ") ?? ""
             let locations = (entries ?? []).compactMap(\.room).filter { !$0.isEmpty }.reduce(into:[String]()) { a,r in if !a.contains(r) { a.append(r) } }
@@ -60,10 +81,11 @@ struct JournalBoardData: Decodable {
         }
     }
     struct Lesson: Decodable { let subject: String; let room: String? }
-    struct Personal: Decodable { let tasks: Tasks?; let grades: Grades?; let absences: Absences? }
-    struct Tasks: Decodable { let count, totalCount: Int; let items: [Task]; let dueDays: [String:Int]? }
+    struct Personal: Decodable { let asOfDate:String?; let tasks: Tasks?; let grades: Grades?; let absences: Absences? }
+    struct Tasks: Decodable { let count, totalCount: Int; let items: [Task]; let dueDays: [String:Int]?; let overdue:Int? }
     struct Task: Decodable { let text: String; let subject: String?; let due: String? }
-    struct Grades: Decodable { let count: Int; let average: Double?; let latest: [Grade] }
+    struct Grades: Decodable { let count: Int; let average: Double?; let latest: [Grade]; let trend:Int?; let goals:[String:Goal]? }
+    struct Goal:Decodable {let target:Double;let average:Double?}
     struct Grade: Decodable { let subject: String; let value: Double; let date: String }
     struct Absences: Decodable { let monthHours, monthLimit, semesterHours, semesterLimit: Int; let month, semesterStart, semesterEnd: String; let latest: [Absence]? }
     struct Absence: Decodable { let date:String;let hours:Int;let subject:String? }
@@ -72,6 +94,8 @@ struct JournalLine: Equatable {
     let label, detail: String
     var active = false
     var link: String?
+    var auxiliary: String?
+    var speech: String?
 }
 struct JournalCardModel {
     var eyebrow, title, reading, unit, hint, link: String
@@ -85,6 +109,8 @@ struct JournalCardModel {
     var sensitive = false
     var badge: String?
     var hintTitle: String?
+    var spokenReading:String?
+    var gradeFraction:Double?
     var changesLink:String?
     var changeCount:Int = 0
 }
@@ -98,10 +124,20 @@ enum JournalContent {
         let date = WidgetRefreshCore.date(ms)
         return WidgetRefreshCore.dayID(c.date(byAdding:.day,value:offset,to:date) ?? date)
     }
-    static func deviceMonth(_ ms:Int64) -> String {
+    static func deviceDate(_ ms:Int64) -> String {
         var c=Calendar(identifier:.gregorian);c.timeZone = .autoupdatingCurrent
-        let comp=c.dateComponents([.year,.month],from:WidgetRefreshCore.date(ms))
-        return String(format:"%04d-%02d",comp.year ?? 0,comp.month ?? 0)
+        let comp=c.dateComponents([.year,.month,.day],from:WidgetRefreshCore.date(ms))
+        return String(format:"%04d-%02d-%02d",comp.year ?? 0,comp.month ?? 0,comp.day ?? 0)
+    }
+    static func deviceMonth(_ ms:Int64)->String { String(deviceDate(ms).prefix(7)) }
+    static func dateLabel(_ id:String,weekday:Bool=false)->String {
+        guard JournalWidgetBoundary.dateID(id),let month=Int(id.dropFirst(5).prefix(2)),let day=Int(id.suffix(2)),(1...12).contains(month) else{return "Без даты"}
+        let months=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"]
+        let value="\(day) "+months[month-1]
+        if weekday,let date=WidgetRefreshCore.localCalendar.date(from:DateComponents(year:Int(id.prefix(4)),month:month,day:day)){
+            return ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][WidgetRefreshCore.localCalendar.component(.weekday,from:date)-1]+", "+value
+        }
+        return value
     }
     static func shortDate(_ id: String) -> String {
         guard JournalWidgetBoundary.dateID(id) else { return "Без даты" }
@@ -138,6 +174,18 @@ enum JournalContent {
         // Actions are always user-confirmed forms, and are useful even on a fresh install.
         if board == .actions {
             m.title = "Быстрая запись"; m.hint = "Выберите действие"
+            if let data,data.schema==2,data.validUntilMs>now,let d=data.days[today] {
+                if d.status == .scheduled && d.timingValid {
+                    if let s=d.ordered.first(where:{ ($0.startMs ?? .max)<=now && now<($0.endMs ?? .min) &&
+                        !($0.breakStartMs.map{$0<=now} == true && $0.breakEndMs.map{now<$0} == true) }) {
+                        m.eyebrow="Идёт сейчас";m.title=s.text(rooms:false);m.badge=String(s.number)
+                        m.reading=String(s.number);m.unit="номер пары";m.spokenReading="Пара номер \(s.number)"
+                        m.hint="Быстрые действия";m.sensitive=data.scope=="home" && !safe
+                    } else {m.title="Сейчас нет пары"}
+                } else if d.status == .empty {m.title="Сейчас нет пары"}
+                else if d.status == .noGroup {m.title="Выберите группу";m.hint="Записи доступны в Journal"}
+                else {m.title=state(d.status).0}
+            }
             m.rows = [.init(label:"Отметка",detail:"",link:"addGrade"), .init(label:"Пропуск",detail:"",link:"addAbsence"), .init(label:"Пометка",detail:"",link:"addMark")]
             return m
         }
@@ -152,8 +200,13 @@ enum JournalContent {
             m.title = "Данные скрыты"; m.hint = "Посмотреть в Journal"; return m
         }
         if board == .grades, let g = data.personal?.grades {
-            m.sensitive = true; m.title = "Средний балл"; m.hint = "Отметок: \(g.count)"
-            if let a = g.average, a.isFinite, (1...10).contains(a) { m.reading = "≈" + String(format:"%.2f",a).replacingOccurrences(of:".",with:","); m.numeric = true }
+            m.sensitive = true; m.title = "Средний балл"; m.hint = JournalRussian.count(g.count,"отметка","отметки","отметок")
+            if let subject=g.latest.first?.subject,let goal=g.goals?[subject],let current=goal.average,current < goal.target {
+                m.eyebrow="Ниже цели по предмету";m.hintTitle=subject+" · цель "+number(goal.target)
+            } else if g.trend==1 { m.eyebrow="Средний балл растёт" }
+            else if g.trend == -1 { m.eyebrow="Средний балл снизился" }
+            else { m.eyebrow="Успеваемость" }
+            if let a = g.average, a.isFinite, (1...10).contains(a) { m.gradeFraction=a/10; m.reading = "≈" + String(format:"%.2f",a).replacingOccurrences(of:".",with:","); m.numeric = true }
             else { m.title = "Нет отметок"; m.hint = "Добавьте первую отметку" }
             m.rows = g.latest.map { .init(label:number($0.value),detail:$0.subject,link:"grades") }
             return m
@@ -161,14 +214,30 @@ enum JournalContent {
         if board == .tasks, let t = data.personal?.tasks {
             m.sensitive = true; m.title = t.totalCount == 0 ? "Нет заданий" : t.count == 0 ? "Всё сделано" : "Ближайшие сроки"
             m.reading = String(t.count); m.numeric = true; m.hint = t.totalCount == 0 ? "Добавьте первое задание" : t.count == 0 ? "Нет открытых заданий" : "К сдаче"
+            if t.count>0 {
+                let local=deviceDate(now), due=t.dueDays ?? [:]
+                var overdue=0
+                if let baseline=data.personal?.asOfDate,baseline<=local {
+                    overdue=(t.overdue ?? 0)+due.filter{$0.key>=baseline && $0.key<local}.values.reduce(0,+)
+                }
+                let dueToday=due[local] ?? 0
+                if overdue>0 {m.title="Срок прошёл";m.hint="Просрочено: \(overdue)"}
+                else if dueToday>0 {m.title="Срок сегодня";m.hint="На сегодня: \(dueToday)"}
+                else if let date=due.keys.filter({$0>local && (due[$0] ?? 0)>0}).sorted().first { m.title="Ближайший срок";m.hint=dateLabel(date) }
+                m.unit=JournalRussian.plural(t.count,"задание","задания","заданий")
+            }
             m.rows = t.items.map { .init(label:$0.due.map(shortDate) ?? "Без срока",detail:$0.text,link:"tasks") }
             return m
         }
         if board == .absences, let a = data.personal?.absences {
             m.sensitive = true
             guard a.month == deviceMonth(now) else { m.title="Данные за прошлый месяц"; m.hint="Откройте Journal"; return m }
-            m.title="Пропуски за месяц"; m.reading=String(a.monthHours); m.unit="ч"; m.numeric=true
-            m.hint = a.monthLimit > 0 ? (a.monthHours > a.monthLimit ? "Сверх лимита: \(a.monthHours-a.monthLimit) ч" : "Осталось \(a.monthLimit-a.monthHours) ч") : "Лимит не задан"
+            m.title = a.monthHours==0 ? "Без неуважительных пропусков" : "Всё под контролем"
+            if a.monthLimit>0,a.monthHours>a.monthLimit {m.title="Лимит превышен"}
+            else if a.monthLimit>0,a.monthHours==a.monthLimit {m.title="Лимит достигнут"}
+            else if a.monthLimit==10,a.monthHours>=7 {m.title="Близко к лимиту"}
+            m.reading=String(a.monthHours); m.unit=JournalRussian.plural(a.monthHours,"час","часа","часов");m.spokenReading=JournalRussian.hours(a.monthHours);m.numeric=true
+            m.hint = a.monthLimit > 0 ? (a.monthHours > a.monthLimit ? "Сверх лимита: \(a.monthHours-a.monthLimit) ч" : "До лимита: "+JournalRussian.hours(a.monthLimit-a.monthHours)) : "Лимит не задан"
             m.rows = (a.latest ?? []).map { .init(label:"\($0.hours) ч · "+shortDate($0.date),detail:$0.subject ?? "Пропуск",link:"absences") }; if m.rows.isEmpty { m.rows = [.init(label:"За семестр",detail:"\(a.semesterHours) ч",link:"absences")] }
             return m
         }
@@ -176,16 +245,21 @@ enum JournalContent {
             let c=WidgetRefreshCore.localCalendar, date=WidgetRefreshCore.date(now)
             let monday = -((c.component(.weekday,from:date)+5)%7)
             let mondayID = dayID(now,offset:monday)
-            m.title = "Неделя занятий"; m.link = "week/" + mondayID; var total = 0, known = 0
+            m.title = "Неделя занятий"; m.link = "week/" + mondayID; var total = 0, known = 0, studyDays=0
             let titles=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"]
             for i in 0..<7 {
                 let id = dayID(now,offset:monday+i), d = data.days[id]
                 let isKnown = d?.status == .scheduled || d?.status == .empty
-                if isKnown { total += d?.slots.count ?? 0; known += 1 }
-                let description = d?.status == .scheduled ? "Пар: \(d?.slots.count ?? 0)" : state(d?.status).0
+                if isKnown { total += d?.slots.count ?? 0; known += 1; if !(d?.slots.isEmpty ?? true){studyDays+=1} }
+                let description = d?.status == .scheduled ? JournalRussian.lessons(d?.slots.count ?? 0) : state(d?.status).0
                 m.rows.append(.init(label:titles[i]+" "+shortDate(id),detail:description,active:id==today,link:"schedule/"+id))
             }
-            if known > 0 { m.reading=String(total); m.numeric=true; m.hint=known<7 ? "По опубликованным дням" : "Пар за неделю" }
+            if known>0 {
+                let until=dayID(now,offset:monday+6)
+                m.title = mondayID.prefix(7)==until.prefix(7) ? String(Int(mondayID.suffix(2)) ?? 1)+"–"+dateLabel(until) : dateLabel(mondayID)+" – "+dateLabel(until)
+                m.reading=String(total);m.unit=JournalRussian.plural(total,"пара","пары","пар");m.numeric=true
+                m.hint = known<7 ? "По опубликованным дням" : studyDays==0 ? "Неделя без пар" : JournalRussian.count(studyDays,"учебный день","учебных дня","учебных дней")
+            }
             else { m.title="Неделя не опубликована"; m.hint="Проверьте расписание позже" }
             return m
         }
@@ -205,18 +279,26 @@ enum JournalContent {
         }
         let slots = d.ordered
         let active = d.timingValid ? slots.first { ($0.startMs ?? .max) <= now && now < ($0.endMs ?? .min) } : nil
+        // A scheduled slot is still the progress rail's active cell on its
+        // internal break, but its class is not actually in session.
+        let rowActive = active.flatMap { slot -> Int? in
+            if let a=slot.breakStartMs,let b=slot.breakEndMs,a<=now,now<b {return nil}
+            return slot.number
+        }
         m.segments = JournalDaySegment.make(d)
         let changed = Set((d.changes ?? []).map(\.number))
         m.rows = slots.map { s in
             let mark = s.changed == true || changed.contains(s.number)
             let label = o.times ? s.startMs.map(clock) ?? "Пара \(s.number)" : "Пара \(s.number)"
-            return JournalLine(label:label,detail:s.text(rooms:o.rooms) + (mark ? " · Замена" : ""),active:s.number==active?.number,link:"schedule/"+target)
+            return JournalLine(label:label,detail:s.text(rooms:false) + (mark ? " · Замена" : ""),active:s.number==rowActive,link:"schedule/"+target,auxiliary:o.rooms ? s.roomLabel:nil)
         }
         m.sensitive = data.scope == "home" && !safe
         if board == .schedule || target == tomorrow {
-            m.eyebrow = target == tomorrow ? "Завтра" : board.title
+            m.eyebrow = dateLabel(target,weekday:true)
             m.title = target == tomorrow ? "Расписание на завтра" : "Расписание на сегодня"
-            m.reading = String(slots.count); m.numeric=true; m.unit = slots.count == 1 ? "пара" : (2...4).contains(slots.count) ? "пары" : "пар"; m.badge=String(Int(target.suffix(2)) ?? 0); m.hint = changed.isEmpty ? shortDate(target) : "Изменения: \(changed.count)"
+            m.reading = String(slots.count); m.numeric=true; m.unit = JournalRussian.plural(slots.count,"пара","пары","пар"); m.badge=String(Int(target.suffix(2)) ?? 0); m.hint = changed.isEmpty ? (slots.first?.startMs.map{ "Начало в "+clock($0) } ?? "Без времени звонков") : JournalRussian.count(changed.count,"изменение","изменения","изменений")
+            if d.timingValid,let finish=slots.compactMap(\.endMs).max(){ m.title=JournalRussian.lessons(slots.count)+" до "+clock(finish) }
+            else if target==today {m.title="Расписание на сегодня"}
             return m
         }
         func timer(_ end: Int64?, _ label: String) {
@@ -224,7 +306,7 @@ enum JournalContent {
             guard let end, end > now else { return }
             let n = Int(ceil(Double(end-now)/60_000))
             m.reading = n > 60 ? String(format:"%d:%02d",n/60,n%60) : String(n)
-            m.unit = n > 60 ? "ч:мин" : "мин"; m.numeric=true
+            m.unit = n > 60 ? "ч:мин" : "мин"; m.spokenReading=JournalRussian.duration(n);m.numeric=true
         }
         if let s = active, let end=s.endMs {
             m.title=s.text(rooms:false); m.hint=s.text(rooms:o.rooms); m.badge=String(s.number)

@@ -80,7 +80,7 @@ class LimitBanners extends StatelessWidget {
               ? (semesterHours == kSemesterLimit
                     ? 'Набрано ${hoursText(semesterHours)} без уважительной причины за ${semester.title.toLowerCase()}'
                     : 'Набрано ${hoursText(semesterHours)} без уважительной причины — лимит $kSemesterLimit ч превышен')
-              : 'За ${semester.title.toLowerCase()} осталось ${hoursText(kSemesterLimit - semesterHours)} без уважительной причины',
+              : 'За ${semester.title.toLowerCase()} ${hoursRemaining(kSemesterLimit - semesterHours)} без уважительной причины',
           onClose: () => _dismiss(context, store, semKeyStr, semLevel.index),
         ),
       );
@@ -365,8 +365,8 @@ class _LimitTrack extends StatelessWidget {
         ? 'Близко к лимиту'
         : 'Осталось';
     final label =
-        '$title, $subtitle. Осталось ${hoursText(remaining)}, использовано '
-        '${hoursText(hours)} из ${hoursText(limit)}.'
+        '$title, $subtitle. До лимита ${hoursRemaining(remaining)}. '
+        'Использовано: ${hoursText(hours)}. Лимит: ${hoursText(limit)}.'
         '${level == LimitLevel.ok ? '' : ' $status'}';
     final captionStyle = context.tt.labelMedium?.copyWith(color: ink);
     final period = Text(

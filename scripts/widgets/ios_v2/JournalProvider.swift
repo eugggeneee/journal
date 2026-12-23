@@ -47,11 +47,11 @@ struct JournalBoardProvider: AppIntentTimelineProvider {
         // Gallery placeholder is deterministic example data, never a real person's records.
         var m=JournalCardModel(eyebrow:kind.title,title:"Добавьте виджет",reading:"",unit:"",hint:"Для просмотра откройте Journal",link:kind.rawValue)
         switch kind {
-        case .now: m.eyebrow="Пара 2"; m.title="Математика";m.reading="40";m.unit="мин";m.hint="До конца пары"
+        case .now: m.eyebrow="Пара № 2"; m.title="Математика";m.reading="40";m.unit="мин";m.hint="До конца пары"
         case .schedule:m.title="Расписание на день";m.reading="4";m.unit="пары";m.hint="Первая в 08:20"
         case .tasks:m.title="Ближайшие сроки";m.reading="3";m.hint="К сдаче"
         case .grades:m.title="Средний балл";m.reading="≈8,50";m.hint="По 4 отметкам"
-        case .absences:m.title="Пропуски за месяц";m.reading="2";m.unit="ч";m.hint="Осталось 8 ч"
+        case .absences:m.title="Пропуски за месяц";m.reading="2";m.unit="ч";m.hint="До лимита: "+JournalRussian.hours(8)
         case .week:m.title="Неделя занятий";m.reading="12";m.unit="пар";m.hint="По расписанию"
         case .actions: m=JournalContent.make(.actions,nil,now:WidgetRefreshCore.ms(date),options:options,safe:true)
         }

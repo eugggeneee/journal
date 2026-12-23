@@ -149,7 +149,7 @@ String bellsSummary(Settings s) {
   if (done.isEmpty) return 'Время пар не задано';
   final week = s.bell(kBellWeek);
   final parts = <String>[
-    if (!week.isEmpty) 'будни ${week.slots.length} пар',
+    if (!week.isEmpty) 'будни: ${pairsText(week.slots.length)}',
     if (!s.bell(kBellSat).isEmpty) 'суббота',
     'сокращённый день',
   ];

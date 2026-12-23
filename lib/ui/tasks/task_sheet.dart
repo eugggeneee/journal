@@ -208,7 +208,7 @@ class _TaskFormState extends State<_TaskForm> {
       scrollHeader:
           viewport < 380 + 65 * scale || media.size.width / scale < 250,
       subtitle: lesson > 0 && lessonDate != null
-          ? '$lesson пара · ${shortDate(lessonDate)}'
+          ? '$lesson-я пара · ${shortDate(lessonDate)}'
           : 'Со сроком и напоминанием на главной',
       leading: CookieIcon(
         icon: homework

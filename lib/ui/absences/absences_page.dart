@@ -123,7 +123,7 @@ class _AbsencesPageState extends State<AbsencesPage>
         const SettingsButton(),
         const SizedBox(width: 4),
       ],
-      subtitle: '${hoursText(stats.totalHours)} пропущено',
+      subtitle: hoursMissed(stats.totalHours),
       slivers: [
         Inset(children: [switcher, const SizedBox(height: 8)]),
         if (_mode == 0) ...[
@@ -361,9 +361,7 @@ class AbsencesHero extends StatelessWidget {
     final unex = stats.unexcusedHours;
     final ex = stats.excusedHours;
     final pairsValue = stats.totalHours / 2;
-    final pairs = stats.totalHours.isEven
-        ? '≈ ${pairsText(pairsValue.round())}'
-        : '≈ ${pairsValue.toStringAsFixed(1).replaceAll('.', ',')} пары';
+    final pairs = '≈ ${pairsText(pairsValue)}';
     final unexColor = absenceAccent(context, excused: false);
     final exColor = absenceAccent(context, excused: true);
     return HeroCard(
@@ -552,7 +550,7 @@ class _AbsenceTile extends StatelessWidget {
     final cs = context.cs;
     final description = [
       a.subject.isEmpty ? 'Без предмета' : a.subject,
-      if (a.lesson > 0) '${a.lesson} пара',
+      if (a.lesson > 0) '${a.lesson}-я пара',
       if (a.note.isNotEmpty) a.note,
     ].join(' · ');
     final status = a.excused ? 'По уважительной' : 'Без уважительной';

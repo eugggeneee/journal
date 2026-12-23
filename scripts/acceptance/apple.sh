@@ -6,6 +6,14 @@ trap 'rm -rf "$tmp"' EXIT
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 sdkver="$(xcrun --sdk iphonesimulator --show-sdk-version)"
 (( ${sdkver%%.*} >= 27 )) || { echo "SDK 27 is required for the true portrait XL family; got $sdkver" >&2; exit 1; }
+# The projected academic day follows Minsk; personal records use the device's date.
+# Compile the independent truth oracle against the same production projection files.
+xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
+  scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_schedule_truth_v2.swift -o "$tmp/content-truth"
+TZ=America/Los_Angeles "$tmp/content-truth" | tee "$tmp/apple-truth.txt"
+xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
+  scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_russian_copy_v2.swift -o "$tmp/russian-copy"
+TZ=America/Los_Angeles "$tmp/russian-copy" test/fixtures/widgets/v2/home.json | tee "$tmp/russian-copy.txt"
 python3 scripts/acceptance/prepare.py apple --out "$tmp"
 xcrun swiftc -parse-as-library -sdk "$sdk" -target "$(uname -m)-apple-ios17.0-simulator" \
   -D JOURNAL_WIDGET_PROBE -D JOURNAL_IOS27_SDK "$tmp/Extension.swift" "$tmp/Probe.swift" -o "$tmp/Probe.app/Probe"
@@ -28,7 +36,7 @@ print(c[0])' "$family")
       sleep 1
   done
   test -s "$docs/done.txt"
-  mkdir -p "evidence/$family"; cp -R "$docs/." "evidence/$family/"
+  mkdir -p "evidence/$family"; cp -R "$docs/." "evidence/$family/"; cp "$tmp/apple-truth.txt" "$tmp/russian-copy.txt" "evidence/$family/"
   { xcrun simctl list devices | grep "$udid"; xcrun simctl getenv "$udid" SIMULATOR_RUNTIME_VERSION; xcodebuild -version; } > "evidence/$family/device.txt"
   xcrun simctl shutdown "$udid"
 done

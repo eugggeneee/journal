@@ -84,7 +84,7 @@ class DayToolbar extends StatelessWidget {
       pairsText(slots.length),
       ?range,
       if (breaks > 0) 'перерывы ${spanText(breaks)}',
-      if (hours > 0) 'пропущено ${hoursText(hours)}',
+      if (hours > 0) hoursMissed(hours),
       if (shortDay) kShortDayMark,
     ];
     final landscapeChrome = ScheduleDateHeading.landscapeChromeOf(context);

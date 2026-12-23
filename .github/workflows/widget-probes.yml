@@ -9,6 +9,9 @@ on:
       - 'lib/ui/home/day_bar.dart'
       - 'test/project/widget_probe_v2_test.py'
       - 'test/project/JournalWidgetTruthProbe.java'
+      - 'test/project/widget_schedule_truth_v2.swift'
+      - 'test/project/widget_russian_copy_v2.swift'
+      - 'test/project/JournalWidgetPluralProbe.java'
       - '.github/workflows/widget-probes.yml'
   workflow_dispatch:
 permissions:

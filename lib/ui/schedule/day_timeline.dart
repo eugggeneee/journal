@@ -241,7 +241,7 @@ class _DayTimelineState extends State<DayTimeline> {
       children: [
         Text(clock, style: style(t.titleSmall, fg, bold: true)),
         if (bell != null)
-          Text('${s.number} пара', style: style(t.bodySmall, fg)),
+          Text('${s.number}-я пара', style: style(t.bodySmall, fg)),
       ],
     );
     return Padding(

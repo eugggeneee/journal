@@ -341,7 +341,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
         ? cs.onSecondaryContainer
         : cs.onSurfaceVariant;
     final marks = notes
-        .map((m) => m.wholeDay ? m.label : '${m.lesson} пара · ${m.label}')
+        .map((m) => m.wholeDay ? m.label : '${m.lesson}-я пара · ${m.label}')
         .toList();
     final cached = state?.fromCache == true ? state?.note : null;
     return Padding(
@@ -646,7 +646,7 @@ class _AgendaLesson extends StatelessWidget {
       if (room.isNotEmpty) rooms.add(room);
     }
     final detail = [
-      '${slot.number} пара',
+      '${slot.number}-я пара',
       if (subjects.length == 1 && subjects.values.first.isNotEmpty)
         subjects.values.first.join(' / '),
       if (slot.entries.length > 1)
@@ -732,7 +732,7 @@ class _AgendaLesson extends StatelessWidget {
     );
     final spoken = [
       longDate(date),
-      '${slot.number} пара',
+      '${slot.number}-я пара',
       for (final item in subjects.entries) ...[item.key, ...item.value],
       if (b != null) shortRange(b.start, b.end),
       if (live) liveLabel,

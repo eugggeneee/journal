@@ -54,9 +54,10 @@ public final class Probe extends Activity {
   String device=getIntent().getStringExtra("device");
   suite=new JSONObject(read(getAssets().open("journal-widget-probe.json")));
   plan=suite.getJSONObject("plans").getJSONArray(device);
+  write("russian-copy.txt",JournalWidgetPluralProbe.run(suite.getJSONObject("sets").getJSONObject("original").getJSONObject("home")));
   write("daybar.txt",""+JournalDayRailTruth.run(suite));
   getSharedPreferences("FlutterSharedPreferences",0).edit().putBoolean("flutter.widgetV2Rooms",true)
-   .putBoolean("flutter.widgetV2Personal",true).putLong("flutter.widgetEpoch",0L).commit();
+   .putBoolean("flutter.widgetV2Personal",true).putLong("flutter.widgetEpoch",suite.getJSONObject("sets").getJSONObject("original").getJSONObject("home").getLong("epoch")).commit();
   for(String k:kinds)ids.put(k,bind(k));second=bind("now");
   JSONObject a=new JSONObject().put("rooms",false).put("hidePersonal",true).put("color","rose");
   JournalWidgetStoreV2.prefs(this).edit().putString("instance:"+ids.get("now"),a.toString()).commit();

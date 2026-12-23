@@ -70,12 +70,13 @@ final class JournalWidgetStoreV2 {
             JSONObject d=obj(days,k),q=new JSONObject();
             String st=d.optString("status","unknown"), reason=d.optString("reason","");
             if(!Arrays.asList("scheduled","empty","possibleRest","notPublished","groupMissing","noGroup","unknown","offline","error","archiveUnavailable","loading").contains(st))st="unknown";
-            q.put("status",st);if(d.has("warning")||d.optBoolean("stale"))q.put("stale",true);if(Arrays.asList("sunday","saturday","rest","holiday","publishedEmpty","dayOff","vacation").contains(reason))q.put("reason",reason);
+            q.put("status",st);if(d.opt("loading") instanceof Boolean)q.put("loading",d.getBoolean("loading"));if(d.has("warning")||d.optBoolean("stale"))q.put("stale",true);if(Arrays.asList("sunday","saturday","rest","holiday","publishedEmpty","dayOff","vacation").contains(reason))q.put("reason",reason);
             for(String t:new String[]{"startMs","endMs","verifiedAtMs"})if(d.opt(t) instanceof Number)q.put(t,d.getLong(t));
             q.put("timingValid",bool(d,"timingValid",false));JSONArray slots=arr(d,"slots"),list=new JSONArray();for(int i=0;i<Math.min(32,slots.length());i++){
                 JSONObject a=slots.optJSONObject(i),b=new JSONObject();if(a==null||a.optInt("number")<1)continue;
                 for(String f:new String[]{"number","startMs","endMs","breakStartMs","breakEndMs"})if(a.opt(f) instanceof Number)b.put(f,a.getLong(f));
                 for(String f:new String[]{"lunchInside","lunchAfter","windowAfter"})if(a.opt(f) instanceof Boolean)b.put(f,a.getBoolean(f));
+                String gap=a.optString("gapBefore","");if(Arrays.asList("window","lunch","break").contains(gap))b.put("gapBefore",gap);
                 list.put(b);
             }q.put("slots",list);safe.put(k,q);
         }out.put("days",safe);return out;

@@ -79,7 +79,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
       context,
       (ctx) => SheetScaffold(
         title: longDate(date),
-        subtitle: '${hoursText(hours)} пропущено',
+        subtitle: hoursMissed(hours),
         children: [
           JournalGroup(
             key: const ValueKey('absence-day-subjects-group'),
@@ -172,8 +172,8 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
           button: recorded,
           onTap: tap,
           label: recorded
-              ? '$day число, ${hoursText(hours)} пропущено'
-              : '$day число, пропусков нет',
+              ? '$day-е число, ${hoursMissed(hours)}'
+              : '$day-е число, пропусков нет',
           value: isToday ? 'Сегодня' : null,
           excludeSemantics: true,
           child: InkWell(

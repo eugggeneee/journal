@@ -791,7 +791,7 @@ class _TeacherBadge extends StatelessWidget {
       fit: BoxFit.scaleDown,
       child: Text(
         '$lesson',
-        semanticsLabel: '$lesson пара',
+        semanticsLabel: '$lesson-я пара',
         style: context.tt.titleMedium,
       ),
     ),
