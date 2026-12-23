@@ -5,6 +5,10 @@ on:
       - 'scripts/widgets/**'
       - '.github/workflows/widgetkit.yml'
 
+concurrency:
+  group: widgetkit-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

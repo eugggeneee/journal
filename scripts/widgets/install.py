@@ -5,6 +5,7 @@ import shutil
 import sys
 
 from android_v2 import install_project as install_android_v2
+from ios_intents import source as instance_configuration
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent.parent
@@ -93,7 +94,6 @@ IOS_WIDGETS = (
 
 
 def widget_source(shared):
-    from ios_intents import source as instance_configuration
     parts = [shared, (HERE/'WidgetRefreshIntent.swift').read_text()]
     folder = HERE/'ios_v2'
     for name in ('JournalActivityModel', 'JournalBoard', 'JournalDaySegments', 'JournalTimelineMoments',

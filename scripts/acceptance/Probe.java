@@ -67,15 +67,44 @@ public final class Probe extends Activity {
   AppWidgetHostView v=host.createView(this,id,manager.getAppWidgetInfo(id));
   root.addView(v,new FrameLayout.LayoutParams(dp(this,338),dp(this,158)));
   v.updateAppWidgetSize(new Bundle(),338,158,338,158);
-  // A real AppWidgetHostView receives this production render through the OS binder.
-  RemoteViews rv=JournalWidgetRenderV2.render(this,id,"now",338,158,false,1798005000000L);
-  manager.updateAppWidget(id,rv); awaitHost(v,0);
+  // Observe two distinguishable production updates on the same bound ID. Merely
+  // finding a v2 resource ID would also accept the previous/placeholder layout.
+  bindCase(v,id,false,"");
  }
- private void awaitHost(AppWidgetHostView v,int tick){handler.postDelayed(()->{try{
-  if(v.findViewById(id("v2_number"))==null&&v.findViewById(id("v2_title"))==null){
-   if(tick>35)throw new IllegalStateException("host never received real layout");awaitHost(v,tick+1);return;
+ private void bindCase(AppWidgetHostView v,int widget,boolean lesson,String prior)throws Exception{
+  seed(lesson?"showcase":"noGroup");
+  RemoteViews rv=JournalWidgetRenderV2.render(this,widget,"now",338,158,false,1798005000000L);
+  View reference=rv.apply(this,new FrameLayout(this));
+  String sig=visibleLabels(reference);must(!sig.isEmpty()&&!sig.equals(prior),"bound states indistinguishable");
+  manager.updateAppWidget(widget,rv);awaitHost(v,widget,rv,reference,sig,prior,lesson,0);
+ }
+ private static String visibleLabels(View v){
+  if(v.getVisibility()!=View.VISIBLE)return "";
+  StringBuilder s=new StringBuilder();if(v instanceof TextView){
+   TextView t=(TextView)v;if(t.getText().length()>0){
+    s.append(t.getId()).append(':').append(t.getText()).append('\n');
+   }
   }
-  save(v,"bound-host.png");write("binding.txt","Bound "+ids.size()+" catalog types; two independent now IDs via AppWidgetManager.\n");step();
+  if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)s.append(visibleLabels(g.getChildAt(i)));}
+  return s.toString();
+ }
+ private void awaitHost(AppWidgetHostView v,int widget,RemoteViews rv,View reference,String sig,String prior,boolean lesson,int tick){handler.postDelayed(()->{try{
+  View actual=v.getChildCount()==1?v.getChildAt(0):null;
+  if(actual==null||actual.getWidth()<=0||actual.getHeight()<=0||!sig.equals(visibleLabels(actual))){
+   must(tick<53,"Binder did not deliver exact requested production "+(lesson?"lesson":"empty")+" state");
+   // A concurrent resize callback may publish a system-clock render once.
+   if(tick==12||tick==28)manager.updateAppWidget(widget,rv);
+   awaitHost(v,widget,rv,reference,sig,prior,lesson,tick+1);return;
+  }
+  if(!lesson){bindCase(v,widget,true,sig);return;}
+  int w=actual.getWidth(),h=actual.getHeight();
+  reference.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+  reference.layout(0,0,w,h);save(reference,"bound-direct-reference.png");save(actual,"bound-child.png");save(v,"bound-host.png");
+  int[] a=new int[2],b=new int[2];actual.getLocationInWindow(a);v.getLocationInWindow(b);
+  JSONObject proof=new JSONObject().put("states",new JSONArray().put("noGroup").put("showcase")).put("matchedVisibleLabels",true)
+    .put("clockMs",1798005000000L).put("childX",a[0]-b[0]).put("childY",a[1]-b[1]).put("width",w).put("height",h);
+  write("bound-proof.json",proof.toString());
+  write("binding.txt","Bound "+ids.size()+" catalog types; checked two independent now IDs and two distinct production states on the same AppWidgetHostView.\n");step();
  }catch(Throwable e){fail(e);}},150);}
  private void seed(String name)throws Exception{
   if(name.equals(current))return;JSONObject pair=suite.getJSONObject("sets").getJSONObject(name);

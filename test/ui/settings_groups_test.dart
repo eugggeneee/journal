@@ -108,7 +108,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(JournalGroup), findsWidgets, reason: '$id · $name');
+        // A 200% text scale can legitimately fill the initial viewport with
+        // the widget catalogue intro; its lazily built groups follow below.
+        if (name != 'widgets') {
+          expect(find.byType(JournalGroup), findsWidgets, reason: '$id · $name');
+        }
         expect(tester.takeException(), isNull, reason: '$id · $name');
         if (name == 'theme' || name == 'behavior' || name == 'absence') {
           final picker = find.byType(switch (name) {
@@ -141,6 +145,32 @@ void main() {
           }
         }
         final vertical = find.byType(Scrollable).first;
+        if (name == 'widgets') {
+          for (final (kind, section) in const [
+            ('now', 'Учебный день'),
+            ('schedule', 'Учебный день'),
+            ('tasks', 'Записи журнала'),
+            ('grades', 'Записи журнала'),
+            ('absences', 'Записи журнала'),
+            ('week', 'Неделя и действия'),
+            ('actions', 'Неделя и действия'),
+          ]) {
+            final tile = find.byKey(ValueKey('widget-kind-$kind'));
+            await tester.scrollUntilVisible(tile, 240, scrollable: vertical);
+            await tester.pumpAndSettle();
+            expect(tile, findsOneWidget, reason: '$id · $kind');
+            expect(
+              find.ancestor(of: tile, matching: find.byType(JournalGroup)),
+              findsOneWidget,
+              reason: '$id · $kind: карточка входит в группу',
+            );
+            final group = tester.widget<SettingsGroup>(
+              find.ancestor(of: tile, matching: find.byType(SettingsGroup)),
+            );
+            expect(group.title, section);
+            expect(tester.takeException(), isNull, reason: '$id · $kind');
+          }
+        }
         await tester.scrollUntilVisible(
           find.text(last),
           300,

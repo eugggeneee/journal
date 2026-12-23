@@ -2,7 +2,7 @@
 import argparse, hashlib, json, subprocess
 from collections import Counter
 from pathlib import Path
-from PIL import Image,ImageStat
+from PIL import Image,ImageChops,ImageStat
 from cases_v2 import KINDS,manifest
 from configure_check import require_editor
 
@@ -16,6 +16,38 @@ def has_visible_content(image):
         if max(ImageStat.Stat(background.convert('RGB')).stddev)>=1.:
             return True
     return False
+
+def bound_host_proof(folder):
+    """Check that the actual captured binder child AND its composite display the expected pixels."""
+    proof=json.loads((folder/'bound-proof.json').read_text())
+    if (proof.get('states')!=['noGroup','showcase'] or proof.get('matchedVisibleLabels') is not True
+            or proof.get('clockMs')!=1798005000000):
+        raise ValueError('missing two-state Android Binder proof')
+    with Image.open(folder/'bound-direct-reference.png') as ref, Image.open(folder/'bound-child.png') as child, Image.open(folder/'bound-host.png') as host:
+        x,y,w,h=(proof[k] for k in ('childX','childY','width','height'))
+        if (min(w,h)<50 or min(x,y)<0 or (w,h)!=child.size or child.size!=ref.size
+                or x+w>host.width or y+h>host.height or not has_visible_content(ref)):
+            raise ValueError('invalid bound host child extent or blank reference')
+        for actual,label in [(child,'child'),(host.crop((x,y,x+w,y+h)),'host composition')]:
+            # System-owned rounded corners, padding and edge masks may differ.
+            # Excluding an 8% border still checks more than 70% of the canvas.
+            dx,dy=max(1,int(w*.08)),max(1,int(h*.08))
+            result=[]
+            for shade in (64,192):
+                def flattened(im):
+                    bg=Image.new('RGBA',im.size,(shade,shade,shade,255));bg.alpha_composite(im.convert('RGBA'))
+                    return bg.convert('RGB').crop((dx,dy,w-dx,h-dy))
+                left,right=flattened(actual),flattened(ref)
+                if not has_visible_content(right):raise ValueError('blank bound host interior')
+                diff=ImageChops.difference(left,right)
+                maximum=ImageChops.lighter(ImageChops.lighter(*diff.split()[:2]),diff.getchannel('B'))
+                hist=maximum.histogram();result.append((max(ImageStat.Stat(diff).mean),sum(hist[49:])/sum(hist)))
+            if any(mean>4 or outliers>.04 for mean,outliers in result):
+                raise ValueError('stale or different Android bound '+label+' raster: '+str(result))
+    return dict(fixture='showcase',clockMs=proof['clockMs'],cases=proof['states'],matchedVisibleLabels=True,
+                referenceSha256=hashlib.sha256((folder/'bound-direct-reference.png').read_bytes()).hexdigest(),
+                childSha256=hashlib.sha256((folder/'bound-child.png').read_bytes()).hexdigest(),
+                hostSha256=hashlib.sha256((folder/'bound-host.png').read_bytes()).hexdigest())
 
 def verify(folder,revision):
     plans={row['id']:row for row in manifest(folder.name)}
@@ -57,8 +89,9 @@ def verify(folder,revision):
     if int((folder/'daybar.txt').read_text())!=len(golden['cases']):raise ValueError('native geometry was not checked')
     for name in ('russian-copy.txt','apple-truth.txt' if is_apple else 'android-truth.txt'):
         if not (folder/name).read_text().strip():raise ValueError('missing native content oracle: '+name)
-    supplemental=[]
+    supplemental=[];host_proof=None
     if not is_apple:
+        host_proof=bound_host_proof(folder)
         for kind in KINDS:
             shot=folder/'configure'/(kind+'.png')
             require_editor(shot.with_suffix('.xml'),kind)
@@ -72,7 +105,7 @@ def verify(folder,revision):
         for name in ('bound-host.png','probe-activity.png','binding.txt','android-truth.txt','appwidget.txt'):
             if not (folder/name).stat().st_size:raise ValueError('missing OS host evidence: '+name)
     out=dict(dayBarMeasurements=len(golden['cases']),sha=revision,device=(folder/'device.txt').read_text(),captureType=required,
-             notTestedHere=['physical device','SpringBoard or Pixel Launcher','notification promotion or delivery'],captures=evidence,supplemental=supplemental,
+             notTestedHere=['physical device','SpringBoard or Pixel Launcher','notification promotion or delivery'],captures=evidence,supplemental=supplemental,boundHostProof=host_proof,
              reportedTextFallbacks=dict(fallback))
     (folder/'manifest.json').write_text(json.dumps(out,ensure_ascii=False))
     return len(evidence)

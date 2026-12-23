@@ -33,18 +33,21 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
         while(keep.size()<16){SizeF far=null;double best=-1;for(SizeF candidate:valid){if(keep.contains(candidate))continue;double dist=Double.POSITIVE_INFINITY;for(SizeF chosen:keep){double dx=Math.log((double)candidate.getWidth()/chosen.getWidth()),dy=Math.log((double)candidate.getHeight()/chosen.getHeight());dist=Math.min(dist,dx*dx+dy*dy);}if(dist>best){best=dist;far=candidate;}}if(far==null)break;keep.add(far);}
         return new ArrayList<>(keep);
     }
+    static RemoteViews viewsForSizes(Context c,int id,String k,List<SizeF> sizes,boolean lock,long at){
+        // 16 is the documented RemoteViews size-map maximum; guard buggy host values.
+        LinkedHashMap<SizeF,RemoteViews> indexed=new LinkedHashMap<>();
+        List<SizeF> picked=responsiveSizes(sizes);android.util.DisplayMetrics dm=c.getResources().getDisplayMetrics();
+        long perSize=Math.max(1024,5L*Math.max(1,dm.widthPixels)*Math.max(1,dm.heightPixels)/Math.max(1,picked.size()));
+        for(SizeF s:picked)indexed.put(s,JournalWidgetRenderV2.bounded(c,id,k,s.getWidth(),s.getHeight(),lock,at,perSize));
+        return indexed.isEmpty()?null:indexed.size()==1?indexed.values().iterator().next():new RemoteViews(indexed);
+    }
     static void renderOne(Context c,int id,String k,long at){
         AppWidgetManager mgr=AppWidgetManager.getInstance(c);if(!k.equals(kind(c,id)))return;
         Bundle b=mgr.getAppWidgetOptions(id);boolean lock=locked(b);RemoteViews view=null;
         if(Build.VERSION.SDK_INT>=31){
             ArrayList<SizeF> sizes=b.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if(sizes!=null&&!sizes.isEmpty()){
-                // 16 is the documented RemoteViews size-map maximum; guard buggy host values.
-                LinkedHashMap<SizeF,RemoteViews> indexed=new LinkedHashMap<>();
-                List<SizeF> picked=responsiveSizes(sizes);android.util.DisplayMetrics dm=c.getResources().getDisplayMetrics();
-                long perSize=Math.max(1024,5L*Math.max(1,dm.widthPixels)*Math.max(1,dm.heightPixels)/Math.max(1,picked.size()));
-                for(SizeF s:picked)indexed.put(s,JournalWidgetRenderV2.bounded(c,id,k,s.getWidth(),s.getHeight(),lock,at,perSize));
-                if(!indexed.isEmpty())view=indexed.size()==1?indexed.values().iterator().next():new RemoteViews(indexed);
+                view=viewsForSizes(c,id,k,sizes,lock,at);
             }
         }
         if(view==null){

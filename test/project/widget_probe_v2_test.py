@@ -89,6 +89,18 @@ class WidgetProbeV2Tests(unittest.TestCase):
             with self.assertRaises(ValueError):require_editor(xml,'now')
             xml.write_text(nodes.replace('eugggeneee.journal','android.launcher'))
             with self.assertRaises(ValueError):require_editor(xml,'schedule')
+    def test_bound_host_requires_actual_child_and_composite_not_stale(self):
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t);mock=Image.new('RGBA',(120,80),'navy');ImageDraw.Draw(mock).rectangle((31,12,70,55),fill='white')
+            mock.save(d/'bound-direct-reference.png');mock.save(d/'bound-child.png')
+            container=Image.new('RGBA',(132,92));container.paste(mock,(6,6));container.save(d/'bound-host.png')
+            (d/'bound-proof.json').write_text(json.dumps(dict(states=['noGroup','showcase'],matchedVisibleLabels=True,
+                clockMs=1798005000000,childX=6,childY=6,width=120,height=80)))
+            self.assertEqual(verify.bound_host_proof(d)['cases'],['noGroup','showcase'])
+            wrong=Image.new('RGBA',mock.size,'white');wrong.save(d/'bound-child.png')
+            with self.assertRaisesRegex(ValueError,'different Android bound child'):verify.bound_host_proof(d)
+            mock.save(d/'bound-child.png');container.paste(wrong,(6,6));container.save(d/'bound-host.png')
+            with self.assertRaisesRegex(ValueError,'different Android bound host composition'):verify.bound_host_proof(d)
     def test_missing_case_is_not_verified(self):
         with tempfile.TemporaryDirectory() as path:
             d=Path(path)/'pixel_6';d.mkdir();(d/'rows.json').write_text('[]')

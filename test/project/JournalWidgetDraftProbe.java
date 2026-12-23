@@ -7,7 +7,8 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
-import java.util.Map;
+import java.util.*;
+import android.util.SizeF;
 
 /** Debug-only native regression for the configuration draft; requires seeded v2 synthetic data. */
 final class JournalWidgetDraftProbe {
@@ -24,6 +25,12 @@ final class JournalWidgetDraftProbe {
         Bitmap b=Bitmap.createBitmap(w,w,Bitmap.Config.ARGB_8888);host.draw(new Canvas(b));return b;
     }
     static String run(Context c,int instance,long time)throws Exception {
+        ArrayList<SizeF> canon=new ArrayList<>();for(int[] family:JournalWidgetConfigureV2.SIZES)canon.add(new SizeF(family[0],family[1]));
+        ArrayList<SizeF> crowded=new ArrayList<>(canon);for(int i=1;i<=38;i++)crowded.add(new SizeF(100+i*9,85+i*3));
+        crowded.add(null);crowded.add(new SizeF(0,0));crowded.add(canon.get(0));
+        List<SizeF> selected=JournalWidgetV2Provider.responsiveSizes(crowded);Collections.reverse(crowded);
+        must(selected.size()==16&&selected.containsAll(canon)&&selected.equals(JournalWidgetV2Provider.responsiveSizes(crowded)),"responsive size selection");
+        must(JournalWidgetV2Provider.responsiveSizes(canon).size()==7,"lost canonical host size");
         org.json.JSONObject saved=JournalWidgetStoreV2.options(c,instance);
         Map<String,?> before=JournalWidgetStoreV2.prefs(c).getAll();
         JSONObject change=new JSONObject(saved.toString()).put("color","teal".equals(saved.optString("color"))?"rose":"teal").put("bottomStats",false).put("rooms",false).put("illustration",false);
