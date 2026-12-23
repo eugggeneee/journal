@@ -567,9 +567,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
           compact: folded,
           tone: calm,
           header: hdr,
-          footer: showMetrics && !folded
-              ? DayMetricVariant(expanded: true, child: metrics(calm, true))
-              : null,
+          footer: showMetrics && !folded ? metrics(calm, true) : null,
           child: child,
         ),
         if (showMetrics && folded)
@@ -580,10 +578,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
               JournalLayout.inset,
               0,
             ),
-            child: DayMetricVariant(
-              expanded: false,
-              child: metrics(calm, false),
-            ),
+            child: metrics(calm, false),
           ),
       ],
     );

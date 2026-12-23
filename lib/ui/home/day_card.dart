@@ -20,7 +20,6 @@ import '../grades/grade_sheet.dart';
 import '../schedule/marks.dart';
 import '../settings/bells_page.dart';
 import 'day_bar.dart';
-import 'day_metrics.dart' show DayMetricVariant;
 import 'countdown_roll.dart';
 import 'hero_surface.dart';
 import 'schedule_facts.dart';
@@ -821,10 +820,7 @@ class DayCard extends StatelessWidget {
                             ? JournalLayout.space2
                             : JournalLayout.space3,
                       ),
-                      child: DayMetricVariant(
-                        expanded: true,
-                        child: expandedMetrics,
-                      ),
+                      child: expandedMetrics,
                     ),
                   ),
               ],
@@ -845,10 +841,7 @@ class DayCard extends StatelessWidget {
                       padding: const JournalInsets.only(
                         top: JournalLayout.space3,
                       ),
-                      child: DayMetricVariant(
-                        expanded: false,
-                        child: foldedMetrics,
-                      ),
+                      child: foldedMetrics,
                     ),
                   ),
                 if (inLesson && current != null) ...[
@@ -904,9 +897,12 @@ class _DayReveal extends StatelessWidget {
             heightFactor: amount,
             child: IgnorePointer(
               ignoring: amount < 1,
-              child: ExcludeSemantics(
+              child: ExcludeFocus(
                 excluding: amount < 1,
-                child: Opacity(opacity: opacity ?? amount, child: child),
+                child: ExcludeSemantics(
+                  excluding: amount < 1,
+                  child: Opacity(opacity: opacity ?? amount, child: child),
+                ),
               ),
             ),
           ),

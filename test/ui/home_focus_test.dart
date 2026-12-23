@@ -513,7 +513,7 @@ void main() {
         final strip = find.byType(DayMetrics);
         expect(tester.widget<DayMetrics>(strip).compact, isTrue);
         expect(
-          find.byKey(const ValueKey('metric-readout-art-0')),
+          find.descendant(of: strip, matching: find.text('Средний балл')),
           findsNothing,
         );
         await _reveal(tester, fold);
@@ -527,7 +527,7 @@ void main() {
         expect(tester.getSize(statusCard).height, lessThan(expanded));
         expect(tester.widget<DayMetrics>(strip).compact, isFalse);
         expect(
-          find.byKey(const ValueKey('metric-readout-art-0')),
+          find.descendant(of: strip, matching: find.text('Средний балл')),
           findsOneWidget,
         );
         if (status == DayStatus.offline || status == DayStatus.error) {

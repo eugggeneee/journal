@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/palette.dart';
+import 'package:journal/core/dates.dart' show addDays, today;
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/ui/home/day_metrics.dart';
@@ -40,7 +41,6 @@ void main() {
     required double scale,
     required bool compact,
     ValueChanged<int>? onTab,
-    bool? variant,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, 874);
@@ -63,7 +63,7 @@ void main() {
               ),
               child: Builder(
                 builder: (context) {
-                  final metrics = DayMetrics(
+                  return DayMetrics(
                     store: store,
                     onTab: onTab ?? (_) {},
                     tone: Tone(
@@ -72,9 +72,6 @@ void main() {
                     ),
                     compact: compact,
                   );
-                  return variant == null
-                      ? metrics
-                      : DayMetricVariant(expanded: variant, child: metrics);
                 },
               ),
             ),
@@ -177,107 +174,70 @@ void main() {
     handle.dispose();
   });
   testWidgets(
-    'свёрнутые показатели: реальные числа, единый размер и доступная разбивка строк',
+    'сворачивание сохраняет исходные поля, орнаменты и три значения',
     (tester) async {
-      store.setDayCardFolded(true);
-      final now = DateTime.now();
+      final day = today();
       store.saveAbsence(
         Absence(
           id: 'test-hours',
-          date: now,
+          date: day,
           subject: 'Математика',
           lesson: 1,
           hours: 2,
         ),
       );
-      store.saveTask(
-        Task(
-          id: 'test-due',
-          text: 'Отчёт',
-          due: DateTime(now.year, now.month, now.day + 1),
-        ),
-      );
-      for (final (width, scale, stacked) in [
-        (402.0, 1.0, false),
-        (320.0, 2.0, true),
-      ]) {
+      store.saveTask(Task(id: 'test-due', text: 'Отчёт', due: addDays(day, 1)));
+      for (final (width, scale) in [(402.0, 1.0), (320.0, 2.0)]) {
         for (final mode in Brightness.values) {
-          await screen(
-            tester,
-            palette: 'auto',
-            brightness: mode,
-            width: width,
-            scale: scale,
-            compact: false,
-          );
-          expect(
-            tester.getSize(find.byType(DayMetrics)).height,
-            closeTo(86 * scale, .01),
-          );
-          final a = tester.getRect(tile(0)),
-              b = tester.getRect(tile(1)),
-              c = tester.getRect(tile(2));
-          if (stacked) {
-            expect(a.left, b.left);
-            expect(b.right, c.right);
-            expect(b.top, greaterThan(a.bottom));
-            expect(c.top, greaterThan(b.bottom));
-          } else {
-            expect(a.top, b.top);
-            expect(c.bottom, a.bottom);
-            expect(c.left, greaterThan(b.right));
+          for (final compact in [false, true]) {
+            for (final fold in [false, true]) {
+              store.setDayCardFolded(fold);
+              await screen(
+                tester,
+                palette: 'auto',
+                brightness: mode,
+                width: width,
+                scale: scale,
+                compact: compact,
+              );
+              final a = tester.getRect(tile(0)),
+                  b = tester.getRect(tile(1)),
+                  c = tester.getRect(tile(2));
+              expect(
+                a.height,
+                closeTo(
+                  compact ? (32 * scale).clamp(52.0, 76.0) : 86 * scale,
+                  .01,
+                ),
+              );
+              expect(a.top, b.top);
+              expect(c.bottom, a.bottom);
+              expect(b.left - a.right, closeTo(4, .01));
+              expect(c.left - b.right, closeTo(4, .01));
+              for (var i = 0; i < 3; i++) {
+                final art = find.descendant(
+                  of: tile(i),
+                  matching: find.byWidgetPredicate(
+                    (w) => w is CustomPaint && w.painter is HomeMetricDetail,
+                  ),
+                );
+                expect(art, compact ? findsNothing : findsOneWidget);
+                expect(inside(i, Text), findsNWidgets(compact ? 2 : 3));
+                expect(inside(i, Icon), findsNothing);
+              }
+              expect(
+                find.bySemanticsLabel('Пропуски, 2 ч, из 10 ч'),
+                findsOneWidget,
+              );
+              expect(
+                find.bySemanticsLabel('Задания, 1, завтра 1'),
+                findsOneWidget,
+              );
+              expect(tester.takeException(), isNull);
+            }
           }
-          for (var i = 0; i < 3; i++) {
-            final art = find.byKey(ValueKey('metric-readout-art-$i'));
-            expect(art, findsOneWidget);
-            expect(
-              tester.getRect(tile(i)).contains(tester.getCenter(art)),
-              isTrue,
-            );
-          }
-          expect(
-            find.bySemanticsLabel('Пропуски, 2 ч, из 10 ч'),
-            findsOneWidget,
-          );
-          expect(find.bySemanticsLabel('Задания, 1, завтра 1'), findsOneWidget);
-          expect(tester.takeException(), isNull);
         }
       }
-      store.setDayCardFolded(false);
-      await screen(
-        tester,
-        palette: 'auto',
-        brightness: Brightness.dark,
-        width: 402,
-        scale: 1,
-        compact: false,
-      );
-      expect(find.byKey(const ValueKey('metric-readout-art-0')), findsNothing);
-      expect(tester.getSize(find.byType(DayMetrics)).height, 86);
-      await screen(
-        tester,
-        palette: 'auto',
-        brightness: Brightness.dark,
-        width: 402,
-        scale: 1,
-        compact: false,
-        variant: false,
-      );
-      expect(
-        find.byKey(const ValueKey('metric-readout-art-0')),
-        findsOneWidget,
-      );
-      store.setDayCardFolded(true);
-      await screen(
-        tester,
-        palette: 'auto',
-        brightness: Brightness.dark,
-        width: 402,
-        scale: 1,
-        compact: false,
-        variant: true,
-      );
-      expect(find.byKey(const ValueKey('metric-readout-art-0')), findsNothing);
       await store.flushData();
     },
   );
