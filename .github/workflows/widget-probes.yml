@@ -84,10 +84,17 @@ jobs:
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
           name: widget-v2-ios-diagnostics-${{ matrix.device }}-${{ github.run_id }}
+          path: diagnostics/
+          if-no-files-found: warn
+      - name: Preserve incomplete native matrices for diagnosis
+        if: failure() || cancelled()
+        timeout-minutes: 4
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-v2-ios-partial-${{ matrix.device }}-${{ github.run_id }}
           path: |
-            diagnostics/
-            ${{ (failure() || cancelled()) && 'evidence/' || 'diagnostics/' }}
-            ${{ (failure() || cancelled()) && 'quick/' || 'diagnostics/' }}
+            evidence/
+            quick/
           if-no-files-found: warn
   android:
     runs-on: ubuntu-latest
