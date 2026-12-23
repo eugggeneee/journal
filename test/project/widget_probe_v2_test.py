@@ -1,0 +1,76 @@
+"""Tests for the native probe harness, not substitutes for launcher evidence."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+import sys
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/'scripts/acceptance'))
+import cases_v2
+import prepare
+import verify
+
+class WidgetProbeV2Tests(unittest.TestCase):
+    def test_exact_profiles_and_catalog(self):
+        for device in ('iPhone','iPad','pixel_6','pixel_tablet'):
+            with self.subTest(device=device):
+                rows=cases_v2.manifest(device)
+                self.assertEqual(len(rows),len({r['id'] for r in rows}))
+                self.assertEqual(set(cases_v2.KINDS),{r['kind'] for r in rows})
+                self.assertTrue(all(0<r['width'] and 0<r['height'] for r in rows))
+                self.assertEqual(any(r['family']=='xlPad' for r in rows),device=='iPad')
+                self.assertEqual(any(r['family']=='standby' for r in rows),device=='iPhone')
+                self.assertEqual(any(r['family']=='xlPortrait' for r in rows),device in ('iPad','iPhone'))
+    def test_true_input_and_protected_twins(self):
+        sets=cases_v2.load_variants()
+        for scope in ('home','lock'):
+            expected=json.loads((ROOT/'test/fixtures/widgets/v2'/(scope+'.json')).read_text())
+            self.assertEqual(sets['original'][scope],expected)
+        self.assertNotEqual(sets['original']['home'],sets['privateTwin']['home'])
+        self.assertEqual(sets['original']['lock'],sets['privateTwin']['lock'])
+        self.assertNotIn('СЕКРЕТНАЯ_ЗАПИСЬ_A19',json.dumps(sets['privateTwin']['lock'],ensure_ascii=False))
+        self.assertFalse(sets['noGroup']['home']['personalAllowed'])
+    def test_default_and_each_option_isolated(self):
+        d=cases_v2.manifest('pixel_6')
+        for k in cases_v2.KINDS:
+            baseline=next(c for c in d if c['id']==k+'-4x2-dark')['options']
+            self.assertEqual(baseline['color'],'dark')
+            self.assertFalse(baseline['hidePersonal'])
+            for c in (c for c in d if c['id'].startswith(k+'-option-')):
+                diff=[f for f in baseline if baseline[f]!=c['options'][f]]
+                self.assertEqual(diff,[c['id'].split('-option-')[1]])
+    def test_no_fake_missing_lessons(self):
+        b=cases_v2.bundle()
+        for item in b['railCases']:
+            day=b['railDays'][item['signature']]
+            visibleNumbers=[int(p['id'][5:]) for p in item['parts'] if p['id'].startswith('node-')]
+            self.assertEqual(visibleNumbers,[s['number'] for s in day['slots']])
+            self.assertLessEqual(len([s for s in item['parts'] if s['selected']]),1)
+            if day['slots']:
+                self.assertAlmostEqual(item['parts'][-1]['x']+item['parts'][-1]['w'],item['width'],places=3)
+    def test_predecessor_installer_does_not_depend_on_new_types(self):
+        with tempfile.TemporaryDirectory() as path:
+            root=Path(path); debug=root/'android/app/src/debug';debug.mkdir(parents=True)
+            file=debug/'AndroidManifest.xml';file.write_text('<manifest/>')
+            for _ in range(2):prepare.android(root,predecessor=True)
+            tree=ET.parse(file)
+            acts=[a.get('{'+prepare.NS+'}name') for a in tree.findall('.//activity')]
+            self.assertEqual(acts,['eugggeneee.journal.PinBeforeV2'])
+            self.assertEqual([p.name for p in debug.rglob('*.java')],['PinBeforeV2.java'])
+            self.assertFalse((debug/'assets/journal-widget-probe.json').exists())
+    def test_missing_case_is_not_verified(self):
+        with tempfile.TemporaryDirectory() as path:
+            d=Path(path)/'pixel_6';d.mkdir();(d/'rows.json').write_text('[]')
+            with self.assertRaisesRegex(ValueError,'missing/duplicate/unexpected'):
+                verify.verify(d,'0'*40)
+    def test_design_or_flutter_export_is_not_accepted_as_native(self):
+        with tempfile.TemporaryDirectory() as path:
+            d=Path(path)/'iPhone';d.mkdir();sample=cases_v2.manifest('iPhone')[0]
+            fake=sample|dict(png=sample['id']+'.png',renderer='Penpot-export')
+            (d/'rows.json').write_text(json.dumps([fake]))
+            with patch.object(verify,'manifest',return_value=[sample]),self.assertRaisesRegex(ValueError,'wrong provenance'):
+                verify.verify(d,'0'*40)
+if __name__=='__main__':unittest.main()

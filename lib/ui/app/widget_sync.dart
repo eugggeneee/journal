@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, visibleForTesting, listEquals;
+    show defaultTargetPlatform, visibleForTesting, listEquals, mapEquals;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,8 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../data/store.dart';
 import '../../logic/widget_refresh.dart';
-import '../../logic/widget_timeline.dart';
-import '../theme/app_theme.dart';
+import '../../logic/widget_catalog_v2.dart';
+import '../../logic/schedule/schedule_service.dart';
 
 class WidgetSync {
   static const channel = MethodChannel('eugggeneee.journal/widgets');
@@ -40,10 +40,67 @@ class WidgetSync {
 
   static final available = ValueNotifier<bool?>(null);
   static String? failure;
-  String? _last;
+  Map<String, String>? _last;
   @visibleForTesting
   int encodedSnapshots = 0;
   int _revision = 0;
+  final _observed = <String, DayState>{};
+  final _loading = <String>{};
+  int? _observedEpoch;
+  int _observationRevision = 0;
+  void observe(
+    AppStore store,
+    String group,
+    int epoch,
+    DateTime day,
+    DayState? result,
+  ) {
+    if (store.settings.group != group || store.widgetEpoch != epoch) return;
+    if (_observedEpoch != epoch) {
+      _loading.clear();
+      _observed.clear();
+      _observedEpoch = epoch;
+    }
+    final id = ymd(day), start = studyDay();
+    final offset = dayDiff(day, addDays(start, 1 - start.weekday));
+    if (offset < 0 || offset >= JournalWidgetSnapshot.daysInProjection) return;
+    bool changed = false;
+    if (result == null) {
+      changed = _loading.add(id);
+    } else {
+      changed = _loading.remove(id);
+      // Do not retain privileged/stale lesson data in this status cache.
+      if (result.status == DayStatus.ok && result.note == null) {
+        changed = (_observed.remove(id) != null) || changed;
+      } else {
+        final next = DayState(
+          result.status,
+          fromCache: result.fromCache,
+          reason: result.reason,
+          showNote: result.showNote,
+          note: result.note == null ? null : 'cached',
+        );
+        final previous = _observed[id];
+        changed =
+            changed ||
+            (
+                  previous?.status,
+                  previous?.fromCache,
+                  previous?.reason,
+                  previous?.note,
+                ) !=
+                (next.status, next.fromCache, next.reason, next.note);
+        _observed[id] = next;
+      }
+    }
+    if (!changed) return;
+    // Rollover across weeks, long-running foreground sessions.
+    if (_observed.length > 28) _observed.remove(_observed.keys.first);
+    if (_loading.length > 28) _loading.remove(_loading.first);
+    _observationRevision++;
+    schedule(store);
+  }
+
   Timer? _timer;
   Timer? _rollover;
 
@@ -51,143 +108,151 @@ class WidgetSync {
     _timer?.cancel();
     _rollover?.cancel();
     _revision++;
+    _loading.clear();
+    _observed.clear();
   }
 
   void retry(AppStore store) {
     _last = null;
     available.value = null;
-    schedule(store, immediate: true);
+    if (store.widgetV2Ready) {
+      schedule(store, immediate: true);
+      return;
+    }
+    final token = ++_revision;
+    unawaited(() async {
+      final ready = await store.retryWidgetMigration();
+      if (_revision != token) return;
+      if (ready) {
+        schedule(store, immediate: true);
+      } else {
+        failure = 'migration';
+        available.value = false;
+      }
+    }());
   }
 
-  static Future<void> writeBackground(AppStore store) async {
-    if (!store.currentWidgetEpoch) return;
-    final now = journalNow();
-    final data = _data(store, now);
+  static Future<void> writeBackground(
+    AppStore store, {
+    Map<String, DayState> states = const {},
+  }) async {
+    if (!store.widgetV2Ready || !store.currentWidgetEpoch) return;
+    final envelope = _envelope(store, journalNow(), states: states);
     if (defaultTargetPlatform == TargetPlatform.android) {
       final prefs = await SharedPreferences.getInstance();
-      if (store.currentWidgetEpoch) await prefs.setString('backgroundWidgets', data);
-    } else {
-      final config = defaultTargetPlatform == TargetPlatform.iOS
+      await prefs.reload();
+      if (store.widgetV2Ready && store.currentWidgetEpoch) {
+        if (!await prefs.setString(
+          'widgetV2Background',
+          jsonEncode(envelope),
+        )) {
+          throw PlatformException(code: 'write');
+        }
+      }
+    } else if (!await _publish(envelope)) {
+      throw PlatformException(code: 'sync');
+    }
+  }
+
+  static Future<bool> _publish(Map<String, String> values) async =>
+      await channel.invokeMethod<bool>('sync', values) == true;
+
+  static Map<String, String> _envelope(
+    AppStore store,
+    DateTime now, {
+    Map<String, DayState> states = const {},
+    Set<String> loading = const {},
+  }) {
+    final projection = JournalWidgetSnapshot.build(
+      store,
+      now,
+      policy: (personal: store.widgetV2Personal, rooms: store.widgetV2Rooms),
+      states: states,
+      loading: loading,
+    );
+    return {
+      'home': jsonEncode(projection.home),
+      'lock': jsonEncode(projection.lock),
+      'config': defaultTargetPlatform == TargetPlatform.iOS
           ? jsonEncode(iosWidgetRefreshConfig(store, now))
-          : null;
-      if (!await _publish(data, config)) throw PlatformException(code: 'sync');
-    }
+          : '{}',
+    };
   }
 
-  static Future<bool> _publish(String data, String? config) async {
-    final Object payload = config == null
-        ? data
-        : {'snapshot': data, 'config': config};
-    return await channel.invokeMethod<bool>('sync', payload) == true;
-  }
-
-  static String _data(AppStore store, DateTime now) {
-    final theme = store.widgetTheme.isEmpty
-        ? store.settings.themeColor
-        : store.widgetTheme;
-    List<int> palette(Brightness brightness) {
-      final s = AppTheme.schemeFor(
-        theme,
-        brightness,
-        oled: store.settings.oled,
-      );
-      return [
-        s.primaryContainer,
-        s.onPrimaryContainer,
-        s.primary,
-        s.onPrimary,
-        s.tertiaryContainer,
-        s.onTertiaryContainer,
-        s.surface,
-        s.onSurface,
-      ].map((c) => c.toARGB32()).toList();
-    }
-
-    return jsonEncode({
-      'epoch': store.widgetEpoch,
-      'frames': store.hasGroup ? widgetTimeline(store, now) : [],
-      'light': palette(Brightness.light),
-      'dark': palette(Brightness.dark),
-      'mode': store.settings.themeMode,
-      // Даже при прежних цветах старым лаунчерам нужен новый растр.
-      if (defaultTargetPlatform == TargetPlatform.android &&
-          store.settings.themeMode == 0)
-        'systemDark':
-            WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-            Brightness.dark,
-      'art': store.widgetArt && !store.widgetMore,
-      'more': store.widgetMore,
-      'digitsOnly': store.widgetDigitsOnly,
-      if (defaultTargetPlatform == TargetPlatform.android) ...{
-        'wallpaper': theme == 'auto' && !store.settings.oled,
-        'personal': store.widgetPrivate,
-        'rooms': store.widgetRooms,
-      },
-    });
-  }
-
-  // Не удерживаем тексты скрытых записей. Сравнение по значениям, без
-  // хешей, от которых могла бы зависеть публикация изменения приватности.
   List<Object?>? _inputs;
+  int? _scheduledEpoch;
   List<Object?> _snapshotInputs(AppStore store, DateTime now) {
-    final day = studyDay(now);
-    final settings = store.settings;
-    final days = [for (var index = 0; index < 5; index++) addDays(day, index)];
+    final day = studyDay(now), clock = minskClock(now);
+    final monday = addDays(day, 1 - day.weekday);
+    final minute = clock.hour * 60 + clock.minute;
     return [
       day,
-      now.timeZoneOffset,
-      dateOnly(now),
-      defaultTargetPlatform,
-      WidgetsBinding.instance.platformDispatcher.platformBrightness,
-      settings.group,
+      dateOnly(now.toLocal()),
+      now.toLocal().timeZoneOffset,
+      _observationRevision,
+      minute >= 810,
+      minute >= 960,
+      store.settings.group,
       store.widgetEpoch,
+      store.widgetV2Ready,
+      store.recoveryRequired,
       store.onboarded,
-      settings.themeMode,
-      settings.themeColor,
-      settings.oled,
-      AppTheme.dynamicFor(Brightness.light),
-      AppTheme.dynamicFor(Brightness.dark),
-      store.widgetTheme,
-      store.widgetMore,
-      store.widgetArt,
-      store.widgetDigitsOnly,
-      store.widgetPrivate,
-      store.widgetRooms,
-      store.widgetTimes,
-      store.widgetHighlight,
-      if (store.hasGroup) ...[
-        for (final date in days) ...[
-          store.cachedSchedule(settings.group, date),
-          store.missingPublication(settings.group, date),
-          store.bellProfileFor(date),
+      store.widgetV2Personal,
+      store.widgetV2Rooms,
+      if (store.onboarded && store.hasGroup && !store.recoveryRequired) ...[
+        for (var i = 0; i < JournalWidgetSnapshot.daysInProjection; i++) ...[
+          store.cachedSchedule(store.settings.group, addDays(monday, i)),
+          store.missingPublication(store.settings.group, addDays(monday, i)),
+          store.bellProfileFor(addDays(monday, i)),
         ],
-        store.tasks.isEmpty,
-        for (final task in store.tasks)
-          if (!task.done)
-            (task.id, task.due, store.widgetPrivate ? task.text : null),
-        if (store.widgetPrivate) ...[
+        if (store.widgetV2Personal) ...[
+          ...store.tasks,
           ...store.grades,
           ...store.absences,
-          for (final mark in store.marks)
-            if (dayDiff(mark.date, day) >= 0 && dayDiff(mark.date, day) < 4)
-              mark,
-          for (final goal in settings.goals.entries) (goal.key, goal.value),
-          for (final split in settings.semesterSplits.entries)
-            (split.key, split.value),
+          for (final e in store.settings.goals.entries) (e.key, e.value),
+          for (final e in store.settings.semesterSplits.entries)
+            (e.key, e.value),
         ],
       ],
     ];
   }
 
+  static Duration _untilChange(DateTime now) {
+    final study = studyDay(now), local = now.toLocal();
+    final dates = [
+      minskInstant(study, 810),
+      minskInstant(study, 960),
+      minskInstant(study, 1440),
+      DateTime(local.year, local.month, local.day + 1),
+    ]..sort();
+    return dates.firstWhere((d) => d.isAfter(now)).difference(now);
+  }
+
   void schedule(AppStore store, {bool immediate = false}) {
     _timer?.cancel();
+    final revoke =
+        _scheduledEpoch != null && _scheduledEpoch != store.widgetEpoch;
+    _scheduledEpoch = store.widgetEpoch;
+    if (revoke) {
+      _inputs = null;
+      _last = null;
+      if (_observedEpoch != store.widgetEpoch) {
+        _observed.clear();
+        _loading.clear();
+      }
+    }
     Future<void> sync() async {
+      if (!store.widgetV2Ready) {
+        failure = 'migration';
+        available.value = false;
+        return;
+      }
       final now = journalNow();
       _rollover?.cancel();
       if (store.hasGroup &&
           const String.fromEnvironment('JOURNAL_CLOCK').isEmpty) {
         _rollover = Timer(
-          untilStudyMidnight(now),
+          _untilChange(now),
           () => schedule(store, immediate: true),
         );
       }
@@ -195,17 +260,18 @@ class WidgetSync {
       if (_last != null && listEquals(_inputs, inputs)) return;
       _inputs = inputs;
       encodedSnapshots++;
-      final data = _data(store, now);
-      final config = defaultTargetPlatform == TargetPlatform.iOS
-          ? jsonEncode(iosWidgetRefreshConfig(store, now))
-          : null;
-      final signature = config == null ? data : '$config\n$data';
-      if (signature == _last) return;
+      final envelope = _envelope(
+        store,
+        now,
+        states: _observed,
+        loading: _loading,
+      );
+      if (mapEquals(envelope, _last)) return;
       final revision = ++_revision;
-      _last = signature;
+      _last = envelope;
       String? issue;
       try {
-        if (!await _publish(data, config)) issue = 'sync';
+        if (!await _publish(envelope)) issue = 'sync';
       } on MissingPluginException {
         issue = 'plugin';
       } on PlatformException catch (error) {
@@ -217,7 +283,7 @@ class WidgetSync {
       available.value = issue == null;
     }
 
-    if (immediate) {
+    if (immediate || revoke) {
       unawaited(sync());
     } else {
       _timer = Timer(const Duration(milliseconds: 150), sync);

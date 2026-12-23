@@ -1,62 +1,91 @@
+import Foundation
 import UIKit
+import SwiftUI
+import WidgetKit
 
-// Native SwiftUI render, not a SpringBoard capture.
+// ImageRenderer renders the actual production WidgetFace in a simulator. It is
+// NOT a SpringBoard widget gallery, Lock Screen, or live ActivityKit session.
 @main
-struct Probe: App {
-    var body: some Scene {
-        WindowGroup { Text("Journal").task { await run() } }
-    }
-
-    @MainActor
-    private func run() async {
-        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let raw = try! Data(contentsOf: Bundle.main.url(forResource:"cases",withExtension:"json")!)
-        let cases = try! JSONDecoder().decode([String:[String:[String]]].self,from:raw)
-        let locks = ["countdown","bell","finish","deadline","add","addGrade","day","tomorrow","remaining","first","dueTomorrow","overdue"]
-        var families: [(WidgetFamily,CGFloat,CGFloat,String)] = [
-            (.systemSmall,158,158,"small"),(.systemMedium,338,158,"medium"),
-            (.systemLarge,338,354,"large"),(.accessoryInline,210,26,"inline"),
-            (.accessoryCircular,72,72,"circle"),(.accessoryRectangular,166,76,"rect")]
-        if UIDevice.current.userInterfaceIdiom == .pad { families.append((.systemExtraLarge,720,338,"xl")) }
-        var count = 0
-        for (family,w,h,name) in families {
-            for (state,cards) in cases {
-                for (key,lines) in cards {
-                    if h<100 && !locks.contains(key) { continue }
-                    if state != "7" && state != "0" && !WidgetRefreshCore.keys.contains(key) { continue }
-                    for dark in [false,true] {
-                        autoreleasepool {
-                            let palette = Snapshot(light:[0xfff6efff,0xff24202c,0xff53348c,0xffffffff,0xffc3ece2,0xff082821,0xffe5e0fc,0xff261844],
-                                dark:[0xff211b2b,0xffffffff,0xffd1bcff,0xff311060,0xff205048,0xffffffff,0xff302547,0xffffffff],
-                                mode:0,art:true,digitsOnly:dark,more:dark,frames:[])
-                            var entry = Entry(date:Date(),key:key,lines:h<100 ? Array(lines.prefix(2)) : lines,end:nil,snapshot:palette)
-                            entry.refreshEnabled = h>=100 && WidgetRefreshCore.keys.contains(key) && state != "Выберите группу"
-                            switch state {
-                            case "updated": entry.refreshStatus = .updated
-                            case "offline": entry.refreshStatus = .offline
-                            case "unchanged": entry.refreshStatus = .unchanged
-                            default: break
-                            }
-                            let renderMode: WidgetRenderingMode = state == "tinted" ? .accented : .fullColor
-                            let view = StudyView(family:family,rendering:renderMode,entry:entry)
-                                .frame(width:w,height:h)
-                                .background(dark ? Color.black : Color.white)
-                                .environment(\.colorScheme,dark ? .dark : .light)
-                                .environment(\.layoutDirection,dark ? .rightToLeft : .leftToRight)
-                                .environment(\.dynamicTypeSize,dark ? .accessibility1 : .large)
-                            let renderer = ImageRenderer(content:view)
-                            renderer.scale = 2
-                            let image = renderer.uiImage!
-                            precondition(image.size.width >= w && image.size.height >= h)
-                            let path = "\(name)-\(key)-\(state)-\(dark).png"
-                            try! image.pngData()!.write(to:folder.appendingPathComponent(path))
-                        }
-                        count += 1
-                        if count % 8 == 0 { await Task.yield() }
-                    }
+struct JournalProbeApp: App {
+    var body: some Scene { WindowGroup { Text("Journal · тест виджетов").task { await render() } } }
+    @MainActor private func render() async {
+        let docs=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+        do {
+            let input=try Data(contentsOf:Bundle.main.url(forResource:"journal-widget-probe",withExtension:"json")!)
+            let data=try JSONDecoder().decode(Suite.self,from:input)
+            let device=UIDevice.current.userInterfaceIdiom == .pad ? "iPad":"iPhone"
+            let plan=data.plans[device]!
+            for test in data.railCases {
+                guard let day=data.railDays[test.signature] else {throw Failure(why:"missing day "+test.id)}
+                let parts=JournalDaySegment.make(day),time=day.startMs+Int64(test.minute)*60000
+                let actual=JournalDaySegment.geometry(parts,width:test.width,at:time)
+                guard parts.count==test.parts.count && actual.widths.count==parts.count else {throw Failure(why:"rail count "+test.id)}
+                var x=0.0
+                for i in parts.indices {
+                    let p=parts[i], g=test.parts[i]
+                    let id=p.number.map{"node-\($0)"} ?? "pause-\((p.start-day.startMs)/60000)-\((p.end-day.startMs)/60000)"
+                    guard id==g.id,abs(x-g.x)<=0.6,abs(actual.widths[i]-g.w)<=0.6,
+                          (actual.active == i)==g.selected else {throw Failure(why:"rail geometry "+test.id+" "+g.id)}
+                    x+=actual.widths[i]+actual.gap
                 }
             }
-        }
-        try! String(count).write(to:folder.appendingPathComponent("done.txt"),atomically:true,encoding:.utf8)
+            try Data(String(data.railCases.count).utf8).write(to:docs.appendingPathComponent("daybar.txt"))
+
+            var results=[ResultLine]()
+            for (ix,c) in plan.enumerated() {
+                let set=data.sets[c.caseName]!
+                guard let day=set.home.days[data.studyDate],let board=JournalBoard(rawValue:c.kind) else {throw Failure(why:"invalid fixture")}
+                let date=Date(timeIntervalSince1970:Double(day.startMs+Int64(c.minute)*60000)/1000)
+                guard let family=familyFor(c.family) else {throw Failure(why:"unsupported family on this required runner: "+c.family)}
+                let opt=JournalBoardOptions(color:c.options.color=="native" ? .dark : JournalAppearance(rawValue:c.options.color)!,
+                    illustrations:c.options.illustration,rooms:c.options.rooms,times:c.options.showTimes,
+                    statistics:c.options.bottomStats,hidePersonal:c.options.hidePersonal,
+                    includePauses:c.options.countBreaks,showTomorrow:c.options.tomorrowAfter)
+                let safeOnly=(c.locked && c.family != "standby") || opt.hidePersonal
+                let entry=JournalWidgetEntry.projected(date:date,kind:board,options:opt,home:safeOnly ? nil:set.home,lock:set.lock,canRefresh:!safeOnly)
+                let rendering:WidgetRenderingMode = c.mode=="vibrant" ? .vibrant : c.mode=="accented" ? .accented:.fullColor
+                let scale:DynamicTypeSize=c.textScale=="maximum" ? .accessibility5:c.textScale=="large" ? .accessibility1:.large
+                let picture=JournalWidgetProbeView(entry:entry,family:family,mode:rendering,showsBackground:!c.locked)
+                    .frame(width:CGFloat(c.width),height:CGFloat(c.height))
+                    .environment(\.colorScheme,c.theme=="dark" ? .dark:.light)
+                    .environment(\.dynamicTypeSize,scale)
+                let name=c.id+".png"
+                let renderer=ImageRenderer(content:picture); renderer.scale=2
+                guard let image=renderer.uiImage,let png=image.pngData(),
+                      Int(image.size.width.rounded())==c.width,Int(image.size.height.rounded())==c.height else {throw Failure(why:"invalid render "+c.id)}
+                try png.write(to:docs.appendingPathComponent(name));results.append(ResultLine(id:c.id,kind:c.kind,png:name,
+                    width:c.width,height:c.height,renderer:"SwiftUI-ImageRenderer",family:c.family,locked:c.locked))
+                if ix%8==0 {await Task.yield()}
+            }
+            try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
+            try Data("ok\n".utf8).write(to:docs.appendingPathComponent("done.txt"),options:.atomic)
+        } catch {try? Data(String(describing:error).utf8).write(to:docs.appendingPathComponent("failed.txt"),options:.atomic)}
     }
+}
+private struct Failure:Error {let why:String}
+private struct ResultLine:Codable {let id,kind,png:String;let width,height:Int;let renderer,family:String;let locked:Bool}
+private struct Suite:Decodable {
+    let studyDate:String, sets:[String:Pair],plans:[String:[Case]]
+    let railDays:[String:JournalBoardData.Day],railCases:[Rail]
+    struct Rail:Decodable {
+        let id,signature:String;let minute:Int,width:Double,parts:[Part]
+        struct Part:Decodable {let id:String,x,w:Double,selected:Bool}
+    }
+    struct Pair:Decodable {let home,lock:JournalBoardData}
+    struct Case:Decodable {
+        let id,kind,family,caseName,theme,textScale,mode:String
+        let minute,width,height:Int;let options:Options;let locked:Bool
+        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked;case caseName="case"}
+    }
+    struct Options:Decodable {let color:String;let illustration,rooms,showTimes,bottomStats,hidePersonal,countBreaks,tomorrowAfter:Bool}
+}
+private func familyFor(_ name:String)->WidgetFamily? {
+    switch name {case "small","standby":return .systemSmall;case "medium":return .systemMedium;case "large":return .systemLarge
+    case "xlPad":return .systemExtraLarge;case "circle":return .accessoryCircular;case "rect":return .accessoryRectangular;case "inline":return .accessoryInline
+    case "xlPortrait":
+        #if JOURNAL_IOS27_SDK || compiler(>=6.4)
+        if #available(iOS 27,*) { return .systemExtraLargePortrait }
+        #endif
+        return nil
+    default:return nil}
 }

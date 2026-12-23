@@ -339,6 +339,9 @@ class ScheduleRepo {
   final ScheduleService service;
   final DateTime Function() clock;
   Future<DayState> Function(DateTime)? manualCheck;
+  /// Ephemeral views must distinguish a failed or in-flight request from an
+  /// empty timetable. This callback neither persists nor triggers I/O.
+  void Function(String group, int epoch, DateTime day, DayState? result)? onObservedDay;
   final Map<String, Future<DayState>> _inflight = {};
 
   static const _freshFor = Duration(minutes: 20);
@@ -351,6 +354,7 @@ class ScheduleRepo {
     final day = dateOnly(date);
     final group = store.settings.group;
     final key = '$group|${ymd(day)}';
+    final epoch = store.widgetEpoch;
     final background = Zone.current[_prefetchCache] == true;
     final cached = background
         ? store.cachedSchedule(group, day)
@@ -365,16 +369,20 @@ class ScheduleRepo {
     final now = clock();
     if (!force && cached != null && !cached.fetchedAt.isAfter(now) &&
         (day.isBefore(studyDay(now)) || now.difference(cached.fetchedAt) < _freshFor)) {
-      return Future.value(
-        DayState(DayStatus.ok, schedule: cached, fromCache: true),
-      );
+      final result = DayState(DayStatus.ok, schedule: cached, fromCache: true);
+      onObservedDay?.call(group,epoch,day,result);
+      return Future.value(result);
     }
     return _inflight.putIfAbsent(key, () async {
       try {
-        if (manualCheck != null && (force || store.checkSchedule)) {
-          return await manualCheck!(day);
-        }
-        return await _load(day, group, force, cached, background);
+        onObservedDay?.call(group,epoch,day,null);
+        final result = manualCheck != null && (force || store.checkSchedule) ?
+            await manualCheck!(day) : await _load(day,group,force,cached,background);
+        onObservedDay?.call(group,epoch,day,result);
+        return result;
+      } catch (_) {
+        onObservedDay?.call(group,epoch,day,const DayState(DayStatus.error));
+        rethrow;
       } finally {
         _inflight.remove(key);
       }

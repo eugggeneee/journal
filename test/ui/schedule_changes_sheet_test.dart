@@ -54,15 +54,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('ауд. 302 · А. Бета'), findsOneWidget);
+      final dayEntry = find.byKey(const ValueKey('pult-subgroup-1-0'));
+      Finder inEntry(String label) =>
+          find.descendant(of: dayEntry, matching: find.text(label));
+      expect(inEntry('ауд. 302'), findsOneWidget);
+      expect(inEntry('А. Бета'), findsOneWidget);
       expect(find.byKey(changeButton), findsNothing);
 
       service.slots = [lesson('214')];
       await repo.load(date, force: true);
       await tester.pumpAndSettle();
-      expect(find.text('ауд. 214 · А. Бета'), findsOneWidget);
+      expect(inEntry('ауд. 214'), findsOneWidget);
+      expect(inEntry('А. Бета'), findsOneWidget);
       expect(find.textContaining('Обновлено в '), findsOneWidget);
-      expect(find.text('ауд. 302 · А. Бета'), findsNothing);
+      expect(inEntry('ауд. 302'), findsNothing);
       await tester.tap(find.byKey(changeButton));
       await tester.pumpAndSettle();
       final summary = find.byKey(const ValueKey('schedule-change-1'));
@@ -90,8 +95,9 @@ void main() {
       expect(find.text('214 → 330'), findsNothing);
       await tester.tap(find.text('Понятно'));
       await tester.pumpAndSettle();
-      expect(find.text('ауд. 330 · А. Бета'), findsOneWidget);
-      expect(find.text('ауд. 302 · А. Бета'), findsNothing);
+      expect(inEntry('ауд. 330'), findsOneWidget);
+      expect(inEntry('А. Бета'), findsOneWidget);
+      expect(inEntry('ауд. 302'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

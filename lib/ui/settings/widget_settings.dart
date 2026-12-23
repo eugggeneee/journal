@@ -1,318 +1,312 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
+import '../../data/store.dart';
+import '../../logic/widget_catalog_v2.dart';
 import '../app/scope.dart';
 import '../app/widget_sync.dart';
+import '../app/widget_tracking.dart' show WidgetTrackingStatus;
 import '../kit/components/widgets.dart';
-import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
-import '../theme/app_theme.dart';
-import 'settings_pages.dart';
-import 'theme_widgets.dart';
+import '../kit/sheets/sheet.dart';
 import 'settings_group.dart';
+import 'settings_pages.dart';
 
+/// The launcher owns the appearance of each installed widget. Journal only
+/// controls which private fields can leave the app on this device.
 class WidgetSettingsPage extends StatelessWidget {
   const WidgetSettingsPage({super.key});
+
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final apple = Theme.of(context).platform == TargetPlatform.iOS;
-    final theme = store.widgetTheme;
-    final scheme = AppTheme.schemeFor(
-      theme.isEmpty ? store.settings.themeColor : theme,
-      context.cs.brightness,
-      oled: store.settings.oled,
-    );
-    final options = <(IconData, String, String, bool, ValueChanged<bool>)>[
-      (
-        Icons.view_agenda_outlined,
-        'Больше контента',
-        'Показывать интервалы звонков и больше строк',
-        store.widgetMore,
-        (v) => store.setWidgets(more: v),
-      ),
-      if (!store.widgetMore)
-        (
-          Icons.auto_awesome_rounded,
-          'Иллюстрации',
-          'Значки рядом с заголовками, если хватает места',
-          store.widgetArt,
-          (v) => store.setWidgets(art: v),
-        ),
-      (
-        Icons.meeting_room_rounded,
-        'Кабинеты',
-        'Показывать рядом с предметом',
-        store.widgetRooms,
-        (v) => store.setWidgets(rooms: v),
-      ),
-      (
-        Icons.lock_outline_rounded,
-        'Личные данные',
-        'Показывать тексты заданий на главном экране.',
-        store.widgetPrivate,
-        (v) => store.setWidgets(personal: v),
-      ),
-      (
-        Icons.schedule_rounded,
-        'Время в расписании',
-        'При отключении показываются номера пар',
-        store.widgetTimes,
-        (v) => store.setWidgets(times: v),
-      ),
-      (
-        Icons.play_circle_outline_rounded,
-        'Текущая пара',
-        'Выделять цветом в списке занятий',
-        store.widgetHighlight,
-        (v) => store.setWidgets(highlight: v),
-      ),
-      (
-        Icons.lock_clock_rounded,
-        'Только цифры',
-        'Убирать подписи у показателей на экране блокировки',
-        store.widgetDigitsOnly,
-        (v) => store.setWidgets(digitsOnly: v),
-      ),
-    ];
+    final platform = Theme.of(context).platform;
+    final kinds = JournalWidgetKind.values;
+    final retry = StoreScope.retryWidgetsOf(context);
     return SettingsScaffold(
       title: 'Виджеты',
       children: [
-        _WidgetPreview(
-          scheme: scheme,
-          illustrated: store.widgetArt && !store.widgetMore,
-          more: store.widgetMore,
-          rooms: store.widgetRooms,
-          times: store.widgetTimes,
-        ),
-        const SizedBox(height: 12),
-        SettingsGroup.controls(
-          'Цвет',
+        SettingsGroup(
+          'На экране телефона',
           children: [
-            const ThemeColorField(forWidgets: true),
-            const ThemeQuickColors(forWidgets: true),
+            SegmentCard(
+              index: 0,
+              count: 1,
+              onTap: () => _showInstall(context, platform),
+              child: const SettingsTile(
+                icon: Icons.add_to_home_screen_rounded,
+                title: 'Как добавить и настроить',
+                subtitle: 'Цвет и содержимое выбираются для каждого виджета отдельно.',
+                showChevron: true,
+              ),
+            ),
           ],
         ),
         SettingsGroup(
-          'Содержимое',
+          'Каталог',
           children: [
-            for (final (i, option) in options.indexed)
+            for (final (index, kind) in kinds.indexed)
               SegmentCard(
-                index: i,
-                count: options.length,
-                onTap: () {
-                  Haptics.selection();
-                  option.$5(!option.$4);
-                },
+                key: ValueKey('widget-kind-${kind.name}'),
+                index: index,
+                count: kinds.length,
+                onTap: () => _showKind(context, kind, platform),
                 child: SettingsTile(
-                  icon: option.$1,
-                  title: option.$2,
-                  subtitle: option.$3,
-                  trailing: SettingsSwitch(
-                    value: option.$4,
-                    onChanged: option.$5,
-                  ),
+                  icon: kind.info.icon,
+                  title: kind.title,
+                  subtitle: kind.info.summary,
+                  showChevron: true,
                 ),
               ),
           ],
         ),
+        const WidgetTrackingStatus(),
         SettingsGroup(
-          'Как добавить',
+          'Приватность на этом устройстве',
           children: [
-            SegmentCard(
+            _disclosure(
+              key: 'widget-personal-gate',
               index: 0,
-              count: 2,
-              child: const SettingsTile(
-                icon: Icons.widgets_rounded,
-                title: 'Главный экран',
-                subtitle: 'В галерее Journal выберите «Сейчас и дальше», «Сегодня», «Завтра» или «Задания». Если старый виджет недоступен, удалите его с экрана и добавьте новый. Записи сохранятся.',
-              ),
+              title: 'Личные данные на главном экране',
+              subtitle: 'Разрешить виджетам показывать задания, отметки и пропуски. В отдельном виджете их можно скрыть.',
+              icon: Icons.visibility_outlined,
+              value: store.widgetV2Personal,
+              onChanged: store.widgetV2Ready
+                  ? (value) => store.setWidgetDisclosure(personal: value)
+                  : null,
             ),
-            SegmentCard(
+            _disclosure(
+              key: 'widget-room-gate',
               index: 1,
-              count: 2,
+              title: 'Номера кабинетов',
+              subtitle:
+                  'Разрешить показ кабинетов в домашних виджетах расписания.',
+              icon: Icons.meeting_room_outlined,
+              value: store.widgetV2Rooms,
+              onChanged: store.widgetV2Ready
+                  ? (value) => store.setWidgetDisclosure(rooms: value)
+                  : null,
+            ),
+            const SegmentCard(
+              index: 2,
+              count: 3,
               child: SettingsTile(
-                icon: Icons.lock_clock_rounded,
+                icon: Icons.lock_outline_rounded,
                 title: 'Экран блокировки',
-                subtitle: apple
-                    ? 'Удерживайте экран, нажмите «Настроить» и добавьте Journal. Тонировкой управляет iOS.'
-                    : 'Добавьте виджет в настройках экрана блокировки, если устройство поддерживает эту функцию.',
+                subtitle: 'Предметы, кабинеты, задания, отметки и пропуски здесь всегда скрыты.',
               ),
             ),
           ],
         ),
         ValueListenableBuilder<bool?>(
           valueListenable: WidgetSync.available,
-          builder: (_, ok, child) => ok == false
-              ? Padding(
-                  padding: const JournalInsets.only(top: 12),
-                  child: SegmentCard(
-                    index: 0,
-                    count: 1,
-                    onTap: StoreScope.retryWidgetsOf(context),
-                    child: SettingsTile(
-                      icon: Icons.sync_problem_rounded,
-                      title: 'Нет связи с виджетами',
-                      subtitle: switch (WidgetSync.failure) {
-                        'extension' => 'Нет расширения JournalWidgets. В AltStore выберите сохранение расширений при установке.',
-                        'group' => 'Нет доступа к общей группе Journal. Проверьте права приложения и расширения в AltStore. Нажмите, чтобы повторить.',
-                        _ =>
-                          'Нажмите, чтобы отправить данные виджетам повторно.',
-                      },
-                    ),
+          builder: (_, ok, _) {
+            if (ok != false) return const SizedBox.shrink();
+            return SettingsGroup(
+              'Синхронизация',
+              children: [
+                SegmentCard(
+                  index: 0,
+                  count: 1,
+                  child: SettingsTile(
+                    icon: Icons.sync_problem_rounded,
+                    title: 'Нет связи с виджетами',
+                    subtitle: switch (WidgetSync.failure) {
+                      'extension' => 'При установке через AltStore сохраните расширение JournalWidgets.',
+                      'group' => 'Приложению и расширению нужен доступ к одной группе данных. Проверьте права при установке через AltStore.',
+                      _ =>
+                        'Не удалось передать свежие данные на экран телефона.',
+                    },
                   ),
-                )
-              : const SizedBox.shrink(),
+                ),
+                if (retry != null)
+                  TextButton.icon(
+                    onPressed: retry,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Повторить синхронизацию'),
+                  ),
+              ],
+            );
+          },
         ),
       ],
     );
   }
 }
 
-// Средний виджет на iPhone и Pixel имеет разные пропорции и скругления.
-// Масштабируется весь образец, включая радиусы. Основные настройки под ним
-// по-прежнему используют системный масштаб текста.
-class _WidgetPreview extends StatelessWidget {
-  const _WidgetPreview({
-    required this.scheme,
-    required this.illustrated,
-    required this.more,
-    required this.rooms,
-    required this.times,
-  });
-  final ColorScheme scheme;
-  final bool illustrated, more, rooms, times;
+Widget _disclosure({
+  required String key,
+  required int index,
+  required String title,
+  required String subtitle,
+  required IconData icon,
+  required bool value,
+  required ValueChanged<bool>? onChanged,
+}) => SegmentCard(
+  key: ValueKey(key),
+  index: index,
+  count: 3,
+  onTap: onChanged == null
+      ? null
+      : () {
+          Haptics.selection();
+          onChanged(!value);
+        },
+  child: MergeSemantics(
+    child: SettingsTile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      trailing: SettingsSwitch(value: value, onChanged: onChanged),
+    ),
+  ),
+);
 
-  @override
-  Widget build(BuildContext context) {
-    final apple = Theme.of(context).platform == TargetPlatform.iOS;
-    final width = apple ? 358.0 : 370.0;
-    final height = apple ? 169.0 : 212.0;
-    final radius = BorderRadius.circular(apple ? 27 : 42);
-    final ink = scheme.onPrimaryContainer;
-    final subject = rooms ? 'Математика · 214' : 'Математика';
-    final next = times ? (more ? '12:20–13:50' : '12:20') : '№ 3';
-    final body = ColoredBox(
-      color: scheme.primaryContainer,
-      child: Padding(
-        padding: const JournalInsets.all(18),
-        child: DefaultTextStyle(
-          style: TextStyle(
-            fontFamily: 'RobotoFlex',
-            color: ink,
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  if (illustrated) ...[
-                    Icon(Icons.schedule_rounded, size: 20, color: ink),
-                    const SizedBox(width: 6),
-                  ],
-                  const Text('до обеда'),
-                  const Spacer(),
-                  CircleAvatar(
-                    radius: apple ? 22 : 24,
-                    backgroundColor: scheme.primary,
-                    foregroundColor: scheme.onPrimary,
-                    child: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
-              ),
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        alignment: Alignment.center,
-                        decoration: apple
-                            ? null
-                            : BoxDecoration(
-                                color: scheme.primary,
-                                borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(38),
-                                  bottom: Radius.circular(8),
-                                ),
-                              ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text.rich(
-                                const TextSpan(
-                                  children: [
-                                    TextSpan(
-                                      text: '40',
-                                      style: TextStyle(
-                                        fontFamily: 'JournalTimerDigits',
-                                        fontWeight: FontWeight.normal,
-                                      ),
-                                    ),
-                                    TextSpan(text: ' мин'),
-                                  ],
-                                ),
-                                style: TextStyle(
-                                  color: apple ? ink : scheme.onPrimary,
-                                  fontSize: 34,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              if (apple) const Text('Пара № 2 · 11:50'),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (!apple) const Text('Пара № 2 · 11:50'),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(subject),
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text('$next · Физика'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return ExcludeSemantics(
-      child: MediaQuery.withNoTextScaling(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: width),
-            child: AspectRatio(
-              key: const ValueKey('widget-native-preview'),
-              aspectRatio: width / height,
-              child: FittedBox(
-                child: SizedBox(
-                  width: width,
-                  height: height,
-                  child: apple
-                      ? ClipRSuperellipse(borderRadius: radius, child: body)
-                      : ClipRRect(borderRadius: radius, child: body),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+typedef _KindInfo = ({
+  IconData icon,
+  String summary,
+  String action,
+  String tip,
+});
+
+extension on JournalWidgetKind {
+  _KindInfo get info => switch (this) {
+    JournalWidgetKind.now => (
+      icon: Icons.timelapse_rounded,
+      summary: 'Текущая пара, кабинет и отсчёт',
+      action: 'Переход к текущей паре.',
+      tip: 'Если звонки не настроены, время окончания не вычисляется.',
+    ),
+    JournalWidgetKind.schedule => (
+      icon: Icons.calendar_today_rounded,
+      summary: 'Пары и замены на выбранный день',
+      action: 'Расписание на выбранную дату.',
+      tip: 'Можно выбрать время или номера пар. Если расписание ещё не опубликовано, виджет не объявляет выходной.',
+    ),
+    JournalWidgetKind.tasks => (
+      icon: Icons.checklist_rounded,
+      summary: 'Ближайшие задания и сроки сдачи',
+      action: 'Список заданий.',
+      tip: 'Чтобы видеть задания на главном экране, разрешите показ личных данных в Journal и не скрывайте их в самом виджете.',
+    ),
+    JournalWidgetKind.grades => (
+      icon: Icons.star_outline_rounded,
+      summary: 'Средний балл и последние отметки',
+      action: 'Раздел «Отметки».',
+      tip: 'Знак ≈ перед средним баллом обозначает оценку по записям в журнале, а не итоговую отметку.',
+    ),
+    JournalWidgetKind.absences => (
+      icon: Icons.event_busy_rounded,
+      summary: 'Часы пропусков и остаток лимита',
+      action: 'Раздел «Пропуски».',
+      tip: 'Лимиты задаются в настройках пропусков Journal, а не отдельно в каждом виджете.',
+    ),
+    JournalWidgetKind.week => (
+      icon: Icons.date_range_rounded,
+      summary: 'Расписание по дням недели',
+      action: 'Недельное расписание.',
+      tip: 'Неопубликованный день и день без пар обозначаются по-разному.',
+    ),
+    JournalWidgetKind.actions => (
+      icon: Icons.bolt_rounded,
+      summary: 'Добавление отметки, пропуска и пометки',
+      action: 'Форма выбранной записи для текущей пары.',
+      tip: 'Нажатие открывает форму в Journal. Сама по себе кнопка не сохраняет запись.',
+    ),
+  };
 }
+
+String _editHint(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.iOS => 'Удерживайте виджет и выберите «Изменить виджет».',
+  TargetPlatform.android => 'Удерживайте виджет. В меню лаунчера выберите настройку или измените размер рамкой, если она доступна.',
+  _ => 'Удерживайте виджет на телефоне. Доступные настройки и размеры зависят от системы.',
+};
+
+Future<void> _showKind(
+  BuildContext context,
+  JournalWidgetKind kind,
+  TargetPlatform platform,
+) => showAdaptiveSheet<void>(
+  context,
+  (ctx) => SheetScaffold(
+    title: kind.title,
+    subtitle: kind.info.summary,
+    leading: SettingsBadge(icon: kind.info.icon),
+    trailing: _close(ctx),
+    scrollHeader: true,
+    children: [
+      _helpRow(0, 3, Icons.open_in_new_rounded, 'По нажатию', kind.info.action),
+      _helpRow(1, 3, Icons.info_outline_rounded, 'Что важно', kind.info.tip),
+      _helpRow(
+        2,
+        3,
+        Icons.tune_rounded,
+        'Настройка этого виджета',
+        _editHint(platform),
+      ),
+    ],
+  ),
+);
+
+Future<void> _showInstall(BuildContext context, TargetPlatform platform) {
+  final add = switch (platform) {
+    TargetPlatform.iOS => 'Удерживайте пустое место на экране «Домой». Нажмите «Изменить» → «Добавить виджет», найдите Journal и выберите вид и размер.',
+    TargetPlatform.android => 'Удерживайте пустое место на рабочем столе. Откройте «Виджеты», найдите Journal и перенесите нужный вид на экран.',
+    _ => 'Откройте системную галерею виджетов на телефоне и найдите Journal.',
+  };
+  final lock = switch (platform) {
+    TargetPlatform.iOS => 'Удерживайте экран блокировки, нажмите «Настроить» и выберите область виджетов.',
+    TargetPlatform.android => 'Виджеты блокировки доступны не на всех устройствах Android. Если устройство их поддерживает, откройте настройки экрана блокировки.',
+    _ => 'Доступность зависит от версии системы и устройства.',
+  };
+  return showAdaptiveSheet<void>(
+    context,
+    (ctx) => SheetScaffold(
+      title: 'Добавление и настройка',
+      leading: const SettingsBadge(icon: Icons.widgets_rounded),
+      trailing: _close(ctx),
+      scrollHeader: true,
+      children: [
+        _helpRow(0, 4, Icons.home_outlined, 'Главный экран', add),
+        _helpRow(
+          1,
+          4,
+          Icons.tune_rounded,
+          'Изменить один виджет',
+          _editHint(platform),
+        ),
+        _helpRow(2, 4, Icons.lock_outline_rounded, 'Экран блокировки', lock),
+        _helpRow(
+          3,
+          4,
+          Icons.refresh_rounded,
+          'Замена старого виджета',
+          'Если прежний виджет больше не открывается, уберите его с экрана и добавьте новый из галереи. Записи в Journal останутся.',
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _helpRow(
+  int index,
+  int count,
+  IconData icon,
+  String title,
+  String subtitle,
+) => SegmentCard(
+  index: index,
+  count: count,
+  child: SettingsTile(
+    icon: icon,
+    title: title,
+    subtitle: subtitle,
+    plain: true,
+  ),
+);
+
+Widget _close(BuildContext context) => IconButton(
+  tooltip: 'Закрыть',
+  onPressed: () => Navigator.pop(context),
+  icon: const Icon(Icons.close_rounded),
+);

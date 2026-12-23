@@ -27,38 +27,33 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /** Explicit receiver for launcher refresh targets. It never opens MainActivity. */
-class JournalWidgetRefreshReceiver : BroadcastReceiver() {
+class JournalWidgetRefreshReceiverV2 : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            val pending = goAsync()
-            Widgets.enqueue(context) { pending.finish() }
-            return
-        }
-        if (intent.action != WidgetRefresh.ACTION) return
+        if (intent.action != WidgetRefreshV2.ACTION) return
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
         val tappedAt = System.currentTimeMillis()
-        val tapCalendar = Calendar.getInstance().apply { timeInMillis = tappedAt }
+        val requested = intent.getStringExtra("day")?.takeIf(JournalWidgetStoreV2::date) ?: return
         val pending = goAsync()
-        WidgetRefresh.receive(context, id, tappedAt, tapCalendar) { pending.finish() }
+        WidgetRefreshV2.receive(context, id, tappedAt, requested) { pending.finish() }
     }
 }
 
 /** Durable UI deadline. WorkManager may defer it; ordinary widget renders also check the deadline. */
-class JournalWidgetRefreshExpiry(context: Context, params: WorkerParameters) : Worker(context, params) {
+class JournalWidgetRefreshExpiryV2(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        val day = inputData.getString("day")?.takeIf(WidgetRefresh::isDay) ?: return Result.success()
+        val day = inputData.getString("day")?.takeIf(WidgetRefreshV2::isDay) ?: return Result.success()
         val requestId = inputData.getString("requestId") ?: return Result.success()
-        WidgetRefresh.expire(applicationContext, day, requestId)
+        WidgetRefreshV2.expire(applicationContext, day, requestId)
         return Result.success()
     }
 }
 
-object WidgetRefresh {
-    const val ACTION = "eugggeneee.journal.widget.REFRESH"
-    const val RESULT_PREFIX = "flutter.widgetRefreshResult:"
-    private const val TASK = "eugggeneee.journal.widget.refresh"
-    private const val STATUS_PREFS = "journal.widgets.refresh"
+object WidgetRefreshV2 {
+    const val ACTION = "eugggeneee.journal.widget.v2.REFRESH"
+    const val RESULT_PREFIX = "flutter.widgetV2RefreshResult:"
+    private const val TASK = "eugggeneee.journal.widget.v2.refresh"
+    private const val STATUS_PREFS = "journal.widgets.v2.refresh"
     private const val TIMEOUT_MS = 50_000L
     private const val SHOW_RESULT_MS = 7_000L
     private const val COOLDOWN_MS = 3_000L
@@ -77,7 +72,7 @@ object WidgetRefresh {
     private val Unavailable = Indicator("!", "Расписание недоступно")
     private val Error = Indicator("!", "Не удалось проверить расписание")
 
-    fun isDay(value: String) = datePattern.matches(value)
+    fun isDay(value: String) = datePattern.matches(value) && JournalWidgetStoreV2.date(value)
 
     fun dayFor(key: String, at: Calendar = Calendar.getInstance()): String =
         StudyClock.dayFor(key, at.timeInMillis)
@@ -93,7 +88,8 @@ object WidgetRefresh {
         // apply() updates in-process state first. Keep only the current two dates, plus any
         // older request still inside its deadline, so midnight does not orphan a running check.
         val now = System.currentTimeMillis()
-        val current = setOf(dayFor("day"), dayFor("tomorrow"), day)
+        val monday=JournalWidgetStoreV2.monday(now)
+        val current = (0..13).map { JournalWidgetStoreV2.shift(monday,it) }.toSet()+day
         val store = prefs(c)
         val edit = store.edit()
         for (key in store.all.keys) {
@@ -121,29 +117,27 @@ object WidgetRefresh {
         }
     }
 
-    fun pending(c: Context, widgetId: Int): PendingIntent {
-        val intent = Intent(c,JournalWidgetRefreshReceiver::class.java).setAction(ACTION)
-            .setData(Uri.Builder().scheme("journal-widget-refresh").authority(c.packageName)
-                .appendPath(widgetId.toString()).build())
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-        return PendingIntent.getBroadcast(c,widgetId,intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    }
-
-    fun receive(c: Context, widgetId: Int, tappedAt: Long, tap: Calendar, done: () -> Unit) {
+    fun receive(c: Context, widgetId: Int, tappedAt: Long, requested: String, done: () -> Unit) {
         val app = c.applicationContext
         worker.execute {
             try {
                 val manager = AppWidgetManager.getInstance(app)
                 val component = manager.getAppWidgetInfo(widgetId)?.provider ?: return@execute
                 if (component.packageName != app.packageName) return@execute
-                val key = providers.entries.firstOrNull { it.key.name == component.className }?.value
-                    ?.takeIf(Widgets.refreshKeys::contains) ?: return@execute
+                val key=JournalWidgetStoreV2.kind(app,widgetId) ?: return@execute
+                if(key !in setOf("now","schedule","week"))return@execute
                 val home = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
                 val host = manager.getAppWidgetOptions(widgetId)
-                    .getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, home)
-                if (host != home && host != 0) return@execute
-                begin(app, dayFor(key,tap), tappedAt)
+                    .getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, 0)
+                if (host != home) return@execute
+                val opt=JournalWidgetStoreV2.options(app,widgetId)
+                if(opt.optBoolean("hidePersonal"))return@execute
+                val s=JournalWidgetStoreV2.snapshot(app,false,tappedAt)
+                val model=JournalWidgetModelV2.build(s,opt,key,tappedAt,false)
+                if(model.refreshDay!=requested)return@execute
+                val start=JournalWidgetStoreV2.monday(tappedAt)
+                if(requested<start || requested>JournalWidgetStoreV2.shift(start,13))return@execute
+                begin(app, requested, tappedAt)
             } catch (_: Exception) {
                 // Invalid or removed widget bindings have no UI to update.
             } finally { done() }
@@ -159,26 +153,26 @@ object WidgetRefresh {
             val requestId = UUID.randomUUID().toString()
             if (SharedPreferenceHelper.getCallbackHandle(c) < 0L) {
                 put(c,day,State(requestId,tappedAt,now,"error"))
-                redraw(c,day)
+                redraw(c)
                 fade(c,day,requestId)
                 return
             }
             put(c,day,State(requestId,tappedAt,now,"loading"))
-            redraw(c,day)
+            redraw(c)
             main.postDelayed({ worker.execute { expire(c,day,requestId) } },TIMEOUT_MS)
             try {
                 val wm = WorkManager.getInstance(c)
                 val unique = "$TASK:$day"
                 val request = OneTimeWorkRequest.Builder(BackgroundWorker::class.java)
                     .setInputData(buildTaskInputData(TASK,
-                        mapOf("day" to day, "requestId" to requestId, "requestedAt" to tappedAt),
+                        mapOf("day" to day,"requestId" to requestId,"requestedAt" to tappedAt,"selectedDay" to true),
                         uniqueName = unique))
                 // Pre-31 expedited workers require a foreground service and a notification.
                 // Keep this silent. On API 31+ quota exhaustion falls back to normal work.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                     request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 wm.enqueueUniqueWork("$TASK:expiry:$day",ExistingWorkPolicy.REPLACE,
-                    OneTimeWorkRequest.Builder(JournalWidgetRefreshExpiry::class.java)
+                    OneTimeWorkRequest.Builder(JournalWidgetRefreshExpiryV2::class.java)
                         .setInitialDelay(TIMEOUT_MS,TimeUnit.MILLISECONDS)
                         .setInputData(Data.Builder().putString("day",day).putString("requestId",requestId).build())
                         .build())
@@ -216,7 +210,7 @@ object WidgetRefresh {
         val state = get(c,day) ?: return
         if (state.requestId != requestId || state.status != "loading") return
         put(c,day,state.copy(at=System.currentTimeMillis(),status=status))
-        redraw(c,day)
+        redraw(c)
         fade(c,day,requestId)
     }
 
@@ -236,11 +230,10 @@ object WidgetRefresh {
                     // A terminal flag alone does not prove the separate frame
                     // listener saved the new projection before process death.
                     val confirmed = if (completed == "updated") {
-                        val projected = c.getSharedPreferences("FlutterSharedPreferences",Context.MODE_PRIVATE)
-                            .getString("flutter.backgroundWidgets",null)
-                        val shown = c.getSharedPreferences("journal.widgets",Context.MODE_PRIVATE)
-                            .getString("data",null)
-                        if (projected != null && projected == shown) completed else "error"
+                        val raw = JournalWidgetStoreV2.bridge(c).getString(JournalWidgetStoreV2.BG,null)
+                        val home = raw?.let { JournalWidgetStoreV2.`object`(it).optString("home") }
+                        val shown = JournalWidgetStoreV2.prefs(c).getString("snapshot",null)
+                        if (!home.isNullOrEmpty() && home == shown) completed else "error"
                     } else completed
                     finishLocked(c,day,requestId,confirmed)
                     return
@@ -250,7 +243,7 @@ object WidgetRefresh {
                 finishLocked(c,day,requestId,"error")
             } else if (now-state.at !in 0L until SHOW_RESULT_MS) {
                 prefs(c).edit().remove(day).apply()
-                redraw(c,day)
+                redraw(c)
             }
         }
     }
@@ -259,7 +252,7 @@ object WidgetRefresh {
         main.postDelayed({ worker.execute { expire(c,day,requestId) } },SHOW_RESULT_MS)
     }
 
-    private fun redraw(c: Context, day: String) {
-        Widgets.enqueue(c,onlyDay=day) {}
+    private fun redraw(c: Context) {
+        JournalWidgetV2Provider.EXEC.execute { JournalWidgetV2Provider.all(c.applicationContext) }
     }
 }

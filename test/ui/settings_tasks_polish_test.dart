@@ -208,7 +208,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await _release(tester, store);
     });
-    testWidgets('Виджет не растягивается до размера планшета · $brightness', (
+    testWidgets('Каталог виджетов на планшете сохраняет поля и открывает диалог · $brightness', (
       tester,
     ) async {
       final store = await _store();
@@ -219,10 +219,16 @@ void main() {
         brightness,
         size: const Size(1024, 768),
       );
-      final preview = find.byKey(const ValueKey('widget-native-preview'));
-      expect(tester.getSize(preview).width, lessThanOrEqualTo(370));
-      expect(tester.getCenter(preview).dx, closeTo(512, 1));
+      final first = find.byKey(const ValueKey('widget-kind-now'));
+      final width = tester.getSize(first).width;
+      expect(width, greaterThan(320));
+      expect(width, lessThan(1024));
+      expect(tester.getCenter(first).dx, closeTo(512, 1));
       await _frame(tester, 'widget-tablet-${brightness.name}');
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('Настройка этого виджета'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _release(tester, store);
     });

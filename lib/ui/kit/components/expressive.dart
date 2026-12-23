@@ -7,7 +7,7 @@ import '../animation/motion.dart';
 import '../foundation/journal_theme.dart';
 import 'shapes.dart';
 
-/// Connected options: neutral joined cells; selection detaches as a primary pill.
+/// Connected options: neutral joined cells; selection detaches as a soft tonal pill.
 class ExpressiveSwitch<T> extends StatelessWidget {
   const ExpressiveSwitch({
     super.key,
@@ -29,6 +29,7 @@ class ExpressiveSwitch<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    final selectedTone = navigationTone(cs);
     return LayoutBuilder(
       builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -46,7 +47,7 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                 final item = segments[i];
                 final selected = item.value == value;
                 const outer = Radius.circular(100);
-                const inner = Radius.circular(JournalLayout.joinedRadius);
+                const inner = Radius.circular(JournalLayout.shapeM);
                 final leading = i == 0 ? outer : inner;
                 final trailing = i == segments.length - 1 ? outer : inner;
                 final joined = vertical
@@ -65,8 +66,8 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                     // Switch ink at the contrast crossover, never interpolate
                     // two opposite foreground/background pairs through gray.
                     final bg = Color.lerp(
-                      cs.surfaceContainerHigh,
-                      cs.primary,
+                      cs.surfaceContainer,
+                      selectedTone.bg,
                       amount,
                     )!;
                     final luminance = bg.computeLuminance() + .05;
@@ -76,9 +77,12 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                           math.min(luminance, other);
                     }
 
-                    final fg = contrast(cs.onPrimary) > contrast(cs.onSurface)
-                        ? cs.onPrimary
-                        : cs.onSurface;
+                    final preferred = amount >= .5
+                        ? selectedTone.fg
+                        : cs.onSurfaceVariant;
+                    final fg = contrast(preferred) >= 4.5
+                        ? preferred
+                        : onColorFor(bg);
                     final shape = BorderRadius.lerp(
                       joined,
                       BorderRadius.circular(100),

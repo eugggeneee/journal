@@ -25,7 +25,7 @@ enum WidgetRefreshCore {
         var epoch: Int? = nil
 
         var valid: Bool {
-            schema == 1 && days.count <= 5 && Set(days.map(\.date)).count == days.count &&
+            schema == 1 && days.count <= 14 && Set(days.map(\.date)).count == days.count &&
                 (group.map { $0.range(of: #"^[0-9]{3,5}$"#, options: .regularExpression) != nil } ?? days.isEmpty) &&
                 days.allSatisfy(\.valid)
         }
@@ -242,7 +242,7 @@ enum WidgetRefreshCore {
         // Reject accidental mixes of dates and never invent a free day on 200+empty.
         guard found == [expected], !subjects.isEmpty else { return nil }
         return subjects.keys.sorted().map {
-            Slot(number: $0, subject: short(subjects[$0, default: []].joined(separator: " / ")),
+            Slot(number: $0, subject: subjects[$0, default: []].joined(separator: " / "),
                  room: short(rooms[$0, default: []].joined(separator: " / ")))
         }
     }

@@ -4,21 +4,9 @@ import WidgetKit
 final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
     private static let instance = WidgetBridge()
     private static var foregroundChannel: FlutterMethodChannel?
-    private static let routes: Set<String> = [
-        "countdown", "now", "bell", "next", "day", "finish", "tomorrow",
-        "tasks", "deadline", "note", "grades", "recent", "goal", "limits",
-        "calendar", "first", "remaining", "overdue", "dueTomorrow", "add",
-        "addGrade", "checkToday", "checkTomorrow",
-    ]
-
     private func record(_ urls: Set<UIOpenURLContext>?) -> Bool {
-        guard let url = urls?.first(where: {
-            let url = $0.url
-            return url.scheme == "journal-study" && url.host == "open" &&
-                url.pathComponents.count == 2 &&
-                Self.routes.contains(url.lastPathComponent)
-        })?.url else { return false }
-        Self.route = url.lastPathComponent
+        guard let token = urls?.compactMap({ JournalWidgetRoute.token($0.url) }).first else { return false }
+        Self.route = token
         Self.foregroundChannel?.invokeMethod("routeAvailable", arguments: nil)
         return true
     }
@@ -44,6 +32,19 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             foregroundChannel = channel
         }
         channel.setMethodCallHandler { call, result in
+            if call.method == "trackingStatus" {
+                if #available(iOS 17.0, *) { Task { @MainActor in result(JournalActivityController.status()) } }
+                else { result(["supported":false,"active":false]) }
+                return
+            }
+            if call.method == "trackNow" {
+                guard #available(iOS 17.0, *), let args = call.arguments as? [String:Any] else { result(false);return }
+                Task { @MainActor in result(await JournalActivityController.start(args)) }
+                return
+            }
+            if call.method == "stopTracking" {
+                if #available(iOS 17.0, *) { Task { @MainActor in result(await JournalActivityController.stop()) } } else {result(false)};return
+            }
             if call.method == "deviceZone" {
                 result(TimeZone.autoupdatingCurrent.identifier)
                 return
@@ -66,7 +67,7 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                 return
             }
             guard call.method == "sync", let pair = call.arguments as? [String: String],
-                  let text = pair["snapshot"], let config = pair["config"] else {
+                  let home = pair["home"], let lock = pair["lock"], let config = pair["config"] else {
                 result(FlutterMethodNotImplemented)
                 return
             }
@@ -82,21 +83,22 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             }
             writes.async {
                 do {
-                    let payload = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String:Any]
-                    let epoch = (payload?["epoch"] as? NSNumber)?.intValue ?? 0
+                    let homeBytes = Data(home.utf8)
+                    let header = try JSONDecoder().decode(JournalWidgetBoundary.Header.self, from:homeBytes)
+                    let epoch = header.epoch
                     guard epoch == UserDefaults.standard.integer(forKey:"flutter.widgetEpoch") else {
                         DispatchQueue.main.async { result(false) }
                         return
                     }
-                    let changed = try WidgetRefreshStore.publish(snapshot: Data(text.utf8),
-                        config: Data(config.utf8), file: file) { data in
+                    let changed = try WidgetRefreshStore.publishV2(home: homeBytes, lock: Data(lock.utf8),
+                        config: Data(config.utf8), expectedEpoch: epoch, file: file) { data in
                         try WidgetStore.save(data, to: file)
                     }
                     if changed || firstSync {
                         firstSync = false
                         WidgetCenter.shared.reloadAllTimelines()
                     }
-                    DispatchQueue.main.async { result(true) }
+                    Task { @MainActor in if #available(iOS 17.0, *) { await JournalActivityController.reconcile(epoch:epoch) };result(true) }
                 } catch {
                     DispatchQueue.main.async { result(FlutterError(code: "write", message: nil, details: nil)) }
                 }

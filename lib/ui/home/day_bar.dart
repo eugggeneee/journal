@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../data/models.dart';
+import '../../logic/schedule/progress_pauses.dart';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/physics.dart';
@@ -199,19 +200,11 @@ List<_Part> _parts(List<LessonSlot> slots, BellProfile profile) {
   int? priorNumber;
   for (final (slot, bell) in timed) {
     if (prior case final previous? when previous.end < bell.start) {
-      final missingPair = profile.slots.values.any(
-        (candidate) =>
-            candidate.start < bell.start && candidate.end > previous.end,
-      );
       result.add(
         _Part(
           start: previous.end,
           end: bell.start,
-          pause: missingPair
-              ? 'Окно'
-              : priorNumber != null && profile.isLunchAfter(priorNumber)
-              ? 'Обед'
-              : 'Перерыв',
+          pause: progressGap(profile, previous, priorNumber, bell)?.label,
         ),
       );
     }
@@ -219,15 +212,11 @@ List<_Part> _parts(List<LessonSlot> slots, BellProfile profile) {
     final resumes = bell.breakEnd;
     // A conflicting custom class still occupies time; don't mark any of
     // that interval as a pause on its account.
-    final split =
-        recess != null &&
-        resumes != null &&
-        !timed.any(
-          (entry) =>
-              entry.$1.number != slot.number &&
-              entry.$2.start < resumes &&
-              entry.$2.end > recess,
-        );
+    final split = visibleInnerPause(
+      slot.number,
+      bell,
+      timed.map((e) => (e.$1.number, e.$2)),
+    );
     result.add(
       _Part(
         start: bell.start,
@@ -235,8 +224,8 @@ List<_Part> _parts(List<LessonSlot> slots, BellProfile profile) {
         slot: slot,
         innerPause: split
             ? _InnerPause(
-                recess,
-                resumes,
+                recess!,
+                resumes!,
                 bell.lunchInside ? 'Обед' : 'Перерыв',
               )
             : null,

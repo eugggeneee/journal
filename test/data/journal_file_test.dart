@@ -56,7 +56,7 @@ void main() {
     );
     source.skipAlert(111, DateTime(2090), route: 'task/t1');
     source.setAlerts(lessons: true, lead: 25, details: true);
-    source.setWidgets(theme: 'auto', art: false, personal: true, rooms: true);
+    source.setWidgetDisclosure(personal: true, rooms: true);
     await source.flushData();
   });
 
@@ -79,12 +79,9 @@ void main() {
     expect(restored.personal, source.personal);
     expect(restored.skipped(111, DateTime(2090), route: 'task/t1'), isTrue);
     expect(restored.cachedSchedule('6312', day)!.previousSlots, isEmpty);
+    expect((await SharedPreferences.getInstance()).containsKey('widgetTimes'), isFalse);
     expect(
-      restored.widgetTimes,
-      isTrue,
-    ); // source default replaces the destination override
-    expect(
-      restored.widgetPrivate || restored.widgetRooms || restored.alertDetails,
+      restored.widgetV2Personal || restored.widgetV2Rooms || restored.alertDetails,
       isFalse,
     );
     expect(restored.lessonAlerts, isTrue);

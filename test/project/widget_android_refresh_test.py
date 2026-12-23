@@ -1,104 +1,61 @@
-"""Generate Android twice; keep ids and the actual click target in sync with native code."""
+"""Contract checks use clean and over-v1 generation, rather than counting hidden legacy widgets."""
 import os
 from pathlib import Path
-import sys
 import tempfile
 import unittest
+import sys
+import xml.etree.ElementTree as ET
 from unittest.mock import patch
-from xml.etree import ElementTree as ET
 
-ROOT = Path(__file__).resolve().parents[2]
-TOOLS = ROOT / 'scripts/widgets'
-A = '{http://schemas.android.com/apk/res/android}'
-
-
-class AndroidRefreshTest(unittest.TestCase):
-    def test_native_install_is_idempotent_and_preserves_receivers(self):
-        with patch.object(sys, 'path', [os.fspath(TOOLS), *sys.path]):
+ROOT=Path(__file__).resolve().parents[2];W=ROOT/'scripts/widgets';A='{http://schemas.android.com/apk/res/android}'
+class AndroidWidgetsV2Test(unittest.TestCase):
+    def test_clean_and_upgrade_have_exactly_the_seven_new_providers(self):
+        with patch.object(sys,'path',[os.fspath(W),*sys.path]):
             import install
-        for gradle_name in ('build.gradle.kts', 'build.gradle'):
-            with self.subTest(gradle_name=gradle_name), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp)
-                android = root / 'android/app/src/main'
-                kotlin = android / 'kotlin/eugggeneee/journal'
-                kotlin.mkdir(parents=True)
-                (android / "res").mkdir()
-                activity = kotlin / 'MainActivity.kt'
-                activity.write_text(
-                    '''package eugggeneee.journal
-class MainActivity {
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-    }
-}
-'''
-                )
-                (android / 'AndroidManifest.xml').write_text('''<manifest
-xmlns:android="http://schemas.android.com/apk/res/android">
-<application android:name="${applicationName}"></application></manifest>''')
-                gradle = root / 'android/app' / gradle_name
-                gradle.write_text('plugins {}\n')
-                font = root / 'assets/fonts/JournalTimerDigits-Regular.ttf'
-                font.parent.mkdir(parents=True)
-                font.write_bytes(b'fake font for the generation-only test')
-                roboto = font.with_name('RobotoFlex.ttf')
-                roboto.write_bytes(b'body font fixture')
-
-                watched = [activity, gradle, android / 'AndroidManifest.xml', kotlin / 'Widgets.kt',
-                           kotlin / 'WidgetRefresh.kt', android / 'res/layout/journal_widget.xml']
-                with patch.object(install, 'ROOT', root), patch.object(install, 'resources'):
+            import android_v2
+        for gradle_name in ('build.gradle','build.gradle.kts'):
+            with self.subTest(gradle_name),tempfile.TemporaryDirectory() as t:
+                project=Path(t);root=project/'android/app/src/main';k=root/'kotlin/eugggeneee/journal';k.mkdir(parents=True)
+                (root/'res/xml').mkdir(parents=True);(root/'res/xml/app_file_paths.xml').write_text('<paths/>')
+                (root/'res/xml/journal_now.xml').write_text('<old/>')
+                (root/'AndroidManifest.xml').write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:name="${applicationName}"><receiver android:name=".Unrelated"/><!-- JournalWidgets --><receiver android:name=".JournalNow"/><!-- /JournalWidgets --></application></manifest>')
+                main=k/'MainActivity.kt';main.write_text('class MainActivity {\n    override fun configureFlutterEngine(flutterEngine: FlutterEngine){\n        super.configureFlutterEngine(flutterEngine)\n    }\n}')
+                (root.parent.parent/gradle_name).write_text('plugins{}')
+                fonts=project/'assets/fonts';fonts.mkdir(parents=True);(fonts/'JournalTimerDigits-Regular.ttf').write_bytes(b'timer');(fonts/'RobotoFlex.ttf').write_bytes(b'body')
+                with patch.object(install,'ROOT',project):
                     install.android()
-                    first = [x.read_bytes() for x in watched]
+                    first={str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file()}
                     install.android()
-                    self.assertEqual(first, [x.read_bytes() for x in watched])
-                self.assertEqual((android/'res/font/journal_timer.ttf').read_bytes(), font.read_bytes())
-                self.assertEqual((android/'res/font/journal_roboto_flex.ttf').read_bytes(), roboto.read_bytes())
-
-                receivers = {r.attrib[A+'name']: r for r in ET.parse(watched[2]).findall('application/receiver')}
-                self.assertEqual(len(receivers), len(install.CARDS)+1)
-                self.assertEqual(len(install.CARDS), 21)
-                self.assertEqual(receivers['.JournalWidgetRefreshReceiver'].attrib[A+'exported'], 'false')
-                package_replaced = receivers['.JournalWidgetRefreshReceiver'].find('intent-filter/action')
-                self.assertEqual(package_replaced.attrib[A+'name'], 'android.intent.action.MY_PACKAGE_REPLACED')
-                self.assertEqual(gradle.read_text().count('androidx.work:work-runtime:2.11.2'), 1)
-                active = {p.stem.removeprefix("journal_") for p in (android/"res/xml").glob("journal_*.xml")
-                          if ET.parse(p).getroot().get(A+"widgetFeatures") != "2"}
-                self.assertEqual(active, {"day","countdown","tomorrow","tasks"})
-                self.assertEqual(active, set(install.CATALOG))
-                swift = install.widget_source("")
-                self.assertEqual(swift.count("CardWidget(key:"),4)
-                catalog_labels = {node.attrib['name']: node.text for node in
-                                  ET.parse(android/'res/values/journal_widget_catalog.xml').getroot()}
-                for key in active:
-                    provider = ET.parse(android/f'res/xml/journal_{key}.xml').getroot()
-                    resource = provider.attrib[A+'description'].removeprefix('@string/')
-                    self.assertEqual(catalog_labels[resource], install.CATALOG_HELP[key])
-                    self.assertNotEqual(catalog_labels[resource], install.CATALOG[key])
-                    self.assertIn(f'galleryDescription: "{install.CATALOG_HELP[key]}"', swift)
-                    self.assertIn(f'CardWidget(key: "{key}"',swift)
-                keys = [x.attrib[A+'widgetCategory'] for x in
-                        (ET.parse(p).getroot() for p in (android/'res/xml').glob('journal_*.xml'))]
-                self.assertEqual(keys.count('3'), 7)
-                self.assertEqual(keys.count('9'), 14)
-                node = next(x for x in ET.parse(watched[5]).iter() if x.get(A+'id') == '@+id/refresh_target')
-                for dimension in ('layout_width', 'layout_height'):
-                    self.assertEqual(node.attrib[A+dimension], '48dp')
-                self.assertTrue((android/'res/drawable/journal_refresh_tone.xml').is_file())
-                self.assertEqual(node.find('ProgressBar').get(A+'indeterminate'), 'true')
-                generated = watched[3].read_text()
-                self.assertIn('if(!visible && check!=null) check else openCard()', generated)
-                self.assertIn('setOnClickPendingIntent(R.id.refresh_target,check)', generated)
-                self.assertIn('val refresh=!locked && key in refreshKeys', generated)
-                handler = watched[4].read_text()
-                self.assertIn('PendingIntent.getBroadcast', handler)
-                self.assertNotIn('PendingIntent.getActivity', handler)
-                self.assertNotIn('startActivity(', handler)
-                self.assertIn('BackgroundWorker::class.java', handler)
-                self.assertIn('ExistingWorkPolicy.KEEP', handler)
-                self.assertIn('EXTRA_APPWIDGET_ID', handler)
-                self.assertIn('host != home && host != 0', handler)
-                self.assertIn('state.requestId != requestId', handler)
-
-
-if __name__ == '__main__':
-    unittest.main()
+                    self.assertEqual(first,{str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file()})
+                self.assertTrue((root/'res/xml/app_file_paths.xml').is_file());self.assertFalse(list((root/'res/xml').glob('journal_*.xml')))
+                manifest=ET.parse(root/'AndroidManifest.xml');rs=manifest.findall('application/receiver')
+                self.assertTrue(any(r.get(A+'name')=='.Unrelated' for r in rs))
+                providers={r.get(A+'name'):r.find('meta-data').get(A+'resource').split('/')[-1] for r in rs if r.find('meta-data') is not None}
+                self.assertEqual(set(providers),{'.JournalV2'+s.capitalize() for s in ('now','schedule','tasks','grades','absences','week','actions')})
+                for cls,file in providers.items():
+                    info=ET.parse(root/f'res/xml/{file}.xml').getroot()
+                    self.assertEqual(info.get(A+'configure'),'eugggeneee.journal.JournalWidgetConfigureV2')
+                    self.assertEqual(info.get(A+'resizeMode'),'horizontal|vertical')
+                    self.assertIn('reconfigurable',info.get(A+'widgetFeatures'))
+                    self.assertTrue((root/'java/eugggeneee/journal'/(cls[1:]+'.java')).is_file())
+                    self.assertEqual(info.get(A+'widgetCategory'),'home_screen|keyguard')
+                    for attr in ('previewLayout','previewImage','initialLayout'):
+                        folder,name=info.get(A+attr)[1:].split('/')
+                        self.assertTrue((root/'res'/folder/(name+'.xml')).is_file())
+                for folder in ('values','values-v31'):
+                    self.assertTrue((root/f'res/{folder}/v2_widget_dims.xml').is_file())
+                self.assertEqual((root.parent.parent/gradle_name).read_text().count('androidx.work:work-runtime:'),1)
+                self.assertFalse((k/'WidgetRefresh.kt').exists());self.assertTrue((k/'WidgetRefreshV2.kt').exists())
+                self.assertTrue((root/'res/font/journal_timer.ttf').is_file())
+                bridge=(k/'Widgets.kt').read_text();self.assertIn('JournalWidgetStoreV2.accept',bridge)
+                refresh=(k/'WidgetRefreshV2.kt').read_text();self.assertIn('ExistingWorkPolicy.KEEP',refresh)
+                self.assertIn('eugggeneee.journal.widget.v2.refresh',refresh)
+                self.assertNotIn('startActivity(',refresh)
+                self.assertEqual(manifest.find('uses-permission').get(A+'name'),'android.permission.POST_PROMOTED_NOTIFICATIONS')
+    def test_gallery_and_live_use_distinct_native_surfaces(self):
+        src=(W/'android_v2/native/JournalWidgetLiveV2.java').read_text()
+        self.assertIn('eligibleAt(d,at)',src);self.assertIn('canPostPromotedNotifications()',src)
+        self.assertIn('setTimeoutAfter(',src);self.assertNotIn('setCustomContentView',src)
+        model=(W/'android_v2/native/JournalWidgetRenderV2.java').read_text();self.assertIn('JournalDayRailV2.geometry(',model);self.assertIn('JournalWidgetStoreV2',model)
+        self.assertIn('setTextViewText',model);self.assertNotIn('drawText(',model)
+if __name__=='__main__':unittest.main()

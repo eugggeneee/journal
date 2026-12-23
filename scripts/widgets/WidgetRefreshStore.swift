@@ -53,6 +53,23 @@ enum WidgetRefreshStore {
         guard let valid = WidgetRefreshCore.decodeConfig(config),
               var object = try JSONSerialization.jsonObject(with: snapshot) as? [String: Any],
               let frames = object["frames"] as? [[String:Any]] else { throw CocoaError(.fileReadCorruptFile) }
+        object["frames"] = redacted(frames)
+        return try publishGeneration(home: snapshot, safe: object, config: config, valid: valid, file: file, commit: commit)
+    }
+
+    static func publishV2(home: Data, lock: Data, config: Data, expectedEpoch: Int, file: URL,
+                          commit: (Data) throws -> Bool) throws -> Bool {
+        guard let valid = WidgetRefreshCore.decodeConfig(config), valid.epoch == expectedEpoch else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let safe = try JournalWidgetBoundary.safeObject(home: home, lock: lock, expectedEpoch: expectedEpoch)
+        return try publishGeneration(home: home, safe: safe, config: config, valid: valid, file: file, commit: commit)
+    }
+
+    private static func publishGeneration(home snapshot: Data, safe: [String:Any], config: Data,
+                                           valid: WidgetRefreshCore.Config, file: URL,
+                                           commit: (Data) throws -> Bool) throws -> Bool {
+        var object = safe
         let folder = file.deletingLastPathComponent()
         let old = try? Data(contentsOf: file)
         let previous = old.flatMap { configFile($0, folder: folder) }
@@ -62,7 +79,6 @@ enum WidgetRefreshStore {
         let same = oldHome.flatMap { try? Data(contentsOf:$0) } == snapshot
         let homeID = same ? oldHome!.deletingPathExtension().lastPathComponent.dropFirst(5).description : UUID().uuidString
         let targetHome = folder.appendingPathComponent("home-\(homeID).json")
-        object["frames"] = redacted(frames)
         object["homeID"] = homeID
         object["refreshID"] = (reuse?.refreshID ?? UUID()).uuidString
         let encoded = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])

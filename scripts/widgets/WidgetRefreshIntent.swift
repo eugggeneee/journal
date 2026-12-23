@@ -151,7 +151,8 @@ struct JournalWidgetRefreshIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        let date = WidgetRefreshCore.target(Date(), key: key)
+        guard JournalWidgetBoundary.dateID(displayed), let scope=WidgetRefreshStore.config()?.scope(displayed) else {return .result()}
+        let date=WidgetRefreshCore.date(scope.dayStartMs)
         await WidgetRefreshWorker.shared.run(date: date, displayed: displayed, key: key)
         // The interaction's timeline reload is system-owned; don't open the app.
         return .result()

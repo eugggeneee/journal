@@ -90,7 +90,7 @@ class AppTheme {
   static ThemeData build(ColorScheme source) {
     final s = source;
     final accents = JournalAccents.fromScheme(s);
-    final icons = accents.primary.tone;
+    final navigation = navigationTone(s);
     final shape24 = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
     );
@@ -173,24 +173,27 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: 80,
-        indicatorShape: const StadiumBorder(),
+        indicatorShape: const JournalNavigationCapsule(),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         elevation: 0,
         shadowColor: const Color(0x00000000),
         surfaceTintColor: const Color(0x00000000),
-        backgroundColor: s.surfaceContainer,
-        indicatorColor: icons.bg,
+        backgroundColor: s.surfaceContainerLow,
+        indicatorColor: navigation.bg,
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             color: states.contains(WidgetState.selected)
-                ? icons.fg
+                ? navigation.fg
                 : s.onSurfaceVariant,
           ),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => type.labelMedium!.copyWith(
-            fontWeight: JournalType.emphasis,
-            height: 1.25,
+            fontSize: 13,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w500,
+            height: 1.23,
             letterSpacing: .1,
             color: states.contains(WidgetState.selected)
                 ? s.onSurface
@@ -199,16 +202,18 @@ class AppTheme {
         ),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: s.surfaceContainer,
-        indicatorColor: icons.bg,
-        selectedIconTheme: IconThemeData(color: icons.fg),
+        backgroundColor: s.surfaceContainerLow,
+        indicatorColor: navigation.bg,
+        indicatorShape: const StadiumBorder(),
+        selectedIconTheme: IconThemeData(color: navigation.fg),
+        unselectedIconTheme: IconThemeData(color: s.onSurfaceVariant),
         selectedLabelTextStyle: type.labelMedium?.copyWith(
           color: s.onSurface,
-          fontWeight: JournalType.emphasis,
+          fontWeight: FontWeight.w600,
         ),
         unselectedLabelTextStyle: type.labelMedium?.copyWith(
           color: s.onSurfaceVariant,
-          fontWeight: JournalType.emphasis,
+          fontWeight: FontWeight.w500,
         ),
         useIndicator: true,
       ),

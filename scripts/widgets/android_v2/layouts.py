@@ -1,0 +1,68 @@
+"""RemoteViews hierarchy. Every displayed string remains native, selectable by TalkBack."""
+from pathlib import Path
+from xml.etree import ElementTree as E
+A='http://schemas.android.com/apk/res/android'
+E.register_namespace('android',A)
+PALETTES={'dark':('3A4279','DDE1FF'),'light':('E4E6FF','2B3470'),'amoled':('000000','DDE1FF'),'graphite':('24252C','E3E1E9'),'teal':('00504A','9EF2E6'),'rose':('72374A','FFD9E0'),'purple':('57366B','F6D9FF'),'materialyou':('1F3B2C','C4EFD0')}
+def node(tag,id=None,w='wrap_content',h='wrap_content',**k):
+    p={'layout_width':w,'layout_height':h,**k}
+    if id:p['id']=id if id.startswith('@') else '@+id/'+id
+    e=E.Element(tag);e.attrib={f'{{{A}}}{key}':str(v) for key,v in p.items()};return e
+def write(p,x):p.parent.mkdir(parents=True,exist_ok=True);E.ElementTree(x).write(p,encoding='utf-8',xml_declaration=True)
+def tx(id,size=14,**kw):
+    d=dict(textSize=f'{size}sp',textColor='#DDE1FF',fontFamily='@font/journal_roboto_flex',includeFontPadding='false',breakStrategy='simple',hyphenationFrequency='none',gravity='center_vertical')
+    d.update(kw);return node('TextView',id,**d)
+def bitmap(id):
+    return node('ImageView',id,w='match_parent',h='match_parent',scaleType='fitXY',importantForAccessibility='no')
+def column(id=None,**kw):return node('LinearLayout',id,orientation='vertical',**kw)
+def generated(res,cards):
+    res=Path(res)
+    for palette,(bg,fg) in PALETTES.items():
+        for v in ('','-v31') if palette=='materialyou' else ('',):
+            for role in ('surface','row','sel','badge'):
+                if v:color={'surface':'@android:color/system_accent1_800','row':'@android:color/system_accent1_700','sel':'@android:color/system_accent1_100','badge':'@android:color/system_accent1_100'}[role]
+                else:
+                    mix=''.join(f'{round(int(bg[i:i+2],16)*.86+int(fg[i:i+2],16)*.14):02x}' for i in [0,2,4])
+                    color='#'+{'surface':bg,'row':mix,'sel':fg,'badge':fg}[role]
+                if role=='badge':
+                    icon=E.Element('vector',{f'{{{A}}}width':'48dp',f'{{{A}}}height':'48dp',f'{{{A}}}viewportWidth':'100',f'{{{A}}}viewportHeight':'100'});E.SubElement(icon,'path',{f'{{{A}}}fillColor':color,f'{{{A}}}pathData':(Path(__file__).parent/'badge.path').read_text()});write(res/f'drawable{v}/v2_{palette}_{role}.xml',icon);continue
+                shape=E.Element('shape',{f'{{{A}}}shape':'rectangle'});E.SubElement(shape,'solid',{f'{{{A}}}color':color})
+                E.SubElement(shape,'corners',{f'{{{A}}}radius':'@dimen/v2_widget_radius' if role=='surface' else '11dp'})
+                write(res/f'drawable{v}/v2_{palette}_{role}.xml',shape)
+    for layout in ('small','wide','panel','tall'):
+        outer=node('FrameLayout','@android:id/background','match_parent','match_parent',background='@drawable/v2_surface',clipToOutline='true')
+        outer.append(bitmap('v2_art'));inner=column('v2_body',w='match_parent',h='match_parent',padding='12dp')
+        outer.append(inner)
+        if layout=='small':
+            header=node('LinearLayout','v2_header',w='match_parent',h='match_parent',gravity='center_vertical');inner.append(header)
+            header.append(tx('v2_badge',18,w='48dp',h='48dp',gravity='center',background='@drawable/v2_dark_badge',fontFamily='@font/journal_timer'))
+            text=column(w='0dp',h='wrap_content',layout_weight='1',paddingStart='8dp');header.append(text)
+            for x in [tx('v2_title',15,maxLines='2',textStyle='bold'),tx('v2_detail',12,maxLines='2')]:text.append(x)
+        else:
+            body=node('LinearLayout','v2_main',w='match_parent',h='0dp',layout_weight='1',orientation='horizontal' if layout=='wide' else 'vertical');inner.append(body)
+            left=column('v2_summary',w='0dp' if layout=='wide' else 'match_parent',h='match_parent' if layout=='wide' else 'wrap_content',**({'layout_weight':'1'} if layout=='wide' else {}));body.append(left)
+            head=node('LinearLayout',orientation='horizontal',w='match_parent',gravity='center_vertical');left.append(head)
+            head.append(tx('v2_badge',13,w='32dp',h='32dp',gravity='center',background='@drawable/v2_dark_badge'))
+            labels=column(w='0dp',layout_weight='1',paddingStart='6dp');head.append(labels)
+            labels.append(tx('v2_kicker',11,maxLines='1'));labels.append(tx('v2_title',16,maxLines='2',textStyle='bold'))
+            if layout=='wide':left.append(node('TextView',w='1dp',h='0dp',layout_weight='1'))
+            left.append(tx('v2_number',38,maxLines='1',fontFamily='@font/journal_timer'))
+            left.append(tx('v2_detail',12,maxLines='2'))
+            rail=node('FrameLayout','v2_rail',w='match_parent',h='38dp');left.append(rail);rail.append(bitmap('v2_rail_art'));rail.append(node('LinearLayout','v2_rail_labels',w='match_parent',h='match_parent',gravity='center_vertical'))
+            head.append(tx('v2_refresh',22,w='48dp',h='48dp',gravity='center',text='↻',visibility='gone',contentDescription='Обновить расписание'))
+            body.append(column('v2_rows',w='0dp' if layout=='wide' else 'match_parent',h='match_parent' if layout=='wide' else 'wrap_content',**({'layout_weight':'1','paddingStart':'8dp'} if layout=='wide' else {'paddingTop':'3dp'})))
+            inner.append(tx('v2_stats',11,maxLines='2'))
+        write(res/f'layout/v2_widget_{layout}.xml',outer)
+    row=node('LinearLayout','v2_row',w='match_parent',h='wrap_content',minHeight='30dp',layout_marginBottom='3dp',gravity='center_vertical',paddingStart='7dp',paddingEnd='7dp',background='@drawable/v2_dark_row')
+    row.append(tx('v2_lead',12,maxLines='2',paddingEnd='5dp'));row.append(tx('v2_row_title',13,w='0dp',layout_weight='1',maxLines='2'));row.append(tx('v2_tail',11,maxLines='2',paddingStart='3dp'))
+    write(res/'layout/v2_widget_row.xml',row)
+    write(res/'layout/v2_rail_label.xml',tx('v2_rail_label',13,w='wrap_content',h='match_parent',gravity='center',maxLines='1',textStyle='bold',fontVariationSettings="'wght' 800",importantForAccessibility='no'))
+    for key,title in cards.items():
+        # Accessible gallery previews do not depend on the owner's stored data.
+        p=column(w='match_parent',h='match_parent',gravity='center_vertical',padding='16dp',background='@drawable/v2_surface')
+        p.append(tx('v2_preview_title',22,text=title,textStyle='bold'));p.append(tx('v2_preview_help',13,text='@string/v2_'+key+'_desc',maxLines='3'))
+        write(res/f'layout/v2_preview_{key}.xml',p)
+        icon=E.Element('vector',{f'{{{A}}}width':'96dp',f'{{{A}}}height':'72dp',f'{{{A}}}viewportWidth':'96',f'{{{A}}}viewportHeight':'72'})
+        for color,path in [('#3A4279','M20,0H76Q96,0 96,20V52Q96,72 76,72H20Q0,72 0,52V20Q0,0 20,0Z'),('#DDE1FF','M18,15H35Q41,15 41,21V38Q41,44 35,44H18Q12,44 12,38V21Q12,15 18,15Z M48,22h33v5h-33z M48,32h24v4h-24z M14,53h65v4h-65z')]:
+            E.SubElement(icon,'path',{f'{{{A}}}fillColor':color,f'{{{A}}}pathData':path})
+        write(res/f'drawable/v2_gallery_{key}.xml',icon)

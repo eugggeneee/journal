@@ -7,7 +7,6 @@ import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
-import 'package:journal/ui/schedule/lesson_card.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -306,8 +305,16 @@ void main() {
           expect(strip.bottom, lessThanOrEqualTo(header.bottom));
         }
         expect(modal(), findsNothing, reason: 'no preopened lesson at $size');
-        final slot = find.byType(LessonCard).hitTestable().first;
-        await tester.tap(slot);
+        final actions = find.byTooltip('Действия пары').hitTestable();
+        if (actions.evaluate().isEmpty) {
+          final row = find.byWidgetPredicate((w) =>
+            w is InkWell && w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('pult-row-')).hitTestable().first;
+          await tester.tap(row);
+          await tester.pumpAndSettle();
+        }
+        expect(actions, findsOneWidget);
+        await tester.tap(actions);
         await tester.pumpAndSettle();
         expect(modal(), findsOneWidget);
         expect(

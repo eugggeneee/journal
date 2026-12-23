@@ -1,69 +1,58 @@
-"""Reject missing, unreadable, blank or unmatched probe files."""
-import hashlib
-import json
+"""Validate exact native capture manifest and image provenance. Never count plans as renders."""
+import argparse, hashlib, json, subprocess
+from collections import Counter
 from pathlib import Path
-import subprocess
-from PIL import Image
-import sys
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'widgets'))
-from install import CARDS
-from prepare import samples
+from PIL import Image,ImageStat
+from cases_v2 import KINDS,manifest
 
-def check_circle(image):
-    w,h=image.size
-    assert w==h
-    bg=image.getpixel((0,0))
-    pixels=image.load()
-    for y in range(h):
-        for x in range(w):
-            if (2*x+1-w)**2+(2*y+1-h)**2>w*w and pixels[x,y]!=bg:
-                return False
-    return True
-
-def required(host):
-    cases=json.loads(samples())
-    school=cases["Нет сети"]
-    locks={"day","tomorrow","first","remaining","bell","finish","countdown"}
-    accessories=locks | {"deadline","add","addGrade","dueTomorrow","overdue"}
-    if host=="AVD":
-        yield "host-day.png"
-        yield "emulator.png"
-    for state,cards in cases.items():
-        if host=="AVD" and state=="tinted": continue
-        for key in cards:
-            if state not in {"0","7"} and key not in school:
-                continue
-            for dark in ("true","false"):
-                token=f"{key}-{state}"
-                if host=="AVD":
-                    for width in (96,180,320,400):
-                        name=f"{token}-{width}-{dark}.png"
-                        yield "fixture-"+name
-                        if state=="7": yield "baseline-"+name
-                        if key in locks and width<=180: yield "lock-"+name
-                else:
-                    families=["small","medium","large"]
-                    if host=="iPad": families.append("xl")
-                    if key in accessories: families.extend(["circle","inline","rect"])
-                    for family in families:
-                        yield f"{family}-{token}-{dark}.png"
-
-sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
-for folder in Path('evidence').iterdir():
-    files=list(folder.glob('*.png'))
-    expected=int((folder/'done.txt').read_text())
-    assert len(files)==expected+(folder.name=='AVD') and expected>=400,(folder,expected,len(files))
-    actual={file.name for file in files}
-    needed=set(required(folder.name))
-    assert actual==needed,(folder,sorted(actual^needed)[:10])
-    rows=[]
-    for file in sorted(files):
-        with Image.open(file) as image:
+def verify(folder,revision):
+    plans={row['id']:row for row in manifest(folder.name)}
+    is_apple=folder.name in ('iPad','iPhone')
+    required='SwiftUI-ImageRenderer' if is_apple else 'RemoteViews-applied'
+    real=json.loads((folder/'rows.json').read_text())
+    ids=[row['id'] for row in real]
+    if set(plans)!=set(ids) or len(set(ids))!=len(ids):
+        raise ValueError(f'{folder}: missing/duplicate/unexpected native cases {sorted(set(plans)^set(ids))[:6]}')
+    evidence=[];fallback=Counter();hash_by={}
+    for row in real:
+        case=plans[row['id']]; name=case['id']+'.png'
+        if row['renderer']!=required or row['png']!=name or row['kind']!=case['kind'] or row['family']!=case['family'] or row['locked']!=case['locked']:
+            raise ValueError('wrong provenance '+name)
+        with Image.open(folder/name) as image:
             image.load()
-            assert image.format=='PNG' and len(image.getcolors(1) or [])==0,file
-            if file.name.startswith("circle-"):
-                assert check_circle(image.convert("RGB")),file
-            rows.append([file.name,image.width,image.height,hashlib.sha256(file.read_bytes()).hexdigest()])
-    (folder/'manifest.json').write_text(json.dumps(dict(sha=sha,device=(folder/'device.txt').read_text(),
-        frames=rows),ensure_ascii=False))
-    print(sha,folder,len(rows))
+            if image.format!='PNG' or max(ImageStat.Stat(image.convert('RGB')).stddev)<1.:
+                raise ValueError('blank or malformed capture '+name)
+            w,h=case['width'],case['height']
+            if is_apple:expected=(w*2,h*2)
+            else:expected=(row['pixelWidth'],row['pixelHeight'])
+            if image.size!=expected or abs(image.width/image.height-w/h)>.035:
+                raise ValueError('wrong native aspect/extent '+name)
+            digest=hashlib.sha256((folder/name).read_bytes()).hexdigest()
+            hash_by[case['id']]=digest
+            evidence.append(dict(id=case['id'],kind=case['kind'],family=case['family'],fixture=case['case'],settings=case['options'],renderMode=case['mode'],textScale=case['textScale'],pixels=image.size,sha256=digest,renderer=required))
+            if row.get('fallback'):fallback[case['kind']]+=1
+    # Positive-and-negative controls: a non-empty timeline and no-data variant
+    # must differ; two public kinds or all palettes cannot be a single fallback.
+    for c in plans.values():
+        if c['case']=='privateTwin' and hash_by[c['id']]!=hash_by[f"{c['kind']}-{c['family']}-dark"]:
+            raise ValueError("changing private home data altered a protected surface: "+c['id'])
+    for k in KINDS:
+        if hash_by[f'{k}-palette-light']==hash_by[f'{k}-palette-amoled']:
+            raise ValueError('palette config has no visible effect on '+k)
+    if hash_by['now-daybar-0-0']==hash_by['now-phase-lesson'] or hash_by['now-phase-lesson']==hash_by['now-phase-after']:
+        raise ValueError('confirmed no classes, current pair and finished day rendered identically')
+    golden=json.loads((Path(__file__).resolve().parents[2]/'test/fixtures/widgets/v2/day-rail-geometry.json').read_text())
+    if int((folder/'daybar.txt').read_text())!=len(golden['cases']):raise ValueError('native geometry was not checked')
+    if not is_apple:
+        for name in ('bound-host.png','probe-activity.png','binding.txt','android-truth.txt','appwidget.txt'):
+            if not (folder/name).stat().st_size:raise ValueError('missing OS host evidence: '+name)
+    out=dict(dayBarMeasurements=len(golden['cases']),sha=revision,device=(folder/'device.txt').read_text(),captureType=required,
+             notTestedHere=['physical device','SpringBoard or Pixel Launcher','notification promotion or delivery'],captures=evidence,
+             reportedTextFallbacks=dict(fallback))
+    (folder/'manifest.json').write_text(json.dumps(out,ensure_ascii=False))
+    return len(evidence)
+
+if __name__=='__main__':
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('--root',type=Path,default=Path('evidence'));a.add_argument('devices',nargs='+',choices=('iPad','iPhone','pixel_6','pixel_tablet'));o=a.parse_args()
+    rev=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+    for dev in o.devices:print(dev,verify(o.root/dev,rev),'native cases')

@@ -94,18 +94,21 @@ void main() {
     }
   });
 
-  test('индикатор и значок выбранной вкладки используют основной акцент', () {
-    for (final theme in AppPalette.choices) {
-      final data = AppTheme.themeFor(theme.id, Brightness.dark);
-      final bar = data.navigationBarTheme;
-      expect(bar.indicatorColor, iconTone(data.colorScheme).bg);
-      expect(
-        bar.iconTheme?.resolve({WidgetState.selected})?.color,
-        iconTone(data.colorScheme).fg,
-      );
-      expect(data.navigationRailTheme.indicatorColor, bar.indicatorColor);
-    }
-  });
+  test(
+    'индикатор и значок выбранной вкладки используют мягкий вторичный акцент',
+    () {
+      for (final theme in AppPalette.choices) {
+        final data = AppTheme.themeFor(theme.id, Brightness.dark);
+        final bar = data.navigationBarTheme;
+        expect(bar.indicatorColor, navigationTone(data.colorScheme).bg);
+        expect(
+          bar.iconTheme?.resolve({WidgetState.selected})?.color,
+          navigationTone(data.colorScheme).fg,
+        );
+        expect(data.navigationRailTheme.indicatorColor, bar.indicatorColor);
+      }
+    },
+  );
 
   test('текст читается на карточках всех 20 тем при обеих яркостях', () {
     for (final theme in AppPalette.choices) {

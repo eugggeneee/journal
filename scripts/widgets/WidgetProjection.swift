@@ -1,0 +1,101 @@
+import Foundation
+
+/// Deliberately separate from the home projection. Encoding these allowlisted
+/// types, rather than copying the input dictionary, keeps new personal fields
+/// out of the file that must remain readable on the Lock Screen.
+enum JournalWidgetBoundary {
+    static let projectionLimit = 1024 * 1024
+    static let lockLimit = 96 * 1024
+    enum DayStatus: String, Codable {
+        case scheduled, empty, possibleRest, notPublished, groupMissing, noGroup
+        case unknown, offline, error, archiveUnavailable
+    }
+    enum Gap: String, Codable { case window, lunch, `break` }
+    struct PublicSlot: Codable {
+        let gapBefore: Gap?
+        let number: Int
+        let startMs, endMs, breakStartMs, breakEndMs: Int64?
+        let lunchInside, lunchAfter: Bool?
+    }
+    enum PublicWarning: String, Codable { case offline, cached }
+    struct PublicDay: Codable {
+        let loading:Bool?
+        let warning: PublicWarning?
+        let startMs, endMs: Int64
+        let status: DayStatus
+        let verifiedAtMs: Int64?
+        let timingValid: Bool
+        let slots: [PublicSlot]
+    }
+    struct PublicProjection: Codable {
+        let schema, epoch: Int
+        let scope, studyDate, weekStart: String
+        let validUntilMs: Int64
+        let days: [String: PublicDay]
+    }
+    struct Header: Decodable {
+        let schema, epoch: Int
+        let scope, studyDate, weekStart: String
+        let validUntilMs: Int64
+    }
+
+    /// Reject rollover dates (e.g. 2027-02-29) rather than letting Calendar
+    /// normalize them, and do not accept paths, alternate digits or URL escapes.
+    static func dateID(_ value: String) -> Bool {
+        let u = Array(value.utf8)
+        guard u.count == 10, u[4] == 45, u[7] == 45,
+              u.enumerated().allSatisfy({ (i,c) in i == 4 || i == 7 || (48...57).contains(c) }),
+              let yr = Int(value.prefix(4)), (1...9999).contains(yr),
+              let mo = Int(value.dropFirst(5).prefix(2)), (1...12).contains(mo),
+              let dy = Int(value.suffix(2)), dy >= 1 else { return false }
+        let leap = yr.isMultiple(of:4) && (!yr.isMultiple(of:100) || yr.isMultiple(of:400))
+        return dy <= [31,leap ? 29:28,31,30,31,30,31,31,30,31,30,31][mo-1]
+    }
+
+    static func safeObject(home: Data, lock: Data, expectedEpoch: Int) throws -> [String: Any] {
+        func invalid() -> CocoaError { CocoaError(.fileReadCorruptFile) }
+        guard home.count <= projectionLimit, lock.count <= lockLimit else { throw invalid() }
+        let decoder = JSONDecoder()
+        let h = try decoder.decode(Header.self, from:home)
+        let l = try decoder.decode(PublicProjection.self, from:lock)
+        guard h.schema == 2, l.schema == 2, h.scope == "home", l.scope == "lock",
+              h.epoch == expectedEpoch, l.epoch == h.epoch,
+              dateID(l.studyDate), dateID(l.weekStart),
+              h.studyDate == l.studyDate, h.weekStart == l.weekStart,
+              h.validUntilMs == l.validUntilMs, l.days.count <= 31,
+              l.days.allSatisfy({ id, day in
+                  dateID(id) && day.endMs > day.startMs && day.slots.count <= 7 &&
+                  Set(day.slots.map(\.number)).count == day.slots.count &&
+                  day.slots.allSatisfy({ (1...7).contains($0.number) })
+              }) else { throw invalid() }
+        guard let safe = try JSONSerialization.jsonObject(with: JSONEncoder().encode(l)) as? [String:Any]
+        else { throw invalid() }
+        return safe
+    }
+}
+
+enum JournalWidgetRoute {
+    static let roots: Set<String> = ["now","schedule","tasks","grades","absences","week","actions",
+                                    "addGrade","addAbsence","addMark"]
+    // These are incoming navigation aliases, not visible old widgets.
+    static let legacy: Set<String> = ["countdown","bell","next","day","finish","tomorrow","deadline",
+        "note","recent","goal","limits","calendar","first","remaining","overdue","dueTomorrow",
+        "add","checkToday","checkTomorrow"]
+    static func token(_ url: URL) -> String? {
+        guard let u = URLComponents(url:url,resolvingAgainstBaseURL:false),
+              u.scheme == "journal-study", u.host == "open", u.port == nil,
+              u.user == nil, u.password == nil, u.query == nil, u.fragment == nil else { return nil }
+        let parts = u.percentEncodedPath.split(separator:"/",omittingEmptySubsequences:false)
+        guard parts.first == "", parts.count == 2 || parts.count == 3 else { return nil }
+        let name = String(parts[1])
+        if parts.count == 2 { return roots.contains(name) || legacy.contains(name) ? name : nil }
+        guard ["schedule","changes","week"].contains(name),
+              ("2020-01-01"..."2100-01-01").contains(String(parts[2])),
+              JournalWidgetBoundary.dateID(String(parts[2])) else { return nil }
+        return name + "/" + String(parts[2])
+    }
+    static func url(_ token: String) -> URL? {
+        guard let url = URL(string:"journal-study://open/" + token), self.token(url) == token else { return nil }
+        return url
+    }
+}

@@ -6,6 +6,7 @@ import 'package:journal/core/palette.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/bells.dart';
+import 'package:journal/logic/widget_catalog_v2.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
@@ -79,34 +80,35 @@ Future<void> _reveal(WidgetTester tester, Finder target, {double delta = 120}) a
 
 void main() {
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    testWidgets('Форма среднего виджета · $platform', (tester) async {
+    testWidgets('Семь видов и инструкции системы · $platform', (tester) async {
       debugDefaultTargetPlatformOverride = platform;
       try {
-        await _mount(tester);
+        final store = await _mount(tester);
         await tester.tap(find.text('Виджеты'));
         await tester.pumpAndSettle();
-        final sample = find.byKey(const ValueKey('widget-native-preview'));
+        expect(find.byKey(const ValueKey('widget-native-preview')), findsNothing);
+        final help = find.text('Как добавить и настроить');
+        await _reveal(tester, help);
+        await tester.tap(help);
+        await tester.pumpAndSettle();
         final apple = platform == TargetPlatform.iOS;
-        expect(tester.getSize(sample).aspectRatio, closeTo(apple ? 358 / 169 : 370 / 212, .001));
-        final clip = find.descendant(of: sample, matching: find.byType(apple ? ClipRSuperellipse : ClipRRect));
-        final radius = apple ? tester.widget<ClipRSuperellipse>(clip).borderRadius
-            : tester.widget<ClipRRect>(clip).borderRadius;
-        expect(radius, BorderRadius.circular(apple ? 27 : 42));
-        await _reveal(tester, find.text('Иллюстрации'));
-        await tester.tap(find.text('Иллюстрации'));
+        expect(find.textContaining(apple ? '«Добавить виджет»' : 'рабочем столе'), findsOneWidget);
+        expect(find.textContaining(apple ? '«Изменить виджет»' : 'меню лаунчера'), findsOneWidget);
+        await tester.tap(find.byTooltip('Закрыть'));
         await tester.pumpAndSettle();
-        await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 900));
-        await tester.pumpAndSettle();
-        final bounds = tester.getRect(sample);
-        for (final title in ['до обеда', 'Пара № 2 · 11:50', 'Математика · 214', '12:20 · Физика']) {
-          final text = find.descendant(of: sample, matching: find.text(title));
-          final rect = tester.getRect(text);
-          expect(bounds.contains(rect.topLeft) && bounds.contains(rect.bottomRight), isTrue);
+        for (final kind in JournalWidgetKind.values) {
+          final row = find.byKey(ValueKey('widget-kind-${kind.name}'));
+          await _reveal(tester, row);
+          await tester.tap(row);
+          await tester.pumpAndSettle();
+          expect(find.text('По нажатию'), findsOneWidget);
+          expect(find.text('Настройка этого виджета'), findsOneWidget);
+          expect(find.text(kind.title), findsWidgets);
+          await tester.tap(find.byTooltip('Закрыть'));
+          await tester.pumpAndSettle();
         }
-        await _reveal(tester, find.text('Экран блокировки'));
-        await tester.pumpAndSettle();
-        expect(find.text('Главный экран'), findsOneWidget);
-        expect(find.text('Экран блокировки'), findsOneWidget);
+        expect(store.widgetV2Rooms && store.widgetV2Personal, isTrue);
+        expect(tester.takeException(), isNull);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
@@ -114,49 +116,32 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    testWidgets('Виджеты при 200% · $brightness', (tester) async {
+    testWidgets('Ограничения виджетов и крупный шрифт · $brightness', (tester) async {
       final store = await _mount(tester, size: const Size(320, 740),
           brightness: brightness, textScale: 2);
-      Future<void> tap(String title) async {
-        final target = find.text(title);
-        await _reveal(tester, target);
-        await tester.tap(target);
+      final original = store.settings.themeColor;
+      await _reveal(tester, find.text('Виджеты'));
+      await tester.tap(find.text('Виджеты'));
+      await tester.pumpAndSettle();
+      expect(find.text('Цвет виджетов'), findsNothing);
+      final disclosure = find.text('Личные данные на главном экране');
+      final rooms = find.text('Номера кабинетов');
+      for (final row in [disclosure, rooms]) {
+        await _reveal(tester, row);
+        await tester.tap(row);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }
-      await tap('Виджеты');
-      expect(store.widgetTheme, isEmpty);
-      expect(store.widgetPrivate, isFalse);
-      final original = store.settings.themeColor;
-      final red = find.byTooltip('Красная');
-      await _reveal(tester, red);
-      await tester.tap(red);
+      expect(store.widgetV2Rooms || store.widgetV2Personal, isFalse);
+      final lockHint = find.textContaining('здесь всегда скрыты');
+      await _reveal(tester, lockHint);
+      expect(lockHint, findsOneWidget);
+      await _reveal(tester, disclosure);
+      await tester.tap(disclosure);
       await tester.pumpAndSettle();
-      expect(store.widgetTheme, 'red');
+      expect(store.widgetV2Personal, isTrue);
+      expect(store.widgetV2Rooms, isFalse);
       expect(store.settings.themeColor, original);
-      await tap('Цвет виджетов');
-      await tap('Как в Journal');
-      await tap('Готово');
-      expect(store.settings.themeColor, original);
-      expect(store.widgetTheme, isEmpty);
-      await tap('Иллюстрации');
-      expect(store.widgetArt, isFalse);
-      await tap('Больше контента');
-      expect(store.widgetMore, isTrue);
-      expect(find.text('Иллюстрации'), findsNothing);
-      await tap('Больше контента');
-      expect(store.widgetMore, isFalse);
-      expect(store.widgetArt, isFalse);
-      await tap('Кабинеты');
-      expect(store.widgetRooms, isFalse);
-      await tap('Личные данные');
-      expect(store.widgetPrivate, isTrue);
-      await tap('Время в расписании');
-      await tap('Текущая пара');
-      await tap('Только цифры');
-      expect(store.widgetTimes, isFalse);
-      expect(store.widgetHighlight, isFalse);
-      expect(store.widgetDigitsOnly, isTrue);
     });
   }
 

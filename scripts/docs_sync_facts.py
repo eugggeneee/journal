@@ -1,7 +1,6 @@
 """Deterministic facts derived from Journal build inputs. No network or SDK required."""
 from __future__ import annotations
 
-import ast
 import json
 from pathlib import Path
 import re
@@ -43,6 +42,20 @@ def table(headers, rows):
     return '\n'.join([row(headers), row(['---'] * len(headers)), *(row(cells) for cells in rows)])
 
 
+def widget_kinds(source):
+    """Read the actual public enum; fail closed if its declaration changes shape."""
+    literal = one(r'(?s)\benum\s+JournalWidgetKind\s*\{(.*?);', source, 'JournalWidgetKind')
+    entry = re.compile(r"\s*([A-Za-z][A-Za-z0-9_]*)\s*\(\s*'([^'\n]+)'\s*\)\s*")
+    parts = literal.strip().rstrip(',').split(',')
+    matches = [entry.fullmatch(item) for item in parts]
+    if not matches or not all(matches):
+        raise ValueError('Не удалось разобрать каждый вид JournalWidgetKind')
+    rows = [match.groups() for match in matches]
+    if len(set(key for key, _ in rows)) != len(rows) or len(set(title for _, title in rows)) != len(rows):
+        raise ValueError('Повтор идентификатора или заголовка в JournalWidgetKind')
+    return rows
+
+
 def generate():
     pub = read('pubspec.yaml')
     env = one(r'^environment:[ \t]*\n((?:[ \t]+[^\n]*\n)+)', pub, 'pubspec: environment')
@@ -54,11 +67,7 @@ def generate():
     tabs = re.findall(r"\(\s*Icons\.\w+\s*,\s*Icons\.\w+\s*,\s*'([^']+)'\s*\)", items)
     if not tabs or len(tabs) != items.count('('):
         raise ValueError('Изменился формат маршрутов Shell; обновите генератор')
-    tree = ast.parse(read('scripts/widgets/install.py'))
-    catalog = [ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
-               and any(isinstance(t, ast.Name) and t.id == 'CATALOG' for t in node.targets)]
-    if len(catalog) != 1 or not catalog[0] or not isinstance(catalog[0], dict):
-        raise ValueError('Не найден публичный каталог виджетов')
+    catalog = widget_kinds(read('lib/logic/widget_catalog_v2.dart'))
     palette = json.loads(read('assets/icons/palette.json'))
     pin = json.loads(read('.fvmrc'))['flutter']
     title = '# Паспорт приложения'
@@ -76,9 +85,9 @@ def generate():
               '## Главная навигация',
               'Порядок вкладок в ' + link('lib/ui/app/shell.dart', 'Shell') + ': ' + ' → '.join(tabs) + '.',
               '## Виджеты в новой галерее',
-              'Публичный каталог ' + link('scripts/widgets/install.py', 'установщика виджетов') +
+              'Публичный каталог ' + link('lib/logic/widget_catalog_v2.dart', 'JournalWidgetKind') +
               ' использует следующие ключи. Идентификаторы для совместимости со старыми установками сюда не включены.',
-              table(['Ключ', 'Название'], [(BQ+k+BQ, v) for k, v in catalog[0].items()]),
+              table(['Ключ', 'Название'], [(BQ+k+BQ, v) for k, v in catalog]),
               '## Цветовые темы',
               'Таблица из ' + link('assets/icons/palette.json') +
               ' перечисляет исходные цвета палитр. Это не готовые цвета всех кнопок и поверхностей.',

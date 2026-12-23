@@ -3,6 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
+import '../../logic/widget_route.dart';
+import '../../logic/schedule/schedule_service.dart' show DayState, DayStatus;
+import '../../logic/schedule/schedule_changes.dart';
+import '../kit/sheets/select_sheet.dart';
+import '../schedule/lesson_sheet.dart';
 import '../absences/absence_sheet.dart';
 import '../absences/absences_page.dart';
 import '../grades/grade_sheet.dart';
@@ -29,6 +34,8 @@ import 'package:flutter/services.dart'
     show MissingPluginException, PlatformException;
 
 import 'release_link.dart';
+
+part 'widget_navigation.dart';
 
 /// Единая навигация: нижняя панель или компактная панель в низком альбомном окне.
 /// На вкладках с данными справа внизу одна кнопка добавления: любое действие занимает не больше трёх шагов.
@@ -125,68 +132,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openWidget() async {
-    String? key;
-    try {
-      key = await WidgetSync.channel.invokeMethod<String>('open');
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      return;
-    }
-    if (!mounted || key == null) return;
-    final current = ModalRoute.of(context)?.isCurrent == true;
-    if (!current && key != 'checkToday' && key != 'checkTomorrow') return;
-    switch (key) {
-      case 'grades' || 'goal' || 'recent':
-        _select(2);
-      case 'limits' || 'calendar':
-        _select(3);
-      case 'tasks' || 'deadline' || 'overdue' || 'dueTomorrow':
-        Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));
-      case 'add':
-        showTaskSheet(context);
-      case 'addGrade':
-        showGradeSheet(context);
-      case 'checkToday' || 'checkTomorrow':
-        final d = addDays(studyDay(), key == 'checkTomorrow' ? 1 : 0);
-        if (current) {
-          _openDay(d);
-        } else {
-          _alerts?.open(ymd(d));
-        }
-        final repo = StoreScope.repoOf(context);
-        final messenger = ScaffoldMessenger.of(context);
-        showNote(messenger, 'Проверяем расписание…');
-        try {
-          final result = await repo.load(d, force: true);
-          final records = await _alerts?.checks.records();
-          if (mounted)
-            showNote(
-              messenger,
-              records?.where((r) => sameDay(r.day, d)).firstOrNull?.status ??
-                  result.note ??
-                  'Проверено',
-            );
-        } catch (_) {
-          if (mounted)
-            showProblem(messenger, 'Не удалось проверить расписание');
-        }
-      case 'tomorrow':
-        _openDay(addDays(studyDay(), 1));
-      case 'day' ||
-          'now' ||
-          'next' ||
-          'note' ||
-          'first' ||
-          'remaining' ||
-          'finish':
-        _openDay(studyDay());
-      default:
-        _select(0);
-    }
-  }
+  int _widgetSerial = 0;
 
   bool _appActive =
       (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
@@ -277,9 +223,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   /// Открывает день в расписании: например, «Завтра» или день недели с главной.
-  void _openDay(DateTime d) {
+  void _openDay(DateTime d, {bool week = false}) {
     Haptics.selection();
-    _sched.jumpTo(d);
+    _sched.jumpTo(d, week: week);
     if (_tab != 1) setState(() => _tab = 1);
   }
 
@@ -290,13 +236,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     late final VoidCallback open;
     switch (_tab) {
       case 2:
-        if (StoreScope.of(context).grades.isEmpty) return const SizedBox.shrink();
+        if (StoreScope.of(context).grades.isEmpty)
+          return const SizedBox.shrink();
         id = 'fab-grade';
         label = 'Отметка';
         action = 'Добавить отметку';
         open = () => showGradeSheet(context);
       case 3:
-        if (StoreScope.of(context).absences.isEmpty) return const SizedBox.shrink();
+        if (StoreScope.of(context).absences.isEmpty)
+          return const SizedBox.shrink();
         id = 'fab-absence';
         label = 'Пропуск';
         action = 'Добавить пропуск';
@@ -309,7 +257,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       open();
     }
 
-    final width = MediaQuery.sizeOf(context).width -
+    final width =
+        MediaQuery.sizeOf(context).width -
         MediaQuery.paddingOf(context).horizontal;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     const icon = Icon(Icons.add_rounded);
@@ -388,7 +337,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           children: [
             if (sideRail)
               ColoredBox(
-                color: context.cs.surfaceContainer,
+                color:
+                    NavigationRailTheme.of(context).backgroundColor ??
+                    context.cs.surfaceContainerLow,
                 child: SafeArea(
                   left: !rtl,
                   right: rtl,
@@ -541,7 +492,7 @@ class _LandscapeRail extends StatelessWidget {
     final (idle, active, label) = items[index];
     final current = index == selected;
     final cs = context.cs;
-    final tones = iconTone(cs);
+    final tones = navigationTone(cs);
     final ink = current ? tones.fg : cs.onSurfaceVariant;
     final glyph = Icon(current ? active : idle, size: 24, color: ink);
     return Semantics(
@@ -560,7 +511,7 @@ class _LandscapeRail extends StatelessWidget {
             type: MaterialType.transparency,
             child: InkWell(
               onTap: () => onSelected(index),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(24),
               child: Center(
                 child: AnimatedContainer(
                   duration: duration,
@@ -589,6 +540,9 @@ class _LandscapeRail extends StatelessWidget {
                                   maxLines: 1,
                                   style: context.tt.labelMedium?.copyWith(
                                     color: ink,
+                                    fontWeight: current
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
                                   ),
                                 ),
                               ),

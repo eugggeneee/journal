@@ -13,6 +13,7 @@ import 'journal_encoder.dart';
 import 'task_index.dart';
 
 part 'journal_backup.dart';
+part 'widget_store_v2.dart';
 
 /// Всё состояние приложения + сохранение на устройстве.
 class AppStore extends ChangeNotifier {
@@ -20,13 +21,14 @@ class AppStore extends ChangeNotifier {
   // Keep this instance bound to its original data, even after prefs.reload()
   // in another engine. Old jobs must not adopt a newer disclosure policy.
   int _widgetEpoch;
+  bool _backgroundStore = false;
   int get widgetEpoch => _widgetEpoch;
   bool get currentWidgetEpoch => _widgetEpoch == (_prefs.getInt('widgetEpoch') ?? 0);
 
   void _invalidateWidgets() {
     _widgetEpoch = (_prefs.getInt('widgetEpoch') ?? 0) + 1;
     unawaited(_prefs.setInt('widgetEpoch', _widgetEpoch));
-    unawaited(_prefs.remove('backgroundWidgets'));
+    unawaited(_prefs.remove('widgetV2Background'));
   }
   final SharedPreferences _prefs;
   late final releases = ReleaseUpdates(_prefs);
@@ -178,34 +180,6 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Локальные настройки лаунчера не переносятся на другое устройство.
-  String get widgetTheme => _prefs.getString('widgetTheme') ?? '';
-  bool get widgetMore => _prefs.getBool('widgetMore') ?? false;
-  bool get widgetArt => _prefs.getBool('widgetArt') ?? true;
-  bool get widgetPrivate => _prefs.getBool('widgetPrivate') ?? false;
-  bool get widgetRooms => _prefs.getBool('widgetRooms') ?? true;
-
-  bool get widgetTimes => _prefs.getBool('widgetTimes') ?? true;
-  bool get widgetHighlight => _prefs.getBool('widgetHighlight') ?? true;
-  bool get widgetDigitsOnly => _prefs.getBool('widgetDigitsOnly') ?? false;
-
-  void setWidgets({
-    String? theme, bool? art, bool? personal, bool? rooms,
-    bool? times, bool? highlight, bool? digitsOnly, bool? more,
-  }) {
-    if ((personal != null && personal != widgetPrivate) ||
-        (rooms != null && rooms != widgetRooms)) _invalidateWidgets();
-    if (more != null) unawaited(_prefs.setBool('widgetMore', more));
-    if (times != null) unawaited(_prefs.setBool('widgetTimes', times));
-    if (highlight != null) unawaited(_prefs.setBool('widgetHighlight', highlight));
-    if (digitsOnly != null) unawaited(_prefs.setBool('widgetDigitsOnly', digitsOnly));
-    if (theme != null) unawaited(_prefs.setString('widgetTheme', theme));
-    if (art != null) unawaited(_prefs.setBool('widgetArt', art));
-    if (personal != null) unawaited(_prefs.setBool('widgetPrivate', personal));
-    if (rooms != null) unawaited(_prefs.setBool('widgetRooms', rooms));
-    notifyListeners();
-  }
-
   Settings settings = Settings();
   List<Grade> grades = [];
   List<Absence> absences = [];
@@ -235,7 +209,8 @@ class AppStore extends ChangeNotifier {
     for (final obsolete in ['publishedAlerts', 'changeAlerts']) {
       if (prefs.containsKey(obsolete)) await prefs.remove(obsolete);
     }
-    final s = AppStore._(prefs);
+    if (!background) await _migrateDesktopWidgets(prefs);
+    final s = AppStore._(prefs).._backgroundStore = background;
     await s._readData();
     s._readCache();
     s._trimSchedules();
@@ -445,6 +420,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void _notifyRestored() => notifyListeners();
+  void _notifyWidgetPolicy() => notifyListeners();
 
   void _changed() {
     _recordRevision++;

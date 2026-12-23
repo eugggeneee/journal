@@ -52,6 +52,8 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    widget.repo.onObservedDay = (group, epoch, day, result) =>
+        _widgets.observe(store, group, epoch, day, result);
     _alerts = NotificationSync(store)..start();
     _monitor = ScheduleMonitor(store, widget.repo, _alerts);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -93,6 +95,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
     _lifecycle.dispose();
     _monitor.dispose();
     _alerts.dispose();
+    widget.repo.onObservedDay = null;
     _widgets.dispose();
     super.dispose();
   }

@@ -78,7 +78,7 @@ class SettingsHomePage extends StatelessWidget {
       const _Section(
         icon: Icons.widgets_rounded,
         title: 'Виджеты',
-        subtitle: 'Цвета, рисунки и личные данные',
+        subtitle: 'Каталог, добавление и приватность',
         page: WidgetSettingsPage(),
       ),
     ];

@@ -1,0 +1,136 @@
+{
+  "schema": 2,
+  "epoch": 1,
+  "studyDate": "2026-12-23",
+  "weekStart": "2026-12-21",
+  "validUntilMs": 1799010000000,
+  "scope": "lock",
+  "personalAllowed": false,
+  "roomsAllowed": false,
+  "days": {
+    "2026-12-21": {
+      "status": "unknown",
+      "startMs": 1797800400000,
+      "endMs": 1797886800000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-22": {
+      "status": "unknown",
+      "startMs": 1797886800000,
+      "endMs": 1797973200000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-23": {
+      "status": "scheduled",
+      "startMs": 1797973200000,
+      "endMs": 1798059600000,
+      "verifiedAtMs": 1798011000000,
+      "timingValid": true,
+      "slots": [
+        {
+          "number": 1,
+          "startMs": 1798003200000,
+          "endMs": 1798009200000,
+          "breakStartMs": 1798005900000,
+          "breakEndMs": 1798006500000,
+          "lunchInside": false
+        },
+        {
+          "number": 3,
+          "startMs": 1798011300000,
+          "endMs": 1798017000000,
+          "lunchAfter": true,
+          "gapBefore": "break"
+        },
+        {
+          "number": 7,
+          "startMs": 1798034400000,
+          "endMs": 1798039800000,
+          "gapBefore": "window"
+        }
+      ]
+    },
+    "2026-12-24": {
+      "status": "empty",
+      "startMs": 1798059600000,
+      "endMs": 1798146000000,
+      "verifiedAtMs": 1798011000000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-25": {
+      "status": "unknown",
+      "startMs": 1798146000000,
+      "endMs": 1798232400000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-26": {
+      "status": "unknown",
+      "startMs": 1798232400000,
+      "endMs": 1798318800000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-27": {
+      "status": "possibleRest",
+      "reason": "sunday",
+      "startMs": 1798318800000,
+      "endMs": 1798405200000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-28": {
+      "status": "unknown",
+      "startMs": 1798405200000,
+      "endMs": 1798491600000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-29": {
+      "status": "unknown",
+      "startMs": 1798491600000,
+      "endMs": 1798578000000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-30": {
+      "status": "unknown",
+      "startMs": 1798578000000,
+      "endMs": 1798664400000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2026-12-31": {
+      "status": "unknown",
+      "startMs": 1798664400000,
+      "endMs": 1798750800000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2027-01-01": {
+      "status": "unknown",
+      "startMs": 1798750800000,
+      "endMs": 1798837200000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2027-01-02": {
+      "status": "unknown",
+      "startMs": 1798837200000,
+      "endMs": 1798923600000,
+      "timingValid": false,
+      "slots": []
+    },
+    "2027-01-03": {
+      "status": "possibleRest",
+      "reason": "sunday",
+      "startMs": 1798923600000,
+      "endMs": 1799010000000,
+      "timingValid": false,
+      "slots": []
+    }
+  }
+}

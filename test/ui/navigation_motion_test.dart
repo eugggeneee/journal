@@ -12,7 +12,6 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/app/widget_sync.dart';
-import 'package:journal/ui/theme/app_theme.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/kit/animation/tab_switcher.dart';
 import 'package:journal/ui/settings/settings_home.dart';
@@ -72,7 +71,7 @@ Finder _shownTab(int i) => find.ancestor(
 void main() {
   tearDown(() => Motion.level = 0);
 
-  testWidgets('Сбой группы, повторная отправка и смена темы из приложения', (
+  testWidgets('Ошибка App Group, повторная синхронизация, отзыв доступа в Journal', (
     tester,
   ) async {
     final sent = <Map<String, dynamic>>[];
@@ -80,7 +79,7 @@ void main() {
     var ready = false;
     messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
       if (call.method != 'sync') return null;
-      sent.add(jsonDecode(call.arguments as String));
+      sent.add(jsonDecode((call.arguments as Map)['home'] as String));
       if (!ready) throw PlatformException(code: 'group');
       return true;
     });
@@ -102,25 +101,19 @@ void main() {
     await flush();
     expect(WidgetSync.available.value, true);
     expect(WidgetSync.failure, isNull);
-    store.setThemeColor('red');
-    store.setThemeMode(2);
+    final count=sent.length;
+    store.setThemeColor('red');store.setThemeMode(2);
     await flush();
-    expect(sent.last['mode'], 2);
-    expect(
-      sent.last['dark'][0],
-      AppTheme.schemeFor('red', Brightness.dark).primaryContainer.toARGB32(),
-    );
-    store.setWidgets(theme: 'green', art: false);
+    // Per-instance native appearance is independent from the Journal theme.
+    expect(sent.length,count);
+    store.setWidgetDisclosure(personal:false);
     await flush();
-    expect(sent.last['art'], false);
-    expect(
-      sent.last['dark'][0],
-      AppTheme.schemeFor('green', Brightness.dark).primaryContainer.toARGB32(),
-    );
+    expect(sent.last['personalAllowed'],false);
+    expect(sent.last.containsKey('personal'),false);
     store.settings.group = '';
-    store.setWidgets(theme: '');
+    store.setWidgetDisclosure(rooms:false);
     await flush();
-    expect(sent.last['frames'], isEmpty);
+    expect((sent.last['days'] as Map).values.every((d)=>d['status']=='noGroup'),true);
   });
 
   test('Кривые движения без скачков на экранах 60 и 120 Гц', () {

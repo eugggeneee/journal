@@ -18,11 +18,6 @@ const _flagFields = {
   'firstOnly',
   'endAlerts',
   'morningAlerts',
-  'widgetMore',
-  'widgetArt',
-  'widgetTimes',
-  'widgetHighlight',
-  'widgetDigitsOnly',
 };
 const _numberFields = {
   'morningHour': (6, 10),
@@ -34,10 +29,11 @@ const _portableFields = {
   'morningHour',
   'alertLead',
   'alertHour',
-  'widgetTheme',
 };
 const _restoreKeys = {
   ..._portableFields,
+  ..._oldWidgetFileFlags, _oldWidgetFileTheme,
+  'widgetV2Background',
   AppStore._kData,
   AppStore._kSched,
   'personalAlerts',
@@ -111,7 +107,8 @@ class _FileExtras {
       final v = e.value;
       if (_flagFields.contains(e.key) && v is bool) continue;
       if (range != null && v is int && v >= range.$1 && v <= range.$2) continue;
-      if (e.key == 'widgetTheme' && v is String) continue;
+      if (_oldWidgetFileFlags.contains(e.key) && v is bool) continue;
+      if (e.key == _oldWidgetFileTheme && v is String) continue;
       throw const FormatException('Настройки копии повреждены');
     }
 
@@ -153,6 +150,7 @@ class _FileExtras {
     final skipped = List<String>.from(data['skippedReminders'] as List);
     if (skipped.any((s) => !_validSkip(s)))
       throw const FormatException('Некорректная отмена');
+    fields.removeWhere((k, _) => _oldWidgetFileFlags.contains(k) || k == _oldWidgetFileTheme);
     return _FileExtras(fields, days, rules, skipped);
   }
   static bool _validSkip(String key) {
@@ -256,7 +254,7 @@ extension JournalFiles on AppStore {
       final writes = <String, Object?>{
         'watchGeneration': journalNow().microsecondsSinceEpoch,
         'widgetEpoch': (_prefs.getInt('widgetEpoch') ?? 0) + 1,
-        'backgroundWidgets': null,
+        'widgetV2Background': null,
         AppStore._kData: jsonEncode(candidate.exportMap()),
         'personalAlerts': extras == null
             ? null

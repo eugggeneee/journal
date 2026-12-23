@@ -1,0 +1,267 @@
+{
+  "schema": 2,
+  "epoch": 1,
+  "studyDate": "2026-12-23",
+  "weekStart": "2026-12-21",
+  "validUntilMs": 1799010000000,
+  "scope": "home",
+  "days": {
+    "2026-12-21": {
+      "startMs": 1797800400000,
+      "endMs": 1797886800000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2026-12-22": {
+      "startMs": 1797886800000,
+      "endMs": 1797973200000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2026-12-23": {
+      "startMs": 1797973200000,
+      "endMs": 1798059600000,
+      "timingValid": true,
+      "slots": [
+        {
+          "number": 1,
+          "entries": [
+            {
+              "subject": "Технология программирования и разработка информационных систем с использованием современных средств автоматизации",
+              "room": "Б-215"
+            }
+          ],
+          "startMs": 1798003200000,
+          "endMs": 1798009200000,
+          "breakStartMs": 1798005900000,
+          "breakEndMs": 1798006500000,
+          "lunchInside": false,
+          "changed": true
+        },
+        {
+          "number": 3,
+          "entries": [
+            {
+              "subject": "Бухгалтерский учёт",
+              "room": "Б-215"
+            },
+            {
+              "subject": "Деловые коммуникации",
+              "room": "А-101"
+            }
+          ],
+          "startMs": 1798011300000,
+          "endMs": 1798017000000,
+          "lunchAfter": true,
+          "gapBefore": "break",
+          "changed": true
+        },
+        {
+          "number": 7,
+          "entries": [
+            {
+              "subject": "Практика",
+              "room": "Б-215"
+            }
+          ],
+          "startMs": 1798034400000,
+          "endMs": 1798039800000,
+          "gapBefore": "window",
+          "changed": true
+        }
+      ],
+      "status": "scheduled",
+      "verifiedAtMs": 1798011000000,
+      "changes": [
+        {
+          "number": 1,
+          "type": "changed",
+          "before": [
+            {
+              "subject": "Математика",
+              "room": "Б-215"
+            }
+          ]
+        },
+        {
+          "number": 3,
+          "type": "added"
+        },
+        {
+          "number": 4,
+          "type": "removed",
+          "before": [
+            {
+              "subject": "История",
+              "room": "Б-215"
+            }
+          ]
+        },
+        {
+          "number": 7,
+          "type": "added"
+        }
+      ]
+    },
+    "2026-12-24": {
+      "startMs": 1798059600000,
+      "endMs": 1798146000000,
+      "timingValid": false,
+      "slots": [],
+      "status": "empty",
+      "verifiedAtMs": 1798011000000
+    },
+    "2026-12-25": {
+      "startMs": 1798146000000,
+      "endMs": 1798232400000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2026-12-26": {
+      "startMs": 1798232400000,
+      "endMs": 1798318800000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2026-12-27": {
+      "startMs": 1798318800000,
+      "endMs": 1798405200000,
+      "timingValid": false,
+      "slots": [],
+      "status": "possibleRest",
+      "reason": "sunday"
+    },
+    "2026-12-28": {
+      "startMs": 1798405200000,
+      "endMs": 1798491600000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2026-12-29": {
+      "startMs": 1798491600000,
+      "endMs": 1798578000000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2026-12-30": {
+      "startMs": 1798578000000,
+      "endMs": 1798664400000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2026-12-31": {
+      "startMs": 1798664400000,
+      "endMs": 1798750800000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2027-01-01": {
+      "startMs": 1798750800000,
+      "endMs": 1798837200000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2027-01-02": {
+      "startMs": 1798837200000,
+      "endMs": 1798923600000,
+      "timingValid": false,
+      "slots": [],
+      "status": "unknown"
+    },
+    "2027-01-03": {
+      "startMs": 1798923600000,
+      "endMs": 1799010000000,
+      "timingValid": false,
+      "slots": [],
+      "status": "possibleRest",
+      "reason": "sunday"
+    }
+  },
+  "personalAllowed": true,
+  "roomsAllowed": true,
+  "personal": {
+    "asOfDate": "2026-12-23",
+    "tasks": {
+      "count": 3,
+      "totalCount": 4,
+      "dueDays": {
+        "2026-12-23": 1,
+        "2026-12-24": 1
+      },
+      "overdue": 1,
+      "later": 0,
+      "items": [
+        {
+          "text": "Внести правки",
+          "due": "2026-12-22"
+        },
+        {
+          "text": "Подготовить отчёт",
+          "due": "2026-12-23",
+          "subject": "Технология программирования и разработка информационных систем с использованием современных средств автоматизации"
+        },
+        {
+          "text": "Сдать работу",
+          "due": "2026-12-24"
+        }
+      ]
+    },
+    "grades": {
+      "count": 3,
+      "average": 7.5,
+      "trend": -1,
+      "latest": [
+        {
+          "value": 6,
+          "subject": "Технология программирования и разработка информационных систем с использованием современных средств автоматизации",
+          "date": "2026-12-23",
+          "kind": "ОКР"
+        },
+        {
+          "value": 10,
+          "subject": "Технология программирования и разработка информационных систем с использованием современных средств автоматизации",
+          "date": "2026-12-23"
+        },
+        {
+          "value": 8,
+          "subject": "Технология программирования и разработка информационных систем с использованием современных средств автоматизации",
+          "date": "2026-12-23"
+        }
+      ]
+    },
+    "absences": {
+      "month": "2026-12",
+      "latest": [
+        {
+          "date": "2026-12-23",
+          "hours": 2,
+          "excused": true,
+          "subject": "Математика"
+        },
+        {
+          "date": "2026-12-23",
+          "hours": 2,
+          "excused": false,
+          "subject": "Технология программирования и разработка информационных систем с использованием современных средств автоматизации"
+        }
+      ],
+      "monthHours": 2,
+      "monthLimit": 10,
+      "monthRemaining": 8,
+      "semesterHours": 2,
+      "semesterLimit": 72,
+      "semesterRemaining": 70,
+      "semesterStart": "2026-09-01",
+      "semesterEnd": "2027-08-01"
+    }
+  }
+}

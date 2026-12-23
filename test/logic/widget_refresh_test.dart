@@ -7,22 +7,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Кнопка виджета передаёт только текущую или следующую минскую дату', () {
+    final now = DateTime.utc(2026, 12, 31, 20, 58);
+    WidgetRefreshRequest? parse(String date, [String id = 'test-A9']) =>
+        WidgetRefreshRequest.parse({'day': date, 'requestId': id}, now);
+    expect(parse('2026-12-31')?.key, 'widgetV2RefreshResult:2026-12-31');
+    expect(parse('2027-01-01')?.result('updated'), {
+      'requestId': 'test-A9',
+      'day': '2027-01-01',
+      'status': 'updated',
+    });
+    expect(parse('2027-01-02'), isNull);
+    expect(parse('2026-12-30'), isNull);
+    expect(parse('2026-12-32'), isNull);
+    expect(parse('2026-12-31', '../bad'), isNull);
+  });
+
   test(
-    'Кнопка виджета передаёт только текущую или следующую минскую дату',
+    'Ручное обновление выбранного дня ограничено текущей и следующей неделями',
     () {
       final now = DateTime.utc(2026, 12, 31, 20, 58);
-      WidgetRefreshRequest? parse(String date, [String id = 'test-A9']) =>
-          WidgetRefreshRequest.parse({'day': date, 'requestId': id}, now);
-      expect(parse('2026-12-31')?.key, 'widgetRefreshResult:2026-12-31');
-      expect(parse('2027-01-01')?.result('updated'), {
-        'requestId': 'test-A9',
-        'day': '2027-01-01',
-        'status': 'updated',
-      });
-      expect(parse('2027-01-02'), isNull);
-      expect(parse('2026-12-30'), isNull);
-      expect(parse('2026-12-32'), isNull);
-      expect(parse('2026-12-31', '../bad'), isNull);
+      bool allowed(String day, Object? selected) =>
+          WidgetRefreshRequest.parse({
+            'day': day,
+            'requestId': 'w22',
+            'selectedDay': selected,
+          }, now) !=
+          null;
+      expect(allowed('2026-12-27', true), false);
+      expect(allowed('2026-12-28', true), true);
+      expect(allowed('2027-01-10', true), true);
+      expect(allowed('2027-01-11', true), false);
+      expect(allowed('2026-12-28', 'true'), false);
     },
   );
 
@@ -107,17 +123,14 @@ void main() {
         'days',
       });
       final days = config['days'] as List<Map<String, Object?>>;
-      expect(days.map((day) => day['date']), [
-        '2026-12-31',
-        '2027-01-01',
-        '2027-01-02',
-        '2027-01-03',
-        '2027-01-04',
-      ]);
-      expect(days.first['bells'], isNotEmpty);
-      expect(days.first['baseFetchMs'], fetched.millisecondsSinceEpoch);
+      expect(days.length, 14);
+      expect(days.first['date'], '2026-12-28');
+      expect(days.last['date'], '2027-01-10');
+      final selected = days.singleWhere((d) => d['date'] == '2026-12-31');
+      expect(selected['bells'], isNotEmpty);
+      expect(selected['baseFetchMs'], fetched.millisecondsSinceEpoch);
       expect(
-        days.first['dayEndMs'],
+        selected['dayEndMs'],
         DateTime.utc(2026, 12, 31, 21).millisecondsSinceEpoch,
       );
     },

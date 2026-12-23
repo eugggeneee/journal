@@ -30,6 +30,7 @@ abstract final class JournalLayout {
   static const double gutter = 16;
   static const double cardPad = 20;
   static const double groupGap = 2;
+
   /// Insets for custom composed panels; ordinary groups add no inner gutter.
   static const double groupInset = 8;
   static const double groupRadius = 28;
@@ -260,6 +261,67 @@ class JournalAccents extends ThemeExtension<JournalAccents> {
   }
 }
 
+/// A softer, secondary tone for navigation and related exclusive selectors.
+Tone navigationTone(ColorScheme scheme) {
+  final bg = Color.lerp(
+    scheme.secondaryContainer,
+    scheme.primaryContainer,
+    .72,
+  )!;
+  double contrast(Color fg) {
+    final a = bg.computeLuminance() + .05;
+    final b = fg.computeLuminance() + .05;
+    return a > b ? a / b : b / a;
+  }
+
+  final preferred = scheme.onPrimaryContainer;
+  return Tone(bg, contrast(preferred) >= 4.5 ? preferred : onColorFor(bg));
+}
+
+/// The reference uses a soft 60×32 capsule on a full-size Material
+/// destination. Only the ink shape changes: the touch target stays untouched.
+class JournalNavigationCapsule extends ShapeBorder {
+  const JournalNavigationCapsule({this.horizontalInset = 2});
+
+  final double horizontalInset;
+
+  @override
+  EdgeInsetsGeometry get dimensions => JournalInsets.zero;
+
+  @override
+  ShapeBorder scale(double t) =>
+      JournalNavigationCapsule(horizontalInset: horizontalInset * t);
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) {
+    final inset = horizontalInset.clamp(0.0, rect.width / 2);
+    final strip = Rect.fromLTRB(
+      rect.left + inset,
+      rect.top,
+      rect.right - inset,
+      rect.bottom,
+    );
+    return Path()..addRRect(
+      RRect.fromRectAndRadius(strip, Radius.circular(strip.shortestSide / 2)),
+    );
+  }
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect, textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+
+  @override
+  bool operator ==(Object other) =>
+      other is JournalNavigationCapsule &&
+      other.horizontalInset == horizontalInset;
+
+  @override
+  int get hashCode => horizontalInset.hashCode;
+}
+
 /// Один акцент для пиктограмм. Семантические шкалы отметок и часов независимы.
 Tone iconTone(ColorScheme scheme) =>
     JournalAccents.fromScheme(scheme).primary.tone;
@@ -380,13 +442,13 @@ Color hueAccent(BuildContext context, double hue) =>
 /// Optional independent feature surface. Regular groups are transparent.
 Color journalGroupShell(ColorScheme scheme) =>
     scheme.brightness == Brightness.light
-        ? scheme.surfaceContainerLowest
-        : scheme.surfaceContainerLow;
+    ? scheme.surfaceContainerLowest
+    : scheme.surfaceContainerLow;
 
 Color journalGroupRow(ColorScheme scheme) =>
     scheme.brightness == Brightness.light
-        ? scheme.surfaceContainer
-        : scheme.surfaceContainerHigh;
+    ? scheme.surfaceContainer
+    : scheme.surfaceContainerHigh;
 
 /// OLED changes neutral backgrounds only, preserving accent contrast pairs.
 ColorScheme oledScheme(ColorScheme base) {

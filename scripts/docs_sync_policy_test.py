@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from docs_sync_facts import generate, one
+from docs_sync_facts import generate, one, widget_kinds
 from docs_sync_policy import check_impact, fingerprint, git, review_ok
 
 
@@ -99,6 +99,13 @@ class FactsTests(unittest.TestCase):
         self.assertEqual(first, generate())
         for title in ('## Карта интерфейса', '## Сборка и данные', '## Виджеты', '## Процессы GitHub Actions'):
             self.assertIn(title, first)
+
+    def test_widget_inventory_uses_the_real_enum_without_silently_skipping_a_kind(self):
+        src = "enum JournalWidgetKind { now('Сейчас'), tasks('Задания'); }"
+        self.assertEqual(widget_kinds(src), [('now', 'Сейчас'), ('tasks', 'Задания')])
+        for bad in (src.replace("tasks('Задания')", "tasks(notALiteral)"), src.replace('tasks(', 'now(')):
+            with self.assertRaises(ValueError):
+                widget_kinds(bad)
 
     def test_source_disappearing_or_becoming_ambiguous_is_an_error(self):
         for text in ('foo', 'xxx'):

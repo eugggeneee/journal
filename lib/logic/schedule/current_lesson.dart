@@ -7,6 +7,7 @@ LessonSlot? currentLesson({
   required String group,
   required DaySchedule? schedule,
   required BellProfile bells,
+  bool requireSingleSubject = true,
 }) {
   if (group.isEmpty ||
       schedule == null ||
@@ -35,7 +36,9 @@ LessonSlot? currentLesson({
   if (current == null) return null;
   // Subgroups that share a subject do not make the prefilled field ambiguous.
   final subjects = current.subjects;
-  return subjects.length == 1 && subjects.single.trim().isNotEmpty
+  return (!requireSingleSubject || subjects.length == 1) &&
+          subjects.isNotEmpty &&
+          subjects.every((s) => s.trim().isNotEmpty)
       ? current
       : null;
 }

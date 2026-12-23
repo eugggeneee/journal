@@ -28,9 +28,10 @@ on:
       ios_runner:
         description: 'Сервер сборки iOS'
         required: false
-        default: macos-15
+        default: xcode-27
         type: choice
         options:
+          - xcode-27
           - macos-15
           - macos-26-intel
       ios_preflight:
@@ -277,7 +278,7 @@ jobs:
   ios:
     name: Сборка iOS
     needs: [meta, test]
-    runs-on: ${{ inputs.ios_runner || 'macos-15' }}
+    runs-on: ${{ inputs.ios_runner || 'xcode-27' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -298,6 +299,8 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :CFBundleName Journal" "$P" || /usr/libexec/PlistBuddy -c "Add :CFBundleName string Journal" "$P"
 
       - run: bash scripts/icons/select_xcode.sh
+        env:
+          JOURNAL_XCODE_MAJOR: ${{ (inputs.ios_runner || 'xcode-27') == 'xcode-27' && '27' || '' }}
       - run: flutter pub get --enforce-lockfile
 
       - name: Значки под каждую тему (смена значка)

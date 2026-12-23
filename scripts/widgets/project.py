@@ -1,10 +1,20 @@
 """Embed the WidgetKit extension in the generated Flutter 3.50 Xcode project."""
 from pathlib import Path
+import re
 
 
 def embed(path: Path):
     s = path.read_text()
     if 'JournalWidgets.appex' in s:
+        # Keep incremental installs idempotent. Only remove the two deterministic
+        # PBX IDs that previously belonged to our retired widget art resource.
+        legacy = ('BA775718AAEEA1230000000E', 'BA775718AAEEA12300000010')
+        for ident in legacy:
+            s = re.sub(r'(?m)^\s*'+ident+r' = \{[^\n]*?\};\s*$', '', s)
+            s = re.sub(r'(?m)^\s*'+ident+r',\s*$', '', s)
+            s = s.replace(ident+', ', '')
+        if s != path.read_text():
+            path.write_text(s)
         return
 
     def before(anchor, line):
@@ -28,11 +38,11 @@ def embed(path: Path):
     obj('PBXCopyFilesBuildPhase',copy,f'buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = ({embed_build}, ); name = "Embed App Extensions"; runOnlyForDeploymentPostprocessing = 0;')
     obj('PBXTargetDependency',dep,f'target = {target};')
     for i, build, name in ((13, 15, 'JournalTimerDigits-Regular.ttf'),
-                           (14, 16, 'journal-art.json'), (18, 19, 'RobotoFlex.ttf')):
+                           (18, 19, 'RobotoFlex.ttf')):
         obj('PBXFileReference', uid(i), f'lastKnownFileType = file; path = "JournalWidgets/{name}"; sourceTree = SOURCE_ROOT;')
         obj('PBXBuildFile', uid(build), f'fileRef = {uid(i)};')
         before('				97C146F01CF9000F007C117D /* Runner */,','				'+uid(i)+',')
-    obj('PBXResourcesBuildPhase',uid(17),f'buildActionMask = 2147483647; files = ({uid(15)}, {uid(16)}, {uid(19)}, ); runOnlyForDeploymentPostprocessing = 0;')
+    obj('PBXResourcesBuildPhase',uid(17),f'buildActionMask = 2147483647; files = ({uid(15)}, {uid(19)}, ); runOnlyForDeploymentPostprocessing = 0;')
     obj('PBXNativeTarget',target,f'''buildConfigurationList = {configs}; buildPhases = ({sources}, {uid(17)}, );
             buildRules = (); dependencies = (); name = JournalWidgets; productName = JournalWidgets;
             productReference = {product}; productType = "com.apple.product-type.app-extension";''')

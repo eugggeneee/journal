@@ -5,8 +5,10 @@ set -euo pipefail
 app="$1"
 extension="$app/PlugIns/JournalWidgets.appex"
 test -s "$extension/JournalTimerDigits-Regular.ttf"
-test -s "$extension/journal-art.json"
+test -s "$extension/RobotoFlex.ttf"
+test ! -e "$extension/journal-art.json"
 cmp assets/fonts/JournalTimerDigits-Regular.ttf "$extension/JournalTimerDigits-Regular.ttf"
+cmp assets/fonts/RobotoFlex.ttf "$extension/RobotoFlex.ttf"
 
 for framework in "$app"/Frameworks/*.framework; do
   codesign --force --sign - --timestamp=none "$framework"

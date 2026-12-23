@@ -30,6 +30,7 @@ class ScheduleController extends ChangeNotifier {
   /// День, который попросили открыть до того, как страница расписания построилась.
   DateTime? _pending;
   int _jumpRequest = 0;
+  bool _linkedWeek = false;
 
   void attach(void Function(DateTime) jump) {
     _jump = jump;
@@ -51,7 +52,8 @@ class ScheduleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void jumpTo(DateTime d) {
+  void jumpTo(DateTime d, {bool week = false}) {
+    _linkedWeek = week;
     ++_jumpRequest;
     final j = _jump;
     if (j == null) {
@@ -174,7 +176,9 @@ class _SchedulePageState extends State<SchedulePage>
   void _openLinkedDay(DateTime d) {
     if (!mounted) return;
     final store = StoreScope.of(context);
-    if (store.settings.weekView) store.setWeekView(false);
+    if (store.settings.weekView != widget.controller._linkedWeek) {
+      store.setWeekView(widget.controller._linkedWeek);
+    }
     _jumpTo(d);
   }
 

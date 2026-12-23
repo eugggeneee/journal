@@ -39,7 +39,6 @@ flutter:
     - assets/icons/bell.png
     - assets/icons/clapper.png
     - assets/fonts/OFL-RampartOne.txt
-    - assets/widgets/countdown.json
   fonts:
     - family: RobotoFlex
       fonts:

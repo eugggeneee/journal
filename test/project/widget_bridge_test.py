@@ -20,7 +20,12 @@ class WidgetBridgeTest(unittest.TestCase):
             delegate = runner/'AppDelegate.swift'
             delegate.write_text('    return super.application(application)\n'
                                 '    AppIconChannel.register(with: engineBridge.pluginRegistry)\n')
-            with patch.object(install, 'resources'), patch.object(project, 'embed'):
+            import shutil
+            fonts = Path(tmp) / 'assets/fonts'
+            fonts.mkdir(parents=True)
+            for name in ('JournalTimerDigits-Regular.ttf', 'RobotoFlex.ttf'):
+                shutil.copy(widgets.parents[1] / 'assets/fonts' / name, fonts / name)
+            with patch.object(project, 'embed'):
                 for _ in range(2):
                     install.ios()
                     swift = delegate.read_text()
@@ -62,13 +67,12 @@ class WidgetBridgeTest(unittest.TestCase):
             fonts.mkdir(parents=True)
             for name in ('JournalTimerDigits-Regular.ttf', 'RobotoFlex.ttf'):
                 shutil.copy(source / 'assets/fonts' / name, fonts / name)
-            with patch.object(install, 'resources'):
-                for _ in range(2):
-                    install.android()
-                    kotlin = activity.read_text()
-                    self.assertEqual(kotlin.count('Widgets.notifyRoute(flutterEngine, intent)'), 1)
-                    self.assertEqual(kotlin.count('Widgets.bind(this, flutterEngine)'), 1)
-                    self.assertLess(kotlin.index('setIntent(intent)'), kotlin.index('Widgets.notifyRoute'))
-                    generated = (activity.parent / 'Widgets.kt').read_text()
-                    self.assertIn('invokeMethod("routeAvailable", null)', generated)
-                    self.assertIn('activity.intent?.removeExtra(route)', generated)
+            for _ in range(2):
+                install.android()
+                kotlin = activity.read_text()
+                self.assertEqual(kotlin.count('Widgets.notifyRoute(flutterEngine, intent)'), 1)
+                self.assertEqual(kotlin.count('Widgets.bind(this, flutterEngine)'), 1)
+                self.assertLess(kotlin.index('setIntent(intent)'), kotlin.index('Widgets.notifyRoute'))
+                generated = (activity.parent / 'Widgets.kt').read_text()
+                self.assertIn('invokeMethod("routeAvailable", null)', generated)
+                self.assertIn('activity.intent?.removeExtra(route)', generated)

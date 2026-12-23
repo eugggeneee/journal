@@ -1,16 +1,17 @@
 import '../core/dates.dart';
 import '../data/store.dart';
 import 'schedule/schedule_service.dart';
+import 'widget_catalog_v2.dart' show JournalWidgetSnapshot;
 
 /// Bounded request from an installed widget. No arbitrary URL, group or
 /// user data can be supplied by the platform action.
 class WidgetRefreshRequest {
   const WidgetRefreshRequest._(this.day, this.requestId);
 
-  static const taskName = 'eugggeneee.journal.widget.refresh';
+  static const taskName = 'eugggeneee.journal.widget.v2.refresh';
   final DateTime day;
   final String requestId;
-  String get key => 'widgetRefreshResult:${ymd(day)}';
+  String get key => 'widgetV2RefreshResult:${ymd(day)}';
 
   static WidgetRefreshRequest? parse(
     Map<String, dynamic>? input,
@@ -33,7 +34,14 @@ class WidgetRefreshRequest {
     final day = parseYmd(rawDay);
     if (day == null || ymd(day) != rawDay) return null;
     final delta = dayDiff(day, minskClock(now));
-    if (delta < 0 || delta > 1) return null;
+    if (input?['selectedDay'] == true) {
+      final monday = addDays(studyDay(now), 1 - studyDay(now).weekday);
+      final offset = dayDiff(day, monday);
+      if (offset < 0 || offset >= JournalWidgetSnapshot.daysInProjection)
+        return null;
+    } else if (delta < 0 || delta > 1) {
+      return null;
+    }
     return WidgetRefreshRequest._(day, id);
   }
 
@@ -88,18 +96,24 @@ Map<String, Object?> iosWidgetRefreshConfig(AppStore store, DateTime now) {
     };
   }
 
-  final group = store.onboarded && store.hasGroup;
+  final study = studyDay(now), monday = addDays(study, 1 - study.weekday);
+  final group =
+      store.widgetV2Ready &&
+      !store.recoveryRequired &&
+      store.onboarded &&
+      store.hasGroup;
   return {
     'schema': 1,
     'epoch': store.widgetEpoch,
     'group': group ? store.settings.group : null,
-    'rooms': store.widgetRooms,
-    'times': store.widgetTimes,
-    'more': store.widgetMore,
-    'highlight': store.widgetHighlight,
+    'rooms': store.widgetV2Rooms,
+    'times': true,
+    'more': false,
+    'highlight': true,
     'days': [
       if (group)
-        for (int i = 0; i < 5; i++) dayConfig(addDays(studyDay(now), i)),
+        for (int i = 0; i < JournalWidgetSnapshot.daysInProjection; i++)
+          dayConfig(addDays(monday, i)),
     ],
   };
 }

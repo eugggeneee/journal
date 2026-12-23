@@ -1,28 +1,30 @@
+#!/usr/bin/env bash
 set -euo pipefail
-mkdir -p evidence/AVD
+device="${JOURNAL_PROBE_DEVICE:?missing AVD profile}"
 pkg=eugggeneee.journal
-adb install -r baseline/build/app/outputs/flutter-apk/app-debug.apk
-user=$(adb shell am get-current-user | tr -d '\r')
-adb shell appwidget grantbind --package "$pkg" --user "$user"
-adb shell am start -W -n "$pkg/.Pin"
-adb exec-out run-as "$pkg" cat files/pins.txt > evidence/AVD/before.txt
-test -s evidence/AVD/before.txt
+uid=$(adb shell am get-current-user | tr -d '\r')
+out="evidence/$device"; mkdir -p "$out"
+args=()
+if [[ "${JOURNAL_UPGRADE:-false}" == "true" ]]; then
+  adb install -r baseline/build/app/outputs/flutter-apk/app-debug.apk
+  adb shell appwidget grantbind --package "$pkg" --user "$uid"
+  adb shell am start -W -n "$pkg/.PinBeforeV2"
+  for ((i=0;i<30;i++));do adb shell run-as "$pkg" test -s files/before-v2.json && break; sleep 1;done
+  adb exec-out run-as "$pkg" cat files/before-v2.json > "$out/previous-pins.json";test -s "$out/previous-pins.json"
+  args=(--ez upgrade true)
+fi
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
-adb shell appwidget grantbind --package "$pkg" --user "$user"
-adb exec-out run-as "$pkg" cat files/pins.txt > evidence/AVD/after.txt
-cmp evidence/AVD/{before,after}.txt
-adb shell dumpsys appwidget > evidence/AVD/appwidget.txt
-adb shell am start -W -n "$pkg/.Probe"
-adb shell getprop ro.product.model > evidence/AVD/device.txt
-adb shell getprop ro.build.fingerprint >> evidence/AVD/device.txt
-adb shell wm size >> evidence/AVD/device.txt
-for i in {1..180}; do
-  adb shell run-as "$pkg" test -f files/shots/done.txt && break
-  if adb logcat -d -s AndroidRuntime:E | grep -q 'Process: eugggeneee.journal,'; then break; fi
+adb shell appwidget grantbind --package "$pkg" --user "$uid"
+adb shell am start -W -n "$pkg/.Probe" --es device "$device" "${args[@]}"
+for ((i=0;i<480;i++));do
+  if adb shell run-as "$pkg" test -s files/shots-v2/failed.txt;then adb exec-out run-as "$pkg" cat files/shots-v2/failed.txt >&2;exit 1;fi
+  adb shell run-as "$pkg" test -s files/shots-v2/done.txt && break
+  if adb logcat -d -s AndroidRuntime:E | grep -q "Process: $pkg,";then adb logcat -d -s AndroidRuntime:E | tail -65 >&2;exit 1;fi
   sleep 1
 done
-adb exec-out screencap -p > evidence/AVD/emulator.png
-adb logcat -d -s AndroidRuntime:E | tail -60
-adb exec-out run-as "$pkg" tar cf - -C files/shots . | tar xf - -C evidence/AVD
-test -s evidence/AVD/done.txt
-adb exec-out run-as "$pkg" cat files/renders.txt > evidence/AVD/renders.txt
+adb shell run-as "$pkg" test -s files/shots-v2/done.txt
+adb exec-out run-as "$pkg" tar cf - -C files/shots-v2 . | tar xf - -C "$out"
+adb exec-out screencap -p > "$out/probe-activity.png"
+{ adb shell getprop ro.product.model; adb shell getprop ro.build.fingerprint; adb shell wm size; adb shell wm density; } > "$out/device.txt"
+adb shell dumpsys appwidget > "$out/appwidget.txt"
+if [[ "${JOURNAL_UPGRADE:-false}" == "true" ]];then test -s "$out/upgrade.txt";fi

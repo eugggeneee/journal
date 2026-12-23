@@ -39,16 +39,19 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
   final prefs = await SharedPreferences.getInstance();
   await prefs.reload();
   final store = await AppStore.load(background: true);
-  if (store.recoveryRequired) {
+  if (store.recoveryRequired || !store.widgetV2Ready) {
     store.dispose();
     return false;
   }
+  final epoch = store.widgetEpoch;
   final group = store.settings.group;
   final generation = store.watchGeneration;
   Future<bool> currentProfile() async {
     await prefs.reload();
     final live = await AppStore.load(background: true);
     final current =
+        live.widgetV2Ready &&
+        epoch == live.widgetEpoch &&
         live.onboarded &&
         group == live.settings.group &&
         generation == live.watchGeneration;
@@ -79,13 +82,24 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
             (old == null ||
                 compareScheduleSlots(old.slots, fresh.slots).isNotEmpty);
         status = widgetRefreshStatus(result, changed: differs);
-        if (result.schedule != null && await currentProfile()) {
+        if (await currentProfile()) {
           final latest = await AppStore.load(background: true);
           final merged = ScheduleCheckCoordinator(latest, background: true);
           try {
             await merged.restore();
             if (latest.settings.group == group && await currentProfile()) {
-              await WidgetSync.writeBackground(latest);
+              await WidgetSync.writeBackground(
+                latest,
+                states: {
+                  ymd(request.day): DayState(
+                    result.status,
+                    fromCache: result.fromCache,
+                    reason: result.reason,
+                    showNote: result.showNote,
+                    note: result.note == null ? null : "cached",
+                  ),
+                },
+              );
             }
           } finally {
             merged.dispose();

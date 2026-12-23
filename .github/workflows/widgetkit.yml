@@ -10,14 +10,22 @@ permissions:
 
 jobs:
   widgetkit:
-    runs-on: macos-15
-    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - name: Проверить расширение и все конфигурации WidgetKit
         run: |
+          xcodebuild -version
+          if [[ "${{ matrix.runner }}" == xcode-27 ]]; then
+            xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          fi
           python3 scripts/widgets/install.py swift > "$RUNNER_TEMP/JournalWidgets.swift"
           xcrun swiftc -typecheck -parse-as-library -application-extension \
             -target arm64-apple-ios17.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \

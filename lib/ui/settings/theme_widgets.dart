@@ -183,21 +183,14 @@ Brightness chosenBrightness(BuildContext context, int themeMode) =>
 
 /// Выбор цветовой темы. Тема меняется сразу, а цвета всего интерфейса плавно перетекают.
 class ThemeColorGrid extends StatelessWidget {
-  const ThemeColorGrid({super.key, this.forWidgets = false});
-  final bool forWidgets;
+  const ThemeColorGrid({super.key});
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final brightness = chosenBrightness(context, store.settings.themeMode);
-    final current = forWidgets ? store.widgetTheme : store.settings.themeColor;
-    void select(String id) {
-      if (forWidgets) {
-        store.setWidgets(theme: id);
-      } else {
-        store.setThemeColor(id);
-      }
-    }
+    final current = store.settings.themeColor;
+    final select = store.setThemeColor;
 
     return ValueListenableBuilder<bool>(
       valueListenable: AppTheme.dynamicAvailable,
@@ -210,20 +203,6 @@ class ThemeColorGrid extends StatelessWidget {
         return _ChoiceGrid(
           round: true,
           items: [
-            if (forWidgets)
-              _ChoiceItem(
-                label: 'Как в Journal',
-                visual: PaletteSwatch(
-                  scheme: AppTheme.schemeFor(
-                    store.settings.themeColor,
-                    brightness,
-                    oled: store.settings.oled,
-                  ),
-                  selected: current.isEmpty,
-                ),
-                selected: current.isEmpty,
-                onTap: () => select(''),
-              ),
             if (hasDynamic && dyn != null)
               _ChoiceItem(
                 label: 'По обоям',
@@ -253,8 +232,7 @@ class ThemeColorGrid extends StatelessWidget {
 
 /// Строка «Цвет темы»: образец текущей схемы и название. По нажатию открывается шторка с цветами.
 class ThemeColorField extends StatelessWidget {
-  const ThemeColorField({super.key, this.forWidgets = false});
-  final bool forWidgets;
+  const ThemeColorField({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -264,16 +242,11 @@ class ThemeColorField extends StatelessWidget {
       builder: (context, hasDynamic, _) => SegmentCard(
         index: 0,
         count: 1,
-        onTap: () => showThemeColorSheet(context, forWidgets: forWidgets),
+        onTap: () => showThemeColorSheet(context),
         child: BadgeRow(
           icon: Icons.palette_outlined,
-          title: forWidgets ? 'Цвет виджетов' : 'Цвет темы',
-          subtitle: forWidgets && store.widgetTheme.isEmpty
-              ? 'Как в Journal'
-              : AppTheme.nameOf(
-                  forWidgets ? store.widgetTheme : store.settings.themeColor,
-                  hasDynamic: hasDynamic,
-                ),
+          title: 'Цвет темы',
+          subtitle: AppTheme.nameOf(store.settings.themeColor, hasDynamic: hasDynamic),
           trailing: Icon(
             Icons.expand_more_rounded,
             color: context.cs.onSurfaceVariant,
@@ -286,8 +259,7 @@ class ThemeColorField extends StatelessWidget {
 
 /// Быстрые образцы. Полный каталог и «По обоям» доступны в шторке выше.
 class ThemeQuickColors extends StatelessWidget {
-  const ThemeQuickColors({super.key, this.forWidgets = false});
-  final bool forWidgets;
+  const ThemeQuickColors({super.key});
 
   static const _ids = ['default', 'mono', 'red', 'pink', 'purple', 'teal'];
 
@@ -298,9 +270,7 @@ class ThemeQuickColors extends StatelessWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: AppTheme.dynamicAvailable,
       builder: (context, hasDynamic, _) {
-        final current = forWidgets
-            ? store.widgetTheme
-            : store.settings.themeColor;
+        final current = store.settings.themeColor;
         final selected = current == AppPalette.auto && !hasDynamic
             ? AppPalette.standardId
             : current;
@@ -328,11 +298,7 @@ class ThemeQuickColors extends StatelessWidget {
                             borderRadius: BorderRadius.circular(16),
                             onTap: () {
                               Haptics.selection();
-                              if (forWidgets) {
-                                store.setWidgets(theme: id);
-                              } else {
-                                store.setThemeColor(id);
-                              }
+                              store.setThemeColor(id);
                             },
                             child: Center(
                               child: SizedBox.square(
@@ -362,16 +328,13 @@ class ThemeQuickColors extends StatelessWidget {
 
 /// Шторка выбора цвета: тема применяется сразу, шторка остаётся открытой, чтобы видеть результат.
 Future<void> showThemeColorSheet(
-  BuildContext context, {
-  bool forWidgets = false,
-}) => showAdaptiveSheet<void>(
+  BuildContext context,
+) => showAdaptiveSheet<void>(
   context,
   (ctx) => SettingsDetailSheet(
     child: SheetScaffold(
-      title: forWidgets ? 'Цвет виджетов' : 'Цвет темы',
-      subtitle: forWidgets
-          ? 'Применяется только к виджетам'
-          : 'Применяется сразу ко всему приложению',
+      title: 'Цвет темы',
+      subtitle: 'Применяется сразу ко всему приложению',
       leading: SettingsBadge(
         icon: Icons.palette_outlined,
         tone: Tone(ctx.cs.primaryContainer, ctx.cs.onPrimaryContainer),
@@ -382,7 +345,7 @@ Future<void> showThemeColorSheet(
         icon: const Icon(Icons.check_rounded),
         label: const Text('Готово'),
       ),
-      children: [ThemeColorGrid(forWidgets: forWidgets)],
+      children: const [ThemeColorGrid()],
     ),
   ),
 );
