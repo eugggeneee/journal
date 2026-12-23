@@ -221,9 +221,15 @@ void main() {
         await capture('changes');
         await tester.tap(find.text('Понятно'));
         await tester.pumpAndSettle();
-        final subject = find.text('Бухгалтерский учёт').first;
-        await tester.ensureVisible(subject);
-        await tester.tap(subject);
+        final action = find.byKey(const ValueKey('pult-action-2'));
+        if (action.evaluate().isEmpty) {
+          final header = find.byKey(const ValueKey('pult-row-2'));
+          await tester.ensureVisible(header);
+          await tester.tap(header);
+          await tester.pumpAndSettle();
+        }
+        await tester.ensureVisible(action);
+        await tester.tap(action);
         await tester.pumpAndSettle();
         final info = find.byKey(const ValueKey('lesson-information-group'));
         expect(

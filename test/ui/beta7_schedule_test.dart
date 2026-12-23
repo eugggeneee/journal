@@ -10,7 +10,7 @@ import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/schedule/day_view.dart';
 import 'package:journal/ui/schedule/schedule_date_heading.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
-import 'package:journal/ui/schedule/lesson_card.dart';
+import 'package:journal/ui/schedule/day_timeline.dart';
 import 'package:journal/ui/kit/components/widgets.dart' show JournalGroupRow;
 import 'package:journal/ui/kit/sheets/sheet.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
@@ -141,11 +141,11 @@ void main() {
     expect(find.text('История'), findsWidgets);
     expect(
       find.ancestor(
-        of: find.byType(LessonCard).first,
+        of: find.byKey(const ValueKey('pult-row-1')),
         matching: find.byType(JournalGroupRow),
       ),
       findsNothing,
-      reason: 'The minute scale must not be wrapped in another painted row.',
+      reason: 'Connected lessons must not introduce another painted outer row.',
     );
     expect(store.missingPublication(group, date), isNull);
   });
@@ -175,7 +175,7 @@ void main() {
           scale: 2,
         );
         expect(find.text(title), findsOneWidget);
-        expect(find.byType(LessonCard), findsNothing);
+        expect(find.byType(DayTimeline), findsNothing);
         expect(tester.takeException(), isNull);
       }
       repo.status = DayStatus.ok;
@@ -501,11 +501,12 @@ void main() {
     expect(find.byType(ScheduleDateHeading), findsOneWidget);
     expect(find.byKey(const ValueKey('schedule-solar-fan')), findsOneWidget);
     expect(find.text('Ещё не готово'), findsNothing);
-    expect(find.byType(LessonCard), findsNothing);
+    expect(find.byType(DayTimeline), findsNothing);
     gate.complete();
     await tester.pumpAndSettle();
     expect(find.text('Загружаем расписание дня…'), findsNothing);
-    expect(find.byType(LessonCard), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('pult-row-1')),findsOneWidget);
+    expect(find.byKey(const ValueKey('pult-row-2')),findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -522,11 +523,10 @@ void main() {
       await tester.pumpAndSettle();
       final details = find.byType(LessonDetails);
       expect(details, findsNothing);
-      final second = find.descendant(
-        of: find.byType(LessonCard),
-        matching: find.text('Физика'),
-      );
-      await tester.tap(second.hitTestable());
+      final second=find.byKey(const ValueKey('pult-row-2'));
+      final action=find.byKey(const ValueKey('pult-action-2'));
+      if(action.evaluate().isEmpty){await tester.tap(second);await tester.pumpAndSettle();}
+      await tester.tap(action);
       await tester.pumpAndSettle();
       expect(tester.widget<LessonDetails>(details).slot.number, 2);
       expect(controller.selected, date);

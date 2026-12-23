@@ -25,15 +25,22 @@ import 'lesson_labels.dart';
 Future<void> showLessonSheet(
   BuildContext context,
   DateTime date,
-  LessonSlot slot,
-) => showAdaptiveSheet<void>(
+  LessonSlot slot, {
+  String? initialSubject,
+}) => showAdaptiveSheet<void>(
   context,
-  (_) => LessonDetails(date: date, slot: slot),
+  (_) => LessonDetails(date: date, slot: slot, initialSubject: initialSubject),
 );
 
 /// Одна форма подробностей занятия во всех размерах окна.
 class LessonDetails extends StatefulWidget {
-  const LessonDetails({super.key, required this.date, required this.slot});
+  const LessonDetails({
+    super.key,
+    required this.date,
+    required this.slot,
+    this.initialSubject,
+  });
+  final String? initialSubject;
   final DateTime date;
   final LessonSlot slot;
   @override
@@ -41,7 +48,9 @@ class LessonDetails extends StatefulWidget {
 }
 
 class _LessonDetailsState extends State<LessonDetails> {
-  late String subject = widget.slot.subject;
+  late String subject = widget.slot.subjects.contains(widget.initialSubject)
+      ? widget.initialSubject!
+      : widget.slot.subject;
   int? _hours;
 
   @override
@@ -245,7 +254,11 @@ class _LessonDetailsState extends State<LessonDetails> {
               : const SizedBox.shrink(key: ValueKey('subject-none')),
         ),
         FieldLabel(
-          absence == null ? 'Отметить пропуск' : 'Пропуск',
+          absence == null
+              ? 'Отметить пропуск'
+              : (absence.subject.isNotEmpty && absence.subject != subject
+                    ? 'Пропуск · ${absence.subject}'
+                    : 'Пропуск'),
           top: 16,
           trailing: absence == null ? null : hoursText(absence.hours),
         ),

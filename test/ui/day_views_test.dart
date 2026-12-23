@@ -820,10 +820,8 @@ void main() {
     expect(find.text('АнглЯз'), findsNWidgets(2));
     expect(find.text('Английский язык'), findsOneWidget);
     final fills = {
-      for (final element in find.byType(LessonCard).evaluate())
-        (element.widget as LessonCard).slot.number: tester
-            .widget<SegmentCard>(find.descendant(of: find.byWidget(element.widget), matching: find.byType(SegmentCard)))
-            .color,
+      for (final s in day) s.number:tester.widget<Material>(find.descendant(
+        of:find.byKey(ValueKey('pult-item-${s.number}')),matching:find.byType(Material)).first).color,
     };
     expect(fills[1], fills[2]);
     expect(fills[1], fills[5]);
@@ -1031,12 +1029,16 @@ void main() {
       'Упражнение 3',
       'Справка',
       '1 ч · по уважительной',
-      'ауд. 108 · Громов С. Н.',
-      '12:16',
+      'ауд. 108',
+      'Громов С. Н.',
+      '44 мин до конца пары',
+      'Перерыв 5 мин · 12:50–12:55',
+      'После пары: Перерыв 10 мин · 13:00–13:10',
       'Время звонков не задано',
     ]) {
       expect(find.text(text), findsOneWidget);
     }
+    expect(find.bySemanticsLabel(RegExp('Сейчас 12:16')),findsOneWidget);
     await screen(tester, timeline, brightness: Brightness.light);
     await tester.tap(find.text('Высшая математика'));
     await tester.pumpAndSettle();
@@ -1070,7 +1072,7 @@ void main() {
   });
   testWidgets('отметка и пропуск сохраняются с выбранной пары', (tester) async {
     await screen(tester, DayTimeline(date: now, slots: slots, store: store, now: now));
-    await tester.tap(find.byTooltip('Отметить пропуск').first);
+    await tester.longPress(find.byKey(const ValueKey('pult-row-2')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('По уважительной').last);
     await tester.pumpAndSettle();
