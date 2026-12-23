@@ -44,9 +44,12 @@ struct WidgetRussianCopyProbe {
         }
         for k in Array(days.keys){days[k]!["slots"]=[];days[k]!["status"]="empty"}
         for n in 1...7 {
-            let slots:[Object]=(1...n).map { j in
-                ["number":j,"startMs":start+Int64(510+60*j)*60000,"endMs":start+Int64(560+60*j)*60000,
-                 "entries":[["subject":"Предмет \(j)"]]]
+            var slots=[Object]()
+            for j in 1...n {
+                let delta=Int64(j)*3_600_000, from=start+30_600_000+delta
+                let entry:Object=["subject":"Предмет \(j)"]
+                let item:Object=["number":j,"startMs":from,"endMs":from+3_000_000,"entries":[entry]]
+                slots.append(item)
             }
             days[date]!["slots"]=slots;days[date]!["status"]="scheduled";days[date]!["timingValid"]=true;root["days"]=days
             let input=try load(),form=word(n,nouns[0]), o=JournalBoardOptions()

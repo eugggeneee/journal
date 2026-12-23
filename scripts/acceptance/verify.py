@@ -54,6 +54,8 @@ def verify(folder,revision):
         raise ValueError('confirmed no classes, current pair and finished day rendered identically')
     golden=json.loads((Path(__file__).resolve().parents[2]/'test/fixtures/widgets/v2/day-rail-geometry.json').read_text())
     if int((folder/'daybar.txt').read_text())!=len(golden['cases']):raise ValueError('native geometry was not checked')
+    for name in ('russian-copy.txt','apple-truth.txt' if is_apple else 'android-truth.txt'):
+        if not (folder/name).read_text().strip():raise ValueError('missing native content oracle: '+name)
     if not is_apple:
         for name in ('bound-host.png','probe-activity.png','binding.txt','android-truth.txt','appwidget.txt'):
             if not (folder/name).stat().st_size:raise ValueError('missing OS host evidence: '+name)

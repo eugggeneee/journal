@@ -91,7 +91,8 @@ public final class Probe extends Activity {
   if(v.getVisibility()!=View.VISIBLE)return;
   if(v.getContentDescription()!=null)text.put(v.getContentDescription().toString());
   if(v instanceof TextView){TextView t=(TextView)v;String s=t.getText().toString();
-   if(!s.isEmpty()){text.put(s);Layout l=t.getLayout();if(l!=null) {
+   if(!s.isEmpty()){text.put(s);Layout l=t.getLayout();if(l==null||l.getLineCount()==0||t.getWidth()==0||t.getHeight()==0)measured.put("zeroBounds",measured.optInt("zeroBounds")+1);
+    if(l!=null) {
      int ell=0;for(int n=0;n<l.getLineCount();n++)ell+=l.getEllipsisCount(n);
      measured.put("ellipsized",measured.optInt("ellipsized")+ell);
      if(l.getLineCount()>0 && l.getLineEnd(l.getLineCount()-1)<s.length())measured.put("incomplete",measured.optInt("incomplete")+1);
@@ -126,7 +127,7 @@ public final class Probe extends Activity {
 
   if(lock){for(String leak:new String[]{"Технология программирования","Бухгалтерский учёт","Б-215","А-101","Сдать работу","Учебный предмет"})must(!joined.contains(leak),"private lock label "+leak);}
   // Full subject text must not be ellipsized by Android; report fitted fallbacks separately.
-  must(counts.optInt("ellipsized")==0&&counts.optInt("incomplete")==0,"clipped native text in "+filename+" "+counts);
+  must(counts.optInt("ellipsized")==0&&counts.optInt("incomplete")==0&&counts.optInt("zeroBounds")==0,"clipped native text in "+filename+" "+counts);
   JSONObject o=new JSONObject().put("id",e.getString("id")).put("kind",k).put("png",filename).put("width",wid).put("height",hei).put("pixelWidth",w).put("pixelHeight",h)
    .put("renderer","RemoteViews-applied").put("family",f).put("locked",lock).put("nativeText",counts).put("fallback",joined.contains("Открыть подробнее")||joined.contains("Открыть запись"));
   rows.put(o);step();

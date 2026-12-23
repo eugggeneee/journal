@@ -60,13 +60,14 @@ struct IndependentWidgetTruth {
         let locked=JournalContent.make(.schedule,diff,now:now,options:stay,safe:true)
         check(normal.changesLink=="changes/"+today && normal.changeCount==1 && locked.changesLink==nil,"Removal / lock-safe")
         for count in [0,2] {
-            let p=JournalBoardData.Personal(tasks:.init(count:0,totalCount:count,items:[],dueDays:nil),grades:nil,absences:nil)
+            let p=JournalBoardData.Personal(asOfDate:nil,tasks:.init(count:0,totalCount:count,items:[],dueDays:nil,overdue:nil),grades:nil,absences:nil)
             check(JournalContent.make(.tasks,data(day(0,now),personal:p),now:now,options:stay,safe:false).title==(count==0 ? "Нет заданий":"Всё сделано"),"None vs completed")
         }
-        let personal=JournalBoardData.Personal(tasks:nil,grades:nil,absences:.init(monthHours:1,monthLimit:2,semesterHours:1,semesterLimit:2,month:"2026-12",semesterStart:"2026-09-01",semesterEnd:"2027-01-31",latest:[]))
+        let personal=JournalBoardData.Personal(asOfDate:nil,tasks:nil,grades:nil,absences:.init(monthHours:1,monthLimit:2,semesterHours:1,semesterLimit:2,month:"2026-12",semesterStart:"2026-09-01",semesterEnd:"2027-01-31",latest:[]))
         let edge=at(1470) // Minsk 2027-01-01 00:30, Los Angeles 2026-12-31 13:30.
         check(JournalContent.deviceMonth(edge) == "2026-12" && JournalContent.dayID(edge)==tomorrow,"Personal vs college timezone")
-        check(JournalContent.make(.absences,data(day(0,now),personal:personal),now:edge,options:stay,safe:false).title=="Пропуски за месяц","Los Angeles personal month retained")
+        let absences=JournalContent.make(.absences,data(day(0,now),personal:personal),now:edge,options:stay,safe:false)
+        check(absences.reading=="1" && absences.unit=="час" && absences.link=="absences","Los Angeles personal month retained with its exact visible count and destination")
         let post=JournalContent.make(.schedule,data(day(1,at(530))),now:at(530),options:.init(),safe:false)
         check(post.link=="schedule/"+tomorrow && post.title != "Выходной","Unknown tomorrow / new year")
         let malformed=["schedule/2019-12-31","schedule/2100-01-02","schedule/2027-02-29","trackNow","addTask","changes/2026-12-31?x=y"]
