@@ -28,3 +28,25 @@ adb exec-out screencap -p > "$out/probe-activity.png"
 { adb shell getprop ro.product.model; adb shell getprop ro.build.fingerprint; adb shell wm size; adb shell wm density; } > "$out/device.txt"
 adb shell dumpsys appwidget > "$out/appwidget.txt"
 if [[ "${JOURNAL_UPGRADE:-false}" == "true" ]];then test -s "$out/upgrade.txt";fi
+# Open the installed provider's production configuration Activity via its bound
+# AppWidgetManager ID. This is a real emulator screenshot, not a RemoteViews render.
+mkdir -p "$out/configure"
+count=0
+while IFS=$'\t' read -r kind widget_id <&3; do
+  case "$kind" in now|schedule|tasks|grades|absences|week|actions) ;; *) exit 1 ;; esac
+  [[ "$widget_id" =~ ^[0-9]+$ ]]
+  adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE \
+    -n "$pkg/.JournalWidgetConfigureV2" --ei appWidgetId "$widget_id" >/dev/null
+  xml="$out/configure/$kind.xml"
+  for attempt in 1 2 3; do
+    adb shell uiautomator dump /data/local/tmp/journal-v2-editor.xml >/dev/null 2>&1 || true
+    adb exec-out cat /data/local/tmp/journal-v2-editor.xml > "$xml" || true
+    if python3 scripts/acceptance/configure_check.py "$xml" "$kind";then break;fi
+    sleep 1
+  done
+  python3 scripts/acceptance/configure_check.py "$xml" "$kind"
+  adb exec-out screencap -p > "$out/configure/$kind.png"
+  adb shell input keyevent KEYCODE_BACK
+  count=$((count+1))
+done 3< "$out/configure-ids.tsv"
+test "$count" = 7

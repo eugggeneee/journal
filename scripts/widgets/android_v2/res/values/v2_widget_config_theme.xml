@@ -1,0 +1,1 @@
+<resources><style name="JournalWidgetConfigThemeV2" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:colorAccent">#475691</item><item name="android:windowActionModeOverlay">true</item></style></resources>

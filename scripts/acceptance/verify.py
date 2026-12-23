@@ -4,6 +4,7 @@ from collections import Counter
 from pathlib import Path
 from PIL import Image,ImageStat
 from cases_v2 import KINDS,manifest
+from configure_check import require_editor
 
 def has_visible_content(image):
     # WidgetKit monochrome accessories may contain black ink on a transparent
@@ -56,11 +57,22 @@ def verify(folder,revision):
     if int((folder/'daybar.txt').read_text())!=len(golden['cases']):raise ValueError('native geometry was not checked')
     for name in ('russian-copy.txt','apple-truth.txt' if is_apple else 'android-truth.txt'):
         if not (folder/name).read_text().strip():raise ValueError('missing native content oracle: '+name)
+    supplemental=[]
     if not is_apple:
+        for kind in KINDS:
+            shot=folder/'configure'/(kind+'.png')
+            require_editor(shot.with_suffix('.xml'),kind)
+            with Image.open(shot) as im:
+                im.load()
+                if im.format!='PNG' or not has_visible_content(im):
+                    raise ValueError('blank production configuration Activity: '+kind)
+                supplemental.append(dict(id=kind+'-config-activity',kind=kind,family='configure',png='configure/'+shot.name,
+                    fixture='showcase-system-clock',pixels=im.size,sha256=hashlib.sha256(shot.read_bytes()).hexdigest(),
+                    renderer='AVD-Production-Configure-Activity'))
         for name in ('bound-host.png','probe-activity.png','binding.txt','android-truth.txt','appwidget.txt'):
             if not (folder/name).stat().st_size:raise ValueError('missing OS host evidence: '+name)
     out=dict(dayBarMeasurements=len(golden['cases']),sha=revision,device=(folder/'device.txt').read_text(),captureType=required,
-             notTestedHere=['physical device','SpringBoard or Pixel Launcher','notification promotion or delivery'],captures=evidence,
+             notTestedHere=['physical device','SpringBoard or Pixel Launcher','notification promotion or delivery'],captures=evidence,supplemental=supplemental,
              reportedTextFallbacks=dict(fallback))
     (folder/'manifest.json').write_text(json.dumps(out,ensure_ascii=False))
     return len(evidence)

@@ -53,11 +53,12 @@ final class JournalWidgetModelV2 {
         java.text.SimpleDateFormat localFormat=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.ROOT);String localDay=localFormat.format(new Date(at));boolean breaks=bool(o,"countBreaks",true);
         Phase now=phase(cur,at,breaks);if(key.equals("schedule")){
             String wanted=o.optString("scheduleDay","today");
-            if(date(wanted))d=wanted;
+            if(routeDate(wanted))d=wanted;
             else if(wanted.equals("tomorrow")||now.after&&bool(o,"tomorrowAfter",true))d=shift(today,1);
         }
         JSONObject day=obj(days,d),person=obj(snap,"personal");
-        if(key.equals("schedule")||key.equals("week")||key.equals("now"))m.refreshDay=d;
+        if(key.equals("schedule"))m.route="schedule/"+d;
+        String first=monday(at),last=shift(first,13);if((key.equals("schedule")||key.equals("week")||key.equals("now"))&&d.compareTo(first)>=0&&d.compareTo(last)<=0)m.refreshDay=d;
         if(snap.length()==0){
             m.title="Нет свежих данных";m.detail="Откройте Journal для обновления";return m;
         }

@@ -21,6 +21,18 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
         Intent i=new Intent().setClassName(c,c.getPackageName()+".JournalWidgetRefreshReceiverV2").setAction("eugggeneee.journal.widget.v2.REFRESH").setData(new Uri.Builder().scheme("journal-widget-refresh-v2").authority(c.getPackageName()).appendPath(""+id).appendPath(date).build()).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra("day",date);
         return PendingIntent.getBroadcast(c,id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
     }
+    /** AOSP's responsive RemoteViews cap is 16. Keep the entire valid host set up to that cap.
+     * With a nonconforming oversized list retain our canonical families, then spread other samples
+     * across both axes. Ordering and duplicate OEM entries must never change the selected set. */
+    static List<SizeF> responsiveSizes(Collection<SizeF> raw){
+        TreeSet<SizeF> valid=new TreeSet<>((a,b)->{int cmp=Float.compare(a.getWidth(),b.getWidth());return cmp!=0?cmp:Float.compare(a.getHeight(),b.getHeight());});
+        if(raw!=null)for(SizeF s:raw)if(s!=null&&Float.isFinite(s.getWidth())&&Float.isFinite(s.getHeight())&&s.getWidth()>0&&s.getHeight()>0)valid.add(s);
+        if(valid.size()<=16)return new ArrayList<>(valid);
+        LinkedHashSet<SizeF> keep=new LinkedHashSet<>();for(int[] pair:JournalWidgetConfigureV2.SIZES){SizeF s=new SizeF(pair[0],pair[1]);if(valid.contains(s))keep.add(s);}
+        keep.add(valid.first());keep.add(valid.last());
+        while(keep.size()<16){SizeF far=null;double best=-1;for(SizeF candidate:valid){if(keep.contains(candidate))continue;double dist=Double.POSITIVE_INFINITY;for(SizeF chosen:keep){double dx=Math.log((double)candidate.getWidth()/chosen.getWidth()),dy=Math.log((double)candidate.getHeight()/chosen.getHeight());dist=Math.min(dist,dx*dx+dy*dy);}if(dist>best){best=dist;far=candidate;}}if(far==null)break;keep.add(far);}
+        return new ArrayList<>(keep);
+    }
     static void renderOne(Context c,int id,String k,long at){
         AppWidgetManager mgr=AppWidgetManager.getInstance(c);if(!k.equals(kind(c,id)))return;
         Bundle b=mgr.getAppWidgetOptions(id);boolean lock=locked(b);RemoteViews view=null;
@@ -29,7 +41,9 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
             if(sizes!=null&&!sizes.isEmpty()){
                 // 16 is the documented RemoteViews size-map maximum; guard buggy host values.
                 LinkedHashMap<SizeF,RemoteViews> indexed=new LinkedHashMap<>();
-                for(SizeF s:sizes){if(s!=null&&Float.isFinite(s.getWidth())&&Float.isFinite(s.getHeight())&&s.getWidth()>0&&s.getHeight()>0&&!indexed.containsKey(s)){indexed.put(s,JournalWidgetRenderV2.render(c,id,k,s.getWidth(),s.getHeight(),lock,at));}if(indexed.size()>=4)break;}
+                List<SizeF> picked=responsiveSizes(sizes);android.util.DisplayMetrics dm=c.getResources().getDisplayMetrics();
+                long perSize=Math.max(1024,5L*Math.max(1,dm.widthPixels)*Math.max(1,dm.heightPixels)/Math.max(1,picked.size()));
+                for(SizeF s:picked)indexed.put(s,JournalWidgetRenderV2.bounded(c,id,k,s.getWidth(),s.getHeight(),lock,at,perSize));
                 if(!indexed.isEmpty())view=indexed.size()==1?indexed.values().iterator().next():new RemoteViews(indexed);
             }
         }

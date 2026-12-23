@@ -12,6 +12,7 @@ on:
       - 'test/project/widget_schedule_truth_v2.swift'
       - 'test/project/widget_russian_copy_v2.swift'
       - 'test/project/JournalWidgetPluralProbe.java'
+      - 'test/project/JournalWidgetDraftProbe.java'
       - '.github/workflows/widget-probes.yml'
   workflow_dispatch:
 permissions:

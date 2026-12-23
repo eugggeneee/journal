@@ -24,7 +24,7 @@ def android(root=ROOT, predecessor=False):
     dst=source/'java/eugggeneee/journal';dst.mkdir(parents=True,exist_ok=True)
     for name in (('PinBeforeV2.java',) if predecessor else ('Probe.java','PinBeforeV2.java','JournalDayRailTruth.java')): shutil.copyfile(HERE/name,dst/name)
     if not predecessor:
-        for name in ('JournalWidgetTruthProbe.java','JournalWidgetPluralProbe.java'):
+        for name in ('JournalWidgetTruthProbe.java','JournalWidgetPluralProbe.java','JournalWidgetDraftProbe.java'):
             shutil.copyfile(ROOT/'test/project'/name,dst/name)
         assets(source/'assets')
 def apple(out):

@@ -37,7 +37,7 @@ final class JournalWidgetStoreV2 {
             out.put("color",Arrays.asList(COLORS).contains(theme)?theme:"dark");
             for(String s:SWITCHES)out.put(s,bool(raw,s,!s.equals("hidePersonal")||raw.has("hidePersonal")));
             String day=raw.optString("scheduleDay","today");
-            out.put("scheduleDay",day.equals("tomorrow")||date(day)?day:"today");
+            out.put("scheduleDay",day.equals("tomorrow")||routeDate(day)?day:"today");
         }catch(JSONException impossible){throw new AssertionError(impossible);}
         return out;
     }
@@ -47,6 +47,7 @@ final class JournalWidgetStoreV2 {
         SimpleDateFormat f=format("yyyy-MM-dd"); f.setLenient(false);
         try{return s.equals(f.format(f.parse(s)));}catch(ParseException e){return false;}
     }
+    static boolean routeDate(String s){return date(s)&&s.compareTo("2020-01-01")>=0&&s.compareTo("2100-01-01")<=0;}
     static final TimeZone ZONE=TimeZone.getTimeZone("Europe/Minsk");
     static final Locale RU=new Locale("ru","BY");
     static SimpleDateFormat format(String pat){SimpleDateFormat f=new SimpleDateFormat(pat,RU);f.setTimeZone(ZONE);return f;}

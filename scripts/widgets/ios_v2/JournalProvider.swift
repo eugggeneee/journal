@@ -18,7 +18,7 @@ struct JournalWidgetEntry: TimelineEntry {
         let safe=JournalContent.make(kind,lock,now:stamp,options:options,safe:true)
         let personal=stamp < (h?.validUntilMs ?? 0) ? h?.personal:nil
         var stats=[JournalLine]()
-        if options.statistics,let p=personal {
+        if kind == .now,options.statistics,let p=personal {
             if let g=p.grades,let avg=g.average,avg.isFinite {
                 stats.append(.init(label:"Средний балл",detail:"≈"+String(format:"%.2f",avg).replacingOccurrences(of:".",with:","),link:"grades"))
             }
@@ -29,8 +29,8 @@ struct JournalWidgetEntry: TimelineEntry {
     }
 
 }
-struct JournalBoardProvider: AppIntentTimelineProvider {
-    typealias Intent = JournalBoardConfiguration
+struct JournalBoardProvider<Configuration: WidgetConfigurationIntent & JournalInstanceOptions>: AppIntentTimelineProvider {
+    typealias Intent = Configuration
     typealias Entry = JournalWidgetEntry
     let kind: JournalBoard
 

@@ -47,6 +47,18 @@ final class JournalWidgetTruthProbe {
 
     static String run(Context unused) throws Exception {
         checked=0;
+        // The configuration editor must only create dates that the real Flutter
+        // router accepts. Its chosen date is still useful if there is no cache.
+        for(String exact:new String[]{"2020-01-01","2028-02-29","2100-01-01"}){
+            JSONObject opts=JournalWidgetStoreV2.validateConfig(new JSONObject().put("scheduleDay",exact));
+            must(exact.equals(opts.optString("scheduleDay")),"valid custom widget date: "+exact);
+            must(("schedule/"+exact).equals(JournalWidgetModelV2.build(new JSONObject(),opts,"schedule",at(460),false).route),
+                "no data must still open the selected date: "+exact);
+        }
+        for(String invalid:new String[]{"2019-12-31","2100-01-02","2027-02-29","2026-2-1"}){
+            JSONObject opts=JournalWidgetStoreV2.validateConfig(new JSONObject().put("scheduleDay",invalid));
+            must("today".equals(opts.optString("scheduleDay")),"unroutable saved date does not survive restore: "+invalid);
+        }
         must(DATE.equals(JournalWidgetStoreV2.day(at(0))),"Minsk fixture day");
         must("2027-01-01".equals(JournalWidgetStoreV2.day(at(1440))),"Minsk year rollover");
         for (int mask=0; mask<128; mask++) {

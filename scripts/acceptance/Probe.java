@@ -63,6 +63,7 @@ public final class Probe extends Activity {
   JournalWidgetStoreV2.prefs(this).edit().putString("instance:"+ids.get("now"),a.toString()).commit();
   must(!JournalWidgetStoreV2.options(this,ids.get("now")).getBoolean("rooms")&&JournalWidgetStoreV2.options(this,second).getBoolean("rooms"),"instance options leaked to new copy");
   seed("original");int id=second;
+  write("draft-preview.txt",JournalWidgetDraftProbe.run(this,id,1798013200000L));
   AppWidgetHostView v=host.createView(this,id,manager.getAppWidgetInfo(id));
   root.addView(v,new FrameLayout.LayoutParams(dp(this,338),dp(this,158)));
   v.updateAppWidgetSize(new Bundle(),338,158,338,158);
@@ -101,7 +102,14 @@ public final class Probe extends Activity {
   if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int j=0;j<g.getChildCount();j++)inspect(g.getChildAt(j),text,measured);}
  }
  private void step(){handler.post(()->{try{
-  if(next>=plan.length()){write("rows.json",rows.toString());write("done.txt","ok\n");return;}
+  if(next>=plan.length()){
+   // Leave the actual checked, bound IDs in a known state for the seven
+   // production configure-Activity screenshots. Cancel each editor without saving.
+   seed("showcase");SharedPreferences.Editor editor=JournalWidgetStoreV2.prefs(this).edit();
+   StringBuilder bindings=new StringBuilder();for(String k:kinds){editor.remove("instance:"+ids.get(k));bindings.append(k).append('\t').append(ids.get(k)).append('\n');}
+   must(editor.commit(),"could not reset test-only editor defaults");
+   write("configure-ids.tsv",bindings.toString());write("rows.json",rows.toString());write("done.txt","ok\n");return;
+  }
   if(isFinishing()||isDestroyed())throw new IllegalStateException("probe activity stopped");
   JSONObject e=plan.getJSONObject(next++);String mode=e.getString("textScale");
   Configuration conf=new Configuration(getResources().getConfiguration());conf.fontScale=mode.equals("large")?1.3f:mode.equals("maximum")?2f:1f;

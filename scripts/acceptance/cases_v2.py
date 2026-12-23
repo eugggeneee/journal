@@ -22,7 +22,16 @@ MS=60_000
 def load_variants():
     p=ROOT/'test/fixtures/widgets/v2'
     base={k:json.loads((p/(k+'.json')).read_text()) for k in ('home','lock')}
-    sets={'original':base}
+    # Size comparison uses one legible, explicitly synthetic classroom story on both
+    # platforms. It never replaces the exact full-length source used by stress tests.
+    showcase=copy.deepcopy(base)
+    home=showcase['home']; personalized=home['personal']
+    home['days'][PRIVATE_DAY]['slots'][0]['entries'][0]['subject']='Информатика'
+    for mark,subject in zip(personalized['grades']['latest'],('Деловые коммуникации','Математика','Информатика')):
+        mark['subject']=subject
+    for absence,subject in zip(personalized['absences']['latest'],('Математика','Деловые коммуникации')):
+        absence['subject']=subject
+    sets={'original':base,'showcase':showcase}
     for st in ('noGroup','empty','notPublished','offline','error','unknown'):
         f=copy.deepcopy(base)
         for t in f.values():
@@ -77,7 +86,7 @@ def manifest(device):
             if fam=='xlPad' and device!='iPad':continue
             if fam=='standby' and device!='iPhone':continue
             for theme in ('light','dark'):
-                allcases.append(row(f'{k}-{fam}-{theme}',k,fam,theme=theme))
+                allcases.append(row(f'{k}-{fam}-{theme}',k,fam,'showcase',theme=theme))
             if fam in ('circle','rect','inline','standby','keyguard'):
                 allcases.append(row(f'{k}-{fam}-privacyTwin',k,fam,'privateTwin'))
         normal='medium' if ios else '4x2'

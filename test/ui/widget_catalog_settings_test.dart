@@ -10,7 +10,9 @@ import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/app/widget_sync.dart';
+import 'package:journal/ui/settings/settings_button.dart';
 import 'package:journal/ui/settings/widget_settings.dart';
+import 'package:journal/ui/kit/sheets/sheet.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -90,7 +92,7 @@ void main() {
                 child: MaterialApp(
                   debugShowCheckedModeBanner: false,
                   theme: AppTheme.themeFor('default', brightness),
-                  home: const WidgetSettingsPage(),
+                  home: const Scaffold(body: Center(child: SettingsButton())),
                 ),
               ),
             ),
@@ -132,6 +134,19 @@ void main() {
             await t.pumpAndSettle();
           }
 
+          await t.tap(find.byTooltip('Настройки'));
+          await t.pumpAndSettle();
+          await show(find.text('Виджеты'));
+          await t.tap(find.text('Виджеты'));
+          await t.pumpAndSettle();
+          expect(find.byType(WidgetSettingsPage), findsOneWidget);
+          expect(find.byType(BackButton), findsOneWidget);
+          final titleLeft = t.getTopLeft(find.text('Виджеты')).dx;
+          expect(
+            titleLeft,
+            greaterThanOrEqualTo(48),
+            reason: 'In the real nested route the leading back control precedes the title.',
+          );
           await frame('catalog');
           await t.tap(find.text('Как добавить и настроить'));
           await t.pumpAndSettle();
@@ -139,13 +154,46 @@ void main() {
           await frame('install');
           await t.tap(find.byTooltip('Закрыть'));
           await t.pumpAndSettle();
-          final now = find.byKey(const ValueKey('widget-kind-now'));
-          await show(now);
-          await t.tap(now);
-          await t.pumpAndSettle();
-          await frame('details-now');
-          await t.tap(find.byTooltip('Закрыть'));
-          await t.pumpAndSettle();
+          for (final (kind, receivesRooms, receivesTomorrow) in [
+            ('now', true, true),
+            ('schedule', true, true),
+            ('tasks', false, false),
+            ('grades', false, false),
+            ('absences', false, false),
+            ('week', false, false),
+            ('actions', false, false),
+          ]) {
+            final tile = find.byKey(ValueKey('widget-kind-$kind'));
+            await show(tile);
+            await t.tap(tile);
+            await t.pumpAndSettle();
+            expect(find.text('Что можно изменить'), findsOneWidget);
+            expect(find.text('Настройка этого виджета'), findsOneWidget);
+            expect(
+              find.text('Кабинеты и время'),
+              receivesRooms ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.text('Завтра после пар'),
+              receivesTomorrow ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.text('День расписания'),
+              !apple && kind == 'schedule' ? findsOneWidget : findsNothing,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(SheetScaffold),
+                matching: find.byType(Switch),
+              ),
+              findsNothing,
+              reason:
+                  'Настройка установленного экземпляра принадлежит системе.',
+            );
+            await frame('details-$kind');
+            await t.tap(find.byTooltip('Закрыть'));
+            await t.pumpAndSettle();
+          }
           await show(find.text('Экран блокировки'));
           await frame('privacy');
           expect(store.widgetV2Rooms && store.widgetV2Personal, isTrue);

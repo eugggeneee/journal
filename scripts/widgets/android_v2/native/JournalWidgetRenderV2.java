@@ -50,8 +50,8 @@ public final class JournalWidgetRenderV2 {
     }
     private static String symbol(String k){switch(k){case "tasks":return "✓";case "grades":return "★";case "absences":return "◷";case "schedule":return "▦";case "actions":return "+";case "week":return "Пн";default:return "◷";}}
     /** A scalar grade/absence/task ratio, deliberately distinct from the DayBar. */
-    private static Bitmap measureBar(Context c,float width,double fraction,int bg,int fg){
-        float den=max(1f,min(2f,c.getResources().getDisplayMetrics().density));int w=max(1,round(width*den)),h=max(1,round(9*den));Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float center=h*.5f,r=1.6f*den,top=center-r,bottom=center+r;
+    private static Bitmap measureBar(Context c,float width,double fraction,int bg,int fg,float factor){
+        float den=max(1f,min(2f,c.getResources().getDisplayMetrics().density))*factor;int w=max(1,round(width*den)),h=max(1,round(9*den));Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float center=h*.5f,r=1.6f*den,top=center-r,bottom=center+r;
         p.setColor(fg);p.setAlpha(55);cv.drawRoundRect(0,top,w,bottom,r,r,p);float v=(float)Math.max(0,Math.min(1,fraction));if(v>0){p.setAlpha(255);cv.drawRoundRect(0,top,Math.max(1,w*v),bottom,r,r,p);}return b;
     }
     static String[] refreshFeedback(Context c,String day,long now){
@@ -62,14 +62,29 @@ public final class JournalWidgetRenderV2 {
         return new String[]{"↻","Обновить расписание"};
     }
     public static RemoteViews render(Context c,int id,String kind,float width,float height,boolean lock,long now){
-        float w=max(48,min(width,1400)),h=max(42,min(height,1600));JSONObject opts=options(c,id);boolean strict=lock||opts.optBoolean("hidePersonal");JSONObject snap=snapshot(c,strict,now);
+        return bounded(c,id,kind,width,height,lock,now,Long.MAX_VALUE);
+    }
+    static RemoteViews bounded(Context c,int id,String kind,float width,float height,boolean lock,long now,long bitmapBudget){
+        return compose(c,id,kind,width,height,lock,now,options(c,id),true,bitmapBudget);
+    }
+    /** A configuration draft never touches saved preferences and must not launch links or background work. */
+    static RemoteViews preview(Context c,int id,String kind,float width,float height,boolean lock,long now,JSONObject draft){
+        return compose(c,id,kind,width,height,lock,now,validateConfig(draft),false,Long.MAX_VALUE);
+    }
+    private static RemoteViews compose(Context c,int id,String kind,float width,float height,boolean lock,long now,JSONObject opts,boolean interactive,long bitmapBudget){
+        float w=max(48,min(width,1400)),h=max(42,min(height,1600));boolean strict=lock||opts.optBoolean("hidePersonal");JSONObject snap=snapshot(c,strict,now);
         JournalWidgetModelV2 m=JournalWidgetModelV2.build(snap,opts,kind,now,strict);float scale=c.getResources().getConfiguration().fontScale;
         boolean small=h<110||w<132,wide=!small&&w>=280&&h<235,panel=!small&&!wide&&(h<250||w<240);String layout=small?"small":wide?"wide":panel?"panel":"tall";
         RemoteViews v=new RemoteViews(c.getPackageName(),res(c,"layout","v2_widget_"+layout));String theme=theme(opts);int[] colors=palette(c,theme);int bg=colors[0],fg=colors[1];float pad=small?8:12;
         v.setInt(android.R.id.background,"setBackgroundResource",style(c,theme,"surface"));v.setViewPadding(R.id.v2_body,ui(c,pad),ui(c,pad),ui(c,pad),ui(c,pad));
         boolean art=!strict&&opts.optBoolean("illustration",true);visible(v,R.id.v2_art,art);
-        if(art){int bw=max(1,round(w*min(1f,220f/max(w,h)))),bh=max(1,round(h*min(1f,220f/max(w,h))));Bitmap b=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(b);float radius=c.getResources().getDimension(R.dimen.v2_widget_radius)/c.getResources().getDisplayMetrics().density;Path edge=new Path();edge.addRoundRect(0,0,bw,bh,radius*bw/w,radius*bh/h,Path.Direction.CW);cv.clipPath(edge);JournalWidgetMotif.INSTANCE.draw(cv,0,0,bw,bh,fg);v.setImageViewBitmap(R.id.v2_art,b);}
-        v.setOnClickPendingIntent(android.R.id.background,open(c,id,m.route));
+        // A responsive update shares the display's bitmap byte budget across every member.
+        // Only downsample decoration/rail bitmaps when necessary. Text and geometry remain native.
+        float motifScale=min(1f,220f/max(w,h)),density=min(2f,max(1f,c.getResources().getDisplayMetrics().density));
+        double bound=4*((art?(w*motifScale+1)*(h*motifScale+1):0)+(w*density+1)*(47*density+2));
+        float factor=(float)Math.min(1,Math.sqrt(Math.max(1,bitmapBudget*.90)/Math.max(1,bound)));motifScale*=factor;
+        if(art){int bw=max(1,round(w*motifScale)),bh=max(1,round(h*motifScale));Bitmap b=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(b);float radius=c.getResources().getDimension(R.dimen.v2_widget_radius)/c.getResources().getDisplayMetrics().density;Path edge=new Path();edge.addRoundRect(0,0,bw,bh,radius*bw/w,radius*bh/h,Path.Direction.CW);cv.clipPath(edge);JournalWidgetMotif.INSTANCE.draw(cv,0,0,bw,bh,fg);v.setImageViewBitmap(R.id.v2_art,b);}
+        if(interactive)v.setOnClickPendingIntent(android.R.id.background,open(c,id,m.route));
         float bodyW=w-2*pad,sw=wide?bodyW*.5f:bodyW;boolean refresh=!small&&!strict&&!m.refreshDay.isEmpty()&&sw>=225&&h>=142;
         String nm=m.number;if(m.unit.equals("≈")&&!nm.isEmpty())nm="≈"+nm;
         String badge=small&&!nm.isEmpty()?nm:!m.badge.isEmpty()?m.badge:symbol(kind);
@@ -79,7 +94,7 @@ public final class JournalWidgetRenderV2 {
         float titleH=small?max(25,h-2*pad):min(90,max(48,h*.27f));int first=small?15:wide?16:18;
         boolean noBadge=!m.title.isEmpty()&&fittedSize(c,m.title,tw,titleH,first,10,true)<0;if(noBadge){visible(v,R.id.v2_badge,false);tw+=small?48:32;}
         String title=fit(c,v,R.id.v2_title,m.title,tw,titleH,first,10,true);text(v,R.id.v2_title,title,fg);
-        if(small){if(noBadge&&!nm.isEmpty()){
+        if(small){if(!noBadge&&fittedSize(c,secondary,tw,max(20,h*.43f),12,10,false)<0)secondary=m.detail.contains(" · ")?"До "+m.detail.substring(m.detail.lastIndexOf(" · ")+3):m.detail; if(noBadge&&!nm.isEmpty()){
             // Never remove the only countdown or metric just to make space for a full title.
             String event=m.detail.split(" · ",2)[0];secondary=m.timed?nm+(nm.contains(":")?"":" мин")+" "+event:nm+(m.unit.isEmpty()||m.unit.equals("≈")?"":" "+m.unit);
             if(h<63||fittedSize(c,m.title,tw,h*.55f,first,10,true)<0){text(v,R.id.v2_title,fit(c,v,R.id.v2_title,secondary,tw,max(32,h*.65f),16,10,true),fg);text(v,R.id.v2_detail,"",fg);v.setContentDescription(android.R.id.background,m.title+". "+secondary);return v;}
@@ -87,8 +102,11 @@ public final class JournalWidgetRenderV2 {
         float numberSize=min(m.timed?(wide?44:56):(wide?31:40), max(20,(sw*.55f)/max(1,nm.length())*1.35f))/max(1,scale);
         float facts=max(48,sw-(nm.isEmpty()?0:min(sw*.56f,nm.length()*numberSize*.9f))-20);String unit=m.unit.equals("≈")?"":m.unit;
         text(v,R.id.v2_unit,unit,fg);v.setInt(R.id.v2_unit,"setBackgroundResource",style(c,theme,"row"));
-        text(v,R.id.v2_detail,fit(c,v,R.id.v2_detail,m.detail,facts,max(48,min(h*.3f,96)),12,10,false),bg);v.setInt(R.id.v2_detail,"setBackgroundResource",style(c,theme,"sel"));
-        boolean showScale=m.scaleValue>=0&&Double.isFinite(m.scaleValue)&&h>=136;visible(v,R.id.v2_value_scale,showScale);if(showScale){v.setImageViewBitmap(R.id.v2_value_scale,measureBar(c,sw,m.scaleValue,bg,fg));v.setContentDescription(R.id.v2_value_scale,m.scaleDescription);}
+        float factH=max(45,min(h*.30f,96));boolean fullFact=!m.detail.isEmpty()&&fittedSize(c,m.detail,facts,factH,12,10,false)<0;
+        int factId=fullFact?R.id.v2_detail_full:R.id.v2_detail;visible(v,fullFact?R.id.v2_detail:R.id.v2_detail_full,false);float targetW=fullFact?sw-14:facts;
+        String fact=m.detail;if(fittedSize(c,fact,targetW,factH,12,10,false)<0&&fact.contains(" · "))fact="До "+fact.substring(fact.lastIndexOf(" · ")+3);
+        text(v,factId,fit(c,v,factId,fact,targetW,factH,12,10,false),bg);v.setContentDescription(factId,m.detail);v.setInt(factId,"setBackgroundResource",style(c,theme,"sel"));
+        boolean showScale=m.scaleValue>=0&&Double.isFinite(m.scaleValue)&&h>=136;visible(v,R.id.v2_value_scale,showScale);if(showScale){v.setImageViewBitmap(R.id.v2_value_scale,measureBar(c,sw,m.scaleValue,bg,fg,factor));v.setContentDescription(R.id.v2_value_scale,m.scaleDescription);}
 
         String kicker=m.kicker;if(kicker.contains(" · ауд. ")&&textWidthDp(c,kicker,12)>tw){String[] head=kicker.split(" · ауд. ",2);String rooms=head[1];kicker=rooms.contains(" / ")?head[0]+" · "+JournalWidgetModelV2.counted(rooms.split(" / ").length,"кабинет","кабинета","кабинетов"):head[0];}if(textWidthDp(c,kicker,12)>tw&&kicker.contains(" · "))kicker=kicker.split(" · ",2)[0];text(v,R.id.v2_kicker,kicker.equals(m.title)?"":kicker,fg);text(v,R.id.v2_number,m.timed?"":nm,fg);text(v,R.id.v2_countdown,m.timed?nm:"",fg);v.setTextViewTextSize(m.timed?R.id.v2_countdown:R.id.v2_number,TypedValue.COMPLEX_UNIT_SP,numberSize);
         String extra=m.consistency.isEmpty()?m.stats:m.consistency+(m.stats.isEmpty()?"":" · "+m.stats);
@@ -99,7 +117,7 @@ public final class JournalWidgetRenderV2 {
         if(rail){List<JournalDayRailV2.Part> parts=JournalDayRailV2.geometry(m.slots,now,sw);boolean full=!wide&&!panel;
             if(parts.isEmpty())visible(v,R.id.v2_rail,false);else{
                 int[] railTone=theme.equals("dark")?new int[]{0xff374379,0xffdde1ff,0xff5c3d56,0xffffd7f3}:theme.equals("light")?new int[]{0xffccd4f6,0xff374379,0xffffd7f3,0xff5c3d56}:colors;
-                float d=max(1,min(2,c.getResources().getDisplayMetrics().density));v.setImageViewBitmap(R.id.v2_rail_art,JournalDayRailV2.paint(parts,sw,38,d,now,railTone[0],railTone[1],railTone[2],railTone[3],full));
+                float d=density*factor;v.setImageViewBitmap(R.id.v2_rail_art,JournalDayRailV2.paint(parts,sw,38,d,now,railTone[0],railTone[1],railTone[2],railTone[3],full));
                 StringBuilder desc=new StringBuilder("Ход дня");v.removeAllViews(R.id.v2_rail_labels);for(JournalDayRailV2.Part p:parts){
                     RemoteViews lab=new RemoteViews(c.getPackageName(),R.layout.v2_rail_label);lab.setTextColor(R.id.v2_rail_label,railTone[1]);
                     int n=ui(c,p.x+p.width+p.gap)-ui(c,p.x);lab.setInt(R.id.v2_rail_label,"setWidth",n);lab.setViewPadding(R.id.v2_rail_label,0,0,ui(c,p.gap),0);
@@ -107,8 +125,8 @@ public final class JournalWidgetRenderV2 {
                     if(!p.pause())desc.append(", ").append(p.number).append("-я пара").append(p.active?", сейчас":"");
                 }v.setContentDescription(R.id.v2_rail,desc.toString());
             }}
-        visible(v,R.id.v2_refresh,refresh);if(refresh){String[] feedback=refreshFeedback(c,m.refreshDay,now);v.setInt(R.id.v2_refresh,"setBackgroundResource",style(c,theme,"row"));v.setViewPadding(R.id.v2_refresh,ui(c,5),0,ui(c,5),0);v.setTextViewText(R.id.v2_refresh,feedback[0]);v.setTextColor(R.id.v2_refresh,fg);v.setOnClickPendingIntent(R.id.v2_refresh,JournalWidgetV2Provider.refresh(c,id,m.refreshDay));v.setContentDescription(R.id.v2_refresh,feedback[1]+": "+JournalWidgetModelV2.caption(m.refreshDay));}
-        int used=wide?0:(nm.isEmpty()?92:112)+(rail?38:0)+(showScale?9:0)+(tiles?45:extra.isEmpty()?0:22);float rowH=(h-24-used);
+        visible(v,R.id.v2_refresh,refresh);if(refresh){String[] feedback=refreshFeedback(c,m.refreshDay,now);v.setInt(R.id.v2_refresh,"setBackgroundResource",style(c,theme,"row"));v.setViewPadding(R.id.v2_refresh,ui(c,5),0,ui(c,5),0);v.setTextViewText(R.id.v2_refresh,feedback[0]);v.setTextColor(R.id.v2_refresh,fg);if(interactive)v.setOnClickPendingIntent(R.id.v2_refresh,JournalWidgetV2Provider.refresh(c,id,m.refreshDay));v.setContentDescription(R.id.v2_refresh,feedback[1]+": "+JournalWidgetModelV2.caption(m.refreshDay));}
+        int used=wide?0:(nm.isEmpty()?92:112)+(rail?38:0)+(showScale?9:0)+(fullFact?28:0)+(tiles?45:extra.isEmpty()?0:22);float rowH=(h-24-used);
         int limit=wide?min(3,(int)(h-22)/(int)max(39,39*scale)):min(kind.equals("week")?7:4,max(0,(int)(rowH/max(39,40*scale))));
         if(panel&&w<245&&h<=225)limit=0;
         if(kind.equals("actions")&&limit<3&&!small){
@@ -129,7 +147,7 @@ public final class JournalWidgetRenderV2 {
             boolean tail=rw>195&&!r.tail.isEmpty();float lead=r.lead.isEmpty()?0:textWidthDp(c,r.lead,12)+5,twTail=textWidthDp(c,r.tail,11)+3,avail=rw-15-lead-(tail?twTail:0);float rh=max(40,min(64,46*scale));
             if(tail&&fittedSize(c,r.text,avail,rh,15,10,false)<0){tail=false;avail+=twTail;}
             if(lead>0&&fittedSize(c,r.text,avail,rh,15,10,false)<0){visible(cell,R.id.v2_lead,false);avail+=lead;}
-            text(cell,R.id.v2_tail,tail?r.tail:"",ink);text(cell,R.id.v2_row_title,fit(c,cell,R.id.v2_row_title,r.text,max(38,avail),rh,15,10,false),ink);cell.setContentDescription(R.id.v2_row,r.lead+". "+r.text+(r.tail.isEmpty()?"":". "+r.tail));cell.setOnClickPendingIntent(R.id.v2_row,open(c,id,r.route));v.addView(R.id.v2_rows,cell);
+            text(cell,R.id.v2_tail,tail?r.tail:"",ink);text(cell,R.id.v2_row_title,fit(c,cell,R.id.v2_row_title,r.text,max(38,avail),rh,15,10,false),ink);cell.setContentDescription(R.id.v2_row,r.lead+". "+r.text+(r.tail.isEmpty()?"":". "+r.tail));if(interactive)cell.setOnClickPendingIntent(R.id.v2_row,open(c,id,r.route));v.addView(R.id.v2_rows,cell);
         }return v;
     }
 }

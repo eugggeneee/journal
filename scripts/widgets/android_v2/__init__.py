@@ -41,7 +41,7 @@ def install(root):
     manifest=root/'AndroidManifest.xml'; xml=manifest.read_text()
     for marker in ('JournalWidgets', 'JournalWidgetsV2'):
         xml=re.sub(r'\s*<!-- '+marker+r' -->.*?<!-- /'+marker+r' -->','',xml,flags=re.S)
-    attrs='android:exported="true" android:theme="@android:style/Theme.Material.NoActionBar" android:excludeFromRecents="true"'
+    attrs='android:exported="true" android:theme="@style/JournalWidgetConfigThemeV2" android:excludeFromRecents="true"'
     receivers += [f'<activity android:name=".JournalWidgetConfigureV2" {attrs}><intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter></activity>',
                   '<receiver android:name=".JournalWidgetEventsV2" android:exported="false"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.DATE_CHANGED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter></receiver>',
                   '<receiver android:name=".JournalWidgetRefreshReceiverV2" android:exported="false"/>']

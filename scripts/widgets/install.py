@@ -93,6 +93,7 @@ IOS_WIDGETS = (
 
 
 def widget_source(shared):
+    from ios_intents import source as instance_configuration
     parts = [shared, (HERE/'WidgetRefreshIntent.swift').read_text()]
     folder = HERE/'ios_v2'
     for name in ('JournalActivityModel', 'JournalBoard', 'JournalDaySegments', 'JournalTimelineMoments',
@@ -100,10 +101,11 @@ def widget_source(shared):
                  'JournalWidgetView','JournalActivityView'):
         parts.append((folder/(name+'.swift')).read_text())
     for key, title, description in IOS_WIDGETS:
+        parts.append(instance_configuration(key, title))
         parts.append(f'''private struct JournalV2{key.title()}: Widget {{
     var body: some WidgetConfiguration {{
-        AppIntentConfiguration(kind: JournalBoard.{key}.kind, intent: JournalBoardConfiguration.self,
-            provider: JournalBoardProvider(kind:.{key})) {{ entry in JournalWidgetView(entry:entry) }}
+        AppIntentConfiguration(kind: JournalBoard.{key}.kind, intent: Journal{key.title()}Configuration.self,
+            provider: JournalBoardProvider<Journal{key.title()}Configuration>(kind:.{key})) {{ entry in JournalWidgetView(entry:entry) }}
             .contentMarginsDisabled()
             .configurationDisplayName("{title}").description("{description}")
             .supportedFamilies(JournalFamilies.supported)

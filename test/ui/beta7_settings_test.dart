@@ -1,7 +1,9 @@
-import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:journal/ui/kit/sheets/sheet.dart';
 import 'package:journal/core/palette.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
@@ -68,10 +70,21 @@ Future<AppStore> _mount(
   return store;
 }
 
-Future<void> _reveal(WidgetTester tester, Finder target, {double delta = 120}) async {
+Future<void> _reveal(
+  WidgetTester tester,
+  Finder target, {
+  double delta = 120,
+}) async {
   if (target.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(target, delta,
-        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+    await tester.scrollUntilVisible(
+      target,
+      delta,
+      scrollable: find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
   }
   await Scrollable.ensureVisible(tester.element(target), alignment: .45);
@@ -86,14 +99,28 @@ void main() {
         final store = await _mount(tester);
         await tester.tap(find.text('Виджеты'));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('widget-native-preview')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('widget-native-preview')),
+          findsNothing,
+        );
         final help = find.text('Как добавить и настроить');
         await _reveal(tester, help);
         await tester.tap(help);
         await tester.pumpAndSettle();
         final apple = platform == TargetPlatform.iOS;
-        expect(find.textContaining(apple ? '«Добавить виджет»' : 'рабочем столе'), findsOneWidget);
-        expect(find.textContaining(apple ? '«Изменить виджет»' : 'меню лаунчера'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SheetScaffold),
+            matching: find.textContaining(
+              apple ? '«Добавить виджет»' : 'рабочем столе',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(apple ? '«Изменить виджет»' : 'меню лаунчера'),
+          findsOneWidget,
+        );
         await tester.tap(find.byTooltip('Закрыть'));
         await tester.pumpAndSettle();
         for (final kind in JournalWidgetKind.values) {
@@ -116,9 +143,15 @@ void main() {
   }
 
   for (final brightness in Brightness.values) {
-    testWidgets('Ограничения виджетов и крупный шрифт · $brightness', (tester) async {
-      final store = await _mount(tester, size: const Size(320, 740),
-          brightness: brightness, textScale: 2);
+    testWidgets('Ограничения виджетов и крупный шрифт · $brightness', (
+      tester,
+    ) async {
+      final store = await _mount(
+        tester,
+        size: const Size(320, 740),
+        brightness: brightness,
+        textScale: 2,
+      );
       final original = store.settings.themeColor;
       await _reveal(tester, find.text('Виджеты'));
       await tester.tap(find.text('Виджеты'));

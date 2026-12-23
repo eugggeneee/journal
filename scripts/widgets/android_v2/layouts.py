@@ -51,6 +51,7 @@ def generated(res,cards):
             info=column('v2_facts',w='0dp',layout_weight='1',paddingStart='6dp');metric.append(info)
             info.append(tx('v2_unit',10,maxLines='1',paddingStart='7dp',paddingEnd='7dp',paddingTop='2dp',paddingBottom='2dp',background='@drawable/v2_dark_row'))
             info.append(tx('v2_detail',12,maxLines='2',layout_marginTop='3dp',paddingStart='7dp',paddingEnd='7dp',paddingTop='3dp',paddingBottom='3dp',background='@drawable/v2_dark_sel'))
+            left.append(tx('v2_detail_full',12,maxLines='2',paddingStart='7dp',paddingEnd='7dp',paddingTop='3dp',paddingBottom='3dp',layout_marginBottom='3dp',visibility='gone',background='@drawable/v2_dark_sel'))
             left.append(bitmap('v2_value_scale'));left[-1].set('{'+A+'}layout_height','9dp')
             rail=node('FrameLayout','v2_rail',w='match_parent',h='38dp');left.append(rail);rail.append(bitmap('v2_rail_art'));rail.append(node('LinearLayout','v2_rail_labels',w='match_parent',h='match_parent',gravity='center_vertical'))
             head.append(tx('v2_refresh',22,w='48dp',h='48dp',gravity='center',text='↻',visibility='gone',contentDescription='Обновить расписание'))

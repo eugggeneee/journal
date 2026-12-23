@@ -10,35 +10,10 @@ extension JournalAppearance: AppEnum {
         .tinted:"Тонированная iOS",.clear:"Прозрачная iOS"
     ]
 }
-struct JournalBoardConfiguration: WidgetConfigurationIntent {
-    static let title: LocalizedStringResource = "Оформление виджета Journal"
-    static let description = IntentDescription("Настройки только этого экземпляра на экране. На экране блокировки личные данные скрываются всегда.")
-    @Parameter(title:"Цвет", default:.dark) var color: JournalAppearance
-    @Parameter(title:"Иллюстрации", default:true) var illustrations: Bool
-    @Parameter(title:"Кабинеты", default:true) var rooms: Bool
-    @Parameter(title:"Время вместо номеров пар", default:true) var times: Bool
-    @Parameter(title:"Нижняя статистика", default:true) var statistics: Bool
-    @Parameter(title:"Скрывать личные данные", default:false) var hidePersonal: Bool
-    @Parameter(title:"Отсчёт до обеда и перерывов", default:true) var includePauses: Bool
-    @Parameter(title:"Показывать завтра после пар", default:true) var showTomorrow: Bool
-
-    static var parameterSummary: some ParameterSummary {
-        Summary {
-            \.$color
-            \.$illustrations
-            \.$rooms
-            \.$times
-            \.$statistics
-            \.$hidePersonal
-            \.$includePauses
-            \.$showTomorrow
-        }
-    }
-    var options: JournalBoardOptions {
-        JournalBoardOptions(color:color,illustrations:illustrations,rooms:rooms,times:times,statistics:statistics,
-                            hidePersonal:hidePersonal,includePauses:includePauses,showTomorrow:showTomorrow)
-    }
-}
+/// Independent declarations, including their concrete @Parameter metadata, are
+/// generated per kind by ios_intents.py. The app never simulates WidgetKit's
+/// per-instance configuration window or overwrites the user's choices.
+protocol JournalInstanceOptions { var options: JournalBoardOptions {get} }
 
 enum JournalFamilies {
     static let accessory: [WidgetFamily] = [.accessoryInline,.accessoryCircular,.accessoryRectangular]

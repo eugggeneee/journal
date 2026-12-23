@@ -7,6 +7,7 @@ import '../app/scope.dart';
 import '../app/widget_sync.dart';
 import '../app/widget_tracking.dart' show WidgetTrackingStatus;
 import '../kit/components/widgets.dart';
+import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
 import '../kit/sheets/sheet.dart';
 import 'settings_group.dart';
@@ -21,45 +22,30 @@ class WidgetSettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final platform = Theme.of(context).platform;
-    final kinds = JournalWidgetKind.values;
     final retry = StoreScope.retryWidgetsOf(context);
     return SettingsScaffold(
       title: 'Виджеты',
       children: [
-        SettingsGroup(
-          'На экране телефона',
-          children: [
-            SegmentCard(
-              index: 0,
-              count: 1,
-              onTap: () => _showInstall(context, platform),
-              child: const SettingsTile(
-                icon: Icons.add_to_home_screen_rounded,
-                title: 'Как добавить и настроить',
-                subtitle: 'Цвет и содержимое выбираются для каждого виджета отдельно.',
-                showChevron: true,
-              ),
-            ),
-          ],
-        ),
-        SettingsGroup(
-          'Каталог',
-          children: [
-            for (final (index, kind) in kinds.indexed)
-              SegmentCard(
-                key: ValueKey('widget-kind-${kind.name}'),
-                index: index,
-                count: kinds.length,
-                onTap: () => _showKind(context, kind, platform),
-                child: SettingsTile(
-                  icon: kind.info.icon,
-                  title: kind.title,
-                  subtitle: kind.info.summary,
-                  showChevron: true,
+        _CatalogIntro(platform: platform),
+        for (final section in _catalogSections)
+          SettingsGroup(
+            section.title,
+            children: [
+              for (final (index, kind) in section.kinds.indexed)
+                SegmentCard(
+                  key: ValueKey('widget-kind-${kind.name}'),
+                  index: index,
+                  count: section.kinds.length,
+                  onTap: () => _showKind(context, kind, platform),
+                  child: SettingsTile(
+                    icon: kind.info.icon,
+                    title: kind.title,
+                    subtitle: kind.info.summary,
+                    tone: _catalogTone(context, kind),
+                  ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
         const WidgetTrackingStatus(),
         SettingsGroup(
           'Приватность на этом устройстве',
@@ -130,6 +116,121 @@ class WidgetSettingsPage extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+const _catalogSections = [
+  (
+    title: 'Учебный день',
+    kinds: [JournalWidgetKind.now, JournalWidgetKind.schedule],
+  ),
+  (
+    title: 'Записи журнала',
+    kinds: [
+      JournalWidgetKind.tasks,
+      JournalWidgetKind.grades,
+      JournalWidgetKind.absences,
+    ],
+  ),
+  (
+    title: 'Неделя и действия',
+    kinds: [JournalWidgetKind.week, JournalWidgetKind.actions],
+  ),
+];
+
+Tone _catalogTone(BuildContext context, JournalWidgetKind kind) {
+  final cs = Theme.of(context).colorScheme;
+  return switch (kind) {
+    JournalWidgetKind.now || JournalWidgetKind.schedule => Tone(
+      cs.primaryContainer,
+      cs.onPrimaryContainer,
+    ),
+    JournalWidgetKind.tasks ||
+    JournalWidgetKind.grades ||
+    JournalWidgetKind.absences => Tone(
+      cs.secondaryContainer,
+      cs.onSecondaryContainer,
+    ),
+    JournalWidgetKind.week || JournalWidgetKind.actions => Tone(
+      cs.tertiaryContainer,
+      cs.onTertiaryContainer,
+    ),
+  };
+}
+
+class _CatalogIntro extends StatelessWidget {
+  const _CatalogIntro({required this.platform});
+  final TargetPlatform platform;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final destination = switch (platform) {
+      TargetPlatform.iOS => 'Journal на экране «Домой»',
+      TargetPlatform.android => 'Journal на рабочем столе',
+      _ => 'Journal на экране телефона',
+    };
+    return Padding(
+      padding: const JournalInsets.only(bottom: JournalLayout.groupSeparation),
+      child: Material(
+        color: cs.primaryContainer,
+        borderRadius: SettingsHeroArtwork.radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _showInstall(context, platform),
+          child: SettingsHeroArtwork(
+            color: cs.onPrimaryContainer,
+            child: Padding(
+              padding: const JournalInsets.all(JournalLayout.cardPad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    destination,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: JournalType.emphasis,
+                      color: cs.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: JournalLayout.space2),
+                  Text(
+                    'Семь способов увидеть расписание и записи, не открывая приложение.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: cs.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: JournalLayout.space4),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.add_to_home_screen_rounded,
+                        size: 20,
+                        color: cs.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: JournalLayout.itemGap),
+                      Expanded(
+                        child: Text(
+                          'Как добавить и настроить',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 18,
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -216,6 +317,84 @@ extension on JournalWidgetKind {
   };
 }
 
+typedef _Guide = ({IconData icon, String title, String detail});
+
+List<_Guide> _kindOptions(JournalWidgetKind kind, TargetPlatform platform) {
+  final android = platform == TargetPlatform.android;
+  return [
+    (
+      icon: Icons.palette_outlined,
+      title: 'Цвет и иллюстрации',
+      detail: android
+          ? 'Семь палитр Journal или Material You. В домашнем виджете можно отключить иллюстрации.'
+          : 'Семь палитр Journal. Тонированное и прозрачное оформление зависят от режима iOS. Иллюстрации можно отключить.',
+    ),
+    if (kind != JournalWidgetKind.tasks &&
+        kind != JournalWidgetKind.grades &&
+        kind != JournalWidgetKind.absences)
+      (
+        icon: Icons.visibility_outlined,
+        title: 'Скрывать личные данные',
+        detail: 'Можно скрыть подробности в этом экземпляре, не меняя соседние виджеты. На блокировке защита действует всегда.',
+      ),
+    if (kind == JournalWidgetKind.now ||
+        kind == JournalWidgetKind.schedule) ...[
+      (
+        icon: Icons.meeting_room_outlined,
+        title: 'Кабинеты и время',
+        detail: 'Можно скрыть кабинеты и выбрать время начала или номера пар. Без звонков точное время не появится.',
+      ),
+      if (kind == JournalWidgetKind.now)
+        (
+          icon: Icons.timelapse_rounded,
+          title: 'Отсчёт и статистика',
+          detail: 'Можно учитывать обед и перемены. В большой карточке нижняя статистика показывается, когда для неё есть разрешённые данные.',
+        ),
+      if (kind == JournalWidgetKind.schedule && android)
+        (
+          icon: Icons.event_rounded,
+          title: 'День расписания',
+          detail: 'Выберите сегодня, завтра или конкретную дату в настройках экземпляра.',
+        ),
+      (
+        icon: Icons.wb_twilight_rounded,
+        title: 'Завтра после пар',
+        detail: 'Переключение на следующий день можно отключить. Неопубликованный день не считается выходным.',
+      ),
+    ],
+    if (kind == JournalWidgetKind.tasks ||
+        kind == JournalWidgetKind.grades ||
+        kind == JournalWidgetKind.absences)
+      (
+        icon: Icons.visibility_outlined,
+        title: 'Содержимое и приватность',
+        detail: switch (kind) {
+          JournalWidgetKind.tasks => 'Сроки и список задач зависят от свободного места. Чтобы скрыть подробности на главном экране, включите скрытие личных данных.',
+          JournalWidgetKind.grades => 'Без разрешения личные отметки и средний балл не выводятся. Отображается только то, что есть в журнале.',
+          _ => 'Показ часов и лимита зависит от разрешения на личные данные. Здесь не изменяются ни пропуски, ни сам лимит.',
+        },
+      ),
+    if (kind == JournalWidgetKind.week)
+      (
+        icon: Icons.date_range_rounded,
+        title: 'Дни недели',
+        detail: 'Дата с парами, подтверждённый выходной и неопубликованный день различаются; лишние сведения не занимают место в компактном формате.',
+      ),
+    if (kind == JournalWidgetKind.actions)
+      (
+        icon: Icons.touch_app_outlined,
+        title: 'Быстрые действия',
+        detail: 'Доступные кнопки зависят от размера. Вы добавляете или отменяете запись уже в самом Journal.',
+      ),
+  ];
+}
+
+String _familyHint(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.iOS => 'На экране «Домой» выберите размер в галерее WidgetKit. У компактных форм на блокировке и в режиме ожидания меньше места, личные данные скрыты.',
+  TargetPlatform.android => 'Потяните рамку размещённого виджета, чтобы изменить размер. Количество ячеек и экран блокировки зависят от лаунчера и устройства.',
+  _ => 'Размер, размещение и доступные системные поверхности определяет ваш телефон.',
+};
+
 String _editHint(TargetPlatform platform) => switch (platform) {
   TargetPlatform.iOS => 'Удерживайте виджет и выберите «Изменить виджет».',
   TargetPlatform.android => 'Удерживайте виджет. В меню лаунчера выберите настройку или измените размер рамкой, если она доступна.',
@@ -226,27 +405,57 @@ Future<void> _showKind(
   BuildContext context,
   JournalWidgetKind kind,
   TargetPlatform platform,
-) => showAdaptiveSheet<void>(
-  context,
-  (ctx) => SheetScaffold(
-    title: kind.title,
-    subtitle: kind.info.summary,
-    leading: SettingsBadge(icon: kind.info.icon),
-    trailing: _close(ctx),
-    scrollHeader: true,
-    children: [
-      _helpRow(0, 3, Icons.open_in_new_rounded, 'По нажатию', kind.info.action),
-      _helpRow(1, 3, Icons.info_outline_rounded, 'Что важно', kind.info.tip),
-      _helpRow(
-        2,
-        3,
-        Icons.tune_rounded,
-        'Настройка этого виджета',
-        _editHint(platform),
-      ),
-    ],
-  ),
-);
+) {
+  final options = _kindOptions(kind, platform);
+  return showAdaptiveSheet<void>(
+    context,
+    (ctx) => SheetScaffold(
+      title: kind.title,
+      subtitle: kind.info.summary,
+      leading: SettingsBadge(icon: kind.info.icon),
+      trailing: _close(ctx),
+      scrollHeader: true,
+      children: [
+        _helpRow(
+          0,
+          2,
+          Icons.tune_rounded,
+          'Настройка этого виджета',
+          _editHint(platform),
+        ),
+        _helpRow(
+          1,
+          2,
+          Icons.open_in_new_rounded,
+          'По нажатию',
+          kind.info.action,
+        ),
+        const SizedBox(height: JournalLayout.space4),
+        SettingsGroup(
+          'Что можно изменить',
+          children: [
+            for (final (index, option) in options.indexed)
+              _helpRow(
+                index,
+                options.length,
+                option.icon,
+                option.title,
+                option.detail,
+              ),
+          ],
+        ),
+        _helpRow(
+          0,
+          2,
+          Icons.aspect_ratio_rounded,
+          'Размер и место',
+          _familyHint(platform),
+        ),
+        _helpRow(1, 2, Icons.info_outline_rounded, 'Что важно', kind.info.tip),
+      ],
+    ),
+  );
+}
 
 Future<void> _showInstall(BuildContext context, TargetPlatform platform) {
   final add = switch (platform) {

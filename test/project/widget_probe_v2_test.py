@@ -42,6 +42,16 @@ class WidgetProbeV2Tests(unittest.TestCase):
         self.assertEqual(sets['original']['lock'],sets['privateTwin']['lock'])
         self.assertNotIn('СЕКРЕТНАЯ_ЗАПИСЬ_A19',json.dumps(sets['privateTwin']['lock'],ensure_ascii=False))
         self.assertFalse(sets['noGroup']['home']['personalAllowed'])
+    def test_same_size_gallery_does_not_replace_long_name_stress_fixture(self):
+        data=cases_v2.load_variants()
+        long=data['original']['home']['days'][cases_v2.PRIVATE_DAY]['slots'][0]['entries'][0]['subject']
+        self.assertGreater(len(long),80)
+        self.assertNotEqual(data['showcase']['home'],data['original']['home'])
+        self.assertEqual(data['showcase']['lock'],data['privateTwin']['lock'])
+        for profile in ('pixel_6','pixel_tablet','iPhone','iPad'):
+            plan=cases_v2.manifest(profile)
+            self.assertTrue(all(c['case']=='showcase' for c in plan if c['id'].endswith('-dark')))
+            self.assertTrue(all(c['case']=='original' for c in plan if c['id'].endswith('text-maximum')))
     def test_default_and_each_option_isolated(self):
         d=cases_v2.manifest('pixel_6')
         for k in cases_v2.KINDS:
@@ -70,6 +80,15 @@ class WidgetProbeV2Tests(unittest.TestCase):
             self.assertEqual(acts,['eugggeneee.journal.PinBeforeV2'])
             self.assertEqual([p.name for p in debug.rglob('*.java')],['PinBeforeV2.java'])
             self.assertFalse((debug/'assets/journal-widget-probe.json').exists())
+    def test_os_screenshot_proof_rejects_stale_or_other_configure_activity(self):
+        from configure_check import require_editor
+        nodes='<hierarchy><node package="eugggeneee.journal" text="Виджеты Journal"/><node package="eugggeneee.journal" text="Расписание"/><node package="eugggeneee.journal" content-desc="Предпросмотр виджета"/></hierarchy>'
+        with tempfile.TemporaryDirectory() as path:
+            xml=Path(path)/'only-parser-test.xml';xml.write_text(nodes)
+            require_editor(xml,'schedule')
+            with self.assertRaises(ValueError):require_editor(xml,'now')
+            xml.write_text(nodes.replace('eugggeneee.journal','android.launcher'))
+            with self.assertRaises(ValueError):require_editor(xml,'schedule')
     def test_missing_case_is_not_verified(self):
         with tempfile.TemporaryDirectory() as path:
             d=Path(path)/'pixel_6';d.mkdir();(d/'rows.json').write_text('[]')
