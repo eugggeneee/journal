@@ -30,18 +30,25 @@ case "$phase" in
   ;;
  boot)
   limit 50 xcrun simctl list devices available -j > "$diag/available.json"
-  python3 - "$family" "$diag/available.json" > "$tmp/udid" <<'PY'
+  python3 - "$family" "$diag/available.json" "$diag/device.txt" "$diag/build.txt" > "$tmp/udid" <<'PY'
 import json,sys
-c=[d for sdk,ds in json.load(open(sys.argv[2]))['devices'].items() if '.iOS-27-' in sdk for d in ds
+from pathlib import Path
+c=[(runtime,d) for runtime,ds in json.load(open(sys.argv[2]))['devices'].items() if '.iOS-27-' in runtime for d in ds
    if d.get('isAvailable') and d['name'].startswith(sys.argv[1])]
 if not c:raise SystemExit('Required iOS 27 '+sys.argv[1]+' Simulator is not installed')
-print(sorted(c,key=lambda d:d['state']!='Booted')[0]['udid'])
+runtime,selected=min(c,key=lambda item:item[1]['state']!='Booted')
+Path(sys.argv[3]).write_text(Path(sys.argv[4]).read_text()+
+  f"Selected simulator: {selected['name']}\nUDID: {selected['udid']}\nRuntime identifier: {runtime}\n")
+print(selected['udid'])
 PY
   udid=$(cat "$tmp/udid")
   limit 55 xcrun simctl boot "$udid" || { limit 40 xcrun simctl list devices | grep -F "$udid" | grep Booted; }
   limit 420 xcrun simctl bootstatus "$udid" -b
   limit 90 xcrun simctl install "$udid" "$tmp/Probe.app"
-  { limit 35 xcrun simctl list devices | grep -F "$udid"; limit 35 xcrun simctl getenv "$udid" SIMULATOR_RUNTIME_VERSION; limit 35 xcodebuild -version; } > "$diag/device.txt"
+  # Both required simulator commands have succeeded. Metadata comes from the
+  # already verified SDK selection and real device-list response, not another
+  # optional, potentially slow simctl/getenv query in the critical path.
+  printf 'Boot status: success\nProbe installation: success\n' >> "$diag/device.txt"
   ;;
  showcase|full)
   udid=$(cat "$tmp/udid")
