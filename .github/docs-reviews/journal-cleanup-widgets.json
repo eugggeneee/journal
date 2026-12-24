@@ -1,0 +1,6 @@
+{
+  "domain": "widgets",
+  "fingerprint": "f8b2e1f1c5d758680013010a59c627e47512393dc3260d23d9ab930a7547988a",
+  "reason": "Из общего Flutter-файла компонентов удалён только неиспользуемый импорт core/dates.dart. Регистрации, форматы, настройки и маршруты семи нативных виджетов, слой данных и правила приватности не изменены. Анализатор и полный набор тестов прошли на точном дереве очистки.",
+  "evidence": ["test/logic/widget_catalog_v2_test.dart", "test/ui/widget_v2_routes_test.dart", "test/ui/widget_catalog_settings_test.dart", "test/project/widget_probe_v2_test.py"]
+}

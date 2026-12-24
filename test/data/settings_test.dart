@@ -162,6 +162,36 @@ void main() {
       }
       expect(File('assets/icons/preview/$id.png').existsSync(), isTrue, reason: 'preview/$id.png');
     }
+    final previews = Directory('assets/icons/preview')
+        .listSync()
+        .whereType<File>()
+        .map((file) => file.uri.pathSegments.last)
+        .toSet();
+    // The full preview folder is in the app bundle, so only valid theme
+    // choices belong here. Public logo art has its own canonical paths.
+    expect(previews, equals({for (final id in ids) '$id.png'}));
+  });
+
+  testWidgets('в пакет Flutter попадают только нужные превью тем', (tester) async {
+    final previews = {
+      for (final choice in AppPalette.choices)
+        'assets/icons/preview/${choice.id}.png',
+    };
+    await tester.runAsync(() async {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final assets = manifest.listAssets().toSet();
+      expect(
+        assets.where((asset) => asset.startsWith('assets/icons/preview/')).toSet(),
+        previews,
+      );
+      for (final path in previews) {
+        expect((await rootBundle.load(path)).lengthInBytes, greaterThan(0));
+      }
+      expect(assets, isNot(contains('assets/icons/bell.png')));
+      expect(assets, isNot(contains('assets/icons/clapper.png')));
+      expect(assets, contains('assets/fonts/OFL-RampartOne.txt'));
+    });
+    expect(tester.takeException(), isNull);
   });
 
   test('цели и порядок блоков главной сохраняются и читаются', () {

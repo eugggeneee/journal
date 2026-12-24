@@ -1,7 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals;
 
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -9,8 +7,6 @@ import '../../data/models.dart';
 import '../../logic/subject_names.dart';
 import '../kit/animation/motion.dart';
 import '../kit/foundation/journal_theme.dart';
-
-const double calendarGutter = 48;
 
 /// Чередование начинается заново в каждом дне. Смена кабинета или порядка
 /// подгрупп не меняет тон двух одинаковых занятий подряд.
@@ -43,160 +39,6 @@ Color lessonSurface(BuildContext context, bool darker) {
   final cs = context.cs;
   if (!darker) return cs.surfaceContainerHigh;
   return context.isDark ? cs.surfaceContainer : cs.surfaceContainerHighest;
-}
-
-/// Часы, события и текущее время привязаны к одним координатам. В режиме дня
-/// интервал растёт с содержимым, в режиме недели шкала общая у всех колонок.
-class CalendarBand extends StatelessWidget {
-  const CalendarBand({
-    super.key,
-    required this.start,
-    required this.end,
-    required this.child,
-    this.columns = 1,
-    this.minute,
-    this.todayColumn = 0,
-    this.pixelsPerMinute = 1.35,
-  });
-  final int start;
-  final int end;
-  final int columns;
-  final int? minute;
-  final int todayColumn;
-  final double pixelsPerMinute;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = context.cs;
-    final live = minute;
-    final showTime =
-        live != null && todayColumn >= 0 && live >= start && live < end;
-    final text = context.tt.labelSmall?.copyWith(
-      color: cs.onSurfaceVariant,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final columnWidth = (box.maxWidth - calendarGutter) / columns;
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  for (var i = 0; i < columns; i++)
-                    Positioned(
-                      left: calendarGutter + i * columnWidth,
-                      top: 0,
-                      bottom: 0,
-                      width: 1,
-                      child: ColoredBox(
-                        color: cs.outlineVariant.withValues(alpha: .48),
-                      ),
-                    ),
-                  for (var h = ((start + 59) ~/ 60) * 60; h < end; h += 60) ...[
-                    Positioned(
-                      left: calendarGutter,
-                      right: 0,
-                      top: (h - start) * box.maxHeight / (end - start),
-                      height: 1,
-                      child: ColoredBox(
-                        color: cs.outlineVariant.withValues(alpha: .50),
-                      ),
-                    ),
-                    if (!showTime ||
-                        (live - h).abs() * box.maxHeight / (end - start) > 22)
-                      Positioned(
-                        left: 0,
-                        width: calendarGutter - 6,
-                        top: (h - start) * box.maxHeight / (end - start),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(fmtMin(h), style: text),
-                        ),
-                      ),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
-        Padding(
-          padding: const JournalInsets.only(left: calendarGutter),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: (end - start) * pixelsPerMinute,
-              minWidth: double.infinity,
-            ),
-            child: child,
-          ),
-        ),
-        if (showTime)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final width = (box.maxWidth - calendarGutter) / columns;
-                  final y = (live - start) * box.maxHeight / (end - start);
-                  final left = calendarGutter + todayColumn * width;
-                  return Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Positioned(
-                        left: 0,
-                        top: math.max(0, y - 9),
-                        width: calendarGutter - 6,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: cs.primary,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                fmtMin(live),
-                                semanticsLabel: 'Сейчас ${fmtMin(live)}',
-                                style: text?.copyWith(
-                                  color: cs.onPrimary,
-                                  fontWeight: JournalType.heading,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: left,
-                        width: columns == 1 ? 8 : 3,
-                        top: y,
-                        height: 1.5,
-                        child: ColoredBox(color: cs.primary),
-                      ),
-                      Positioned(
-                        left: left - 3,
-                        top: y - 2.25,
-                        width: 6,
-                        height: 6,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: cs.primary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 /// Дата в ленте дней: вертикальная «пилюля» Material 3 Expressive. Выбранный день залит цветом primary,

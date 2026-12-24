@@ -1,0 +1,6 @@
+{
+  "domain": "delivery",
+  "fingerprint": "ac7939feca0b9dd9f2e085162c42d286ed9fc1878710ed0db5d94c10b89a5eab",
+  "reason": "Неиспользуемая прямая зависимость pub_semver остаётся транзитивной с прежними версией 2.2.1 и SHA256; остальные записи lockfile совпадают. Удалены объявления двух неиспользуемых растров bell.png и clapper.png, сохранены все 20 превью палитр и реальные значки; фактический тестовый пакет проверен. Версия приложения, сборка, подпись, публикация и процедуры восстановления не изменены. Строгое разрешение зависимостей по lockfile и полный набор тестов прошли.",
+  "evidence": ["test/project/brand_artwork_test.dart", "test/data/settings_test.dart", "test/data/beta17_upgrade_test.dart", "docs/handbook/engineering/delivery.md"]
+}

@@ -112,51 +112,6 @@ class NumberBadge extends StatelessWidget {
   );
 }
 
-/// Маленькая плашка Material с числом часов пропуска. Садится на угол значка пары
-/// и не меняет размеры карточки: красная — без уважительной причины, зелёная — по уважительной.
-class AbsenceBadge extends StatelessWidget {
-  const AbsenceBadge({
-    super.key,
-    required this.hours,
-    required this.excused,
-    required this.ringColor,
-  });
-  final int hours;
-  final bool excused;
-
-  /// Цвет карточки под плашкой — по нему рисуется тонкий «вырез» вокруг плашки.
-  final Color ringColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = absenceAccent(context, excused: excused);
-    return Semantics(
-      label:
-          'Пропуск: ${hoursText(hours)}${excused ? ', по уважительной причине' : ''}',
-      excludeSemantics: true,
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
-        padding: const JournalInsets.symmetric(horizontal: 6),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: accent,
-          borderRadius: BorderRadius.circular(11),
-          border: Border.all(color: ringColor, width: 2),
-        ),
-        child: Text(
-          '$hours',
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: JournalType.heading,
-            color: onColorFor(accent),
-            height: 1,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Пилюля с короткой подписью.
 class Pill extends StatelessWidget {
   const Pill(this.text, {super.key, required this.tone, this.icon});

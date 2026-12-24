@@ -27,12 +27,10 @@ void main() {
   test(
     'тёмный логотип использует прежнюю маску, без засвета по краю',
     () async {
-      final dark = File('assets/icons/preview/brand-dark.png')
-          .readAsBytesSync();
-      expect(File('docs/logo-dark.png').readAsBytesSync(), dark);
+      final dark = File('docs/logo-dark.png').readAsBytesSync();
       final (width, height, image) = await _decode(dark);
       final (lightWidth, lightHeight, light) = await _decode(
-        File('assets/icons/preview/brand-light.png').readAsBytesSync(),
+        File('docs/logo.png').readAsBytesSync(),
       );
       expect((width, height), (1024, 1024));
       expect((lightWidth, lightHeight), (width, height));
