@@ -495,7 +495,7 @@ struct JournalWidgetFace: View {
             let subjects=JournalRussian.count(distinct.count,"предмет","предмета","предметов")
             return changed ? subjects+"\nЗамена":subjects
         }
-        if entry.kind == .week {return shortState(value)}
+        if entry.kind == .week {return weekRowCopy(value)}
         let words=name.split(separator:" ")
         if let first=words.first,first.count<=12 {
             let prefix=String(first)+(words.count>1 ? "…":"")
@@ -503,8 +503,14 @@ struct JournalWidgetFace: View {
         }
         return safeRowFallback(value)
     }
+    private func weekRowCopy(_ value:String)->String {
+        // The 67.92pt Medium detail band cannot fit "Не опубликовано"
+        // or its single unbroken second word. Preserve the same state
+        // in two complete, shorter words; accessibility keeps the original.
+        value == "Не опубликовано" ? "Нет\nпубликации":shortState(value)
+    }
     private func safeRowFallback(_ value:String)->String {
-        if entry.kind == .week {return shortState(value)}
+        if entry.kind == .week {return weekRowCopy(value)}
         if value.hasSuffix(" · Замена"){return "Замена"}
         if entry.kind == .tasks{return "Задание"}
         if entry.kind == .absences{return "Пропуск"}
@@ -519,7 +525,11 @@ struct JournalWidgetFace: View {
         let w=max(0,width-14),h=max(0,height-6),parts=(entry.kind == .absences ? r.label.components(separatedBy:" · "):[r.label])
         let secondary=parts.count==2 ? parts[1]:r.auxiliary
         let hasDetail = !r.detail.isEmpty
-        let minimum:CGFloat=entry.kind == .week ? 54:(entry.kind == .now || entry.kind == .schedule ? 44:42)
+        // A single zero-absence summary has ample room for the original
+        // semester label (56.5pt intrinsic), rather than squeezing it
+        // into the 42pt compact column meant for ordinary absence rows.
+        let minimum:CGFloat=entry.kind == .absences && r.label == "За семестр" ? 62:
+            (entry.kind == .week ? 54:(entry.kind == .now || entry.kind == .schedule ? 44:42))
         let fraction:CGFloat=entry.kind == .week ? 0.42:(entry.kind == .now || entry.kind == .schedule ? 0.35:0.32)
         let leftW=hasDetail ? min(max(minimum,w*fraction),min(88,w-5)):w
         let rightW=max(0,w-leftW-5)

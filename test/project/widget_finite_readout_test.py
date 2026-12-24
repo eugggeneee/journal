@@ -64,6 +64,24 @@ class WidgetFiniteReadoutTest(unittest.TestCase):
         self.assertIn("if target != tomorrow {m.eyebrow = dateLabel", BOARD[status_guard:])
         self.assertIn('if isCached{return "Завтра · кэш"}', VIEW)
 
+    def test_zero_absence_summary_preserves_full_semester_label(self):
+        # Actual SDK 27.1 Medium row interior after padding and seam.
+        width = 126.92
+        left = min(max(62, width * .32), min(88, width - 5))
+        right = width - left - 5
+        self.assertGreaterEqual(left, 56.5)
+        self.assertGreater(right, 55)
+        self.assertIn('entry.kind == .absences && r.label == "За семестр" ? 62:', VIEW)
+        self.assertIn('entry.kind == .now || entry.kind == .schedule ? 44:42', VIEW)
+
+    def test_unpublished_week_uses_complete_meaning_at_narrow_detail_width(self):
+        # Three genuine rows were clipped at 67.92pt; the original phrase
+        # remains the VO value, and the alternative has two whole words.
+        self.assertIn('value == "Не опубликовано" ? "Нет\\nпубликации":shortState(value)', VIEW)
+        self.assertEqual(VIEW.count("entry.kind == .week {return weekRowCopy(value)}"), 2)
+        self.assertIn('accessibilityLabel(value)', VIEW)
+        self.assertIn('entry.kind == .week ? 54:', VIEW)
+
     def test_compact_phase_and_status_are_not_replaced_by_app_name(self):
         self.assertIn('case "До первой пары":return "До пары"', VIEW)
         self.assertIn('case "Пары закончились":return "День завершён"', VIEW)
