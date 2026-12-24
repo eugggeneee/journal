@@ -66,7 +66,7 @@ void main() {
   test(
     'группа, преподаватели и выбор группы делят запрос и свежий разбор',
     () async {
-      final date = today();
+      final date = studyDay();
       if (date.weekday == DateTime.sunday) return;
       final response = Completer<http.Response>();
       var hits = 0;
@@ -181,7 +181,7 @@ void main() {
   test(
     'фон начинает с текущего дня и отменяет хвост при смене группы',
     () async {
-      final t = today();
+      final t = studyDay();
       if (t.weekday == DateTime.sunday) return;
       final service = _PlanService();
       final repo = ScheduleRepo(store, service: service);

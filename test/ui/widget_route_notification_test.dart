@@ -33,6 +33,9 @@ void main() {
   testWidgets('Виджет: холодный запуск и проверка завтра без resume', (
     t,
   ) async {
+    // Native checkToday/checkTomorrow route the college's Minsk calendar,
+    // not the phone's personal task date (these may differ around midnight).
+    final studyDate = studyDay();
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -69,7 +72,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(repo.forced.map(ymd), [ymd(today())]);
+    expect(repo.forced.map(ymd), [ymd(studyDate)]);
     expect(
       t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       1,
@@ -92,7 +95,7 @@ void main() {
       (_) {},
     );
     await t.pumpAndSettle();
-    expect(repo.forced.map(ymd), [ymd(today()), ymd(addDays(today(), 1))]);
+    expect(repo.forced.map(ymd), [ymd(studyDate), ymd(addDays(studyDate, 1))]);
     expect(
       find.descendant(
         of: find.byType(SnackBar),
