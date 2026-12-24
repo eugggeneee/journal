@@ -1,10 +1,463 @@
 {
-  "penpot_atlas": "Journal-1.1.1-beta.20.penpot",
-  "app_capture_version": "v1.1.1-beta.18",
-  "app_capture_run": 50744762468,
-  "widget_capture_version": "v1.1.1-beta.19",
-  "widget_capture_run": 50753959248,
+  "penpot_atlas": "Journal-1.1.1-beta.22.penpot",
+  "app_capture_version": "v1.1.1-beta.22",
+  "app_capture_run": 51659804975,
+  "widget_capture_version": "v1.1.1-beta.22",
+  "widget_capture_run": 51650807180,
   "app_frames": [
+    {
+      "file": "beta22-home.webp",
+      "title": "Главная: текущая пара и ход дня",
+      "kind": "device-capture",
+      "platform": "iPhone 17 Simulator",
+      "platform_family": "iOS",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 1206,
+      "height": 2622,
+      "sha256": "dc599e73eb4f436bffb74edfe454a09b123da224591b39bbb2a94af16791c9a3",
+      "source_sha256": "b7a257997a87503371cdbe8ae1074019234101106510542648b29f8209058fe4",
+      "pixel_sha256": "20ff9012714dce9e01a171c08ab59ddc256590544824924fd59a3a282864da92",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51659804975",
+      "penpot_page": 3,
+      "penpot_label": "Главная · iPhone 17 Simulator · светлая",
+      "source_object": "objects/d805835f-a295-5b48-a760-0404e35e6e96.png",
+      "source_run": 51659804975,
+      "source_artifact": 17800899038,
+      "source_recipe": "a97d6de85ce2583a576fe2e08a0490067de33faa",
+      "source_artifact_sha256": "cedc79cf1e5c2f892f890c3e14550be7471da84ce4120029a57156356cccb45a",
+      "source_capture_sha256": "3c41c82601b46f0a5213554180732e7092efa64cb7eea03977587de81b608ff8",
+      "source_proof_sha256": "08067ed8d790f55a5793ba8fd4e1be8e048385c882d52a248c1f495d75f082ea",
+      "renderer": "iOS Simulator app screencap",
+      "capture_context": "Точный опубликованный исходный код, установленный integration build, не физическое устройство и не релизный APK/IPA"
+    },
+    {
+      "file": "beta22-folded.webp",
+      "title": "Свёрнутая карточка во время пары",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль Android",
+      "platform_family": "Flutter QA",
+      "theme": "dark",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 786,
+      "height": 1704,
+      "sha256": "f8652f0d5c77fd217c4d5707973511f3b550ddd32305cbc180b6f3cffe4f8b41",
+      "source_sha256": "6e3c57a65dee0d0096d9eb8c0840abc8532c8b78d99083db6c25f394c46c345c",
+      "pixel_sha256": "d240b976e89f7d512fef1cd44697d6ee9fc4d07e7c1c51cca143be5d693ff827",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51672435782",
+      "penpot_page": 9,
+      "penpot_label": "Идёт пара · Android · тёмная · свёрнуто",
+      "source_object": "objects/23cfa90f-0276-58ed-9d1d-b2e8171b1cf8.png",
+      "source_run": 51672435782,
+      "source_harness": "home/atlas/harness/hero_atlas_test.dart",
+      "source_harness_sha256": "aa7b5b7fe50daa9f5c642da94f313f3e63d5b98e47c62584c1ae41da13e2e980"
+    },
+    {
+      "file": "beta22-rest.webp",
+      "title": "Подтверждённый выходной",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль iOS",
+      "platform_family": "Flutter QA",
+      "theme": "dark",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 786,
+      "height": 1704,
+      "sha256": "d0f64bac36f1234dd33daf0a209bc6b7859e50714e07c6a5f5faed63df0c0ab3",
+      "source_sha256": "66455fccc4445f815a18c6adcf4fa6241d5b3849248b670cfe399bbe5b476960",
+      "pixel_sha256": "d4ba3b6b94a0ed0422bcb94f856b6c225941cbcd85017f19ab0a1ddb50ee0646",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51672435782",
+      "penpot_page": 3,
+      "penpot_label": "Подтверждённый выходной · iOS · тёмная · раскрыто",
+      "source_object": "objects/7b6941b3-04bc-579e-b632-d3f8836a84d6.png",
+      "source_run": 51672435782,
+      "source_harness": "home/atlas/harness/hero_atlas_test.dart",
+      "source_harness_sha256": "aa7b5b7fe50daa9f5c642da94f313f3e63d5b98e47c62584c1ae41da13e2e980"
+    },
+    {
+      "file": "beta22-offline.webp",
+      "title": "Нет сети и сохранённого расписания",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль Android",
+      "platform_family": "Flutter QA",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 786,
+      "height": 1704,
+      "sha256": "4d1fbed429a261058b2c7d49c68218419e718f1dadbb1883ff332603ea545370",
+      "source_sha256": "2e0af779ce50c78280648e5a829c33eaa7b6316e1b9832f1026439896f94ed5a",
+      "pixel_sha256": "99c532e4eb4d878c27337f782db0d65ef8337588ffda281740039283dfe8802f",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51672435782",
+      "penpot_page": 9,
+      "penpot_label": "Нет сети и сохранённых данных · Android · светлая · раскрыто",
+      "source_object": "objects/e75f37fa-dfed-57bb-b65f-2c1d519a3920.png",
+      "source_run": 51672435782,
+      "source_harness": "home/atlas/harness/hero_atlas_test.dart",
+      "source_harness_sha256": "aa7b5b7fe50daa9f5c642da94f313f3e63d5b98e47c62584c1ae41da13e2e980"
+    },
+    {
+      "file": "beta22-tomorrow.webp",
+      "title": "Расписание на завтра",
+      "kind": "device-capture",
+      "platform": "Pixel 10 Emulator",
+      "platform_family": "Android",
+      "theme": "dark",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 1080,
+      "height": 2424,
+      "sha256": "cda2e08f31760efddab6b345e32d87c3a23196a85f11e938720a1dd5f4cf4db6",
+      "source_sha256": "1bc05f7bbc04b6c9276877a06a23fa453f139918a3eaec12d8d5f71c626ca35e",
+      "pixel_sha256": "01ba1f71e3f4e5ff4afb19394ee4df727306d656af2127bd251f7f9f4b202b1f",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51659804975",
+      "penpot_page": 9,
+      "penpot_label": "Расписание на завтра · Pixel 10 Emulator · тёмная",
+      "source_object": "objects/347a39f5-8aff-519b-bbac-3c9fc67c8316.png",
+      "source_run": 51659804975,
+      "source_artifact": 17799336138,
+      "source_recipe": "a97d6de85ce2583a576fe2e08a0490067de33faa",
+      "source_artifact_sha256": "80a57b5c46c8a10224656d5e08d11d5a764607caa05b36113f702ee8f730973e",
+      "source_capture_sha256": "278c17ea312ef86d93941c98b275b905efb313f10594e64f93e3aae02c8e75c4",
+      "source_proof_sha256": "a631dfa000e0dd36e3fb3512adeb6b1421f9bc276b3369d2ec60c00dd50d986f",
+      "renderer": "Android Emulator app screencap",
+      "capture_context": "Точный опубликованный исходный код, установленный integration build, не физическое устройство и не релизный APK/IPA"
+    },
+    {
+      "file": "beta22-day.webp",
+      "title": "Дневное расписание: текущая пара",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль iOS",
+      "platform_family": "Flutter QA",
+      "theme": "dark",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 804,
+      "height": 1748,
+      "sha256": "cd00733d25f96c1ac41fe01e6b58b555d3efad5383c65ff60faaee8573b7f4f1",
+      "source_sha256": "012a57498636ca4dd8d3cbd957e6d60d68ab810dc64d260b3fde5edf13af2d44",
+      "pixel_sha256": "27355ac170947adc9ce7c958b5c1b7f130a6dde3eeb8782403551b7e2d626487",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/test/ui/daily_folio_capture_test.dart",
+      "penpot_page": 4,
+      "penpot_label": "Текущая пара: «Сгиб» · iOS · тёмная",
+      "source_object": "objects/fd8fb9ad-dc41-581d-b00e-458a7e846de5.png",
+      "source_run": 51672435782,
+      "source_harness": "test/ui/daily_folio_capture_test.dart",
+      "source_harness_sha256": "ed5a26abf04590ad516579b8197e6b23679c5c2ae7669ff4ab054326fdd1c63a"
+    },
+    {
+      "file": "beta22-week.webp",
+      "title": "Неделя и раскрытые занятия",
+      "kind": "device-capture",
+      "platform": "iPhone 17 Simulator",
+      "platform_family": "iOS",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 1206,
+      "height": 2622,
+      "sha256": "d954f358d3f9641893a520a05187ba829b511d890e1c689669659f95c91cb944",
+      "source_sha256": "734d41da142725be85b12a152b46e1debe64b92c97b27a4b3d1af204989ce422",
+      "pixel_sha256": "42a45767cd5927d0cd536c68e6e7be1e77a853efe8d5875d9db3f00e1c64f56c",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51659804975",
+      "penpot_page": 4,
+      "penpot_label": "Лента недели · iPhone 17 Simulator · светлая",
+      "source_object": "objects/a0e2b8c4-a851-521f-9e38-57fb9620d077.png",
+      "source_run": 51659804975,
+      "source_artifact": 17800899038,
+      "source_recipe": "a97d6de85ce2583a576fe2e08a0490067de33faa",
+      "source_artifact_sha256": "cedc79cf1e5c2f892f890c3e14550be7471da84ce4120029a57156356cccb45a",
+      "source_capture_sha256": "3c41c82601b46f0a5213554180732e7092efa64cb7eea03977587de81b608ff8",
+      "source_proof_sha256": "08067ed8d790f55a5793ba8fd4e1be8e048385c882d52a248c1f495d75f082ea",
+      "renderer": "iOS Simulator app screencap",
+      "capture_context": "Точный опубликованный исходный код, установленный integration build, не физическое устройство и не релизный APK/IPA"
+    },
+    {
+      "file": "beta22-teacher.webp",
+      "title": "Расписание преподавателя",
+      "kind": "device-capture",
+      "platform": "iPhone 17 Simulator",
+      "platform_family": "iOS",
+      "theme": "dark",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 1206,
+      "height": 2622,
+      "sha256": "7010e28bb6a370d5ff1c2ca5a19d0157b39870404252d606644ef0d8ff1d334d",
+      "source_sha256": "158cb4bd0b500fce30c7cb27b8322824b44eef2f2fe5eaa074737acaf2371fbc",
+      "pixel_sha256": "deb330364adad9d563b0b1fec20f90c1aef5c8f8c1a2544425d552d9ddef8648",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51659804975",
+      "penpot_page": 4,
+      "penpot_label": "Расписание преподавателя · iPhone 17 Simulator · тёмная",
+      "source_object": "objects/fc8e016b-a2ac-55e6-808d-89a7cf7e593e.png",
+      "source_run": 51659804975,
+      "source_artifact": 17800899038,
+      "source_recipe": "a97d6de85ce2583a576fe2e08a0490067de33faa",
+      "source_artifact_sha256": "cedc79cf1e5c2f892f890c3e14550be7471da84ce4120029a57156356cccb45a",
+      "source_capture_sha256": "3c41c82601b46f0a5213554180732e7092efa64cb7eea03977587de81b608ff8",
+      "source_proof_sha256": "08067ed8d790f55a5793ba8fd4e1be8e048385c882d52a248c1f495d75f082ea",
+      "renderer": "iOS Simulator app screencap",
+      "capture_context": "Точный опубликованный исходный код, установленный integration build, не физическое устройство и не релизный APK/IPA"
+    },
+    {
+      "file": "beta22-teacher-loading.webp",
+      "title": "Обновление расписания преподавателя · Светлая",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль iOS",
+      "platform_family": "Flutter QA",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 804,
+      "height": 1748,
+      "sha256": "29b227aa3ced5d1dd15662c161a5e709980dcf4594103e7ad2c0c10959a804ed",
+      "source_sha256": "a623697f262ff949cac4621d4d1927f21898dae89f2f0c3dc0e10a431d506eb7",
+      "pixel_sha256": "77548409c3bdd0bad79893067e63157af4c01b91bbcd6cce6af2f265b66bf7ef",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/test/ui/schedule_polish_capture_test.dart",
+      "penpot_page": 4,
+      "penpot_label": "Обновление расписания преподавателя · Flutter QA · iOS · светлая",
+      "source_object": "objects/25af232e-fe49-5353-a7bb-a35d3568af4e.png",
+      "source_run": 51672435782,
+      "source_harness": "test/ui/schedule_polish_capture_test.dart",
+      "source_harness_sha256": "45b025039fd152e4770e48454918bfeb78fcad5099df695ddd342e05692a8953",
+      "capture_context": "Отдельный TeacherSchedulePage · Flutter QA · реальная проверка ожидания обновления с сохранённым расписанием",
+      "source_log_sha256": "de5444dc97b9f6a459df9c365cecea730a2e4f1d85d392d6de966a8c54d4a0f7",
+      "supplemental_kind": "teacher-loading"
+    },
+    {
+      "file": "beta22-teacher-loading-dark.webp",
+      "title": "Обновление расписания преподавателя · Тёмная",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль iOS",
+      "platform_family": "Flutter QA",
+      "theme": "dark",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 804,
+      "height": 1748,
+      "sha256": "0e86ea35faad82648b5f0cee122f81d171cacf5720cbe9ac602237755ce9868d",
+      "source_sha256": "e7a51747a5b4bf4da2b351dc852549472e9fbb66bd6cfbb915036d563fdf3a12",
+      "pixel_sha256": "a112cccbb881890786d0733409e66d651fa4ae4bd160bb6f36397fd197ed76c9",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/test/ui/schedule_polish_capture_test.dart",
+      "penpot_page": 4,
+      "penpot_label": "Обновление расписания преподавателя · Flutter QA · iOS · тёмная",
+      "source_object": "objects/3c6164ad-c941-54b7-94ee-c63f137b63c5.png",
+      "source_run": 51672435782,
+      "source_harness": "test/ui/schedule_polish_capture_test.dart",
+      "source_harness_sha256": "45b025039fd152e4770e48454918bfeb78fcad5099df695ddd342e05692a8953",
+      "capture_context": "Отдельный TeacherSchedulePage · Flutter QA · реальная проверка ожидания обновления с сохранённым расписанием",
+      "source_log_sha256": "de5444dc97b9f6a459df9c365cecea730a2e4f1d85d392d6de966a8c54d4a0f7",
+      "supplemental_kind": "teacher-loading"
+    },
+    {
+      "file": "beta22-changes.webp",
+      "title": "Сравнение замен: было и стало",
+      "kind": "device-capture",
+      "platform": "iPhone 17 Simulator",
+      "platform_family": "iOS",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "schedule",
+      "width": 1206,
+      "height": 2622,
+      "sha256": "93cd12fc82b7cf7db86df243cafc8a7c34bd98dcabe619554a8e720d9484a5e6",
+      "source_sha256": "ba0bb89b40f64189631d8cd0f7d5c2264d03386363e790b50ef60bb1ad61676d",
+      "pixel_sha256": "8ad511b8c46a63303934388d019c49d26285ac184a0a95df54b89dabc20bc8d2",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51659804975",
+      "penpot_page": 4,
+      "penpot_label": "Что изменилось · iPhone 17 Simulator · светлая",
+      "source_object": "objects/11ed094f-6f32-5789-8c32-8a468f55ed3d.png",
+      "source_run": 51659804975,
+      "source_artifact": 17800899038,
+      "source_recipe": "a97d6de85ce2583a576fe2e08a0490067de33faa",
+      "source_artifact_sha256": "cedc79cf1e5c2f892f890c3e14550be7471da84ce4120029a57156356cccb45a",
+      "source_capture_sha256": "3c41c82601b46f0a5213554180732e7092efa64cb7eea03977587de81b608ff8",
+      "source_proof_sha256": "08067ed8d790f55a5793ba8fd4e1be8e048385c882d52a248c1f495d75f082ea",
+      "renderer": "iOS Simulator app screencap",
+      "capture_context": "Точный опубликованный исходный код, установленный integration build, не физическое устройство и не релизный APK/IPA"
+    },
+    {
+      "file": "beta22-settings.webp",
+      "title": "Разделы настроек",
+      "kind": "device-capture",
+      "platform": "Pixel 10 Emulator",
+      "platform_family": "Android",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "design",
+      "width": 1080,
+      "height": 2424,
+      "sha256": "33f0c11721051a02ee0aee3df44ff559a8c0c8684548a6534a17328052a0224f",
+      "source_sha256": "1aa870336b199c2ef00bd082f7b6f7376b2887f2beb49483f758c665dc5f5f9f",
+      "pixel_sha256": "29a58dbef74a97a9fa95bb693f8766ef2d4fb2cf4c82a051e895f8dfd20e840f",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51659804975",
+      "penpot_page": 13,
+      "penpot_label": "Разделы настроек · Pixel 10 Emulator · светлая",
+      "source_object": "objects/c8810285-a096-5406-88c1-d8fc0e885ddc.png",
+      "source_run": 51659804975,
+      "source_artifact": 17799336138,
+      "source_recipe": "a97d6de85ce2583a576fe2e08a0490067de33faa",
+      "source_artifact_sha256": "80a57b5c46c8a10224656d5e08d11d5a764607caa05b36113f702ee8f730973e",
+      "source_capture_sha256": "278c17ea312ef86d93941c98b275b905efb313f10594e64f93e3aae02c8e75c4",
+      "source_proof_sha256": "a631dfa000e0dd36e3fb3512adeb6b1421f9bc276b3369d2ec60c00dd50d986f",
+      "renderer": "Android Emulator app screencap",
+      "capture_context": "Точный опубликованный исходный код, установленный integration build, не физическое устройство и не релизный APK/IPA"
+    },
+    {
+      "file": "beta22-calculator.webp",
+      "title": "Калькулятор отметок",
+      "kind": "device-capture",
+      "platform": "iPhone 17 Simulator",
+      "platform_family": "iOS",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "records",
+      "width": 1206,
+      "height": 2622,
+      "sha256": "221259bf90f3b7bb6584ed81c880d1efecd339431c4467bbbf1f80b5b284365e",
+      "source_sha256": "e335ca5d61ea36912c74164f11881f01454f62d06ea64897d486814d2346b556",
+      "pixel_sha256": "cfd41fdba2f742e210c97cbdba439be506796bd34658cfc360c1457813d4d740",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/actions/runs/51659804975",
+      "penpot_page": 5,
+      "penpot_label": "Калькулятор отметок · iPhone 17 Simulator · светлая",
+      "source_object": "objects/d49fd963-cd78-5bde-8f40-643853df8770.png",
+      "source_run": 51659804975,
+      "source_artifact": 17800899038,
+      "source_recipe": "a97d6de85ce2583a576fe2e08a0490067de33faa",
+      "source_artifact_sha256": "cedc79cf1e5c2f892f890c3e14550be7471da84ce4120029a57156356cccb45a",
+      "source_capture_sha256": "3c41c82601b46f0a5213554180732e7092efa64cb7eea03977587de81b608ff8",
+      "source_proof_sha256": "08067ed8d790f55a5793ba8fd4e1be8e048385c882d52a248c1f495d75f082ea",
+      "renderer": "iOS Simulator app screencap",
+      "capture_context": "Точный опубликованный исходный код, установленный integration build, не физическое устройство и не релизный APK/IPA"
+    },
+    {
+      "file": "beta22-widget-catalog.webp",
+      "title": "Каталог виджетов Journal",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль iOS",
+      "platform_family": "Flutter QA",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 786,
+      "height": 1704,
+      "sha256": "c9234aa267155b42f1d6682869295543836712f39dbeb75d6c7f7e4a723ac832",
+      "source_sha256": "21336c3c0458e0174808af2a1af22a91010b201ff963819543cd6a6d66246066",
+      "pixel_sha256": "07200b9c18315202e52634b02b7855bbff8a3d515d1558e5cf87aa9f5f5222c1",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/test/ui/widget_catalog_settings_test.dart",
+      "penpot_page": 7,
+      "penpot_label": "Каталог семи виджетов · Flutter · ios · светлая",
+      "source_object": "objects/8c12de5b-10e1-5bbd-ac34-fb34a1d62bde.png",
+      "source_run": 51672435782,
+      "source_harness": "test/ui/widget_catalog_settings_test.dart",
+      "source_harness_sha256": "6d164378e6eeccc1f160b9b26b0ead0e5fa0386983b8394732d7f90ade40041b",
+      "capture_context": "Реальный экран Flutter; активное отслеживание задаёт тест канала, не ОС."
+    },
+    {
+      "file": "beta22-widget-help.webp",
+      "title": "Как установить виджет на Android",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль Android",
+      "platform_family": "Flutter QA",
+      "theme": "light",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 824,
+      "height": 1784,
+      "sha256": "089ae216e4c1aa79528b5d873dca9386f82079a6b509653b93072d4957a130f8",
+      "source_sha256": "34ea1c76c8a36f4d24d16fec39d84fd4e66ab6b4dc76fb0a5c3797a2e65600b0",
+      "pixel_sha256": "a973589dabcf0401cc74b6852d7fe248fe41d042a615ae1a66f8cd8d0253c254",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/test/ui/widget_catalog_settings_test.dart",
+      "penpot_page": 13,
+      "penpot_label": "Установка и отдельная настройка · Flutter · android · светлая",
+      "source_object": "objects/26c9c4fe-265d-55c0-9419-f7614d0e3587.png",
+      "source_run": 51672435782,
+      "source_harness": "test/ui/widget_catalog_settings_test.dart",
+      "source_harness_sha256": "6d164378e6eeccc1f160b9b26b0ead0e5fa0386983b8394732d7f90ade40041b",
+      "capture_context": "Реальный экран Flutter; активное отслеживание задаёт тест канала, не ОС."
+    },
+    {
+      "file": "beta22-widget-privacy.webp",
+      "title": "Границы показа личных данных и кабинетов",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль Android",
+      "platform_family": "Flutter QA",
+      "theme": "dark",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 824,
+      "height": 1784,
+      "sha256": "ff9446540915fef43d6f28e4941089a95d18c29aa4790ca20a0de99eb6c8229e",
+      "source_sha256": "fd6dc8a28c9ac577ddaa8b62a09007dc3ee805b1e256ee78ab91f72816c72f60",
+      "pixel_sha256": "12ad3c1436bcf02a6a3719c28223c106b8d33e0ea58dfd03f779920e19426dbc",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/test/ui/widget_catalog_settings_test.dart",
+      "penpot_page": 13,
+      "penpot_label": "Приватность на устройстве · Flutter · android · тёмная",
+      "source_object": "objects/030d911f-9f63-5875-bc9c-30a6fea8829c.png",
+      "source_run": 51672435782,
+      "source_harness": "test/ui/widget_catalog_settings_test.dart",
+      "source_harness_sha256": "6d164378e6eeccc1f160b9b26b0ead0e5fa0386983b8394732d7f90ade40041b",
+      "capture_context": "Реальный экран Flutter; активное отслеживание задаёт тест канала, не ОС."
+    },
+    {
+      "file": "beta22-widget-tracking.webp",
+      "title": "Остановка активного отслеживания",
+      "kind": "flutter-qa",
+      "platform": "Тест Flutter · профиль iOS",
+      "platform_family": "Flutter QA",
+      "theme": "dark",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 786,
+      "height": 1704,
+      "sha256": "40ee2339909136f8d9feaa18e92330ac71134842f2f83b4c0d795cdcf690c091",
+      "source_sha256": "850ed2f29b6afd63d1145bbedfe952e9e9eba65bf59fbc23e0170a1b12ff5173",
+      "pixel_sha256": "b791d57e4fa82f5e3f5934be64f4be26e847ce12775e24db167775e23a8426f7",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/test/ui/widget_catalog_settings_test.dart",
+      "penpot_page": 7,
+      "penpot_label": "Остановка активного отслеживания · Flutter · ios · тёмная",
+      "source_object": "objects/013d8216-80b2-5fb7-b318-1f650a7aa71a.png",
+      "source_run": 51672435782,
+      "source_harness": "test/ui/widget_catalog_settings_test.dart",
+      "source_harness_sha256": "6d164378e6eeccc1f160b9b26b0ead0e5fa0386983b8394732d7f90ade40041b",
+      "capture_context": "Реальный экран Flutter; активное отслеживание задаёт тест канала, не ОС."
+    },
     {
       "file": "beta20-qa-01-ios-light.webp",
       "penpot_page": 40,
@@ -26,7 +479,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-02-android-dark.webp",
@@ -49,7 +511,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-03-android-light.webp",
@@ -72,7 +543,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-04-ios-dark.webp",
@@ -95,7 +575,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-05-ios-light.webp",
@@ -118,7 +607,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-06-android-dark.webp",
@@ -141,7 +639,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-07-ios-dark.webp",
@@ -164,7 +671,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-08-android-light.webp",
@@ -187,7 +703,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-09-android-dark.webp",
@@ -210,7 +735,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-10-ios-dark.webp",
@@ -233,7 +767,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-11-android-light.webp",
@@ -256,7 +799,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-12-ios-light.webp",
@@ -279,7 +831,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-13-android-dark.webp",
@@ -302,7 +863,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-14-ios-light.webp",
@@ -325,7 +895,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-15-android-dark.webp",
@@ -348,7 +927,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-36-ios-light.webp",
@@ -371,7 +959,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-16-ios-dark.webp",
@@ -394,7 +991,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 40,
+        "printedPageTitle": "40  Главная, отметки, семестр и .journal · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ac15abe2-3eb7-536b-b910-3ecf60d1ba88.json",
+        "newZeroBasedIndex": 54,
+        "newOneBasedNumber": 55
+      }
     },
     {
       "file": "beta20-qa-17-android-light.webp",
@@ -417,7 +1023,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-18-ios-dark.webp",
@@ -440,7 +1055,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-19-android-light.webp",
@@ -463,7 +1087,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-20-ios-light.webp",
@@ -486,7 +1119,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-21-android-dark.webp",
@@ -509,7 +1151,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-22-ios-light.webp",
@@ -532,7 +1183,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-23-android-light.webp",
@@ -555,7 +1215,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-24-ios-dark.webp",
@@ -578,7 +1247,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-25-android-light.webp",
@@ -601,7 +1279,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 41,
+        "printedPageTitle": "41  Настройки и предпочтения · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b28d3057-2724-52b2-90a0-e8b5a6ffa5f0.json",
+        "newZeroBasedIndex": 55,
+        "newOneBasedNumber": 56
+      }
     },
     {
       "file": "beta20-qa-26-ios-light.webp",
@@ -624,7 +1311,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-27-android-dark.webp",
@@ -647,7 +1343,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-28-ios-light.webp",
@@ -670,7 +1375,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-29-android-light.webp",
@@ -693,7 +1407,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-30-ios-dark.webp",
@@ -716,7 +1439,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-31-android-light.webp",
@@ -739,7 +1471,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-32-ios-light.webp",
@@ -762,7 +1503,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-33-android-dark.webp",
@@ -785,7 +1535,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-34-ios-light.webp",
@@ -808,7 +1567,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta20-qa-35-android-light.webp",
@@ -831,7 +1599,16 @@
       "source_reference": "https://github.com/eugggeneee/journal/blob/main/docs/designs/penpot/README.md",
       "source_tag": "v1.1.1-beta.20",
       "source_commit": "63c05ceacd03cf58c3431347d99f79f793fa591c",
-      "source_run": 50983054565
+      "source_run": 50983054565,
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 42,
+        "printedPageTitle": "42  Расписание, записи и задания · Flutter QA · 1.1.1-beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/2e770b00-4080-5361-8dd3-8088b7126076.json",
+        "newZeroBasedIndex": 56,
+        "newOneBasedNumber": 57
+      }
     },
     {
       "file": "beta18-welcome-ios.webp",
@@ -852,7 +1629,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "c8b7f0329146f979ed984c8de0dfef8d62e65ca9e53ee1a63887b63a35f0ba39",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 5,
+        "printedPageTitle": "05  Первый запуск · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b77ac196-2894-51ee-9a48-37589761ce70.json",
+        "newZeroBasedIndex": 19,
+        "newOneBasedNumber": 20
+      }
     },
     {
       "file": "beta18-onboarding-android.webp",
@@ -873,7 +1659,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "f7f1dec62bc69ab983c1f68b695c687ec43d2ec2a842095a4a4c0a2888df2d31",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 5,
+        "printedPageTitle": "05  Первый запуск · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b77ac196-2894-51ee-9a48-37589761ce70.json",
+        "newZeroBasedIndex": 19,
+        "newOneBasedNumber": 20
+      }
     },
     {
       "file": "beta18-home-ios.webp",
@@ -894,7 +1689,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "42e0fe6ab6cf80f03a71c7a8bef6d3800a7274b6c9637f0c90869d05f675f7c1",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 6,
+        "printedPageTitle": "06  Главная и ритм дня · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e4806a4a-45d7-56d9-a404-9228c5786555.json",
+        "newZeroBasedIndex": 20,
+        "newOneBasedNumber": 21
+      }
     },
     {
       "file": "beta18-schedule-android.webp",
@@ -915,7 +1719,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "08415fc6974a345eedd55351405c23b8f2eb55fe426577b74ea52d5685c49895",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 8,
+        "printedPageTitle": "08  Расписание · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/35e6b240-3b36-5886-b308-a19b9e633ae6.json",
+        "newZeroBasedIndex": 22,
+        "newOneBasedNumber": 23
+      }
     },
     {
       "file": "beta18-week-ios.webp",
@@ -936,7 +1749,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "164160646976c9e1880e7bdbca4712ed3aeffe4691d7233d51a50936c39030d9",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 8,
+        "printedPageTitle": "08  Расписание · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/35e6b240-3b36-5886-b308-a19b9e633ae6.json",
+        "newZeroBasedIndex": 22,
+        "newOneBasedNumber": 23
+      }
     },
     {
       "file": "beta18-unpublished-ios.webp",
@@ -957,7 +1779,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "6d8aac4f294652efaa24e0ae60c44a938bd3925b223ba8d5cd6a827bb04cd90e",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 9,
+        "printedPageTitle": "09  Доступность расписания · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/c7afaf2c-d02a-5903-855c-b12d273269d2.json",
+        "newZeroBasedIndex": 23,
+        "newOneBasedNumber": 24
+      }
     },
     {
       "file": "beta18-archive-android.webp",
@@ -978,7 +1809,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "d98cb50b5fe64db2dda80693e29430a599a9cf67fb3f9e70b388e1c786dda3d5",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 9,
+        "printedPageTitle": "09  Доступность расписания · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/c7afaf2c-d02a-5903-855c-b12d273269d2.json",
+        "newZeroBasedIndex": 23,
+        "newOneBasedNumber": 24
+      }
     },
     {
       "file": "beta18-teacher-android.webp",
@@ -999,7 +1839,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "76b2239a59f58669ebad136df27f751d9825b10b3690c4978c2362c054d0e5bd",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 10,
+        "printedPageTitle": "10  Преподаватель и пара · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/bd9fd402-613e-5779-a412-88ffdb1b15f8.json",
+        "newZeroBasedIndex": 24,
+        "newOneBasedNumber": 25
+      }
     },
     {
       "file": "beta18-grades-ios.webp",
@@ -1020,7 +1869,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "2da379e16d0e34a8d070815efe277d7b98a3f845107562c52fd3124420b3cd21",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 11,
+        "printedPageTitle": "11  Отметки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/3f98915a-e25a-5fd9-92af-6c5bf31a00e5.json",
+        "newZeroBasedIndex": 25,
+        "newOneBasedNumber": 26
+      }
     },
     {
       "file": "beta18-absence-android.webp",
@@ -1041,7 +1899,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "6ea7ad11ba2c6a6778ab1c4064014bf62a25d0535b37c79ea007df320adc67f9",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 13,
+        "printedPageTitle": "13  Пропуски · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/123c01fa-8e25-5709-ac79-a6dae83b69bd.json",
+        "newZeroBasedIndex": 27,
+        "newOneBasedNumber": 28
+      }
     },
     {
       "file": "beta18-tasks-android.webp",
@@ -1062,7 +1929,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "982c5502265d3b9c90a8b16d87477935c75c489d735c90c229472ec2672c096c",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 14,
+        "printedPageTitle": "14  Задания и пометки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e40234fe-7626-5d92-95f6-16138d9fd635.json",
+        "newZeroBasedIndex": 28,
+        "newOneBasedNumber": 29
+      }
     },
     {
       "file": "beta18-task-editor-ios.webp",
@@ -1083,7 +1959,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "164e663c1e184ce30d5de3741ed7ead3f44ffc5129b6c12d682d07c4fa721503",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 14,
+        "printedPageTitle": "14  Задания и пометки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e40234fe-7626-5d92-95f6-16138d9fd635.json",
+        "newZeroBasedIndex": 28,
+        "newOneBasedNumber": 29
+      }
     },
     {
       "file": "beta18-settings-android.webp",
@@ -1104,7 +1989,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "16a5a178bb6cef53846f3c8b8ab9289d45e305215e06bc4f04931616fb294361",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 15,
+        "printedPageTitle": "15  Настройки приложения · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/a3f29f09-9d4d-5244-91e4-5285d94a3719.json",
+        "newZeroBasedIndex": 29,
+        "newOneBasedNumber": 30
+      }
     },
     {
       "file": "beta18-appearance-ios.webp",
@@ -1125,7 +2019,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "d75700d36005d77c9e9e91cbde81e03b376e91d6220a3816f49019d995269695",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 15,
+        "printedPageTitle": "15  Настройки приложения · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/a3f29f09-9d4d-5244-91e4-5285d94a3719.json",
+        "newZeroBasedIndex": 29,
+        "newOneBasedNumber": 30
+      }
     },
     {
       "file": "beta18-bells-android.webp",
@@ -1146,7 +2049,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "e2a270adfc32f0d2ca717ab9c6dfb80e410a6e97097dd64ccf88edec1a1d5e56",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 16,
+        "printedPageTitle": "16  Звонки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/5e11479e-c5ae-5b4d-bf3d-c8d266464f95.json",
+        "newZeroBasedIndex": 30,
+        "newOneBasedNumber": 31
+      }
     },
     {
       "file": "beta18-palette-ios.webp",
@@ -1167,7 +2079,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "97bcb8e21862ad4391c207a7f4ef933fe126c52aeaf502e87a51026478b27418",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 17,
+        "printedPageTitle": "17  Палитры · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/46a23fc6-8800-5cc9-9913-a67761212eb1.json",
+        "newZeroBasedIndex": 31,
+        "newOneBasedNumber": 32
+      }
     },
     {
       "file": "beta18-palette-android.webp",
@@ -1188,7 +2109,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "3bdab72b0d2a87543f2bd1b35ef0d2b03e4ffcef77e744a05478b0e1a458ee55",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 17,
+        "printedPageTitle": "17  Палитры · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/46a23fc6-8800-5cc9-9913-a67761212eb1.json",
+        "newZeroBasedIndex": 31,
+        "newOneBasedNumber": 32
+      }
     },
     {
       "file": "beta18-offline-flutter-qa.webp",
@@ -1209,7 +2139,17 @@
       "pixel_sha256": "031efb6177d824ccc14944aac73a62f9e368cefb881b0f7f2c0fa5e46483a89c",
       "encoding": "webp-lossless",
       "source_reference": "https://github.com/eugggeneee/journal/blob/de3665f98cf4cafa410a12512d201c73fb21befb/docs/designs/penpot/README.md",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 18,
+        "printedPageTitle": "18  Автопроверка расписания · Flutter QA beta.18 · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/86f0b2c2-7630-5fff-874e-0cddb38e8a75.json",
+        "newZeroBasedIndex": 32,
+        "newOneBasedNumber": 33
+      },
+      "source_run": 50744762468
     },
     {
       "file": "beta18-history-flutter-qa.webp",
@@ -1230,7 +2170,17 @@
       "pixel_sha256": "eeacab320614e9d238229e03223c391f3266e3da0d07f16b9d84bd444571f36b",
       "encoding": "webp-lossless",
       "source_reference": "https://github.com/eugggeneee/journal/blob/de3665f98cf4cafa410a12512d201c73fb21befb/docs/designs/penpot/README.md",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 19,
+        "printedPageTitle": "19  История проверок · Flutter QA beta.18 · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e7180012-f3f9-52d7-808f-3203fce8d65e.json",
+        "newZeroBasedIndex": 33,
+        "newOneBasedNumber": 34
+      },
+      "source_run": 50744762468
     },
     {
       "file": "beta18-alerts-flutter-qa.webp",
@@ -1251,7 +2201,17 @@
       "pixel_sha256": "95b0f877aec48aff587bbe951ed7a8603d99a5083ad217b2980691e55701bfb7",
       "encoding": "webp-lossless",
       "source_reference": "https://github.com/eugggeneee/journal/blob/de3665f98cf4cafa410a12512d201c73fb21befb/docs/designs/penpot/README.md",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 20,
+        "printedPageTitle": "20  Доставка и напоминания · Flutter QA beta.18 · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/3a6c57be-08be-58bf-82e6-8f158370c86a.json",
+        "newZeroBasedIndex": 34,
+        "newOneBasedNumber": 35
+      },
+      "source_run": 50744762468
     },
     {
       "file": "beta18-landscape-tablet.webp",
@@ -1272,7 +2232,16 @@
       "source_run": 50744762468,
       "pixel_sha256": "ba6c0b7517f6b66b9ad5b901270d87ae3863f42b8e05126c4bdf98788c48ebc6",
       "encoding": "webp-lossless",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 22,
+        "printedPageTitle": "22  Горизонтально · планшеты · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ced10173-13e4-5de2-8159-293305f66476.json",
+        "newZeroBasedIndex": 36,
+        "newOneBasedNumber": 37
+      }
     },
     {
       "file": "beta18-motion-flutter-qa.webp",
@@ -1293,7 +2262,17 @@
       "pixel_sha256": "a08d61d6bd1790eb9a2d3bdeff4e09cb3eea0f021f7e61ce60b86b44da9a2b2c",
       "encoding": "webp-lossless",
       "source_reference": "https://github.com/eugggeneee/journal/blob/de3665f98cf4cafa410a12512d201c73fb21befb/docs/designs/penpot/README.md",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 23,
+        "printedPageTitle": "23  Движение · главная и день · Flutter QA beta.18",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/54cbe1c1-8ef1-52af-8fd6-94f61de27687.json",
+        "newZeroBasedIndex": 37,
+        "newOneBasedNumber": 38
+      },
+      "source_run": 50744762468
     },
     {
       "file": "beta18-ios-intro-schedule.webp",
@@ -1314,7 +2293,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "e83dd3a188fdd1d7f60941aa663c8943e75483a051efa80d851a1dac007ab95a",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 5,
+        "printedPageTitle": "05  Первый запуск · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b77ac196-2894-51ee-9a48-37589761ce70.json",
+        "newZeroBasedIndex": 19,
+        "newOneBasedNumber": 20
+      }
     },
     {
       "file": "beta18-android-group-onboarding.webp",
@@ -1335,7 +2323,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "a02c46a34b3d153ca5e744107fdb85d58360f917e66237e1d707cd2fc16d279b",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 5,
+        "printedPageTitle": "05  Первый запуск · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b77ac196-2894-51ee-9a48-37589761ce70.json",
+        "newZeroBasedIndex": 19,
+        "newOneBasedNumber": 20
+      }
     },
     {
       "file": "beta18-ios-group-confirmed.webp",
@@ -1356,7 +2353,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "00f87d8976f4aef11e44f07251f996e25a314eed4629cb4c17dd8f76ccb8f9ef",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 5,
+        "printedPageTitle": "05  Первый запуск · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/b77ac196-2894-51ee-9a48-37589761ce70.json",
+        "newZeroBasedIndex": 19,
+        "newOneBasedNumber": 20
+      }
     },
     {
       "file": "beta18-android-home.webp",
@@ -1377,7 +2383,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "71c733d8fed2bdf80fdf411c8a7c8f7c75ab51d31bf14160bfd8632e21b62472",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 6,
+        "printedPageTitle": "06  Главная и ритм дня · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e4806a4a-45d7-56d9-a404-9228c5786555.json",
+        "newZeroBasedIndex": 20,
+        "newOneBasedNumber": 21
+      }
     },
     {
       "file": "beta18-ios-home-compact.webp",
@@ -1398,7 +2413,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "0fa1121f090588f18d734867b05f6792e0c577b8b426419ed9e78fbc813b5b25",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 6,
+        "printedPageTitle": "06  Главная и ритм дня · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e4806a4a-45d7-56d9-a404-9228c5786555.json",
+        "newZeroBasedIndex": 20,
+        "newOneBasedNumber": 21
+      }
     },
     {
       "file": "beta18-ios-countdown-minutes.webp",
@@ -1419,7 +2443,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "d3ee5ba8bbaac18ba4fb7c7bbbc558d0521ed69c1f945924b633582c47704a80",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 7,
+        "printedPageTitle": "07  Таймер · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/6a110031-5627-509b-889e-8e5b45b44c57.json",
+        "newZeroBasedIndex": 21,
+        "newOneBasedNumber": 22
+      }
     },
     {
       "file": "beta18-ios-home-focus-tasks.webp",
@@ -1440,7 +2473,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "bebfca956e77cc8d767af07e4f5e2de2d78b20ff40c5cdb12631e3b1a0f14eea",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 26,
+        "printedPageTitle": "26  Главная · Два фокуса · iPhone и Pixel · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/237fdfe9-788e-5a06-8c52-ac3b668a2daf.json",
+        "newZeroBasedIndex": 40,
+        "newOneBasedNumber": 41
+      }
     },
     {
       "file": "beta18-android-home-focus-schedule.webp",
@@ -1461,7 +2503,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "a33c59ef823dbf7a2feb590a729905a96b24ad8f36ad62e48f360124ba0a9d2f",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 26,
+        "printedPageTitle": "26  Главная · Два фокуса · iPhone и Pixel · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/237fdfe9-788e-5a06-8c52-ac3b668a2daf.json",
+        "newZeroBasedIndex": 40,
+        "newOneBasedNumber": 41
+      }
     },
     {
       "file": "beta18-ios-schedule-changes.webp",
@@ -1482,7 +2533,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "0b245bdfdab77694f54f222c14f24eb0401866bad149ace0aa67e08ae1f1c4b8",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 8,
+        "printedPageTitle": "08  Расписание · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/35e6b240-3b36-5886-b308-a19b9e633ae6.json",
+        "newZeroBasedIndex": 22,
+        "newOneBasedNumber": 23
+      }
     },
     {
       "file": "beta18-android-schedule-week.webp",
@@ -1503,7 +2563,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "263dfc1f365313c8f4cb94e7d1911ba79fe6f750383a6557a7abe02b9ab4560c",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 8,
+        "printedPageTitle": "08  Расписание · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/35e6b240-3b36-5886-b308-a19b9e633ae6.json",
+        "newZeroBasedIndex": 22,
+        "newOneBasedNumber": 23
+      }
     },
     {
       "file": "beta18-android-schedule-menu.webp",
@@ -1524,7 +2593,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "9821fd477cfd53dfdbd4d38645d1687ddd02ac91c8d0e890b0f7df19cf986676",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 8,
+        "printedPageTitle": "08  Расписание · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/35e6b240-3b36-5886-b308-a19b9e633ae6.json",
+        "newZeroBasedIndex": 22,
+        "newOneBasedNumber": 23
+      }
     },
     {
       "file": "beta18-android-schedule-offline-cache.webp",
@@ -1545,7 +2623,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "241e67817ab70b8bc2ffd43a9a9f5357e905e0bbba4f6e5bf22807dc86b9cab6",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 9,
+        "printedPageTitle": "09  Доступность расписания · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/c7afaf2c-d02a-5903-855c-b12d273269d2.json",
+        "newZeroBasedIndex": 23,
+        "newOneBasedNumber": 24
+      }
     },
     {
       "file": "beta18-ios-schedule-empty-day.webp",
@@ -1566,7 +2653,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "8f85e80d27859d128a0588c80113f2d9b8f48b6fabc978da25694363b89f6c23",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 9,
+        "printedPageTitle": "09  Доступность расписания · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/c7afaf2c-d02a-5903-855c-b12d273269d2.json",
+        "newZeroBasedIndex": 23,
+        "newOneBasedNumber": 24
+      }
     },
     {
       "file": "beta18-ios-lesson.webp",
@@ -1587,7 +2683,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "fabae46886900cf6039a2807be7251e4c9097838b8439a23034338fced7e0d58",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 10,
+        "printedPageTitle": "10  Преподаватель и пара · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/bd9fd402-613e-5779-a412-88ffdb1b15f8.json",
+        "newZeroBasedIndex": 24,
+        "newOneBasedNumber": 25
+      }
     },
     {
       "file": "beta18-android-teacher-picker.webp",
@@ -1608,7 +2713,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "a9a81bbfc730b76c19ddcc789da79dafc43d946906e3307c2ea3a879927a7f12",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 10,
+        "printedPageTitle": "10  Преподаватель и пара · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/bd9fd402-613e-5779-a412-88ffdb1b15f8.json",
+        "newZeroBasedIndex": 24,
+        "newOneBasedNumber": 25
+      }
     },
     {
       "file": "beta18-android-grade-form.webp",
@@ -1629,7 +2743,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "a101f26c2f52a3414d596dde073257f64109cfdfee3ede7b40a88bf96887e6ec",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 11,
+        "printedPageTitle": "11  Отметки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/3f98915a-e25a-5fd9-92af-6c5bf31a00e5.json",
+        "newZeroBasedIndex": 25,
+        "newOneBasedNumber": 26
+      }
     },
     {
       "file": "beta18-ios-grade-journal.webp",
@@ -1650,7 +2773,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "200e4f0771cac131b7d8c983e841759be9aa153774ffb9b5bf56299df3a42509",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 11,
+        "printedPageTitle": "11  Отметки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/3f98915a-e25a-5fd9-92af-6c5bf31a00e5.json",
+        "newZeroBasedIndex": 25,
+        "newOneBasedNumber": 26
+      }
     },
     {
       "file": "beta18-ios-grade-calculator.webp",
@@ -1671,7 +2803,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "f102ccb61a35551038e4b8010498d10473e860c93dc2fe51ba97bff2169813a2",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 12,
+        "printedPageTitle": "12  Калькулятор · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/3a542219-2749-54a8-b52f-3c94105f93ba.json",
+        "newZeroBasedIndex": 26,
+        "newOneBasedNumber": 27
+      }
     },
     {
       "file": "beta18-ios-absence-journal.webp",
@@ -1692,7 +2833,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "4a2125c9ac08020ef511802e0aac6e08803e8ccd5fff2d961e9f72161bdfc8fb",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 13,
+        "printedPageTitle": "13  Пропуски · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/123c01fa-8e25-5709-ac79-a6dae83b69bd.json",
+        "newZeroBasedIndex": 27,
+        "newOneBasedNumber": 28
+      }
     },
     {
       "file": "beta18-android-absence-form.webp",
@@ -1713,7 +2863,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "ca08913bba3a8ea2968a3b87001039fe026c917e136a62cdd76435a0ead379f0",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 13,
+        "printedPageTitle": "13  Пропуски · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/123c01fa-8e25-5709-ac79-a6dae83b69bd.json",
+        "newZeroBasedIndex": 27,
+        "newOneBasedNumber": 28
+      }
     },
     {
       "file": "beta18-android-task-reminder.webp",
@@ -1734,7 +2893,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "b4daded63091b0fa2a96af129ba13cac33a2df9f7dbc3252553137f74d9ec677",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 14,
+        "printedPageTitle": "14  Задания и пометки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e40234fe-7626-5d92-95f6-16138d9fd635.json",
+        "newZeroBasedIndex": 28,
+        "newOneBasedNumber": 29
+      }
     },
     {
       "file": "beta18-ios-note-new.webp",
@@ -1755,7 +2923,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "7434dceed87c9f3f9f18ef187afa644ba7c7000802172a840822cb47942baf6a",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 14,
+        "printedPageTitle": "14  Задания и пометки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e40234fe-7626-5d92-95f6-16138d9fd635.json",
+        "newZeroBasedIndex": 28,
+        "newOneBasedNumber": 29
+      }
     },
     {
       "file": "beta18-android-data-settings.webp",
@@ -1776,7 +2953,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "feb9b89a635c1ad292553457128f89df29aca2b43be16b9a323a0b0e38df9113",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 15,
+        "printedPageTitle": "15  Настройки приложения · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/a3f29f09-9d4d-5244-91e4-5285d94a3719.json",
+        "newZeroBasedIndex": 29,
+        "newOneBasedNumber": 30
+      }
     },
     {
       "file": "beta18-ios-home-layout.webp",
@@ -1797,7 +2983,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "b1345ea3ff6ee8c4120137f0a057144b3ba989473422554cdb7e9cef078ead4a",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 15,
+        "printedPageTitle": "15  Настройки приложения · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/a3f29f09-9d4d-5244-91e4-5285d94a3719.json",
+        "newZeroBasedIndex": 29,
+        "newOneBasedNumber": 30
+      }
     },
     {
       "file": "beta18-android-notifications.webp",
@@ -1818,7 +3013,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "0b00d991831a1e4b99b48d78dc2b22a870423cd1ee204ea760ccc941069bba67",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 15,
+        "printedPageTitle": "15  Настройки приложения · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/a3f29f09-9d4d-5244-91e4-5285d94a3719.json",
+        "newZeroBasedIndex": 29,
+        "newOneBasedNumber": 30
+      }
     },
     {
       "file": "beta18-android-bell-time-picker.webp",
@@ -1839,7 +3043,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "3214020348484074c1b20652169372a19dc6f5b265c58f58a88d23e878b647b7",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 16,
+        "printedPageTitle": "16  Звонки · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/5e11479e-c5ae-5b4d-bf3d-c8d266464f95.json",
+        "newZeroBasedIndex": 30,
+        "newOneBasedNumber": 31
+      }
     },
     {
       "file": "beta18-android-palette-teal.webp",
@@ -1860,7 +3073,16 @@
       "width": 1080,
       "height": 2424,
       "sha256": "d743f64e85bbccadc8dfe1d90693b51a61200e0d8449fd092e8eeca0abc8ce25",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 17,
+        "printedPageTitle": "17  Палитры · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/46a23fc6-8800-5cc9-9913-a67761212eb1.json",
+        "newZeroBasedIndex": 31,
+        "newOneBasedNumber": 32
+      }
     },
     {
       "file": "beta18-ios-palette-purple.webp",
@@ -1881,7 +3103,16 @@
       "width": 1206,
       "height": 2622,
       "sha256": "dd5d1b1f646f3ec48762e9198767ab9fc54cddc127b963807828396e8f5e5540",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 17,
+        "printedPageTitle": "17  Палитры · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/46a23fc6-8800-5cc9-9913-a67761212eb1.json",
+        "newZeroBasedIndex": 31,
+        "newOneBasedNumber": 32
+      }
     },
     {
       "file": "beta18-ios-landscape-home.webp",
@@ -1902,7 +3133,16 @@
       "width": 2622,
       "height": 1206,
       "sha256": "4f51fecdf24f8daa23be716b10ed1eab83a7d0fe226a6897a1183f944f75a885",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 21,
+        "printedPageTitle": "21  Горизонтально · телефоны · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e09279b9-bd55-5b1a-8794-48a54252a599.json",
+        "newZeroBasedIndex": 35,
+        "newOneBasedNumber": 36
+      }
     },
     {
       "file": "beta18-ipad-landscape-home.webp",
@@ -1923,7 +3163,16 @@
       "width": 2360,
       "height": 1640,
       "sha256": "7e9c25a5f14a192fed5a810fede3b6ab9879eb27a9fd9d7596f34df0df04f9b9",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 22,
+        "printedPageTitle": "22  Горизонтально · планшеты · Архив до beta.20",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/ced10173-13e4-5de2-8159-293305f66476.json",
+        "newZeroBasedIndex": 36,
+        "newOneBasedNumber": 37
+      }
     },
     {
       "file": "beta18-flutter-home-motion-start.webp",
@@ -1944,7 +3193,17 @@
       "height": 1720,
       "sha256": "b8ee415bb44c1b3484ba93f2b6d9054d6fc2dfa136b4d5394285fee5100fdc9c",
       "source_reference": "https://github.com/eugggeneee/journal/blob/de3665f98cf4cafa410a12512d201c73fb21befb/docs/designs/penpot/README.md",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 23,
+        "printedPageTitle": "23  Движение · главная и день · Flutter QA beta.18",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/54cbe1c1-8ef1-52af-8fd6-94f61de27687.json",
+        "newZeroBasedIndex": 37,
+        "newOneBasedNumber": 38
+      },
+      "source_run": 50744762468
     },
     {
       "file": "beta18-flutter-home-motion-finish.webp",
@@ -1965,10 +3224,896 @@
       "height": 1720,
       "sha256": "9963d073db359fe8a16e327c6d42285cc75329b134937ff3b64757e650e21c8e",
       "source_reference": "https://github.com/eugggeneee/journal/blob/de3665f98cf4cafa410a12512d201c73fb21befb/docs/designs/penpot/README.md",
-      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77"
+      "source_commit": "cad63372748baaf0b2eb7b75f0cf03ede17feb77",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 23,
+        "printedPageTitle": "23  Движение · главная и день · Flutter QA beta.18",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/54cbe1c1-8ef1-52af-8fd6-94f61de27687.json",
+        "newZeroBasedIndex": 37,
+        "newOneBasedNumber": 38
+      },
+      "source_run": 50744762468
     }
   ],
   "widget_frames": [
+    {
+      "file": "beta22-widget-iphone-now.webp",
+      "title": "«Сейчас» · iPhone",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 676,
+      "height": 316,
+      "sha256": "74503dea71581154a7da93a67b49ac7e4d9310bf1a8bb84f1a6ebf3a29033ec5",
+      "source_sha256": "c3dfacdfaefac8d84c1015faf1a382aef4d50c70f862e8bbb05583caff7a4270",
+      "pixel_sha256": "86f2daeb9e3cb106b720c95ac6dafeefd60c02370a9f54023c591c7ce912ea68",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Средний · светлое системное оформление · iPhone · SwiftUI · medium",
+      "source_object": "objects/ffa7e4bc-7658-5411-a87a-641007159e68.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "light",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "medium"
+    },
+    {
+      "file": "beta22-widget-pixel_6-now.webp",
+      "title": "«Сейчас» · Android",
+      "kind": "widget-render",
+      "platform": "RemoteViews.apply · pixel_6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 945,
+      "height": 473,
+      "sha256": "8a81aec56b164eec081aef8491afa2f85bc4ef5839fccd446119d9c52e5f8f55",
+      "source_sha256": "c0f92f1264fc8b14603a4a93404500a94ae58e2f49261b21237c0c8a34ce3dab",
+      "pixel_sha256": "c7a20d956b8b41abf765f19e3c6174ccb75e005d389078e8614611c3aa426138",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "4×2 · светлое системное оформление · pixel_6 · RemoteViews · 4x2",
+      "source_object": "objects/3826b5a3-b8ed-5bd9-9df7-958bd2a7b46c.png",
+      "capture_context": "RemoteViews.apply · pixel_6 Emulator",
+      "renderer": "RemoteViews-applied",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "light",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "4x2"
+    },
+    {
+      "file": "beta22-widget-iphone-schedule.webp",
+      "title": "«Расписание» · iPhone",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 676,
+      "height": 316,
+      "sha256": "c558bf5e3fa3f2baa1e46803c653db7a25f0dbe37ee9236c2d15178220d5a3fd",
+      "source_sha256": "42d1af876722be5f889987bcff1cd113238256426ad86d6ccd23ef706486aac3",
+      "pixel_sha256": "66da9045b4b753dac8e564eb028e1c0496038f581192b5f91f79a67430fccd26",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Средний · тёмное системное оформление · iPhone · SwiftUI · medium",
+      "source_object": "objects/1532a8f8-b32b-5685-b623-57553f95f618.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "medium"
+    },
+    {
+      "file": "beta22-widget-pixel_6-schedule.webp",
+      "title": "«Расписание» · Android",
+      "kind": "widget-render",
+      "platform": "RemoteViews.apply · pixel_6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 945,
+      "height": 473,
+      "sha256": "2ffdc5c327d82d7d2e666b88dc5020e4057f5fef2474f41ffe9f974d95f4aa54",
+      "source_sha256": "c8bc98a3995dcde8c04cb2e75646a016b56774cf41b4116bf16622bc8bed8211",
+      "pixel_sha256": "0381817d78408a4d5ef76aa80569f26d8fdfe9f619519ff7c764ec794df2f2c5",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "4×2 · тёмное системное оформление · pixel_6 · RemoteViews · 4x2",
+      "source_object": "objects/2044b930-d763-5514-b42f-d43bea12443d.png",
+      "capture_context": "RemoteViews.apply · pixel_6 Emulator",
+      "renderer": "RemoteViews-applied",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "4x2"
+    },
+    {
+      "file": "beta22-widget-iphone-tasks.webp",
+      "title": "«Задания» · iPhone",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 676,
+      "height": 316,
+      "sha256": "82b903f5d96847aa49aeceb573d8d8179edba16ddab12ae8c9342811600d9e6e",
+      "source_sha256": "b55bddccebea0c6cf0cf6e461f92fd51846191bd26349465dd1cb03b6422c6c8",
+      "pixel_sha256": "afd2eb58325c74dacf6abe29eee6554fdb65973e23347a3a047cc802ae6436fc",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Средний · светлое системное оформление · iPhone · SwiftUI · medium",
+      "source_object": "objects/c79cc8fe-88c8-5eb7-b82d-b292b89dd6c0.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "light",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "medium"
+    },
+    {
+      "file": "beta22-widget-pixel_6-tasks.webp",
+      "title": "«Задания» · Android",
+      "kind": "widget-render",
+      "platform": "RemoteViews.apply · pixel_6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 945,
+      "height": 473,
+      "sha256": "0d95ad407913769d91398fa62d5c93fcbec4afb3d690fd27458caec10f264951",
+      "source_sha256": "8fccd613570da3cfb3478c43de74cffeffca2c25fe754a91496c4b80069af84d",
+      "pixel_sha256": "0e7165ee962844f3ec38d768f0047ab965ba72d7e059ce74aa9acb9f539c5dba",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "4×2 · светлое системное оформление · pixel_6 · RemoteViews · 4x2",
+      "source_object": "objects/2d279588-afcd-5ddb-9b70-35066148bc5e.png",
+      "capture_context": "RemoteViews.apply · pixel_6 Emulator",
+      "renderer": "RemoteViews-applied",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "light",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "4x2"
+    },
+    {
+      "file": "beta22-widget-iphone-grades.webp",
+      "title": "«Отметки» · iPhone",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 676,
+      "height": 316,
+      "sha256": "afbef56339c2912528f95b913dd6e62cdea12dc8aa2915a91d8261fb6f47af16",
+      "source_sha256": "0765c6850f37167a49d38fa0c467bd9121c43aa1415a55956b0cd4fa748776ce",
+      "pixel_sha256": "38cf8803e2d72a7efd20452d2d7c0939df36ac93cf6853201e71d943ce862243",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Средний · тёмное системное оформление · iPhone · SwiftUI · medium",
+      "source_object": "objects/af871a19-afd7-5ead-9479-eb9048426178.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "medium"
+    },
+    {
+      "file": "beta22-widget-pixel_6-grades.webp",
+      "title": "«Отметки» · Android",
+      "kind": "widget-render",
+      "platform": "RemoteViews.apply · pixel_6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 945,
+      "height": 473,
+      "sha256": "6ca8f4fbb40717035cec11aeb09ed5ad6bdcfd8c95d8962dd73eebacc959a64f",
+      "source_sha256": "a22758832e0f9d22b107934a630804f5bcb2a01e7009aaa74e7b0d2c72307ec3",
+      "pixel_sha256": "8a30b5a7b08ce47607da44fb4ea7685189dd1cff8292806674b7953b8a42e0a7",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "4×2 · тёмное системное оформление · pixel_6 · RemoteViews · 4x2",
+      "source_object": "objects/6ee1c231-0482-5fd3-8911-7e383ae3db34.png",
+      "capture_context": "RemoteViews.apply · pixel_6 Emulator",
+      "renderer": "RemoteViews-applied",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "4x2"
+    },
+    {
+      "file": "beta22-widget-iphone-absences.webp",
+      "title": "«Пропуски» · iPhone",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 676,
+      "height": 316,
+      "sha256": "482789a8a736ff9e68c4d46f45e74cb23a08acb31c02dce16ef5e8a0161c7dd0",
+      "source_sha256": "1e9668e7078de7ebff49d6632f32fd797cbc3ca7b8113ea5e0647c5a655c21fd",
+      "pixel_sha256": "c2c168616d9ec792f1b6ab81be434bed88ead5a3f2a2f2ec42f87ee6f2c9ac75",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Средний · светлое системное оформление · iPhone · SwiftUI · medium",
+      "source_object": "objects/2367aebc-f482-5767-8583-2d5ce85eb392.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "light",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "medium"
+    },
+    {
+      "file": "beta22-widget-pixel_6-absences.webp",
+      "title": "«Пропуски» · Android",
+      "kind": "widget-render",
+      "platform": "RemoteViews.apply · pixel_6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 945,
+      "height": 473,
+      "sha256": "63322874331c5e5efc2513d9e9c61825076a4448eab9aa0dd9e4cf3dff325f80",
+      "source_sha256": "8800f76336c9326e5a1fa1caee93a17caa52099a920a4ea2f7ce61bb3816240d",
+      "pixel_sha256": "091f41178d0bffddfca2886c25bc87586985c1d860bd51ce4e5f2ee3af2cf8ba",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "4×2 · светлое системное оформление · pixel_6 · RemoteViews · 4x2",
+      "source_object": "objects/a1baa600-65ac-501d-b261-919d3697f49a.png",
+      "capture_context": "RemoteViews.apply · pixel_6 Emulator",
+      "renderer": "RemoteViews-applied",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "light",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "4x2"
+    },
+    {
+      "file": "beta22-widget-iphone-week.webp",
+      "title": "«Неделя» · iPhone",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 676,
+      "height": 316,
+      "sha256": "23f9f503fb992ee1843d3908800f5c280566f98049db07b1959ac0293bea3873",
+      "source_sha256": "ea43f2f1f17fe8cae9b73986a0947e505e5dd118d2530b30a06578b78da621b4",
+      "pixel_sha256": "b6395bcfaf47e15cbadaa64bd6b0128b22dba6bac1425c5f46c528ed768873f3",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Средний · тёмное системное оформление · iPhone · SwiftUI · medium",
+      "source_object": "objects/3686122b-94bc-5fb3-946f-3ca3fed6a652.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "medium"
+    },
+    {
+      "file": "beta22-widget-pixel_6-week.webp",
+      "title": "«Неделя» · Android",
+      "kind": "widget-render",
+      "platform": "RemoteViews.apply · pixel_6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 945,
+      "height": 473,
+      "sha256": "20549ac1d6840c25ad44ceb353c2aebc7303a42d9b579951d08b5c540818fcde",
+      "source_sha256": "0ab4092df12d14a6f1d939f82e35e8ad2a6ef623801938bfeafbf65719b3bf16",
+      "pixel_sha256": "cb569c0c47ebae3e1b2b2ba2b98b446d3b2eb55e05721b5bf06a25c19450cb87",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "4×2 · тёмное системное оформление · pixel_6 · RemoteViews · 4x2",
+      "source_object": "objects/c6ac4244-2baf-59ba-908f-18a58f1acc86.png",
+      "capture_context": "RemoteViews.apply · pixel_6 Emulator",
+      "renderer": "RemoteViews-applied",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "4x2"
+    },
+    {
+      "file": "beta22-widget-iphone-actions.webp",
+      "title": "«Действия» · iPhone",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 676,
+      "height": 316,
+      "sha256": "a41d65f72353efd6df2cca65ea33432e79dee7dfe3b2550d847da607da31cf21",
+      "source_sha256": "47d35c2cd4022d352d10fac0b2fa963d6a5b07334439090fe6443bdee7a9e3b9",
+      "pixel_sha256": "cf75e38c76550278584197b9373a5cccc124729b07a26e8850891ff27064d186",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Средний · светлое системное оформление · iPhone · SwiftUI · medium",
+      "source_object": "objects/d8211157-a536-5891-8759-c8460dd1bf25.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "light",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "medium"
+    },
+    {
+      "file": "beta22-widget-pixel_6-actions.webp",
+      "title": "«Действия» · Android",
+      "kind": "widget-render",
+      "platform": "RemoteViews.apply · pixel_6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 945,
+      "height": 473,
+      "sha256": "93bf1a71b8b4dc106f83af63125075f655e8c0c29e8cbc3f183a07b69ea58d1d",
+      "source_sha256": "5f1e1565d67af903fa3dca1b3efd6d8b0b32dc91baa3e990efc8fbc890607640",
+      "pixel_sha256": "b9e55a194476efd62004943cabbe1ad2de980dfa55e3e62dc633a58cfdbb9f3a",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "4×2 · светлое системное оформление · pixel_6 · RemoteViews · 4x2",
+      "source_object": "objects/285437c5-3fc1-51fc-88bf-7a0aee2fafee.png",
+      "capture_context": "RemoteViews.apply · pixel_6 Emulator",
+      "renderer": "RemoteViews-applied",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "light",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "4x2"
+    },
+    {
+      "file": "beta22-widget-lock.webp",
+      "title": "«Сейчас» · компактная форма экрана блокировки",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 344,
+      "height": 152,
+      "sha256": "1eb25048667063c23351b101ccc2f346e0675d5771e9e2a09773df3968d6a4fd",
+      "source_sha256": "3b9e876167919d676b95eee4562c5c48321a495e2e9147339e00745f8f4c670e",
+      "pixel_sha256": "06802463b3281d4ff8cf69e73314674b1abea8641e39c0ed8124c4e8562781de",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Блокировка · прямоугольник · тёмное системное оформление · iPhone · SwiftUI · rect",
+      "source_object": "objects/0013b0fc-c4ef-5a97-8c2b-8364d1d879df.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "showcase",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "lock",
+      "theme": "dark",
+      "renderMode": "vibrant",
+      "textScale": "normal",
+      "family": "rect"
+    },
+    {
+      "file": "beta22-widget-offline-widget.webp",
+      "title": "«Расписание» · нет соединения",
+      "kind": "widget-render",
+      "platform": "RemoteViews.apply · pixel_6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 945,
+      "height": 473,
+      "sha256": "677743c55e2ba91b9a7b029395455950b6d7effbffb08367addc491e10e692df",
+      "source_sha256": "9067b7b706ae6857c6abe21c4633a735d3ea678ba68cddce5e70030d99b7ed77",
+      "pixel_sha256": "83bdb0064e1c27eb6ffac2ad16b49d02306d37e9bdb42266532b034636fe391b",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "Нет сети · pixel_6 · RemoteViews · 4x2",
+      "source_object": "objects/e4e76792-d831-57f8-b70a-80eb709a63b7.png",
+      "capture_context": "RemoteViews.apply · pixel_6 Emulator",
+      "renderer": "RemoteViews-applied",
+      "fixture": "offline",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "4x2"
+    },
+    {
+      "file": "beta22-widget-large-text.webp",
+      "title": "«Задания» · максимальный тестовый размер текста",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPad Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 316,
+      "height": 316,
+      "sha256": "922aeefe91f36f18e1841499093fe97a8afd90aab07990ef9fd01fac46246741",
+      "source_sha256": "4283f63673da2913252fb788bac45fe8969f065bee0632ad2b2959c40155d19a",
+      "pixel_sha256": "d359a752c99ebad7530fae15d84b809241b17fe273c8fcd1807ab99efc0c4335",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17796569980,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Малый · Текст максимальный · iPad · SwiftUI · small",
+      "source_object": "objects/9271632b-5ab2-5026-9a3a-ed76b637b14d.png",
+      "capture_context": "SwiftUI ImageRenderer · iPad Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "original",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "maximum",
+      "family": "small"
+    },
+    {
+      "file": "beta22-widget-empty-widget.webp",
+      "title": "«Отметки» · пустое состояние",
+      "kind": "widget-render",
+      "platform": "SwiftUI ImageRenderer · iPhone Simulator",
+      "platform_family": "iOS",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 676,
+      "height": 316,
+      "sha256": "007b4f98e8a4e7d54b530f19690d7f1e4fa5ac7efb75c4cc0ce10406328f6788",
+      "source_sha256": "a7c25a5756aab6d79a5702b6678927ebd194ea43b47bd565085a21cff002d54e",
+      "pixel_sha256": "b3564ad03fcaf8244bbc20b30b3560afdaee6ba0ba9ac4ea16940c61a6eae18a",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17794931515,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.swift",
+      "source_harness": "scripts/acceptance/Probe.swift",
+      "penpot_page": 1,
+      "penpot_label": "Расписание: Нет записей · личная проекция независима · iPhone · SwiftUI · medium",
+      "source_object": "objects/b16a48b8-a373-58a6-b080-28af11a1c60a.png",
+      "capture_context": "SwiftUI ImageRenderer · iPhone Simulator",
+      "renderer": "SwiftUI-ImageRenderer",
+      "fixture": "empty",
+      "configuration": {
+        "color": "dark",
+        "illustration": true,
+        "rooms": true,
+        "showTimes": true,
+        "bottomStats": true,
+        "hidePersonal": false,
+        "countBreaks": true,
+        "tomorrowAfter": true
+      },
+      "privacySurface": "home",
+      "theme": "dark",
+      "renderMode": "full",
+      "textScale": "normal",
+      "family": "medium"
+    },
+    {
+      "file": "beta22-widget-bound-host.webp",
+      "title": "Android · виджет внутри AppWidgetHostView",
+      "kind": "widget-render",
+      "platform": "AppWidgetHostView · отладочный хост в эмуляторе Pixel 6",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 887,
+      "height": 415,
+      "sha256": "386e4cddbfa5356fc3d2da6762f48549f37e96fa4e099418677f6afcc32a7748",
+      "source_sha256": "1995a62b2b63c3cae7916c26784d33cbc80a8755c9c5e611854c02442e703b42",
+      "pixel_sha256": "61bc7a9d05eaa8ab856ba9f64a26804f983c112ccca5bcfe21548c64a8e11d40",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/Probe.java",
+      "source_harness": "scripts/acceptance/Probe.java",
+      "penpot_page": 2,
+      "penpot_label": "Системный AppWidgetHost · pixel_6 · Android Emulator · отладочная Activity",
+      "source_object": "objects/fc5102b5-911d-564f-a35f-2b34fcdba6ab.png",
+      "capture_context": "AppWidgetHostView · отладочный хост в эмуляторе Pixel 6",
+      "renderer": "Android debug AppWidgetHost"
+    },
+    {
+      "file": "beta22-widget-settings-native.webp",
+      "title": "«Расписание» · редактор одного виджета на Android",
+      "kind": "widget-render",
+      "platform": "Системная Activity настройки виджета · Pixel 6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "dfb68cea264e58f87727ebf2acdcb3c88541d8a14e97e72f0442f04b2d6d1e7f",
+      "source_sha256": "b6e9b6699458236f7c2e6937ced4015227ac627cb9691f430ca1e3bcaa7b8a18",
+      "pixel_sha256": "19d18ec2aba11a3f4e1311ec7a49af055660b17a587b3640ea58c4bb44faa5b3",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/configure_check.py",
+      "source_harness": "scripts/acceptance/configure_check.py",
+      "penpot_page": 2,
+      "penpot_label": "Настройка · Расписание · pixel_6 · системный редактор экземпляра",
+      "source_object": "objects/40dbf7d2-19c4-57a5-b3e6-fa05e6dfbe05.png",
+      "capture_context": "Системная Activity настройки виджета · Pixel 6 Emulator",
+      "renderer": "AVD-Production-Configure-Activity",
+      "fixture": "showcase-system-clock",
+      "family": "configure",
+      "editorReceipt": {
+        "xmlSHA256": "f4fea7c443682c1b80dc15b01e751a253ea35a6a8d88cb0f2298bf66705419c1",
+        "bounds": {
+          "cancel": [
+            807,
+            139,
+            1038,
+            265
+          ],
+          "save": [
+            42,
+            2169,
+            1038,
+            2316
+          ],
+          "preview": [
+            42,
+            589,
+            1038,
+            1062
+          ]
+        },
+        "imageSHA256": "b6e9b6699458236f7c2e6937ced4015227ac627cb9691f430ca1e3bcaa7b8a18"
+      }
+    },
+    {
+      "file": "beta22-widget-settings-native-maximum.webp",
+      "title": "«Сейчас» · редактор одного виджета при 200% в тёмной теме",
+      "kind": "widget-render",
+      "platform": "Системная Activity настройки виджета · Pixel 6 Emulator",
+      "platform_family": "Android",
+      "version": "v1.1.1-beta.22",
+      "topic": "widgets",
+      "width": 1080,
+      "height": 2400,
+      "sha256": "73ebff320144b2c28fe3aad5ac11623d00ba0380d669c2bdda20276ee740dd2e",
+      "source_sha256": "f0e675341905b7413326a76648a00c5b63ed19d1aabd7f6aa979e1f516b4ea11",
+      "pixel_sha256": "7cb9cceb476e7167e09363a0aa5554060fb3422b140ca234622d1c03dadb8894",
+      "encoding": "webp-lossless",
+      "source_commit": "990d282de5a16786de9e20b4276f3d43665156b7",
+      "source_run": 51650807180,
+      "source_artifact": 17795405782,
+      "source_reference": "https://github.com/eugggeneee/journal/blob/990d282de5a16786de9e20b4276f3d43665156b7/scripts/acceptance/configure_check.py",
+      "source_harness": "scripts/acceptance/configure_check.py",
+      "penpot_page": 2,
+      "penpot_label": "Настройка · Сейчас · 200% · pixel_6 · системный редактор · тёмная",
+      "source_object": "objects/96dde47f-a094-5a89-bd1b-2852bfc2e618.png",
+      "capture_context": "Системная Activity настройки виджета · Pixel 6 Emulator",
+      "renderer": "AVD-Production-Configure-Activity",
+      "fixture": "showcase-system-clock",
+      "theme": "dark",
+      "textScale": "maximum",
+      "family": "configure",
+      "editorReceipt": {
+        "sha256": "f0e675341905b7413326a76648a00c5b63ed19d1aabd7f6aa979e1f516b4ea11",
+        "pixels": [
+          1080,
+          2400
+        ],
+        "xmlSHA256": "26273fded6372b53bfb5c548792d7c39f684c0bdc6cfeccfccad2ebe6971cbd9",
+        "bounds": {
+          "cancel": [
+            735,
+            139,
+            1038,
+            265
+          ],
+          "save": [
+            42,
+            2161,
+            1038,
+            2316
+          ],
+          "preview": [
+            42,
+            810,
+            1038,
+            1283
+          ]
+        },
+        "fontScale": 2.0,
+        "appearance": "dark",
+        "kind": "now",
+        "renderer": "AVD-Production-Configure-Activity",
+        "verification": "Exact Android acceptance recipe + actual UIAutomator geometry; sealed source artifact"
+      }
+    },
     {
       "file": "beta19-pixel6-today.webp",
       "platform": "Android RemoteViews · Pixel 6 Emulator",
@@ -1989,7 +4134,16 @@
       "penpot_page": 35,
       "penpot_label": "v1.1.1-beta.19 · Phone · fixture-day-2-320-true.png",
       "source_artifact": 17420357293,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 35,
+        "printedPageTitle": "35  Сегодня · варианты",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/eefff004-06bb-54da-b4da-0e22164db7f3.json",
+        "newZeroBasedIndex": 49,
+        "newOneBasedNumber": 50
+      }
     },
     {
       "file": "beta19-pixel-tablet-timer.webp",
@@ -2011,7 +4165,16 @@
       "penpot_page": 31,
       "penpot_label": "v1.1.1-beta.19 · Tablet · fixture-countdown-7-400-false.png",
       "source_artifact": 17418088114,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 31,
+        "printedPageTitle": "31  Pixel Tablet · RemoteViews",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/cc2c4265-0180-578c-bdc8-cf7935147f77.json",
+        "newZeroBasedIndex": 45,
+        "newOneBasedNumber": 46
+      }
     },
     {
       "file": "beta19-ipad-today.webp",
@@ -2033,7 +4196,16 @@
       "penpot_page": 35,
       "penpot_label": "v1.1.1-beta.19 · iPad · large-day-2-false.png",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 35,
+        "printedPageTitle": "35  Сегодня · варианты",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/eefff004-06bb-54da-b4da-0e22164db7f3.json",
+        "newZeroBasedIndex": 49,
+        "newOneBasedNumber": 50
+      }
     },
     {
       "file": "beta19-iphone-timer.webp",
@@ -2055,7 +4227,16 @@
       "penpot_page": 28,
       "penpot_label": "v1.1.1-beta.19 · iPhone · medium-countdown-7-true.png",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 28,
+        "printedPageTitle": "28  iPhone · SwiftUI",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/1c9f093b-1d0b-511e-9227-a89049fac8a4.json",
+        "newZeroBasedIndex": 42,
+        "newOneBasedNumber": 43
+      }
     },
     {
       "file": "beta19-iphone-tomorrow-empty.webp",
@@ -2078,7 +4259,16 @@
       "penpot_page": 36,
       "penpot_label": "v1.1.1-beta.19 · iPhone · medium-tomorrow-0-false.png",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 36,
+        "printedPageTitle": "36  Завтра · варианты",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/23d13fa5-d170-5424-b163-d22e007f4ee3.json",
+        "newZeroBasedIndex": 50,
+        "newOneBasedNumber": 51
+      }
     },
     {
       "file": "beta19-iphone-lock-timer.webp",
@@ -2101,7 +4291,16 @@
       "penpot_page": 28,
       "penpot_label": "v1.1.1-beta.19 · iPhone · rect-countdown-7-false.png",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 28,
+        "printedPageTitle": "28  iPhone · SwiftUI",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/1c9f093b-1d0b-511e-9227-a89049fac8a4.json",
+        "newZeroBasedIndex": 42,
+        "newOneBasedNumber": 43
+      }
     },
     {
       "file": "beta19-pixel6-tasks.webp",
@@ -2124,7 +4323,16 @@
       "penpot_page": 30,
       "penpot_label": "v1.1.1-beta.19 · Phone · fixture-tasks-7-400-false.png",
       "source_artifact": 17420357293,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 30,
+        "printedPageTitle": "30  Pixel 6 · RemoteViews",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e37b2907-7fd8-5a10-8285-858766c7cf12.json",
+        "newZeroBasedIndex": 44,
+        "newOneBasedNumber": 45
+      }
     },
     {
       "file": "beta19-pixel6-tomorrow.webp",
@@ -2147,7 +4355,16 @@
       "penpot_page": 30,
       "penpot_label": "v1.1.1-beta.19 · Phone · fixture-tomorrow-7-400-false.png",
       "source_artifact": 17420357293,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 30,
+        "printedPageTitle": "30  Pixel 6 · RemoteViews",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e37b2907-7fd8-5a10-8285-858766c7cf12.json",
+        "newZeroBasedIndex": 44,
+        "newOneBasedNumber": 45
+      }
     },
     {
       "file": "beta19-iphone-lock-timer-circle.webp",
@@ -2169,7 +4386,16 @@
       "height": 144,
       "sha256": "225db17def3627e86f20f9ac8c73c11b0495565eed3ed89b255b8afddcb5659b",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 28,
+        "printedPageTitle": "28  iPhone · SwiftUI",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/1c9f093b-1d0b-511e-9227-a89049fac8a4.json",
+        "newZeroBasedIndex": 42,
+        "newOneBasedNumber": 43
+      }
     },
     {
       "file": "beta19-iphone-lock-timer-inline.webp",
@@ -2191,7 +4417,16 @@
       "height": 52,
       "sha256": "b35bbb0cec8c364e88de1915a0e5bb148eeeeb57234cd57b6a686bccaed54c5d",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 28,
+        "printedPageTitle": "28  iPhone · SwiftUI",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/1c9f093b-1d0b-511e-9227-a89049fac8a4.json",
+        "newZeroBasedIndex": 42,
+        "newOneBasedNumber": 43
+      }
     },
     {
       "file": "beta19-iphone-tasks-large-dark.webp",
@@ -2213,7 +4448,16 @@
       "height": 708,
       "sha256": "55a392fd0fa16e7676523bc09956bfd73d494c5fb265dc5e6a8590af89004719",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 28,
+        "printedPageTitle": "28  iPhone · SwiftUI",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/1c9f093b-1d0b-511e-9227-a89049fac8a4.json",
+        "newZeroBasedIndex": 42,
+        "newOneBasedNumber": 43
+      }
     },
     {
       "file": "beta19-ipad-today-xl.webp",
@@ -2235,7 +4479,16 @@
       "height": 676,
       "sha256": "8c764957214f8ed7c494da922e1c8726daf18d03136d0dee00a60a1fbf73bbbb",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 29,
+        "printedPageTitle": "29  iPad · SwiftUI",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/71f01691-107e-598f-ab12-5186cca45f3e.json",
+        "newZeroBasedIndex": 43,
+        "newOneBasedNumber": 44
+      }
     },
     {
       "file": "beta19-ipad-tomorrow-dark.webp",
@@ -2257,7 +4510,16 @@
       "height": 316,
       "sha256": "e2558e9ca12bbf108e9b99c61fe3f3530ddb01f6fb7faca4fca3f64e6278205e",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 29,
+        "printedPageTitle": "29  iPad · SwiftUI",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/71f01691-107e-598f-ab12-5186cca45f3e.json",
+        "newZeroBasedIndex": 43,
+        "newOneBasedNumber": 44
+      }
     },
     {
       "file": "beta19-pixel6-timer-dark.webp",
@@ -2279,7 +4541,16 @@
       "height": 420,
       "sha256": "2a4da067fd7d91ee5de4bf32ec4509cd0845a71c5414a14526e4404d6e8ee691",
       "source_artifact": 17420357293,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 30,
+        "printedPageTitle": "30  Pixel 6 · RemoteViews",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/e37b2907-7fd8-5a10-8285-858766c7cf12.json",
+        "newZeroBasedIndex": 44,
+        "newOneBasedNumber": 45
+      }
     },
     {
       "file": "beta19-pixel-tablet-tasks.webp",
@@ -2301,7 +4572,16 @@
       "height": 600,
       "sha256": "44ad6a48bee6689dc65a117293b5efadb2e0bcb67403b45500ac3f858b165c02",
       "source_artifact": 17418088114,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 31,
+        "printedPageTitle": "31  Pixel Tablet · RemoteViews",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/cc2c4265-0180-578c-bdc8-cf7935147f77.json",
+        "newZeroBasedIndex": 45,
+        "newOneBasedNumber": 46
+      }
     },
     {
       "file": "beta19-pixel6-day-offline.webp",
@@ -2323,7 +4603,16 @@
       "height": 420,
       "sha256": "42da5f980fcde620ac66be102b58aa47a42314f36c229b266f85a7ea21b4cdc9",
       "source_artifact": 17420357293,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 35,
+        "printedPageTitle": "35  Сегодня · варианты",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/eefff004-06bb-54da-b4da-0e22164db7f3.json",
+        "newZeroBasedIndex": 49,
+        "newOneBasedNumber": 50
+      }
     },
     {
       "file": "beta19-iphone-tasks-empty.webp",
@@ -2345,7 +4634,16 @@
       "height": 316,
       "sha256": "e2c987d1cf4d8a126d1ec10be8609dd7c162cfcc9bc4a4b9317869bb0094b6a9",
       "source_artifact": 17417877518,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 38,
+        "printedPageTitle": "38  Задания · варианты",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/a24c6721-cdac-5692-ad88-c1e01c7ddc84.json",
+        "newZeroBasedIndex": 52,
+        "newOneBasedNumber": 53
+      }
     },
     {
       "file": "beta19-pixel-tablet-tasks-empty.webp",
@@ -2367,7 +4665,16 @@
       "height": 600,
       "sha256": "e9ad0d66f9e71d4d4edd9c8561b9226117e372474bec09d098be251829d0d7a1",
       "source_artifact": 17418088114,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 38,
+        "printedPageTitle": "38  Задания · варианты",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/a24c6721-cdac-5692-ad88-c1e01c7ddc84.json",
+        "newZeroBasedIndex": 52,
+        "newOneBasedNumber": 53
+      }
     },
     {
       "file": "beta19-pixel6-widget-launcher.webp",
@@ -2389,7 +4696,16 @@
       "height": 2400,
       "sha256": "5793839a395ba0bda9f9974e55d7c8133300d55171b5ee9ad4a27dca23a6bfd3",
       "source_artifact": 17420357293,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 33,
+        "printedPageTitle": "33  Android · системный хост AVD",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/6ae82b09-563f-5d94-a1aa-45ed935f4db1.json",
+        "newZeroBasedIndex": 47,
+        "newOneBasedNumber": 48
+      }
     },
     {
       "file": "beta19-pixel-tablet-widget-launcher.webp",
@@ -2411,15 +4727,30 @@
       "height": 1600,
       "sha256": "16ab73b0113228815ad98117cb4de2e6d2fb18e5036165259f86609435a8e180",
       "source_artifact": 17418088114,
-      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92"
+      "source_commit": "dcd5623c5aa346647aa8ed1b276cbf74937cba92",
+      "archive_reference": {
+        "baseFile": "Journal-1.1.1-beta.20.penpot",
+        "baseSHA256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+        "originalIndex": 33,
+        "printedPageTitle": "33  Android · системный хост AVD",
+        "pageRecord": "files/9218f903-42e9-5ccc-8579-332c4781211d/pages/6ae82b09-563f-5d94-a1aa-45ed935f4db1.json",
+        "newZeroBasedIndex": 47,
+        "newOneBasedNumber": 48
+      }
     }
   ],
-  "penpot_atlas_sha256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52",
+  "penpot_atlas_sha256": "3fc10d4d19bdc01651044dd630d438d23636a8dbcaa98f1bd28627814041e48a",
   "pixel_hash_format": "Decoded RGBA8 bytes, row-major, top-left origin",
   "previous_atlas": {
-    "file": "Journal-1.1.1-beta.19.penpot",
-    "sha256": "0eb25fcc24d70623bb892b744ce1940746fdcfa26012d9a6f8d527d4df147509",
-    "published_commit": "de3665f98cf4cafa410a12512d201c73fb21befb"
+    "file": "Journal-1.1.1-beta.20.penpot",
+    "sha256": "a9b95df3dab8cc63b9d324523b1f444f43188835949b091648a1d75b537b3b52"
   },
-  "penpot_atlas_app_version": "v1.1.1-beta.20"
+  "penpot_atlas_app_version": "v1.1.1-beta.22",
+  "atlas_history": [
+    {
+      "file": "Journal-1.1.1-beta.19.penpot",
+      "sha256": "0eb25fcc24d70623bb892b744ce1940746fdcfa26012d9a6f8d527d4df147509",
+      "published_commit": "de3665f98cf4cafa410a12512d201c73fb21befb"
+    }
+  ]
 }

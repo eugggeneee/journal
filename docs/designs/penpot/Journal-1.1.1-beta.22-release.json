@@ -1,0 +1,24 @@
+{
+  "schema": "journal-published-release-v1",
+  "tag": "v1.1.1-beta.22",
+  "sourceRevision": "990d282de5a16786de9e20b4276f3d43665156b7",
+  "releaseId": 496567131,
+  "publishedAt": "2026-12-24T20:13:33Z",
+  "releaseURL": "https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.22",
+  "releaseRunId": 51654869374,
+  "releaseRunURL": "https://github.com/eugggeneee/journal/actions/runs/51654869374",
+  "nativeBuildNumber": 102,
+  "nativeBuildNumberSource": "Verified successful Release workflow run_number; both builds use --build-number from github.run_number in the exact source.",
+  "assets": [
+    {
+      "name": "Journal-v1.1.1-beta.22-android.apk",
+      "size": 67315606,
+      "digest": "sha256:95334a1682e201a1567b3afe91af8134750bef872dc922e097b848c70f49570d"
+    },
+    {
+      "name": "Journal-v1.1.1-beta.22-ios.ipa",
+      "size": 110424463,
+      "digest": "sha256:4dbffe1e03a1a4444be14faf7f168ffb79c578101b5a98aea82941822cdcbcde"
+    }
+  ]
+}

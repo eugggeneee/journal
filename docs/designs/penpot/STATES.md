@@ -1,6 +1,10 @@
-# Состояния Journal · 1.1.1-beta.20
+# Состояния Journal · 1.1.1-beta.22
 
-[Описание экспорта](README.md) · [Текущий прогон Flutter](https://github.com/eugggeneee/journal/actions/runs/50983054565) · [Съёмка приложения beta.18](https://github.com/eugggeneee/journal/actions/runs/50744762468) · [Виджеты beta.19](https://github.com/eugggeneee/journal/actions/runs/50753959248) · [Реестр экранов](../../../scripts/screenshots/app_route_catalog.json)
+## 01–14 · 1.1.1-beta.22
+
+[Перечень всех текущих фреймов, источников и переходов старых страниц](Journal-1.1.1-beta.22-captures.json). 01–02 — iOS/Android виджеты; 03–08 — шесть разделов iOS; 09–14 — те же шесть разделов Android. Вложенные группы перечисляют размеры, варианты изображения и состояние. Ниже — каталог исторических страниц с их прежними номерами.
+
+[Описание экспорта](README.md) · [Прогон Flutter для beta.20](https://github.com/eugggeneee/journal/actions/runs/50983054565) · [Съёмка приложения beta.18](https://github.com/eugggeneee/journal/actions/runs/50744762468) · [Виджеты beta.19](https://github.com/eugggeneee/journal/actions/runs/50753959248) · [Реестр экранов](../../../scripts/screenshots/app_route_catalog.json)
 
 Страницы 28–38 обновлены по нативным кадрам виджетов beta.19; на странице 34 обновлены редактируемые компоненты.
 
