@@ -49,6 +49,12 @@ struct JournalProbeApp: App {
                     includePauses:c.options.countBreaks,showTomorrow:c.options.tomorrowAfter)
                 let safeOnly=(c.locked && c.family != "standby") || opt.hidePersonal
                 let entry=JournalWidgetEntry.projected(date:date,kind:board,options:opt,home:safeOnly ? nil:set.home,lock:set.lock,canRefresh:!safeOnly)
+                if let expected=c.expectedReading,entry.card.reading != expected {
+                    throw Failure(why:"wrong production countdown "+c.id+": "+entry.card.reading+"; expected "+expected)
+                }
+                if let cached=c.expectedCache,entry.card.eyebrow.hasSuffix(" · Из кэша") != cached {
+                    throw Failure(why:"wrong production cache state "+c.id+": "+entry.card.eyebrow)
+                }
                 let rendering:WidgetRenderingMode = c.mode=="vibrant" ? .vibrant : c.mode=="accented" ? .accented:.fullColor
                 let scale:DynamicTypeSize=c.textScale=="maximum" ? .accessibility5:c.textScale=="large" ? .accessibility1:.large
                 let picture=JournalWidgetProbeView(entry:entry,family:family,mode:rendering,showsBackground:!c.locked)
@@ -60,7 +66,9 @@ struct JournalProbeApp: App {
                 guard let image=renderer.uiImage,let png=image.pngData(),
                       Int(image.size.width.rounded())==c.width,Int(image.size.height.rounded())==c.height else {throw Failure(why:"invalid render "+c.id)}
                 try png.write(to:docs.appendingPathComponent(name),options:.atomic);results.append(ResultLine(id:c.id,kind:c.kind,png:name,
-                    width:c.width,height:c.height,renderer:"SwiftUI-ImageRenderer",family:c.family,locked:c.locked))
+                    width:c.width,height:c.height,renderer:"SwiftUI-ImageRenderer",family:c.family,locked:c.locked,
+                    actualReading:c.expectedReading == nil ? nil:entry.card.reading,
+                    actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша")))
                 }
                 if showcase || ix%8==0 {
                     try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
@@ -73,7 +81,10 @@ struct JournalProbeApp: App {
     }
 }
 private struct Failure:Error {let why:String}
-private struct ResultLine:Codable {let id,kind,png:String;let width,height:Int;let renderer,family:String;let locked:Bool}
+private struct ResultLine:Codable {
+    let id,kind,png:String;let width,height:Int;let renderer,family:String;let locked:Bool
+    let actualReading:String?, actualCache:Bool?
+}
 private struct Suite:Decodable {
     let studyDate:String, sets:[String:Pair],plans:[String:[Case]]
     let railDays:[String:JournalBoardData.Day],railCases:[Rail]
@@ -85,7 +96,9 @@ private struct Suite:Decodable {
     struct Case:Decodable {
         let id,kind,family,caseName,theme,textScale,mode:String
         let minute,width,height:Int;let options:Options;let locked:Bool
-        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked;case caseName="case"}
+        // Optional additions keep existing fixtures and the Android contract unchanged.
+        let expectedReading:String?, expectedCache:Bool?
+        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache;case caseName="case"}
     }
     struct Options:Decodable {let color:String;let illustration,rooms,showTimes,bottomStats,hidePersonal,countBreaks,tomorrowAfter:Bool}
 }

@@ -19,6 +19,15 @@ PRIVATE_DAY='2026-12-23'
 MINUTES=(('before',480),('lesson',529),('inset',549),('gap',605),('lunch',724),('after',951))
 BELLS=[(500,595),(615,710),(740,835),(850,945),(955,1020),(1030,1090),(1100,1160)]
 MS=60_000
+# Apple-only typography boundaries. Real timeline projections are still rendered
+# by production SwiftUI: these are independent expectations, not drawn digits.
+APPLE_TIMER_BOUNDARIES=(
+    ('1',544,'1','showcase'),('2',543,'2','showcase'),
+    ('3',542,'3','showcase'),('9',536,'9','showcase'),
+    ('10',535,'10','showcase'),('35',510,'35','showcase'),
+    ('59',441,'59','showcase'),('60',440,'60','showcase'),
+    ('1h01',439,'1:01','showcase'),('2h00',380,'2:00','showcase'),
+    ('10h00',120,'10:00','lateClass'))
 def load_variants():
     p=ROOT/'test/fixtures/widgets/v2'
     base={k:json.loads((p/(k+'.json')).read_text()) for k in ('home','lock')}
@@ -31,7 +40,17 @@ def load_variants():
         mark['subject']=subject
     for absence,subject in zip(personalized['absences']['latest'],('Математика','Деловые коммуникации')):
         absence['subject']=subject
-    sets={'original':base,'showcase':showcase}
+    # A legitimate late-start fixture exercises two-digit hours. Ordinary
+    # lesson times and existing fixtures are untouched.
+    late=copy.deepcopy(showcase)
+    for projection in late.values():
+        day=projection['days'][PRIVATE_DAY]
+        slot=day['slots'][0]
+        slot.update(startMs=day['startMs']+720*MS,endMs=day['startMs']+815*MS,
+                    breakStartMs=day['startMs']+765*MS,breakEndMs=day['startMs']+775*MS)
+        slot.pop('changed',None);day.pop('changes',None)
+        day['slots']=[slot]
+    sets={'original':base,'showcase':showcase,'lateClass':late}
     for st in ('noGroup','empty','notPublished','offline','error','unknown'):
         f=copy.deepcopy(base)
         for t in f.values():
@@ -104,6 +123,33 @@ def manifest(device):
             allcases.append(row(f'now-daybar-{cnt}-{active}','now','medium' if ios else '4x2',f'n{cnt}',t))
     for phase,m in MINUTES:
         allcases.append(row(f'now-phase-{phase}','now','large' if ios else '4x4','n4',m))
+    if ios:
+        # Keep the original plans intact. Actual per-family accessibility
+        # rendering must not be inferred from just systemSmall.
+        supported={c['family'] for c in allcases}
+        for k in KINDS:
+            for fam in IOS:
+                if fam not in supported or fam=='small':continue
+                allcases.append(row(f'{k}-{fam}-text-maximum',k,fam,scale='maximum'))
+            # Same genuine long content at normal type size. Do not silently
+            # replace the source title with the shorter gallery fixture.
+            allcases.append(row(f'{k}-medium-long-copy',k,'medium'))
+        for family in ('small','medium'):
+            for tag,minute,number,case in APPLE_TIMER_BOUNDARIES:
+                check=row(f'now-{family}-timer-{tag}','now',family,case,minute)
+                check['expectedReading']=number
+                allcases.append(check)
+                if tag in ('60','1h01','10h00'):
+                    large=row(f'now-{family}-timer-{tag}-maximum','now',family,case,minute,scale='maximum')
+                    large['expectedReading']=number
+                    allcases.append(large)
+        # Freshness threshold of the real fixture, whose verifiedAt is 10:30
+        # Minsk (minute 630). Both sides render the same actual date.
+        for k in ('now','schedule'):
+            for tag,minute,cached in (('fresh',649,False),('stale',650,True)):
+                check=row(f'{k}-medium-cache-{tag}',k,'medium','showcase',minute)
+                check['expectedCache']=cached
+                allcases.append(check)
     assert len({c['id'] for c in allcases})==len(allcases)
     return allcases
 def bundle():

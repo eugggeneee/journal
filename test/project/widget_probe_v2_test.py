@@ -33,6 +33,76 @@ class WidgetProbeV2Tests(unittest.TestCase):
                 self.assertEqual(any(r['family']=='xlPad' for r in rows),device=='iPad')
                 self.assertEqual(any(r['family']=='standby' for r in rows),device=='iPhone')
                 self.assertEqual(any(r['family']=='xlPortrait' for r in rows),device in ('iPad','iPhone'))
+    def test_all_supported_apple_families_have_native_maximum_type_cases(self):
+        for profile in ('iPhone','iPad'):
+            plan=cases_v2.manifest(profile)
+            supported=set(cases_v2.IOS)-({'xlPad'} if profile=='iPhone' else {'standby'})
+            matrix=[c for c in plan if c['id'].endswith('text-maximum')]
+            self.assertEqual(len(matrix),len(cases_v2.KINDS)*len(supported))
+            self.assertEqual({(c['kind'],c['family']) for c in matrix},
+                             {(k,f) for k in cases_v2.KINDS for f in supported})
+            for c in matrix:
+                self.assertEqual(c['textScale'],'maximum')
+                self.assertEqual(c['case'],'original')
+                self.assertEqual(c['options'],cases_v2.DEFAULT)
+                self.assertEqual((c['width'],c['height']),cases_v2.IOS[c['family']])
+                self.assertEqual(c['locked'],c['family'] in ('circle','rect','inline','standby'))
+            for kind in cases_v2.KINDS:
+                copy_case=next(c for c in plan if c['id']==kind+'-medium-long-copy')
+                self.assertEqual((copy_case['case'],copy_case['textScale']),('original','normal'))
+    def test_apple_countdown_and_cache_boundaries_are_truthful(self):
+        sets=cases_v2.load_variants()
+        for profile in ('iPhone','iPad'):
+            plan=cases_v2.manifest(profile)
+            ordinary=[c for c in plan if 'expectedReading' in c and c['textScale']=='normal']
+            self.assertEqual({(c['family'],c['expectedReading']) for c in ordinary},
+                             {(f,v) for f in ('small','medium') for v in ('1','2','3','9','10','35','59','60','1:01','2:00','10:00')})
+            self.assertEqual(len(ordinary),22)
+            self.assertEqual({(c['family'],c['expectedReading']) for c in plan
+                               if 'expectedReading' in c and c['textScale']=='maximum'},
+                             {(f,v) for f in ('small','medium') for v in ('60','1:01','10:00')})
+            for c in (c for c in plan if 'expectedReading' in c):
+                day=sets[c['case']]['home']['days'][cases_v2.PRIVATE_DAY]
+                stamp=day['startMs']+c['minute']*cases_v2.MS
+                slot=day['slots'][0]
+                # Independent distance to known first slot or its break.
+                self.assertLess(stamp,slot['breakStartMs'])
+                end=slot['startMs'] if stamp<slot['startMs'] else slot['breakStartMs']
+                delta=(end-stamp)//cases_v2.MS
+                required=c['expectedReading']
+                if ':' in required:
+                    h,m=map(int,required.split(':'))
+                    self.assertGreater(delta,60)
+                    self.assertEqual((h,m),divmod(delta,60))
+                else:
+                    self.assertLessEqual(delta,60)
+                    self.assertEqual(int(required),delta)
+                self.assertEqual(c['options'],cases_v2.DEFAULT)
+            freshness=[c for c in plan if 'expectedCache' in c]
+            self.assertEqual({(c['kind'],c['expectedCache']) for c in freshness},
+                             {(k,b) for k in ('now','schedule') for b in (True,False)})
+            for c in freshness:
+                day=sets[c['case']]['home']['days'][cases_v2.PRIVATE_DAY]
+                age=day['startMs']+c['minute']*cases_v2.MS-day['verifiedAtMs']
+                self.assertEqual(c['expectedCache'],age>=20*cases_v2.MS)
+        for profile in ('pixel_6','pixel_tablet'):
+            self.assertEqual(len(cases_v2.manifest(profile)),315)
+            self.assertFalse(any('expectedReading' in c or 'expectedCache' in c
+                                 for c in cases_v2.manifest(profile)))
+    def test_native_boundaries_require_exact_values_not_missing_or_coerced(self):
+        for case,passing,invalid in [
+            ({'id':'timer','expectedReading':'10:00'},{'actualReading':'10:00'},
+             ({},{'actualReading':'10:0'},{'actualReading':10})),
+            ({'id':'cached','expectedCache':True},{'actualCache':True},
+             ({},{'actualCache':False},{'actualCache':1})),
+            ({'id':'fresh','expectedCache':False},{'actualCache':False},
+             ({},{'actualCache':True},{'actualCache':0}))]:
+            self.assertEqual(verify.boundary_proof(case,passing),
+                             {k:v for k,v in case.items() if k!='id'})
+            for row in invalid:
+                with self.assertRaisesRegex(ValueError,'missing or wrong native'):
+                    verify.boundary_proof(case,row)
+        self.assertEqual(verify.boundary_proof({'id':'unmodified'},{}),{})
     def test_true_input_and_protected_twins(self):
         sets=cases_v2.load_variants()
         for scope in ('home','lock'):

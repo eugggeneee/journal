@@ -62,6 +62,29 @@ struct JournalWidgetFace: View {
         }.frame(maxHeight:CGFloat(lines)*(size+4)*(accessible ? 1.65:1),alignment:.topLeading)
          .accessibilityLabel(title)
     }
+    // Keep an actual cached/refresh status visible beside the date. On a
+    // medium widget a shorter *date* is enough; never abbreviate the status.
+    private func mediumEyebrow() -> some View {
+        let compactLabel: String = {
+            guard let date=card.refreshID else {return card.eyebrow}
+            let full=JournalContent.dateLabel(date,weekday:true)
+            guard card.eyebrow.hasPrefix(full),let comma=full.firstIndex(of:",") else {return card.eyebrow}
+            return String(full[...comma])+" "+JournalContent.shortDate(date)+String(card.eyebrow.dropFirst(full.count))
+        }()
+        return ViewThatFits(in:.horizontal) {
+            Text(card.eyebrow).fixedSize(horizontal:true,vertical:false)
+            if compactLabel != card.eyebrow {Text(compactLabel).fixedSize(horizontal:true,vertical:false)}
+            Text(compactLabel.replacingOccurrences(of:" · ",with:"\n")).fixedSize(horizontal:false,vertical:true)
+        }.font(journalFont(11,.caption2,.semibold)).multilineTextAlignment(.leading)
+            .foregroundStyle(ink.opacity(0.82)).accessibilityLabel(card.eyebrow)
+    }
+    private func rowTitle(_ title:String,size:CGFloat) -> some View {
+        ViewThatFits(in:.horizontal) {
+            Text(title).font(journalFont(size,.headline,.bold)).fixedSize(horizontal:true,vertical:false)
+            Text(title).font(journalFont(max(10,size-1),.subheadline,.semibold)).fixedSize(horizontal:true,vertical:false)
+            titleText(title,size:size,lines:2)
+        }.multilineTextAlignment(.leading).accessibilityLabel(title)
+    }
     private func badge(_ size:CGFloat) -> some View {
         ZStack {
             JournalRosette().fill(ink).widgetAccentable()
@@ -73,7 +96,11 @@ struct JournalWidgetFace: View {
         HStack(alignment:.top,spacing:6) {
             if !accessible { badge(size) }
             VStack(alignment:.leading,spacing:1) {
-                Text(card.eyebrow).font(journalFont(window ? 11:13,.caption2,.semibold)).foregroundStyle(ink.opacity(0.82))
+                if family == .systemMedium && (entry.kind == .now || entry.kind == .schedule) {
+                    mediumEyebrow()
+                } else {
+                    Text(card.eyebrow).font(journalFont(window ? 11:13,.caption2,.semibold)).foregroundStyle(ink.opacity(0.82))
+                }
                 titleText(card.title,size:window ? 15:18)
             }.frame(maxWidth:.infinity,alignment:.leading)
         }
@@ -95,9 +122,62 @@ struct JournalWidgetFace: View {
             .padding(.horizontal,8).padding(.vertical,4)
             .background((strong && !mono ? ink:ink.opacity(strong ? 0.23:0.13)),in:RoundedRectangle(cornerRadius:10,style:.continuous))
     }
+    // The medium face has only ~157pt in its leading column. The timer's
+    // intrinsic width must be reserved *before* suggesting a place for chips.
+    // These are complete candidate layouts, not a cropped or shrinking digit.
+    private func mediumScheduleLine(_ size:CGFloat) -> some View {
+        HStack(alignment:.lastTextBaseline,spacing:5) {
+            reading(size).fixedSize(horizontal:true,vertical:false).layoutPriority(2)
+            if !card.unit.isEmpty {chip(card.unit,false).fixedSize(horizontal:true,vertical:false)}
+        }.fixedSize(horizontal:true,vertical:false)
+    }
+    private func mediumScheduleHint() -> some View {
+        ViewThatFits(in:.vertical) {
+            Text(card.hint).font(journalFont(11,.caption,.bold)).fixedSize(horizontal:false,vertical:true)
+            Text(card.hint).font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
+            Text("В Journal").font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
+        }.frame(maxHeight:28,alignment:.topLeading)
+            .multilineTextAlignment(.leading).foregroundStyle(mono ? ink:paper)
+            .padding(.horizontal,8).padding(.vertical,4)
+            .background((mono ? ink.opacity(0.23):ink),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+            .accessibilityLabel(card.hint)
+    }
+    private func mediumScheduleStack(_ size:CGFloat) -> some View {
+        VStack(alignment:.leading,spacing:2) {
+            if !card.reading.isEmpty {
+                ViewThatFits(in:.horizontal) {
+                    mediumScheduleLine(size)
+                    mediumScheduleLine(max(32,size-5))
+                    VStack(alignment:.leading,spacing:0) {
+                        reading(max(32,size-5)).fixedSize(horizontal:true,vertical:false)
+                        if !card.unit.isEmpty {chip(card.unit,false)}
+                    }
+                }
+            }
+            if !card.hint.isEmpty {mediumScheduleHint().frame(maxWidth:.infinity,alignment:.leading)}
+        }.fixedSize(horizontal:false,vertical:true)
+    }
+    private func mediumScheduleReadout() -> some View {
+        let size:CGFloat=card.reading.count>=4 ? 38:43
+        return ViewThatFits(in:.vertical) {
+            mediumScheduleStack(size)
+            mediumScheduleStack(size-4)
+            // A two-column arrangement remains useful in an especially short
+            // vertical proposal. Its digits still have an intrinsic width.
+            HStack(alignment:.bottom,spacing:4) {
+                if !card.reading.isEmpty {reading(max(32,size-4)).fixedSize(horizontal:true,vertical:false).layoutPriority(2)}
+                VStack(alignment:.leading,spacing:2) {
+                    if !card.unit.isEmpty {chip(card.unit,false)}
+                    if !card.hint.isEmpty {mediumScheduleHint()}
+                }.frame(maxWidth:.infinity,alignment:.leading)
+            }
+        }
+    }
     private func numberBlock(wide:Bool) -> some View {
         Group {
-            if wide && !accessible {
+            if family == .systemMedium && !accessible && (entry.kind == .now || entry.kind == .schedule) {
+                mediumScheduleReadout()
+            } else if wide && !accessible {
                 HStack(alignment:.bottom,spacing:6) {
                     reading(window ? (card.reading.count>=4 ? 42:54):65)
                     VStack(alignment:.leading,spacing:3) {
@@ -139,12 +219,18 @@ struct JournalWidgetFace: View {
         }
     }
     private func rowLabel(_ row:JournalLine,fg:Color) -> some View {
-        HStack(spacing:5) {
+        let parts = family == .systemMedium && entry.kind == .absences
+            ? row.label.components(separatedBy:" · ") : [row.label]
+        return HStack(spacing:5) {
             VStack(alignment:.leading,spacing:1) {
-                Text(row.label).font(journalFont(window ? 11:12,.caption,.semibold)).monospacedDigit()
+                Text(parts.first ?? row.label).font(journalFont(window ? 11:12,.caption,.semibold)).monospacedDigit()
+                if parts.count==2 {Text(parts[1]).font(journalFont(10,.caption2,.regular)).foregroundStyle(fg.opacity(0.80)).monospacedDigit()}
                 if let aux=row.auxiliary {Text(aux).font(journalFont(window ? 10:11,.caption2,.regular)).foregroundStyle(fg.opacity(0.80))}
             }.fixedSize(horizontal:false,vertical:true).frame(minWidth:26,alignment:.leading)
-            if !row.detail.isEmpty { titleText(row.detail,size:window ? 11:13,lines:2) }
+            if !row.detail.isEmpty {
+                if family == .systemMedium {rowTitle(row.detail,size:11)}
+                else {titleText(row.detail,size:window ? 11:13,lines:2)}
+            }
         }.padding(.horizontal,7).padding(.vertical,3).frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
     }
     @ViewBuilder private var rail:some View {
@@ -177,8 +263,8 @@ struct JournalWidgetFace: View {
     @ViewBuilder private var changes:some View {
         if let key=card.changesLink,let url=JournalWidgetRoute.url(key),!safe {
             Link(destination:url) {
-                Label(JournalRussian.count(card.changeCount,"изменение","изменения","изменений"),systemImage:"arrow.triangle.2.circlepath")
-                    .font(journalFont(11,.caption,.bold)).padding(.horizontal,7).padding(.vertical,4)
+                Label(family == .systemMedium ? String(card.changeCount) : JournalRussian.count(card.changeCount,"изменение","изменения","изменений"),systemImage:"arrow.triangle.2.circlepath")
+                    .font(journalFont(11,.caption,.bold)).fixedSize(horizontal:family == .systemMedium,vertical:false).padding(.horizontal,7).padding(.vertical,4)
                     .background(ink.opacity(0.13),in:Capsule())
             }.accessibilityLabel("Изменения расписания: \(card.changeCount)")
         }

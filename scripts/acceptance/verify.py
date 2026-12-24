@@ -56,6 +56,17 @@ def bound_host_proof(folder):
                 childSha256=hashlib.sha256((folder/'bound-child.png').read_bytes()).hexdigest(),
                 hostSha256=hashlib.sha256((folder/'bound-host.png').read_bytes()).hexdigest())
 
+def boundary_proof(case,row):
+    """The native probe must report the projected value, not just draw a PNG."""
+    verified={}
+    for expected,actual in [('expectedReading','actualReading'),('expectedCache','actualCache')]:
+        if expected in case:
+            value=row.get(actual)
+            if type(value) is not type(case[expected]) or value!=case[expected]:
+                raise ValueError('missing or wrong native '+actual+' for '+case['id'])
+            verified[expected]=value
+    return verified
+
 def verify(folder,revision):
     plans={row['id']:row for row in manifest(folder.name)}
     is_apple=folder.name in ('iPad','iPhone')
@@ -81,6 +92,7 @@ def verify(folder,revision):
             digest=hashlib.sha256((folder/name).read_bytes()).hexdigest()
             hash_by[case['id']]=digest
             evidence.append(dict(id=case['id'],kind=case['kind'],family=case['family'],fixture=case['case'],settings=case['options'],renderMode=case['mode'],textScale=case['textScale'],pixels=image.size,sha256=digest,renderer=required))
+            evidence[-1].update(boundary_proof(case,row))
             if row.get('fallback'):fallback[case['kind']]+=1
     # Positive-and-negative controls: a non-empty timeline and no-data variant
     # must differ; two public kinds or all palettes cannot be a single fallback.

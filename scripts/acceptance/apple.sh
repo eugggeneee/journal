@@ -21,10 +21,10 @@ case "$phase" in
   limit 45 codesign --force --sign - "$tmp/Probe.app"
   ;;
  truth)
-  limit 150 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
+  limit 300 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
    scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_schedule_truth_v2.swift -o "$tmp/content-truth"
   TZ=America/Los_Angeles limit 120 "$tmp/content-truth" | tee "$diag/apple-truth.txt"
-  limit 150 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
+  limit 240 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
    scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_russian_copy_v2.swift -o "$tmp/russian-copy"
   TZ=America/Los_Angeles limit 90 "$tmp/russian-copy" test/fixtures/widgets/v2/home.json | tee "$diag/russian-copy.txt"
   ;;

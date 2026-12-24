@@ -28,7 +28,7 @@ jobs:
       matrix:
         device: [iPhone, iPad]
     runs-on: xcode-27
-    timeout-minutes: 50
+    timeout-minutes: 75
     env:
       DEVICE: ${{ matrix.device }}
     steps:
@@ -47,6 +47,9 @@ jobs:
       - name: Compile signed production SwiftUI probe
         timeout-minutes: 7
         run: bash scripts/acceptance/apple.sh prepare "$DEVICE"
+      - name: Independent reason, timeline and Russian grammar oracles
+        timeout-minutes: 15
+        run: bash scripts/acceptance/apple.sh truth "$DEVICE"
       - name: Boot and install on one bounded simulator
         timeout-minutes: 12
         run: bash scripts/acceptance/apple.sh boot "$DEVICE"
@@ -59,9 +62,6 @@ jobs:
           name: widget-v2-ios-showcase-${{ matrix.device }}-${{ github.run_id }}
           path: quick/
           if-no-files-found: error
-      - name: Independent reason, timeline and Russian grammar oracles
-        timeout-minutes: 10
-        run: bash scripts/acceptance/apple.sh truth "$DEVICE"
       - name: Render entire native family and state matrix
         timeout-minutes: 13
         run: bash scripts/acceptance/apple.sh full "$DEVICE"
