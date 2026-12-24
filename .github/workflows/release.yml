@@ -34,6 +34,11 @@ on:
           - xcode-27
           - macos-15
           - macos-26-intel
+      dry_run:
+        description: 'Полный прогон с main без записи тега и без публикации'
+        required: false
+        default: false
+        type: boolean
       ios_preflight:
         description: 'Проверить сборку iOS для выбранной ветки без публикации'
         required: false
@@ -44,7 +49,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ inputs.ios_preflight && 'ios-preflight' || 'release' }}-${{ inputs.tag || github.ref_name }}
+  group: ${{ inputs.ios_preflight && 'ios-preflight' || inputs.dry_run && 'release-rehearsal' || 'release' }}-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -66,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          ref: ${{ ((inputs.create_beta || inputs.create_stable || inputs.ios_preflight) && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
+          ref: ${{ ((inputs.create_beta || inputs.create_stable || inputs.ios_preflight || inputs.dry_run) && github.sha) || format('refs/tags/{0}', inputs.tag || github.ref_name) }}
           persist-credentials: false
       - name: Подтвердить происхождение исходников выпуска
         if: ${{ !inputs.ios_preflight }}
@@ -75,6 +80,9 @@ jobs:
         run: |
           set -euo pipefail
           source="$(git rev-parse HEAD)"
+          [[ "$source" == "$GITHUB_SHA" ]] || {
+            echo 'Выберите точный тег в поле branch/tag: provenance должен указывать на собранный коммит.' >&2; exit 1;
+          }
           status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$source...main" --jq .status)"
           if [[ "$status" != ahead && "$status" != identical ]]; then
             echo 'Исходники выпуска должны входить в историю main.' >&2
@@ -87,6 +95,7 @@ jobs:
           CREATE_BETA: ${{ inputs.create_beta || false }}
           CREATE_STABLE: ${{ inputs.create_stable || false }}
           IOS_PREFLIGHT: ${{ inputs.ios_preflight || false }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           set -euo pipefail
           TAG="${INPUT_TAG:-$REF_NAME}"
@@ -98,6 +107,11 @@ jobs:
             CURRENT_VERSION="$(python3 scripts/project/version.py show)"
             [[ "${TAG#v}" == "${CURRENT_VERSION%%+*}" ]] || {
               echo 'Тег проверки iOS должен совпадать с версией приложения.' >&2; exit 1;
+            }
+          fi
+          if [[ "$DRY_RUN" == true ]]; then
+            [[ "$CREATE_BETA" != true && "$CREATE_STABLE" != true && "$IOS_PREFLIGHT" != true && "$GITHUB_REF" == refs/heads/main ]] || {
+              echo 'Полный пробный прогон выполняется с main, без создания тега.' >&2; exit 1;
             }
           fi
           CREATE_TAG=false
@@ -139,45 +153,80 @@ jobs:
           echo "android_version=$NUMERIC" >> "$GITHUB_OUTPUT"
           echo "ios_version=$NUMERIC" >> "$GITHUB_OUTPUT"
 
-  test:
-    name: Анализ и тесты (${{ matrix.group }})
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [0, 1]
+  receipts:
+    name: Найти доказательства проверки точного коммита
     needs: meta
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      ci: ${{ steps.proof.outputs.ci }}
+      native: ${{ steps.proof.outputs.native }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.meta.outputs.sha }}
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version-file: .fvmrc
-          channel: stable
-          cache: true
-      - run: python3 scripts/project/create_native.py
-      - run: rm -f test/widget_test.dart
-      - run: flutter pub get --enforce-lockfile
-      - if: matrix.group == 0
-        run: flutter analyze
-      - name: Выполнить группу тестов
+          persist-credentials: false
+      - id: proof
+        if: ${{ !inputs.ios_preflight }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.meta.outputs.sha }}
+        run: python3 scripts/release/proof_receipts.py
+
+  ci:
+    needs: receipts
+    if: ${{ needs.receipts.outputs.ci != 'true' }}
+    uses: ./.github/workflows/ci.yml
+
+  native:
+    needs: receipts
+    if: ${{ !inputs.ios_preflight && needs.receipts.outputs.native != 'true' }}
+    uses: ./.github/workflows/widget-probes.yml
+
+  quality:
+    name: Подтвердить обязательные проверки
+    if: ${{ !cancelled() }}
+    needs: [meta, receipts, ci, native]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Не считать пропуск успешной проверкой
+        env:
+          META: ${{ needs.meta.result }}
+          LOOKUP: ${{ needs.receipts.result }}
+          CI_RECEIPT: ${{ needs.receipts.outputs.ci }}
+          CI_RESULT: ${{ needs.ci.result }}
+          NATIVE_RECEIPT: ${{ needs.receipts.outputs.native }}
+          NATIVE_RESULT: ${{ needs.native.result }}
+          IOS_PREFLIGHT: ${{ inputs.ios_preflight || false }}
         run: |
-          if test -f scripts/project/test_groups.py; then
-            python3 scripts/project/test_groups.py "${{ matrix.group }}"
+          set -euo pipefail
+          [[ "$META" == success && "$LOOKUP" == success ]]
+          proved() {
+            [[ "$1" == true && "$2" == skipped ]] || [[ "$1" != true && "$2" == success ]]
+          }
+          proved "$CI_RECEIPT" "$CI_RESULT"
+          if [[ "$IOS_PREFLIGHT" == true ]]; then
+            [[ "$NATIVE_RESULT" == skipped ]]
           else
-            flutter test --no-pub --total-shards=2 --shard-index=${{ matrix.group }}
+            proved "$NATIVE_RECEIPT" "$NATIVE_RESULT"
           fi
 
   android:
     name: Сборка Android
     if: ${{ !inputs.ios_preflight }}
-    needs: [meta, test]
+    needs: meta
     runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.binary.outputs.artifact-id }}
+      sha256: ${{ steps.identity.outputs.sha256 }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.meta.outputs.sha }}
+          persist-credentials: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -189,7 +238,7 @@ jobs:
           cache: true
 
       - name: Платформенные папки (генерируются в CI)
-        run: python3 scripts/project/create_native.py
+        run: python3 scripts/project/create_native.py --platforms android
 
       - name: Манифест Android (интернет, название Journal)
         run: |
@@ -210,10 +259,10 @@ jobs:
 
       - name: Сборка APK
         run: |
-          flutter build apk --release --no-pub \
-            --dart-define=JOURNAL_VERSION="${{ needs.meta.outputs.version }}" \
-            --build-name "${{ needs.meta.outputs.android_version }}" \
-            --build-number "${{ github.run_number }}"
+          python3 scripts/release/build_android.py \
+            --version "${{ needs.meta.outputs.version }}" \
+            --native-version "${{ needs.meta.outputs.android_version }}" \
+            --build-number "$GITHUB_RUN_NUMBER"
 
       - name: Подпись APK
         env:
@@ -269,20 +318,38 @@ jobs:
           fi
           ls -lh dist
 
+      - name: Проверить идентичность установщика
+        id: identity
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          NUMERIC_VERSION: ${{ needs.meta.outputs.android_version }}
+        run: |
+          set -euo pipefail
+          file="dist/Journal-$TAG-android.apk"
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          python3 scripts/release/installer_identity.py "$file" --aapt "$bt/aapt" --version "$NUMERIC_VERSION" --build "$GITHUB_RUN_NUMBER"
+          echo "sha256=$(shasum -a 256 "$file" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        id: binary
         with:
-          name: android
-          path: dist/*
+          name: journal-${{ github.run_id }}-${{ github.run_attempt }}-android
+          path: dist/Journal-${{ needs.meta.outputs.tag }}-android.apk
           if-no-files-found: error
+          compression-level: 0
 
   ios:
     name: Сборка iOS
-    needs: [meta, test]
+    needs: meta
     runs-on: ${{ inputs.ios_runner || 'xcode-27' }}
+    outputs:
+      artifact_id: ${{ steps.binary.outputs.artifact-id }}
+      sha256: ${{ steps.identity.outputs.sha256 }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.meta.outputs.sha }}
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version-file: .fvmrc
@@ -290,7 +357,7 @@ jobs:
           cache: true
 
       - name: Платформенные папки (генерируются в CI)
-        run: python3 scripts/project/create_native.py
+        run: python3 scripts/project/create_native.py --platforms ios
 
       - name: Название Journal на iOS
         run: |
@@ -334,16 +401,62 @@ jobs:
           zip -qry "dist/Journal-${TAG}-ios.ipa" Payload
           ls -lh dist
 
+      - name: Проверить идентичность установщика
+        id: identity
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          NUMERIC_VERSION: ${{ needs.meta.outputs.ios_version }}
+        run: |
+          set -euo pipefail
+          file="dist/Journal-$TAG-ios.ipa"
+          python3 scripts/release/installer_identity.py "$file" --version "$NUMERIC_VERSION" --build "$GITHUB_RUN_NUMBER"
+          echo "sha256=$(shasum -a 256 "$file" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        id: binary
         with:
-          name: ios
-          path: dist/*
+          name: journal-${{ github.run_id }}-${{ github.run_attempt }}-ios
+          path: dist/Journal-${{ needs.meta.outputs.tag }}-ios.ipa
           if-no-files-found: error
+          compression-level: 0
+
+  rehearsal:
+    name: Проверить публикацию без записи
+    needs: [meta, quality, android, ios]
+    if: >-
+      ${{ !cancelled() && !inputs.ios_preflight && inputs.dry_run &&
+          needs.meta.result == 'success' && needs.quality.result == 'success' &&
+          needs.android.result == 'success' && needs.ios.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.meta.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          artifact-ids: ${{ needs.android.outputs.artifact_id }},${{ needs.ios.outputs.artifact_id }}
+          path: dist
+          merge-multiple: true
+      - name: Проверить манифест без сети, релиза или тега
+        env:
+          APK_SHA256: ${{ needs.android.outputs.sha256 }}
+          IPA_SHA256: ${{ needs.ios.outputs.sha256 }}
+        run: |
+          python3 scripts/release/check_transfer.py
+          python3 scripts/release/publish_verified.py --plan >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Публикация релиза
-    if: ${{ !inputs.ios_preflight }}
-    needs: [meta, android, ios]
+    needs: [meta, quality, android, ios]
+    if: >-
+      ${{ !cancelled() && !inputs.ios_preflight && !inputs.dry_run &&
+          needs.meta.result == 'success' && needs.quality.result == 'success' &&
+          needs.android.result == 'success' && needs.ios.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write         # обновить источник AltStore и запустить галерею
@@ -358,17 +471,20 @@ jobs:
         with:
           ref: ${{ needs.meta.outputs.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
+          artifact-ids: ${{ needs.android.outputs.artifact_id }},${{ needs.ios.outputs.artifact_id }}
           path: dist
           merge-multiple: true
 
       - name: Контрольные суммы
+        env:
+          APK_SHA256: ${{ needs.android.outputs.sha256 }}
+          IPA_SHA256: ${{ needs.ios.outputs.sha256 }}
         run: |
-          cd dist
-          sha256sum Journal-*.apk Journal-*.ipa | tee SHA256SUMS.txt
-          ls -lh
+          python3 scripts/release/check_transfer.py
 
       - name: Подпись-аттестация GitHub (provenance)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
@@ -379,7 +495,7 @@ jobs:
 
       - name: Описание релиза
         run: |
-          PREV="$(git tag --sort=-v:refname | grep -vx "$TAG" | head -1 || true)"
+          PREV="$(git tag --merged HEAD --sort=-v:refname | grep -vx "$TAG" | head -1 || true)"
           if [ -f ".github/releases/$TAG.md" ]; then
             # заранее написанный список изменений (docs/RELEASING.md)
             cp ".github/releases/$TAG.md" changes.txt
@@ -407,64 +523,22 @@ jobs:
           CREATE_TAG: ${{ needs.meta.outputs.create_tag }}
           RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: |
-          set -euo pipefail
-          FILES=("dist/Journal-$TAG-android.apk" "dist/Journal-$TAG-ios.ipa")
-          for file in "${FILES[@]}"; do [[ -s "$file" ]]; done
-          REF="refs/tags/$TAG"
-          FLAGS=()
-          if [[ "$TAG" == *-* ]]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
+          python3 scripts/release/publish_verified.py
 
-          remote_tag_sha() {
-            local refs
-            refs="$(git ls-remote --exit-code --tags origin "$REF" "$REF^{}")" || return "$?"
-            awk -v ref="$REF" '
-              $2 == ref { direct = $1 }
-              $2 == ref "^{}" { peeled = $1 }
-              END { if (direct == "") exit 1; print (peeled == "" ? direct : peeled) }
-            ' <<< "$refs"
-          }
-          require_release_sha() {
-            local tag_sha
-            tag_sha="$(remote_tag_sha)" && [[ "$tag_sha" == "$RELEASE_SHA" ]] || {
-              echo 'Публикация остановлена: SHA тега не совпадает с SHA сборки.' >&2
-              return 1
-            }
-          }
-          if [[ "$CREATE_TAG" == true ]]; then
-            if remote_tag_sha >/dev/null; then
-              echo 'Во время сборки появился тег; публикация остановлена.' >&2
-              exit 1
-            else
-              status=$?
-              [[ "$status" == 2 ]] || exit "$status"
-            fi
-            # Не создавать тег заранее: GitHub создаёт его для собранного SHA при публикации.
-            gh release create "$TAG" "${FILES[@]}" \
-              --target "$RELEASE_SHA" --title "Journal $TAG" --notes-file notes.md "${FLAGS[@]}"
-            require_release_sha
-          else
-            require_release_sha
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              echo 'Релиз уже существует. Опубликованные файлы и описание оставлены без изменений.'
-              exit 0
-            fi
-            require_release_sha
-            gh release create "$TAG" "${FILES[@]}" \
-              --title "Journal $TAG" \
-              --notes-file notes.md \
-              --verify-tag \
-              "${FLAGS[@]}"
-            require_release_sha
-          fi
+      - name: Проверить уже запущенные задачи стабильной версии
+        id: followups
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
+        env:
+          PUBLICATION_RESULT: ${{ steps.publication.outputs.result }}
+        run: python3 scripts/release/stable_dispatch.py
 
       - name: Обновить источник AltStore после стабильного релиза
-        if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' && steps.followups.outputs.feed == 'true' && !contains(needs.meta.outputs.tag, '-') }}
         run: gh workflow run altstore-feed.yml --ref main
 
       - name: Собрать галерею стабильного релиза
-        if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' && steps.followups.outputs.gallery == 'true' && !contains(needs.meta.outputs.tag, '-') }}
         id: gallery
-        continue-on-error: true
         env:
           RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: gh workflow run screenshots.yml --ref main -f channel=stable -f release_tag="$TAG" -f source_sha="$RELEASE_SHA"
