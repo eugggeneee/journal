@@ -291,6 +291,9 @@ enum JournalContent {
         let d = data.days[target]
         m.link = board == .now && target == today ? "now" : "schedule/" + target
         m.refreshID=target; m.lastVerified=d?.verifiedAtMs
+        // Even a confirmed day off / unpublished tomorrow must identify
+        // the actual target instead of looking like today's rest card.
+        if target == tomorrow {m.eyebrow="Завтра · "+shortDate(target)}
         if !safe,data.scope=="home",let changes=d?.changes, !changes.isEmpty {
             m.changesLink="changes/"+target; m.changeCount=changes.count
         }
@@ -321,7 +324,7 @@ enum JournalContent {
         }
         m.sensitive = data.scope == "home" && !safe
         if board == .schedule || target == tomorrow {
-            m.eyebrow = dateLabel(target,weekday:true)
+            if target != tomorrow {m.eyebrow = dateLabel(target,weekday:true)}
             m.title = target == tomorrow ? "Расписание на завтра" : "Расписание на сегодня"
             m.reading = String(slots.count); m.numeric=true; m.unit = JournalRussian.plural(slots.count,"пара","пары","пар"); m.badge=String(Int(target.suffix(2)) ?? 0); m.hint = changed.isEmpty ? (slots.first?.startMs.map{ "Начало в "+clock($0) } ?? "Без времени звонков") : JournalRussian.count(changed.count,"изменение","изменения","изменений")
             if d.timingValid,let finish=slots.compactMap(\.endMs).max(){ m.title=JournalRussian.lessons(slots.count)+" до "+clock(finish) }

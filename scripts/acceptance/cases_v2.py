@@ -230,14 +230,18 @@ def manifest(device):
             opts={'bottomStats':wanted},family='large' if ios else '4x4')
     # "Tomorrow after classes" must be exercised after the actual final bell
     # (18:30), not merely while class 1 is active. The next day is explicitly empty.
+    # Both selected days in the frozen showcase were verified more than
+    # twenty minutes before this timestamp. The native cache marker must
+    # remain visible in the model alongside the *actual* selected day.
+    tomorrow_eyebrow='Завтра · 24.12 · Из кэша'
     for wanted in (True,False):
         suffix='on' if wanted else 'off'
         meaning('schedule-tomorrow-'+suffix,'schedule','showcase',
-            dict(title='Выходной',reading='') if wanted else dict(title='3 пары до 18:30',reading='3'),
+            dict(title='Выходной',reading='',eyebrow=tomorrow_eyebrow) if wanted else dict(title='3 пары до 18:30',reading='3',eyebrow='Ср, 23 декабря · Из кэша'),
             dict(title='Занятий нет',reading='') if wanted else dict(title='Занятия на день',reading='3'),
             minute=1120,opts={'tomorrowAfter':wanted})
         meaning('now-tomorrow-'+suffix,'now','showcase',
-            dict(title='Выходной',reading='') if wanted else dict(title='Пары закончились',reading=''),
+            dict(title='Выходной',reading='',eyebrow=tomorrow_eyebrow) if wanted else dict(title='Пары закончились',reading='',eyebrow='Сейчас · Из кэша'),
             dict(title='Пары закончились',reading='',hint='Завтра: занятий нет' if wanted else 'Последняя пара до 18:30'),minute=1120,opts={'tomorrowAfter':wanted})
     if ios:
         # Keep the original plans intact. Actual per-family accessibility

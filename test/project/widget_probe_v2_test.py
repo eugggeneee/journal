@@ -159,6 +159,48 @@ class WidgetProbeV2Tests(unittest.TestCase):
                         found=[r for r in plan if r['id']==ident]
                         self.assertEqual(len(found),1)
                         self.assertEqual((found[0]['minute'],found[0]['textScale'],found[0]['case']),(minute,scale,'n4'))
+    def test_tomorrow_labels_exactly_identify_the_selected_cached_day(self):
+        # Independent fixture facts: the final bell is past; the following
+        # day is confirmed empty; both snapshots are stale at this instant.
+        days=cases_v2.load_variants()['showcase']['home']['days']
+        today,tomorrow=days['2026-12-23'],days['2026-12-24']
+        now=today['startMs']+1120*cases_v2.MS
+        self.assertEqual((today['status'],tomorrow['status']),('scheduled','empty'))
+        self.assertGreaterEqual(now,max(slot['endMs'] for slot in today['slots']))
+        for day in (today,tomorrow):
+            self.assertGreaterEqual(now-day['verifiedAtMs'],1_200_000)
+        exact={
+            'now-tomorrow-on':dict(title='Выходной',reading='',eyebrow='Завтра · 24.12 · Из кэша'),
+            'schedule-tomorrow-on':dict(title='Выходной',reading='',eyebrow='Завтра · 24.12 · Из кэша'),
+            'now-tomorrow-off':dict(title='Пары закончились',reading='',eyebrow='Сейчас · Из кэша'),
+            'schedule-tomorrow-off':dict(title='3 пары до 18:30',reading='3',eyebrow='Ср, 23 декабря · Из кэша')}
+        for profile in ('iPhone','iPad'):
+            plan={c['id']:c for c in cases_v2.manifest(profile)}
+            for ident,expected in exact.items():
+                with self.subTest(profile=profile,case=ident):
+                    c=plan[ident]
+                    self.assertEqual(c['expectedMeaning'],expected)
+                    self.assertEqual(c['options']['tomorrowAfter'],ident.endswith('-on'))
+                    self.assertEqual((c['case'],c['minute']),('showcase',1120))
+                    self.assertEqual(verify.boundary_proof(c,{'actualMeaning':expected}),{'expectedMeaning':expected})
+                    for wrong in (
+                        {k:v for k,v in expected.items() if k!='eyebrow'},
+                        expected|dict(eyebrow='Сейчас'),
+                        expected|dict(eyebrow='Завтра · 23.12 · Из кэша'),
+                        expected|dict(eyebrow='Завтра · 24.12')):
+                        with self.assertRaisesRegex(ValueError,'wrong real native semantic copy'):
+                            verify.boundary_proof(c,{'actualMeaning':wrong})
+        # The Android production model has a deliberately different wording;
+        # do not accidentally apply the Apple exact-string requirements.
+        for profile in ('pixel_6','pixel_tablet'):
+            plan={c['id']:c for c in cases_v2.manifest(profile)}
+            self.assertEqual(plan['schedule-tomorrow-on']['expectedMeaning'],dict(title='Занятий нет',reading=''))
+            self.assertEqual(plan['schedule-tomorrow-off']['expectedMeaning'],dict(title='Занятия на день',reading='3'))
+            self.assertEqual(plan['now-tomorrow-on']['expectedMeaning'],
+                dict(title='Пары закончились',reading='',hint='Завтра: занятий нет'))
+            self.assertEqual(plan['now-tomorrow-off']['expectedMeaning'],
+                dict(title='Пары закончились',reading='',hint='Последняя пара до 18:30'))
+
     def test_native_boundaries_require_exact_values_not_missing_or_coerced(self):
         for case,passing,invalid in [
             ({'id':'timer','expectedReading':'10:00'},{'actualReading':'10:00'},
