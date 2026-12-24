@@ -70,8 +70,7 @@ def ios():
         code = code.replace(old_foreground_hook, foreground_hook, 1)
     elif foreground_hook not in code:
         code = code.replace(hook, hook + '\n    ' + foreground_hook, 1)
-    delegate.write_text(code+'\n'+marker+'\n'+shared+(HERE/'ios_v2/JournalActivityModel.swift').read_text() + '\n' +
-                        (HERE/'ios_v2/JournalActivityController.swift').read_text() + '\n' + (HERE/'Bridge.swift').read_text())
+    delegate.write_text(code+'\n'+marker+'\n'+activity_source(shared)+(HERE/'Bridge.swift').read_text())
     from project import embed
     embed(root/'Runner.xcodeproj/project.pbxproj')
 
@@ -80,6 +79,14 @@ def shared_swift():
     return '\n'.join((HERE / name).read_text() for name in (
         'WidgetStore.swift', 'WidgetProjection.swift', 'WidgetRefreshCore.swift', 'WidgetRefreshStore.swift',
     )) + '\n'
+
+
+def activity_source(shared):
+    # This is the exact ActivityKit implementation appended to Runner.
+    # It is an app-only compilation unit, not an extension API surface.
+    folder = HERE / 'ios_v2'
+    return shared + (folder/'JournalActivityModel.swift').read_text() + '\n' + \
+        (folder/'JournalActivityController.swift').read_text() + '\n'
 
 
 IOS_WIDGETS = (
@@ -127,5 +134,7 @@ struct JournalBundle0: WidgetBundle {
 if __name__ == '__main__':
     if sys.argv[1] == 'swift':
         print(widget_source(shared_swift()))
+    elif sys.argv[1] == 'activity':
+        print(activity_source(shared_swift()))
     else:
         {'android':android, 'ios':ios}[sys.argv[1]]()

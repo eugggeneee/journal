@@ -39,6 +39,14 @@ enum JournalWidgetBoundary {
         let validUntilMs: Int64
     }
 
+    /// A typed non-optional boolean for ActivityKit start and reconcile.
+    /// Missing, future, stale and overflowing timestamps fail closed.
+    static func isFresh(_ stamp: Int64?, now: Int64) -> Bool {
+        guard let stamp, stamp <= now else { return false }
+        let (age, overflow) = now.subtractingReportingOverflow(stamp)
+        return !overflow && age < 1_200_000
+    }
+
     /// Reject rollover dates (e.g. 2027-02-29) rather than letting Calendar
     /// normalize them, and do not accept paths, alternate digits or URL escapes.
     static func dateID(_ value: String) -> Bool {

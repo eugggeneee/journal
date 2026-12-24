@@ -24,7 +24,7 @@ enum JournalActivityController {
               safe.schema==2,safe.epoch==epoch,safe.scope=="lock" else{return false}
         let n=WidgetRefreshCore.ms(Date()), id=WidgetRefreshCore.dayID(Date())
         guard start<=n,n<end, safe.validUntilMs>n, let day=safe.days[id],day.status == .scheduled,day.timingValid,day.warning==nil,day.loading != true,
-              let verified=day.verifiedAtMs,verified<=n,n-verified<1_200_000,
+              JournalWidgetBoundary.isFresh(day.verifiedAtMs,now:n),
               let s=day.slots.first(where:{$0.number == lesson && $0.startMs==start && $0.endMs==end})
         else{return false}
         if let a=s.breakStartMs,let b=s.breakEndMs,a<=n,n<b{return false}
@@ -56,7 +56,7 @@ enum JournalActivityController {
                 !(slot.breakStartMs.map{$0 <= n} == true && slot.breakEndMs.map{n < $0} == true)
             } ?? false
             let day=s?.days[id]
-            let fresh=day?.verifiedAtMs.map{$0 <= n && n-$0 < 1_200_000} ?? false
+            let fresh=JournalWidgetBoundary.isFresh(day?.verifiedAtMs,now:n)
             if !fresh || day?.warning != nil || day?.timingValid != true || day?.loading == true ||
                (s?.validUntilMs ?? 0) <= n || UserDefaults.standard.integer(forKey:"flutter.widgetEpoch") != epoch ||
                !current || s?.epoch != epoch || a.attributes.epoch != epoch || a.attributes.day != id ||

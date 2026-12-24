@@ -34,3 +34,12 @@ jobs:
           xcrun swiftc -typecheck -parse-as-library -application-extension \
             -target arm64-apple-ios17.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
             "$RUNNER_TEMP/JournalWidgets.swift"
+      - name: Проверить настоящую реализацию ActivityKit для Runner
+        run: |
+          python3 scripts/widgets/install.py activity > "$RUNNER_TEMP/JournalRunnerActivity.swift"
+          xcrun swiftc -typecheck -parse-as-library -swift-version 5 \
+            -target arm64-apple-ios15.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            "$RUNNER_TEMP/JournalRunnerActivity.swift"
+          xcrun --sdk macosx swiftc -O scripts/widgets/WidgetProjection.swift \
+            test/project/widget_activity_freshness.swift -o "$RUNNER_TEMP/activity-freshness"
+          "$RUNNER_TEMP/activity-freshness"
