@@ -108,20 +108,6 @@ class Motion {
   static const Curve fadeOut = Interval(.64, 1, curve: Curves.easeIn);
 }
 
-/// Обрезает значение анимации до 0…1. Нужна, когда кривая с пружинкой ([Motion.spring]) выходит за 1,
-/// а потребитель этого не допускает: прозрачность или другая кривая.
-class UnitClamp extends Animatable<double> {
-  const UnitClamp();
-
-  @override
-  double transform(double t) => t.clamp(0.0, 1.0).toDouble();
-}
-
-extension MotionAnimation on Animation<double> {
-  /// Та же анимация, ограниченная диапазоном 0…1.
-  Animation<double> get clamped => drive(const UnitClamp());
-}
-
 extension MotionContext on BuildContext {
   /// Анимации отключены: настройкой приложения или системной настройкой «Убрать анимации».
   bool get reduceMotion => Motion.off || MediaQuery.disableAnimationsOf(this);

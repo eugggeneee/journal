@@ -198,42 +198,6 @@ class Swap extends StatelessWidget {
         );
 }
 
-/// Маленький элемент, который «выскакивает» на месте и так же исчезает — размеры родителя не меняются.
-/// [child] == null — элемента нет. [token] меняется вместе с содержимым, чтобы смена цифры тоже была анимированной.
-class PopIn extends StatelessWidget {
-  const PopIn({super.key, required this.child, this.token});
-  final Widget? child;
-  final Object? token;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = child;
-    if (context.reduceMotion) return c ?? const SizedBox.shrink();
-    return AnimatedSwitcher(
-      duration: Motion.ms(340),
-      switchInCurve: Motion.fadeIn,
-      switchOutCurve: Motion.fadeOut,
-      transitionBuilder: (child, anim) => ScaleTransition(
-        scale: anim
-            .drive(CurveTween(curve: Motion.spring))
-            .drive(Tween(begin: .94, end: 1.0)),
-        child: FadeTransition(opacity: anim, child: child),
-      ),
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          if (previous.isNotEmpty) _outgoing(previous.last),
-          if (current != null) current,
-        ],
-      ),
-      child: c == null
-          ? const SizedBox.shrink(key: ValueKey('popin-none'))
-          : KeyedSubtree(key: ValueKey('popin-${token ?? 'on'}'), child: c),
-    );
-  }
-}
-
 /// Число, которое плавно «досчитывается» до нового значения (средний балл, часы).
 class AnimatedNumber extends StatelessWidget {
   const AnimatedNumber({

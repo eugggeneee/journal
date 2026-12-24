@@ -386,25 +386,6 @@ Tone absenceEmptyArtTone(BuildContext context) =>
     _gradePastel(203, context.isDark).tone;
 
 Tone warnTone(BuildContext context) => context.accents.sun.tone;
-Color warnAccent(BuildContext context) =>
-    context.accents.sun.strong ?? context.accents.sun.fg;
-
-/// Те же ступени интенсивности используются в календаре и его легенде.
-/// Тон строится от семантических ролей схемы, поэтому календарь одинаково
-/// хорошо выглядит во всех 20 темах, в тёмном режиме и на динамических цветах.
-Color absenceDayFill(BuildContext context, double intensity) {
-  final t = intensity.clamp(0.0, 1.0).toDouble();
-  if (t <= 0) return context.cs.surfaceContainerHigh;
-  final rose = _gradeFamily(context, 1);
-  final steps = [
-    Color.lerp(rose.bg, context.cs.surfaceContainerHigh, .55)!,
-    Color.lerp(rose.bg, context.cs.surfaceContainerHigh, .25)!,
-    rose.bg,
-    Color.lerp(rose.bg, rose.strong, .28)!,
-  ];
-  return steps[(t * 3.99).floor().clamp(0, 3)];
-}
-
 /// Пастельные тона из семантических ролей схемы: второй и третий акцент Material 3.
 /// Нужны, чтобы цвет на экране не сводился к одному оттенку, но оставался в палитре темы.
 Tone secondaryTone(ColorScheme s) =>

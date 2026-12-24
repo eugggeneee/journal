@@ -339,59 +339,6 @@ class _SegmentCardState extends State<SegmentCard> {
   }
 }
 
-/// Украшение карточки: два мягких круга в углах, как на значке приложения.
-class ArtCircles extends StatelessWidget {
-  const ArtCircles({
-    super.key,
-    required this.color,
-    required this.child,
-    this.radius = 28,
-  });
-  final Color color;
-  final Widget child;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(radius),
-    child: Stack(
-      children: [
-        Positioned(
-          top: -52,
-          left: -40,
-          child: _Disc(150, color.withValues(alpha: 0.16)),
-        ),
-        Positioned(
-          top: -22,
-          left: -12,
-          child: _Disc(84, color.withValues(alpha: 0.12)),
-        ),
-        Positioned(
-          bottom: -64,
-          right: -48,
-          child: _Disc(170, color.withValues(alpha: 0.14)),
-        ),
-        child,
-      ],
-    ),
-  );
-}
-
-class _Disc extends StatelessWidget {
-  const _Disc(this.size, this.color);
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    ),
-  );
-}
-
 /// Значок в цветном квадрате: тот же размер и скругление, что у номеров пар и отметок. Основа строк списков.
 ///
 /// Правило подложки: значок стоит на цветной подложке, когда строка ведёт на другой экран или это главное

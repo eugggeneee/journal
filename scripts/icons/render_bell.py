@@ -81,13 +81,6 @@ drawable = root / 'android/drawable-nodpi'
 silhouette = Image.new('RGBA', (1024, 1024))
 for mask in masks.values():
     silhouette.alpha_composite(paint(mask, 'white'))
-bounds = silhouette.getbbox()
-body = Image.new('RGBA', silhouette.size)
-for part in ('dome', 'lip'):
-    body.alpha_composite(paint(masks[part], 'white'))
-if not adaptive_only:
-    body.crop(bounds).save(root / 'bell.png')
-    paint(masks['clapper'], 'white').crop(bounds).save(root / 'clapper.png')
 adaptive_bell(silhouette).save(drawable / 'ic_mono_shared.png')
 palettes = json.loads(Path('scripts/icons/artwork_palettes.json').read_text(encoding='utf-8'))
 
