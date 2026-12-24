@@ -33,7 +33,7 @@ def sync_progress(src, dst, timeout, idle):
         for pic in src.glob('*.png'):
             if pic.name not in seen:
                 shutil.copyfile(pic,dst/pic.name);seen.add(pic.name)
-        for key in ('rows.json','daybar.txt','progress.txt','done.txt','failed.txt'):
+        for key in ('rows.json','daybar.txt','progress.txt','failed.txt'):
             fp=src/key
             if fp.is_file():
                 data=fp.read_bytes()
@@ -45,7 +45,19 @@ def sync_progress(src, dst, timeout, idle):
             print(f'[{time.strftime("%H:%M:%S")}] {dst.name}: {rows} PNG; {info}',flush=True)
         if (dst/'failed.txt').exists():
             raise SystemExit('Native renderer: '+(dst/'failed.txt').read_text())
-        if (dst/'done.txt').exists():
+        if (src/'done.txt').is_file():
+            # The producer atomically publishes its final rows *before* done.
+            # It may have finished between the initial glob and this check.
+            # Read the final receipt now and copy any late PNG, before exposing
+            # done to the verifier. Never turn an absent image into success.
+            receipt=(src/'rows.json').read_bytes()
+            for row in json.loads(receipt):
+                name=row['png']
+                if Path(name).name!=name or not name.endswith('.png') or not (src/name).is_file():
+                    raise SystemExit('Native completion lists a missing/invalid PNG: '+name)
+                if name not in seen:shutil.copyfile(src/name,dst/name);seen.add(name)
+            final_rows=dst/'rows.json.part';final_rows.write_bytes(receipt);final_rows.replace(dst/'rows.json')
+            done=dst/'done.txt.part';done.write_bytes((src/'done.txt').read_bytes());done.replace(dst/'done.txt')
             return
         if time.monotonic()-start>timeout or time.monotonic()-last>idle:
             raise SystemExit(f'Native renderer timed out: {len(seen)} complete PNG; '+info)

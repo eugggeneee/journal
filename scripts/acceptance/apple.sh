@@ -51,18 +51,27 @@ PY
   printf 'Boot status: success\nProbe installation: success\n' >> "$diag/device.txt"
   ;;
  showcase|full)
-  udid=$(cat "$tmp/udid")
   [[ "$phase" == showcase ]] && out="$PWD/quick/$family" || out="$PWD/evidence/$family"
   mkdir -p "$out";cp "$diag/device.txt" "$out/"
   if [[ -f "$diag/apple-truth.txt" ]];then cp "$diag/apple-truth.txt" "$diag/russian-copy.txt" "$out/";fi
-  limit 30 xcrun simctl terminate "$udid" org.journalqa.widgets.v2 || true
-  docs="$(limit 40 xcrun simctl get_app_container "$udid" org.journalqa.widgets.v2 data)/Documents/$phase"
-  limit 90 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=$phase"
   if [[ "$phase" == showcase ]];then
-    python3 "$watcher" watch "$docs" "$out" 135 70
+    # One native process writes the showcase first, then the complete matrix.
+    # Do not terminate/relaunch it: the second simctl launch timed out on CI
+    # despite a successful first launch and the already installed app.
+    udid=$(cat "$tmp/udid")
+    container="$(limit 40 xcrun simctl get_app_container "$udid" org.journalqa.widgets.v2 data)"
+    [[ -n "$container" ]] || { echo "Missing native probe data container";exit 1; }
+    [[ ! -e "$container/Documents/showcase" && ! -e "$container/Documents/full" ]] || { echo "Stale native probe phase directory";exit 1; }
+    printf '%s\n' "$container/Documents" > "$tmp/documents"
+    limit 90 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined"
+    python3 "$watcher" watch "$container/Documents/showcase" "$out" 135 70
     python3 "$watcher" preview "$out" "$(git rev-parse HEAD)"
   else
-    python3 "$watcher" watch "$docs" "$out" 600 100
+    documents=$(cat "$tmp/documents")
+    [[ -n "$documents" ]] || { echo "Missing native probe Documents path";exit 1; }
+    # The same process is still writing (or has finished) this separate folder.
+    # No simctl command is needed to read the actual, atomic outputs.
+    python3 "$watcher" watch "$documents/full" "$out" 600 100
   fi
   ;;
  diagnose)

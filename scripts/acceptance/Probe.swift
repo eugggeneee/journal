@@ -7,18 +7,42 @@ import WidgetKit
 // NOT a SpringBoard widget gallery, Lock Screen, or live ActivityKit session.
 @main
 struct JournalProbeApp: App {
-    var body: some Scene { WindowGroup { Text("Journal · тест виджетов").task { await render() } } }
-    @MainActor private func render() async {
-        let showcase=ProcessInfo.processInfo.arguments.contains("--journal-proof=showcase")
-        let docs=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent(showcase ? "showcase":"full")
+    @State private var started=false
+    var body: some Scene {
+        WindowGroup { Text("Journal · тест виджетов").task { await runSession() } }
+    }
+    @MainActor private func runSession() async {
+        guard !started else { return }
+        started=true
+        let phases=ProbePhase.sequence(ProcessInfo.processInfo.arguments)
+        // The showcase is committed first. A failed/interrupted showcase may
+        // never start a full render, and no new simulator launch is required.
+        for phase in phases {
+            guard !Task.isCancelled,await render(phase) else {return}
+        }
+    }
+    @MainActor private func render(_ phase:ProbePhase) async -> Bool {
+        let showcase=phase == .showcase
+        let fm=FileManager.default
+        let docs=fm.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent(phase.rawValue)
         do {
-            try FileManager.default.createDirectory(at:docs,withIntermediateDirectories:true)
+            if fm.fileExists(atPath:docs.path), !(try fm.contentsOfDirectory(atPath:docs.path)).isEmpty {
+                throw Failure(why:"stale native probe phase: "+phase.rawValue)
+            }
+            try fm.createDirectory(at:docs,withIntermediateDirectories:true)
             try Data("decoding fixture".utf8).write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
             let input=try Data(contentsOf:Bundle.main.url(forResource:"journal-widget-probe",withExtension:"json")!)
             let data=try JSONDecoder().decode(Suite.self,from:input)
             let device=UIDevice.current.userInterfaceIdiom == .pad ? "iPad":"iPhone"
-            let all=data.plans[device]!
+            guard let all=data.plans[device] else {throw Failure(why:"missing device plan: "+device)}
             let plan=showcase ? all.filter{$0.id==$0.kind+"-medium-dark"}:all
+            guard !plan.isEmpty,Set(plan.map(\.id)).count==plan.count else {throw Failure(why:"empty or duplicate native phase plan")}
+            if showcase {
+                guard plan.count==JournalBoard.allCases.count,
+                      Set(plan.map(\.kind))==Set(JournalBoard.allCases.map(\.rawValue)) else {
+                    throw Failure(why:"showcase must contain all seven genuine boards")
+                }
+            }
             for test in data.railCases {
                 guard let day=data.railDays[test.signature] else {throw Failure(why:"missing day "+test.id)}
                 let parts=JournalDaySegment.make(day),time=day.startMs+Int64(test.minute)*60000
@@ -37,6 +61,7 @@ struct JournalProbeApp: App {
 
             var results=[ResultLine]()
             for (ix,c) in plan.enumerated() {
+                try Task.checkCancellation()
                 try Data("\(ix+1)/\(plan.count) \(c.id)".utf8).write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
                 try autoreleasepool {
                 let set=data.sets[c.caseName]!
@@ -75,9 +100,30 @@ struct JournalProbeApp: App {
                     await Task.yield()
                 }
             }
+            try Task.checkCancellation()
+            guard results.count==plan.count,Set(results.map(\.id))==Set(plan.map(\.id)) else {
+                throw Failure(why:"incomplete native phase results")
+            }
             try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
             try Data("ok\n".utf8).write(to:docs.appendingPathComponent("done.txt"),options:.atomic)
-        } catch {try? Data(String(describing:error).utf8).write(to:docs.appendingPathComponent("failed.txt"),options:.atomic)}
+            return true
+        } catch {
+            try? Data(String(describing:error).utf8).write(to:docs.appendingPathComponent("failed.txt"),options:.atomic)
+            return false
+        }
+    }
+}
+private enum ProbePhase:String {
+    case showcase,full
+    static func sequence(_ arguments:[String])->[Self] {
+        let requests=arguments.filter{$0.hasPrefix("--journal-proof=")}
+        guard requests.count==1 else {return []}
+        switch requests[0] {
+        case "--journal-proof=combined":return [.showcase,.full]
+        case "--journal-proof=showcase":return [.showcase]
+        case "--journal-proof=full":return [.full]
+        default:return []
+        }
     }
 }
 private struct Failure:Error {let why:String}

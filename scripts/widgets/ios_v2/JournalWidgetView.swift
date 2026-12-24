@@ -135,6 +135,17 @@ struct JournalWidgetFace: View {
         ViewThatFits(in:.vertical) {
             Text(card.hint).font(journalFont(11,.caption,.bold)).fixedSize(horizontal:false,vertical:true)
             Text(card.hint).font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
+            if entry.kind == .now,let qualifier=card.hintTitle,!qualifier.isEmpty {
+                // In a narrow column the actual phase still explains the
+                // countdown. Keep the true deadline on its own line if it fits;
+                // VoiceOver below always retains the entire original hint.
+                let prefix=qualifier+" · "
+                if card.hint.hasPrefix(prefix) {
+                    Text(qualifier+"\n"+String(card.hint.dropFirst(prefix.count)))
+                        .font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
+                }
+                Text(qualifier).font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
+            }
             Text("В Journal").font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
         }.frame(maxHeight:28,alignment:.topLeading)
             .multilineTextAlignment(.leading).foregroundStyle(mono ? ink:paper)
