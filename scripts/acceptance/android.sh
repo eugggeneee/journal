@@ -5,7 +5,7 @@ pkg=eugggeneee.journal
 uid=$(adb shell am get-current-user | tr -d '\r')
 out="evidence/$device"; mkdir -p "$out"
 diagnose() {
-  local code=$?
+  local code=${1:-$?}
   if (( code != 0 ));then
     adb shell dumpsys activity lastanr > "$out/last-anr.txt" 2>&1 || true
     adb logcat -b events -d -s am_anr am_crash > "$out/anr-events.txt" 2>&1 || true
@@ -49,6 +49,11 @@ if [[ "${JOURNAL_UPGRADE:-false}" == "true" ]];then test -s "$out/upgrade.txt";f
 # Open the installed provider's production configuration Activity via its bound
 # AppWidgetManager ID. This is a real emulator screenshot, not a RemoteViews render.
 mkdir -p "$out/configure"
+pref_snapshot(){
+  adb exec-out run-as "$pkg" cat shared_prefs/journal.widgets.v2.xml | python3 -c 'import sys,xml.etree.ElementTree as ET;root=ET.parse(sys.stdin).getroot();out=ET.Element("map");out.extend(n for n in root if n.tag=="string" and (n.get("name") or "").startswith("instance:"));print(ET.tostring(out,encoding="unicode"))' > "$1"
+  test -s "$1"
+}
+pref_snapshot "$out/editor-instances-before.xml"
 count=0
 while IFS=$'\t' read -r kind widget_id <&3; do
   case "$kind" in now|schedule|tasks|grades|absences|week|actions) ;; *) exit 1 ;; esac
@@ -65,8 +70,85 @@ while IFS=$'\t' read -r kind widget_id <&3; do
   reject_anr
   python3 scripts/acceptance/configure_check.py "$xml" "$kind"
   adb exec-out screencap -p > "$out/configure/$kind.png"
-  adb shell input keyevent KEYCODE_BACK
+  # Tap the actual native cancel control identified from its semantic bounds.
+  read -r cancel_x cancel_y < <(python3 scripts/acceptance/configure_check.py "$xml" "$kind" cancel)
+  adb shell input tap "$cancel_x" "$cancel_y"
   count=$((count+1))
 done 3< "$out/configure-ids.tsv"
 test "$count" = 7
 reject_anr
+# Exercise a real per-instance change through the same bound Activity.
+# All earlier screenshots represent the untouched initial draft.
+pref_snapshot "$out/editor-instances-after-cancel.xml"
+python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-cancel.xml"
+tasks_id=$(awk -F '\t' '$1=="tasks"{print $2}' "$out/configure-ids.tsv")
+[[ "$tasks_id" =~ ^[0-9]+$ ]]
+open_tasks_editor(){
+  adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE \
+    -n "$pkg/.JournalWidgetConfigureV2" --ei appWidgetId "$tasks_id" >/dev/null
+}
+fresh_tasks_dump(){
+  for attempt in 1 2 3;do
+    adb shell uiautomator dump /data/local/tmp/journal-v2-editor-check.xml >/dev/null 2>&1 || true
+    adb exec-out cat /data/local/tmp/journal-v2-editor-check.xml > "$out/editor-draft.xml" || true
+    if python3 scripts/acceptance/configure_check.py "$out/editor-draft.xml" tasks;then return 0;fi
+    sleep 1
+  done
+  return 1
+}
+select_light(){
+  fresh_tasks_dump
+  read -r light_x light_y < <(python3 scripts/acceptance/configure_check.py "$out/editor-draft.xml" tasks Светлая)
+  adb shell input tap "$light_x" "$light_y"
+  fresh_tasks_dump
+  grep -F 'Цвет · Светлая' "$out/editor-draft.xml"
+}
+open_tasks_editor
+select_light
+adb shell input keyevent KEYCODE_BACK
+pref_snapshot "$out/editor-instances-after-back.xml"
+python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-back.xml"
+open_tasks_editor
+select_light
+read -r save_x save_y < <(python3 scripts/acceptance/configure_check.py "$out/editor-draft.xml" tasks save)
+adb shell input tap "$save_x" "$save_y"
+for attempt in $(seq 1 15);do
+  pref_snapshot "$out/editor-instances-after-save.xml"
+  if python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-save.xml" "$tasks_id";then break;fi
+  sleep 1
+done
+python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-save.xml" "$tasks_id"
+reject_anr
+# The most demanding real editor at 200% in dark mode. The AVD is isolated
+# test infrastructure; restore its settings even if the check fails.
+old_font=$(adb shell settings get system font_scale | tr -d '\r')
+old_night=$(adb shell cmd uimode night | tr -d '\r')
+restore_editor_mode(){
+  if [[ "$old_font" == null || -z "$old_font" ]];then adb shell settings delete system font_scale >/dev/null || true
+  else adb shell settings put system font_scale "$old_font" >/dev/null || true;fi
+  case "$old_night" in
+    *yes) adb shell cmd uimode night yes >/dev/null || true;;
+    *no) adb shell cmd uimode night no >/dev/null || true;;
+    *) adb shell cmd uimode night auto >/dev/null || true;;
+  esac
+}
+trap 'status=$?; restore_editor_mode; diagnose "$status"' EXIT
+adb shell settings put system font_scale 2.0
+adb shell cmd uimode night yes >/dev/null
+now_id=$(awk -F '\t' '$1=="now"{print $2}' "$out/configure-ids.tsv")
+[[ "$now_id" =~ ^[0-9]+$ ]]
+adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -n "$pkg/.JournalWidgetConfigureV2" --ei appWidgetId "$now_id" >/dev/null
+xml="$out/editor-maximum-dark.xml"
+for attempt in 1 2 3;do
+  adb shell uiautomator dump /data/local/tmp/journal-v2-editor-max.xml >/dev/null 2>&1 || true
+  adb exec-out cat /data/local/tmp/journal-v2-editor-max.xml > "$xml" || true
+  if python3 scripts/acceptance/configure_check.py "$xml" now;then break;fi
+  sleep 1
+done
+python3 scripts/acceptance/configure_check.py "$xml" now
+adb exec-out screencap -p > "$out/editor-maximum-dark.png"
+adb shell input keyevent KEYCODE_BACK
+restore_editor_mode
+trap diagnose EXIT
+reject_anr
+printf '%s\n' '7 visible Cancel actions, real palette draft + native system Back, and explicit Save preserve all other widget instances. Native maximum-size dark editor passed fixed-control bounds.' > "$out/editor-interactions.txt"

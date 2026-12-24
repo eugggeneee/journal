@@ -171,9 +171,18 @@ public final class JournalWidgetRenderV2 {
     static String[] refreshFeedback(Context c,String day,long now){
         JSONObject state=object(c.getSharedPreferences("journal.widgets.v2.refresh",0).getString(day,""));
         long age=now-state.optLong("at",0);String status=state.optString("status","");
-        if(age>=0&&status.equals("loading")&&age<50000)return new String[]{"…","Проверяем расписание"};
-        if(age>=0&&age<7000){if(status.equals("updated"))return new String[]{"✓","Расписание обновлено"};if(status.equals("unchanged"))return new String[]{"✓","Расписание не изменилось"};if(status.equals("unavailable")||status.equals("error"))return new String[]{"!","Не удалось обновить расписание"};}
-        return new String[]{"↻","Обновить расписание"};
+        if(age>=0&&status.equals("loading")&&age<50000)return new String[]{"loading","Проверяем расписание"};
+        if(age>=0&&age<7000){if(status.equals("updated"))return new String[]{"success","Расписание обновлено"};if(status.equals("unchanged"))return new String[]{"success","Расписание не изменилось"};if(status.equals("unavailable")||status.equals("error"))return new String[]{"error","Не удалось обновить расписание"};}
+        return new String[]{"ready","Обновить расписание"};
+    }
+    /** The only refresh target: fixed vector geometry and truthful spoken feedback.
+     * Preview draws the same control but never binds an action. */
+    private static void refreshControl(Context c,RemoteViews v,int id,String theme,String day,long now,boolean show,boolean interactive){
+        visible(v,R.id.v2_refresh,show);if(!show)return;
+        String[] feedback=refreshFeedback(c,day,now);
+        v.setImageViewResource(R.id.v2_refresh,style(c,theme,"refresh_"+feedback[0]));
+        v.setContentDescription(R.id.v2_refresh,feedback[1]+": "+JournalWidgetModelV2.caption(day));
+        if(interactive)v.setOnClickPendingIntent(R.id.v2_refresh,JournalWidgetV2Provider.refresh(c,id,day));
     }
     public static RemoteViews render(Context c,int id,String kind,float width,float height,boolean lock,long now){
         return bounded(c,id,kind,width,height,lock,now,Long.MAX_VALUE);
@@ -257,8 +266,7 @@ public final class JournalWidgetRenderV2 {
         // Refresh remains a real independent 48dp target wherever the measured
         // remaining geometry allows it, without displacing primary data or freshness.
         if(!strict&&!m.refreshDay.isEmpty()&&width>=117&&budget>=50){
-            String[] feedback=refreshFeedback(c,m.refreshDay,now);Measured label=measured(c,new String[]{feedback[0]},38,40,18,11,false,1);
-            if(label!=null){place(v,R.id.v2_refresh,label,fg,feedback[1]+": "+JournalWidgetModelV2.caption(m.refreshDay));v.setInt(R.id.v2_refresh,"setBackgroundResource",style(c,theme,"row"));if(interactive)v.setOnClickPendingIntent(R.id.v2_refresh,JournalWidgetV2Provider.refresh(c,id,m.refreshDay));budget-=50;}
+            refreshControl(c,v,id,theme,m.refreshDay,now,true,interactive);budget-=50;
         }
         if(m.rail&&width>=117&&available>=220&&budget>=40){visible(v,R.id.v2_rail,true);renderRail(c,v,m,now,width,density,factor,theme,colors,true);budget-=40;}
         v.removeAllViews(R.id.v2_rows);int count=0;
@@ -387,7 +395,7 @@ public final class JournalWidgetRenderV2 {
         text(v,R.id.v2_stats,(!panel&&!wide&&h>=310)?(tiles?"":extra):"",fg);
         boolean rail=m.rail&&sw>=117&&h>=(wide?175:205)*min(1.7f,scale);visible(v,R.id.v2_rail,rail);
         if(rail)renderRail(c,v,m,now,sw,density,factor,theme,colors,!wide&&!panel);
-        visible(v,R.id.v2_refresh,refresh);if(refresh){String[] feedback=refreshFeedback(c,m.refreshDay,now);v.setInt(R.id.v2_refresh,"setBackgroundResource",style(c,theme,"row"));v.setViewPadding(R.id.v2_refresh,ui(c,5),0,ui(c,5),0);v.setTextViewText(R.id.v2_refresh,feedback[0]);v.setTextColor(R.id.v2_refresh,fg);if(interactive)v.setOnClickPendingIntent(R.id.v2_refresh,JournalWidgetV2Provider.refresh(c,id,m.refreshDay));v.setContentDescription(R.id.v2_refresh,feedback[1]+": "+JournalWidgetModelV2.caption(m.refreshDay));}
+        refreshControl(c,v,id,theme,m.refreshDay,now,refresh,interactive);
         int used=wide?0:(nm.isEmpty()?92:112)+(rail?38:0)+(showScale?9:0)+(fullFact?28:0)+(tiles?45:extra.isEmpty()?0:22);float rowH=(h-24-used);
         int limit=wide?wideLimit:min(kind.equals("week")?7:h>=470?8:4,max(0,(int)(rowH/max(39,40*scale))));
         if(panel&&w<245&&h<=225)limit=0;

@@ -1,1 +1,9 @@
-<resources><style name="JournalWidgetConfigThemeV2" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:colorAccent">#475691</item><item name="android:windowActionModeOverlay">true</item></style></resources>
+<resources>
+  <style name="JournalWidgetConfigThemeV2" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:colorAccent">#4F5B92</item>
+    <item name="android:windowBackground">#FBF8FF</item>
+    <item name="android:textColorPrimary">#1B1B21</item>
+    <item name="android:textColorSecondary">#45464F</item>
+    <item name="android:windowActionModeOverlay">true</item>
+  </style>
+</resources>

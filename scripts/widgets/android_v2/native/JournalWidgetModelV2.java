@@ -92,7 +92,7 @@ final class JournalWidgetModelV2 {
                         m.number=""+m.slots.length();m.badge=d.substring(8);m.unit=word(m.slots.length(),"пара","пары","пар");m.title=m.slots.length()==1?"Одна пара":"Занятия на день";
                         m.detail=ph.valid?"До "+time(ph.last.optLong("endMs")):"Время звонков неизвестно";
                     }
-                    JSONArray changes=arr(day,"changes");if(!lock&&changes.length()>0){m.rows.add(0,new Row("↔","Изменения в расписании",""+changes.length(),"changes/"+d,true));}
+                    JSONArray changes=arr(day,"changes");if(!lock&&changes.length()>0){m.rows.add(0,new Row("≡","Изменения в расписании",""+changes.length(),"changes/"+d,true));}
                 }else if(scheduled){
                     if(!ph.valid){m.title="Время звонков неизвестно";m.detail="Занятия есть в расписании";}
                     else if(ph.after){m.title="Пары закончились";m.badge="✓";m.detail="Последняя пара до "+time(ph.last.optLong("endMs"));

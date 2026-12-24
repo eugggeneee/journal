@@ -74,12 +74,15 @@ jobs:
           name: widget-v2-ios-render-${{ matrix.device }}-${{ github.run_id }}
           path: evidence/
           if-no-files-found: error
+      # The required full verifier and artifact upload have already passed on
+      # success. Hosted Macs are disposable; optional simctl calls can hang even
+      # beyond the step deadline and must not strand that verified result.
       - name: Read simulator state and stop disposable runner device
-        if: always()
+        if: failure() || cancelled()
         timeout-minutes: 3
         run: bash scripts/acceptance/apple.sh diagnose "$DEVICE"
       - name: Preserve diagnostics (and actual partial outputs on failure)
-        if: always()
+        if: failure() || cancelled()
         timeout-minutes: 4
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:

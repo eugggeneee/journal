@@ -51,12 +51,20 @@ public final class Probe extends Activity {
   // More than nine thousand assertions, JSON decoding and file writes are not UI work.
   write("android-truth.txt",JournalWidgetTruthProbe.run(this));
   suite=new JSONObject(read(getAssets().open("journal-widget-probe.json")));
+  verifyRefreshFeedback();
   String device=getIntent().getStringExtra("device");plan=suite.getJSONObject("plans").getJSONArray(device);
   write("russian-copy.txt",JournalWidgetPluralProbe.run(suite.getJSONObject("sets").getJSONObject("original").getJSONObject("home")));
   write("daybar.txt",""+JournalDayRailTruth.run(suite));
   getSharedPreferences("FlutterSharedPreferences",0).edit().putBoolean("flutter.widgetV2Rooms",true)
    .putBoolean("flutter.widgetV2Personal",true).putLong("flutter.widgetEpoch",suite.getJSONObject("sets").getJSONObject("original").getJSONObject("home").getLong("epoch")).commit();
   ui("open host",this::startHost);
+ }
+ private void verifyRefreshFeedback()throws Exception{
+  String day=suite.getString("studyDate");long now=100000L;SharedPreferences p=getSharedPreferences("journal.widgets.v2.refresh",0);String previous=p.getString(day,null);
+  try{for(String[] test:new String[][]{{"loading","49999","loading","Проверяем расписание"},{"loading","50000","ready","Обновить расписание"},{"updated","6999","success","Расписание обновлено"},{"unchanged","6999","success","Расписание не изменилось"},{"error","6999","error","Не удалось обновить расписание"},{"unavailable","6999","error","Не удалось обновить расписание"},{"updated","7000","ready","Обновить расписание"},{"loading","-1","ready","Обновить расписание"}}){
+   must(p.edit().putString(day,new JSONObject().put("status",test[0]).put("at",now-Long.parseLong(test[1])).toString()).commit(),"could not seed refresh feedback test");
+   String[] actual=JournalWidgetRenderV2.refreshFeedback(this,day,now);must(actual[0].equals(test[2])&&actual[1].equals(test[3]),"wrong refresh feedback state: "+Arrays.toString(test));
+  }}finally{SharedPreferences.Editor editor=p.edit();if(previous==null)editor.remove(day);else editor.putString(day,previous);must(editor.commit(),"could not restore refresh test fixture");}
  }
  private void startHost()throws Exception{
   manager=AppWidgetManager.getInstance(this);host=new AppWidgetHost(this,324);host.startListening();
@@ -222,6 +230,7 @@ public final class Probe extends Activity {
   if(v.getVisibility()!=View.VISIBLE)return;if(v instanceof TextView){String t=((TextView)v).getText().toString();if(!t.isEmpty())text.put(t);}
   if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)visibleText(g.getChildAt(i),text);}
  }
+ private static int viewCount(View v,int target){int n=v.getId()==target?1:0;if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)n+=viewCount(g.getChildAt(i),target);}return n;}
  private static void inspect(View v,JSONArray text,JSONObject measured)throws JSONException{
   if(v.getVisibility()!=View.VISIBLE)return;
   if(v.getContentDescription()!=null)text.put(v.getContentDescription().toString());
@@ -282,8 +291,22 @@ public final class Probe extends Activity {
    View part=child.findViewById(id(pair[1]));if(part!=null&&!opts.getBoolean(pair[0]))must(part.getVisibility()==View.GONE,"hidden block retained footprint: "+pair[1]+" "+filename);
   }
   View tap=child.findViewById(android.R.id.background);must(tap!=null&&tap.hasOnClickListeners(),"primary widget tap not bound "+filename);
-  View refresh=child.findViewById(id("v2_refresh"));
-  if(refresh!=null&&refresh.getVisibility()==View.VISIBLE)must(!lock&&refresh.hasOnClickListeners()&&Math.min(refresh.getWidth(),refresh.getHeight())+1>=dp(c,48),"refresh target overlaps, undersized, or present on lock: "+filename);
+  int refreshId=id("v2_refresh");View refresh=child.findViewById(refreshId);
+  must(viewCount(child,refreshId)<=1,"duplicated refresh target: "+filename);
+  boolean refreshVisible=refresh!=null&&refresh.getVisibility()==View.VISIBLE;
+  boolean guaranteedFit=mode.equals("normal")&&((wid>=249&&hei>=250)||(wid>=474&&hei>=142));
+  if(!strict&&!projected.refreshDay.isEmpty()&&guaranteedFit)must(refreshVisible,"eligible refresh missing despite room: "+filename);
+  if(refresh!=null&&!refreshVisible)must(!refresh.hasOnClickListeners(),"hidden refresh still interactive: "+filename);
+  if(refreshVisible){
+   must(!strict&&!projected.refreshDay.isEmpty()&&refresh.hasOnClickListeners()&&Math.min(refresh.getWidth(),refresh.getHeight())+1>=dp(c,48),"refresh target undersized, unsupported, or present on protected surface: "+filename);
+   must(refresh instanceof ImageView&&((ImageView)refresh).getDrawable()!=null,"refresh is not a native fixed-size vector control: "+filename);
+   android.graphics.drawable.Drawable glyph=((ImageView)refresh).getDrawable();
+   must(Math.abs(glyph.getIntrinsicWidth()-dp(c,48))<=1&&Math.abs(glyph.getIntrinsicHeight()-dp(c,48))<=1,"refresh vector intrinsic geometry changed: "+filename);
+   android.graphics.Rect bounds=new android.graphics.Rect(0,0,refresh.getWidth(),refresh.getHeight());((ViewGroup)child).offsetDescendantRectToMyCoords(refresh,bounds);
+   must(bounds.left>=0&&bounds.top>=0&&bounds.right<=child.getWidth()+1&&bounds.bottom<=child.getHeight()+1,"refresh outside widget bounds: "+filename);
+   String expected=JournalWidgetRenderV2.refreshFeedback(c,projected.refreshDay,now)[1]+": "+JournalWidgetModelV2.caption(projected.refreshDay);
+   must(expected.contentEquals(refresh.getContentDescription()),"wrong refresh spoken action: "+filename);
+  }
   if(!opts.getBoolean("rooms")||lock)for(String forbidden:new String[]{"Б-215","А-101","Б-999"})must(!joined.contains(forbidden),"room in concealed content: "+filename);
 
   if(lock){for(String leak:new String[]{"Технология программирования","Бухгалтерский учёт","Б-215","А-101","Сдать работу","Учебный предмет"})must(!joined.contains(leak),"private lock label "+leak);}

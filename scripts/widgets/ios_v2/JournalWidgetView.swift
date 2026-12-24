@@ -156,17 +156,27 @@ struct JournalWidgetFace: View {
     @ViewBuilder private var changes:some View {
         if let key=card.changesLink,let url=JournalWidgetRoute.url(key),!safe {
             Link(destination:url) {
-                Label(String(card.changeCount),systemImage:"arrow.triangle.2.circlepath")
-                    .font(journalFont(11,.caption,.bold)).fixedSize(horizontal:true,vertical:false).padding(.horizontal,7).padding(.vertical,4)
-                    .background(ink.opacity(0.13),in:Capsule())
+                // This opens the change list, not a second refresh. Keep
+                // its real route/count, with a non-cyclic, quieter glyph.
+                Label(String(card.changeCount),systemImage:"list.bullet")
+                    .font(journalFont(11,.caption,.bold)).monospacedDigit()
+                    .fixedSize(horizontal:true,vertical:false).padding(.horizontal,7).padding(.vertical,4)
+                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
+                    .contentShape(Rectangle())
             }.accessibilityLabel("Изменения расписания: \(card.changeCount)")
         }
     }
     @ViewBuilder private var refresh:some View {
         if !safe,let id=card.refreshID {
             Button(intent:JournalWidgetRefreshIntent(key:id == JournalContent.dayID(card.nowMs,offset:1) ? "tomorrow":"day",displayed:id)) {
-                Image(systemName:"arrow.clockwise").font(.system(size:15,weight:.semibold))
-                    .frame(width:28,height:28).background(ink.opacity(0.13),in:Circle())
+                // A single native icon button: a soft tonal container inside
+                // the unchanged 44pt interaction region. In tinted/clear
+                // contexts use system-derived primary ink, never fixed RGB.
+                Image(systemName:"arrow.clockwise")
+                    .font(.system(size:16,weight:.semibold))
+                    .foregroundStyle(ink)
+                    .frame(width:32,height:32)
+                    .background(ink.opacity(mono ? 0.16:0.11),in:RoundedRectangle(cornerRadius:11,style:.continuous))
                     .frame(width:44,height:44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Обновить расписание")
         }
@@ -458,7 +468,7 @@ struct JournalWidgetFace: View {
         return HStack(alignment:.top,spacing:controlGap) {
             region("head",headW,height){boundedHead(width:headW,height:height,showBadge:true)}
             if showsChanges {region("changes",changesW,height){changes}}
-            if showsRefresh {region("refresh",refreshW,height){refresh}}
+            if showsRefresh {region("refresh",refreshW,height,center:true){refresh}}
         }
     }
     private func measuredRows(width:CGFloat,height:CGFloat,minRow:CGFloat,limit:Int)->some View {

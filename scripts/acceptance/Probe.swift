@@ -252,6 +252,17 @@ private func validateLayout(_ c:Suite.Case,card:JournalCardModel,count:Int,roles
             if hasHint {requiredRoles.insert("hint")}
         }
     }
+    // Every concrete native layout keeps exactly the appropriate control
+    // role. Safe/lock/StandBy and the accessibility-priority layout must
+    // not acquire a fake refresh action from a visual polish. The change
+    // list remains independent of refresh, including failed-load states.
+    let controlsAllowed=required && !accessory && !c.locked && !c.options.hidePersonal && c.textScale=="normal"
+    let needsRefresh=controlsAllowed && card.refreshID != nil
+    let smallLayout=c.family=="small" || (c.family=="medium" && !hasRows)
+    let needsChanges=controlsAllowed && card.changesLink != nil && (!smallLayout || !hasReading)
+    guard names.contains("refresh")==needsRefresh,names.contains("changes")==needsChanges else {
+        throw Failure(why:"incorrect native controls \(c.id): refresh=\(names.contains("refresh"))/\(needsRefresh), changes=\(names.contains("changes"))/\(needsChanges)")
+    }
     let missing=requiredRoles.subtracting(names).sorted()
     let needsActions=required && !accessory && c.kind=="actions" && ["medium","large","xlPortrait","xlPad"].contains(c.family) && hasRows
     let actualActions=names.contains("actions") || names.contains { $0.hasPrefix("row-") }

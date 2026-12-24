@@ -52,6 +52,47 @@ class AndroidWidgetsV2Test(unittest.TestCase):
                 self.assertIn('eugggeneee.journal.widget.v2.refresh',refresh)
                 self.assertNotIn('startActivity(',refresh)
                 self.assertEqual(manifest.find('uses-permission').get(A+'name'),'android.permission.POST_PROMOTED_NOTIFICATIONS')
+    def test_single_refresh_vector_is_optical_size_and_theme_derived(self):
+        with patch.object(sys,'path',[os.fspath(W),*sys.path]):
+            from android_v2.layouts import generated, PALETTES, REFRESH_PATHS
+        def luminance(rgb):
+            channels=[int(rgb[i:i+2],16)/255 for i in (0,2,4)]
+            linear=[x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4 for x in channels]
+            return sum(x*y for x,y in zip(linear,(.2126,.7152,.0722)))
+        with tempfile.TemporaryDirectory() as t:
+            res=Path(t);generated(res,{'now':'Сейчас'})
+            for layout in ('small','short_actions','wide','panel','tall','accessible'):
+                root=ET.parse(res/f'layout/v2_widget_{layout}.xml').getroot()
+                targets=[el for el in root.iter() if el.get(A+'id')=='@+id/v2_refresh']
+                self.assertEqual(len(targets),0 if layout in ('small','short_actions') else 1)
+                for target in targets:
+                    self.assertEqual(target.tag,'ImageView');self.assertEqual(target.get(A+'layout_width'),'48dp');self.assertEqual(target.get(A+'layout_height'),'48dp')
+                    self.assertEqual(target.get(A+'visibility'),'gone');self.assertEqual(target.get(A+'scaleType'),'fitCenter');self.assertIsNone(target.get(A+'text'))
+                    self.assertEqual(target.get(A+'importantForAccessibility'),'yes')
+            self.assertEqual(set(REFRESH_PATHS),{'ready','loading','success','error'})
+            for palette,(bg,fg) in PALETTES.items():
+                tone=''.join(f'{round(int(bg[i:i+2],16)*.86+int(fg[i:i+2],16)*.14):02x}' for i in (0,2,4))
+                hi,lo=sorted([luminance(tone),luminance(fg)],reverse=True)
+                self.assertGreaterEqual((hi+.05)/(lo+.05),3.0,palette)
+                for qualifier in ('','-v31') if palette=='materialyou' else ('',):
+                    paths=set()
+                    for state in REFRESH_PATHS:
+                        vector=ET.parse(res/f'drawable{qualifier}/v2_{palette}_refresh_{state}.xml').getroot()
+                        self.assertEqual(vector.tag,'vector');self.assertEqual(vector.get(A+'width'),'48dp');self.assertEqual(vector.get(A+'height'),'48dp')
+                        self.assertEqual(vector.get(A+'viewportWidth'),'48');self.assertEqual(vector.get(A+'viewportHeight'),'48')
+                        surface=vector.find('path');self.assertEqual(surface.get(A+'fillColor'),'@android:color/system_accent1_700' if qualifier else '#'+tone)
+                        self.assertEqual(surface.get(A+'pathData'),'M18,6 H30 Q42,6 42,18 V30 Q42,42 30,42 H18 Q6,42 6,30 V18 Q6,6 18,6Z')
+                        glyph=vector.find('group/path');self.assertEqual(glyph.get(A+'strokeColor'),'@android:color/system_accent1_100' if qualifier else '#'+fg)
+                        self.assertEqual(glyph.get(A+'strokeLineCap'),'round');self.assertEqual(glyph.get(A+'strokeLineJoin'),'round');paths.add(glyph.get(A+'pathData'))
+                    self.assertEqual(len(paths),4)
+        renderer=(W/'android_v2/native/JournalWidgetRenderV2.java').read_text()
+        self.assertEqual(renderer.count('v.setOnClickPendingIntent(R.id.v2_refresh,'),1)
+        self.assertEqual(renderer.count('v.setImageViewResource(R.id.v2_refresh,'),1)
+        self.assertNotIn('setTextViewText(R.id.v2_refresh',renderer)
+        self.assertIn('if(interactive)v.setOnClickPendingIntent(R.id.v2_refresh,JournalWidgetV2Provider.refresh(c,id,day))',renderer)
+        self.assertIn('!strict&&!m.refreshDay.isEmpty()',renderer)
+        model=(W/'android_v2/native/JournalWidgetModelV2.java').read_text()
+        self.assertIn('new Row("≡","Изменения в расписании"',model)
     def test_gallery_and_live_use_distinct_native_surfaces(self):
         src=(W/'android_v2/native/JournalWidgetLiveV2.java').read_text()
         self.assertIn('eligibleAt(d,at)',src);self.assertIn('canPostPromotedNotifications()',src)

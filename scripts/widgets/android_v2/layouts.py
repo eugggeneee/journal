@@ -15,6 +15,23 @@ def tx(id,size=14,**kw):
 def bitmap(id):
     return node('ImageView',id,w='match_parent',h='match_parent',scaleType='fitXY',importantForAccessibility='no')
 def column(id=None,**kw):return node('LinearLayout',id,orientation='vertical',**kw)
+# The interactive region stays 48dp; the visible tonal surface is a 36dp
+# rounded tile and the glyph is a fixed optical-size vector, not font text.
+REFRESH_PATHS={
+    'ready':("M19.2,9.7 C18.2,6.25 15.36,4 12,4 C7.58,4 4,7.58 4,12 C4,16.42 7.58,20 12,20 C15.73,20 18.86,17.48 19.73,14 M19.2,4.8 V9.7 H14.2",'2.1'),
+    'loading':('M6,12 h0.1 M12,12 h0.1 M18,12 h0.1','3.2'),
+    'success':('M5.5,12.5 L10,17 L18.5,8.5','2.3'),
+    'error':('M12,5 V14 M12,18 h0.1','2.3'),
+}
+def refresh_icon(tone,ink,state):
+    icon=E.Element('vector',{f'{{{A}}}width':'48dp',f'{{{A}}}height':'48dp',f'{{{A}}}viewportWidth':'48',f'{{{A}}}viewportHeight':'48'})
+    E.SubElement(icon,'path',{f'{{{A}}}fillColor':tone,f'{{{A}}}pathData':'M18,6 H30 Q42,6 42,18 V30 Q42,42 30,42 H18 Q6,42 6,30 V18 Q6,6 18,6Z'})
+    group=E.SubElement(icon,'group',{f'{{{A}}}translateX':'12',f'{{{A}}}translateY':'12'})
+    path,stroke=REFRESH_PATHS[state]
+    E.SubElement(group,'path',{f'{{{A}}}fillColor':'#00000000',f'{{{A}}}strokeColor':ink,f'{{{A}}}strokeWidth':stroke,f'{{{A}}}strokeLineCap':'round',f'{{{A}}}strokeLineJoin':'round',f'{{{A}}}pathData':path})
+    return icon
+def refresh_control(**kw):
+    return node('ImageView','v2_refresh',w='48dp',h='48dp',scaleType='fitCenter',visibility='gone',importantForAccessibility='yes',contentDescription='Обновить расписание',**kw)
 def generated(res,cards):
     res=Path(res)
     for palette,(bg,fg) in PALETTES.items():
@@ -29,6 +46,10 @@ def generated(res,cards):
                 shape=E.Element('shape',{f'{{{A}}}shape':'rectangle'});E.SubElement(shape,'solid',{f'{{{A}}}color':color})
                 E.SubElement(shape,'corners',{f'{{{A}}}radius':'@dimen/v2_widget_radius' if role=='surface' else '11dp'})
                 write(res/f'drawable{v}/v2_{palette}_{role}.xml',shape)
+            tone='@android:color/system_accent1_700' if v else '#'+mix
+            ink='@android:color/system_accent1_100' if v else '#'+fg
+            for state in REFRESH_PATHS:
+                write(res/f'drawable{v}/v2_{palette}_refresh_{state}.xml',refresh_icon(tone,ink,state))
     for layout in ('small','wide','panel','tall'):
         outer=node('FrameLayout','@android:id/background','match_parent','match_parent',background='@drawable/v2_surface',clipToOutline='true')
         outer.append(bitmap('v2_art'));inner=column('v2_body',w='match_parent',h='match_parent',padding='12dp')
@@ -54,7 +75,7 @@ def generated(res,cards):
             left.append(tx('v2_detail_full',12,maxLines='2',paddingStart='7dp',paddingEnd='7dp',paddingTop='3dp',paddingBottom='3dp',layout_marginBottom='3dp',visibility='gone',background='@drawable/v2_dark_sel'))
             left.append(bitmap('v2_value_scale'));left[-1].set('{'+A+'}layout_height','9dp')
             rail=node('FrameLayout','v2_rail',w='match_parent',h='38dp');left.append(rail);rail.append(bitmap('v2_rail_art'));rail.append(node('LinearLayout','v2_rail_labels',w='match_parent',h='match_parent',gravity='center_vertical'))
-            head.append(tx('v2_refresh',22,w='48dp',h='48dp',gravity='center',text='↻',visibility='gone',contentDescription='Обновить расписание'))
+            head.append(refresh_control())
             body.append(column('v2_rows',w='0dp' if layout=='wide' else 'match_parent',h='match_parent' if layout=='wide' else 'wrap_content',**({'layout_weight':'1','paddingStart':'8dp'} if layout=='wide' else {'paddingTop':'3dp'})))
             inner.append(tx('v2_stats',11,maxLines='2'))
             metrics=node('LinearLayout','v2_metric_tiles',w='match_parent',gravity='center_vertical',paddingTop='5dp',visibility='gone');inner.append(metrics)
@@ -75,7 +96,7 @@ def generated(res,cards):
     metric.append(tx('v2_countdown',34,maxLines='1',fontFamily='@font/journal_timer',visibility='gone'))
     metric.append(tx('v2_unit',13,maxLines='1',paddingStart='5dp',visibility='gone'))
     content.append(tx('v2_detail',13,w='match_parent',maxLines='2',visibility='gone'))
-    content.append(tx('v2_refresh',22,w='48dp',h='48dp',gravity='center',visibility='gone',contentDescription='Обновить расписание'))
+    content.append(refresh_control(layout_gravity='end'))
     rail=node('FrameLayout','v2_rail',w='match_parent',h='38dp',visibility='gone');content.append(rail)
     rail.append(bitmap('v2_rail_art'));rail.append(node('LinearLayout','v2_rail_labels',w='match_parent',h='match_parent',gravity='center_vertical'))
     content.append(column('v2_rows',w='match_parent',visibility='gone'))
