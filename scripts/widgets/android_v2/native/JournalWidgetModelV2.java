@@ -11,6 +11,7 @@ final class JournalWidgetModelV2 {
     String kicker="",title="",number="",unit="",detail="",badge="",route="",refreshDay="",liveKey="";
     String consistency="",stats="",scaleDescription=""; double scaleValue=-1; final String[] metricValues={"","",""}; long liveEnd, boundary=Long.MAX_VALUE; boolean timed=false,rail=false;
     final ArrayList<Row> rows=new ArrayList<>(); JSONArray slots=new JSONArray();long shownAt;
+    static String deviceDate(long ms){return new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date(ms));}
     static String time(long ms){return ms>0?format("HH:mm").format(new Date(ms)):"";}
     static String caption(String date){if(!date(date))return "";try{return format("d MMMM").format(format("yyyy-MM-dd").parse(date));}catch(Exception e){return "";}}
     static String weekday(String d){if(!date(d))return "";try{return format("EE").format(format("yyyy-MM-dd").parse(d));}catch(Exception e){return "";}}
@@ -26,8 +27,15 @@ final class JournalWidgetModelV2 {
             case "archiveUnavailable":return "Архив недоступен";case "loading":return "Загрузка…";default:return "Расписание не найдено";
         }
     }
+    static boolean cached(JSONObject d,long at){
+        if(d.optBoolean("stale")||d.has("warning")&&!d.isNull("warning"))return true;
+        String status=d.optString("status");if(!Arrays.asList("scheduled","empty").contains(status))return false;
+        if(!d.has("verifiedAtMs")||d.isNull("verifiedAtMs"))return "scheduled".equals(status);
+        long checked=d.optLong("verifiedAtMs",at);return checked>at||checked<=at-1200000L;
+    }
     static String join(JSONObject slot,String k){LinkedHashSet<String> parts=new LinkedHashSet<>();JSONArray a=arr(slot,"entries");for(int i=0;i<a.length();i++){JSONObject e=a.optJSONObject(i);if(e!=null&&!e.optString(k).isEmpty())parts.add(e.optString(k));}return android.text.TextUtils.join(" / ",parts);}
-    static String subject(JSONObject s){String q=join(s,"subject");return !q.isEmpty()?q:s.optInt("number")+"-я пара";}
+    static String subject(JSONObject s){return labelSubject(s,false);}
+    static String labelSubject(JSONObject s,boolean lock){String q=lock?"":join(s,"subject");return !q.isEmpty()?q:s.optInt("number")+"-я пара";}
     static final class Phase{JSONObject first,last,active,next,prior;boolean valid,inner,after,before,lunch,window;long end,start;}
     static Phase phase(JSONObject day,long at,boolean breaks){
         Phase p=new Phase();JSONArray a=arr(day,"slots");p.valid=bool(day,"timingValid",false)&&a.length()>0;
@@ -50,7 +58,7 @@ final class JournalWidgetModelV2 {
         JournalWidgetModelV2 m=new JournalWidgetModelV2();m.shownAt=at;m.route=key;m.kicker=title(key);String today=day(at),d=today;JSONObject days=obj(snap,"days"),cur=obj(days,today);
         final boolean personal=!lock&&!bool(o,"hidePersonal",false)&&bool(snap,"personalAllowed",false);
         final boolean rooms=!lock&&bool(o,"rooms",true)&&bool(snap,"roomsAllowed",false);
-        java.text.SimpleDateFormat localFormat=new java.text.SimpleDateFormat("yyyy-MM-dd",Locale.ROOT);String localDay=localFormat.format(new Date(at));boolean breaks=bool(o,"countBreaks",true);
+        String localDay=deviceDate(at);boolean breaks=bool(o,"countBreaks",true);
         Phase now=phase(cur,at,breaks);if(key.equals("schedule")){
             String wanted=o.optString("scheduleDay","today");
             if(routeDate(wanted))d=wanted;
@@ -59,11 +67,14 @@ final class JournalWidgetModelV2 {
         JSONObject day=obj(days,d),person=obj(snap,"personal");
         if(key.equals("schedule"))m.route="schedule/"+d;
         String first=monday(at),last=shift(first,13);if((key.equals("schedule")||key.equals("week")||key.equals("now"))&&d.compareTo(first)>=0&&d.compareTo(last)<=0)m.refreshDay=d;
-        if(snap.length()==0){
+        if(snap.length()==0&&!key.equals("actions")){
             m.title="Нет свежих данных";m.detail="Откройте Journal для обновления";return m;
         }
         if(!personal&&Arrays.asList("grades","tasks","absences").contains(key)){
             m.title="Личные данные скрыты";m.detail="Подробности в Journal";return m;
+        }
+        if(personal&&Arrays.asList("grades","tasks","absences").contains(key)&&person.optJSONObject(key)==null){
+            m.title="Нет данных";m.detail="Откройте Journal для обновления";return m;
         }
         switch(key){
             case "schedule": case "now": case "actions":{
@@ -72,7 +83,7 @@ final class JournalWidgetModelV2 {
                 for(int i=0;i<m.slots.length();i++){
                     JSONObject s=m.slots.optJSONObject(i);if(s==null)continue;
                     String lead=bool(o,"showTimes",true)&&s.optLong("startMs")>0?time(s.optLong("startMs")):Integer.toString(s.optInt("number"));
-                    m.rows.add(new Row(lead,subject(s),rooms?join(s,"room"):"","schedule/"+d,ph.valid&&!ph.inner&&ph.active!=null&&s.optInt("number")==ph.active.optInt("number")));
+                    m.rows.add(new Row(lead,labelSubject(s,lock),rooms?join(s,"room"):"","schedule/"+d,ph.valid&&!ph.inner&&ph.active!=null&&s.optInt("number")==ph.active.optInt("number")));
                     for(String t:new String[]{"startMs","breakStartMs","breakEndMs","endMs"}){long b=s.optLong(t);if(b>at)m.boundary=Math.min(m.boundary,b);}
                 }
                 boolean scheduled="scheduled".equals(day.optString("status"))&&m.slots.length()>0;
@@ -88,8 +99,8 @@ final class JournalWidgetModelV2 {
                         if(bool(o,"tomorrowAfter",true)){String tomorrow=shift(today,1);JSONObject t=obj(days,tomorrow);m.detail="Завтра: "+("scheduled".equals(t.optString("status"))?counted(arr(t,"slots").length(),"пара","пары","пар"):status(t).toLowerCase(RU));}}
                     else{
                         JSONObject current=ph.active;String reason;
-                        if(ph.before){m.kicker="До первой пары";m.title=subject(ph.first);m.badge=""+ph.first.optInt("number");reason="до начала";}
-                        else if(current!=null&&!ph.inner){m.kicker=current.optBoolean("changed")?"Замена":"Идёт сейчас";String room=rooms?join(current,"room"):"";if(!room.isEmpty())m.kicker+=" · ауд. "+room;m.title=subject(current);m.badge=""+current.optInt("number");
+                        if(ph.before){m.kicker="До первой пары";m.title=labelSubject(ph.first,lock);m.badge=""+ph.first.optInt("number");reason="до начала";}
+                        else if(current!=null&&!ph.inner){m.kicker=current.optBoolean("changed")?"Замена":"Идёт сейчас";String room=rooms?join(current,"room"):"";if(!room.isEmpty())m.kicker+=" · ауд. "+room;m.title=labelSubject(current,lock);m.badge=""+current.optInt("number");
                             m.liveKey=today+":"+current.optInt("number")+":"+current.optLong("startMs");m.liveEnd=ph.end;
                             reason=ph.end==current.optLong("breakStartMs")?(current.optBoolean("lunchInside")?"до обеда":"до перемены"):"до звонка";}
                         else {m.kicker="Ход дня";m.title=ph.lunch?"Обед":ph.window?"Окно":"Перемена";m.badge=ph.lunch?"☀":"•";reason=ph.inner?(breaks?"до продолжения":"до конца пары"):"до пары";}
@@ -97,7 +108,7 @@ final class JournalWidgetModelV2 {
                     }
                 }
                 if(key.equals("actions")){
-                    m.rows.clear();m.rail=false;m.timed=false;m.kicker="Действия";m.number=ph.valid&&!ph.inner&&ph.active!=null?""+ph.active.optInt("number"):"";m.unit=m.number.isEmpty()?"":"номер пары";m.detail="Быстрые действия";m.title=m.number.isEmpty()?"Добавить запись":subject(ph.active);
+                    m.rows.clear();m.rail=false;m.timed=false;m.kicker=cached(day,at)?"По расписанию · Из кэша":"Действия";m.number=ph.valid&&!ph.inner&&ph.active!=null?""+ph.active.optInt("number"):"";m.unit=m.number.isEmpty()?"":"номер пары";m.detail="Быстрые действия";m.title=m.number.isEmpty()?"Добавить запись":labelSubject(ph.active,lock);
                     for(String[] r:new String[][]{{"＋","Отметка","addGrade"},{"◷","Пропуск","addAbsence"},{"✎","Пометка","addMark"}})m.rows.add(new Row(r[0],r[1],"",r[2],false));
                 }
                 if(key.equals("now")&&personal&&bool(o,"bottomStats",true)){
@@ -107,28 +118,46 @@ final class JournalWidgetModelV2 {
             }
             case "week":{
                 String monday=monday(at),end=shift(monday,6);m.route="week/"+monday;m.kicker="Неделя";m.title=monday.substring(0,7).equals(end.substring(0,7))?Integer.parseInt(monday.substring(8))+"–"+caption(end):caption(monday)+" – "+caption(end);
-                int known=0,total=0;for(int i=0;i<7;i++){String v=shift(monday,i);JSONObject x=obj(days,v);String st=x.optString("status");int n=arr(x,"slots").length();
+                boolean hasCache=false;int known=0,total=0;for(int i=0;i<7;i++){String v=shift(monday,i);JSONObject x=obj(days,v);String st=x.optString("status");if(cached(x,at))hasCache=true;int n=arr(x,"slots").length();
                     if(st.equals("scheduled")||st.equals("empty")){known++;total+=n;}String body=st.equals("scheduled")?counted(n,"пара","пары","пар"):st.isEmpty()||st.equals("unknown")?"Нет данных":status(x);
                     m.rows.add(new Row(weekday(v),body,"","schedule/"+v,today.equals(v)));}
-                m.number=known>0?""+total:"";m.unit=word(total,"пара","пары","пар");m.scaleValue=known>0?known/7.0:-1;m.scaleDescription="Опубликовано дней: "+known+" из 7";m.detail=known==0?"Пока нет опубликованных дней":known==7?"За всю неделю":"По опубликованным дням";break;
+                m.number=known>0?""+total:"";m.unit=known>0?word(total,"пара","пары","пар"):"";m.scaleValue=known>0?known/7.0:-1;m.scaleDescription="Опубликовано дней: "+known+" из 7";m.detail=known==0?"Пока нет опубликованных дней":known==7?"За всю неделю":"По опубликованным дням";if(hasCache){m.consistency="Из кэша";m.kicker+=" · Из кэша";}break;
             }
             case "tasks":{
-                JSONObject t=obj(person,"tasks");int count=t.optInt("count");m.kicker="Задания";m.title=count>0?"Ближайшие сроки":t.optInt("totalCount")>0?"Всё выполнено":"Заданий пока нет";m.number=t.has("count")?""+count:"";m.unit=word(count,"задание","задания","заданий");int total=t.optInt("totalCount",-1);if(total>0&&count<=total){m.scaleValue=(total-count)/(double)total;m.scaleDescription="Выполнено заданий: "+(total-count)+" из "+total;}int nextDue=obj(t,"dueDays").optInt(shift(localDay,1));m.detail=count>0?(nextDue>0?"На завтра: "+nextDue:"Открыть список"):"Активных заданий нет";
+                JSONObject t=obj(person,"tasks");int count=t.optInt("count");m.kicker="Задания";m.title=count>0?"Ближайшие сроки":t.optInt("totalCount")>0?"Всё сделано":"Нет заданий";m.number=t.has("count")?""+count:"";m.unit=word(count,"задание","задания","заданий");int total=t.optInt("totalCount",-1);if(total>0&&count<=total){m.scaleValue=(total-count)/(double)total;m.scaleDescription="Выполнено заданий: "+(total-count)+" из "+total;}m.detail=count>0?"К сдаче":t.optInt("totalCount")>0?"Нет открытых заданий":"Добавьте первое задание";
+                JSONObject due=obj(t,"dueDays");String baseline=person.optString("asOfDate"),nearest="";int overdue=0;
+                if(date(baseline)&&baseline.compareTo(localDay)<=0)overdue=Math.max(0,t.optInt("overdue"));
+                for(Iterator<String> it=due.keys();it.hasNext();){String when=it.next();int n=Math.max(0,due.optInt(when));if(!date(when)||n==0)continue;
+                    if(date(baseline)&&baseline.compareTo(localDay)<=0&&when.compareTo(baseline)>=0&&when.compareTo(localDay)<0)overdue+=n;
+                    if(when.compareTo(localDay)>0&&(nearest.isEmpty()||when.compareTo(nearest)<0))nearest=when;
+                }
+                if(count>0){if(overdue>0){m.title="Срок прошёл";m.detail="Просрочено: "+Math.min(count,overdue);}
+                    else if(due.optInt(localDay)>0){m.title="Срок сегодня";m.detail="На сегодня: "+due.optInt(localDay);}
+                    else if(!nearest.isEmpty()){m.title="Ближайший срок";m.detail=caption(nearest);}}
+
                 JSONArray a=arr(t,"items");for(int i=0;i<a.length();i++){JSONObject q=a.optJSONObject(i);if(q==null)continue;String date=q.optString("due","");m.rows.add(new Row(date.equals(localDay)?"Сегодня":caption(date),q.optString("text"),"",key,i==0));}break;
             }
             case "grades":{
-                JSONObject g=obj(person,"grades");m.kicker="Успеваемость";m.title=g.has("average")?"Средний балл":"Отметок пока нет";m.number=g.has("average")?value(g.optDouble("average")):"";m.unit=g.has("average")?"≈":"";m.detail=g.has("average")?counted(g.optInt("count"),"отметка","отметки","отметок"):"Добавьте первую отметку";if(g.has("average")){m.scaleValue=g.optDouble("average")/10.;m.scaleDescription="Средний балл: "+value(g.optDouble("average"))+" из 10";}
+                JSONObject g=obj(person,"grades");m.kicker="Успеваемость";m.title=g.has("average")?"Средний балл":"Нет отметок";m.number=g.has("average")?value(g.optDouble("average")):"";m.unit=g.has("average")?"≈":"";m.detail=g.has("average")?counted(g.optInt("count"),"отметка","отметки","отметок"):"Добавьте первую отметку";if(g.has("average")){
+                    JSONArray latest=arr(g,"latest");JSONObject firstGrade=latest.optJSONObject(0),goal=firstGrade==null?new JSONObject():obj(obj(g,"goals"),firstGrade.optString("subject"));
+                    if(goal.has("average")&&goal.has("target")&&goal.optDouble("average")<goal.optDouble("target"))m.kicker="Ниже цели по предмету";
+                    else if(g.optInt("trend")==1)m.kicker="Средний балл растёт";else if(g.optInt("trend")==-1)m.kicker="Средний балл снизился";
+                    m.scaleValue=g.optDouble("average")/10.;m.scaleDescription="Средний балл: "+value(g.optDouble("average"))+" из 10";}
                 JSONArray a=arr(g,"latest");for(int i=0;i<a.length();i++){JSONObject q=a.optJSONObject(i);if(q!=null)m.rows.add(new Row(""+q.optInt("value"),q.optString("subject"),q.optString("kind"),key,i==0));}break;
             }
             case "absences":{
-                JSONObject a=obj(person,"absences");boolean same=localDay.startsWith(a.optString("month","!"));m.kicker="Пропуски";if(!same){m.title="Данные за месяц устарели";m.detail="Обновите Journal";break;}
-                int n=a.optInt("monthHours"),limit=a.optInt("monthLimit");m.title=n>limit?"Лимит превышен":n==limit&&n>0?"Лимит исчерпан":n==0?"Пропусков нет":"В пределах лимита";m.number=""+n;m.unit="ч";m.detail="из "+limit+" ч лимита";if(limit>0){m.scaleValue=n/(double)limit;m.scaleDescription="Использовано "+n+" ч из "+limit;}
-                JSONArray latest=arr(a,"latest");for(int i=0;i<latest.length();i++){JSONObject q=latest.optJSONObject(i);if(q!=null)m.rows.add(new Row(q.optInt("hours")+" ч",q.optString("subject",caption(q.optString("date"))),weekday(q.optString("date")),key,i==0));}
+                JSONObject a=obj(person,"absences");boolean same=localDay.startsWith(a.optString("month","!"));m.kicker="Неуважительные пропуски";if(!same){m.title="Данные за прошлый месяц";m.detail="Откройте Journal";break;}
+                int n=a.optInt("monthHours"),limit=a.optInt("monthLimit");m.title=limit>0&&n>limit?"Лимит превышен":limit>0&&n==limit?"Лимит достигнут":n==0?"Без неуважительных пропусков":limit==10&&n>=7?"Близко к лимиту":"Всё под контролем";m.number=""+n;m.unit="ч";m.detail="из "+limit+" ч лимита";if(limit>0){m.scaleValue=n/(double)limit;m.scaleDescription="Использовано "+n+" ч из "+limit;}
+                JSONArray latest=arr(a,"latest");for(int i=0;i<latest.length();i++){JSONObject q=latest.optJSONObject(i);if(q!=null){Object flag=q.opt("excused");String reason=Boolean.TRUE.equals(flag)?"уваж.":Boolean.FALSE.equals(flag)?"неуваж.":"не указ.";
+                    m.rows.add(new Row(q.optInt("hours")+" ч\n"+reason,q.optString("subject",caption(q.optString("date"))),date(q.optString("date"))?q.optString("date").substring(8)+"."+q.optString("date").substring(5,7):"",key,i==0));}}
                 if(m.rows.isEmpty()){m.rows.add(new Row("Месяц","Остаток лимита",a.optInt("monthRemaining")+" ч",key,true));m.rows.add(new Row("Семестр","Остаток лимита",a.optInt("semesterRemaining")+" ч",key,false));}break;
             }
         }
-        if(bool(day,"loading",false))m.consistency="Обновляется…";
-        else if(day.optBoolean("stale")||day.has("warning"))m.consistency="Сохранённые данные";
+        // Only timetable-dependent data receives a schedule freshness warning.
+        if(Arrays.asList("now","schedule","actions").contains(key)){
+            if(cached(day,at))m.consistency="Из кэша";
+            else if(bool(day,"loading",false)&&(day.optString("status").equals("scheduled")||day.optString("status").equals("empty")))m.consistency="Обновляется…";
+        }
         return m;
     }
 }

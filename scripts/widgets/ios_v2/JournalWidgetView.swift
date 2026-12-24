@@ -19,6 +19,54 @@ struct JournalRosette: Shape {
         p.closeSubpath();return p
     }
 }
+// Inline is a system text surface: state/value once, never duplicate a
+// numeric title or a lesson ordinal already supplied by the value.
+enum JournalInlineCopy {
+    static func make(_ card:JournalCardModel,_ kind:JournalBoard)->String {
+        guard !card.reading.isEmpty else {return card.title}
+        if kind == .actions {return "Пара № "+card.reading}
+        return [card.reading,card.unit].filter{!$0.isEmpty}.joined(separator:" ")
+    }
+}
+#if JOURNAL_WIDGET_PROBE
+final class JournalRegionAudit: @unchecked Sendable {
+    static let shared=JournalRegionAudit()
+    private let lock=NSLock()
+    private var count=0,problems=[String](),names=Set<String>()
+    func reset(){lock.lock();defer{lock.unlock()};count=0;problems=[];names=[]}
+    func inspect(_ role:String,bounds:CGSize,measured:CGSize){
+        guard bounds.width>0 && bounds.height>0 else{return}
+        lock.lock();defer{lock.unlock()};count+=1;names.insert(role)
+        if !measured.width.isFinite || !measured.height.isFinite ||
+            measured.width>bounds.width+0.5 || measured.height>bounds.height+0.5 {
+            problems.append("\(role): content \(measured.width)×\(measured.height) exceeds \(bounds.width)×\(bounds.height)")
+        }
+    }
+    func snapshot()->(count:Int,violations:[String],roles:[String]){
+        lock.lock();defer{lock.unlock()};return(count,problems,names.sorted())
+    }
+}
+#endif
+// All region proposals are explicit finite bands. SwiftUI measures the chosen
+// ViewThatFits candidate in the actual final proposal, not a guessed text box.
+private struct JournalBoundedRegion:Layout {
+    let role:String
+    var bottom=false,center=false
+    func sizeThatFits(proposal:ProposedViewSize,subviews:Subviews,cache:inout ())->CGSize {
+        let ideal=subviews.first?.sizeThatFits(proposal) ?? .zero
+        return CGSize(width:proposal.width ?? ideal.width,height:proposal.height ?? ideal.height)
+    }
+    func placeSubviews(in bounds:CGRect,proposal:ProposedViewSize,subviews:Subviews,cache:inout ()){
+        guard let child=subviews.first else{return}
+        let p=ProposedViewSize(width:bounds.width,height:bounds.height)
+        let measured=child.sizeThatFits(p)
+        #if JOURNAL_WIDGET_PROBE
+        JournalRegionAudit.shared.inspect(role,bounds:bounds.size,measured:measured)
+        #endif
+        let y=center ? bounds.midY-measured.height/2:(bottom ? bounds.maxY-measured.height:bounds.minY)
+        child.place(at:CGPoint(x:bounds.minX,y:max(bounds.minY,y)),anchor:.topLeading,proposal:p)
+    }
+}
 struct JournalWidgetView: View {
     let entry:JournalWidgetEntry
     @Environment(\.widgetFamily) private var family
@@ -54,56 +102,12 @@ struct JournalWidgetFace: View {
     // Never use accidental ellipses for course titles. When even the smaller
     // two-line layout cannot fit, use an honest action; VoiceOver retains the
     // original label unmodified. Responsive line count scales with family.
-    private func titleText(_ title:String,size:CGFloat,lines:Int=2) -> some View {
-        ViewThatFits(in:.vertical) {
-            Text(title).font(journalFont(size,.headline,.bold)).fixedSize(horizontal:false,vertical:true)
-            Text(title).font(journalFont(max(10,size-2),.subheadline,.semibold)).fixedSize(horizontal:false,vertical:true)
-            Text("Открыть в Journal").font(journalFont(max(10,size-2),.subheadline,.semibold)).fixedSize(horizontal:false,vertical:true)
-        }.frame(maxHeight:CGFloat(lines)*(size+4)*(accessible ? 1.65:1),alignment:.topLeading)
-         .accessibilityLabel(title)
-    }
-    // Keep an actual cached/refresh status visible beside the date. On a
-    // medium widget a shorter *date* is enough; never abbreviate the status.
-    private func mediumEyebrow() -> some View {
-        let compactLabel: String = {
-            guard let date=card.refreshID else {return card.eyebrow}
-            let full=JournalContent.dateLabel(date,weekday:true)
-            guard card.eyebrow.hasPrefix(full),let comma=full.firstIndex(of:",") else {return card.eyebrow}
-            return String(full[...comma])+" "+JournalContent.shortDate(date)+String(card.eyebrow.dropFirst(full.count))
-        }()
-        return ViewThatFits(in:.horizontal) {
-            Text(card.eyebrow).fixedSize(horizontal:true,vertical:false)
-            if compactLabel != card.eyebrow {Text(compactLabel).fixedSize(horizontal:true,vertical:false)}
-            Text(compactLabel.replacingOccurrences(of:" · ",with:"\n")).fixedSize(horizontal:false,vertical:true)
-        }.font(journalFont(11,.caption2,.semibold)).multilineTextAlignment(.leading)
-            .foregroundStyle(ink.opacity(0.82)).accessibilityLabel(card.eyebrow)
-    }
-    private func rowTitle(_ title:String,size:CGFloat) -> some View {
-        ViewThatFits(in:.horizontal) {
-            Text(title).font(journalFont(size,.headline,.bold)).fixedSize(horizontal:true,vertical:false)
-            Text(title).font(journalFont(max(10,size-1),.subheadline,.semibold)).fixedSize(horizontal:true,vertical:false)
-            titleText(title,size:size,lines:2)
-        }.multilineTextAlignment(.leading).accessibilityLabel(title)
-    }
     private func badge(_ size:CGFloat) -> some View {
         ZStack {
             JournalRosette().fill(ink).widgetAccentable()
             if let b=card.badge { Text(b).font(journalFont(size*0.49,.caption,.bold)).monospacedDigit() }
             else { Image(systemName:entry.kind.symbol).font(.system(size:size*0.44,weight:.bold)) }
         }.foregroundStyle(paper).frame(width:size,height:size).accessibilityHidden(true)
-    }
-    private func head(_ size:CGFloat) -> some View {
-        HStack(alignment:.top,spacing:6) {
-            if !accessible { badge(size) }
-            VStack(alignment:.leading,spacing:1) {
-                if family == .systemMedium && (entry.kind == .now || entry.kind == .schedule) {
-                    mediumEyebrow()
-                } else {
-                    Text(card.eyebrow).font(journalFont(window ? 11:13,.caption2,.semibold)).foregroundStyle(ink.opacity(0.82))
-                }
-                titleText(card.title,size:window ? 15:18)
-            }.frame(maxWidth:.infinity,alignment:.leading)
-        }
     }
     @ViewBuilder private func reading(_ size:CGFloat) -> some View {
         if !card.reading.isEmpty {
@@ -116,133 +120,11 @@ struct JournalWidgetFace: View {
                 .accessibilityLabel(card.spokenReading ?? [card.reading,card.unit].filter{!$0.isEmpty}.joined(separator:" "))
         }
     }
-    private func chip(_ value:String,_ strong:Bool) -> some View {
-        Text(value).font(journalFont(window ? 11:12,.caption,.bold)).multilineTextAlignment(.leading)
-            .foregroundStyle(strong && !mono ? paper:ink)
-            .padding(.horizontal,8).padding(.vertical,4)
-            .background((strong && !mono ? ink:ink.opacity(strong ? 0.23:0.13)),in:RoundedRectangle(cornerRadius:10,style:.continuous))
-    }
-    // The medium face has only ~157pt in its leading column. The timer's
-    // intrinsic width must be reserved *before* suggesting a place for chips.
-    // These are complete candidate layouts, not a cropped or shrinking digit.
-    private func mediumScheduleLine(_ size:CGFloat) -> some View {
-        HStack(alignment:.lastTextBaseline,spacing:5) {
-            reading(size).fixedSize(horizontal:true,vertical:false).layoutPriority(2)
-            if !card.unit.isEmpty {chip(card.unit,false).fixedSize(horizontal:true,vertical:false)}
-        }.fixedSize(horizontal:true,vertical:false)
-    }
-    private func mediumScheduleHint() -> some View {
-        ViewThatFits(in:.vertical) {
-            Text(card.hint).font(journalFont(11,.caption,.bold)).fixedSize(horizontal:false,vertical:true)
-            Text(card.hint).font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
-            if entry.kind == .now,let qualifier=card.hintTitle,!qualifier.isEmpty {
-                // In a narrow column the actual phase still explains the
-                // countdown. Keep the true deadline on its own line if it fits;
-                // VoiceOver below always retains the entire original hint.
-                let prefix=qualifier+" · "
-                if card.hint.hasPrefix(prefix) {
-                    Text(qualifier+"\n"+String(card.hint.dropFirst(prefix.count)))
-                        .font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
-                }
-                Text(qualifier).font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
-            }
-            Text("В Journal").font(journalFont(10,.caption,.semibold)).fixedSize(horizontal:false,vertical:true)
-        }.frame(maxHeight:28,alignment:.topLeading)
-            .multilineTextAlignment(.leading).foregroundStyle(mono ? ink:paper)
-            .padding(.horizontal,8).padding(.vertical,4)
-            .background((mono ? ink.opacity(0.23):ink),in:RoundedRectangle(cornerRadius:10,style:.continuous))
-            .accessibilityLabel(card.hint)
-    }
-    private func mediumScheduleStack(_ size:CGFloat) -> some View {
-        VStack(alignment:.leading,spacing:2) {
-            if !card.reading.isEmpty {
-                ViewThatFits(in:.horizontal) {
-                    mediumScheduleLine(size)
-                    mediumScheduleLine(max(32,size-5))
-                    VStack(alignment:.leading,spacing:0) {
-                        reading(max(32,size-5)).fixedSize(horizontal:true,vertical:false)
-                        if !card.unit.isEmpty {chip(card.unit,false)}
-                    }
-                }
-            }
-            if !card.hint.isEmpty {mediumScheduleHint().frame(maxWidth:.infinity,alignment:.leading)}
-        }.fixedSize(horizontal:false,vertical:true)
-    }
-    private func mediumScheduleReadout() -> some View {
-        let size:CGFloat=card.reading.count>=4 ? 38:43
-        return ViewThatFits(in:.vertical) {
-            mediumScheduleStack(size)
-            mediumScheduleStack(size-4)
-            // A two-column arrangement remains useful in an especially short
-            // vertical proposal. Its digits still have an intrinsic width.
-            HStack(alignment:.bottom,spacing:4) {
-                if !card.reading.isEmpty {reading(max(32,size-4)).fixedSize(horizontal:true,vertical:false).layoutPriority(2)}
-                VStack(alignment:.leading,spacing:2) {
-                    if !card.unit.isEmpty {chip(card.unit,false)}
-                    if !card.hint.isEmpty {mediumScheduleHint()}
-                }.frame(maxWidth:.infinity,alignment:.leading)
-            }
-        }
-    }
-    private func numberBlock(wide:Bool) -> some View {
-        Group {
-            if family == .systemMedium && !accessible && (entry.kind == .now || entry.kind == .schedule) {
-                mediumScheduleReadout()
-            } else if wide && !accessible {
-                HStack(alignment:.bottom,spacing:6) {
-                    reading(window ? (card.reading.count>=4 ? 42:54):65)
-                    VStack(alignment:.leading,spacing:3) {
-                        if !card.unit.isEmpty { chip(card.unit,false) }
-                        if !card.hint.isEmpty {chip(card.hint,true)}
-                    }.layoutPriority(1)
-                }
-            } else {
-                VStack(alignment:.leading,spacing:3) {
-                    HStack(alignment:.lastTextBaseline,spacing:5) { reading(compact ? 53:42); if !card.unit.isEmpty { Text(card.unit).font(journalFont(12,.caption,.bold)) } }
-                    if !card.hint.isEmpty {
-                        if compact && card.refreshID != nil && !safe {
-                            HStack(spacing:4){ chip(card.hint,true);Spacer(minLength:0);refresh }
-                        } else {chip(card.hint,true)}
-                    }
-                }
-            }
-        }
-    }
     private func visible(_ capacity:Int) -> [Int] {
         let n=card.rows.count
         guard n>0,capacity>0 else{return []}
         let start = min(max(0,(activeRow ?? 0)-1), max(0,n-capacity))
         return Array(start..<min(start+capacity,n))
-    }
-    private func rows(_ capacity:Int) -> some View {
-        VStack(spacing:4) {
-            ForEach(visible(capacity),id:\.self) { i in
-                let row=card.rows[i], on=(i==activeRow), fill=on ? (mono ? ink.opacity(0.23):ink) : ink.opacity(0.11)
-                let fg = on && !mono ? paper:ink
-                Group {
-                    if let link=row.link,let url=JournalWidgetRoute.url(link), !compact {
-                        Link(destination:url) { rowLabel(row,fg:fg) }
-                    } else {rowLabel(row,fg:fg)}
-                }.foregroundStyle(fg).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
-                 .background(fill,in:RoundedRectangle(cornerRadius:window ? 14:11,style:.continuous))
-                 .accessibilityElement(children:.combine).accessibilityLabel([row.speech ?? row.label,row.detail,row.auxiliary.map{"аудитория "+$0} ?? "",row.active ? "Сейчас":""].filter{!$0.isEmpty}.joined(separator:", "))
-            }
-        }
-    }
-    private func rowLabel(_ row:JournalLine,fg:Color) -> some View {
-        let parts = family == .systemMedium && entry.kind == .absences
-            ? row.label.components(separatedBy:" · ") : [row.label]
-        return HStack(spacing:5) {
-            VStack(alignment:.leading,spacing:1) {
-                Text(parts.first ?? row.label).font(journalFont(window ? 11:12,.caption,.semibold)).monospacedDigit()
-                if parts.count==2 {Text(parts[1]).font(journalFont(10,.caption2,.regular)).foregroundStyle(fg.opacity(0.80)).monospacedDigit()}
-                if let aux=row.auxiliary {Text(aux).font(journalFont(window ? 10:11,.caption2,.regular)).foregroundStyle(fg.opacity(0.80))}
-            }.fixedSize(horizontal:false,vertical:true).frame(minWidth:26,alignment:.leading)
-            if !row.detail.isEmpty {
-                if family == .systemMedium {rowTitle(row.detail,size:11)}
-                else {titleText(row.detail,size:window ? 11:13,lines:2)}
-            }
-        }.padding(.horizontal,7).padding(.vertical,3).frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
     }
     @ViewBuilder private var rail:some View {
         if !card.segments.isEmpty && (entry.kind == .now || entry.kind == .schedule) {
@@ -274,8 +156,8 @@ struct JournalWidgetFace: View {
     @ViewBuilder private var changes:some View {
         if let key=card.changesLink,let url=JournalWidgetRoute.url(key),!safe {
             Link(destination:url) {
-                Label(family == .systemMedium ? String(card.changeCount) : JournalRussian.count(card.changeCount,"изменение","изменения","изменений"),systemImage:"arrow.triangle.2.circlepath")
-                    .font(journalFont(11,.caption,.bold)).fixedSize(horizontal:family == .systemMedium,vertical:false).padding(.horizontal,7).padding(.vertical,4)
+                Label(String(card.changeCount),systemImage:"arrow.triangle.2.circlepath")
+                    .font(journalFont(11,.caption,.bold)).fixedSize(horizontal:true,vertical:false).padding(.horizontal,7).padding(.vertical,4)
                     .background(ink.opacity(0.13),in:Capsule())
             }.accessibilityLabel("Изменения расписания: \(card.changeCount)")
         }
@@ -289,20 +171,374 @@ struct JournalWidgetFace: View {
             }.buttonStyle(.plain).accessibilityLabel("Обновить расписание")
         }
     }
+    private func region<Content:View>(_ role:String,_ w:CGFloat,_ h:CGFloat,bottom:Bool=false,center:Bool=false,@ViewBuilder content:()->Content)->some View {
+        JournalBoundedRegion(role:role,bottom:bottom,center:center){content()}
+            .frame(width:max(0,w),height:max(0,h),alignment:.topLeading).clipped()
+    }
+    // A real word boundary rather than a mid-word wrap; exact underlying
+    // text stays in accessibility even if a concise alternative is selected.
+    private func balanced(_ value:String)->String {
+        let words=value.split(separator:" ").map(String.init)
+        guard words.count>1 else{return value}
+        let splits=(1..<words.count)
+        guard let i=splits.min(by:{a,b in
+            abs(words.prefix(a).joined(separator:" ").count-words.dropFirst(a).joined(separator:" ").count) <
+                abs(words.prefix(b).joined(separator:" ").count-words.dropFirst(b).joined(separator:" ").count)
+        }) else{return value}
+        return words.prefix(i).joined(separator:" ")+"\n"+words.dropFirst(i).joined(separator:" ")
+    }
+    private func fittedText(_ value:String,alternative:String,size:CGFloat,style:Font.TextStyle = .body,weight:Font.Weight = .semibold,wrap:Bool=true)->some View {
+        let two=balanced(value),small=max(10,size-2)
+        return ViewThatFits(in:[.horizontal,.vertical]) {
+            Text(value).font(journalFont(size,style,weight)).fixedSize()
+            if wrap && two != value {Text(two).font(journalFont(size,style,weight)).fixedSize()}
+            Text(value).font(journalFont(size,style,weight)).dynamicTypeSize(.xSmall ... .accessibility1).fixedSize()
+            if wrap && two != value {Text(two).font(journalFont(size,style,weight)).dynamicTypeSize(.xSmall ... .accessibility1).fixedSize()}
+            Text(value).font(journalFont(small,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
+            if wrap && two != value {Text(two).font(journalFont(small,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()}
+            Text(alternative).font(journalFont(size,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
+            Text(alternative).font(journalFont(small,style,weight)).dynamicTypeSize(.large).fixedSize()
+            Text("Journal").font(journalFont(10,style,.semibold)).dynamicTypeSize(.large).fixedSize()
+        }.multilineTextAlignment(.leading).accessibilityLabel(value)
+    }
+    private var phaseTitle:String {
+        if entry.kind == .now,!card.reading.isEmpty,let q=card.hintTitle,!q.isEmpty{return q}
+        return card.title
+    }
+    private var contextualHint:String {
+        if entry.kind == .now,phaseTitle != card.title {return [card.title,card.activeRoom.map{"ауд. "+$0} ?? ""].filter{!$0.isEmpty}.joined(separator:" · ")}
+        return card.hint
+    }
+    private var compactEyebrowLabel:String {
+        guard let date=card.refreshID else{return card.eyebrow}
+        let full=JournalContent.dateLabel(date,weekday:true)
+        guard card.eyebrow.hasPrefix(full),let comma=full.firstIndex(of:",") else{return card.eyebrow}
+        return String(full[...comma])+" "+JournalContent.shortDate(date)+String(card.eyebrow.dropFirst(full.count))
+    }
+    private var shortEyebrow:String {
+        if card.eyebrow.hasSuffix(" · Из кэша"){return "Из кэша"}
+        if card.eyebrow.hasSuffix(" · Обновляем"){return "Обновляем"}
+        return entry.kind.title
+    }
+    private func boundedHead(width:CGFloat,height:CGFloat,showBadge:Bool)->some View {
+        let b:CGFloat=showBadge ? (compact ? 27:32):0
+        let textW=max(0,width-b-(showBadge ? 6:0))
+        let eyeH=min(18,max(14,height*0.36)),titleH=max(0,height-eyeH-1)
+        return HStack(alignment:.top,spacing:showBadge ? 6:0) {
+            if showBadge {badge(b)}
+            VStack(alignment:.leading,spacing:1) {
+                region("eyebrow",textW,eyeH) {
+                    fittedText((family == .systemMedium || compact) ? compactEyebrowLabel:card.eyebrow,
+                        alternative:shortEyebrow,size:window ? 11:13,style:.caption2,weight:.semibold,wrap:false)
+                        .foregroundStyle(ink.opacity(0.82)).accessibilityLabel(card.eyebrow)
+                }
+                region("title",textW,titleH) {
+                    fittedText(card.title,alternative:phaseTitle==card.title ? entry.kind.title:phaseTitle,
+                        size:window ? 15:18,style:.headline,weight:.bold)
+                }
+            }
+        }
+    }
+    private func intrinsicReadout(_ size:CGFloat,unitSize:CGFloat,stacked:Bool)->some View {
+        Group {
+            if stacked {
+                VStack(alignment:.leading,spacing:0) {
+                    reading(size).fixedSize()
+                    if !card.unit.isEmpty {Text(card.unit).font(journalFont(unitSize,.caption,.bold)).fixedSize()}
+                }
+            } else {
+                HStack(alignment:.lastTextBaseline,spacing:5) {
+                    reading(size).fixedSize()
+                    if !card.unit.isEmpty {Text(card.unit).font(journalFont(unitSize,.caption,.bold)).fixedSize()}
+                }
+            }
+        }.fixedSize()
+    }
+    private func fittedReadout(_ size:CGFloat)->some View {
+        let small=max(22,size-7)
+        return ViewThatFits(in:[.horizontal,.vertical]) {
+            intrinsicReadout(size,unitSize:12,stacked:false)
+            intrinsicReadout(size,unitSize:12,stacked:false).dynamicTypeSize(.xSmall ... .accessibility1)
+            intrinsicReadout(small,unitSize:12,stacked:false).dynamicTypeSize(.xSmall ... .xxxLarge)
+            intrinsicReadout(small,unitSize:12,stacked:true).dynamicTypeSize(.xSmall ... .xxxLarge)
+            intrinsicReadout(small,unitSize:11,stacked:false).dynamicTypeSize(.large)
+            intrinsicReadout(max(22,small-4),unitSize:11,stacked:false).dynamicTypeSize(.large)
+            intrinsicReadout(max(22,small-4),unitSize:11,stacked:true).dynamicTypeSize(.large)
+        }
+    }
+    private func fittedHint(_ value:String,alternative:String)->some View {
+        fittedText(value,alternative:alternative,size:window ? 11:12,style:.caption,weight:.bold)
+            .foregroundStyle(mono ? ink:paper).padding(.horizontal,8).padding(.vertical,4)
+            .background((mono ? ink.opacity(0.23):ink),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+    }
+    private var shortHint:String {card.hintTitle ?? "В Journal"}
+    private var showsRail:Bool {!card.segments.isEmpty && (entry.kind == .now || entry.kind == .schedule)}
+    private var showsGradeScale:Bool {entry.kind == .grades && card.gradeFraction != nil && !safe}
+    private var showsFooter:Bool {!safe && entry.options.statistics && !entry.stats.isEmpty && !window}
+    private var showsRefresh:Bool {!safe && card.refreshID != nil}
+    private var showsChanges:Bool {!safe && card.changesLink != nil}
+    private func boundedHintLine(width:CGFloat,height:CGFloat,refreshAllowed:Bool)->some View {
+        let hasRefresh=refreshAllowed && showsRefresh && height>=44
+        let actualHint:String = {
+            if compact,entry.kind == .now,let room=card.activeRoom,!room.isEmpty {
+                return (card.hintTitle ?? card.hint)+"\nауд. "+room
+            }
+            return card.hint
+        }()
+        let reserve:CGFloat=hasRefresh ? 48:0
+        return HStack(alignment:.center,spacing:hasRefresh ? 4:0) {
+            if !card.hint.isEmpty {
+                region("hint",max(0,width-reserve),height,bottom:true) {
+                    fittedHint(actualHint,alternative:shortHint)
+                        .accessibilityLabel([card.hint,card.activeRoom.map{"аудитория "+$0} ?? ""].filter{!$0.isEmpty}.joined(separator:", "))
+                }
+            } else if hasRefresh {Spacer(minLength:0)}
+            if hasRefresh {region("refresh",44,44){refresh}}
+        }
+    }
+    private func smallFace(width:CGFloat,height:CGFloat)->some View {
+        let hasReading = !card.reading.isEmpty
+        let hintNeeded = !card.hint.isEmpty || showsRefresh
+        let gradeH:CGFloat=showsGradeScale ? 4:0
+        let changeH:CGFloat=(!hasReading && showsChanges) ? 24:0
+        let tailH:CGFloat=hintNeeded ? (showsRefresh ? 44:min(32,height*0.24)):0
+        let gap:CGFloat=3
+        let usedGaps=gap*CGFloat((hasReading ? 1:0)+(hintNeeded ? 1:0)+(showsGradeScale ? 1:0)+(changeH>0 ? 1:0))
+        let headH:CGFloat=hasReading ? min(44,height*0.34):min(changeH>0 ? 56:70,height*0.56,max(0,height-tailH-gradeH-changeH-usedGaps))
+        let valueH=max(0,height-headH-tailH-gradeH-changeH-usedGaps)
+        return VStack(alignment:.leading,spacing:gap) {
+            region("head",width,headH){boundedHead(width:width,height:headH,showBadge:true)}
+            if hasReading {
+                region("reading",width,valueH,bottom:true){region("metricValue",width,valueH,bottom:true){fittedReadout(min(53,max(31,valueH*0.93)))}}
+            }
+            if changeH>0 {region("changes",width,changeH){changes}}
+            if hintNeeded {boundedHintLine(width:width,height:tailH,refreshAllowed:true)}
+            if showsGradeScale {region("gradeScale",width,gradeH){gradeScale}}
+        }.frame(width:width,alignment:.topLeading)
+    }
+    private func actionTiles(width:CGFloat,height:CGFloat)->some View {
+        let actionRows=card.rows.filter{$0.link != nil}
+        let gap:CGFloat=4
+        let cellW=max(0,(width-gap*CGFloat(max(0,actionRows.count-1)))/CGFloat(max(1,actionRows.count)))
+        return HStack(spacing:gap) {
+            ForEach(Array(actionRows.enumerated()),id:\.offset) { i,r in
+                if let key=r.link,let url=JournalWidgetRoute.url(key) {
+                    Link(destination:url) {
+                        region("action-\(i)",cellW,height){
+                            fittedText(r.label,alternative:r.label,size:14,style:.headline,weight:.semibold,wrap:false)
+                                .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.center)
+                        }.background(ink.opacity(0.13),in:RoundedRectangle(cornerRadius:12,style:.continuous))
+                    }.accessibilityLabel(r.label)
+                }
+            }
+        }
+    }
+    private func accessibleHome(width:CGFloat,height:CGFloat)->some View {
+        let hasReading = !card.reading.isEmpty
+        let hasActions = entry.kind == .actions && !compact && !card.rows.isEmpty
+        let hasContext = !contextualHint.isEmpty && !hasActions
+        let gap:CGFloat=4
+        let headH=min(window ? 45:64,height*(hasReading ? 0.34:0.54))
+        let actionH:CGFloat=hasActions ? 44:0
+        let contextH:CGFloat=hasContext ? min(window ? 28:42,height*0.23):0
+        let valueH:CGFloat=hasReading ? min(window ? 59:90,max(24,height-headH-actionH-contextH-gap*CGFloat(1+(hasActions || hasContext ? 1:0)))):0
+        let uses=[true,hasReading,hasContext,hasActions].filter{$0}.count
+        let rowH=max(0,height-headH-valueH-contextH-actionH-gap*CGFloat(max(0,uses-1))-gap)
+        let additional = !window && !hasActions && rowH>=54 && !card.rows.isEmpty
+        return VStack(alignment:.leading,spacing:gap) {
+            region("head",width,headH){
+                fittedText(phaseTitle,alternative:card.title==phaseTitle ? entry.kind.title:phaseTitle,
+                    size:18,style:.headline,weight:.bold)
+            }
+            if hasReading {region("reading",width,valueH){fittedReadout(window ? 37:55)}}
+            if hasContext {
+                region("hint",width,contextH){fittedText(contextualHint,alternative:shortHint,size:14,style:.caption,weight:.semibold)}
+            }
+            if hasActions {region("actions",width,actionH){actionTiles(width:width,height:actionH)}}
+            if additional {measuredRows(width:width,height:rowH,minRow:54,limit:2)}
+        }.frame(width:width,alignment:.topLeading)
+    }
+    private func wideHeader(width:CGFloat,height:CGFloat)->some View {
+        let controlGap:CGFloat=4
+        let changesW:CGFloat=showsChanges ? 52:0,refreshW:CGFloat=showsRefresh ? 44:0
+        let controls=(showsChanges ? 1:0)+(showsRefresh ? 1:0)
+        let headW=max(0,width-changesW-refreshW-controlGap*CGFloat(controls))
+        return HStack(alignment:.top,spacing:controlGap) {
+            region("head",headW,height){boundedHead(width:headW,height:height,showBadge:true)}
+            if showsChanges {region("changes",changesW,height){changes}}
+            if showsRefresh {region("refresh",refreshW,height){refresh}}
+        }
+    }
+    private func measuredRows(width:CGFloat,height:CGFloat,minRow:CGFloat,limit:Int)->some View {
+        let capacity=min(limit,max(0,Int((height+4)/(minRow+4))))
+        let indices=visible(capacity)
+        let tileH=max(0,(height-4*CGFloat(max(0,indices.count-1)))/CGFloat(max(1,indices.count)))
+        return VStack(spacing:4) {
+            ForEach(indices,id:\.self) { i in
+                let row=card.rows[i],on=(i==activeRow),fill=on ? (mono ? ink.opacity(0.23):ink):ink.opacity(0.11)
+                let fg=on && !mono ? paper:ink
+                region("row-\(i)",width,tileH) {
+                    Group {
+                        if let key=row.link,let url=JournalWidgetRoute.url(key),!compact {
+                            Link(destination:url){finiteRow(row,fg:fg,width:width,height:tileH)}
+                        } else {finiteRow(row,fg:fg,width:width,height:tileH)}
+                    }.foregroundStyle(fg).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
+                        .background(fill,in:RoundedRectangle(cornerRadius:window ? 14:11,style:.continuous))
+                        .accessibilityElement(children:.combine).accessibilityLabel([row.speech ?? row.label,row.detail,row.auxiliary.map{"аудитория "+$0} ?? "",row.active ? "Сейчас":""].filter{!$0.isEmpty}.joined(separator:", "))
+                }
+            }
+        }.frame(width:width,alignment:.top)
+    }
+    private func finiteRow(_ r:JournalLine,fg:Color,width:CGFloat,height:CGFloat)->some View {
+        let w=max(0,width-14),h=max(0,height-6),parts=(entry.kind == .absences ? r.label.components(separatedBy:" · "):[r.label])
+        let secondary=parts.count==2 ? parts[1]:r.auxiliary
+        let hasDetail = !r.detail.isEmpty
+        let leftW=hasDetail ? min(max(26,w*0.32),88):w
+        let rightW=max(0,w-leftW-5)
+        let titleH=secondary == nil ? h : max(12,h*0.52)
+        return HStack(alignment:.center,spacing:hasDetail ? 5:0) {
+            VStack(alignment:.leading,spacing:0) {
+                region("row-label",leftW,titleH,bottom:secondary != nil,center:secondary == nil) {
+                    fittedText(parts.first ?? r.label,alternative:r.label,size:window ? 11:12,style:.caption,weight:.semibold,wrap:false).monospacedDigit()
+                }
+                if let sub=secondary {
+                    region("row-secondary",leftW,max(0,h-titleH)) {
+                        fittedText(sub,alternative:sub.contains("\n") ? String(sub.split(separator:"\n").last ?? Substring(sub)):sub,size:window ? 10:11,style:.caption2,weight:.regular).foregroundStyle(fg.opacity(0.80))
+                    }
+                }
+            }
+            if hasDetail {
+                region("row-detail",rightW,h,center:true) {
+                    fittedText(r.detail,alternative:"В Journal",size:window ? 11:13,style:.headline,weight:.semibold)
+                }
+            }
+        }.padding(.horizontal,7).padding(.vertical,3).frame(width:width,alignment:.center).contentShape(Rectangle())
+    }
+    private func fittedDigits(_ size:CGFloat)->some View {
+        ViewThatFits(in:[.horizontal,.vertical]) {
+            reading(size).fixedSize()
+            reading(max(22,size-5)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
+            reading(max(22,size*0.72)).dynamicTypeSize(.large).fixedSize()
+            reading(max(18,size*0.55)).dynamicTypeSize(.large).fixedSize()
+        }
+    }
+    private func measuredMetric(width:CGFloat,height:CGFloat)->some View {
+        Group {
+            if card.reading.isEmpty {
+                region("hint",width,height){fittedHint(card.hint,alternative:shortHint)}
+            } else if family == .systemMedium && card.reading.count>=4 && !card.hint.isEmpty && (entry.kind == .now || entry.kind == .schedule) {
+                // A long timer must reserve both the number and its actual phase.
+                let hintH=min(24,max(20,height*0.42))
+                VStack(alignment:.leading,spacing:2) {
+                    region("metricValue",width,max(0,height-hintH-2)){fittedReadout(34)}
+                    region("hint",width,hintH){fittedHint(card.hint,alternative:shortHint)}
+                }
+            } else if card.hint.isEmpty && card.unit.isEmpty {
+                region("metricValue",width,height,bottom:true){fittedDigits(window ? 54:65)}
+            } else {
+                let nominal:CGFloat=window ? (card.reading.count>=4 ? 42:54):65
+                let fraction=min(0.58,max(0.31,0.22+CGFloat(card.reading.count)*0.075))
+                let valueW=min(width*fraction,max(36,CGFloat(card.reading.count)*nominal*0.55+8))
+                let sideW=max(0,width-valueW-6)
+                let unitH:CGFloat=card.unit.isEmpty ? 0:22
+                let between:CGFloat=unitH>0 && !card.hint.isEmpty ? 3:0
+                let hintH:CGFloat=card.hint.isEmpty ? 0:max(0,height-unitH-between)
+                HStack(alignment:.bottom,spacing:6) {
+                    region("metricValue",valueW,height,bottom:true){fittedDigits(nominal)}
+                    VStack(alignment:.leading,spacing:between) {
+                        if unitH>0 {region("unit",sideW,unitH){fittedText(card.unit,alternative:card.unit,size:11,style:.caption,weight:.bold,wrap:false)
+                            .padding(.horizontal,8).padding(.vertical,4).background(ink.opacity(0.13),in:RoundedRectangle(cornerRadius:10))}}
+                        if hintH>0 {region("hint",sideW,hintH,bottom:true){fittedHint(card.hint,alternative:shortHint)}}
+                    }
+                }
+            }
+        }
+    }
+    private func mediumFace(width:CGFloat,height:CGFloat)->some View {
+        let leftW=max(0,width*0.51),rightW=max(0,width-10-leftW)
+        let railH:CGFloat=showsRail ? 28:0,gradeH:CGFloat=showsGradeScale ? 4:0
+        let headH:CGFloat=min(36,height*0.32)
+        let metricH=max(0,height-headH-railH-gradeH-3*CGFloat(1+(showsRail ? 1:0)+(showsGradeScale ? 1:0)))
+        return HStack(alignment:.top,spacing:10) {
+            VStack(alignment:.leading,spacing:3) {
+                region("head",leftW,headH){boundedHead(width:leftW,height:headH,showBadge:true)}
+                region("reading",leftW,metricH,bottom:true){measuredMetric(width:leftW,height:metricH)}
+                if showsRail {region("rail",leftW,railH){rail}}
+                if showsGradeScale {region("gradeScale",leftW,gradeH){gradeScale}}
+            }
+            VStack(alignment:.leading,spacing:4) {
+                if showsRefresh || showsChanges {
+                    HStack(spacing:4) {
+                        if showsChanges {region("changes",52,44){changes}}
+                        Spacer(minLength:0)
+                        if showsRefresh {region("refresh",44,44){refresh}}
+                    }.frame(height:44)
+                }
+                let rowsH=max(0,height-((showsRefresh || showsChanges) ? 48:0))
+                if entry.kind == .actions && !safe {
+                    region("actions",rightW,rowsH){measuredRows(width:rightW,height:rowsH,minRow:32,limit:3)}
+                } else {measuredRows(width:rightW,height:rowsH,minRow:32,limit:showsRefresh ? 2:3)}
+            }
+        }.frame(width:width,alignment:.topLeading)
+    }
+    private func expandedHome(width:CGFloat,height:CGFloat)->some View {
+        let gap:CGFloat=5,headH:CGFloat=min(52,height*0.17)
+        let hasMetric = !card.reading.isEmpty || !card.hint.isEmpty
+        let metricH:CGFloat=hasMetric ? min(70,height*0.23):0
+        let railH:CGFloat=showsRail ? 33:0,gradeH:CGFloat=showsGradeScale ? 4:0
+        let target=entry.kind == .grades ? card.hintTitle:nil
+        let targetH:CGFloat=target == nil ? 0:20
+        let footerH:CGFloat=showsFooter ? 43:0
+        let fixed=[headH,metricH,railH,gradeH,targetH,footerH].filter{$0>0}
+        let rowsH=max(0,height-fixed.reduce(0,+)-gap*CGFloat(fixed.count))
+        return VStack(alignment:.leading,spacing:gap) {
+            wideHeader(width:width,height:headH)
+            if hasMetric {region("reading",width,metricH){measuredMetric(width:width,height:metricH)}}
+            if showsRail {region("rail",width,railH){rail}}
+            if showsGradeScale {region("gradeScale",width,gradeH){gradeScale}}
+            if let target {region("goal",width,targetH){fittedText(target,alternative:"Цель",size:12,style:.caption)}}
+            if !card.rows.isEmpty && rowsH>=33 {
+                if entry.kind == .actions && !safe {
+                    region("actions",width,rowsH){measuredRows(width:width,height:rowsH,minRow:33,limit:3)}
+                } else {measuredRows(width:width,height:rowsH,minRow:33,limit:7)}
+            } else if rowsH>0 && showsFooter {Color.clear.frame(height:rowsH)}
+            if showsFooter {region("footer",width,footerH){footer}}
+        }.frame(width:width,alignment:.topLeading)
+    }
     @ViewBuilder private var accessoryFace:some View {
         switch family {
         case .accessoryInline:
-            Text([card.title,card.reading,card.unit].filter{!$0.isEmpty}.joined(separator:" "))
+            Text(JournalInlineCopy.make(card,entry.kind)).font(.caption.weight(.semibold))
+                .dynamicTypeSize(.xSmall ... .xxxLarge).lineLimit(1).minimumScaleFactor(0.8)
         case .accessoryCircular:
-            ZStack { AccessoryWidgetBackground()
-                if !card.reading.isEmpty { Text(card.reading).font(.headline).monospacedDigit().minimumScaleFactor(0.76).lineLimit(1) }
-                else {Image(systemName:entry.kind.symbol).widgetAccentable()}
+            GeometryReader { g in
+                ZStack {
+                    AccessoryWidgetBackground()
+                    let w=max(0,g.size.width-6),h=max(0,g.size.height-6)
+                    region("accessoryPrimary",w,h) {
+                        if !card.reading.isEmpty {
+                            fittedText(card.reading,alternative:card.reading,size:25,style:.headline,weight:.bold,wrap:false)
+                                .monospacedDigit().widgetAccentable().frame(maxWidth:.infinity,maxHeight:.infinity)
+                        } else {Image(systemName:entry.kind.symbol).font(.system(size:20,weight:.semibold))
+                            .widgetAccentable().frame(maxWidth:.infinity,maxHeight:.infinity)}
+                    }
+                }.frame(width:g.size.width,height:g.size.height)
             }
         default:
-            VStack(alignment:.leading,spacing:1) {
-                Text(card.eyebrow).font(.caption2.weight(.semibold))
-                Text((card.reading.isEmpty ? card.title : card.reading+" "+card.unit)).font(.headline).monospacedDigit().widgetAccentable()
-                if !card.hint.isEmpty {Text(card.hint).font(.caption2)}
+            GeometryReader { g in
+                let w=max(0,g.size.width-4),h=max(0,g.size.height-4)
+                let hasReading = !card.reading.isEmpty
+                let topH=min(26,h*0.37),bottomH=max(0,h-topH-2)
+                VStack(alignment:.leading,spacing:2) {
+                    region("accessoryContext",w,topH) {
+                        fittedText(hasReading ? phaseTitle:card.eyebrow,alternative:entry.kind.title,size:12,style:.caption2,weight:.semibold,wrap:false)
+                    }
+                    region("accessoryPrimary",w,bottomH) {
+                        fittedText(hasReading ? JournalInlineCopy.make(card,entry.kind):card.title,
+                            alternative:hasReading ? card.reading:(card.isPrivate ? "Данные скрыты":entry.kind.title),
+                            size:19,style:.headline,weight:.bold).monospacedDigit().widgetAccentable()
+                    }
+                }.frame(width:w,height:h,alignment:.topLeading).padding(2)
             }
         }
     }
@@ -317,56 +553,16 @@ struct JournalWidgetFace: View {
                                 for (p,a) in JournalWidgetMotif.paths(in:CGRect(origin:.zero,size:size)) {ctx.fill(p,with:.color(ink.opacity(a)))}
                             }.accessibilityHidden(true).allowsHitTesting(false)
                         }
-                        let pad=compact ? 12.0:15.0
-                        if accessible && window {
-                            // On small system canvases reserve the limited space for one
-                            // useful state plus its primary value, not several shrunken rows.
-                            VStack(alignment:.leading,spacing:3) {
-                                titleText(card.title,size:14)
-                                Spacer(minLength:0)
-                                if !card.reading.isEmpty {
-                                    HStack(alignment:.lastTextBaseline,spacing:4) {
-                                        reading(compact ? 29:35)
-                                        if !card.unit.isEmpty {Text(card.unit).font(.caption.bold())}
-                                    }
-                                } else {titleText(card.hint,size:12)}
-                            }.frame(maxWidth:.infinity,alignment:.leading).padding(pad)
-                        } else if family == .systemMedium && !card.rows.isEmpty {
-                            HStack(alignment:.top,spacing:10) {
-                                VStack(alignment:.leading,spacing:3) {head(29);Spacer(minLength:1);numberBlock(wide:true);rail;gradeScale}
-                                    .frame(width:max(90,(g.size.width-2*pad)*0.51),alignment:.leading)
-                                if card.refreshID != nil && !safe {
-                                    VStack(spacing:4) {
-                                        HStack(spacing:4) {
-                                            if card.changesLink != nil {changes}
-                                            Spacer(minLength:0);refresh
-                                        }
-                                        rows(2)
-                                    }
-                                } else {rows(3)}
-                            }.padding(pad)
-                        } else if compact {
-                            VStack(alignment:.leading,spacing:2) {
-                                head(27);Spacer(minLength:1)
-                                if card.changesLink != nil && card.reading.isEmpty {changes}
-                                numberBlock(wide:false)
-                                gradeScale
-                            }.frame(maxWidth:.infinity,alignment:.leading).padding(pad)
-                        } else {
-                            VStack(alignment:.leading,spacing:accessible ? 3:7) {
-                                HStack(alignment:.top) { head(32);changes;refresh }
-                                if !card.reading.isEmpty || !card.hint.isEmpty { numberBlock(wide:true) }
-                                rail
-                                gradeScale
-                                if let target=card.hintTitle,entry.kind == .grades,!accessible {
-                                    Text(target).font(journalFont(12,.caption,.semibold))
-                                }
-                                if !card.rows.isEmpty {
-                                    rows(accessible ? min(2,card.rows.count) : min(7,max(2,Int((g.size.height-165)/38))))
-                                } else { Spacer(minLength:0) }
-                                footer
-                            }.frame(maxWidth:.infinity,alignment:.leading).padding(pad)
-                        }
+                        let pad:CGFloat=compact ? 12:15
+                        let w=max(0,g.size.width-2*pad),h=max(0,g.size.height-2*pad)
+                        region("viewport",w,h) {
+                            Group {
+                            if accessible {accessibleHome(width:w,height:h)}
+                            else if compact {smallFace(width:w,height:h)}
+                            else if family == .systemMedium {if card.rows.isEmpty {smallFace(width:w,height:h)} else {mediumFace(width:w,height:h)}}
+                            else {expandedHome(width:w,height:h)}
+                            }.fixedSize(horizontal:false,vertical:true)
+                        }.padding(pad)
                     }.frame(width:g.size.width,height:g.size.height,alignment:.topLeading)
                 }.foregroundStyle(ink).privacySensitive(card.sensitive)
             }

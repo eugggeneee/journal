@@ -12,14 +12,15 @@ struct JournalWidgetEntry: TimelineEntry {
     static func projected(date:Date,kind:JournalBoard,options:JournalBoardOptions,
                           home:JournalBoardData?,lock:JournalBoardData?,canRefresh:Bool) -> Self {
         let stamp=WidgetRefreshCore.ms(date)
-        let h=options.hidePersonal ? nil:home
-        var c=JournalContent.make(kind,h ?? lock,now:stamp,options:options,safe:h==nil)
+        let h=(!options.hidePersonal && home?.scope == "home") ? home:nil
+        let l=lock?.scope=="lock" ? lock:nil
+        var c=JournalContent.make(kind,h ?? l,now:stamp,options:options,safe:h==nil)
         if !canRefresh { c.refreshID=nil }
-        let safe=JournalContent.make(kind,lock,now:stamp,options:options,safe:true)
-        let personal=stamp < (h?.validUntilMs ?? 0) ? h?.personal:nil
+        let safe=JournalContent.make(kind,l,now:stamp,options:options,safe:true)
+        let personal=h?.personalAllowed == true && stamp < (h?.validUntilMs ?? 0) ? h?.personal:nil
         var stats=[JournalLine]()
         if kind == .now,options.statistics,let p=personal {
-            if let g=p.grades,let avg=g.average,avg.isFinite {
+            if let g=p.grades,let avg=g.average,avg.isFinite,(1...10).contains(avg) {
                 stats.append(.init(label:"Средний балл",detail:"≈"+String(format:"%.2f",avg).replacingOccurrences(of:".",with:","),link:"grades"))
             }
             if let a=p.absences,a.month==JournalContent.deviceMonth(stamp) {stats.append(.init(label:"Пропуски",detail:"\(a.monthHours) ч",link:"absences"))}
@@ -56,7 +57,14 @@ struct JournalBoardProvider<Configuration: WidgetConfigurationIntent & JournalIn
         case .actions: m=JournalContent.make(.actions,nil,now:WidgetRefreshCore.ms(date),options:options,safe:true)
         }
         m.numeric = !m.reading.isEmpty
-        return Entry(date:date,kind:kind,options:options,card:m,safeCard:m,stats:[],snapshot:true)
+        m.eyebrow = "Пример · " + m.eyebrow
+        var safe=m
+        if kind == .now {safe.title="Пара № 2"}
+        else if [.tasks,.grades,.absences].contains(kind) {
+            safe.title="Данные скрыты";safe.reading="";safe.unit="";safe.hint="Посмотреть в Journal";safe.numeric=false;safe.rows=[]
+        }
+        let card=options.hidePersonal ? safe:m
+        return Entry(date:date,kind:kind,options:options,card:card,safeCard:safe,stats:[],snapshot:true)
     }
     private func timelineValues(options:JournalBoardOptions,family:WidgetFamily,now:Date) -> Timeline<Entry> {
         let limit=JournalWidgetBoundary.projectionLimit, safeOnly=options.hidePersonal || JournalFamilies.accessory.contains(family)

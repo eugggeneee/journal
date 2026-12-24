@@ -70,6 +70,62 @@ struct IndependentWidgetTruth {
         check(absences.reading=="1" && absences.unit=="час" && absences.link=="absences","Los Angeles personal month retained with its exact visible count and destination")
         let post=JournalContent.make(.schedule,data(day(1,at(530))),now:at(530),options:.init(),safe:false)
         check(post.link=="schedule/"+tomorrow && post.title != "Выходной","Unknown tomorrow / new year")
+        // A 2h justified row and a 2h unexcused row must not both look
+        // like they consume the 2h monthly limit. Unknown reason is explicit.
+        let mixed=JournalBoardData.Personal(asOfDate:nil,tasks:nil,grades:nil,
+            absences:.init(monthHours:2,monthLimit:10,semesterHours:2,semesterLimit:72,month:"2026-12",
+                semesterStart:"2026-09-01",semesterEnd:"2027-01-31",latest:[
+                    .init(date:today,hours:2,subject:"Уважительная",excused:true),
+                    .init(date:today,hours:2,subject:"Неуважительная",excused:false),
+                    .init(date:today,hours:1,subject:"Без причины")]))
+        let limits=JournalContent.make(.absences,data(day(1,now),personal:mixed),now:edge,options:stay,safe:false)
+        check(limits.reading=="2" && limits.eyebrow=="Неуважительные пропуски","Only unexcused total")
+        check(limits.rows.map{$0.label.components(separatedBy:"\n").last ?? ""}==["уваж.","неуваж.","не указ."],"Each row reason")
+        let emptyData=data(day(1,now),personal:mixed)
+        for k in [JournalBoard.tasks,.grades] {
+            let item=JournalContent.make(k,emptyData,now:now,options:stay,safe:false)
+            check(item.title=="Нет данных" && item.rows.isEmpty && item.reading.isEmpty,"No fallback to schedule about a different widget")
+        }
+        let denied=JournalBoardData(schema:2,epoch:1,scope:"home",studyDate:today,weekStart:"2026-12-28",
+            validUntilMs:at(2880),days:[today:day(1,now)],personal:mixed,personalAllowed:false,roomsAllowed:false)
+        let hidden=JournalContent.make(.absences,denied,now:now,options:stay,safe:false)
+        check(hidden.title=="Данные скрыты" && hidden.rows.isEmpty,"Explicit false cap wins over supplied private records")
+        let roomDenied=JournalContent.make(.now,denied,now:now,options:stay,safe:false)
+        check(roomDenied.activeRoom==nil && roomDenied.rows.allSatisfy{$0.auxiliary==nil},"Device room cap wins over malformed stored rooms")
+        let roomAllowed=JournalContent.make(.now,data(day(1,now)),now:now,options:stay,safe:false)
+        check(roomAllowed.activeRoom=="Каб. 1","Active compact room when authorized")
+        let hideRoom=JournalContent.make(.now,data(day(1,now)),now:now,options:.init(rooms:false),safe:false)
+        check(hideRoom.activeRoom==nil && hideRoom.rows.allSatisfy{$0.auxiliary==nil},"Instance rooms toggle wins")
+        let malformedLock=JournalBoardData(schema:2,epoch:1,scope:"lock",studyDate:today,weekStart:"2026-12-28",
+            validUntilMs:at(2880),days:[today:day(1,now)],personal:mixed,personalAllowed:true,roomsAllowed:true)
+        for k in [JournalBoard.tasks,.grades,.absences] {
+            let item=JournalContent.make(k,malformedLock,now:now,options:stay,safe:true)
+            check(item.title=="Данные скрыты" && item.reading.isEmpty && item.rows.isEmpty,"Lock hides malformed private content")
+        }
+        for k in [JournalBoard.now,.schedule,.actions] {
+            let item=JournalContent.make(k,malformedLock,now:now,options:stay,safe:true)
+            check(!item.title.contains("Предмет") && !item.hint.contains("Предмет") && item.activeRoom==nil &&
+                  item.rows.allSatisfy{!$0.detail.contains("Предмет") && $0.auxiliary==nil},"Lock hides malformed subject / room")
+        }
+        for k in [JournalBoard.actions,.week] {
+            let fresh=JournalContent.make(k,data(day(1,now-19*60_000)),now:now,options:stay,safe:false)
+            let stale=JournalContent.make(k,data(day(1,now-20*60_000)),now:now,options:stay,safe:false)
+            check(!fresh.eyebrow.hasSuffix(" · Из кэша") && stale.eyebrow.hasSuffix(" · Из кэша"),"Per-kind cache threshold")
+            if k == .actions {check(stale.eyebrow=="По расписанию · Из кэша","No false live action on stale timetable")}
+        }
+        let after=at(540), scheduled=day(1,now)
+        let dayOff=JournalBoardData.Day(startMs:at(1440),endMs:at(2880),status:.empty,verifiedAtMs:now,timingValid:false,slots:[],changes:nil)
+        let twoDays=JournalBoardData(schema:2,epoch:1,scope:"home",studyDate:today,weekStart:"2026-12-28",
+            validUntilMs:at(2880),days:[today:scheduled,tomorrow:dayOff],personal:nil,personalAllowed:true,roomsAllowed:true)
+        for k in [JournalBoard.now,.schedule] {
+            let yes=JournalContent.make(k,twoDays,now:after,options:.init(showTomorrow:true),safe:false)
+            let no=JournalContent.make(k,twoDays,now:after,options:.init(showTomorrow:false),safe:false)
+            check(yes.link=="schedule/"+tomorrow && yes.title=="Выходной" && yes.reading.isEmpty,"After class targets actual tomorrow")
+            check(no.title != "Выходной" && no.link != yes.link,"Opt out of tomorrow keeps today")
+        }
+        let withOkr=JournalBoardData.Personal(asOfDate:nil,tasks:nil,grades:.init(count:1,average:6,latest:[.init(subject:"Предмет",value:6,date:today,kind:"ОКР")],trend:nil,goals:nil),absences:nil)
+        let okr=JournalContent.make(.grades,data(day(1,now),personal:withOkr),now:now,options:stay,safe:false)
+        check(okr.rows.first?.label=="6 · ОКР","OKR remains recognizable in recent marks")
         let malformed=["schedule/2019-12-31","schedule/2100-01-02","schedule/2027-02-29","trackNow","addTask","changes/2026-12-31?x=y"]
         for route in malformed {check(URL(string:"journal-study://open/"+route).flatMap(JournalWidgetRoute.token)==nil,route)}
         print("PASS \(count) independent real Swift content assertions across all 128 attendance masks, inner break/lunch, midnight, partial bells, disappeared final pair, no tasks vs done, privacy, personal timezone and exact date URLs.")

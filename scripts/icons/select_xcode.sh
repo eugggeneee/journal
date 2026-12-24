@@ -14,7 +14,10 @@ for app in "${candidates[@]}"; do
   if [[ -x "$app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" ]]; then
     developer="$app/Contents/Developer"
     if [[ -n "$major" ]]; then
-      version="$(DEVELOPER_DIR="$developer" xcodebuild -version | head -n1)"
+      # xcodebuild can emit its version and build on distinct writes. Closing
+      # stdout after the first line can abort Foundation on a broken pipe.
+      version_output="$(DEVELOPER_DIR="$developer" xcodebuild -version)"
+      version="${version_output%%$'\n'*}"
       [[ "$version" == "Xcode $major" || "$version" == "Xcode $major."* ]] || continue
     fi
     sudo xcode-select --switch "$developer"

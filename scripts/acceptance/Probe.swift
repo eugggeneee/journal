@@ -80,6 +80,16 @@ struct JournalProbeApp: App {
                 if let cached=c.expectedCache,entry.card.eyebrow.hasSuffix(" · Из кэша") != cached {
                     throw Failure(why:"wrong production cache state "+c.id+": "+entry.card.eyebrow)
                 }
+                // Match the exact card projection used by the face, including
+                // StandBy and concealed surfaces (never inspect private home
+                // content to decide what an accessory ought to display).
+                let shown=(c.locked || opt.hidePersonal) ? entry.safeCard:entry.card
+                let actualMeaning=try meaningProof(c.expectedMeaning,card:shown,stats:entry.stats,id:c.id)
+                let actualDeviceDate=c.expectedDeviceDate.map{_ in JournalContent.deviceDate(WidgetRefreshCore.ms(date))}
+                if let expected=c.expectedDeviceDate,actualDeviceDate != expected {
+                    throw Failure(why:"wrong simulator local date "+c.id+": "+(actualDeviceDate ?? "<absent>")+"; expected "+expected)
+                }
+                let inlineProof=try inlineCopyProof(shown,board:board,family:c.family,id:c.id)
                 let rendering:WidgetRenderingMode = c.mode=="vibrant" ? .vibrant : c.mode=="accented" ? .accented:.fullColor
                 let scale:DynamicTypeSize=c.textScale=="maximum" ? .accessibility5:c.textScale=="large" ? .accessibility1:.large
                 let picture=JournalWidgetProbeView(entry:entry,family:family,mode:rendering,showsBackground:!c.locked)
@@ -88,12 +98,22 @@ struct JournalProbeApp: App {
                     .environment(\.dynamicTypeSize,scale)
                 let name=c.id+".png"
                 let renderer=ImageRenderer(content:picture); renderer.scale=2
+                // Read the production Layout's actual placement ledger for
+                // precisely this render, not proposed sizes or guessed OCR.
+                JournalRegionAudit.shared.reset()
                 guard let image=renderer.uiImage,let png=image.pngData(),
                       Int(image.size.width.rounded())==c.width,Int(image.size.height.rounded())==c.height else {throw Failure(why:"invalid render "+c.id)}
-                try png.write(to:docs.appendingPathComponent(name),options:.atomic);results.append(ResultLine(id:c.id,kind:c.kind,png:name,
+                let measured=JournalRegionAudit.shared.snapshot()
+                // Preserve the actual failing PNG for diagnostics, while
+                // deliberately refusing a successful row/done receipt.
+                try png.write(to:docs.appendingPathComponent(name),options:.atomic)
+                let layoutProof=try validateLayout(c,card:shown,count:measured.count,roles:measured.roles,violations:measured.violations)
+                results.append(ResultLine(id:c.id,kind:c.kind,png:name,
                     width:c.width,height:c.height,renderer:"SwiftUI-ImageRenderer",family:c.family,locked:c.locked,
                     actualReading:c.expectedReading == nil ? nil:entry.card.reading,
-                    actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша")))
+                    actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша"),
+                    actualMeaning:actualMeaning,actualDeviceDate:actualDeviceDate,
+                    layoutProof:layoutProof,inlineProof:inlineProof))
                 }
                 if showcase || ix%8==0 {
                     try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
@@ -127,9 +147,81 @@ private enum ProbePhase:String {
     }
 }
 private struct Failure:Error {let why:String}
+private struct NativeLayoutProof:Codable {
+    let count:Int, roles:[String], violations:[String]
+    let required:Bool, modelHasReading:Bool, modelHasHint:Bool, modelHasRail:Bool, modelHasRows:Bool
+}
+private struct NativeInlineProof:Codable {
+    let actual:String, reading:String, unit:String, title:String
+}
+private func meaningProof(_ expected:[String:String]?,card:JournalCardModel,stats:[JournalLine],id:String)throws->[String:String]? {
+    guard let expected else {return nil}
+    var model=["title":card.title,"reading":card.reading,"unit":card.unit,"hint":card.hint,"eyebrow":card.eyebrow,
+               "rowCount":String(card.rows.count),"statsCount":String(stats.count)]
+    for (i,row) in card.rows.enumerated() {
+        model["row"+String(i)]=[row.label,row.detail,row.auxiliary ?? ""].filter{!$0.isEmpty}.joined(separator:" | ")
+    }
+    var actual=[String:String]()
+    for (key,value) in expected {
+        guard let found=model[key],found==value else {
+            throw Failure(why:"wrong production meaning "+id+" "+key+": "+(model[key] ?? "<absent>")+"; expected "+value)
+        }
+        actual[key]=found
+    }
+    return actual
+}
+private func inlineCopyProof(_ card:JournalCardModel,board:JournalBoard,family:String,id:String)throws->NativeInlineProof? {
+    guard family=="inline" else {return nil}
+    // An independent expected expression catches accidental duplicate reading
+    // suffixes in schedule/actions, and never reconstructs a hidden subject.
+    let expected:String
+    if !card.reading.isEmpty {
+        expected=board == .actions ? "Пара № "+card.reading:
+            [card.reading,card.unit].filter{!$0.isEmpty}.joined(separator:" ")
+    } else {expected=card.title}
+    let actual=JournalInlineCopy.make(card,board)
+    guard !expected.isEmpty,actual==expected else {throw Failure(why:"incorrect native inline copy "+id+": "+actual+"; expected "+expected)}
+    return NativeInlineProof(actual:actual,reading:card.reading,unit:card.unit,title:card.title)
+}
+private func validateLayout(_ c:Suite.Case,card:JournalCardModel,count:Int,roles:[String],violations:[String])throws->NativeLayoutProof {
+    guard let required=c.requiresLayoutAudit,required == (c.family != "inline") else {
+        throw Failure(why:"missing or incomplete native layout coverage contract "+c.id)
+    }
+    let names=Set(roles), accessory=c.family=="circle" || c.family=="rect"
+    let hasReading = !card.reading.isEmpty, hasHint = !card.hint.isEmpty
+    let hasRail = (c.kind=="now" || c.kind=="schedule") && !card.segments.isEmpty
+    let hasRows = !card.rows.isEmpty
+    var requiredRoles=Set<String>()
+    if required {
+        requiredRoles.insert(accessory ? "accessoryPrimary":"head")
+        if !accessory {requiredRoles.insert("viewport")}
+        if c.family=="rect" {requiredRoles.insert("accessoryContext")}
+        if !accessory && hasReading && c.kind != "actions" {requiredRoles.insert("reading")}
+        if c.textScale=="normal" && ["medium","large","xlPortrait","xlPad"].contains(c.family) && hasRail {
+            requiredRoles.insert("rail")
+        }
+        if c.textScale=="normal" && !accessory {
+            if hasReading && ["medium","large","xlPortrait","xlPad"].contains(c.family) {
+                requiredRoles.insert("metricValue")
+            }
+            if hasHint {requiredRoles.insert("hint")}
+        }
+    }
+    let missing=requiredRoles.subtracting(names).sorted()
+    let needsActions=required && !accessory && c.kind=="actions" && ["medium","large","xlPortrait","xlPad"].contains(c.family) && hasRows
+    let actualActions=names.contains("actions") || names.contains { $0.hasPrefix("row-") }
+    guard count>=names.count,(count==0)==names.isEmpty,(!required || count>0),
+          missing.isEmpty,violations.isEmpty,(!needsActions || actualActions) else {
+        throw Failure(why:"invalid native region layout \(c.id): placements=\(count); roles=\(names.sorted().joined(separator:",")); missing=\(missing.joined(separator:",")); violations=\(violations.joined(separator:" | ")); actions=\(actualActions)")
+    }
+    return NativeLayoutProof(count:count,roles:names.sorted(),violations:violations,required:required,
+                             modelHasReading:hasReading,modelHasHint:hasHint,modelHasRail:hasRail,modelHasRows:hasRows)
+}
 private struct ResultLine:Codable {
     let id,kind,png:String;let width,height:Int;let renderer,family:String;let locked:Bool
     let actualReading:String?, actualCache:Bool?
+    let actualMeaning:[String:String]?, actualDeviceDate:String?
+    let layoutProof:NativeLayoutProof, inlineProof:NativeInlineProof?
 }
 private struct Suite:Decodable {
     let studyDate:String, sets:[String:Pair],plans:[String:[Case]]
@@ -144,7 +236,8 @@ private struct Suite:Decodable {
         let minute,width,height:Int;let options:Options;let locked:Bool
         // Optional additions keep existing fixtures and the Android contract unchanged.
         let expectedReading:String?, expectedCache:Bool?
-        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache;case caseName="case"}
+        let expectedMeaning:[String:String]?, expectedDeviceDate:String?, requiresLayoutAudit:Bool?
+        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache,expectedMeaning,expectedDeviceDate,requiresLayoutAudit;case caseName="case"}
     }
     struct Options:Decodable {let color:String;let illustration,rooms,showTimes,bottomStats,hidePersonal,countBreaks,tomorrowAfter:Bool}
 }

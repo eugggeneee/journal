@@ -59,13 +59,83 @@ def bound_host_proof(folder):
 def boundary_proof(case,row):
     """The native probe must report the projected value, not just draw a PNG."""
     verified={}
-    for expected,actual in [('expectedReading','actualReading'),('expectedCache','actualCache')]:
+    for expected,actual in [('expectedReading','actualReading'),('expectedCache','actualCache'),
+                            ('expectedDeviceDate','actualDeviceDate')]:
         if expected in case:
             value=row.get(actual)
             if type(value) is not type(case[expected]) or value!=case[expected]:
                 raise ValueError('missing or wrong native '+actual+' for '+case['id'])
             verified[expected]=value
+    if 'expectedMeaning' in case:
+        expected=case['expectedMeaning']
+        actual=row.get('actualMeaning')
+        known={'title','reading','unit','hint','eyebrow','rowCount','statsCount'}
+        if (type(expected) is not dict or not expected or
+                any(type(k) is not str or (k not in known and not (k.startswith('row') and k[3:].isdigit())) for k in expected)
+                or any(type(v) is not str for v in expected.values())
+                or type(actual) is not dict or set(actual)!=set(expected)
+                or any(type(v) is not str for v in actual.values()) or actual!=expected):
+            raise ValueError('missing or wrong real native semantic copy for '+case['id'])
+        verified['expectedMeaning']=actual
     return verified
+
+def native_layout_proof(case,row):
+    """Independently verify measurements recorded by actual SwiftUI Layout placement.
+
+    Pure source assertions or a non-blank PNG cannot stand in for the ledger.
+    Optional display details may be omitted on constrained accessibility
+    surfaces, but the useful primary content and measured sibling bounds remain.
+    """
+    proof=row.get('layoutProof')
+    if type(proof) is not dict:
+        raise ValueError('missing native placement ledger: '+case['id'])
+    flags=('required','modelHasReading','modelHasHint','modelHasRail','modelHasRows')
+    required=case.get('requiresLayoutAudit')
+    count=proof.get('count');roles=proof.get('roles');violations=proof.get('violations')
+    legal={'head','reading','hint','rail','footer','actions','accessoryPrimary','accessoryContext',
+           'eyebrow','title','gradeScale','refresh','changes','goal','row-label','row-secondary','row-detail','viewport','metricValue','unit'}
+    if (type(required) is not bool or required!=(case['family']!='inline')
+            or any(type(proof.get(k)) is not bool for k in flags)
+            or proof['required']!=required or type(count) is not int or count<0
+            or type(roles) is not list or any(type(r) is not str for r in roles)
+            or len(set(roles))!=len(roles) or any(r not in legal and not ((r.startswith('row-') and r[4:].isdigit()) or (r.startswith('action-') and r[7:].isdigit())) for r in roles)
+            or count<len(roles) or (count==0)!=(len(roles)==0)
+            or type(violations) is not list or violations):
+        raise ValueError('invalid native placement ledger: '+case['id'])
+    # Tie the primary-readout claim to independent fixture expectations where
+    # available, not only to a positive counter emitted by the renderer.
+    expected_reading=case.get('expectedReading',case.get('expectedMeaning',{}).get('reading'))
+    if expected_reading is not None and proof['modelHasReading']!=bool(expected_reading):
+        raise ValueError('native readout presence contradicts fixture: '+case['id'])
+    accessory=case['family'] in ('rect','circle')
+    if required:
+        must={'accessoryPrimary'} if accessory else {'viewport','head'}
+        if case['family']=='rect':must.add('accessoryContext')
+        if not accessory and proof['modelHasReading'] and case['kind']!='actions':must.add('reading')
+        if (case['textScale']=='normal' and case['family'] in ('medium','large','xlPortrait','xlPad')
+                and proof['modelHasRail']):must.add('rail')
+        if case['textScale']=='normal' and not accessory:
+            if proof['modelHasReading'] and case['family'] in ('medium','large','xlPortrait','xlPad'):
+                must.add('metricValue')
+            if proof['modelHasHint']:must.add('hint')
+        needs_actions=(not accessory and case['kind']=='actions' and case['family'] in ('medium','large','xlPortrait','xlPad')
+                       and proof['modelHasRows'])
+        if count<=0 or not must<=set(roles) or (needs_actions and 'actions' not in roles and not any(r.startswith('row-') for r in roles)):
+            raise ValueError('missing critical measured native region: '+case['id'])
+    inline=row.get('inlineProof')
+    if case['family']=='inline':
+        keys=('actual','reading','unit','title')
+        if (type(inline) is not dict or set(inline)!=set(keys)
+                or any(type(inline[k]) is not str for k in keys)):
+            raise ValueError('missing actual production inline copy: '+case['id'])
+        reading=inline['reading']
+        expected=(('Пара № '+reading if case['kind']=='actions' else ' '.join(v for v in (reading,inline['unit']) if v))
+                  if reading else inline['title'])
+        if not expected or inline['actual']!=expected or bool(reading)!=proof['modelHasReading']:
+            raise ValueError('duplicated or wrong native inline copy: '+case['id'])
+    elif inline is not None:
+        raise ValueError('inline proof attached to a different native family: '+case['id'])
+    return dict(layoutProof=proof,**({'inlineProof':inline} if inline is not None else {}))
 
 def verify(folder,revision):
     plans={row['id']:row for row in manifest(folder.name)}
@@ -93,6 +163,7 @@ def verify(folder,revision):
             hash_by[case['id']]=digest
             evidence.append(dict(id=case['id'],kind=case['kind'],family=case['family'],fixture=case['case'],settings=case['options'],renderMode=case['mode'],textScale=case['textScale'],pixels=image.size,sha256=digest,renderer=required))
             evidence[-1].update(boundary_proof(case,row))
+            if is_apple:evidence[-1].update(native_layout_proof(case,row))
             if row.get('fallback'):fallback[case['kind']]+=1
     # Positive-and-negative controls: a non-empty timeline and no-data variant
     # must differ; two public kinds or all palettes cannot be a single fallback.

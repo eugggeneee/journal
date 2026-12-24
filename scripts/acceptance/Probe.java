@@ -175,12 +175,38 @@ public final class Probe extends Activity {
   finally{image.recycle();}
  }
  @Override protected void onDestroy(){stopped=true;handler.removeCallbacksAndMessages(null);worker.shutdownNow();if(host!=null)host.stopListening();super.onDestroy();}
+ private static boolean clippedText(TextView t,Layout l){
+  if(l==null||l.getLineCount()==0)return true;
+  int available=t.getHeight()-t.getCompoundPaddingTop()-t.getCompoundPaddingBottom();
+  if(l.getHeight()>available+1)return true;
+  int room=available-l.getHeight(),gravity=t.getGravity()&Gravity.VERTICAL_GRAVITY_MASK;
+  float dy=t.getCompoundPaddingTop()+((gravity==Gravity.CENTER_VERTICAL)?Math.max(0,room)/2f:gravity==Gravity.BOTTOM?Math.max(0,room):0);
+  float x1=Float.POSITIVE_INFINITY,x2=Float.NEGATIVE_INFINITY,y1=dy+l.getLineTop(0),y2=dy+l.getLineBottom(l.getLineCount()-1);
+  for(int line=0;line<l.getLineCount();line++){x1=Math.min(x1,t.getCompoundPaddingLeft()+l.getLineLeft(line));x2=Math.max(x2,t.getCompoundPaddingLeft()+l.getLineRight(line));}
+  if(x1< -1||x2>t.getWidth()+1||y1< -1||y2>t.getHeight()+1)return true;
+  View child=t;while(child.getParent() instanceof ViewGroup){
+   ViewGroup parent=(ViewGroup)child.getParent();float x=child.getLeft()-parent.getScrollX(),y=child.getTop()-parent.getScrollY();
+   x1+=x;x2+=x;y1+=y;y2+=y;
+   if(parent.getClipChildren()&&(x1< -1||x2>parent.getWidth()+1||y1< -1||y2>parent.getHeight()+1))return true;
+   child=parent;
+  }return false;
+ }
+ private static JSONObject meaning(JournalWidgetModelV2 m)throws JSONException{
+  JSONObject a=new JSONObject().put("title",m.title).put("reading",m.number).put("unit",m.unit).put("hint",m.detail).put("eyebrow",m.kicker).put("consistency",m.consistency).put("rowCount",""+m.rows.size());
+  for(int i=0;i<m.rows.size();i++){JournalWidgetModelV2.Row r=m.rows.get(i);ArrayList<String> parts=new ArrayList<>();for(String p:new String[]{r.lead,r.text,r.tail})if(!p.isEmpty())parts.add(p);a.put("row"+i,android.text.TextUtils.join(" | ",parts));}
+  int stats=0;for(String p:m.metricValues)if(!p.isEmpty())stats++;return a.put("statsCount",""+stats);
+ }
+ private static void visibleText(View v,JSONArray text){
+  if(v.getVisibility()!=View.VISIBLE)return;if(v instanceof TextView){String t=((TextView)v).getText().toString();if(!t.isEmpty())text.put(t);}
+  if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)visibleText(g.getChildAt(i),text);}
+ }
  private static void inspect(View v,JSONArray text,JSONObject measured)throws JSONException{
   if(v.getVisibility()!=View.VISIBLE)return;
   if(v.getContentDescription()!=null)text.put(v.getContentDescription().toString());
   if(v instanceof TextView){TextView t=(TextView)v;String s=t.getText().toString();
    if(!s.isEmpty()){text.put(s);Layout l=t.getLayout();if(l==null||l.getLineCount()==0||t.getWidth()==0||t.getHeight()==0)measured.put("zeroBounds",measured.optInt("zeroBounds")+1);
     if(l!=null) {
+     if(clippedText(t,l))measured.put("clippedPaint",measured.optInt("clippedPaint")+1);
      int ell=0;for(int n=0;n<l.getLineCount();n++)ell+=l.getEllipsisCount(n);
      measured.put("ellipsized",measured.optInt("ellipsized")+ell);
      if(l.getLineCount()>0 && l.getLineEnd(l.getLineCount()-1)<s.length())measured.put("incomplete",measured.optInt("incomplete")+1);
@@ -207,12 +233,27 @@ public final class Probe extends Activity {
   JournalWidgetStoreV2.prefs(this).edit().putString("instance:"+widget,e.getJSONObject("options").toString()).commit();
   long midnight=suite.getJSONObject("sets").getJSONObject(current).getJSONObject("home").getJSONObject("days").getJSONObject(suite.getString("studyDate")).getLong("startMs");
   long now=midnight+60000L*e.getInt("minute");
+  JSONObject projectionOptions=JournalWidgetStoreV2.options(c,widget);boolean strict=lock||projectionOptions.optBoolean("hidePersonal");
+  JournalWidgetModelV2 projected=JournalWidgetModelV2.build(JournalWidgetStoreV2.snapshot(c,strict,now),projectionOptions,k,now,strict);
+  JSONObject actualMeaning=meaning(projected);
+  JSONObject verifiedMeaning=new JSONObject();JSONObject expectedMeaning=e.optJSONObject("expectedMeaning");if(expectedMeaning!=null)for(Iterator<String> it=expectedMeaning.keys();it.hasNext();){String field=it.next();must(expectedMeaning.getString(field).equals(actualMeaning.optString(field)),"model meaning mismatch "+e.getString("id")+" "+field+": "+actualMeaning.optString(field));verifiedMeaning.put(field,actualMeaning.getString(field));}
+  String actualDeviceDate=JournalWidgetModelV2.deviceDate(now);must(!e.has("expectedDeviceDate")||actualDeviceDate.equals(e.getString("expectedDeviceDate")),"device date mismatch "+e.getString("id"));
   RemoteViews rv=JournalWidgetRenderV2.render(c,widget,k,wid,hei,lock,now);
   // One UI block per frame; the worker never retains an unbounded bitmap backlog.
   ui("view "+e.getString("id"),()->{View child=rv.apply(c,new FrameLayout(c));
   int w=dp(c,wid),h=dp(c,hei);child.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));child.layout(0,0,w,h);
   String filename=e.getString("id")+".png";JSONArray labels=new JSONArray();JSONObject counts=new JSONObject();inspect(child,labels,counts);
   must(labels.length()>0,"no readable content: "+filename);
+  View rail=child.findViewById(id("v2_rail"));
+  if(rail!=null&&rail.getVisibility()==View.VISIBLE){
+   ViewGroup numbers=child.findViewById(id("v2_rail_labels"));float density=c.getResources().getDisplayMetrics().density;
+   java.util.List<JournalDayRailV2.Part> geometry=JournalDayRailV2.geometry(projected.slots,now,numbers.getWidth()/density);
+   must(geometry.size()==numbers.getChildCount(),"rail label count mismatch "+filename);
+   for(int i=0;i<geometry.size();i++){JournalDayRailV2.Part part=geometry.get(i);View label=numbers.getChildAt(i);
+    must(Math.abs(label.getLeft()-Math.round(part.x*density))<=2&&Math.abs(label.getRight()-Math.round((part.x+part.width+part.gap)*density))<=2,"rail label geometry mismatch "+filename+" part="+i);
+    must(label instanceof TextView&&((TextView)label).getText().toString().equals(part.pause()?"":""+part.number),"rail label text mismatch "+filename);
+   }
+  }
   String joined=labels.toString();
   JSONObject opts=e.getJSONObject("options");
   for(String[] pair:new String[][]{{"illustration","v2_art"},{"bottomStats","v2_stats"}}) {
@@ -225,8 +266,9 @@ public final class Probe extends Activity {
 
   if(lock){for(String leak:new String[]{"Технология программирования","Бухгалтерский учёт","Б-215","А-101","Сдать работу","Учебный предмет"})must(!joined.contains(leak),"private lock label "+leak);}
   // Full subject text must not be ellipsized by Android; report fitted fallbacks separately.
-  must(counts.optInt("ellipsized")==0&&counts.optInt("incomplete")==0&&counts.optInt("zeroBounds")==0,"clipped native text in "+filename+" "+counts);
-  JSONObject o=new JSONObject().put("id",e.getString("id")).put("kind",k).put("png",filename).put("width",wid).put("height",hei).put("pixelWidth",w).put("pixelHeight",h)
+  must(counts.optInt("ellipsized")==0&&counts.optInt("incomplete")==0&&counts.optInt("zeroBounds")==0&&counts.optInt("clippedPaint")==0,"clipped native text in "+filename+" "+counts);
+  JSONArray visible=new JSONArray();visibleText(child,visible);JSONArray expectedRows=e.optJSONArray("rowsContain");if(expectedRows!=null)for(int x=0;x<expectedRows.length();x++)must(visible.toString().contains(expectedRows.getString(x)),"missing visible row token "+e.getString("id")+" "+expectedRows.getString(x));
+  JSONObject o=new JSONObject().put("actualMeaning",verifiedMeaning).put("actualDeviceDate",actualDeviceDate).put("actualVisibleText",visible).put("id",e.getString("id")).put("kind",k).put("png",filename).put("width",wid).put("height",hei).put("pixelWidth",w).put("pixelHeight",h)
    .put("renderer","RemoteViews-applied").put("family",f).put("locked",lock).put("nativeText",counts).put("fallback",joined.contains("Открыть подробнее")||joined.contains("Открыть запись"));
   Bitmap bitmap=snapshot(child);work(()->{save(bitmap,filename);rows.put(o);prepareNext();});
  });}

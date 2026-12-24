@@ -67,7 +67,7 @@ def sync_progress(src, dst, timeout, idle):
 def preview(folder,revision):
     from PIL import Image
     from cases_v2 import KINDS,manifest
-    from verify import has_visible_content
+    from verify import has_visible_content,native_layout_proof,boundary_proof
     expected=[k+'-medium-dark' for k in KINDS]
     plan={c['id']:c for c in manifest(folder.name)}
     rows=json.loads((folder/'rows.json').read_text()); found={r['id']:r for r in rows}
@@ -84,6 +84,8 @@ def preview(folder,revision):
                 raise SystemExit('Invalid or blank '+name)
             digest=hashlib.sha256(fp.read_bytes()).hexdigest()
             captures.append(dict(id=name,kind=r['kind'],family=r['family'],fixture=p['case'],pixels=image.size,sha256=digest,renderer=r['renderer']))
+            captures[-1].update(boundary_proof(p,r))
+            captures[-1].update(native_layout_proof(p,r))
     if len({c['sha256'] for c in captures})!=7:
         raise SystemExit('Distinct seven widgets rendered identically')
     (folder/'manifest.json').write_text(json.dumps(dict(sha=revision,captureType='SwiftUI-ImageRenderer',

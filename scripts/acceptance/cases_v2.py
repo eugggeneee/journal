@@ -51,6 +51,53 @@ def load_variants():
         slot.pop('changed',None);day.pop('changes',None)
         day['slots']=[slot]
     sets={'original':base,'showcase':showcase,'lateClass':late}
+    # Real counterfactual personal records, rather than relabelling a day
+    # without classes as a widget without marks, tasks or attendance records.
+    def personal_case(key, field, value):
+        fixture=copy.deepcopy(showcase)
+        personal=fixture['home']['personal']
+        if value is None:personal.pop(field,None)
+        else:personal[field]=value
+        sets[key]=fixture
+    def task_case(key, count, total, due_days=None, overdue=0, items=None):
+        personal_case(key,'tasks',dict(count=count,totalCount=total,dueDays=due_days or {},overdue=overdue,later=0,items=items or []))
+    task_case('tasksEmpty',0,0)
+    task_case('tasksDone',0,2)
+    task_case('tasksToday',1,1,{PRIVATE_DAY:1},items=[dict(text='Подготовить отчёт',due=PRIVATE_DAY)])
+    task_case('tasksFuture',1,1,{'2026-12-24':1},items=[dict(text='Сдать работу',due='2026-12-24')])
+    # Base verified example includes one overdue, one today, one tomorrow.
+    sets['tasksOverdue']=copy.deepcopy(showcase)
+    # A previous personal projection becomes overdue across local midnight.
+    rolled=copy.deepcopy(showcase)
+    rolled['home']['personal']['asOfDate']='2026-12-22'
+    rolled['home']['personal']['tasks']=dict(count=2,totalCount=2,overdue=0,later=0,
+        dueDays={'2026-12-22':1,PRIVATE_DAY:1},items=[dict(text='Подготовить отчёт',due='2026-12-22'),dict(text='Сдать работу',due=PRIVATE_DAY)])
+    sets['tasksOverdueRollover']=rolled
+    personal_case('gradesEmpty','grades',dict(count=0,latest=[]))
+    personal_case('gradesRising','grades',dict(count=2,average=9.0,trend=1,
+        latest=[dict(value=10,subject='Математика',date=PRIVATE_DAY),dict(value=8,subject='Математика',date='2026-12-22')]))
+    personal_case('gradesBelowGoal','grades',dict(count=2,average=6.5,trend=-1,
+        goals={'Математика':dict(target=8.0,average=6.5)},
+        latest=[dict(value=5,subject='Математика',date=PRIVATE_DAY),dict(value=8,subject='Математика',date='2026-12-22')]))
+    # Explicitly qualified absences: the limit counts only nonexcused hours.
+    def absence_case(key,hours,latest,month='2026-12'):
+        personal_case(key,'absences',dict(month=month,monthHours=hours,monthLimit=10,monthRemaining=max(0,10-hours),
+            semesterHours=hours,semesterLimit=72,semesterRemaining=max(0,72-hours),
+            semesterStart='2026-09-01',semesterEnd='2027-08-01',latest=latest))
+    absence_case('absencesZero',0,[])
+    absence_case('absencesExcused',0,[dict(date=PRIVATE_DAY,hours=2,excused=True,subject='Математика')])
+    sets['absencesMixed']=copy.deepcopy(showcase)
+    absence_case('absencesLimit',10,[dict(date=PRIVATE_DAY,hours=2,excused=False,subject='Математика')]+[
+        dict(date=f'2026-12-{n:02}',hours=2,excused=False,subject='Информатика') for n in (22,21,20,19)])
+    absence_case('absencesAboveLimit',12,[dict(date=PRIVATE_DAY,hours=2,excused=False,subject='Математика')]+[
+        dict(date=f'2026-12-{n:02}',hours=2,excused=False,subject='Информатика') for n in (22,21,20,19,18)])
+    absence_case('absencesOldMonth',2,[dict(date='2026-11-30',hours=2,excused=False,subject='Математика')],month='2026-11')
+    for board in ('grades','tasks','absences'):
+        personal_case(board+'MissingChild',board,None)
+    denied=copy.deepcopy(showcase)
+    denied['home']['personalAllowed']=False
+    denied['home'].pop('personal',None)
+    sets['personalDenied']=denied
     for st in ('noGroup','empty','notPublished','offline','error','unknown'):
         f=copy.deepcopy(base)
         for t in f.values():
@@ -117,12 +164,81 @@ def manifest(device):
             allcases.append(row(f'{k}-palette-{palette}',k,normal,opts={'color':palette},mode='accented' if palette in ('tinted','clear') else 'full'))
         for scale in ('large','maximum'):
             allcases.append(row(f'{k}-text-{scale}',k,'small' if ios else '2x1',scale=scale))
+        if not ios:
+            # Android hosts can use every declared family at both larger text
+            # sizes. Preserve the existing 2x1 cases and the long fixture.
+            for family in ANDROID:
+                if family=='2x1':continue
+                for scale in ('large','maximum'):
+                    allcases.append(row(f'{k}-{family}-text-{scale}',k,family,scale=scale))
     for cnt in range(8):
         for active in range(cnt+1):
             t=BELLS[active-1][0]+9 if active else 480
             allcases.append(row(f'now-daybar-{cnt}-{active}','now','medium' if ios else '4x2',f'n{cnt}',t))
     for phase,m in MINUTES:
         allcases.append(row(f'now-phase-{phase}','now','large' if ios else '4x4','n4',m))
+    # Targeted shared semantic cases. Expected strings belong to the native
+    # model of each device and never stand in for its actual rendered pixels.
+    normal='medium' if ios else '4x2'
+    def meaning(key,kind,fixture,apple,android=None,minute=900,opts=None,family=None):
+        check=row(key,kind,family or normal,fixture,minute,opts=opts)
+        check['expectedMeaning']=apple if ios or android is None else android
+        if kind in ('tasks','absences') or key.startswith('now-statistics-'):
+            check['expectedDeviceDate']=PRIVATE_DAY
+        allcases.append(check)
+    meaning('tasks-personal-empty','tasks','tasksEmpty',dict(title='Нет заданий',reading='0',hint='Добавьте первое задание',rowCount='0'),
+        dict(title='Нет заданий',reading='0',hint='Добавьте первое задание',rowCount='0'))
+    meaning('tasks-personal-all-done','tasks','tasksDone',dict(title='Всё сделано',reading='0',rowCount='0'),
+        dict(title='Всё сделано',reading='0',hint='Нет открытых заданий',rowCount='0'))
+    meaning('tasks-personal-today','tasks','tasksToday',dict(title='Срок сегодня',reading='1',hint='На сегодня: 1',rowCount='1'))
+    meaning('tasks-personal-future','tasks','tasksFuture',dict(title='Ближайший срок',reading='1',hint='24 декабря',rowCount='1'))
+    meaning('tasks-personal-overdue','tasks','tasksOverdue',dict(title='Срок прошёл',reading='3',hint='Просрочено: 1',rowCount='3'))
+    meaning('tasks-personal-rollover','tasks','tasksOverdueRollover',dict(title='Срок прошёл',reading='2',hint='Просрочено: 1',rowCount='2'))
+    meaning('grades-personal-empty','grades','gradesEmpty',dict(title='Нет отметок',reading='',hint='Добавьте первую отметку',rowCount='0'),
+        dict(title='Нет отметок',reading='',hint='Добавьте первую отметку',rowCount='0'))
+    meaning('grades-personal-okr','grades','showcase',
+        dict(reading='≈7,50',row0='6 · ОКР | Деловые коммуникации'),
+        dict(reading='7,50',row0='6 | Деловые коммуникации | ОКР'))
+    meaning('grades-personal-rising','grades','gradesRising',dict(title='Средний балл',reading='≈9,00',eyebrow='Средний балл растёт'),
+        dict(title='Средний балл',reading='9,00',eyebrow='Средний балл растёт'))
+    meaning('grades-personal-below-goal','grades','gradesBelowGoal',dict(title='Средний балл',reading='≈6,50',eyebrow='Ниже цели по предмету'),
+        dict(title='Средний балл',reading='6,50',eyebrow='Ниже цели по предмету'))
+    meaning('absences-personal-zero','absences','absencesZero',dict(title='Без неуважительных пропусков',reading='0',eyebrow='Неуважительные пропуски'))
+    meaning('absences-personal-excused','absences','absencesExcused',
+        dict(title='Без неуважительных пропусков',reading='0',row0='2 ч · 23.12\nуваж. | Математика'),
+        dict(title='Без неуважительных пропусков',reading='0',row0='2 ч\nуваж. | Математика | 23.12'))
+    meaning('absences-personal-mixed','absences','absencesMixed',
+        dict(reading='2',row0='2 ч · 23.12\nуваж. | Математика',row1='2 ч · 23.12\nнеуваж. | Деловые коммуникации'),
+        dict(reading='2',row0='2 ч\nуваж. | Математика | 23.12',row1='2 ч\nнеуваж. | Деловые коммуникации | 23.12'))
+    meaning('absences-personal-limit','absences','absencesLimit',dict(title='Лимит достигнут',reading='10'),
+        dict(title='Лимит достигнут',reading='10'))
+    meaning('absences-personal-above-limit','absences','absencesAboveLimit',dict(title='Лимит превышен',reading='12'))
+    meaning('absences-personal-old-month','absences','absencesOldMonth',dict(title='Данные за прошлый месяц',reading='',rowCount='0'),
+        dict(title='Данные за прошлый месяц',reading='',rowCount='0'))
+    for board in ('tasks','grades','absences'):
+        meaning(board+'-personal-missing-child',board,board+'MissingChild',dict(title='Нет данных',reading='',rowCount='0'))
+        meaning(board+'-personal-denied',board,'personalDenied',dict(title='Данные скрыты',reading='',rowCount='0'),
+            dict(title='Личные данные скрыты',reading='',rowCount='0'))
+    for tag,minute in (('fresh',649),('stale',650)):
+        meaning('actions-personal-cache-'+tag,'actions','showcase',
+            dict(eyebrow='Идёт сейчас' if tag=='fresh' else 'По расписанию · Из кэша'),
+            dict(eyebrow='Действия' if tag=='fresh' else 'По расписанию · Из кэша'),minute)
+        meaning('week-personal-cache-'+tag,'week','showcase',
+            dict(eyebrow='Неделя' if tag=='fresh' else 'Неделя · Из кэша',hint='По опубликованным дням'),minute=minute)
+    for wanted in (True,False):
+        meaning('now-statistics-'+('on' if wanted else 'off'),'now','showcase',dict(statsCount='3' if wanted else '0'),
+            opts={'bottomStats':wanted},family='large' if ios else '4x4')
+    # "Tomorrow after classes" must be exercised after the actual final bell
+    # (18:30), not merely while class 1 is active. The next day is explicitly empty.
+    for wanted in (True,False):
+        suffix='on' if wanted else 'off'
+        meaning('schedule-tomorrow-'+suffix,'schedule','showcase',
+            dict(title='Выходной',reading='') if wanted else dict(title='3 пары до 18:30',reading='3'),
+            dict(title='Занятий нет',reading='') if wanted else dict(title='Занятия на день',reading='3'),
+            minute=1120,opts={'tomorrowAfter':wanted})
+        meaning('now-tomorrow-'+suffix,'now','showcase',
+            dict(title='Выходной',reading='') if wanted else dict(title='Пары закончились',reading=''),
+            dict(title='Пары закончились',reading='',hint='Завтра: занятий нет' if wanted else 'Последняя пара до 18:30'),minute=1120,opts={'tomorrowAfter':wanted})
     if ios:
         # Keep the original plans intact. Actual per-family accessibility
         # rendering must not be inferred from just systemSmall.
@@ -150,6 +266,16 @@ def manifest(device):
                 check=row(f'{k}-medium-cache-{tag}',k,'medium','showcase',minute)
                 check['expectedCache']=cached
                 allcases.append(check)
+        # Full Home-family timing/scale variants; existing normal Large cases
+        # are kept exactly once. Accessory inline/rect are intentionally checked too.
+        for family in IOS:
+            if family not in supported or family=='circle':continue
+            for phase,minute in MINUTES:
+                for scale in ('normal','maximum'):
+                    if family=='large' and scale=='normal':continue
+                    allcases.append(row(f'now-{family}-phase-{phase}-{scale}','now',family,'n4',minute,scale=scale))
+        for c in allcases:
+            c['requiresLayoutAudit']=c['family']!='inline'
     assert len({c['id'] for c in allcases})==len(allcases)
     return allcases
 def bundle():

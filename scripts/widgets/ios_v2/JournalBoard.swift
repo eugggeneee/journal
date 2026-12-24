@@ -86,9 +86,9 @@ struct JournalBoardData: Decodable {
     struct Task: Decodable { let text: String; let subject: String?; let due: String? }
     struct Grades: Decodable { let count: Int; let average: Double?; let latest: [Grade]; let trend:Int?; let goals:[String:Goal]? }
     struct Goal:Decodable {let target:Double;let average:Double?}
-    struct Grade: Decodable { let subject: String; let value: Double; let date: String }
+    struct Grade: Decodable { let subject: String; let value: Double; let date: String; var kind: String? = nil }
     struct Absences: Decodable { let monthHours, monthLimit, semesterHours, semesterLimit: Int; let month, semesterStart, semesterEnd: String; let latest: [Absence]? }
-    struct Absence: Decodable { let date:String;let hours:Int;let subject:String? }
+    struct Absence: Decodable { let date:String;let hours:Int;let subject:String?;var excused:Bool? = nil }
 }
 struct JournalLine: Equatable {
     let label, detail: String
@@ -109,6 +109,7 @@ struct JournalCardModel {
     var sensitive = false
     var badge: String?
     var hintTitle: String?
+    var activeRoom: String?
     var spokenReading:String?
     var gradeFraction:Double?
     var changesLink:String?
@@ -156,16 +157,21 @@ enum JournalContent {
         default:return ("Расписания пока нет","Откройте Journal для проверки")
         }
     }
-    static func number(_ n: Double) -> String { n.rounded() == n ? String(Int(n)) : String(format:"%.2f",n).replacingOccurrences(of:".",with:",") }
+    static func number(_ n: Double) -> String { n.isFinite && n.rounded() == n && n>=Double(Int.min) && n<Double(Int.max) ? String(Int(n)) : String(format:"%.2f",n).replacingOccurrences(of:".",with:",") }
     static func make(_ board: JournalBoard, _ data: JournalBoardData?, now: Int64, options o: JournalBoardOptions, safe: Bool) -> JournalCardModel {
         var card=project(board,data,now:now,options:o,safe:safe)
         if let date=card.refreshID, let day=data?.days[date] {
-            let age=day.verifiedAtMs.map{now-$0}
-            if day.warning != nil || day.status == .scheduled && (age.map{$0 < 0 || $0 >= 1_200_000} ?? false) {
-                card.eyebrow += " · Из кэша"
-            } else if day.loading == true && day.status == .scheduled {card.eyebrow += " · Обновляем"}
+            if cached(day,now:now) {card.eyebrow += " · Из кэша"}
+            else if day.loading == true && day.status == .scheduled {card.eyebrow += " · Обновляем"}
         }
         return card
+    }
+    static func cached(_ day:JournalBoardData.Day,now:Int64)->Bool {
+        if day.warning != nil {return true}
+        guard day.status == .scheduled || day.status == .empty else{return false}
+        guard let verified=day.verifiedAtMs else{return day.status == .scheduled}
+        let (age,overflow)=now.subtractingReportingOverflow(verified)
+        return overflow || age < 0 || age >= 1_200_000
     }
     private static func project(_ board: JournalBoard, _ data: JournalBoardData?, now: Int64, options o: JournalBoardOptions, safe: Bool) -> JournalCardModel {
         let today = dayID(now), tomorrow = dayID(now,offset:1)
@@ -178,13 +184,14 @@ enum JournalContent {
                 if d.status == .scheduled && d.timingValid {
                     if let s=d.ordered.first(where:{ ($0.startMs ?? .max)<=now && now<($0.endMs ?? .min) &&
                         !($0.breakStartMs.map{$0<=now} == true && $0.breakEndMs.map{now<$0} == true) }) {
-                        m.eyebrow="Идёт сейчас";m.title=s.text(rooms:false);m.badge=String(s.number)
+                        m.eyebrow=cached(d,now:now) ? "По расписанию · Из кэша":"Идёт сейчас";m.title=(safe || data.scope != "home") ? "Пара № \(s.number)" : s.text(rooms:false);m.badge=String(s.number)
                         m.reading=String(s.number);m.unit="номер пары";m.spokenReading="Пара номер \(s.number)"
                         m.hint="Быстрые действия";m.sensitive=data.scope=="home" && !safe
                     } else {m.title="Сейчас нет пары"}
                 } else if d.status == .empty {m.title="Сейчас нет пары"}
                 else if d.status == .noGroup {m.title="Выберите группу";m.hint="Записи доступны в Journal"}
                 else {m.title=state(d.status).0}
+                if cached(d,now:now),!m.eyebrow.hasSuffix(" · Из кэша") {m.eyebrow += " · Из кэша"}
             }
             m.rows = [.init(label:"Отметка",detail:"",link:"addGrade"), .init(label:"Пропуск",detail:"",link:"addAbsence"), .init(label:"Пометка",detail:"",link:"addMark")]
             return m
@@ -196,7 +203,7 @@ enum JournalContent {
         if data.days[today]?.status == .noGroup {
             (m.title,m.hint)=state(.noGroup);m.link=board.rawValue;return m
         }
-        if [.grades,.absences,.tasks].contains(board) && (safe || data.scope != "home" || data.personal == nil) {
+        if [.grades,.absences,.tasks].contains(board) && (safe || data.scope != "home" || data.personalAllowed != true) {
             m.title = "Данные скрыты"; m.hint = "Посмотреть в Journal"; return m
         }
         if board == .grades, let g = data.personal?.grades {
@@ -208,7 +215,9 @@ enum JournalContent {
             else { m.eyebrow="Успеваемость" }
             if let a = g.average, a.isFinite, (1...10).contains(a) { m.gradeFraction=a/10; m.reading = "≈" + String(format:"%.2f",a).replacingOccurrences(of:".",with:","); m.numeric = true }
             else { m.title = "Нет отметок"; m.hint = "Добавьте первую отметку" }
-            m.rows = g.latest.map { .init(label:number($0.value),detail:$0.subject,link:"grades") }
+            m.rows = g.latest.filter{$0.value.isFinite && (1...10).contains($0.value)}.map {
+                .init(label:number($0.value)+($0.kind.map{!$0.isEmpty ? " · "+$0:""} ?? ""),detail:$0.subject,link:"grades")
+            }
             return m
         }
         if board == .tasks, let t = data.personal?.tasks {
@@ -232,23 +241,35 @@ enum JournalContent {
         if board == .absences, let a = data.personal?.absences {
             m.sensitive = true
             guard a.month == deviceMonth(now) else { m.title="Данные за прошлый месяц"; m.hint="Откройте Journal"; return m }
+            m.eyebrow = "Неуважительные пропуски"
             m.title = a.monthHours==0 ? "Без неуважительных пропусков" : "Всё под контролем"
             if a.monthLimit>0,a.monthHours>a.monthLimit {m.title="Лимит превышен"}
             else if a.monthLimit>0,a.monthHours==a.monthLimit {m.title="Лимит достигнут"}
             else if a.monthLimit==10,a.monthHours>=7 {m.title="Близко к лимиту"}
             m.reading=String(a.monthHours); m.unit=JournalRussian.plural(a.monthHours,"час","часа","часов");m.spokenReading=JournalRussian.hours(a.monthHours);m.numeric=true
             m.hint = a.monthLimit > 0 ? (a.monthHours > a.monthLimit ? "Сверх лимита: \(a.monthHours-a.monthLimit) ч" : "До лимита: "+JournalRussian.hours(a.monthLimit-a.monthHours)) : "Лимит не задан"
-            m.rows = (a.latest ?? []).map { .init(label:"\($0.hours) ч · "+shortDate($0.date),detail:$0.subject ?? "Пропуск",link:"absences") }; if m.rows.isEmpty { m.rows = [.init(label:"За семестр",detail:"\(a.semesterHours) ч",link:"absences")] }
+            m.rows = (a.latest ?? []).map { row in
+                let reason = row.excused.map{$0 ? "уваж.":"неуваж."} ?? "не указ."
+                return .init(label:"\(row.hours) ч · "+shortDate(row.date)+"\n"+reason,detail:row.subject ?? "Пропуск",link:"absences",
+                             speech:"\(JournalRussian.hours(row.hours)), "+dateLabel(row.date)+", "+(row.excused.map{$0 ? "уважительный пропуск":"неуважительный пропуск"} ?? "причина не указана"))
+            }
+            if m.rows.isEmpty { m.rows = [.init(label:"За семестр",detail:"\(a.semesterHours) ч",link:"absences")] }
             return m
+        }
+        // An incomplete private projection is not a schedule widget.
+        if [.tasks,.grades,.absences].contains(board) {
+            m.title="Нет данных";m.hint="Откройте Journal для обновления";return m
         }
         if board == .week {
             let c=WidgetRefreshCore.localCalendar, date=WidgetRefreshCore.date(now)
             let monday = -((c.component(.weekday,from:date)+5)%7)
             let mondayID = dayID(now,offset:monday)
             m.title = "Неделя занятий"; m.link = "week/" + mondayID; var total = 0, known = 0, studyDays=0
+            var hasCache=false
             let titles=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"]
             for i in 0..<7 {
                 let id = dayID(now,offset:monday+i), d = data.days[id]
+                if let d,cached(d,now:now) {hasCache=true}
                 let isKnown = d?.status == .scheduled || d?.status == .empty
                 if isKnown { total += d?.slots.count ?? 0; known += 1; if !(d?.slots.isEmpty ?? true){studyDays+=1} }
                 let description = d?.status == .scheduled ? JournalRussian.lessons(d?.slots.count ?? 0) : state(d?.status).0
@@ -261,6 +282,7 @@ enum JournalContent {
                 m.hint = known<7 ? "По опубликованным дням" : studyDays==0 ? "Неделя без пар" : JournalRussian.count(studyDays,"учебный день","учебных дня","учебных дней")
             }
             else { m.title="Неделя не опубликована"; m.hint="Проверьте расписание позже" }
+            if hasCache {m.eyebrow += " · Из кэша"}
             return m
         }
         var target = today
@@ -269,7 +291,7 @@ enum JournalContent {
         let d = data.days[target]
         m.link = board == .now && target == today ? "now" : "schedule/" + target
         m.refreshID=target; m.lastVerified=d?.verifiedAtMs
-        if !safe,let changes=d?.changes, !changes.isEmpty {
+        if !safe,data.scope=="home",let changes=d?.changes, !changes.isEmpty {
             m.changesLink="changes/"+target; m.changeCount=changes.count
         }
         guard let d, d.status == .scheduled, !d.slots.isEmpty else {
@@ -278,6 +300,11 @@ enum JournalContent {
             return m
         }
         let slots = d.ordered
+        let discloseSubjects = !safe && data.scope == "home"
+        let showRooms = o.rooms && discloseSubjects && data.roomsAllowed == true
+        func subject(_ slot:JournalBoardData.Slot,rooms:Bool=false)->String {
+            discloseSubjects ? slot.text(rooms:rooms && showRooms) : "Пара № \(slot.number)"
+        }
         let active = d.timingValid ? slots.first { ($0.startMs ?? .max) <= now && now < ($0.endMs ?? .min) } : nil
         // A scheduled slot is still the progress rail's active cell on its
         // internal break, but its class is not actually in session.
@@ -286,11 +313,11 @@ enum JournalContent {
             return slot.number
         }
         m.segments = JournalDaySegment.make(d)
-        let changed = Set((d.changes ?? []).map(\.number))
+        let changed = discloseSubjects ? Set((d.changes ?? []).map(\.number)) : Set<Int>()
         m.rows = slots.map { s in
-            let mark = s.changed == true || changed.contains(s.number)
+            let mark = discloseSubjects && (s.changed == true || changed.contains(s.number))
             let label = o.times ? s.startMs.map(clock) ?? "Пара \(s.number)" : "Пара \(s.number)"
-            return JournalLine(label:label,detail:s.text(rooms:false) + (mark ? " · Замена" : ""),active:s.number==rowActive,link:"schedule/"+target,auxiliary:o.rooms ? s.roomLabel:nil)
+            return JournalLine(label:label,detail:subject(s) + (mark ? " · Замена" : ""),active:s.number==rowActive,link:"schedule/"+target,auxiliary:showRooms ? s.roomLabel:nil)
         }
         m.sensitive = data.scope == "home" && !safe
         if board == .schedule || target == tomorrow {
@@ -309,7 +336,7 @@ enum JournalContent {
             m.unit = n > 60 ? "ч:мин" : "мин"; m.spokenReading=JournalRussian.duration(n);m.numeric=true
         }
         if let s = active, let end=s.endMs {
-            m.title=s.text(rooms:false); m.hint=s.text(rooms:o.rooms); m.badge=String(s.number)
+            m.title=subject(s); m.badge=String(s.number);m.activeRoom=showRooms ? s.roomLabel:nil
             if let a = s.breakStartMs, let b=s.breakEndMs, o.includePauses, now < b && a < b {
                 if now >= a { timer(b,s.lunchInside == true ? "Обед" : "Перерыв") }
                 else { timer(a,s.lunchInside == true ? "До обеда" : "До перерыва") }
@@ -317,12 +344,12 @@ enum JournalContent {
             let qualifier=m.title, until: Int64? = o.includePauses && s.breakStartMs != nil && s.breakEndMs != nil && now<(s.breakEndMs ?? 0) ? (now<(s.breakStartMs ?? 0) ? s.breakStartMs:s.breakEndMs):end
             m.hintTitle=qualifier; m.hint = qualifier + (until.map { " · "+clock($0) } ?? "")
             let inBreak=(s.breakStartMs.map{$0<=now} ?? false) && (s.breakEndMs.map{now<$0} ?? false)
-            m.title = s.text(rooms:false)
+            m.title = subject(s)
             m.eyebrow = inBreak ? (s.lunchInside==true ? "Обед":"Перерыв") : "Идёт сейчас"
         } else if d.timingValid, let next=slots.filter({ ($0.startMs ?? .min) > now }).min(by:{ ($0.startMs ?? .max)<($1.startMs ?? .max) }) {
             let seg = m.segments.first { $0.number == nil && $0.start <= now && now < $0.end }
             if let seg { timer(next.startMs,seg.label) } else { timer(next.startMs,"До первой пары") }
-            m.hint=next.text(rooms:o.rooms)
+            m.hint=subject(next,rooms:showRooms)
         } else if d.timingValid, let end=slots.compactMap(\.endMs).max(), now >= end {
             m.title="Пары закончились"; m.hint="Последний звонок в "+clock(end)
         } else { m.title="Нет времени звонков"; m.hint="Расписание пар доступно" }

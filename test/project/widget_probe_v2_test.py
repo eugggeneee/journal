@@ -50,6 +50,25 @@ class WidgetProbeV2Tests(unittest.TestCase):
             for kind in cases_v2.KINDS:
                 copy_case=next(c for c in plan if c['id']==kind+'-medium-long-copy')
                 self.assertEqual((copy_case['case'],copy_case['textScale']),('original','normal'))
+    def test_all_supported_android_families_have_two_real_font_sizes(self):
+        for profile in ('pixel_6','pixel_tablet'):
+            with self.subTest(profile=profile):
+                plan=cases_v2.manifest(profile)
+                matrix=[c for c in plan if c['id'].endswith(('text-large','text-maximum'))]
+                expected={(k,f,s) for k in cases_v2.KINDS for f in cases_v2.ANDROID
+                          for s in ('large','maximum')}
+                self.assertEqual(len(matrix),len(expected))
+                self.assertEqual({(c['kind'],c['family'],c['textScale']) for c in matrix},expected)
+                for c in matrix:
+                    k,f,t=(c['kind'],c['family'],c['textScale'])
+                    ident=f'{k}-text-{t}' if f=='2x1' else f'{k}-{f}-text-{t}'
+                    self.assertEqual(c['id'],ident)
+                    self.assertEqual((c['width'],c['height']),cases_v2.ANDROID[f])
+                    self.assertEqual(c['options'],cases_v2.DEFAULT)
+                    self.assertEqual(c['locked'],f=='keyguard')
+                    self.assertEqual(c['case'],'original')
+                    self.assertEqual(c['theme'],'dark')
+                self.assertEqual(sum('expectedMeaning' in c for c in plan),32)
     def test_apple_countdown_and_cache_boundaries_are_truthful(self):
         sets=cases_v2.load_variants()
         for profile in ('iPhone','iPad'):
@@ -86,9 +105,60 @@ class WidgetProbeV2Tests(unittest.TestCase):
                 age=day['startMs']+c['minute']*cases_v2.MS-day['verifiedAtMs']
                 self.assertEqual(c['expectedCache'],age>=20*cases_v2.MS)
         for profile in ('pixel_6','pixel_tablet'):
-            self.assertEqual(len(cases_v2.manifest(profile)),315)
+            self.assertEqual(len(cases_v2.manifest(profile)),445)
             self.assertFalse(any('expectedReading' in c or 'expectedCache' in c
                                  for c in cases_v2.manifest(profile)))
+    def test_semantic_fixtures_are_distinct_real_personal_states(self):
+        sets=cases_v2.load_variants()
+        table={k:v['home']['personal'] for k,v in sets.items() if k.startswith(('tasks','grades','absences'))}
+        self.assertEqual(table['tasksEmpty']['tasks']['totalCount'],0)
+        self.assertEqual(table['tasksDone']['tasks']['totalCount'],2)
+        self.assertEqual(table['tasksDone']['tasks']['count'],0)
+        self.assertEqual(table['tasksToday']['tasks']['dueDays'],{cases_v2.PRIVATE_DAY:1})
+        self.assertEqual(table['tasksOverdue']['tasks']['overdue'],1)
+        self.assertEqual(table['tasksOverdueRollover']['tasks']['overdue'],0)
+        self.assertEqual(table['tasksOverdueRollover']['asOfDate'],'2026-12-22')
+        self.assertNotIn('average',table['gradesEmpty']['grades'])
+        for key in ('gradesRising','gradesBelowGoal'):
+            g=table[key]['grades']
+            self.assertEqual(g['average'],sum(q['value'] for q in g['latest'])/len(g['latest']))
+        for key in ('absencesZero','absencesExcused','absencesMixed','absencesLimit','absencesAboveLimit','absencesOldMonth'):
+            a=table[key]['absences']
+            self.assertEqual(a['monthHours'],sum(r['hours'] for r in a['latest'] if not r['excused']))
+        for board in ('tasks','grades','absences'):
+            self.assertNotIn(board,table[board+'MissingChild'])
+        self.assertFalse(sets['personalDenied']['home']['personalAllowed'])
+        self.assertNotIn('personal',sets['personalDenied']['home'])
+        for name,value in sets.items():
+            if name in table or name=='personalDenied':
+                self.assertEqual(value['lock'],sets['showcase']['lock'])
+                self.assertNotIn('personal',value['lock'])
+    def test_targeted_semantics_and_full_apple_phase_geometry(self):
+        profiles=('iPhone','iPad','pixel_6','pixel_tablet')
+        counts=[541,534,445,445]
+        for dev,n in zip(profiles,counts):
+            plan=cases_v2.manifest(dev)
+            self.assertEqual(len(plan),n)
+            semantic=[r for r in plan if 'expectedMeaning' in r]
+            self.assertEqual(len(semantic),32)
+            self.assertEqual({r['kind'] for r in semantic},set(cases_v2.KINDS))
+            for r in semantic:
+                self.assertTrue(r['expectedMeaning'])
+                self.assertTrue(all(type(k) is str and type(v) is str for k,v in r['expectedMeaning'].items()))
+                if r['kind'] in ('tasks','absences') or r['id'].startswith('now-statistics-'):
+                    self.assertEqual((r['expectedDeviceDate'],r['minute']),(cases_v2.PRIVATE_DAY,900))
+                if dev in ('iPhone','iPad'):
+                    self.assertEqual(r['requiresLayoutAudit'],r['family']!='inline')
+            if dev not in ('iPhone','iPad'):continue
+            families=set(cases_v2.IOS)-({'xlPad'} if dev=='iPhone' else {'standby'})-{'circle'}
+            for fam in families:
+                for phase,minute in cases_v2.MINUTES:
+                    for scale in ('normal','maximum'):
+                        ident=f'now-{fam}-phase-{phase}-{scale}'
+                        if fam=='large' and scale=='normal':ident='now-phase-'+phase
+                        found=[r for r in plan if r['id']==ident]
+                        self.assertEqual(len(found),1)
+                        self.assertEqual((found[0]['minute'],found[0]['textScale'],found[0]['case']),(minute,scale,'n4'))
     def test_native_boundaries_require_exact_values_not_missing_or_coerced(self):
         for case,passing,invalid in [
             ({'id':'timer','expectedReading':'10:00'},{'actualReading':'10:00'},

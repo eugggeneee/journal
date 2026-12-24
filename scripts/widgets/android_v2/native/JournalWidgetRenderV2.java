@@ -37,17 +37,95 @@ public final class JournalWidgetRenderV2 {
     static synchronized Typeface face(Context c){if(!faces.containsKey("body")){int id=res(c,"font","journal_roboto_flex");Typeface t=Typeface.DEFAULT;if(Build.VERSION.SDK_INT>=26&&id!=0)t=c.getResources().getFont(id);faces.put("body",t);}return faces.get("body");}
     private static float spPx(Context c,float size){return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,size,c.getResources().getDisplayMetrics());}
     private static float textWidthDp(Context c,String s,int size){TextPaint p=new TextPaint(1);p.setTypeface(face(c));p.setTextSize(spPx(c,size));return p.measureText(s)/c.getResources().getDisplayMetrics().density;}
-    /** Try a complete single line at successively smaller reasonable sizes before wrapping. */
+    /** Measure actual font metrics and reject a wrapping boundary inside a word. */
+    private static int height(Context c,String s,float avail,int size,boolean bold,int lines){
+        if(s.isEmpty())return 0;TextPaint p=new TextPaint(1);p.setTypeface(bold?Typeface.create(face(c),Typeface.BOLD):face(c));p.setTextSize(spPx(c,size));
+        StaticLayout l=StaticLayout.Builder.obtain(s,0,s.length(),p,max(1,ui(c,avail))).setIncludePad(false)
+            .setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE).build();
+        if(l.getLineCount()>lines)return Integer.MAX_VALUE;
+        for(int i=0;i<l.getLineCount()-1;i++){int end=l.getLineEnd(i);if(end>0&&end<s.length()&&Character.isLetterOrDigit(s.charAt(end-1))&&Character.isLetterOrDigit(s.charAt(end)))return Integer.MAX_VALUE;}
+        return l.getHeight();
+    }
     private static int fittedSize(Context c,String s,float avail,float maxH,int start,int min,boolean bold){
-        if(s.isEmpty())return start;TextPaint p=new TextPaint(1);p.setTypeface(bold?Typeface.create(face(c),Typeface.BOLD):face(c));int w=max(1,ui(c,avail)),h=ui(c,maxH);
-        for(int lines=1;lines<=2;lines++){for(int sz=start;sz>=(lines==1?max(min,start-3):min);sz--){p.setTextSize(spPx(c,sz));
-            StaticLayout l=StaticLayout.Builder.obtain(s,0,s.length(),p,w).setIncludePad(false).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE).build();
-            if(l.getLineCount()<=lines&&l.getHeight()<=h)return sz;}}
-        return -1;
+        if(s.isEmpty())return start;int h=ui(c,maxH);
+        for(int lines=1;lines<=2;lines++){for(int sz=start;sz>=(lines==1?max(min,start-3):min);sz--){
+            if(height(c,s,avail,sz,bold,lines)<=h)return sz;
+        }}return -1;
     }
+    /** If the whole real label cannot fit, keep complete meaningful words and full accessibility text.
+     * A native layout must never be given an unmeasured generic fallback or a clipped source string. */
     static String fit(Context c,RemoteViews views,int id,String s,float avail,float maxH,int start,int min,boolean title){
-        int size=fittedSize(c,s,avail,maxH,start,min,title);views.setTextViewTextSize(id,TypedValue.COMPLEX_UNIT_SP,size<0?min:size);views.setContentDescription(id,s);return size>=0?s:title?"Открыть подробнее":"Открыть запись";
+        int size=fittedSize(c,s,avail,maxH,start,min,title);String label=s;
+        if(size<0){label="";int n=s.length();
+            // The maximum projection label is bounded by the snapshot contract. Try whole-word prefixes first.
+            for(int i=n-1;i>0;i--)if(Character.isWhitespace(s.charAt(i))||s.charAt(i)=='/'||s.charAt(i)==','||s.charAt(i)==';'){
+                String part=s.substring(0,i).trim();if(part.isEmpty())continue;String candidate=part+"…";
+                int found=fittedSize(c,candidate,avail,maxH,max(min,start-2),min,title);if(found>=0){label=candidate;size=found;break;}
+            }
+            // One exceptionally long word still has a useful recognizable prefix, never an unlabeled action.
+            if(size<0)for(int i=n-1;i>0;i--){if(Character.isHighSurrogate(s.charAt(i-1)))continue;String candidate=s.substring(0,i).trim()+"…";
+                int found=fittedSize(c,candidate,avail,maxH,max(min,start-2),min,title);if(found>=0){label=candidate;size=found;break;}}
+        }
+        views.setTextViewTextSize(id,TypedValue.COMPLEX_UNIT_SP,size<0?min:size);views.setContentDescription(id,s);return label;
     }
+    /** Native measured width and height, with a rounding margin. */
+    private static final class Measured {
+        final String text;final int sp;final float dp;
+        Measured(String text,int sp,float dp){this.text=text;this.sp=sp;this.dp=dp;}
+    }
+    private static Measured measured(Context c,String[] candidates,float width,float budget,int start,int floor,boolean bold,int lines){
+        float den=c.getResources().getDisplayMetrics().density;
+        for(String candidate:candidates){if(candidate==null||candidate.isEmpty())continue;
+            for(int sz=start;sz>=floor;sz--){int pixels=height(c,candidate,max(1,width-3),sz,bold,lines);
+                if(pixels!=Integer.MAX_VALUE&&pixels/den+3<=budget)return new Measured(candidate,sz,pixels/den+3);}}
+        return null;
+    }
+    private static Measured measuredShort(Context c,String raw,float width,float budget,int start,int floor,boolean bold,int lines){
+        Measured result=measured(c,new String[]{raw},width,budget,start,floor,bold,lines);if(result!=null)return result;
+        for(int i=raw.length()-1;i>0;i--)if(Character.isWhitespace(raw.charAt(i))){String part=raw.substring(0,i).trim();
+            result=measured(c,new String[]{part+"…"},width,budget,start,floor,bold,lines);if(result!=null)return result;}
+        return null;
+    }
+    private static void place(RemoteViews v,int id,Measured value,int color,String description){
+        if(value==null){visible(v,id,false);return;}
+        v.setTextViewTextSize(id,TypedValue.COMPLEX_UNIT_SP,value.sp);text(v,id,value.text,color);v.setContentDescription(id,description);
+    }
+    private static String shortKicker(String label){
+        if(label.contains("Из кэша"))return "Из кэша";
+        if(label.equals("Средний балл снизился"))return "Балл снизился";
+        if(label.equals("Средний балл растёт"))return "Балл растёт";
+        if(label.equals("Ниже цели по предмету"))return "Ниже цели";
+        if(label.equals("Неуважительные пропуски"))return "Без уваж. причины";
+        return label;
+    }
+    private static String shortTitle(String title){
+        if(title.equals("Пока нет опубликованных дней"))return "Дни не опубликованы";
+        if(title.equals("Без неуважительных пропусков"))return "Нет неуваж. пропусков";
+        if(title.equals("Данные за прошлый месяц"))return "Прошлый месяц";
+        if(title.equals("Расписание не опубликовано"))return "Не опубликовано";
+        if(title.equals("Пропуски без уваж. причины"))return "Неуваж. пропуски";
+        return title;
+    }
+    private static String metric(JournalWidgetModelV2 m,String number){return number+(m.unit.isEmpty()||m.unit.equals("≈")?"":" "+m.unit);}
+    private static String succinct(String kind,JournalWidgetModelV2 m,String number){
+        if(number.isEmpty())return m.title;
+        switch(kind){
+            case "now":return metric(m,number)+" "+m.detail.split(" · ",2)[0];
+            case "schedule":return metric(m,number);
+            case "tasks":return metric(m,number);
+            case "grades":return "Балл "+number;
+            case "absences":return "Пропуски: "+number+" ч";
+            case "week":return metric(m,number)+(m.scaleValue>=0&&m.scaleValue<1?" · "+Math.round(m.scaleValue*7)+"/7 дней":"");
+            case "actions":return "Действия";
+            default:return m.title;
+        }
+    }
+    private static String shortDetail(String kind,JournalWidgetModelV2 m){
+        if(kind.equals("week")&&m.scaleValue>=0&&m.scaleValue<1)return "Опубликовано: "+Math.round(m.scaleValue*7)+"/7";
+        if(kind.equals("absences"))return m.detail.replace(" лимита","");
+        return m.detail;
+    }
+    private static float leadWidth(Context c,String value){float width=0;for(String line:value.split("\n"))width=max(width,textWidthDp(c,line,12));return width;}
     private static String symbol(String k){switch(k){case "tasks":return "✓";case "grades":return "★";case "absences":return "◷";case "schedule":return "▦";case "actions":return "+";case "week":return "Пн";default:return "◷";}}
     /** A scalar grade/absence/task ratio, deliberately distinct from the DayBar. */
     private static Bitmap measureBar(Context c,float width,double fraction,int bg,int fg,float factor){
@@ -71,50 +149,9 @@ public final class JournalWidgetRenderV2 {
     static RemoteViews preview(Context c,int id,String kind,float width,float height,boolean lock,long now,JSONObject draft){
         return compose(c,id,kind,width,height,lock,now,validateConfig(draft),false,Long.MAX_VALUE);
     }
-    private static RemoteViews compose(Context c,int id,String kind,float width,float height,boolean lock,long now,JSONObject opts,boolean interactive,long bitmapBudget){
-        float w=max(48,min(width,1400)),h=max(42,min(height,1600));boolean strict=lock||opts.optBoolean("hidePersonal");JSONObject snap=snapshot(c,strict,now);
-        JournalWidgetModelV2 m=JournalWidgetModelV2.build(snap,opts,kind,now,strict);float scale=c.getResources().getConfiguration().fontScale;
-        boolean small=h<110||w<132,wide=!small&&w>=280&&h<235,panel=!small&&!wide&&(h<250||w<240);String layout=small?"small":wide?"wide":panel?"panel":"tall";
-        RemoteViews v=new RemoteViews(c.getPackageName(),res(c,"layout","v2_widget_"+layout));String theme=theme(opts);int[] colors=palette(c,theme);int bg=colors[0],fg=colors[1];float pad=small?8:12;
-        v.setInt(android.R.id.background,"setBackgroundResource",style(c,theme,"surface"));v.setViewPadding(R.id.v2_body,ui(c,pad),ui(c,pad),ui(c,pad),ui(c,pad));
-        boolean art=!strict&&opts.optBoolean("illustration",true);visible(v,R.id.v2_art,art);
-        // A responsive update shares the display's bitmap byte budget across every member.
-        // Only downsample decoration/rail bitmaps when necessary. Text and geometry remain native.
-        float motifScale=min(1f,220f/max(w,h)),density=min(2f,max(1f,c.getResources().getDisplayMetrics().density));
-        double bound=4*((art?(w*motifScale+1)*(h*motifScale+1):0)+(w*density+1)*(47*density+2));
-        float factor=(float)Math.min(1,Math.sqrt(Math.max(1,bitmapBudget*.90)/Math.max(1,bound)));motifScale*=factor;
-        if(art){int bw=max(1,round(w*motifScale)),bh=max(1,round(h*motifScale));Bitmap b=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(b);float radius=c.getResources().getDimension(R.dimen.v2_widget_radius)/c.getResources().getDisplayMetrics().density;Path edge=new Path();edge.addRoundRect(0,0,bw,bh,radius*bw/w,radius*bh/h,Path.Direction.CW);cv.clipPath(edge);JournalWidgetMotif.INSTANCE.draw(cv,0,0,bw,bh,fg);v.setImageViewBitmap(R.id.v2_art,b);}
-        if(interactive)v.setOnClickPendingIntent(android.R.id.background,open(c,id,m.route));
-        float bodyW=w-2*pad,sw=wide?bodyW*.5f:bodyW;boolean refresh=!small&&!strict&&!m.refreshDay.isEmpty()&&sw>=225&&h>=142;
-        String nm=m.number;if(m.unit.equals("≈")&&!nm.isEmpty())nm="≈"+nm;
-        String badge=small&&!nm.isEmpty()?nm:!m.badge.isEmpty()?m.badge:symbol(kind);
-        v.setInt(R.id.v2_badge,"setBackgroundResource",style(c,theme,"badge"));text(v,R.id.v2_badge,badge,bg);v.setContentDescription(R.id.v2_badge,null);
-        String secondary=(m.unit.equals("≈")?"":m.unit.isEmpty()?"":m.unit+" · ")+m.detail;
-        float tw=max(30,sw-(small?56:38)-(refresh?48:0));
-        float titleH=small?max(25,h-2*pad):min(90,max(48,h*.27f));int first=small?15:wide?16:18;
-        boolean noBadge=!m.title.isEmpty()&&fittedSize(c,m.title,tw,titleH,first,10,true)<0;if(noBadge){visible(v,R.id.v2_badge,false);tw+=small?48:32;}
-        String title=fit(c,v,R.id.v2_title,m.title,tw,titleH,first,10,true);text(v,R.id.v2_title,title,fg);
-        if(small){if(!noBadge&&fittedSize(c,secondary,tw,max(20,h*.43f),12,10,false)<0)secondary=m.detail.contains(" · ")?"До "+m.detail.substring(m.detail.lastIndexOf(" · ")+3):m.detail; if(noBadge&&!nm.isEmpty()){
-            // Never remove the only countdown or metric just to make space for a full title.
-            String event=m.detail.split(" · ",2)[0];secondary=m.timed?nm+(nm.contains(":")?"":" мин")+" "+event:nm+(m.unit.isEmpty()||m.unit.equals("≈")?"":" "+m.unit);
-            if(h<63||fittedSize(c,m.title,tw,h*.55f,first,10,true)<0){text(v,R.id.v2_title,fit(c,v,R.id.v2_title,secondary,tw,max(32,h*.65f),16,10,true),fg);text(v,R.id.v2_detail,"",fg);v.setContentDescription(android.R.id.background,m.title+". "+secondary);return v;}
-        }if(nm.length()>=4)v.setTextViewTextSize(R.id.v2_badge,TypedValue.COMPLEX_UNIT_SP,max(10,min(16,54/nm.length()))/max(1,scale));boolean titleNeedsSpace=h<63||fittedSize(c,m.title,tw,h*.5f,first,10,true)<0;text(v,R.id.v2_detail,titleNeedsSpace?"":fit(c,v,R.id.v2_detail,secondary,tw,max(20,h*.43f),12,10,false),fg);return v;}
-        float numberSize=min(m.timed?(wide?44:56):(wide?31:40), max(20,(sw*.55f)/max(1,nm.length())*1.35f))/max(1,scale);
-        float facts=max(48,sw-(nm.isEmpty()?0:min(sw*.56f,nm.length()*numberSize*.9f))-20);String unit=m.unit.equals("≈")?"":m.unit;
-        text(v,R.id.v2_unit,unit,fg);v.setInt(R.id.v2_unit,"setBackgroundResource",style(c,theme,"row"));
-        float factH=max(45,min(h*.30f,96));boolean fullFact=!m.detail.isEmpty()&&fittedSize(c,m.detail,facts,factH,12,10,false)<0;
-        int factId=fullFact?R.id.v2_detail_full:R.id.v2_detail;visible(v,fullFact?R.id.v2_detail:R.id.v2_detail_full,false);float targetW=fullFact?sw-14:facts;
-        String fact=m.detail;if(fittedSize(c,fact,targetW,factH,12,10,false)<0&&fact.contains(" · "))fact="До "+fact.substring(fact.lastIndexOf(" · ")+3);
-        text(v,factId,fit(c,v,factId,fact,targetW,factH,12,10,false),bg);v.setContentDescription(factId,m.detail);v.setInt(factId,"setBackgroundResource",style(c,theme,"sel"));
-        boolean showScale=m.scaleValue>=0&&Double.isFinite(m.scaleValue)&&h>=136;visible(v,R.id.v2_value_scale,showScale);if(showScale){v.setImageViewBitmap(R.id.v2_value_scale,measureBar(c,sw,m.scaleValue,bg,fg,factor));v.setContentDescription(R.id.v2_value_scale,m.scaleDescription);}
-
-        String kicker=m.kicker;if(kicker.contains(" · ауд. ")&&textWidthDp(c,kicker,12)>tw){String[] head=kicker.split(" · ауд. ",2);String rooms=head[1];kicker=rooms.contains(" / ")?head[0]+" · "+JournalWidgetModelV2.counted(rooms.split(" / ").length,"кабинет","кабинета","кабинетов"):head[0];}if(textWidthDp(c,kicker,12)>tw&&kicker.contains(" · "))kicker=kicker.split(" · ",2)[0];text(v,R.id.v2_kicker,kicker.equals(m.title)?"":kicker,fg);text(v,R.id.v2_number,m.timed?"":nm,fg);text(v,R.id.v2_countdown,m.timed?nm:"",fg);v.setTextViewTextSize(m.timed?R.id.v2_countdown:R.id.v2_number,TypedValue.COMPLEX_UNIT_SP,numberSize);
-        String extra=m.consistency.isEmpty()?m.stats:m.consistency+(m.stats.isEmpty()?"":" · "+m.stats);
-        boolean tiles=!panel&&!wide&&h>=310&&w>=245&&scale<=1.55f&&kind.equals("now")&&!strict&&!m.stats.isEmpty();visible(v,R.id.v2_metric_tiles,tiles);
-        if(tiles)for(int i=0;i<3;i++){int tile=res(c,"id","v2_tile_"+i),lab=res(c,"id","v2_tile_label_"+i),val=res(c,"id","v2_tile_value_"+i);visible(v,tile,!m.metricValues[i].isEmpty());v.setInt(tile,"setBackgroundResource",style(c,theme,"row"));text(v,lab,new String[]{"Средний балл","Пропуски","Задания"}[i],fg);text(v,val,m.metricValues[i],fg);}
-        text(v,R.id.v2_stats,(!panel&&!wide&&h>=310)?(tiles?m.consistency:extra):"",fg);
-        boolean rail=m.rail&&sw>=117&&h>=(wide?175:205)*min(1.7f,scale);visible(v,R.id.v2_rail,rail);
-        if(rail){List<JournalDayRailV2.Part> parts=JournalDayRailV2.geometry(m.slots,now,sw);boolean full=!wide&&!panel;
+    private static void renderRail(Context c,RemoteViews v,JournalWidgetModelV2 m,long now,float sw,float density,float factor,String theme,int[] colors,boolean full){
+        float scale=c.getResources().getConfiguration().fontScale;
+        {List<JournalDayRailV2.Part> parts=JournalDayRailV2.geometry(m.slots,now,sw);
             if(parts.isEmpty())visible(v,R.id.v2_rail,false);else{
                 int[] railTone=theme.equals("dark")?new int[]{0xff374379,0xffdde1ff,0xff5c3d56,0xffffd7f3}:theme.equals("light")?new int[]{0xffccd4f6,0xff374379,0xffffd7f3,0xff5c3d56}:colors;
                 float d=density*factor;v.setImageViewBitmap(R.id.v2_rail_art,JournalDayRailV2.paint(parts,sw,38,d,now,railTone[0],railTone[1],railTone[2],railTone[3],full));
@@ -125,16 +162,174 @@ public final class JournalWidgetRenderV2 {
                     if(!p.pause())desc.append(", ").append(p.number).append("-я пара").append(p.active?", сейчас":"");
                 }v.setContentDescription(R.id.v2_rail,desc.toString());
             }}
+    }
+    private static void renderAccessible(Context c,RemoteViews v,int id,String kind,JournalWidgetModelV2 m,List<JournalWidgetModelV2.Row> rows,float width,float available,String theme,int[] colors,boolean strict,boolean interactive,long now,float density,float factor){
+        int bg=colors[0],fg=colors[1];float budget=max(1,available-4);
+        String number=m.number;if(m.unit.equals("≈")&&!number.isEmpty())number="≈"+number;
+        String hint=shortDetail(kind,m), title=m.title;
+        if(kind.equals("absences")&&!number.isEmpty())title="Пропуски без уваж. причины";
+        String status=m.consistency.isEmpty()?m.kicker:m.consistency;
+        v.setContentDescription(android.R.id.background,m.title+". "+metric(m,number)+". "+m.detail+(status.isEmpty()?"":". "+status));
+        if(kind.equals("actions")){
+            // Fixed independent 48dp touch targets, including protected surfaces.
+            v.removeAllViews(R.id.v2_rows);visible(v,R.id.v2_rows,true);
+            if(!m.consistency.isEmpty()&&available>=190)place(v,R.id.v2_kicker,measured(c,new String[]{m.consistency},width,min(36,available-153),12,11,false,1),fg,m.consistency);
+            for(JournalWidgetModelV2.Row row:rows){RemoteViews cell=new RemoteViews(c.getPackageName(),R.layout.v2_widget_accessible_action);
+                Measured label=measured(c,new String[]{row.text},width-14,39,16,11,false,1);
+                if(label==null)label=measured(c,new String[]{row.lead},width-14,39,14,10,false,1);
+                place(cell,R.id.v2_row_title,label,fg,row.text);cell.setInt(R.id.v2_row,"setBackgroundResource",style(c,theme,"row"));
+                cell.setContentDescription(R.id.v2_row,row.text);if(interactive)cell.setOnClickPendingIntent(R.id.v2_row,open(c,id,row.route));v.addView(R.id.v2_rows,cell);}
+            return;
+        }
+        // Reserve freshness and the actual primary reading first. No empty
+        // placeholders consume space; maximum-font detail is then progressive.
+        Measured statusValue=null;
+        if(!m.consistency.isEmpty()){
+            statusValue=measured(c,new String[]{m.consistency},width,min(40,budget),13,11,false,1);
+            if(statusValue!=null)budget-=statusValue.dp;
+        }
+        Measured value=null,unit=null;float metricH=0;
+        String unitText=m.unit.equals("≈")?"":m.unit;
+        if(!number.isEmpty()){
+            unit=measured(c,new String[]{unitText},max(1,width*.46f),budget*.4f,14,11,false,1);
+            float unitWidth=unit==null?0:textWidthDp(c,unit.text,unit.sp)+7;
+            if(unit!=null||unitText.isEmpty())value=measured(c,new String[]{number},max(1,width-unitWidth),min(budget*.53f,100),m.timed?34:30,14,true,1);
+            if(value==null){unit=null;unitWidth=0;value=measured(c,new String[]{metric(m,number)},width,budget*.62f,24,11,true,1);}
+            if(value!=null){metricH=max(value.dp,unit==null?0:unit.dp);budget-=metricH;visible(v,R.id.v2_metric,true);
+                int valueId=R.id.v2_number;
+                if(m.timed&&value.text.equals(number)&&Build.VERSION.SDK_INT>=26){
+                    Typeface tf=c.getResources().getFont(res(c,"font","journal_timer"));TextPaint paint=new TextPaint(1);paint.setTypeface(tf);
+                    paint.setTextSize(spPx(c,value.sp));Paint.FontMetrics fm=paint.getFontMetrics();float exactH=(fm.descent-fm.ascent)/c.getResources().getDisplayMetrics().density+4;
+                    if(exactH<=metricH+budget&&paint.measureText(number)/c.getResources().getDisplayMetrics().density+unitWidth+3<=width){valueId=R.id.v2_countdown;budget-=max(0,exactH-metricH);}}
+                place(v,valueId,value,fg,metric(m,number));place(v,R.id.v2_unit,unit,fg,unitText);
+            }
+        }
+        boolean essentialHint=(kind.equals("now")&&value!=null)||kind.equals("week");Measured hintValue=null;
+        if(essentialHint){hintValue=measured(c,new String[]{hint,m.detail.split(" · ",2)[0]},width,min(budget,70),13,11,false,2);if(hintValue!=null)budget-=hintValue.dp;}
+        Measured titleValue=measured(c,new String[]{title,shortTitle(title)},width,min(budget,value==null?budget:70),15,11,true,2);
+        if(titleValue==null)titleValue=measuredShort(c,title,width,min(budget,70),14,11,true,2);
+        if(titleValue==null&&value==null&&hintValue==null){for(int i=title.length()-1;i>0;i--){if(Character.isHighSurrogate(title.charAt(i-1)))continue;titleValue=measured(c,new String[]{title.substring(0,i).trim()+"…"},width,budget,14,11,true,2);if(titleValue!=null)break;}}
+        if(titleValue!=null){budget-=titleValue.dp;place(v,R.id.v2_title,titleValue,fg,m.title);}
+        if(!essentialHint){hintValue=measured(c,new String[]{hint,m.detail.split(" · ",2)[0]},width,min(budget,70),13,11,false,2);if(hintValue!=null)budget-=hintValue.dp;}
+        if(hintValue!=null)place(v,R.id.v2_detail,hintValue,fg,m.detail);
+        if(statusValue==null&&m.consistency.isEmpty()){
+            statusValue=measured(c,new String[]{status,shortKicker(status)},width,min(budget,40),12,11,false,1);
+            if(statusValue!=null&&statusValue.text.equals(title))statusValue=null;
+            if(statusValue!=null)budget-=statusValue.dp;
+        }
+        place(v,R.id.v2_kicker,statusValue,fg,status);
+        // Refresh remains a real independent 48dp target wherever the measured
+        // remaining geometry allows it, without displacing primary data or freshness.
+        if(!strict&&!m.refreshDay.isEmpty()&&width>=117&&budget>=50){
+            String[] feedback=refreshFeedback(c,m.refreshDay,now);Measured label=measured(c,new String[]{feedback[0]},38,40,18,11,false,1);
+            if(label!=null){place(v,R.id.v2_refresh,label,fg,feedback[1]+": "+JournalWidgetModelV2.caption(m.refreshDay));v.setInt(R.id.v2_refresh,"setBackgroundResource",style(c,theme,"row"));if(interactive)v.setOnClickPendingIntent(R.id.v2_refresh,JournalWidgetV2Provider.refresh(c,id,m.refreshDay));budget-=50;}
+        }
+        if(m.rail&&width>=117&&available>=220&&budget>=40){visible(v,R.id.v2_rail,true);renderRail(c,v,m,now,width,density,factor,theme,colors,true);budget-=40;}
+        v.removeAllViews(R.id.v2_rows);int count=0;
+        for(JournalWidgetModelV2.Row row:rows){
+            if(count>=7||budget<35)break;String first=row.lead.isEmpty()?row.text:row.lead.replace("\n"," · ")+" · "+row.text;
+            Measured label=measuredShort(c,first,width-14,budget-11,13,11,false,2);if(label==null)break;
+            RemoteViews cell=new RemoteViews(c.getPackageName(),R.layout.v2_widget_accessible_row);int ink=row.selected?bg:fg;
+            place(cell,R.id.v2_row_title,label,ink,first+(row.tail.isEmpty()?"":". "+row.tail));cell.setInt(R.id.v2_row,"setBackgroundResource",style(c,theme,row.selected?"sel":"row"));
+            cell.setContentDescription(R.id.v2_row,first+(row.tail.isEmpty()?"":". "+row.tail));if(interactive)cell.setOnClickPendingIntent(R.id.v2_row,open(c,id,row.route));v.addView(R.id.v2_rows,cell);
+            count++;budget-=label.dp+11;
+        }
+        visible(v,R.id.v2_rows,count>0);
+    }
+    private static RemoteViews compose(Context c,int id,String kind,float width,float height,boolean lock,long now,JSONObject opts,boolean interactive,long bitmapBudget){
+        float w=max(48,min(width,1400)),h=max(42,min(height,1600));boolean strict=lock||opts.optBoolean("hidePersonal");JSONObject snap=snapshot(c,strict,now);
+        JournalWidgetModelV2 m=JournalWidgetModelV2.build(snap,opts,kind,now,strict);float scale=c.getResources().getConfiguration().fontScale;
+        boolean small=h<110||w<132,accessible=!small&&scale>=1.3f,shortActions=small&&kind.equals("actions")&&w>=168&&h>=66,wide=!small&&!accessible&&w>=280&&h<235,panel=!small&&!accessible&&!wide&&(h<250||w<240);String layout=shortActions?"short_actions":small?"small":accessible?"accessible":wide?"wide":panel?"panel":"tall";
+        RemoteViews v=new RemoteViews(c.getPackageName(),res(c,"layout","v2_widget_"+layout));String theme=theme(opts);int[] colors=palette(c,theme);int bg=colors[0],fg=colors[1];float pad=small?8:12;
+        v.setInt(android.R.id.background,"setBackgroundResource",style(c,theme,"surface"));v.setViewPadding(R.id.v2_body,ui(c,pad),ui(c,pad),ui(c,pad),ui(c,pad));
+        boolean art=!strict&&opts.optBoolean("illustration",true);visible(v,R.id.v2_art,art);
+        // A responsive update shares the display's bitmap byte budget across every member.
+        // Only downsample decoration/rail bitmaps when necessary. Text and geometry remain native.
+        float motifScale=min(1f,220f/max(w,h)),density=min(2f,max(1f,c.getResources().getDisplayMetrics().density));
+        double bound=4*((art?(w*motifScale+1)*(h*motifScale+1):0)+(w*density+1)*(47*density+2));
+        float factor=(float)Math.min(1,Math.sqrt(Math.max(1,bitmapBudget*.90)/Math.max(1,bound)));motifScale*=factor;
+        if(art){int bw=max(1,round(w*motifScale)),bh=max(1,round(h*motifScale));Bitmap b=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(b);float radius=c.getResources().getDimension(R.dimen.v2_widget_radius)/c.getResources().getDisplayMetrics().density;Path edge=new Path();edge.addRoundRect(0,0,bw,bh,radius*bw/w,radius*bh/h,Path.Direction.CW);cv.clipPath(edge);JournalWidgetMotif.INSTANCE.draw(cv,0,0,bw,bh,fg);v.setImageViewBitmap(R.id.v2_art,b);}
+        if(interactive)v.setOnClickPendingIntent(android.R.id.background,open(c,id,m.route));
+        if(shortActions){
+            String[] icons={"＋","◷","✎"},labels={"Отметка","Пропуск","Пометка"},routes={"addGrade","addAbsence","addMark"};
+            for(int j=0;j<3;j++){int action=res(c,"id","v2_short_action_"+j);float space=(w-2*pad-6)/3f-4;String label=icons[j]+"\n"+labels[j];
+                int size=w>=250?fittedSize(c,label,space,40,15,12,true):-1;
+                if(size<0){label=icons[j];size=fittedSize(c,label,space,39,20,10,true);}
+                v.setTextViewTextSize(action,TypedValue.COMPLEX_UNIT_SP,size<0?12:size);text(v,action,label,fg);v.setInt(action,"setBackgroundResource",style(c,theme,"row"));v.setContentDescription(action,labels[j]);
+                if(interactive)v.setOnClickPendingIntent(action,open(c,id,routes[j]));
+            }if(!m.consistency.isEmpty())v.setContentDescription(android.R.id.background,"Быстрые действия. "+m.consistency);return v;
+        }
+        List<JournalWidgetModelV2.Row> rows=new ArrayList<>(m.rows);
+        if(kind.equals("now")){JournalWidgetModelV2.Phase ph=JournalWidgetModelV2.phase(obj(obj(snap,"days"),day(now)),now,opts.optBoolean("countBreaks",true));if(ph.valid){java.util.ArrayList<JournalWidgetModelV2.Row> next=new java.util.ArrayList<>();int n=min(rows.size(),m.slots.length());for(int i=0;i<n;i++){JSONObject slot=m.slots.optJSONObject(i);if(slot!=null&&slot.optLong("startMs")>now&&(!ph.before||ph.first==null||slot.optInt("number")!=ph.first.optInt("number")))next.add(rows.get(i));}rows=next;}}
+        if(accessible){renderAccessible(c,v,id,kind,m,rows,w-2*pad,h-2*pad,theme,colors,strict,interactive,now,density,factor);return v;}
+        // A wide box becomes one full-width column when all its rows are filtered out.
+        // Fit rail bitmap and native labels to the same actual column, not the former half.
+        int wideLimit=wide?min(3,(int)(h-22)/(int)max(39,39*scale)):0;
+        boolean split=wide&&!rows.isEmpty()&&(wideLimit>0||kind.equals("actions"));
+        float bodyW=w-2*pad,sw=split?bodyW*.5f:bodyW;boolean refresh=!small&&!strict&&!m.refreshDay.isEmpty()&&sw>=225&&h>=142;
+        String nm=m.number;if(m.unit.equals("≈")&&!nm.isEmpty())nm="≈"+nm;
+        String badge=small&&!nm.isEmpty()?nm:!m.badge.isEmpty()?m.badge:symbol(kind);
+        v.setInt(R.id.v2_badge,"setBackgroundResource",style(c,theme,"badge"));text(v,R.id.v2_badge,badge,bg);v.setContentDescription(R.id.v2_badge,null);
+        String secondary=(m.unit.equals("≈")?"":m.unit.isEmpty()?"":m.unit+" · ")+m.detail;
+        float tw=max(30,sw-(small?56:38)-(refresh?48:0));
+        float titleH=small?max(25,h-2*pad):min(90,max(48,h*.27f));int first=small?15:wide?16:18;
+        boolean noBadge=!m.title.isEmpty()&&fittedSize(c,m.title,tw,titleH,first,10,true)<0;if(noBadge){visible(v,R.id.v2_badge,false);tw+=small?48:32;}
+        String title=fit(c,v,R.id.v2_title,m.title,tw,titleH,first,10,true);text(v,R.id.v2_title,title,fg);
+        if(small){
+            // The two labels share ONE vertical budget. Never size either independently of its sibling.
+            float availH=max(1,h-2*pad-3),availW=max(1,bodyW-56-2);
+            String fullSpeech=m.title+". "+metric(m,nm)+". "+m.detail+(m.consistency.isEmpty()?"":". "+m.consistency);
+            String shownTitle=m.title,shownDetail=secondary;
+            int titleSize=fittedSize(c,shownTitle,availW,availH,first,10,true);int detailSize=-1;
+            if(titleSize>=0){float left=availH-height(c,shownTitle,availW,titleSize,true,2)/c.getResources().getDisplayMetrics().density;
+                if(left>1)detailSize=fittedSize(c,shownDetail,availW,left,12,10,false);
+                if(detailSize<0){shownDetail=shortDetail(kind,m);if(left>1)detailSize=fittedSize(c,shownDetail,availW,left,12,10,false);}
+            }
+            if(kind.equals("actions")||titleSize<0||detailSize<0||!m.consistency.isEmpty()){
+                // On an extremely short tile, retain the real value/status; remove decoration rather than
+                // squeezing a title and subtitle past the bottom pixel of the widget.
+                visible(v,R.id.v2_badge,false);availW=max(1,bodyW-10);shownTitle=succinct(kind,m,nm);
+                if(!m.consistency.isEmpty())shownTitle+="\n"+m.consistency;
+                int compactSize=fittedSize(c,shownTitle,availW,availH,16,10,true);
+                float left=compactSize<0?0:availH-height(c,shownTitle,availW,compactSize,true,2)/c.getResources().getDisplayMetrics().density;
+                String compactDetail=kind.equals("now")||kind.equals("actions")||!m.consistency.isEmpty()?"":shortDetail(kind,m);
+                int compactDetailSize=left>2?fittedSize(c,compactDetail,availW,left,12,10,false):-1;
+                String candidate=fit(c,v,R.id.v2_title,shownTitle,availW,availH,16,10,true);
+                text(v,R.id.v2_title,candidate,fg);
+                if(compactDetailSize>=0){v.setTextViewTextSize(R.id.v2_detail,TypedValue.COMPLEX_UNIT_SP,compactDetailSize);text(v,R.id.v2_detail,compactDetail,fg);}
+                else text(v,R.id.v2_detail,"",fg);
+            }else{
+                visible(v,R.id.v2_badge,true);v.setTextViewTextSize(R.id.v2_title,TypedValue.COMPLEX_UNIT_SP,titleSize);
+                v.setTextViewTextSize(R.id.v2_detail,TypedValue.COMPLEX_UNIT_SP,detailSize);
+                text(v,R.id.v2_title,shownTitle,fg);text(v,R.id.v2_detail,shownDetail,fg);
+                if(nm.length()>=4)v.setTextViewTextSize(R.id.v2_badge,TypedValue.COMPLEX_UNIT_SP,max(10,min(16,54/nm.length()))/max(1,scale));
+            }
+            v.setContentDescription(android.R.id.background,fullSpeech);return v;
+        }
+        float numberSize=min(m.timed?(wide?44:56):(wide?31:40), max(20,(sw*.55f)/max(1,nm.length())*1.35f))/max(1,scale);
+        float facts=max(48,sw-(nm.isEmpty()?0:min(sw*.56f,nm.length()*numberSize*.9f))-20);String unit=m.unit.equals("≈")?"":m.unit;
+        text(v,R.id.v2_unit,unit,fg);v.setInt(R.id.v2_unit,"setBackgroundResource",style(c,theme,"row"));
+        float factH=max(45,min(h*.30f,96));boolean fullFact=!m.detail.isEmpty()&&fittedSize(c,m.detail,facts,factH,12,10,false)<0;
+        int factId=fullFact?R.id.v2_detail_full:R.id.v2_detail;visible(v,fullFact?R.id.v2_detail:R.id.v2_detail_full,false);float targetW=fullFact?sw-14:facts;
+        String fact=m.detail;if(fittedSize(c,fact,targetW,factH,12,10,false)<0&&fact.contains(" · "))fact="До "+fact.substring(fact.lastIndexOf(" · ")+3);
+        text(v,factId,fit(c,v,factId,fact,targetW,factH,12,10,false),bg);v.setContentDescription(factId,m.detail);v.setInt(factId,"setBackgroundResource",style(c,theme,"sel"));
+        boolean showScale=m.scaleValue>=0&&Double.isFinite(m.scaleValue)&&h>=136;visible(v,R.id.v2_value_scale,showScale);if(showScale){v.setImageViewBitmap(R.id.v2_value_scale,measureBar(c,sw,m.scaleValue,bg,fg,factor));v.setContentDescription(R.id.v2_value_scale,m.scaleDescription);}
+
+        String kicker=m.consistency.isEmpty()?m.kicker:m.consistency;if(kicker.contains(" · ауд. ")&&textWidthDp(c,kicker,12)>tw){String[] head=kicker.split(" · ауд. ",2);String rooms=head[1];kicker=rooms.contains(" / ")?head[0]+" · "+JournalWidgetModelV2.counted(rooms.split(" / ").length,"кабинет","кабинета","кабинетов"):head[0];}if(textWidthDp(c,kicker,12)>tw&&kicker.contains(" · "))kicker=kicker.split(" · ",2)[0];Measured kickerFit=measured(c,new String[]{kicker,shortKicker(kicker)},tw,38,12,10,false,1);if(kicker.equals(m.title))kickerFit=null;place(v,R.id.v2_kicker,kickerFit,fg,kicker);text(v,R.id.v2_number,m.timed?"":nm,fg);text(v,R.id.v2_countdown,m.timed?nm:"",fg);v.setTextViewTextSize(m.timed?R.id.v2_countdown:R.id.v2_number,TypedValue.COMPLEX_UNIT_SP,numberSize);
+        String extra=m.stats;
+        boolean tiles=!panel&&!wide&&h>=310&&w>=245&&scale<=1.55f&&kind.equals("now")&&!strict&&!m.stats.isEmpty();visible(v,R.id.v2_metric_tiles,tiles);
+        if(tiles)for(int i=0;i<3;i++){int tile=res(c,"id","v2_tile_"+i),lab=res(c,"id","v2_tile_label_"+i),val=res(c,"id","v2_tile_value_"+i);visible(v,tile,!m.metricValues[i].isEmpty());v.setInt(tile,"setBackgroundResource",style(c,theme,"row"));text(v,lab,new String[]{"Средний балл","Пропуски","Задания"}[i],fg);text(v,val,m.metricValues[i],fg);}
+        text(v,R.id.v2_stats,(!panel&&!wide&&h>=310)?(tiles?"":extra):"",fg);
+        boolean rail=m.rail&&sw>=117&&h>=(wide?175:205)*min(1.7f,scale);visible(v,R.id.v2_rail,rail);
+        if(rail)renderRail(c,v,m,now,sw,density,factor,theme,colors,!wide&&!panel);
         visible(v,R.id.v2_refresh,refresh);if(refresh){String[] feedback=refreshFeedback(c,m.refreshDay,now);v.setInt(R.id.v2_refresh,"setBackgroundResource",style(c,theme,"row"));v.setViewPadding(R.id.v2_refresh,ui(c,5),0,ui(c,5),0);v.setTextViewText(R.id.v2_refresh,feedback[0]);v.setTextColor(R.id.v2_refresh,fg);if(interactive)v.setOnClickPendingIntent(R.id.v2_refresh,JournalWidgetV2Provider.refresh(c,id,m.refreshDay));v.setContentDescription(R.id.v2_refresh,feedback[1]+": "+JournalWidgetModelV2.caption(m.refreshDay));}
         int used=wide?0:(nm.isEmpty()?92:112)+(rail?38:0)+(showScale?9:0)+(fullFact?28:0)+(tiles?45:extra.isEmpty()?0:22);float rowH=(h-24-used);
-        int limit=wide?min(3,(int)(h-22)/(int)max(39,39*scale)):min(kind.equals("week")?7:4,max(0,(int)(rowH/max(39,40*scale))));
+        int limit=wide?wideLimit:min(kind.equals("week")?7:h>=470?8:4,max(0,(int)(rowH/max(39,40*scale))));
         if(panel&&w<245&&h<=225)limit=0;
         if(kind.equals("actions")&&limit<3&&!small){
             // Preserve all three independent actions even when the primary counter will not fit.
             visible(v,R.id.v2_metric,false);limit=3;
         }
-        List<JournalWidgetModelV2.Row> rows=new ArrayList<>(m.rows);
-        if(kind.equals("now")){JournalWidgetModelV2.Phase ph=JournalWidgetModelV2.phase(obj(obj(snap,"days"),day(now)),now,opts.optBoolean("countBreaks",true));if(ph.valid){java.util.ArrayList<JournalWidgetModelV2.Row> next=new java.util.ArrayList<>();int n=min(rows.size(),m.slots.length());for(int i=0;i<n;i++){JSONObject slot=m.slots.optJSONObject(i);if(slot!=null&&slot.optLong("startMs")>now&&(!ph.before||ph.first==null||slot.optInt("number")!=ph.first.optInt("number")))next.add(rows.get(i));}rows=next;}}
         if(kind.equals("week")&&limit>0&&limit<rows.size()){
             int selected=0;for(int j=0;j<rows.size();j++)if(rows.get(j).selected){selected=j;break;}
             int begin=max(0,min(rows.size()-limit,selected-1));rows=rows.subList(begin,begin+limit);
@@ -144,10 +339,9 @@ public final class JournalWidgetRenderV2 {
         for(int i=0;i<count;i++){JournalWidgetModelV2.Row r=rows.get(i);
             RemoteViews cell=new RemoteViews(c.getPackageName(),R.layout.v2_widget_row);int ink=r.selected?bg:fg;
             cell.setInt(R.id.v2_row,"setBackgroundResource",style(c,theme,r.selected?"sel":"row"));text(cell,R.id.v2_lead,r.lead,ink);
-            boolean tail=rw>195&&!r.tail.isEmpty();float lead=r.lead.isEmpty()?0:textWidthDp(c,r.lead,12)+5,twTail=textWidthDp(c,r.tail,11)+3,avail=rw-15-lead-(tail?twTail:0);float rh=max(40,min(64,46*scale));
+            boolean tail=rw>195&&!r.tail.isEmpty();float lead=r.lead.isEmpty()?0:leadWidth(c,r.lead)+5,twTail=textWidthDp(c,r.tail,11)+3,avail=rw-15-lead-(tail?twTail:0);float rh=max(40,min(64,46*scale));
             if(tail&&fittedSize(c,r.text,avail,rh,15,10,false)<0){tail=false;avail+=twTail;}
-            if(lead>0&&fittedSize(c,r.text,avail,rh,15,10,false)<0){visible(cell,R.id.v2_lead,false);avail+=lead;}
-            text(cell,R.id.v2_tail,tail?r.tail:"",ink);text(cell,R.id.v2_row_title,fit(c,cell,R.id.v2_row_title,r.text,max(38,avail),rh,15,10,false),ink);cell.setContentDescription(R.id.v2_row,r.lead+". "+r.text+(r.tail.isEmpty()?"":". "+r.tail));if(interactive)cell.setOnClickPendingIntent(R.id.v2_row,open(c,id,r.route));v.addView(R.id.v2_rows,cell);
+            text(cell,R.id.v2_tail,tail?r.tail:"",ink);text(cell,R.id.v2_row_title,fit(c,cell,R.id.v2_row_title,r.text,max(38,avail),rh,15,10,false),ink);cell.setContentDescription(R.id.v2_row,r.lead.replace("неуваж.","неуважительный пропуск").replace("уваж.","уважительный пропуск").replace("не указ.","причина не указана")+". "+r.text+(r.tail.isEmpty()?"":". "+r.tail));if(interactive)cell.setOnClickPendingIntent(R.id.v2_row,open(c,id,r.route));v.addView(R.id.v2_rows,cell);
         }return v;
     }
 }
