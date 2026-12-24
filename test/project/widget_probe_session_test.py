@@ -32,4 +32,25 @@ class NativeProbeSessionTests(unittest.TestCase):
         self.assertIn('catch{try?Data(String(describing:error).utf8).write(to:docs.appendingPathComponent("failed.txt"),options:.atomic)returnfalse}',self.compact)
         self.assertGreaterEqual(self.source.count('try Task.checkCancellation()'),2)
 
+    def test_only_successful_cases_receive_rows_and_full_failure_is_terminal(self):
+        # Actual checks execute on-device; this structural assertion prevents
+        # moving a rejected case into the successful receipt or making the
+        # first case error terminal before the full matrix has been attempted.
+        loop=self.compact.index('for(ix,c)inplan.enumerated()')
+        passed=self.compact.index('iferrors.isEmpty,letpng,letlayoutProof{',loop)
+        row=self.compact.index('results.append(ResultLine(',passed)
+        failed=self.compact.index('appendingPathComponent("failed-cases",isDirectory:true)',row)
+        error_json=self.compact.index('failureDir.appendingPathComponent(c.id+".json")',failed)
+        capture=self.compact.index('rejectedIDs.append(rejected.id)',error_json)
+        early=self.compact.index('ifshowcase{',capture)
+        terminal=self.compact.index('if!rejectedIDs.isEmpty{',early)
+        done=self.compact.index('appendingPathComponent("done.txt")',terminal)
+        self.assertLess(loop,passed)
+        self.assertLess(row,failed)
+        self.assertLess(failed,error_json)
+        self.assertLess(capture,early)
+        self.assertLess(early,terminal)
+        self.assertLess(terminal,done)
+        self.assertEqual(self.source.count('results.append(ResultLine('),1)
+
 if __name__=='__main__':unittest.main()

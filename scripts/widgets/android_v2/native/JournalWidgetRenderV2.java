@@ -276,9 +276,9 @@ public final class JournalWidgetRenderV2 {
     private static RemoteViews compose(Context c,int id,String kind,float width,float height,boolean lock,long now,JSONObject opts,boolean interactive,long bitmapBudget){
         float w=max(48,min(width,1400)),h=max(42,min(height,1600));boolean strict=lock||opts.optBoolean("hidePersonal");JSONObject snap=snapshot(c,strict,now);
         JournalWidgetModelV2 m=JournalWidgetModelV2.build(snap,opts,kind,now,strict);float scale=c.getResources().getConfiguration().fontScale;
-        boolean action=kind.equals("actions"),shortActions=action&&w>=168&&h>=66&&h<180;
+        boolean isAction=kind.equals("actions"),shortActions=isAction&&w>=168&&h>=66&&h<180;
         // Arbitrary resize bounds may be smaller than the declared gallery families.
-        boolean small=h<110||w<132||(action&&h<180&&!shortActions),accessible=!small&&scale>=1.3f,wide=!small&&!accessible&&w>=280&&h<235,panel=!small&&!accessible&&!wide&&(h<250||w<240);
+        boolean small=h<110||w<132||(isAction&&h<180&&!shortActions),accessible=!small&&scale>=1.3f,wide=!small&&!accessible&&w>=280&&h<235,panel=!small&&!accessible&&!wide&&(h<250||w<240);
         String layout=shortActions?"short_actions":small?"small":accessible?"accessible":wide?"wide":panel?"panel":"tall";
         RemoteViews v=new RemoteViews(c.getPackageName(),res(c,"layout","v2_widget_"+layout));String theme=theme(opts);int[] colors=palette(c,theme);int bg=colors[0],fg=colors[1];float pad=(small||shortActions)?8:12;
         v.setInt(android.R.id.background,"setBackgroundResource",style(c,theme,"surface"));v.setViewPadding(R.id.v2_body,ui(c,pad),ui(c,pad),ui(c,pad),ui(c,pad));

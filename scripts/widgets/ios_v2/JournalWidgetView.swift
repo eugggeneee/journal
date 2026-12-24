@@ -188,7 +188,7 @@ struct JournalWidgetFace: View {
         return words.prefix(i).joined(separator:" ")+"\n"+words.dropFirst(i).joined(separator:" ")
     }
     private func fittedText(_ value:String,alternative:String,size:CGFloat,style:Font.TextStyle = .body,weight:Font.Weight = .semibold,wrap:Bool=true)->some View {
-        let two=balanced(value),small=max(10,size-2)
+        let two=balanced(value),shortTwo=balanced(alternative),small=max(10,size-2)
         return ViewThatFits(in:[.horizontal,.vertical]) {
             Text(value).font(journalFont(size,style,weight)).fixedSize()
             if wrap && two != value {Text(two).font(journalFont(size,style,weight)).fixedSize()}
@@ -197,8 +197,12 @@ struct JournalWidgetFace: View {
             Text(value).font(journalFont(small,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
             if wrap && two != value {Text(two).font(journalFont(small,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()}
             Text(alternative).font(journalFont(size,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
+            if wrap && shortTwo != alternative {Text(shortTwo).font(journalFont(small,style,weight)).dynamicTypeSize(.large).fixedSize()}
             Text(alternative).font(journalFont(small,style,weight)).dynamicTypeSize(.large).fixedSize()
-            Text("Journal").font(journalFont(10,style,.semibold)).dynamicTypeSize(.large).fixedSize()
+            // Never replace a date, room or typed state with an unrelated app
+            // name. If even the truthful short copy cannot fit, the measured
+            // placement must fail the probe rather than silently erase it.
+            Text(alternative).font(journalFont(10,style,.semibold)).dynamicTypeSize(.large).fixedSize()
         }.multilineTextAlignment(.leading).accessibilityLabel(value)
     }
     private var phaseTitle:String {
@@ -218,7 +222,19 @@ struct JournalWidgetFace: View {
     private var shortEyebrow:String {
         if card.eyebrow.hasSuffix(" · Из кэша"){return "Из кэша"}
         if card.eyebrow.hasSuffix(" · Обновляем"){return "Обновляем"}
+        if entry.kind == .absences,card.eyebrow=="Неуважительные пропуски"{return "Неуваж. пропуски"}
         return entry.kind.title
+    }
+    private var shortTitle:String {
+        if entry.kind == .absences {
+            if card.hint=="Лимит не задан"{return "Лимит не задан"}
+            switch card.title {
+            case "Всё под контролем":return "В норме"
+            case "Без неуважительных пропусков":return "0 неуваж."
+            default:break
+            }
+        }
+        return phaseTitle==card.title ? entry.kind.title:phaseTitle
     }
     private func boundedHead(width:CGFloat,height:CGFloat,showBadge:Bool)->some View {
         let b:CGFloat=showBadge ? (compact ? 27:32):0
@@ -233,7 +249,7 @@ struct JournalWidgetFace: View {
                         .foregroundStyle(ink.opacity(0.82)).accessibilityLabel(card.eyebrow)
                 }
                 region("title",textW,titleH) {
-                    fittedText(card.title,alternative:phaseTitle==card.title ? entry.kind.title:phaseTitle,
+                    fittedText(card.title,alternative:shortTitle,
                         size:window ? 15:18,style:.headline,weight:.bold)
                 }
             }
@@ -271,7 +287,18 @@ struct JournalWidgetFace: View {
             .foregroundStyle(mono ? ink:paper).padding(.horizontal,8).padding(.vertical,4)
             .background((mono ? ink.opacity(0.23):ink),in:RoundedRectangle(cornerRadius:10,style:.continuous))
     }
-    private var shortHint:String {card.hintTitle ?? "В Journal"}
+    private var shortHint:String {
+        if entry.kind == .now,let phase=card.hintTitle,!phase.isEmpty{return phase}
+        if entry.kind == .week,card.hint=="По опубликованным дням"{return "Не все дни"}
+        if entry.kind == .absences {
+            for suffix in [" часов"," часа"," час"] where card.hint.hasSuffix(suffix) {
+                return String(card.hint.dropLast(suffix.count))+" ч"
+            }
+            return card.hint
+        }
+        if entry.kind == .grades || entry.kind == .tasks {return card.hint}
+        return "В Journal"
+    }
     private var showsRail:Bool {!card.segments.isEmpty && (entry.kind == .now || entry.kind == .schedule)}
     private var showsGradeScale:Bool {entry.kind == .grades && card.gradeFraction != nil && !safe}
     private var showsFooter:Bool {!safe && entry.options.statistics && !entry.stats.isEmpty && !window}
@@ -347,7 +374,7 @@ struct JournalWidgetFace: View {
         let additional = !window && !hasActions && rowH>=54 && !card.rows.isEmpty
         return VStack(alignment:.leading,spacing:gap) {
             region("head",width,headH){
-                fittedText(phaseTitle,alternative:card.title==phaseTitle ? entry.kind.title:phaseTitle,
+                fittedText(phaseTitle,alternative:shortTitle,
                     size:18,style:.headline,weight:.bold)
             }
             if hasReading {region("reading",width,valueH){fittedReadout(window ? 37:55)}}
@@ -389,11 +416,30 @@ struct JournalWidgetFace: View {
             }
         }.frame(width:width,alignment:.top)
     }
+    private func shortRoom(_ value:String)->String {
+        let rooms=value.components(separatedBy:" / ").filter{!$0.isEmpty}
+        guard rooms.count>1 else{return value}
+        // Retain a concrete room plus the number of other actual rooms.
+        return rooms[0]+" +\(rooms.count-1)"
+    }
+    private func shortDetail(_ value:String)->String {
+        let changed=value.hasSuffix(" · Замена")
+        let name=changed ? String(value.dropLast(" · Замена".count)):value
+        let distinct=Set(name.components(separatedBy:" / ").map{$0.trimmingCharacters(in:.whitespacesAndNewlines)}.filter{!$0.isEmpty})
+        if distinct.count>1 {
+            let subjects=JournalRussian.count(distinct.count,"предмет","предмета","предметов")
+            return changed ? subjects+"\nЗамена":subjects
+        }
+        if changed{return "Замена"}
+        return "В Journal"
+    }
     private func finiteRow(_ r:JournalLine,fg:Color,width:CGFloat,height:CGFloat)->some View {
         let w=max(0,width-14),h=max(0,height-6),parts=(entry.kind == .absences ? r.label.components(separatedBy:" · "):[r.label])
         let secondary=parts.count==2 ? parts[1]:r.auxiliary
         let hasDetail = !r.detail.isEmpty
-        let leftW=hasDetail ? min(max(26,w*0.32),88):w
+        let minimum:CGFloat=entry.kind == .week ? 54:(entry.kind == .now || entry.kind == .schedule ? 44:42)
+        let fraction:CGFloat=entry.kind == .week ? 0.42:(entry.kind == .now || entry.kind == .schedule ? 0.35:0.32)
+        let leftW=hasDetail ? min(max(minimum,w*fraction),min(88,w-5)):w
         let rightW=max(0,w-leftW-5)
         let titleH=secondary == nil ? h : max(12,h*0.52)
         return HStack(alignment:.center,spacing:hasDetail ? 5:0) {
@@ -403,13 +449,13 @@ struct JournalWidgetFace: View {
                 }
                 if let sub=secondary {
                     region("row-secondary",leftW,max(0,h-titleH)) {
-                        fittedText(sub,alternative:sub.contains("\n") ? String(sub.split(separator:"\n").last ?? Substring(sub)):sub,size:window ? 10:11,style:.caption2,weight:.regular).foregroundStyle(fg.opacity(0.80))
+                        fittedText(sub,alternative:sub.contains("\n") ? String(sub.split(separator:"\n").last ?? Substring(sub)):shortRoom(sub),size:window ? 10:11,style:.caption2,weight:.regular).foregroundStyle(fg.opacity(0.80))
                     }
                 }
             }
             if hasDetail {
                 region("row-detail",rightW,h,center:true) {
-                    fittedText(r.detail,alternative:"В Journal",size:window ? 11:13,style:.headline,weight:.semibold)
+                    fittedText(r.detail,alternative:shortDetail(r.detail),size:window ? 11:13,style:.headline,weight:.semibold)
                 }
             }
         }.padding(.horizontal,7).padding(.vertical,3).frame(width:width,alignment:.center).contentShape(Rectangle())
@@ -426,23 +472,19 @@ struct JournalWidgetFace: View {
         Group {
             if card.reading.isEmpty {
                 region("hint",width,height){fittedHint(card.hint,alternative:shortHint)}
-            } else if family == .systemMedium && card.reading.count>=4 && !card.hint.isEmpty && (entry.kind == .now || entry.kind == .schedule) {
-                // A long timer must reserve both the number and its actual phase.
-                let hintH=min(24,max(20,height*0.42))
-                VStack(alignment:.leading,spacing:2) {
-                    region("metricValue",width,max(0,height-hintH-2)){fittedReadout(34)}
-                    region("hint",width,hintH){fittedHint(card.hint,alternative:shortHint)}
-                }
             } else if card.hint.isEmpty && card.unit.isEmpty {
                 region("metricValue",width,height,bottom:true){fittedDigits(window ? 54:65)}
             } else {
+                // All readings, including H:MM, reserve the entire metric
+                // height. The old stacked 46.5pt value hit a 32pt band on
+                // both real simulators.
                 let nominal:CGFloat=window ? (card.reading.count>=4 ? 42:54):65
                 let fraction=min(0.58,max(0.31,0.22+CGFloat(card.reading.count)*0.075))
                 let valueW=min(width*fraction,max(36,CGFloat(card.reading.count)*nominal*0.55+8))
                 let sideW=max(0,width-valueW-6)
                 let unitH:CGFloat=card.unit.isEmpty ? 0:22
                 let between:CGFloat=unitH>0 && !card.hint.isEmpty ? 3:0
-                let hintH:CGFloat=card.hint.isEmpty ? 0:max(0,height-unitH-between)
+                let hintH:CGFloat=card.hint.isEmpty ? 0:min(36,max(0,height-unitH-between))
                 HStack(alignment:.bottom,spacing:6) {
                     region("metricValue",valueW,height,bottom:true){fittedDigits(nominal)}
                     VStack(alignment:.leading,spacing:between) {

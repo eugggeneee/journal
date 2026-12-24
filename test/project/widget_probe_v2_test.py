@@ -276,6 +276,8 @@ class WidgetProbeV2Tests(unittest.TestCase):
     def test_design_or_flutter_export_is_not_accepted_as_native(self):
         with tempfile.TemporaryDirectory() as path:
             d=Path(path)/'iPhone';d.mkdir();sample=cases_v2.manifest('iPhone')[0]
+            # Synthetic receipt only tests the later wrong-renderer gate.
+            (d/'done.txt').write_text('ok')
             fake=sample|dict(png=sample['id']+'.png',renderer='Penpot-export')
             (d/'rows.json').write_text(json.dumps([fake]))
             with patch.object(verify,'manifest',return_value=[sample]),self.assertRaisesRegex(ValueError,'wrong provenance'):

@@ -36,7 +36,8 @@ struct JournalProbeApp: App {
             let device=UIDevice.current.userInterfaceIdiom == .pad ? "iPad":"iPhone"
             guard let all=data.plans[device] else {throw Failure(why:"missing device plan: "+device)}
             let plan=showcase ? all.filter{$0.id==$0.kind+"-medium-dark"}:all
-            guard !plan.isEmpty,Set(plan.map(\.id)).count==plan.count else {throw Failure(why:"empty or duplicate native phase plan")}
+            guard !plan.isEmpty,Set(plan.map(\.id)).count==plan.count,
+                  plan.allSatisfy({!$0.id.isEmpty && $0.id.range(of:"[^A-Za-z0-9_-]",options:.regularExpression)==nil}) else {throw Failure(why:"empty or duplicate native phase plan")}
             if showcase {
                 guard plan.count==JournalBoard.allCases.count,
                       Set(plan.map(\.kind))==Set(JournalBoard.allCases.map(\.rawValue)) else {
@@ -60,36 +61,47 @@ struct JournalProbeApp: App {
             try Data(String(data.railCases.count).utf8).write(to:docs.appendingPathComponent("daybar.txt"))
 
             var results=[ResultLine]()
+            var rejectedIDs=[String]()
             for (ix,c) in plan.enumerated() {
                 try Task.checkCancellation()
-                try Data("\(ix+1)/\(plan.count) \(c.id)".utf8).write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
-                try autoreleasepool {
-                let set=data.sets[c.caseName]!
-                guard let day=set.home.days[data.studyDate],let board=JournalBoard(rawValue:c.kind) else {throw Failure(why:"invalid fixture")}
+                try Data("\(ix+1)/\(plan.count) \(c.id) · rejected: \(rejectedIDs.count)".utf8).write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
+                // Only rendering and proof validation failures are recoverable
+                // per case. Cancellation, malformed plans and I/O must still
+                // abort the phase, not silently lose evidence.
+                let rejected=try autoreleasepool { () -> RejectedCase? in
+                guard let set=data.sets[c.caseName],let day=set.home.days[data.studyDate],
+                      let board=JournalBoard(rawValue:c.kind) else {throw Failure(why:"invalid fixture "+c.id)}
                 let date=Date(timeIntervalSince1970:Double(day.startMs+Int64(c.minute)*60000)/1000)
                 guard let family=familyFor(c.family) else {throw Failure(why:"unsupported family on this required runner: "+c.family)}
-                let opt=JournalBoardOptions(color:c.options.color=="native" ? .dark : JournalAppearance(rawValue:c.options.color)!,
+                guard let color=c.options.color=="native" ? JournalAppearance.dark : JournalAppearance(rawValue:c.options.color) else {
+                    throw Failure(why:"invalid fixture color "+c.id)
+                }
+                let opt=JournalBoardOptions(color:color,
                     illustrations:c.options.illustration,rooms:c.options.rooms,times:c.options.showTimes,
                     statistics:c.options.bottomStats,hidePersonal:c.options.hidePersonal,
                     includePauses:c.options.countBreaks,showTomorrow:c.options.tomorrowAfter)
                 let safeOnly=(c.locked && c.family != "standby") || opt.hidePersonal
                 let entry=JournalWidgetEntry.projected(date:date,kind:board,options:opt,home:safeOnly ? nil:set.home,lock:set.lock,canRefresh:!safeOnly)
+                // Check *all* applicable proofs for this case; a copy mismatch
+                // must not prevent obtaining the actual PNG/placement ledger.
+                var errors=[String]()
                 if let expected=c.expectedReading,entry.card.reading != expected {
-                    throw Failure(why:"wrong production countdown "+c.id+": "+entry.card.reading+"; expected "+expected)
+                    errors.append("wrong production countdown "+c.id+": "+entry.card.reading+"; expected "+expected)
                 }
                 if let cached=c.expectedCache,entry.card.eyebrow.hasSuffix(" · Из кэша") != cached {
-                    throw Failure(why:"wrong production cache state "+c.id+": "+entry.card.eyebrow)
+                    errors.append("wrong production cache state "+c.id+": "+entry.card.eyebrow)
                 }
-                // Match the exact card projection used by the face, including
-                // StandBy and concealed surfaces (never inspect private home
-                // content to decide what an accessory ought to display).
                 let shown=(c.locked || opt.hidePersonal) ? entry.safeCard:entry.card
-                let actualMeaning=try meaningProof(c.expectedMeaning,card:shown,stats:entry.stats,id:c.id)
+                var actualMeaning:[String:String]?=nil
+                do {actualMeaning=try meaningProof(c.expectedMeaning,card:shown,stats:entry.stats,id:c.id)}
+                catch {errors.append(String(describing:error))}
                 let actualDeviceDate=c.expectedDeviceDate.map{_ in JournalContent.deviceDate(WidgetRefreshCore.ms(date))}
                 if let expected=c.expectedDeviceDate,actualDeviceDate != expected {
-                    throw Failure(why:"wrong simulator local date "+c.id+": "+(actualDeviceDate ?? "<absent>")+"; expected "+expected)
+                    errors.append("wrong simulator local date "+c.id+": "+(actualDeviceDate ?? "<absent>")+"; expected "+expected)
                 }
-                let inlineProof=try inlineCopyProof(shown,board:board,family:c.family,id:c.id)
+                var inlineProof:NativeInlineProof?=nil
+                do {inlineProof=try inlineCopyProof(shown,board:board,family:c.family,id:c.id)}
+                catch {errors.append(String(describing:error))}
                 let rendering:WidgetRenderingMode = c.mode=="vibrant" ? .vibrant : c.mode=="accented" ? .accented:.fullColor
                 let scale:DynamicTypeSize=c.textScale=="maximum" ? .accessibility5:c.textScale=="large" ? .accessibility1:.large
                 let picture=JournalWidgetProbeView(entry:entry,family:family,mode:rendering,showsBackground:!c.locked)
@@ -98,33 +110,66 @@ struct JournalProbeApp: App {
                     .environment(\.dynamicTypeSize,scale)
                 let name=c.id+".png"
                 let renderer=ImageRenderer(content:picture); renderer.scale=2
-                // Read the production Layout's actual placement ledger for
-                // precisely this render, not proposed sizes or guessed OCR.
                 JournalRegionAudit.shared.reset()
-                guard let image=renderer.uiImage,let png=image.pngData(),
-                      Int(image.size.width.rounded())==c.width,Int(image.size.height.rounded())==c.height else {throw Failure(why:"invalid render "+c.id)}
+                let image=renderer.uiImage
+                let png=image?.pngData()
                 let measured=JournalRegionAudit.shared.snapshot()
-                // Preserve the actual failing PNG for diagnostics, while
-                // deliberately refusing a successful row/done receipt.
-                try png.write(to:docs.appendingPathComponent(name),options:.atomic)
-                let layoutProof=try validateLayout(c,card:shown,count:measured.count,roles:measured.roles,violations:measured.violations)
-                results.append(ResultLine(id:c.id,kind:c.kind,png:name,
-                    width:c.width,height:c.height,renderer:"SwiftUI-ImageRenderer",family:c.family,locked:c.locked,
-                    actualReading:c.expectedReading == nil ? nil:entry.card.reading,
-                    actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша"),
-                    actualMeaning:actualMeaning,actualDeviceDate:actualDeviceDate,
-                    layoutProof:layoutProof,inlineProof:inlineProof))
+                let actualWidth=image.map{Int($0.size.width.rounded())}
+                let actualHeight=image.map{Int($0.size.height.rounded())}
+                if png == nil || actualWidth != c.width || actualHeight != c.height {
+                    errors.append("invalid native render "+c.id+": \(actualWidth ?? 0)×\(actualHeight ?? 0); expected \(c.width)×\(c.height)")
                 }
-                if showcase || ix%8==0 {
+                var layoutProof:NativeLayoutProof?=nil
+                do {layoutProof=try validateLayout(c,card:shown,count:measured.count,roles:measured.roles,violations:measured.violations)}
+                catch {errors.append(String(describing:error))}
+                if errors.isEmpty,let png,let layoutProof {
+                    try png.write(to:docs.appendingPathComponent(name),options:.atomic)
+                    results.append(ResultLine(id:c.id,kind:c.kind,png:name,
+                        width:c.width,height:c.height,renderer:"SwiftUI-ImageRenderer",family:c.family,locked:c.locked,
+                        actualReading:c.expectedReading == nil ? nil:entry.card.reading,
+                        actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша"),
+                        actualMeaning:actualMeaning,actualDeviceDate:actualDeviceDate,
+                        layoutProof:layoutProof,inlineProof:inlineProof))
+                    return nil
+                }
+                // Failed images never share the successful evidence namespace
+                // or appear in rows.json. Save actual raster (if available) and
+                // precise proof failures before publishing the diagnostic row.
+                let failureDir=docs.appendingPathComponent("failed-cases",isDirectory:true)
+                try fm.createDirectory(at:failureDir,withIntermediateDirectories:true)
+                if let png {try png.write(to:failureDir.appendingPathComponent(name),options:.atomic)}
+                let rejected=RejectedCase(id:c.id,kind:c.kind,family:c.family,fixture:c.caseName,
+                    textScale:c.textScale,mode:c.mode,renderer:"SwiftUI-ImageRenderer",
+                    errors:errors.isEmpty ? ["missing native case proof"]:errors,png:png == nil ? nil:name,
+                    expectedWidth:c.width,expectedHeight:c.height,actualWidth:actualWidth,actualHeight:actualHeight,
+                    placementCount:measured.count,roles:measured.roles,violations:measured.violations)
+                try JSONEncoder().encode(rejected).write(to:failureDir.appendingPathComponent(c.id+".json"),options:.atomic)
+                return rejected
+                }
+                if let rejected {
+                    rejectedIDs.append(rejected.id)
+                    if showcase {
+                        // Retain the immediate seven-board gate; never launch
+                        // the full phase after a failed showcase.
+                        try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
+                        throw Failure(why:"native showcase rejected "+rejected.id+": "+rejected.errors.joined(separator:" | "))
+                    }
+                }
+                if ix%8==0 || showcase || rejected != nil {
                     try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
                     await Task.yield()
                 }
             }
             try Task.checkCancellation()
+            try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
+            if !rejectedIDs.isEmpty {
+                // All cases were attempted. The outer catch publishes the
+                // terminal failed marker only now, after every diagnostic.
+                throw Failure(why:"native matrix rejected \(rejectedIDs.count)/\(plan.count) cases; first: \(rejectedIDs.prefix(6).joined(separator:", ")); see failed-cases/*.json and actual PNGs")
+            }
             guard results.count==plan.count,Set(results.map(\.id))==Set(plan.map(\.id)) else {
                 throw Failure(why:"incomplete native phase results")
             }
-            try JSONEncoder().encode(results).write(to:docs.appendingPathComponent("rows.json"),options:.atomic)
             try Data("ok\n".utf8).write(to:docs.appendingPathComponent("done.txt"),options:.atomic)
             return true
         } catch {
@@ -162,12 +207,12 @@ private func meaningProof(_ expected:[String:String]?,card:JournalCardModel,stat
         model["row"+String(i)]=[row.label,row.detail,row.auxiliary ?? ""].filter{!$0.isEmpty}.joined(separator:" | ")
     }
     var actual=[String:String]()
-    for (key,value) in expected {
-        guard let found=model[key],found==value else {
-            throw Failure(why:"wrong production meaning "+id+" "+key+": "+(model[key] ?? "<absent>")+"; expected "+value)
-        }
-        actual[key]=found
+    var mismatches=[String]()
+    for (key,value) in expected.sorted(by:{$0.key<$1.key}) {
+        if let found=model[key],found==value {actual[key]=found}
+        else {mismatches.append("wrong production meaning "+id+" "+key+": "+(model[key] ?? "<absent>")+"; expected "+value)}
     }
+    guard mismatches.isEmpty else {throw Failure(why:mismatches.joined(separator:" | "))}
     return actual
 }
 private func inlineCopyProof(_ card:JournalCardModel,board:JournalBoard,family:String,id:String)throws->NativeInlineProof? {
@@ -216,6 +261,14 @@ private func validateLayout(_ c:Suite.Case,card:JournalCardModel,count:Int,roles
     }
     return NativeLayoutProof(count:count,roles:names.sorted(),violations:violations,required:required,
                              modelHasReading:hasReading,modelHasHint:hasHint,modelHasRail:hasRail,modelHasRows:hasRows)
+}
+// Diagnostic-only records; the strict verifier never accepts them as ResultLine.
+private struct RejectedCase:Codable {
+    let id,kind,family,fixture,textScale,mode,renderer:String
+    let errors:[String],png:String?
+    let expectedWidth,expectedHeight:Int
+    let actualWidth,actualHeight:Int?
+    let placementCount:Int,roles:[String],violations:[String]
 }
 private struct ResultLine:Codable {
     let id,kind,png:String;let width,height:Int;let renderer,family:String;let locked:Bool

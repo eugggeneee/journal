@@ -142,9 +142,19 @@ def native_layout_proof(case,row):
         raise ValueError('inline proof attached to a different native family: '+case['id'])
     return dict(layoutProof=proof,**({'inlineProof':inline} if inline is not None else {}))
 
+def require_completed_apple_phase(folder):
+    """A rejected render is diagnostic only, never a successful native proof."""
+    if (folder/'failed.txt').exists() or (folder/'failed-cases').exists():
+        raise ValueError('native phase contains rejected cases: '+str(folder))
+    marker=folder/'done.txt'
+    if not marker.is_file() or marker.read_text().strip()!='ok':
+        raise ValueError('native phase has no successful completion marker: '+str(folder))
+
+
 def verify(folder,revision):
     plans={row['id']:row for row in manifest(folder.name)}
     is_apple=folder.name in ('iPad','iPhone')
+    if is_apple:require_completed_apple_phase(folder)
     required='SwiftUI-ImageRenderer' if is_apple else 'RemoteViews-applied'
     real=json.loads((folder/'rows.json').read_text())
     ids=[row['id'] for row in real]

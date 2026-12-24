@@ -27,47 +27,81 @@ def bounded(seconds, args):
 
 
 def sync_progress(src, dst, timeout, idle):
-    start=last=time.monotonic(); seen=set();rows=-1; progress=''
+    start=last=time.monotonic(); seen=set(); previous=None
     dst.mkdir(parents=True,exist_ok=True)
-    while True:
+
+    def transfer(source,target):
+        # The producer atomically publishes each source file. Do not expose a
+        # half-copied destination PNG/receipt if the watcher is interrupted.
+        part=target.with_name(target.name+'.part')
+        shutil.copyfile(source,part);part.replace(target)
+
+    def copy_case_file(source,target):
+        key=target.relative_to(dst).as_posix()
+        if key not in seen:
+            transfer(source,target);seen.add(key)
+
+    def sync_files():
         for pic in src.glob('*.png'):
-            if pic.name not in seen:
-                shutil.copyfile(pic,dst/pic.name);seen.add(pic.name)
+            copy_case_file(pic,dst/pic.name)
+        rejected=src/'failed-cases'
+        if rejected.is_dir():
+            target=dst/'failed-cases';target.mkdir(exist_ok=True)
+            for pattern in ('*.png','*.json'):
+                for diagnostic in rejected.glob(pattern):
+                    copy_case_file(diagnostic,target/diagnostic.name)
         for key in ('rows.json','daybar.txt','progress.txt','failed.txt'):
             fp=src/key
             if fp.is_file():
                 data=fp.read_bytes()
                 if not (dst/key).exists() or (dst/key).read_bytes()!=data:
                     temp=dst/(key+'.part');temp.write_bytes(data);temp.replace(dst/key)
+
+    while True:
+        sync_files()
         info=(dst/'progress.txt').read_text() if (dst/'progress.txt').exists() else ''
-        if len(seen)!=rows or info!=progress:
-            rows=len(seen);progress=info;last=time.monotonic()
-            print(f'[{time.strftime("%H:%M:%S")}] {dst.name}: {rows} PNG; {info}',flush=True)
-        if (dst/'failed.txt').exists():
+        accepted=sum('/' not in key and key.endswith('.png') for key in seen)
+        rejected=sum(key.startswith('failed-cases/') and key.endswith('.json') for key in seen)
+        status=(accepted,rejected,info)
+        if status!=previous:
+            previous=status;last=time.monotonic()
+            print(f'[{time.strftime("%H:%M:%S")}] {dst.name}: {accepted} accepted PNG; {rejected} rejected cases; {info}',flush=True)
+        if (src/'failed.txt').is_file() or (dst/'failed.txt').exists():
+            # A terminal failure may be published after the first glob. All
+            # rejected images, exact errors, and final successful subset must
+            # be copied before the partial artifact is uploaded by CI.
+            sync_files()
             raise SystemExit('Native renderer: '+(dst/'failed.txt').read_text())
         if (src/'done.txt').is_file():
-            # The producer atomically publishes its final rows *before* done.
-            # It may have finished between the initial glob and this check.
-            # Read the final receipt now and copy any late PNG, before exposing
-            # done to the verifier. Never turn an absent image into success.
+            # The producer atomically publishes final rows before done. Copy
+            # any late successful PNG, but a rejected-case directory or failed
+            # marker can NEVER coexist with a successful completion.
+            sync_files()
+            if ((src/'failed-cases').exists() or (dst/'failed-cases').exists() or
+                    (src/'failed.txt').exists() or (dst/'failed.txt').exists()):
+                raise SystemExit('Native completion contains rejected cases')
+            if (src/'done.txt').read_text().strip()!='ok':
+                raise SystemExit('Invalid native completion marker')
             receipt=(src/'rows.json').read_bytes()
             for row in json.loads(receipt):
                 name=row['png']
                 if Path(name).name!=name or not name.endswith('.png') or not (src/name).is_file():
                     raise SystemExit('Native completion lists a missing/invalid PNG: '+name)
-                if name not in seen:shutil.copyfile(src/name,dst/name);seen.add(name)
+                copy_case_file(src/name,dst/name)
             final_rows=dst/'rows.json.part';final_rows.write_bytes(receipt);final_rows.replace(dst/'rows.json')
             done=dst/'done.txt.part';done.write_bytes((src/'done.txt').read_bytes());done.replace(dst/'done.txt')
             return
         if time.monotonic()-start>timeout or time.monotonic()-last>idle:
-            raise SystemExit(f'Native renderer timed out: {len(seen)} complete PNG; '+info)
+            sync_files()
+            raise SystemExit(f'Native renderer timed out: {accepted} accepted PNG; {rejected} rejected cases; '+info)
         time.sleep(2)
 
 
 def preview(folder,revision):
     from PIL import Image
     from cases_v2 import KINDS,manifest
-    from verify import has_visible_content,native_layout_proof,boundary_proof
+    from verify import has_visible_content,native_layout_proof,boundary_proof,require_completed_apple_phase
+    require_completed_apple_phase(folder)
     expected=[k+'-medium-dark' for k in KINDS]
     plan={c['id']:c for c in manifest(folder.name)}
     rows=json.loads((folder/'rows.json').read_text()); found={r['id']:r for r in rows}

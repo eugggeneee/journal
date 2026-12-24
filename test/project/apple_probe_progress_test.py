@@ -160,5 +160,104 @@ class AppleProbeProgress(unittest.TestCase):
             self.assertEqual(sum(a[:2]==['simctl','launch'] for a in commands),1)
 
 
+    def test_rejected_cases_are_collected_until_terminal_failure(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            a,b=Path(td)/'sim',Path(td)/'out';a.mkdir()
+            failed=a/'failed-cases';failed.mkdir()
+            (failed/'first.png').write_bytes(b'actual-image-transfer-unit')
+            (failed/'first.json').write_text(json.dumps({'id':'first','errors':['metricValue overflow'],'png':'first.png'}))
+            (a/'progress.txt').write_text('1/3 first · rejected: 0')
+            ticks=[]
+            def continue_producer(_):
+                ticks.append(1)
+                # A nonterminal rejection must not stop the watcher before
+                # later cases have actually been attempted.
+                self.assertTrue((b/'failed-cases/first.json').exists())
+                self.assertFalse((b/'done.txt').exists())
+                if len(ticks)==1:
+                    (a/'middle.png').write_bytes(b'accepted-image-transfer-unit')
+                    (a/'rows.json').write_text(json.dumps([{'id':'middle','png':'middle.png'}]))
+                    (a/'progress.txt').write_text('2/3 middle · rejected: 1')
+                else:
+                    self.assertTrue((b/'middle.png').exists())
+                    (failed/'last.json').write_text(json.dumps({'id':'last','errors':['wrong semantic copy','render unavailable']}))
+                    (a/'progress.txt').write_text('3/3 last · rejected: 1')
+                    (a/'failed.txt').write_text('native matrix rejected 2/3 cases')
+            with patch.object(job.time,'sleep',continue_producer):
+                with self.assertRaisesRegex(SystemExit,'rejected 2/3'):
+                    job.sync_progress(a,b,1,1)
+            self.assertEqual(len(ticks),2)
+            self.assertEqual(sorted(x.name for x in (b/'failed-cases').iterdir()),['first.json','first.png','last.json'])
+            self.assertEqual(json.loads((b/'failed-cases/last.json').read_text())['errors'],['wrong semantic copy','render unavailable'])
+            self.assertEqual(json.loads((b/'rows.json').read_text()),[{'id':'middle','png':'middle.png'}])
+            self.assertFalse((b/'first.png').exists())
+            self.assertFalse((b/'done.txt').exists())
+            self.assertFalse((b/'manifest.json').exists())
+
+    def test_terminal_failure_syncs_late_rejected_and_accepted_images(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            a,b=Path(td)/'sim',Path(td)/'out';a.mkdir()
+            failed=a/'failed-cases';failed.mkdir()
+            (failed/'first.png').write_bytes(b'first-image-unit')
+            (failed/'first.json').write_text('{"id":"first"}')
+            original=shutil.copyfile
+            finished=[]
+            def finish_during_copy(src,dst):
+                original(src,dst)
+                if Path(src)==failed/'first.png' and not finished:
+                    finished.append(True)
+                    (a/'late-good.png').write_bytes(b'late-success-unit')
+                    (a/'rows.json').write_text(json.dumps([{'id':'late-good','png':'late-good.png'}]))
+                    (failed/'late-bad.png').write_bytes(b'late-rejected-unit')
+                    (failed/'late-bad.json').write_text('{"id":"late-bad","errors":["last placement overflow"]}')
+                    (a/'failed.txt').write_text('native matrix rejected 2/3 cases')
+            with patch.object(job.shutil,'copyfile',finish_during_copy):
+                with self.assertRaisesRegex(SystemExit,'rejected 2/3'):
+                    job.sync_progress(a,b,1,1)
+            self.assertEqual((b/'late-good.png').read_bytes(),b'late-success-unit')
+            self.assertEqual((b/'failed-cases/late-bad.png').read_bytes(),b'late-rejected-unit')
+            self.assertEqual(json.loads((b/'failed-cases/late-bad.json').read_text())['errors'],['last placement overflow'])
+            self.assertFalse((b/'done.txt').exists())
+
+    def test_success_marker_with_any_rejected_case_is_never_copied(self):
+        with tempfile.TemporaryDirectory() as td:
+            a,b=Path(td)/'sim',Path(td)/'out';a.mkdir()
+            (a/'failed-cases').mkdir()
+            (a/'failed-cases/bad.json').write_text('{"id":"bad","errors":["bad primary"]}')
+            (a/'done.txt').write_text('ok')
+            (a/'rows.json').write_text('[]')
+            with self.assertRaisesRegex(SystemExit,'contains rejected cases'):
+                job.sync_progress(a,b,1,1)
+            self.assertEqual((b/'failed-cases/bad.json').read_bytes(),(a/'failed-cases/bad.json').read_bytes())
+            self.assertFalse((b/'done.txt').exists())
+
+    def test_partial_proof_cannot_make_showcase_or_full_manifest(self):
+        import sys
+        sys.path.insert(0,str(ROOT/'scripts/acceptance'))
+        from verify import require_completed_apple_phase,verify
+        with tempfile.TemporaryDirectory() as td:
+            folder=Path(td)/'iPad';folder.mkdir()
+            with self.assertRaisesRegex(ValueError,'no successful completion'):
+                require_completed_apple_phase(folder)
+            (folder/'done.txt').write_text('wrong-marker')
+            with self.assertRaisesRegex(ValueError,'no successful completion'):
+                require_completed_apple_phase(folder)
+            (folder/'done.txt').write_text('ok')
+            require_completed_apple_phase(folder)
+            for name in ('failed-cases','failed.txt'):
+                item=folder/name
+                if name=='failed-cases':
+                    item.mkdir();(item/'reject.json').write_text('{"id":"reject"}')
+                else:item.write_text('failure')
+                # Even a contradictory "ok" marker cannot override failure.
+                for validator in (require_completed_apple_phase,lambda f:verify(f,'unit'),lambda f:job.preview(f,'unit')):
+                    with self.assertRaisesRegex(ValueError,'contains rejected cases'):
+                        validator(folder)
+                self.assertFalse((folder/'manifest.json').exists())
+                if item.is_dir():shutil.rmtree(item)
+                else:item.unlink()
+
 
 if __name__=='__main__':unittest.main()
