@@ -173,7 +173,7 @@ void main() {
   testWidgets('сегодня выделен точкой и сохраняет контраст при выборе даты', (tester) async {
     for (final brightness in Brightness.values) {
       for (final selected in [false, true]) {
-        final date = today();
+        final date = studyDay();
         await screen(tester, CalendarDate(date: date, selected: selected, onTap: () {}), brightness: brightness);
         final digit = find.text('${date.day}');
         final cs = Theme.of(tester.element(digit)).colorScheme;
@@ -756,9 +756,10 @@ void main() {
   });
 
   testWidgets('первая отметка сразу обновляет сводку и доступное описание графика', (tester) async {
-    store.putSchedule(DaySchedule(date: today(), group: store.settings.group, slots: slots, fetchedAt: now));
+    final day = studyDay();
+    store.putSchedule(DaySchedule(date: day, group: store.settings.group, slots: slots, fetchedAt: now));
     const early = BellProfile(slots: {2: BellSlot(start: 0, end: 60)});
-    store.setBellProfile(store.bellKeyOn(today()), early);
+    store.setBellProfile(store.bellKeyOn(day), early);
     await screen(tester, const GradesPage(), width: 320, scale: 2, scroll: false);
     await tester.ensureVisible(find.text('Добавить отметку'));
     await tester.pumpAndSettle();
@@ -1046,7 +1047,7 @@ void main() {
   });
 
   testWidgets('главная обновляет расписание при смене группы', (tester) async {
-    final day = today();
+    final day = studyDay();
     for (final group in ['ИС-31', 'ИС-32']) {
       store.putSchedule(
         DaySchedule(

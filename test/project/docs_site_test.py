@@ -5,10 +5,15 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from build_docs import GROUPS, PageAudit, audit, heading_id, homepage, pagination, read_page, relative, rewrite
+from build_docs import GROUPS, PageAudit, audit, heading_id, homepage, pagination, public_doc_version, read_page, relative, rewrite
 
 
 class DocsSiteTests(unittest.TestCase):
+    def test_public_footer_version_does_not_claim_local_build_number(self):
+        for source, public in (('1.1.1-beta.22+98', '1.1.1-beta.22'), ('1.2.0+123', '1.2.0'), ('1.2.0-rc.2+123', '1.2.0-rc.2'), ('1.2.0.a2+123', '1.2.0.a2'), ('1.2.0', '1.2.0')):
+            with self.subTest(source=source):
+                self.assertEqual(public_doc_version(source), public)
+
     def test_headings_keep_cyrillic_are_unique_and_html_stays_inert(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "install.md"

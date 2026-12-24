@@ -449,6 +449,11 @@ def figure_dimensions(manifest: dict | None = None) -> dict[str, tuple[int, int]
     return dimensions
 
 
+def public_doc_version(source_version: str) -> str:
+    """Public version without the local pubspec build suffix."""
+    return source_version.split("+", 1)[0]
+
+
 def build(output: Path) -> None:
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     version = re.search(r"^version:\s*(\S+)", (ROOT / "pubspec.yaml").read_text(), re.M)[1]
@@ -527,7 +532,7 @@ def build(output: Path) -> None:
         path.write_text(template.substitute(
             root=escape(root), description=escape(page.summary), title=escape(page.title if page == home else f"{page.title} · Journal"),
             menu_control=menu_control, search_icon=icon("search"), theme_icon=icon("theme"),
-            body=body, body_class=body_class, version=escape(version), repository=REPO,
+            body=body, body_class=body_class, version=escape(public_doc_version(version)), repository=REPO,
             source=link_at_source(page, revision), site_rev=revision[:12],
         ), encoding="utf-8")
     (output / "search-index.json").write_text(json.dumps(search, ensure_ascii=False, separators=(",", ":"))+"\n", encoding="utf-8")
