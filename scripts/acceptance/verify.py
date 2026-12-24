@@ -77,6 +77,11 @@ def boundary_proof(case,row):
                 or any(type(v) is not str for v in actual.values()) or actual!=expected):
             raise ValueError('missing or wrong real native semantic copy for '+case['id'])
         verified['expectedMeaning']=actual
+    if 'rowsContain' in case:
+        expected=case['rowsContain'];actual=row.get('actualVisibleText')
+        if type(expected) is not list or not expected or any(type(v) is not str or not v for v in expected) or type(actual) is not list or any(type(v) is not str for v in actual) or any(not any(token in visible for visible in actual) for token in expected):
+            raise ValueError('missing real visible native text for '+case['id'])
+        verified['expectedVisibleText']=expected
     return verified
 
 def native_layout_proof(case,row):
@@ -182,6 +187,8 @@ def verify(folder,revision):
     supplemental=[];host_proof=None
     if not is_apple:
         host_proof=bound_host_proof(folder);host_proof['uiBudget']=require_ui_budget(folder,len(evidence))
+        if (folder/'action-resize.txt').read_text().strip()!='18 actual compact action resize checks':raise ValueError('missing compact native action resize proof')
+        host_proof['actionResizeCases']=18
         for kind in KINDS:
             shot=folder/'configure'/(kind+'.png')
             require_editor(shot.with_suffix('.xml'),kind)

@@ -157,8 +157,29 @@ public final class Probe extends Activity {
     .put("clockMs",1798005000000L).put("childX",a[0]-b[0]).put("childY",a[1]-b[1]).put("width",w).put("height",h);
   work(()->{save(reread,"bound-direct-reference.png");save(child,"bound-child.png");save(whole,"bound-host.png");
   write("bound-proof.json",proof.toString());
-  write("binding.txt","Bound "+ids.size()+" catalog types; checked two independent now IDs and two distinct production states on the same AppWidgetHostView.\n");prepareNext();});
+  write("binding.txt","Bound "+ids.size()+" catalog types; checked two independent now IDs and two distinct production states on the same AppWidgetHostView.\n");checkCompactActionResize(0);});
  }),150);}
+ // Actual provider minResize and intermediate geometries; these are not
+ // gallery families, so do not inflate the native image manifest counts.
+ private static final int[][] COMPACT_ACTION_SIZES={{108,44},{132,110},{167,179},{168,110},{180,169},{250,110}};
+ private static final float[] ACTION_SCALES={1f,1.3f,2f};
+ private void checkCompactActionResize(int index)throws Exception{
+  int count=COMPACT_ACTION_SIZES.length*ACTION_SCALES.length;
+  if(index==count){write("action-resize.txt",count+" actual compact action resize checks\n");prepareNext();return;}
+  int[] size=COMPACT_ACTION_SIZES[index%COMPACT_ACTION_SIZES.length];float scale=ACTION_SCALES[index/COMPACT_ACTION_SIZES.length];
+  int widget=ids.get("actions");Configuration cfg=new Configuration(getResources().getConfiguration());cfg.fontScale=scale;Context c=createConfigurationContext(cfg);
+  RemoteViews rv=JournalWidgetRenderV2.render(c,widget,"actions",size[0],size[1],false,1798005000000L);
+  ui("action resize "+size[0]+"x"+size[1]+" @"+scale,()->{
+   View child=rv.apply(c,new FrameLayout(c));int w=dp(c,size[0]),h=dp(c,size[1]);child.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));child.layout(0,0,w,h);
+   String label=size[0]+"×"+size[1]+" @"+scale;JSONArray labels=new JSONArray();JSONObject counts=new JSONObject();inspect(child,labels,counts);
+   must(labels.length()>0&&counts.optInt("ellipsized")==0&&counts.optInt("incomplete")==0&&counts.optInt("zeroBounds")==0&&counts.optInt("clippedPaint")==0,"action resize native clipping "+label+" "+counts);
+   JSONArray shown=new JSONArray();visibleText(child,shown);must(shown.length()>0,"blank compact action "+label);
+   View tap=child.findViewById(android.R.id.background);must(tap!=null&&tap.hasOnClickListeners(),"missing compact action entry "+label);
+   if(size[0]>=168&&size[1]>=66){for(int i=0;i<3;i++){View action=child.findViewById(id("v2_short_action_"+i));must(action!=null&&action.getVisibility()==View.VISIBLE&&action.hasOnClickListeners()&&Math.min(action.getWidth(),action.getHeight())+1>=dp(c,48),"undersized horizontal action "+label+" #"+i);}}
+   else {View first=child.findViewById(id("v2_short_action_0")),list=child.findViewById(id("v2_rows"));must((first==null||first.getVisibility()!=View.VISIBLE)&&(list==null||list.getVisibility()!=View.VISIBLE),"impossible direct action targets "+label);}
+   work(()->checkCompactActionResize(index+1));
+  });
+ }
  private void seed(String name)throws Exception{
   if(name.equals(current))return;JSONObject pair=suite.getJSONObject("sets").getJSONObject(name);
   Map<String,String> m=new HashMap<>();m.put("home",pair.getJSONObject("home").toString());m.put("lock",pair.getJSONObject("lock").toString());m.put("config","{}");
@@ -196,6 +217,7 @@ public final class Probe extends Activity {
   for(int i=0;i<m.rows.size();i++){JournalWidgetModelV2.Row r=m.rows.get(i);ArrayList<String> parts=new ArrayList<>();for(String p:new String[]{r.lead,r.text,r.tail})if(!p.isEmpty())parts.add(p);a.put("row"+i,android.text.TextUtils.join(" | ",parts));}
   int stats=0;for(String p:m.metricValues)if(!p.isEmpty())stats++;return a.put("statsCount",""+stats);
  }
+ private static boolean visibleContains(JSONArray visible,String token){for(int i=0;i<visible.length();i++)if(visible.optString(i).contains(token))return true;return false;}
  private static void visibleText(View v,JSONArray text){
   if(v.getVisibility()!=View.VISIBLE)return;if(v instanceof TextView){String t=((TextView)v).getText().toString();if(!t.isEmpty())text.put(t);}
   if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)visibleText(g.getChildAt(i),text);}
@@ -267,7 +289,11 @@ public final class Probe extends Activity {
   if(lock){for(String leak:new String[]{"Технология программирования","Бухгалтерский учёт","Б-215","А-101","Сдать работу","Учебный предмет"})must(!joined.contains(leak),"private lock label "+leak);}
   // Full subject text must not be ellipsized by Android; report fitted fallbacks separately.
   must(counts.optInt("ellipsized")==0&&counts.optInt("incomplete")==0&&counts.optInt("zeroBounds")==0&&counts.optInt("clippedPaint")==0,"clipped native text in "+filename+" "+counts);
-  JSONArray visible=new JSONArray();visibleText(child,visible);JSONArray expectedRows=e.optJSONArray("rowsContain");if(expectedRows!=null)for(int x=0;x<expectedRows.length();x++)must(visible.toString().contains(expectedRows.getString(x)),"missing visible row token "+e.getString("id")+" "+expectedRows.getString(x));
+  JSONArray visible=new JSONArray();visibleText(child,visible);JSONArray expectedRows=e.optJSONArray("rowsContain");if(expectedRows!=null)for(int x=0;x<expectedRows.length();x++)must(visibleContains(visible,expectedRows.getString(x)),"missing visible row token "+e.getString("id")+" "+expectedRows.getString(x));
+  if(Arrays.asList("now","week","schedule").contains(k)&&projected.consistency.equals("Из кэша")){
+   must(visibleContains(visible,projected.consistency),"missing visible freshness "+filename+" "+visible);
+   if(k.equals("schedule")&&projected.route.startsWith("schedule/")){String date=projected.route.substring(9);must(visibleContains(visible,projected.kicker)||visibleContains(visible,date.substring(8)+"."+date.substring(5,7)),"missing visible schedule date "+filename+" "+visible);}
+  }
   JSONObject o=new JSONObject().put("actualMeaning",verifiedMeaning).put("actualDeviceDate",actualDeviceDate).put("actualVisibleText",visible).put("id",e.getString("id")).put("kind",k).put("png",filename).put("width",wid).put("height",hei).put("pixelWidth",w).put("pixelHeight",h)
    .put("renderer","RemoteViews-applied").put("family",f).put("locked",lock).put("nativeText",counts).put("fallback",joined.contains("Открыть подробнее")||joined.contains("Открыть запись"));
   Bitmap bitmap=snapshot(child);work(()->{save(bitmap,filename);rows.put(o);prepareNext();});

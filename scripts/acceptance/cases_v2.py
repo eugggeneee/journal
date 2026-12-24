@@ -277,6 +277,20 @@ def manifest(device):
         for c in allcases:
             c['requiresLayoutAudit']=c['family']!='inline'
     assert len({c['id'] for c in allcases})==len(allcases)
+    if not ios:
+        # These are assertions on the actual visible native text, not model
+        # semantics (which can pass while a clipped label omits a real fact).
+        for c in allcases:
+            if c['case']=='original' and c['family'] in ('2x1','keyguard') and c['textScale'] in ('large','maximum'):
+                if c['kind']=='now':c['rowsContain']=['35 мин','Из кэша']
+                elif c['kind']=='week':c['rowsContain']=['3 пары','2/7','Из кэша']
+        visible_facts={
+            'schedule-tomorrow-on':['24 декабря','Из кэша','Занятий нет'],
+            'grades-personal-okr':['6\nОКР','Деловые коммуникации'],
+            'absences-personal-zero':['Месяц\n10 ч','Семестр\n72 ч','Остаток лимита'],
+        }
+        for c in allcases:
+            if c['id'] in visible_facts:c['rowsContain']=visible_facts[c['id']]
     return allcases
 def bundle():
     sets=load_variants()

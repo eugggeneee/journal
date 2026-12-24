@@ -173,6 +173,25 @@ class WidgetProbeV2Tests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'missing or wrong native'):
                     verify.boundary_proof(case,row)
         self.assertEqual(verify.boundary_proof({'id':'unmodified'},{}),{})
+    def test_actual_visible_native_semantic_facts_are_mandatory(self):
+        for profile in ('pixel_6','pixel_tablet'):
+            cases={c['id']:c for c in cases_v2.manifest(profile)}
+            self.assertEqual(len(cases),445)
+            for family in ('','keyguard-'):
+                for scale in ('large','maximum'):
+                    self.assertEqual(cases[f'now-{family}text-{scale}']['rowsContain'],['35 мин','Из кэша'])
+                    self.assertEqual(cases[f'week-{family}text-{scale}']['rowsContain'],['3 пары','2/7','Из кэша'])
+            self.assertEqual(cases['grades-personal-okr']['rowsContain'][0],'6\nОКР')
+            self.assertIn('Семестр\n72 ч',cases['absences-personal-zero']['rowsContain'])
+            self.assertIn('24 декабря',cases['schedule-tomorrow-on']['rowsContain'])
+        case={'id':'cache','rowsContain':['35 мин','Из кэша']}
+        self.assertEqual(verify.boundary_proof(case,{'actualVisibleText':['35 мин','Из кэша']}),{'expectedVisibleText':['35 мин','Из кэша']})
+        for row in ({},{'actualMeaning':{'eyebrow':'Из кэша'}},{'actualVisibleText':['35 мин до перемены…']}):
+            with self.assertRaisesRegex(ValueError,'missing real visible native text'):
+                verify.boundary_proof(case,row)
+        case={'id':'okr','rowsContain':['6\nОКР']}
+        self.assertEqual(verify.boundary_proof(case,{'actualVisibleText':['6\nОКР','Деловые коммуникации']}),{'expectedVisibleText':['6\nОКР']})
+
     def test_true_input_and_protected_twins(self):
         sets=cases_v2.load_variants()
         for scope in ('home','lock'):
