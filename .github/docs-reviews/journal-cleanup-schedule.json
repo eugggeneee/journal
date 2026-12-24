@@ -1,0 +1,6 @@
+{
+  "domain": "schedule",
+  "fingerprint": "22093d71f6cef23f2f6257fa0d02c54cd7040bc354252ded3ca09a92a3a88020",
+  "reason": "Удалены неиспользуемые CalendarBand, calendarGutter и связанный импорт dart:math. Проверка ссылок не обнаружила потребителей удалённых объявлений; существующие CalendarDate, чередование занятий и действующие представления дня и недели сохранены. Тесты календаря, расписания и навигации прошли на точном дереве очистки.",
+  "evidence": ["test/ui/calendar_date_test.dart", "test/ui/calendar_test.dart", "test/ui/day_views_test.dart", "test/ui/daily_folio_capture_test.dart"]
+}
