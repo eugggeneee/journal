@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';
-import '../animation/reveal.dart';
 import '../animation/selection_mark.dart';
 import '../foundation/journal_theme.dart';
 import 'sheet.dart';
@@ -81,78 +80,76 @@ class OptionTile extends StatelessWidget {
         button: true,
         selected: isAction ? null : selected,
         inMutuallyExclusiveGroup: !isAction,
-        child: PressScale(
-          child: Material(
-            animationDuration: context.motion(Motion.short),
-            color: selected
-                ? cs.primaryContainer
-                : (card ? cs.surfaceContainerHigh : const Color(0x00000000)),
-            borderRadius: shape,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () {
-                Haptics.selection();
-                onTap();
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: JournalLayout.touchTarget + 8,
-                ),
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final compact = box.maxWidth / scale < 180;
-                    final labelWidget = Text(
-                      label,
-                      style: context.tt.titleMedium?.copyWith(color: fg),
-                    );
-                    final glyph = icon == null
-                        ? null
-                        : Icon(
-                            icon,
-                            size: 22,
-                            color: selected ? fg : cs.onSurfaceVariant,
-                          );
-                    final mark = SelectionMark(
-                      selected: selected,
-                      color: cs.onPrimaryContainer,
-                    );
-                    // При крупном тексте обе пиктограммы занимают одну строку,
-                    // а название не зажимается между ними в узкую колонку.
-                    final stacked = compact && glyph != null && scale > 1.4;
-                    return Padding(
-                      padding: JournalInsets.symmetric(
-                        horizontal: compact ? 16 : 20,
-                        vertical: 12,
-                      ),
-                      child: stacked
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [glyph, if (!isAction) mark],
-                                ),
-                                const SizedBox(height: 8),
-                                labelWidget,
+        child: Material(
+          animationDuration: context.motion(Motion.short),
+          color: selected
+              ? cs.primaryContainer
+              : (card ? cs.surfaceContainerHigh : const Color(0x00000000)),
+          borderRadius: shape,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              Haptics.selection();
+              onTap();
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: JournalLayout.touchTarget + 8,
+              ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final compact = box.maxWidth / scale < 180;
+                  final labelWidget = Text(
+                    label,
+                    style: context.tt.titleMedium?.copyWith(color: fg),
+                  );
+                  final glyph = icon == null
+                      ? null
+                      : Icon(
+                          icon,
+                          size: 22,
+                          color: selected ? fg : cs.onSurfaceVariant,
+                        );
+                  final mark = SelectionMark(
+                    selected: selected,
+                    color: cs.onPrimaryContainer,
+                  );
+                  // При крупном тексте обе пиктограммы занимают одну строку,
+                  // а название не зажимается между ними в узкую колонку.
+                  final stacked = compact && glyph != null && scale > 1.4;
+                  return Padding(
+                    padding: JournalInsets.symmetric(
+                      horizontal: compact ? 16 : 20,
+                      vertical: 12,
+                    ),
+                    child: stacked
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [glyph, if (!isAction) mark],
+                              ),
+                              const SizedBox(height: 8),
+                              labelWidget,
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              if (glyph != null) ...[
+                                glyph,
+                                SizedBox(width: compact ? 8 : 12),
                               ],
-                            )
-                          : Row(
-                              children: [
-                                if (glyph != null) ...[
-                                  glyph,
-                                  SizedBox(width: compact ? 8 : 12),
-                                ],
-                                Expanded(child: labelWidget),
-                                if (!isAction) ...[
-                                  const SizedBox(width: 8),
-                                  mark,
-                                ],
+                              Expanded(child: labelWidget),
+                              if (!isAction) ...[
+                                const SizedBox(width: 8),
+                                mark,
                               ],
-                            ),
-                    );
-                  },
-                ),
+                            ],
+                          ),
+                  );
+                },
               ),
             ),
           ),

@@ -4,7 +4,7 @@ import 'motion.dart';
 
 /// Штрих следует от короткого плеча галочки к длинному и стирается при отмене.
 /// Смысл выбранного состояния озвучивает родительский элемент управления.
-class SelectionMark extends StatefulWidget {
+class SelectionMark extends StatelessWidget {
   const SelectionMark({
     super.key,
     required this.selected,
@@ -17,50 +17,18 @@ class SelectionMark extends StatefulWidget {
   final double size;
 
   @override
-  State<SelectionMark> createState() => _SelectionMarkState();
-}
-
-class _SelectionMarkState extends State<SelectionMark>
-    with SingleTickerProviderStateMixin {
-  late final _progress = AnimationController.unbounded(
-    vsync: this,
-    value: widget.selected ? 1 : 0,
-  );
-
-  void _sync() => Motion.springTo(
-    _progress,
-    widget.selected ? 1 : 0,
-    spatial: false,
-    speed: MotionSpeed.normal,
-    enabled: !context.reduceMotion && TickerMode.valuesOf(context).enabled,
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
+  Widget build(BuildContext context) {
+    final target = selected ? 1.0 : 0.0;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: target),
+      duration: context.motion(Motion.short),
+      curve: Motion.standard,
+      builder: (context, fraction, _) => CustomPaint(
+        size: Size.square(size),
+        painter: _CheckStroke(fraction, color),
+      ),
+    );
   }
-
-  @override
-  void didUpdateWidget(SelectionMark oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selected != oldWidget.selected) _sync();
-  }
-
-  @override
-  void dispose() {
-    _progress.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _progress,
-    builder: (_, _) => CustomPaint(
-      size: Size.square(widget.size),
-      painter: _CheckStroke(_progress.value.clamp(0, 1), widget.color),
-    ),
-  );
 }
 
 class _CheckStroke extends CustomPainter {

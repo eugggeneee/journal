@@ -3,8 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/palette.dart';
 import '../kit/foundation/journal_theme.dart';
-import '../kit/animation/motion.dart';
-import '../kit/animation/reveal.dart';
 import 'page_transitions.dart';
 
 /// Тема Material 3 (официальный пакет material_ui).
@@ -220,36 +218,28 @@ class AppTheme {
         useIndicator: true,
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: _MotionButtonStyle(
-          FilledButton.styleFrom(
-            minimumSize: const Size(64, 56),
-            padding: const JournalInsets.symmetric(horizontal: 24),
-            textStyle: type.titleMedium,
-          ).copyWith(shape: _morph),
-        ),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(64, 56),
+          padding: const JournalInsets.symmetric(horizontal: 24),
+          textStyle: type.titleMedium,
+        ).copyWith(shape: _morph),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: _MotionButtonStyle(
-          OutlinedButton.styleFrom(
-            minimumSize: const Size(64, 56),
-            padding: const JournalInsets.symmetric(horizontal: 24),
-            side: BorderSide(color: s.outlineVariant),
-            textStyle: type.titleMedium,
-          ).copyWith(shape: _morph),
-        ),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(64, 56),
+          padding: const JournalInsets.symmetric(horizontal: 24),
+          side: BorderSide(color: s.outlineVariant),
+          textStyle: type.titleMedium,
+        ).copyWith(shape: _morph),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: _MotionButtonStyle(
-          TextButton.styleFrom(
-            minimumSize: const Size(64, 48),
-            padding: const JournalInsets.symmetric(horizontal: 16),
-            textStyle: type.titleMedium,
-          ).copyWith(shape: _morph),
-        ),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(64, 48),
+          padding: const JournalInsets.symmetric(horizontal: 16),
+          textStyle: type.titleMedium,
+        ).copyWith(shape: _morph),
       ),
-      iconButtonTheme: IconButtonThemeData(
-        style: _MotionButtonStyle(ButtonStyle(shape: _morph)),
-      ),
+      iconButtonTheme: IconButtonThemeData(style: ButtonStyle(shape: _morph)),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: s.primaryContainer,
         foregroundColor: s.onPrimaryContainer,
@@ -264,7 +254,7 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+          borderRadius: BorderRadius.circular(JournalLayout.shapeS),
         ),
         // Выбранный чип залит цветом, обводка у него прозрачная: размер при выборе не меняется.
         side: WidgetStateBorderSide.resolveWith(
@@ -291,15 +281,15 @@ class AppTheme {
           vertical: 16,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
           borderSide: BorderSide(color: s.primary, width: 2),
         ),
         // Значок в поле окрашивается вместе с рамкой, когда в поле ввода курсор.
@@ -350,7 +340,9 @@ class AppTheme {
         refreshBackgroundColor: s.surfaceContainerHigh,
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
+        ),
         contentPadding: const JournalInsets.symmetric(
           horizontal: 16,
           vertical: 2,
@@ -424,59 +416,4 @@ class AppTheme {
       ),
     );
   }
-}
-
-/// Keep the theme identity stable across accessibility changes. Duration is
-/// resolved when the native button builds rather than cached in ThemeData.
-class _MotionButtonStyle extends ButtonStyle {
-  _MotionButtonStyle(this.base)
-    : super(
-        textStyle: base.textStyle,
-        backgroundColor: base.backgroundColor,
-        foregroundColor: base.foregroundColor,
-        overlayColor: base.overlayColor,
-        shadowColor: base.shadowColor,
-        surfaceTintColor: base.surfaceTintColor,
-        elevation: base.elevation,
-        padding: base.padding,
-        minimumSize: base.minimumSize,
-        fixedSize: base.fixedSize,
-        maximumSize: base.maximumSize,
-        iconColor: base.iconColor,
-        iconSize: base.iconSize,
-        iconAlignment: base.iconAlignment,
-        side: base.side,
-        shape: base.shape,
-        mouseCursor: base.mouseCursor,
-        visualDensity: base.visualDensity,
-        tapTargetSize: base.tapTargetSize,
-        enableFeedback: base.enableFeedback,
-        alignment: base.alignment,
-        splashFactory: base.splashFactory,
-        backgroundBuilder: base.backgroundBuilder,
-        foregroundBuilder: _foreground,
-      );
-
-  final ButtonStyle base;
-
-  static Widget _foreground(
-    BuildContext context,
-    Set<WidgetState> states,
-    Widget? child,
-  ) => PressScale(
-    enabled: !states.contains(WidgetState.disabled),
-    scale: .97,
-    child: child ?? const SizedBox.shrink(),
-  );
-
-  @override
-  Duration get animationDuration => Motion.shape;
-
-  @override
-  int get hashCode => base.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is _MotionButtonStyle && base == other.base;
 }

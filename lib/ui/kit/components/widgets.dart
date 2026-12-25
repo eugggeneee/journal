@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../animation/scene.dart';
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';
-import '../animation/tab_switcher.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
@@ -43,54 +42,64 @@ class JournalMenuRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final ink = prominent ? cs.onSecondaryContainer : cs.onSurface;
+    final accented = prominent || selected;
+    final ink = accented ? cs.onSecondaryContainer : cs.onSurface;
     return Semantics(
       selected: reserveCheck ? selected : null,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const JournalInsets.symmetric(horizontal: 12, vertical: 8),
+      child: DecoratedBox(
         decoration: BoxDecoration(
-          color: prominent ? cs.secondaryContainer : null,
+          color: accented ? cs.secondaryContainer : null,
           borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
         ),
-        child: Row(
-          children: [
-            if (icon != null) ...[
-              ExcludeSemantics(
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: prominent ? ink : cs.onSurfaceVariant,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const JournalInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                ExcludeSemantics(
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: accented
+                          ? cs.surfaceContainerHigh
+                          : cs.surfaceContainerHighest,
+                      shape: expressiveShape(JournalShape.softCookie),
+                    ),
+                    child: Icon(icon, size: 18, color: cs.onSurfaceVariant),
+                  ),
+                ),
+                const SizedBox(width: 9),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.tt.labelLarge?.copyWith(
+                    color: ink,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Text(
-                label,
-                style: context.tt.labelLarge?.copyWith(
-                  color: ink,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              if (reserveCheck) ...[
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: selected
+                      ? ExcludeSemantics(
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 20,
+                            color: ink,
+                          ),
+                        )
+                      : null,
                 ),
-              ),
-            ),
-            if (reserveCheck) ...[
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 20,
-                height: 20,
-                child: selected
-                    ? ExcludeSemantics(
-                        child: Icon(
-                          Icons.check_rounded,
-                          size: 20,
-                          color: cs.primary,
-                        ),
-                      )
-                    : null,
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

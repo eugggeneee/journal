@@ -268,7 +268,9 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
                 borderRadius: BorderRadius.circular(20),
                 child: const Padding(
                   padding: JournalInsets.all(20),
-                  child: JournalBusyIndicator(label: 'Восстановление журнала'),
+                  child: CircularProgressIndicator(
+                    semanticsLabel: 'Восстановление журнала',
+                  ),
                 ),
               ),
             ),

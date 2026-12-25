@@ -205,6 +205,52 @@ void main() {
     }
   });
 
+  testWidgets('область подписи таймера не перескакивает при 10→9 и 61→60', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    await loadFonts(tester);
+    final caption = find.byKey(_captionKey);
+    for (final hz in [60, 120]) {
+      final dt = Duration(microseconds: (1000000 / hz).round());
+      for (final (width, scale) in [(402.0, 1.0), (320.0, 2.0)]) {
+        time.value = DateTime(2026, 11, 18, 8, 59);
+        await mount(
+          tester,
+          width: width,
+          height: 900,
+          scale: scale,
+          brightness: Brightness.dark,
+          reduce: false,
+        );
+        expect(tester.widget<Text>(find.byKey(_clockKey)).data, '1:01');
+        final initial = tester.getRect(caption);
+        time.value = time.value.add(const Duration(minutes: 1));
+        await tester.pump();
+        expect(tester.widget<Text>(find.byKey(_clockKey)).data, '60');
+        for (var i = 0; i < (hz * .20).round(); i++) {
+          await tester.pump(dt);
+          expect(tester.getRect(caption).left, closeTo(initial.left, .01));
+          expect(tester.getRect(caption).bottom, closeTo(initial.bottom, .01));
+        }
+        await tester.pumpAndSettle();
+        time.value = _atElevenMinutes.add(const Duration(minutes: 1));
+        await tester.pumpAndSettle();
+        final ten = tester.getRect(caption);
+        expect(tester.widget<Text>(find.byKey(_clockKey)).data, '10');
+        time.value = time.value.add(const Duration(minutes: 1));
+        await tester.pump();
+        for (var i = 0; i < (hz * .50).round(); i++) {
+          await tester.pump(dt);
+          expect(tester.getRect(caption), ten);
+        }
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(find.byKey(_clockKey)).data, '9');
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
   testWidgets('на низком экране часы, минуты и время конца не перекрываются', (
     tester,
   ) async {
@@ -332,87 +378,6 @@ void main() {
         }
       });
     }
-  }
-
-  for (final (width, scale) in [(402.0, 1.0), (320.0, 2.0)]) {
-    testWidgets(
-      'connected quick actions: 115% press with fixed edges $width/$scale',
-      (tester) async {
-        addTearDown(tester.view.reset);
-        await loadFonts(tester);
-        store.setDayCardFolded(true);
-        await mount(
-          tester,
-          width: width,
-          height: 900,
-          scale: scale,
-          brightness: Brightness.dark,
-          reduce: false,
-        );
-        final group = find.byKey(const ValueKey('home-quick-actions'));
-        await tester.ensureVisible(group);
-        await tester.pumpAndSettle();
-        final bounds = tester.getRect(group);
-        final cells = [
-          for (var i = 0; i < 3; i++)
-            find.byKey(ValueKey('home-quick-action-$i')),
-        ];
-        List<Rect> positions() => [
-          for (final cell in cells) tester.getRect(cell),
-        ];
-        final rest = positions();
-        void geometry() {
-          final boxes = positions();
-          expect(tester.getRect(group), bounds);
-          expect(boxes.first.left, closeTo(bounds.left, .001));
-          expect(boxes.last.right, closeTo(bounds.right, .001));
-          for (var i = 0; i < boxes.length; i++) {
-            expect(boxes[i].width, greaterThanOrEqualTo(48));
-            expect(boxes[i].height, rest[i].height);
-            if (i > 0)
-              expect(boxes[i].left - boxes[i - 1].right, closeTo(2, .001));
-          }
-          expect(tester.takeException(), isNull);
-        }
-
-        final first = await tester.startGesture(rest[0].center, pointer: 101);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 90));
-        geometry();
-        if (scale == 1)
-          expect(positions()[0].width, greaterThan(rest[0].width));
-        await tester.pumpAndSettle();
-        geometry();
-        if (scale == 1) {
-          expect(positions()[0].width, closeTo(rest[0].width * 1.15, .001));
-          expect(positions()[1].width, closeTo(rest[1].width * .925, .001));
-        }
-        final paint = tester.widget<Material>(
-          find.descendant(of: cells[0], matching: find.byType(Material)).first,
-        );
-        expect(paint.borderRadius, BorderRadius.circular(16));
-        final beforeSecond = positions();
-        final second = await tester.startGesture(
-          positions()[2].center,
-          pointer: 102,
-        );
-        await tester.pump();
-        expect(positions(), beforeSecond);
-        for (var i = 0; i < 8; i++) {
-          await tester.pump(const Duration(milliseconds: 16));
-          geometry();
-        }
-        await first.cancel();
-        await second.cancel();
-        await tester.pumpAndSettle();
-        geometry();
-        for (var i = 0; i < 3; i++) {
-          expect(positions()[i].left, closeTo(rest[i].left, .001));
-          expect(positions()[i].width, closeTo(rest[i].width, .001));
-        }
-        expect(tester.hasRunningAnimations, isFalse);
-      },
-    );
   }
 
   for (final (level, systemReduce) in [(1, false), (2, false), (0, true)]) {

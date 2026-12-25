@@ -5,9 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/scene.dart';
 import '../kit/components/shapes.dart';
-import '../kit/foundation/journal_depth.dart';
 import '../kit/foundation/journal_theme.dart';
-import 'home_fold_motion.dart';
+import '../kit/foundation/journal_depth.dart';
 
 /// Верх главной: цветная поверхность во всю ширину с закруглением снизу. Шапка (приветствие, настройки)
 /// стоит прямо на ней, поэтому экран читается как один цельный блок, а не набор карточек.
@@ -21,14 +20,12 @@ class HeroSurface extends StatelessWidget {
     this.compact = false,
     this.tight = false,
     this.expansion,
-    this.compactSpacing = false,
-    this.footerExpansion,
     this.revision,
   });
   final Object? revision;
   final Widget? footer;
-  final bool compact, tight, compactSpacing;
-  final double? expansion, footerExpansion;
+  final bool compact, tight;
+  final double? expansion;
   final Tone tone;
   final Widget child;
 
@@ -95,12 +92,7 @@ class HeroSurface extends StatelessWidget {
                       JournalLayout.inset,
                       MediaQuery.paddingOf(context).top + 4,
                       JournalLayout.inset,
-                      tight
-                          ? 8
-                          : between(
-                              expansion == null || compactSpacing ? 8 : 12,
-                              16,
-                            ),
+                      tight ? 8 : between(expansion == null ? 8 : 12, 16),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -109,7 +101,7 @@ class HeroSurface extends StatelessWidget {
                         if (header != null) ...[
                           MotionPart(child: header!(tone.fg)),
                           SizedBox(
-                            height: expansion == null || compactSpacing
+                            height: expansion == null
                                 ? JournalLayout.space2
                                 : tight
                                 ? JournalLayout.space3
@@ -121,19 +113,14 @@ class HeroSurface extends StatelessWidget {
                           role: MotionRole.title,
                           child: child,
                         ),
-                        if (footer != null)
-                          HomeReveal(
-                            amount: footerExpansion ?? 1,
-                            opacity: homeExpandedOpacity(footerExpansion ?? 1),
-                            child: Padding(
-                              padding: const JournalInsets.only(top: 8),
-                              child: MotionPart(
-                                stage: 3,
-                                role: MotionRole.row,
-                                child: footer!,
-                              ),
-                            ),
+                        if (footer != null) ...[
+                          const SizedBox(height: 8),
+                          MotionPart(
+                            stage: 3,
+                            role: MotionRole.row,
+                            child: footer!,
                           ),
+                        ],
                       ],
                     ),
                   ),

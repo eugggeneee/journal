@@ -5,7 +5,6 @@ import '../../core/haptics.dart';
 import '../../core/palette.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
-import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -41,17 +40,9 @@ class PaletteSwatch extends StatelessWidget {
             : shape,
       ),
       alignment: Alignment.center,
-      child: AnimatedOpacity(
-        opacity: selected ? 1 : 0,
-        duration: context.motion(Motion.short),
-        curve: Motion.fastEffects,
-        child: Icon(
-          Icons.check_rounded,
-          color: scheme.onPrimary,
-          size: 22,
-          textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-        ),
-      ),
+      child: selected
+          ? Icon(Icons.check_rounded, color: scheme.onPrimary, size: 22)
+          : null,
     );
   }
 }
@@ -87,6 +78,7 @@ class _ChoiceGrid extends StatelessWidget {
         children: [
           for (final it in items)
             SizedBox(
+              key: ValueKey(it.label),
               width: w.floorToDouble(),
               child: _ChoiceTile(item: it, round: round),
             ),
@@ -131,7 +123,7 @@ class _ChoiceTile extends StatelessWidget {
                     clipBehavior: Clip.none,
                     fit: StackFit.expand,
                     children: [
-                      PressScale(scale: .95, child: item.visual),
+                      item.visual,
                       if (!round && sel)
                         DecoratedBox(
                           decoration: BoxDecoration(
@@ -414,7 +406,7 @@ class ThemePreview extends StatelessWidget {
                     _PreviewLine(color: cs.surfaceContainerHigh),
                     const SizedBox(height: 8),
                     FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       widthFactor: .74,
                       child: _PreviewLine(color: cs.surfaceContainerHigh),
                     ),

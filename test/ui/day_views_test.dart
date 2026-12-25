@@ -34,6 +34,7 @@ import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/lesson_card.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
+import 'package:journal/ui/kit/components/matte_chrome.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
 import 'package:journal/ui/tasks/tasks_page.dart';
 import 'package:journal/ui/theme/app_theme.dart';
@@ -177,17 +178,13 @@ void main() {
         await screen(tester, CalendarDate(date: date, selected: selected, onTap: () {}), brightness: brightness);
         final digit = find.text('${date.day}');
         final cs = Theme.of(tester.element(digit)).colorScheme;
-        final pill = tester.widgetList<Container>(find.ancestor(
-          of: digit,
-          matching: find.byType(Container),
-        )).firstWhere((w) => w.decoration is BoxDecoration);
-        final marker = tester.widgetList<AnimatedContainer>(find.descendant(
+        final containers = tester.widgetList<AnimatedContainer>(find.descendant(
           of: find.byType(CalendarDate),
           matching: find.byType(AnimatedContainer),
-        )).single;
-        expect((pill.decoration! as BoxDecoration).color, selected ? cs.primary : cs.surfaceContainerLow);
-        expect((marker.decoration! as BoxDecoration).color, selected ? cs.onPrimary : cs.primary);
-        expect(tester.getSize(find.byWidget(marker)).width, 4);
+        )).toList();
+        expect((containers.first.decoration! as BoxDecoration).color, selected ? cs.primary : cs.surfaceContainerLow);
+        expect((containers.last.decoration! as BoxDecoration).color, selected ? cs.onPrimary : cs.primary);
+        expect(tester.getSize(find.byWidget(containers.last)).width, 4);
         expect(tester.widget<Text>(digit).style!.color, selected ? cs.onPrimary : cs.onSurface);
         expect(find.bySemanticsLabel('Сегодня, ${longDate(date)}'), findsOneWidget);
       }
@@ -834,60 +831,81 @@ void main() {
     expect(fills[3], isNot(fills[2]));
   });
 
-  testWidgets('свайп недели и смена ширины сохраняют выбранный день', (
-    tester,
-  ) async {
-    final controller = ScheduleController();
-    await screen(tester, SchedulePage(controller: controller), scroll: false);
-    final distant = DateTime(2031, 3, 5);
-    controller.jumpTo(distant);
-    await tester.pumpAndSettle();
-    final strip = find.byKey(const ValueKey('schedule-week-strip'));
-    await tester.drag(find.descendant(of: strip, matching: find.byType(PageView)), const Offset(-320, 0));
-    await tester.pumpAndSettle();
-    expect(controller.selected, addDays(distant, 7));
-    await tester.tap(find.byTooltip('Ещё'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Показать неделю'));
-    await tester.pumpAndSettle();
-    final grid = find.byKey(const ValueKey('weekly-agenda'));
-    expect(grid, findsOneWidget);
-    expect(
-      find.ancestor(of: grid, matching: find.byType(JournalGroupRow)),
-      findsNothing,
-      reason: 'Cards belong to individual lessons, not the week viewport.',
-    );
-    final vertical = tester.widget<SingleChildScrollView>(grid);
-    expect(vertical.scrollDirection, Axis.vertical);
-    expect(vertical.controller!.position.maxScrollExtent, greaterThan(0));
-    await tester.drag(grid, const Offset(0, -180));
-    await tester.pumpAndSettle();
-    expect(vertical.controller!.offset, greaterThan(0));
-    tester.view.physicalSize = const Size(900, 812);
-    await tester.pumpAndSettle();
-    expect(find.byType(WeekView), findsOneWidget);
-    await tester.tap(find.byTooltip('Следующая неделя'));
-    await tester.pumpAndSettle();
-    tester.view.physicalSize = const Size(360, 812);
-    await tester.pumpAndSettle();
-    expect(find.byType(WeekView), findsOneWidget);
-    await tester.tap(find.byTooltip('Ещё'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Показать день'));
-    await tester.pumpAndSettle();
-    final selected = addDays(distant, 14);
-    expect(controller.selected, selected);
-    final dateChip = find
-        .descendant(
-          of: strip,
-          matching: find.text('${selected.day}'),
-        )
-        .hitTestable();
-    expect(dateChip, findsOneWidget);
-    expect(find.text(longDate(selected)), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-    controller.dispose();
-  });
+  for (final mode in [TransparencyMode.off, TransparencyMode.expressive]) {
+    testWidgets('свайп недели и смена ширины сохраняют выбранный день · ${mode.name}', (
+      tester,
+    ) async {
+      final controller = ScheduleController();
+      await screen(
+        tester,
+        CoreChromeScope(
+          topMode: mode,
+          bottomMode: TransparencyMode.off,
+          bottomInset: 0,
+          child: SchedulePage(controller: controller),
+        ),
+        scroll: false,
+      );
+      final strip = find.byKey(const ValueKey('schedule-week-strip'));
+      final dayPages = find.byKey(const ValueKey('schedule-day-pages'));
+      final distant = DateTime(2031, 3, 5);
+      controller.jumpTo(distant);
+      await tester.pumpAndSettle();
+      expect(dayPages.hitTestable(), findsOneWidget);
+      expect(strip.hitTestable(), findsOneWidget);
+      await tester.drag(dayPages, const Offset(-320, 0));
+      await tester.pumpAndSettle();
+      expect(controller.selected, addDays(distant, 1));
+      expect(strip.hitTestable(), findsOneWidget);
+      await tester.drag(dayPages, const Offset(320, 0));
+      await tester.pumpAndSettle();
+      expect(controller.selected, distant);
+      await tester.drag(strip.hitTestable(), const Offset(-320, 0));
+      await tester.pumpAndSettle();
+      expect(controller.selected, addDays(distant, 7));
+      await tester.tap(find.byTooltip('Ещё'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Показать неделю'));
+      await tester.pumpAndSettle();
+      final grid = find.byKey(const ValueKey('weekly-agenda'));
+      expect(grid, findsOneWidget);
+      expect(
+        find.ancestor(of: grid, matching: find.byType(JournalGroupRow)),
+        findsNothing,
+        reason: 'Cards belong to individual lessons, not the week viewport.',
+      );
+      final vertical = tester.widget<SingleChildScrollView>(grid);
+      expect(vertical.scrollDirection, Axis.vertical);
+      expect(vertical.controller!.position.maxScrollExtent, greaterThan(0));
+      await tester.drag(grid, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      expect(vertical.controller!.offset, greaterThan(0));
+      tester.view.physicalSize = const Size(900, 812);
+      await tester.pumpAndSettle();
+      expect(find.byType(WeekView), findsOneWidget);
+      await tester.tap(find.byTooltip('Следующая неделя'));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(360, 812);
+      await tester.pumpAndSettle();
+      expect(find.byType(WeekView), findsOneWidget);
+      await tester.tap(find.byTooltip('Ещё'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Показать день'));
+      await tester.pumpAndSettle();
+      final selected = addDays(distant, 14);
+      expect(controller.selected, selected);
+      final dateChip = find
+          .descendant(
+            of: strip,
+            matching: find.text('${selected.day}'),
+          )
+          .hitTestable();
+      expect(dateChip, findsOneWidget);
+      expect(find.text(longDate(selected)), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    });
+  }
 
   testWidgets('в узкой неделе сразу виден выбранный выходной без ручной прокрутки', (tester) async {
     final sunday = DateTime(2031, 3, 9);

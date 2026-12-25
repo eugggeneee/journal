@@ -7,7 +7,6 @@ import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
-import '../kit/animation/overlay_motion.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -21,6 +20,7 @@ import 'calendar_grid.dart';
 import 'day_actions.dart';
 import 'marks.dart';
 import 'day_view.dart';
+import 'schedule_action_deck.dart';
 import 'schedule_date_heading.dart';
 import 'week_view.dart';
 import 'teacher_schedule_page.dart';
@@ -74,11 +74,21 @@ class SchedulePage extends StatefulWidget {
   State<SchedulePage> createState() => _SchedulePageState();
 }
 
+/// PageView can be mounted anew after week mode or a layout change. Its first
+/// position must be the current selected date, not the app-launch date.
+class _SelectedPageController extends PageController {
+  _SelectedPageController(this._readInitial) : super(keepPage: false);
+
+  final int Function() _readInitial;
+
+  @override
+  int get initialPage => _readInitial();
+}
+
 class _SchedulePageState extends State<SchedulePage>
     with WidgetsBindingObserver {
   static final _first = DateTime(2020);
   static final _last = DateTime(2100);
-  int get _back => dayDiff(_base, _first);
   int get _total => dayDiff(_last, _first) + 1;
   int _refresh = 0;
   Timer? _midnight;
@@ -89,14 +99,12 @@ class _SchedulePageState extends State<SchedulePage>
   int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
 
   late DateTime _base = studyDay();
-  late final PageController _pc = PageController(
-    keepPage: false,
-    initialPage: _back,
+  late final PageController _pc = _SelectedPageController(
+    () => _indexOf(_selected),
   );
   final _stripKey = GlobalKey(debugLabel: 'schedule-week-strip');
-  late final _strip = PageController(
-    keepPage: false,
-    initialPage: _weekIndex(_back),
+  late final _strip = _SelectedPageController(
+    () => _weekIndex(_indexOf(_selected)),
   );
   late DateTime _selected = _base;
 
@@ -154,12 +162,15 @@ class _SchedulePageState extends State<SchedulePage>
 
   /// После возврата к одному дню страница и лента дат снова ставятся на выбранный день.
   void _restoreDayPage() {
+    _requestedPage = null;
+    final trip = ++_pageTrip;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || trip != _pageTrip || _wasWeek) return;
       final i = _indexOf(_selected);
-      _requestedPage = null;
-      ++_pageTrip;
-      if (_pc.hasClients) _pc.jumpToPage(i);
+      // The new controller position already starts at the selected date.
+      // Keep this fallback for a retained scroll position, but never cancel
+      // a more recent date tap or finger gesture.
+      if (_pc.hasClients && _pc.page?.round() != i) _pc.jumpToPage(i);
       _centerStrip(i);
     });
   }
@@ -272,17 +283,20 @@ class _SchedulePageState extends State<SchedulePage>
       _strip.jumpToPage(week);
   }
 
-  Widget _menu({required bool compact}) {
+  bool _actionDeckOpen = false;
+
+  Future<void> _openActionDeck(BuildContext source) async {
+    if (_actionDeckOpen) return;
     final store = StoreScope.of(context);
     final date = _selected;
+    final group = store.settings.group;
     final slots =
-        store.cachedSchedule(store.settings.group, date)?.slots ??
-        const <LessonSlot>[];
+        store.cachedSchedule(group, date)?.slots ?? const <LessonSlot>[];
     final mark = store.markFor(date, 0);
     final allAbsent =
         slots.isNotEmpty &&
         slots.every((s) => store.absenceFor(date, s.number) != null);
-    final options = <(String, IconData, String, VoidCallback)>[
+    final options = <ScheduleDeckOption>[
       if (!sameDay(date, studyDay()))
         ('Сегодня', Icons.today_rounded, 'Переход', () => _jumpTo(studyDay())),
       (
@@ -337,49 +351,37 @@ class _SchedulePageState extends State<SchedulePage>
         () => openGroupPicker(context),
       ),
     ];
-    return PopupMenuButton<int>(
+    final navigator = Navigator.of(source, rootNavigator: true);
+    final route = scheduleActionDeckRoute(source, options, date: date);
+    _actionDeckOpen = true;
+    var pushed = false;
+    try {
+      final result = navigator.push(route);
+      pushed = true;
+      final selected = await result;
+      // Dispatch as soon as the route pops, not after its exit animation.
+      // A linked date change or external group switch invalidates the snapshot.
+      if (mounted &&
+          selected != null &&
+          identical(store, StoreScope.of(context)) &&
+          store.settings.group == group &&
+          sameDay(_selected, date)) {
+        options[selected].$4();
+      }
+    } finally {
+      if (pushed) await route.completed;
+      _actionDeckOpen = false;
+    }
+  }
+
+  Widget _menu({required bool compact}) => Builder(
+    builder: (source) => IconButton(
       tooltip: 'Ещё',
-      popUpAnimationStyle: OverlayMotion.popup(context),
-      clipBehavior: Clip.antiAlias,
-      position: PopupMenuPosition.under,
       padding: compact ? JournalInsets.zero : const JournalInsets.all(8),
       icon: CookieIcon(icon: Icons.more_vert_rounded, size: compact ? 36 : 44),
-      onSelected: (i) => options[i].$4(),
-      itemBuilder: (context) => [
-        for (var i = 0; i < options.length; i++) ...[
-          if (options[i].$3 != 'Переход' &&
-              (i == 0 || options[i].$3 != options[i - 1].$3))
-            PopupMenuItem<int>(
-              enabled: false,
-              height: 32,
-              padding: const JournalInsets.symmetric(
-                horizontal: 12,
-                vertical: 4,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  options[i].$3,
-                  style: context.tt.labelMedium?.copyWith(
-                    color: context.cs.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          PopupMenuItem<int>(
-            value: i,
-            height: 52,
-            padding: const JournalInsets.symmetric(vertical: 2),
-            child: JournalMenuRow(
-              label: options[i].$1,
-              icon: options[i].$2,
-              prominent: options[i].$2 == Icons.refresh_rounded,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
+      onPressed: () => _openActionDeck(source),
+    ),
+  );
 
   Widget _teacherAction({required bool label, required bool compact}) {
     const key = ValueKey('open-teacher-schedule');
@@ -574,6 +576,7 @@ class _SchedulePageState extends State<SchedulePage>
         NotificationListener<ScrollStartNotification>(
           onNotification: _takeOverDaySwipe,
           child: PageView.builder(
+            key: const ValueKey('schedule-day-pages'),
             controller: _pc,
             itemCount: _total,
             onPageChanged: (i) {

@@ -760,28 +760,14 @@ class _BrandBell extends StatefulWidget {
 
 class _BrandBellState extends State<_BrandBell>
     with SingleTickerProviderStateMixin {
-  late final _swing = AnimationController.unbounded(vsync: this);
+  late final _swing = AnimationController(vsync: this);
 
   void _ring() {
     if (!widget.active) return;
     Haptics.selection();
     if (context.reduceMotion || Motion.off) return;
-    final calm = Motion.level == 1;
-    final impulse = calm ? 1.1 : 2.8;
-    final velocity = (_swing.velocity + impulse).clamp(-3.2, 3.2);
-    _swing.animateWith(
-      ScrollSpringSimulation(
-        SpringDescription.withDampingRatio(
-          mass: 1,
-          stiffness: calm ? 240 : 190,
-          ratio: calm ? .72 : .34,
-        ),
-        _swing.value,
-        0,
-        velocity,
-        tolerance: const Tolerance(distance: .0003, velocity: .003),
-      ),
-    );
+    _swing.duration = Motion.ms(850);
+    _swing.forward(from: 0);
   }
 
   @override
@@ -817,8 +803,9 @@ class _BrandBellState extends State<_BrandBell>
         child: AnimatedBuilder(
           animation: _swing,
           builder: (_, child) {
+            final t = _swing.value;
             return Transform.rotate(
-              angle: _swing.value.clamp(-.22, .22),
+              angle: .16 * math.sin(t * math.pi * 6) * (1 - t),
               child: child,
             );
           },

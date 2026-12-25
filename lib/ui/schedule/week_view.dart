@@ -465,7 +465,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                             AnimatedRotation(
                               turns: open ? .5 : 0,
                               duration: context.motion(Motion.short),
-                              curve: Motion.fastSpatial,
+                              curve: Motion.standard,
                               child: Icon(
                                 Icons.expand_more_rounded,
                                 color: cs.onSurfaceVariant,

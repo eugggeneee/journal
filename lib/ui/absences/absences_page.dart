@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -373,41 +375,58 @@ Widget _subjectCard(
     animate: fresh,
     child: Padding(
       padding: const JournalInsets.fromLTRB(16, 12, 12, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: context.tt.titleMedium?.copyWith(
-                    fontWeight: JournalType.emphasis,
-                  ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          final info = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: context.tt.titleMedium?.copyWith(
+                  fontWeight: JournalType.emphasis,
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  last == null
-                      ? absencesText(records)
-                      : '${absencesText(records)} · последний ${shortDate(last)}',
-                  style: context.tt.bodySmall?.copyWith(
-                    color: context.cs.onSurfaceVariant,
-                  ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                last == null
+                    ? absencesText(records)
+                    : '${absencesText(records)} · последний ${shortDate(last)}',
+                style: context.tt.bodySmall?.copyWith(
+                  color: context.cs.onSurfaceVariant,
                 ),
-                const SizedBox(height: 9),
-                _AnimatedBar(value: share, color: context.cs.primary),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          ValuePill(
+              ),
+              const SizedBox(height: 9),
+              _AnimatedBar(value: share, color: context.cs.primary),
+            ],
+          );
+          final total = ValuePill(
+            key: ValueKey('absence-subject-total-$name'),
             tone: neutralTone(context),
             child: AnimatedNumber(
               value: hours.toDouble(),
               format: (v) => '${v.round()} ч',
             ),
-          ),
-        ],
+          );
+          // Use the same typography-aware breakpoint as the grades subject
+          // card. At 200% a value must not squeeze a subject into letters.
+          return box.maxWidth / scale < 250
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    info,
+                    const SizedBox(height: JournalLayout.itemGap),
+                    total,
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: JournalLayout.titleGap),
+                    total,
+                  ],
+                );
+        },
       ),
     ),
   ),
@@ -529,33 +548,43 @@ class _SplitBar extends StatelessWidget {
             return TweenAnimationBuilder<double>(
               tween: Tween<double>(end: share),
               duration: context.motion(Motion.long),
-              curve: Motion.fastEffects,
+              curve: Motion.standard,
               builder: (context, v, _) {
-                final inner = v > 0.001 && v < 0.999;
+                final filled = total == 0 ? 0.0 : box.maxWidth * v.clamp(0, 1);
+                final gap = math.min(
+                  3.0,
+                  math.min(filled, box.maxWidth - filled),
+                );
                 return Stack(
+                  key: const ValueKey('absence-split-contour'),
                   children: [
                     Positioned.fill(
                       child: ColoredBox(
-                        color: total == 0 ? emptyColor : exColor,
+                        color: total == 0 ? emptyColor : gapColor,
                       ),
                     ),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: box.maxWidth * v,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
+                    if (total > 0) ...[
+                      PositionedDirectional(
+                        start: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: filled - gap,
+                        child: ColoredBox(
+                          key: const ValueKey('absence-split-unexcused'),
                           color: unexColor,
-                          border: Border(
-                            right: BorderSide(
-                              color: gapColor,
-                              width: inner ? 3 : 0,
-                            ),
-                          ),
                         ),
                       ),
-                    ),
+                      PositionedDirectional(
+                        start: filled,
+                        top: 0,
+                        bottom: 0,
+                        width: box.maxWidth - filled,
+                        child: ColoredBox(
+                          key: const ValueKey('absence-split-excused'),
+                          color: exColor,
+                        ),
+                      ),
+                    ],
                   ],
                 );
               },
@@ -577,7 +606,7 @@ class _AnimatedBar extends StatelessWidget {
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween<double>(end: value.clamp(0.0, 1.0).toDouble()),
     duration: context.motion(Motion.long),
-    curve: Motion.defaultEffects,
+    curve: Motion.effects,
     builder: (context, v, _) => Bar(value: v, color: color),
   );
 }
@@ -632,6 +661,18 @@ Widget _absenceTile(
     if (a.note.isNotEmpty) a.note,
   ].join(' · ');
   final status = a.excused ? 'По уважительной' : 'Без уважительной';
+  final accent = absenceAccent(context, excused: a.excused);
+  double contrast(Color background) {
+    final a = accent.computeLuminance() + .05;
+    final b = background.computeLuminance() + .05;
+    return math.max(a, b) / math.min(a, b);
+  }
+
+  final statusInk =
+      contrast(journalGroupRow(cs)) >= 4.5 &&
+          contrast(cs.surfaceContainerLow) >= 4.5
+      ? accent
+      : cs.onSurfaceVariant;
   return SegmentCard(
     key: key,
     index: index,
@@ -708,9 +749,7 @@ Widget _absenceTile(
                   const SizedBox(height: 4),
                   Text(
                     status,
-                    style: context.tt.labelMedium?.copyWith(
-                      color: absenceAccent(context, excused: a.excused),
-                    ),
+                    style: context.tt.labelMedium?.copyWith(color: statusInk),
                   ),
                 ],
               ),

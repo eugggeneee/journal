@@ -3,7 +3,6 @@ import 'package:journal/core/dates.dart';
 import 'package:journal/core/palette.dart';
 import 'package:journal/ui/kit/inputs/calendar_picker.dart';
 import 'package:journal/ui/kit/sheets/sheet.dart';
-import 'package:journal/ui/settings/bells_page.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -140,32 +139,6 @@ void main() {
         },
       );
     }
-
-    testWidgets('time picker respects 24h and reduced-motion: $brightness', (
-      tester,
-    ) async {
-      int? result;
-      await _open(
-        tester,
-        brightness: brightness,
-        size: const Size(390, 844),
-        action: (context) async {
-          result = await pickMinutes(
-            context,
-            14 * 60 + 35,
-            help: 'Начало пары',
-          );
-        },
-      );
-      final picker = find.byType(TimePickerDialog);
-      final element = tester.element(picker);
-      expect(MediaQuery.of(element).alwaysUse24HourFormat, isTrue);
-      expect(ModalRoute.of(element)!.transitionDuration, Duration.zero);
-      await tester.tap(find.text('Готово'));
-      await tester.pumpAndSettle();
-      expect(result, 14 * 60 + 35);
-      expect(tester.takeException(), isNull);
-    });
 
     testWidgets('today preserves the original functional ring: $brightness', (
       tester,

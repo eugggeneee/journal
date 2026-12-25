@@ -238,6 +238,31 @@ void main() {
     );
   }
 
+  testWidgets(
+    'Сгиб: текущая пара сохраняет ту же окраску и рисунок после сворачивания',
+    (t) async {
+      await mount(t);
+      Decoration? header(int n) => t
+          .widget<Ink>(
+            find.ancestor(of: row(n), matching: find.byType(Ink)).first,
+          )
+          .decoration;
+      final unfolded = header(2);
+      expect(unfolded, isNotNull);
+      await t.tap(row(2));
+      await t.pumpAndSettle();
+      expect(act(2), findsNothing);
+      expect(header(2), equals(unfolded));
+      expect(header(3), isNot(equals(unfolded)));
+      final fill = t
+          .widget<Material>(
+            find.descendant(of: item(2), matching: find.byType(Material)).first,
+          )
+          .color;
+      expect(fill, Theme.of(t.element(row(2))).colorScheme.primary);
+    },
+  );
+
   testWidgets('Сгиб: Reduce Motion мгновенно и не оставляет скрытых строк', (
     t,
   ) async {

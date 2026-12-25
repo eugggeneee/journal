@@ -5,7 +5,6 @@ import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../app/scope.dart';
 import '../kit/animation/reveal.dart';
-import '../kit/animation/overlay_motion.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/record_list.dart';
 import '../kit/components/shapes.dart';
@@ -130,10 +129,6 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                             if (subjects.isNotEmpty)
                               PopupMenuButton<String>(
                                 tooltip: 'Фильтр по предмету',
-                                popUpAnimationStyle: OverlayMotion.popup(
-                                  context,
-                                ),
-                                clipBehavior: Clip.antiAlias,
                                 initialValue: _subject ?? '',
                                 onSelected: (subject) => setState(
                                   () => _subject = subject.isEmpty
@@ -141,16 +136,18 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                       : subject,
                                 ),
                                 itemBuilder: (_) => [
-                                  for (final s in ['', ...subjects])
+                                  for (final subject in ['', ...subjects])
                                     PopupMenuItem<String>(
-                                      value: s,
+                                      value: subject,
                                       height: 52,
                                       padding: const JournalInsets.symmetric(
                                         vertical: 2,
                                       ),
                                       child: JournalMenuRow(
-                                        label: s.isEmpty ? 'Все предметы' : s,
-                                        selected: s == (_subject ?? ''),
+                                        label: subject.isEmpty
+                                            ? 'Все предметы'
+                                            : subject,
+                                        selected: subject == (_subject ?? ''),
                                         reserveCheck: true,
                                       ),
                                     ),

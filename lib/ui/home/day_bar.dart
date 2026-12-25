@@ -62,7 +62,7 @@ class DayBar extends StatelessWidget {
       _ when minute >= end => 'День завершён',
       _ => '${fmtMin(parts.first.start)}–${fmtMin(end)}',
     };
-    final duration = context.motion(Motion.medium);
+    final duration = context.motion(Motion.ms(320));
     final pauseTone = tertiaryTone(context.cs);
     final fillTone = _safeFill(bg, fg);
     return Semantics(
@@ -324,10 +324,8 @@ List<double> _focusedWidths(
     );
   }
   final touch = parts.indexWhere((p) => p.widgetKey == pressed);
-  if (touch >= 0) {
-    // Expand 115% of the current unpressed width, without sacrificing donors' floors.
-    expand(touch, w[touch] * .15, protected: active);
-  }
+  if (touch >= 0)
+    expand(touch, math.min(10.0, boxes[touch].$2 * .10), protected: active);
   return w;
 }
 
@@ -376,14 +374,13 @@ class _SpringRow extends StatefulWidget {
 }
 
 class _SpringRowState extends State<_SpringRow>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
   late List<double> _widths;
   late List<double> _minimum;
   List<SpringSimulation> _springs = const [];
   double _t = 0;
   bool _enabled = false;
-  int _level = Motion.level;
   static final _jelly = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 325,
@@ -398,7 +395,6 @@ class _SpringRowState extends State<_SpringRow>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _minimum = [
       for (var i = 0; i < widget.parts.length; i++)
         _minimumWidth(widget.parts[i], widget.base[i].$2),
@@ -413,24 +409,15 @@ class _SpringRowState extends State<_SpringRow>
     _widths = widget.widths;
   }
 
-  void _syncEnabled() {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _enabled =
         !context.reduceMotion &&
         TickerMode.valuesOf(context).enabled &&
         TabWorkMode.activeOf(context) &&
         (ModalRoute.isCurrentOf(context) ?? true);
     if (!_enabled) _snap();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncEnabled();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _ticker.isActive) setState(_snap);
   }
 
   bool get _inView {
@@ -449,9 +436,6 @@ class _SpringRowState extends State<_SpringRow>
   @override
   void didUpdateWidget(_SpringRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncEnabled();
-    final changedLevel = _level != Motion.level;
-    _level = Motion.level;
     if (!listEquals(oldWidget.base, widget.base) ||
         !listEquals(
           [for (final p in oldWidget.parts) p.widgetKey],
@@ -464,9 +448,7 @@ class _SpringRowState extends State<_SpringRow>
       _snap();
       return;
     }
-    if (listEquals(oldWidget.widths, widget.widths) &&
-        !(changedLevel && _ticker.isActive))
-      return;
+    if (listEquals(oldWidget.widths, widget.widths)) return;
     if (!_enabled || !_inView) {
       _snap();
       return;
@@ -474,9 +456,7 @@ class _SpringRowState extends State<_SpringRow>
     final spring = Motion.level == 1 ? _calm : _jelly;
     final velocities = [
       for (var i = 0; i < _widths.length; i++)
-        _springs.isEmpty || (changedLevel && Motion.level == 1)
-            ? 0.0
-            : _springs[i].dx(_t),
+        _springs.isEmpty ? 0.0 : _springs[i].dx(_t),
     ];
     if (_ticker.isActive) _ticker.stop();
     _springs = [
@@ -506,7 +486,6 @@ class _SpringRowState extends State<_SpringRow>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
     super.dispose();
   }
@@ -703,46 +682,6 @@ class _DaySegment extends StatelessWidget {
         ? '${part.pause}, ${fmtMin(part.start)}–${fmtMin(part.end)}, ${part.duration} мин'
         : '${slot.number}-я пара, ${slot.subjects.join(' / ')}, ${fmtMin(part.start)}'
               '${insetPause == null ? '' : ', ${insetPause.label.toLowerCase()} внутри пары, ${fmtMin(insetPause.start)}–${fmtMin(insetPause.end)}'}';
-    Widget visual(_Frame frame, Widget? child) => CustomPaint(
-      painter: _SegmentPainter(
-        frame: frame,
-        pause: pause,
-        first: first,
-        last: last,
-        expansion: expansion,
-        bg: bg,
-        fg: fg,
-        pauseTone: pauseTone,
-        fillTone: fillTone,
-        inset: insetPause == null
-            ? null
-            : (
-                (insetPause.start - part.start) / part.duration,
-                (insetPause.end - part.start) / part.duration,
-              ),
-      ),
-      child: child,
-    );
-    final numeral = SizedBox.expand(
-      child: pause
-          ? null
-          : Center(
-              child: SizedBox(
-                height: 20,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${slot.number}',
-                    maxLines: 1,
-                    style: context.tt.labelLarge?.copyWith(
-                      color: fg,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-    );
     return Semantics(
       label:
           '$label${insetActive
@@ -761,15 +700,53 @@ class _DaySegment extends StatelessWidget {
         children: [
           Positioned.fill(
             key: ValueKey('home-day-visual-${part.widgetKey.value}'),
-            child: duration == Duration.zero
-                ? visual(target, numeral)
-                : TweenAnimationBuilder<_Frame>(
-                    tween: _FrameTween(end: target),
-                    duration: duration,
-                    curve: Motion.effects,
-                    builder: (_, frame, child) => visual(frame, child),
-                    child: numeral,
+            child: TweenAnimationBuilder<_Frame>(
+              tween: _FrameTween(end: target),
+              duration: duration,
+              curve: Curves.easeInOutCubic,
+              builder: (context, frame, child) {
+                return CustomPaint(
+                  painter: _SegmentPainter(
+                    frame: frame,
+                    pause: pause,
+                    first: first,
+                    last: last,
+                    expansion: expansion,
+                    bg: bg,
+                    fg: fg,
+                    pauseTone: pauseTone,
+                    fillTone: fillTone,
+                    inset: insetPause == null
+                        ? null
+                        : (
+                            (insetPause.start - part.start) / part.duration,
+                            (insetPause.end - part.start) / part.duration,
+                          ),
                   ),
+                  child: child,
+                );
+              },
+              child: SizedBox.expand(
+                child: pause
+                    ? null
+                    : Center(
+                        child: SizedBox(
+                          height: 20,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${slot.number}',
+                              maxLines: 1,
+                              style: context.tt.labelLarge?.copyWith(
+                                color: fg,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
           ),
           if (!pause)
             Positioned.fill(
@@ -870,7 +847,7 @@ class _SegmentPainter extends CustomPainter {
     Radius radius(double a, double b) => Radius.circular(
       math.min(
         size.width / 2,
-        lerpDouble(lerpDouble(a, b, f)!, 16, frame.press)!,
+        lerpDouble(lerpDouble(a, b, f)!, 6, frame.press)!,
       ),
     );
     final shape = RRect.fromRectAndCorners(

@@ -9,6 +9,7 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/app/shell.dart';
 import 'package:journal/ui/app/widget_sync.dart';
+import 'package:journal/ui/kit/components/matte_chrome.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
 import 'package:journal/ui/schedule/week_view.dart';
@@ -44,6 +45,37 @@ class _Repo extends ScheduleRepo {
 }
 
 void main() {
+  testWidgets(
+    'Shell clears both matte bars for the keyboard and restores them on dismiss',
+    (t) async {
+      final h = await _Harness.mount(t, 'grades');
+      final bar = find.ancestor(
+        of: find.byType(NavigationBar),
+        matching: find.byType(MatteChrome),
+      );
+      CoreChromeScope chrome() =>
+          t.widget<CoreChromeScope>(find.byType(CoreChromeScope));
+      BackdropFilter filter() => t.widget<BackdropFilter>(
+        find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+      );
+      expect(chrome().topMode, TransparencyMode.soft);
+      expect(chrome().bottomMode, TransparencyMode.soft);
+      expect(filter().enabled, isTrue);
+      t.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await t.pumpAndSettle();
+      expect(chrome().topMode, TransparencyMode.off);
+      expect(chrome().bottomMode, TransparencyMode.off);
+      expect(chrome().bottomInset, 0);
+      expect(filter().enabled, isFalse);
+      t.view.viewInsets = const FakeViewPadding();
+      await t.pumpAndSettle();
+      expect(chrome().topMode, TransparencyMode.soft);
+      expect(chrome().bottomMode, TransparencyMode.soft);
+      expect(filter().enabled, isTrue);
+      await h.finish();
+    },
+  );
+
   testWidgets(
     'seven Widget roots open actual destinations; absolute day/week survive cold start',
     (t) async {

@@ -401,7 +401,7 @@ class IconBox extends StatelessWidget {
 }
 
 /// Одна геометрия для равноправных действий и показателей внутри группы.
-class GroupTile extends StatefulWidget {
+class GroupTile extends StatelessWidget {
   const GroupTile({
     super.key,
     required this.index,
@@ -409,87 +409,31 @@ class GroupTile extends StatefulWidget {
     required this.color,
     required this.child,
     required this.onTap,
-    this.onHighlightChanged,
-    this.pressedAmount,
   });
   final int index, count;
   final Color color;
   final Widget child;
   final VoidCallback onTap;
-  final ValueChanged<bool>? onHighlightChanged;
-  final double? pressedAmount;
-
-  @override
-  State<GroupTile> createState() => _GroupTileState();
-}
-
-class _GroupTileState extends State<GroupTile>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _press =
-      AnimationController.unbounded(vsync: this)..addListener(() {
-        if (mounted) setState(() {});
-      });
-  bool _held = false;
-
-  bool get _visible =>
-      TickerMode.valuesOf(context).enabled &&
-      TabWorkMode.activeOf(context) &&
-      (ModalRoute.isCurrentOf(context) ?? true);
-
-  void _highlight(bool pressed) {
-    _held = pressed;
-    widget.onHighlightChanged?.call(pressed);
-    if (widget.pressedAmount != null) return;
-    if (context.reduceMotion || !_visible) {
-      _press.stop();
-      _press.value = pressed ? 1 : 0;
-    } else {
-      Motion.springTo(_press, pressed ? 1 : 0);
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_visible) _held = false;
-    if (context.reduceMotion || !_visible) {
-      _press.stop();
-      _press.value = _held ? 1 : 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _press.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) => Material(
-    color: widget.color,
+    color: color,
     clipBehavior: Clip.antiAlias,
-    borderRadius: BorderRadius.lerp(
-      BorderRadius.horizontal(
-        left: Radius.circular(
-          widget.index == 0
-              ? JournalLayout.panelRadius
-              : JournalLayout.joinedRadius,
-        ),
-        right: Radius.circular(
-          widget.index == widget.count - 1
-              ? JournalLayout.panelRadius
-              : JournalLayout.joinedRadius,
-        ),
+    borderRadius: BorderRadius.horizontal(
+      left: Radius.circular(
+        index == 0 ? JournalLayout.panelRadius : JournalLayout.joinedRadius,
       ),
-      BorderRadius.circular(16),
-      (widget.pressedAmount ?? _press.value).clamp(0.0, 1.0).toDouble(),
-    )!,
+      right: Radius.circular(
+        index == count - 1
+            ? JournalLayout.panelRadius
+            : JournalLayout.joinedRadius,
+      ),
+    ),
     child: InkWell(
-      onTap: widget.onTap,
-      onHighlightChanged: _highlight,
+      onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: JournalLayout.touchTarget),
-        child: widget.child,
+        child: child,
       ),
     ),
   );

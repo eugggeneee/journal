@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -12,7 +10,6 @@ import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../schedule/marks.dart';
 import 'hero_surface.dart';
-import 'home_fold_motion.dart';
 import 'hero_reading.dart';
 import 'day_metrics.dart';
 
@@ -82,220 +79,188 @@ class HomeRestHero extends StatelessWidget {
               !dateOnly(a.date).isAfter(date),
         )
         .fold(0, (total, a) => total + a.hours);
-    final expandedMetrics = metrics?.call(tone, false);
-    final compactMetrics = metrics?.call(tone, false);
-    return HomeFoldMotion(
-      folded: folded,
-      builder: (open) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          HeroSurface(
-            revision: (date, reason, note, showNote),
-            tone: tone,
-            expansion: open,
-            compactSpacing: true,
-            header: header,
-            footer: expandedMetrics,
-            footerExpansion: open,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                LayoutBuilder(
-                  builder: (context, box) {
-                    final compactWidth =
-                        box.maxWidth <
-                        MediaQuery.textScalerOf(context).scale(240);
-                    final badge = HomePhaseBadge(
-                      tone: tone,
-                      shape: reason == null
-                          ? JournalShape.clover
-                          : JournalShape.softCookie,
-                      child: Icon(
-                        reason == null
-                            ? Icons.wb_sunny_outlined
-                            : Icons.event_outlined,
-                        color: tone.bg,
-                        size: 24,
-                      ),
-                    );
-                    final title = Semantics(
-                      header: true,
-                      child: Text(
-                        reason == null ? 'Выходной' : 'Возможно, выходной',
-                        style: tt.headlineMedium?.copyWith(
-                          color: tone.fg,
-                          height: 1.1,
-                          fontWeight: JournalType.heading,
-                        ),
-                      ),
-                    );
-                    final caption = Text(
-                      _caption,
-                      style: tt.labelLarge?.copyWith(color: tone.fg),
-                    );
-                    final control = IconButton(
-                      tooltip: folded
-                          ? 'Развернуть карточку'
-                          : 'Свернуть карточку',
-                      style: IconButton.styleFrom(
-                        backgroundColor: tone.fg.withValues(alpha: .09),
-                        foregroundColor: tone.fg,
-                      ),
-                      icon: Transform.rotate(
-                        angle: (1 - open) * math.pi,
-                        child: const Icon(
-                          Icons.keyboard_double_arrow_up_rounded,
-                        ),
-                      ),
-                      onPressed: () {
-                        Haptics.selection();
-                        store.setDayCardFolded(!folded);
-                      },
-                    );
-                    if (compactWidth) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(children: [badge, const Spacer(), control]),
-                          const SizedBox(height: JournalLayout.space2),
-                          caption,
-                          const SizedBox(height: JournalLayout.space1),
-                          title,
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        badge,
-                        const SizedBox(width: JournalLayout.space3),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              caption,
-                              const SizedBox(height: JournalLayout.space1),
-                              title,
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: JournalLayout.space2),
-                        control,
-                      ],
-                    );
-                  },
-                ),
-                HomeReveal(
-                  amount: open,
-                  opacity: homeExpandedOpacity(open),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: JournalLayout.space3),
-                      HomeHeroReading(
-                        key: const ValueKey('home-rest-reading'),
-                        tone: tone,
-                        motif: reason == null
-                            ? HomeHeroMotif.sun
-                            : HomeHeroMotif.horizon,
-                        caption: reason == null
-                            ? 'Занятий сегодня нет.'
-                            : showNote && note != null
-                            ? note!
-                            : reason == RestReason.possible
-                            ? 'После 16:00 по Минску проверьте расписание ещё раз.'
-                            : 'Если колледж опубликует пары, они появятся здесь после обновления.',
-                      ),
-                      if (reason == null && showNote && note != null)
-                        Text(
-                          note!,
-                          style: tt.bodySmall?.copyWith(color: tone.fg),
-                        ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: JournalLayout.space2 + 4 * open),
-                _DayNoteAction(
-                  tone: tone,
-                  metricsJoin: metrics != null ? open : 0,
-                  editing: store.markFor(date, 0) != null,
-                  onPressed: () => showRestDayMarkMenu(context, date),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const JournalInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                if (compactMetrics != null)
-                  HomeReveal(
-                    amount: 1 - open,
-                    opacity: homeCompactOpacity(open),
-                    child: Padding(
-                      padding: const JournalInsets.only(top: 12),
-                      child: compactMetrics,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HeroSurface(
+          revision: (date, reason, note, showNote),
+          tone: tone,
+          compact: folded,
+          header: header,
+          footer: !folded ? metrics?.call(tone, false) : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LayoutBuilder(
+                builder: (context, box) {
+                  final compactWidth =
+                      box.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(240);
+                  final badge = HomePhaseBadge(
+                    tone: tone,
+                    shape: reason == null
+                        ? JournalShape.clover
+                        : JournalShape.softCookie,
+                    child: Icon(
+                      reason == null
+                          ? Icons.wb_sunny_outlined
+                          : Icons.event_outlined,
+                      color: tone.bg,
+                      size: 24,
                     ),
-                  ),
-                HomeReveal(
-                  amount: open,
-                  child: Column(
-                    children: [
-                      if (next != null) ...[
-                        const SizedBox(height: 16),
-                        SegmentCard(
-                          index: 0,
-                          count: 1,
-                          appear: false,
-                          onTap: () => openDay(next.date),
-                          child: JournalRow(
-                            leading: IconBox(
-                              icon: Icons.calendar_today_rounded,
-                              tone: neutralTone(context),
-                            ),
-                            title:
-                                'Дальше: ${relativeDay(next.date).toLowerCase()}',
-                            subtitle:
-                                '${shortDate(next.date)} · ${pairsText(next.slots.length)}',
-                            trailing: CookieIcon(
-                              icon: Icons.chevron_right_rounded,
-                              size: 40,
-                              bg: cs.surfaceContainerHigh,
-                              fg: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
+                  );
+                  final title = Semantics(
+                    header: true,
+                    child: Text(
+                      reason == null ? 'Выходной' : 'Возможно, выходной',
+                      style: tt.headlineMedium?.copyWith(
+                        color: tone.fg,
+                        height: 1.1,
+                        fontWeight: JournalType.heading,
+                      ),
+                    ),
+                  );
+                  final caption = Text(
+                    _caption,
+                    style: tt.labelLarge?.copyWith(color: tone.fg),
+                  );
+                  final control = IconButton(
+                    tooltip: folded
+                        ? 'Развернуть карточку'
+                        : 'Свернуть карточку',
+                    style: IconButton.styleFrom(
+                      backgroundColor: tone.fg.withValues(alpha: .09),
+                      foregroundColor: tone.fg,
+                    ),
+                    icon: Icon(
+                      folded
+                          ? Icons.keyboard_double_arrow_down_rounded
+                          : Icons.keyboard_double_arrow_up_rounded,
+                    ),
+                    onPressed: () {
+                      Haptics.selection();
+                      store.setDayCardFolded(!folded);
+                    },
+                  );
+                  if (compactWidth) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(children: [badge, const Spacer(), control]),
+                        const SizedBox(height: JournalLayout.space2),
+                        caption,
+                        const SizedBox(height: JournalLayout.space1),
+                        title,
                       ],
-                      if (pairs != 0 || hours != 0) ...[
-                        const SizedBox(height: 8),
-                        Row(
+                    );
+                  }
+                  return Row(
+                    children: [
+                      badge,
+                      const SizedBox(width: JournalLayout.space3),
+                      Expanded(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: _RecapTile(
-                                label: 'Пары за неделю',
-                                value: '$pairs',
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _RecapTile(
-                                label: 'Пропущено',
-                                value: hours == 0
-                                    ? 'без пропусков'
-                                    : hoursText(hours),
-                              ),
-                            ),
+                            caption,
+                            const SizedBox(height: JournalLayout.space1),
+                            title,
                           ],
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: JournalLayout.space2),
+                      control,
                     ],
+                  );
+                },
+              ),
+              if (!folded) ...[
+                const SizedBox(height: JournalLayout.space3),
+                HomeHeroReading(
+                  key: const ValueKey('home-rest-reading'),
+                  tone: tone,
+                  motif: reason == null
+                      ? HomeHeroMotif.sun
+                      : HomeHeroMotif.horizon,
+                  caption: reason == null
+                      ? 'Занятий сегодня нет.'
+                      : showNote && note != null
+                      ? note!
+                      : reason == RestReason.possible
+                      ? 'После 16:00 по Минску проверьте расписание ещё раз.'
+                      : 'Если колледж опубликует пары, они появятся здесь после обновления.',
+                ),
+                if (reason == null && showNote && note != null)
+                  Text(note!, style: tt.bodySmall?.copyWith(color: tone.fg)),
+              ],
+              SizedBox(
+                height: folded ? JournalLayout.space2 : JournalLayout.space3,
+              ),
+              _DayNoteAction(
+                tone: tone,
+                joinedToMetrics: !folded && metrics != null,
+                editing: store.markFor(date, 0) != null,
+                onPressed: () => showRestDayMarkMenu(context, date),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const JournalInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              if (folded && metrics != null) ...[
+                const SizedBox(height: 12),
+                metrics!(tone, false),
+              ],
+              if (!folded && next != null) ...[
+                const SizedBox(height: 16),
+                SegmentCard(
+                  index: 0,
+                  count: 1,
+                  onTap: () => openDay(next.date),
+                  child: JournalRow(
+                    leading: IconBox(
+                      icon: Icons.calendar_today_rounded,
+                      tone: neutralTone(context),
+                    ),
+                    title: 'Дальше: ${relativeDay(next.date).toLowerCase()}',
+                    subtitle:
+                        '${shortDate(next.date)} · ${pairsText(next.slots.length)}',
+                    trailing: CookieIcon(
+                      icon: Icons.chevron_right_rounded,
+                      size: 40,
+                      bg: cs.surfaceContainerHigh,
+                      fg: cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
-            ),
+              if (!folded && (pairs != 0 || hours != 0)) ...[
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _RecapTile(
+                        label: 'Пары за неделю',
+                        value: '$pairs',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _RecapTile(
+                        label: 'Пропущено',
+                        value: hours == 0 ? 'без пропусков' : hoursText(hours),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -305,13 +270,12 @@ class HomeRestHero extends StatelessWidget {
 class _DayNoteAction extends StatelessWidget {
   const _DayNoteAction({
     required this.tone,
-    required this.metricsJoin,
+    required this.joinedToMetrics,
     required this.editing,
     required this.onPressed,
   });
   final Tone tone;
-  final double metricsJoin;
-  final bool editing;
+  final bool joinedToMetrics, editing;
   final VoidCallback onPressed;
 
   @override
@@ -326,7 +290,7 @@ class _DayNoteAction extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: const Radius.circular(24),
-          bottom: Radius.circular(24 - 14 * metricsJoin),
+          bottom: Radius.circular(joinedToMetrics ? 10 : 24),
         ),
       ),
       padding: const JournalInsets.symmetric(horizontal: 16, vertical: 10),

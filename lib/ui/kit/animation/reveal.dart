@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/dates.dart';
 import 'motion.dart';
-import 'tab_switcher.dart';
 
 /// Запоминает, какие записи (отметки, пропуски) появились уже после первого показа списка —
 /// именно они должны плавно «въезжать», а не все сразу при открытии страницы.
@@ -52,7 +51,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
     value: 1,
   );
   late final Animation<double> _size = _c.drive(
-    CurveTween(curve: Motion.defaultEffects),
+    CurveTween(curve: Motion.decelerate),
   );
   late final Animation<double> _fade = _c.drive(
     CurveTween(curve: const Interval(.04, .76, curve: Curves.easeOut)),
@@ -140,7 +139,7 @@ class Smooth extends StatelessWidget {
     if (d == Duration.zero) return child;
     return MotionSize(
       duration: d,
-      curve: Motion.defaultEffects,
+      curve: Motion.decelerate,
       alignment: Alignment.topCenter,
       child: AnimatedSwitcher(
         duration: d,
@@ -226,7 +225,7 @@ class AnimatedNumber extends StatelessWidget {
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: value),
         duration: context.motion(Motion.long),
-        curve: Motion.defaultEffects,
+        curve: Motion.decelerate,
         builder: (context, v, _) => Text(format(v), style: steadyStyle),
       ),
     );
@@ -326,79 +325,63 @@ class PressScale extends StatefulWidget {
   State<PressScale> createState() => _PressScaleState();
 }
 
-class _PressScaleState extends State<PressScale>
-    with SingleTickerProviderStateMixin {
-  late final _scale = AnimationController.unbounded(vsync: this, value: 1);
+class _PressScaleState extends State<PressScale> {
   int? _pointer;
   Offset _start = Offset.zero;
-  bool _enabled = false;
-
-  void _sync() {
-    _enabled =
-        widget.enabled &&
-        !context.reduceMotion &&
-        TickerMode.valuesOf(context).enabled &&
-        TabWorkMode.activeOf(context) &&
-        (ModalRoute.isCurrentOf(context) ?? true);
-    if (!_enabled) {
-      _pointer = null;
-      _scale.value = 1;
-    }
-  }
 
   void _clear(int pointer) {
-    if (_pointer != pointer) return;
-    _pointer = null;
-    Motion.springTo(_scale, 1, enabled: _enabled);
+    if (_pointer == pointer) setState(() => _pointer = null);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _sync();
+    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled)
+      _pointer = null;
   }
 
   @override
   void didUpdateWidget(PressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _sync();
-    if (_pointer != null && widget.scale != oldWidget.scale) {
-      Motion.springTo(_scale, widget.scale, enabled: _enabled);
-    }
+    if (!widget.enabled) _pointer = null;
   }
 
   @override
-  void dispose() {
-    _scale.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: !_enabled
-        ? null
-        : (e) {
-            if (_pointer != null || e.buttons != kPrimaryButton) return;
-            _start = e.position;
-            _pointer = e.pointer;
-            Motion.springTo(_scale, widget.scale);
-          },
-    onPointerMove: (e) {
-      if ((e.position - _start).distanceSquared > kTouchSlop * kTouchSlop) {
-        _clear(e.pointer);
-      }
-    },
-    onPointerUp: (e) => _clear(e.pointer),
-    onPointerCancel: (e) => _clear(e.pointer),
-    child: AnimatedBuilder(
-      animation: _scale,
-      child: widget.child,
-      builder: (context, child) => Transform.scale(
-        scale: _scale.value.clamp(.8, 1.15),
-        transformHitTests: false,
-        child: child,
+  Widget build(BuildContext context) {
+    final enabled =
+        widget.enabled &&
+        !context.reduceMotion &&
+        TickerMode.valuesOf(context).enabled;
+    final down = enabled && _pointer != null;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: !enabled
+          ? null
+          : (e) {
+              if (_pointer != null || e.buttons != kPrimaryButton) return;
+              _start = e.position;
+              setState(() => _pointer = e.pointer);
+            },
+      onPointerMove: (e) {
+        if ((e.position - _start).distanceSquared > kTouchSlop * kTouchSlop) {
+          _clear(e.pointer);
+        }
+      },
+      onPointerUp: (e) => _clear(e.pointer),
+      onPointerCancel: (e) => _clear(e.pointer),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: down ? widget.scale : 1),
+        duration: enabled
+            ? (down ? Motion.press : Motion.short)
+            : Duration.zero,
+        curve: down ? Motion.effects : Motion.release,
+        child: widget.child,
+        builder: (context, scale, child) => Transform.scale(
+          scale: scale,
+          transformHitTests: false,
+          child: child,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -71,57 +71,50 @@ Finder _shownTab(int i) => find.ancestor(
 void main() {
   tearDown(() => Motion.level = 0);
 
-  testWidgets(
-    'Ошибка App Group, повторная синхронизация, отзыв доступа в Journal',
-    (tester) async {
-      final sent = <Map<String, dynamic>>[];
-      final messenger = tester.binding.defaultBinaryMessenger;
-      var ready = false;
-      messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
-        if (call.method != 'sync') return null;
-        sent.add(jsonDecode((call.arguments as Map)['home'] as String));
-        if (!ready) throw PlatformException(code: 'group');
-        return true;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
-      );
-      final store = await _mountApp(tester, mode: 2);
-      Future<void> flush() async {
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 220));
-        await tester.pumpAndSettle();
-      }
+  testWidgets('Ошибка App Group, повторная синхронизация, отзыв доступа в Journal', (
+    tester,
+  ) async {
+    final sent = <Map<String, dynamic>>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var ready = false;
+    messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+      if (call.method != 'sync') return null;
+      sent.add(jsonDecode((call.arguments as Map)['home'] as String));
+      if (!ready) throw PlatformException(code: 'group');
+      return true;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+    );
+    final store = await _mountApp(tester, mode: 2);
+    Future<void> flush() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pumpAndSettle();
+    }
 
-      await flush();
-      expect(WidgetSync.failure, 'group');
-      expect(WidgetSync.available.value, false);
-      ready = true;
-      StoreScope.retryWidgetsOf(tester.element(find.byType(TabSwitcher)))!();
-      await flush();
-      expect(WidgetSync.available.value, true);
-      expect(WidgetSync.failure, isNull);
-      final count = sent.length;
-      store.setThemeColor('red');
-      store.setThemeMode(2);
-      await flush();
-      // Per-instance native appearance is independent from the Journal theme.
-      expect(sent.length, count);
-      store.setWidgetDisclosure(personal: false);
-      await flush();
-      expect(sent.last['personalAllowed'], false);
-      expect(sent.last.containsKey('personal'), false);
-      store.settings.group = '';
-      store.setWidgetDisclosure(rooms: false);
-      await flush();
-      expect(
-        (sent.last['days'] as Map).values.every(
-          (d) => d['status'] == 'noGroup',
-        ),
-        true,
-      );
-    },
-  );
+    await flush();
+    expect(WidgetSync.failure, 'group');
+    expect(WidgetSync.available.value, false);
+    ready = true;
+    StoreScope.retryWidgetsOf(tester.element(find.byType(TabSwitcher)))!();
+    await flush();
+    expect(WidgetSync.available.value, true);
+    expect(WidgetSync.failure, isNull);
+    final count=sent.length;
+    store.setThemeColor('red');store.setThemeMode(2);
+    await flush();
+    // Per-instance native appearance is independent from the Journal theme.
+    expect(sent.length,count);
+    store.setWidgetDisclosure(personal:false);
+    await flush();
+    expect(sent.last['personalAllowed'],false);
+    expect(sent.last.containsKey('personal'),false);
+    store.settings.group = '';
+    store.setWidgetDisclosure(rooms:false);
+    await flush();
+    expect((sent.last['days'] as Map).values.every((d)=>d['status']=='noGroup'),true);
+  });
 
   test('Кривые движения без скачков на экранах 60 и 120 Гц', () {
     for (final hz in [60, 120]) {
@@ -428,35 +421,27 @@ void main() {
       await tester.pump();
       expect(_shownTab(2), findsOneWidget);
       expect(_shownTab(0), findsNothing);
-      final active = find.byKey(const ValueKey('tab-2'));
-      final activeFocus = find
-          .descendant(of: active, matching: find.byType(ExcludeFocus))
-          .first;
-      expect(tester.widget<ExcludeFocus>(activeFocus).excluding, isFalse);
-      final frame = tester.getRect(active);
-      final capsule = find.descendant(
-        of: find.byKey(const ValueKey('nav-spring-2')),
-        matching: find.byKey(const ValueKey('selection-spring-paint')),
+      final title = find.descendant(
+        of: _shownTab(2),
+        matching: find.text('Отметки'),
       );
-      final capsuleTransform = tester
-          .widget<Transform>(capsule)
-          .transform
-          .clone();
-      // FocusManager may request a single LayoutBuilder rebuild in the
-      // microtask after the immediate handoff. No time passes; neither
-      // visibility, geometry nor the selected capsule may change.
+      expect(title, findsOneWidget);
+      final arrived = tester.getRect(title);
+      // Focus transfer can enqueue one deferred LayoutBuilder rebuild in the
+      // now-active tab. No clock time advances, and neither the page nor its
+      // title may shift while that layout-only callback is drained.
       await tester.pump();
       expect(_shownTab(2), findsOneWidget);
       expect(_shownTab(0), findsNothing);
-      expect(tester.getRect(active), frame);
-      expect(tester.widget<Transform>(capsule).transform, capsuleTransform);
+      expect(tester.getRect(title), arrived);
       expect(tester.hasRunningAnimations, isFalse);
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
       await tester.pump();
       expect(_shownTab(2), findsOneWidget);
       expect(_shownTab(0), findsNothing);
-      expect(tester.getRect(active), frame);
-      expect(tester.widget<Transform>(capsule).transform, capsuleTransform);
+      expect(tester.getRect(title), arrived);
+      await tester.pump();
+      expect(tester.getRect(title), arrived);
       expect(tester.hasRunningAnimations, isFalse);
     },
   );
@@ -572,127 +557,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings, findsNothing);
     expect(_shownTab(0), findsOneWidget);
-  });
-
-  testWidgets(
-    'уменьшение движения при возврате не оживляет закрываемый экран',
-    (tester) async {
-      await _mountApp(tester);
-      await tester.tap(find.byTooltip('Настройки').hitTestable());
-      await tester.pumpAndSettle();
-      final settings = find.byType(SettingsHomePage);
-      expect(settings, findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      await tester.pump(Motion.page * .15);
-      tester.platformDispatcher.accessibilityFeaturesTestValue =
-          const FakeAccessibilityFeatures(disableAnimations: true);
-      addTearDown(
-        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-      );
-      await tester.pump();
-      if (settings.evaluate().isNotEmpty)
-        expect(tester.getTopLeft(settings).dx, greaterThan(0));
-      tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
-      await tester.pump();
-      if (settings.evaluate().isNotEmpty)
-        expect(tester.getTopLeft(settings).dx, greaterThan(0));
-      await tester.pumpAndSettle();
-      expect(settings, findsNothing);
-      expect(_shownTab(0), findsOneWidget);
-    },
-  );
-
-  testWidgets('пружина вкладок сохраняет скорость при смене цели', (
-    tester,
-  ) async {
-    var index = 0;
-    late StateSetter update;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
-          child: SizedBox(
-            width: 120,
-            height: 100,
-            child: StatefulBuilder(
-              builder: (context, setState) {
-                update = setState;
-                return TabSwitcher(
-                  index: index,
-                  children: const [
-                    ColoredBox(key: ValueKey('a'), color: Colors.red),
-                    ColoredBox(key: ValueKey('b'), color: Colors.blue),
-                    ColoredBox(key: ValueKey('c'), color: Colors.amber),
-                    ColoredBox(key: ValueKey('d'), color: Colors.purple),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-    final old = find.byKey(const ValueKey('a')),
-        origin = tester.getTopLeft(old).dx;
-    update(() => index = 3);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 60));
-    final before = tester.getTopLeft(old).dx;
-    await tester.pump(const Duration(milliseconds: 4));
-    final current = tester.getTopLeft(old).dx;
-    expect(current, lessThan(before));
-    update(() => index = 0);
-    await tester.pump();
-    expect(tester.getTopLeft(old).dx, closeTo(current, .001));
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(tester.getTopLeft(old).dx, lessThan(current));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(old).dx, origin);
-    expect(_shownTab(0), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('капсула Material пружинит без скачка и смены области касания', (
-    tester,
-  ) async {
-    final store = await _mountApp(tester);
-    final bar = find.byType(NavigationBar),
-        frame = tester.getRect(bar),
-        shape = find.byKey(const ValueKey('selection-spring-paint'));
-    Finder destination(int i) => find.byKey(ValueKey('nav-spring-$i'));
-    double scale(int i) => tester
-        .widget<Transform>(find.descendant(of: destination(i), matching: shape))
-        .transform
-        .storage[0];
-    expect(tester.getSize(destination(0)), const Size(60, 32));
-    expect(scale(0), 1);
-    expect(scale(1), 0);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Расписание'));
-    await tester.pump();
-    expect(scale(1), closeTo(0, .001));
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(scale(1), inExclusiveRange(0, .5));
-    expect(scale(0), lessThan(1));
-    expect(tester.getRect(bar), frame);
-    final before = scale(1);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Отметки'));
-    await tester.pump();
-    expect(scale(1), closeTo(before, .001));
-    expect(scale(2), closeTo(0, .001));
-    await tester.pumpAndSettle();
-    expect(scale(0), 0);
-    expect(scale(1), 0);
-    expect(scale(2), 1);
-    expect(tester.getRect(bar), frame);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Пропуски'));
-    await tester.pump(const Duration(milliseconds: 20));
-    store.setMotion(2);
-    await tester.pumpAndSettle();
-    expect(scale(2), 0);
-    expect(scale(3), 1);
-    expect(tester.getRect(bar), frame);
-    expect(tester.hasRunningAnimations, isFalse);
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

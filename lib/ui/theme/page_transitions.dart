@@ -25,8 +25,8 @@ class JournalPageTransitionsBuilder extends PageTransitionsBuilder {
       final reduce = context.reduceMotion;
       return transition(
         context,
-        reduce ? _restingPrimary(animation) : animation,
-        reduce ? _restingSecondary(secondaryAnimation) : secondaryAnimation,
+        reduce ? kAlwaysCompleteAnimation : animation,
+        reduce ? kAlwaysDismissedAnimation : secondaryAnimation,
         allowSnapshotting,
         child,
       );
@@ -48,18 +48,6 @@ class JournalPageTransitionsBuilder extends PageTransitionsBuilder {
         .buildTransitions(route, context, primary, secondary, child),
   );
 }
-
-// A route already closing must not reappear when Reduce Motion is enabled
-// halfway through its reverse animation. A new route still opens instantly.
-Animation<double> _restingPrimary(Animation<double> animation) =>
-    animation.status == AnimationStatus.reverse
-    ? kAlwaysDismissedAnimation
-    : kAlwaysCompleteAnimation;
-Animation<double> _restingSecondary(Animation<double> animation) =>
-    animation.status == AnimationStatus.forward ||
-        animation.status == AnimationStatus.completed
-    ? kAlwaysCompleteAnimation
-    : kAlwaysDismissedAnimation;
 
 typedef _RouteBuilder = Widget Function(
   BuildContext context,
@@ -92,10 +80,8 @@ class _RouteMotionPreferenceState extends State<_RouteMotionPreference> {
       widget.animation.isAnimating || widget.secondary.isAnimating;
 
   void _onStatus(AnimationStatus _) {
-    if (_settledVisually && mounted) {
-      setState(() {
-        if (!_moving) _settledVisually = false;
-      });
+    if (!_moving && _settledVisually && mounted) {
+      setState(() => _settledVisually = false);
     }
   }
 
@@ -139,8 +125,8 @@ class _RouteMotionPreferenceState extends State<_RouteMotionPreference> {
     final still = reduce || _settledVisually;
     return widget.builder(
       context,
-      still ? _restingPrimary(widget.animation) : widget.animation,
-      still ? _restingSecondary(widget.secondary) : widget.secondary,
+      still ? kAlwaysCompleteAnimation : widget.animation,
+      still ? kAlwaysDismissedAnimation : widget.secondary,
       widget.child,
     );
   }

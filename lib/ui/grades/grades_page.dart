@@ -12,6 +12,7 @@ import '../kit/components/empty_records.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
+import '../kit/components/shapes.dart';
 import '../kit/components/record_list.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -428,12 +429,10 @@ class GradesHero extends StatelessWidget {
       ],
     );
     final chartBg = cs.surfaceContainerHigh;
-    final chart = Material(
+    Widget chart(BorderRadius radius) => Material(
       color: chartBg,
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(12),
-        bottom: Radius.circular(28),
-      ),
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const JournalInsets.fromLTRB(16, 12, 16, 12),
         child: Semantics(
@@ -460,6 +459,12 @@ class GradesHero extends StatelessWidget {
                       box.maxWidth >= minSlot * stats.distribution.length
                       ? stats.distribution.length
                       : 5;
+                  final labelStyle = tt.labelMedium;
+                  final labelHeight =
+                      MediaQuery.textScalerOf(context)
+                          .scale(labelStyle?.fontSize ?? 12) *
+                      (labelStyle?.height ?? 1.33);
+                  final rowHeight = 38 + 7 + 2 * labelHeight;
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -470,25 +475,28 @@ class GradesHero extends StatelessWidget {
                       ) ...[
                         if (start > 0)
                           const SizedBox(height: JournalLayout.titleGap),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            for (
-                              var i = start;
-                              i < start + perRow &&
-                                  i < stats.distribution.length;
-                              i++
-                            )
-                              Expanded(
-                                child: _DistributionBar(
-                                  grade: i + 1,
-                                  count: stats.distribution[i],
-                                  highest: highest,
-                                  color: cs.onSurfaceVariant,
-                                  background: chartBg,
+                        ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: rowHeight),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              for (
+                                var i = start;
+                                i < start + perRow &&
+                                    i < stats.distribution.length;
+                                i++
+                              )
+                                Expanded(
+                                  child: _DistributionBar(
+                                    grade: i + 1,
+                                    count: stats.distribution[i],
+                                    highest: highest,
+                                    color: cs.onSurfaceVariant,
+                                    background: chartBg,
+                                  ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                     ],
@@ -500,32 +508,93 @@ class GradesHero extends StatelessWidget {
         ),
       ),
     );
-    final hero = HeroCard(
-      tone: primaryTone(cs),
-      expressive: true,
-      child: summary,
+    final tone = primaryTone(cs);
+    Widget hero(BorderRadius radius) => SegmentCard(
+      key: const ValueKey('grades-summary-hero'),
+      index: 0,
+      count: 1,
+      color: tone.bg,
+      borderRadius: radius,
+      appear: false,
+      child: Stack(
+        children: [
+          if (!MediaQuery.highContrastOf(context))
+            PositionedDirectional(
+              top: -64,
+              end: -44,
+              child: IgnorePointer(
+                child: Container(
+                  width: 224,
+                  height: 224,
+                  decoration: ShapeDecoration(
+                    color: tone.fg.withValues(alpha: .075),
+                    shape: expressiveShape(JournalShape.softCookie),
+                  ),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const JournalInsets.all(JournalLayout.cardPad),
+            child: summary,
+          ),
+        ],
+      ),
     );
-    return LayoutBuilder(
-      builder: (context, bounds) {
-        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        if (usesLandscapeLayout(context) &&
-            bounds.maxWidth >= 500 &&
-            scale <= 1.55) {
-          return Row(
-            key: const ValueKey('grades-landscape-summary'),
-            crossAxisAlignment: CrossAxisAlignment.end,
+    // The former HeroCard revealed its summary and plot as one unit.
+    return Appear(
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          if (usesLandscapeLayout(context) &&
+              bounds.maxWidth >= 500 &&
+              scale <= 1.55) {
+            return Row(
+              key: const ValueKey('grades-landscape-summary'),
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: hero(
+                    const BorderRadius.horizontal(
+                      left: Radius.circular(40),
+                      right: Radius.circular(8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: JournalLayout.groupGap),
+                Expanded(
+                  flex: 5,
+                  child: chart(
+                    const BorderRadius.horizontal(
+                      left: Radius.circular(8),
+                      right: Radius.circular(28),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            key: const ValueKey('grades-summary-group'),
             children: [
-              Expanded(flex: 4, child: hero),
-              const SizedBox(width: 20),
-              Expanded(flex: 5, child: chart),
+              hero(
+                const BorderRadius.vertical(
+                  top: Radius.circular(40),
+                  bottom: Radius.circular(8),
+                ),
+              ),
+              const SizedBox(height: JournalLayout.groupGap),
+              chart(
+                const BorderRadius.vertical(
+                  top: Radius.circular(8),
+                  bottom: Radius.circular(28),
+                ),
+              ),
             ],
           );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [hero, const SizedBox(height: 3), chart],
-        );
-      },
+        },
+      ),
     );
   }
 }
@@ -633,7 +702,7 @@ class _DistributionBar extends StatelessWidget {
           const SizedBox(height: 3),
           AnimatedContainer(
             duration: context.motion(Motion.medium),
-            curve: Motion.fastEffects,
+            curve: Motion.standard,
             width: double.infinity,
             height: count == 0 ? 4 : 8 + 30 * count / highest,
             decoration: BoxDecoration(
@@ -822,7 +891,7 @@ class Spark extends StatelessWidget {
         Widget bar(Grade g) => AnimatedContainer(
           key: ValueKey(g.id),
           duration: context.motion(Motion.medium),
-          curve: Motion.defaultEffects,
+          curve: Motion.effects,
           width: width,
           height: 4 + (height - 4) * g.value / 10,
           margin: spread ? null : JournalInsets.only(right: gap),
@@ -841,35 +910,44 @@ class Spark extends StatelessWidget {
             if (spread) 'Отметки: ${window.map((g) => g.value).join(', ')}',
           ].join('. '),
           excludeSemantics: true,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (final g in window)
-                if (!spread)
-                  bar(g)
-                else
-                  Expanded(
-                    key: ValueKey('history-grade-${g.id}'),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        bar(g),
-                        if (labels) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            '${g.value}',
-                            style: context.tt.labelSmall?.copyWith(
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: context.cs.onSurfaceVariant,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight:
+                  height +
+                  (labels
+                      ? 4 + MediaQuery.textScalerOf(context).scale(12) * 1.4
+                      : 0),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final g in window)
+                  if (!spread)
+                    bar(g)
+                  else
+                    Expanded(
+                      key: ValueKey('history-grade-${g.id}'),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          bar(g),
+                          if (labels) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '${g.value}',
+                              style: context.tt.labelSmall?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: context.cs.onSurfaceVariant,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-            ],
+              ],
+            ),
           ),
         );
       },

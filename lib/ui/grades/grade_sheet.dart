@@ -120,6 +120,16 @@ class _GradeFormState extends State<_GradeForm> {
     final tone = v == null ? neutralTone(context) : gradeTone(context, v);
     final accent = v == null ? cs.surfaceContainerLow : gradeAccent(context, v);
     final onAccent = v == null ? cs.onSurfaceVariant : onColorFor(accent);
+    Color readable(Color candidate, Color background) {
+      final a = candidate.computeLuminance() + .05;
+      final b = background.computeLuminance() + .05;
+      return (a > b ? a / b : b / a) >= 4.5
+          ? candidate
+          : onColorFor(background);
+    }
+
+    final surfaceInk = readable(tone.fg, tone.bg);
+    final badgeInk = readable(onAccent, accent);
     final details = [dayCaption(date), if (kind.isNotEmpty) kind].join(' · ');
     final badge = AnimatedContainer(
       duration: context.motion(Motion.ms(260)),
@@ -149,7 +159,7 @@ class _GradeFormState extends State<_GradeForm> {
               fit: BoxFit.scaleDown,
               child: Text(
                 v == null ? '–' : '$v',
-                style: context.tt.headlineMedium?.copyWith(color: onAccent),
+                style: context.tt.headlineMedium?.copyWith(color: badgeInk),
               ),
             ),
           ),
@@ -162,10 +172,13 @@ class _GradeFormState extends State<_GradeForm> {
       children: [
         Text(
           subject.isEmpty ? 'Предмет не выбран' : subject,
-          style: context.tt.titleLarge?.copyWith(color: tone.fg),
+          style: context.tt.titleLarge?.copyWith(color: surfaceInk),
         ),
         const SizedBox(height: 2),
-        Text(details, style: context.tt.bodyMedium?.copyWith(color: tone.fg)),
+        Text(
+          details,
+          style: context.tt.bodyMedium?.copyWith(color: surfaceInk),
+        ),
       ],
     );
     return AnimatedContainer(

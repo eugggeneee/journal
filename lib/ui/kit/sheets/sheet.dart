@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/dates.dart';
-import '../animation/overlay_motion.dart';
+import '../animation/motion.dart';
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
 import '../components/widgets.dart';
@@ -54,9 +54,14 @@ Widget _opaqueOverlayInputs(BuildContext context, Widget child) {
 Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
   final size = MediaQuery.sizeOf(context);
   final dialog = _usesDialog(size);
-  final timing = dialog
-      ? OverlayMotion.dialog(context)
-      : OverlayMotion.sheet(context);
+  final timing = context.reduceMotion
+      ? AnimationStyle.noAnimation
+      : AnimationStyle(
+          duration: Motion.page,
+          reverseDuration: Motion.medium,
+          curve: dialog ? Motion.decelerate : Motion.sheet,
+          reverseCurve: dialog ? Motion.standard : Motion.sheet,
+        );
   if (dialog) {
     return showDialog<T>(
       animationStyle: timing,
@@ -65,22 +70,20 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
       builder: (ctx) {
         final current = MediaQuery.sizeOf(ctx);
         final compact = isShortLandscape(current);
-        return DialogSpatialMotion(
-          child: Dialog(
-            backgroundColor: ctx.cs.surfaceContainerLow,
-            clipBehavior: Clip.antiAlias,
-            insetPadding: compact
-                ? const JournalInsets.symmetric(horizontal: 20, vertical: 8)
-                : const JournalInsets.all(24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 560,
-                maxHeight: current.height * (compact ? .96 : .9),
-              ),
-              child: _SheetPresentation(
-                dialog: true,
-                child: _opaqueOverlayInputs(ctx, Builder(builder: builder)),
-              ),
+        return Dialog(
+          backgroundColor: ctx.cs.surfaceContainerLow,
+          clipBehavior: Clip.antiAlias,
+          insetPadding: compact
+              ? const JournalInsets.symmetric(horizontal: 20, vertical: 8)
+              : const JournalInsets.all(24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 560,
+              maxHeight: current.height * (compact ? .96 : .9),
+            ),
+            child: _SheetPresentation(
+              dialog: true,
+              child: _opaqueOverlayInputs(ctx, Builder(builder: builder)),
             ),
           ),
         );
@@ -184,7 +187,7 @@ class _SheetScaffoldState extends State<SheetScaffold> {
               // При крупном тексте значок не отнимает ширину у названия.
               // Действие справа и пояснение остаются доступны.
               if (leading != null && !compact && !compactTitle) ...[
-                OverlayGlyphMotion(child: leading),
+                leading,
                 const SizedBox(width: 14),
               ],
               Expanded(
@@ -262,7 +265,13 @@ class _SheetScaffoldState extends State<SheetScaffold> {
       padding: compact
           ? JournalInsets.fromLTRB(16, 6, 16, 8 + tail)
           : JournalInsets.fromLTRB(24, 12, 24, 16 + tail),
-      color: context.cs.surfaceContainerLow,
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: context.cs.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+      ),
       child: footer,
     );
 
@@ -433,16 +442,22 @@ class FieldLabel extends StatelessWidget {
       SectionHeader(text, trailing: trailing, top: top);
 }
 
-/// Shared opaque Material alert/picker route. It respects Journal motion
-/// preferences while retaining the platform dialog's focus and semantics.
+AnimationStyle _alertMotion(BuildContext context) => context.reduceMotion
+    ? AnimationStyle.noAnimation
+    : AnimationStyle(
+        duration: Motion.medium,
+        reverseDuration: Motion.short,
+        curve: Motion.decelerate,
+        reverseCurve: Motion.standard,
+      );
+
+/// Solid route for form controls and alerts, with the established dialog timing.
 Future<T?> showJournalDialog<T>(BuildContext context, WidgetBuilder builder) =>
     showDialog<T>(
       context: context,
+      animationStyle: _alertMotion(context),
       barrierColor: context.cs.scrim.withValues(alpha: .32),
-      animationStyle: OverlayMotion.dialog(context),
-      builder: (ctx) => DialogSpatialMotion(
-        child: _opaqueOverlayInputs(ctx, Builder(builder: builder)),
-      ),
+      builder: (ctx) => _opaqueOverlayInputs(ctx, Builder(builder: builder)),
     );
 
 Widget _alertGlyph(

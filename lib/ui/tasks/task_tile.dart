@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -5,7 +7,6 @@ import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../kit/animation/motion.dart';
-import '../kit/animation/reveal.dart';
 import '../kit/animation/selection_mark.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
@@ -29,6 +30,31 @@ Tone dueTone(BuildContext context, Task t, {bool highlighted = false}) {
     return Tone(cs.errorContainer, cs.onErrorContainer);
   if (highlighted) return primaryTone(cs);
   return Tone(cs.surfaceContainerHigh, cs.onSurfaceVariant);
+}
+
+/// Contrast uses the actual enclosing record surface, including a tinted
+/// current lesson. Transparent ink carriers are not the background.
+Color _taskSurface(BuildContext context) {
+  Color? color;
+  context.visitAncestorElements((element) {
+    final candidate = element.widget;
+    if (candidate is Material &&
+        candidate.type != MaterialType.transparency &&
+        candidate.color?.a == 1) {
+      color = candidate.color;
+      return false;
+    }
+    return true;
+  });
+  return color ?? Theme.of(context).scaffoldBackgroundColor;
+}
+
+Color _taskInk(Color preferred, Color painted) {
+  final a = preferred.computeLuminance() + .05;
+  final b = painted.computeLuminance() + .05;
+  return math.max(a, b) / math.min(a, b) >= 4.5
+      ? preferred
+      : onColorFor(painted);
 }
 
 /// Круглая отметка «сделано»: нажатие переключает, сама зона нажатия 48 на 48.
@@ -71,27 +97,24 @@ class TaskCheck extends StatelessWidget {
           width: 48,
           height: 48,
           child: Center(
-            child: PressScale(
-              scale: .92,
-              child: AnimatedContainer(
-                duration: context.motion(Motion.short),
-                curve: Motion.standard,
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: done ? cs.primary : const Color(0x00000000),
-                  border: Border.all(
-                    color: done || highlighted ? cs.primary : cs.outline,
-                    width: 2,
-                  ),
+            child: AnimatedContainer(
+              duration: context.motion(Motion.short),
+              curve: Motion.standard,
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? cs.primary : const Color(0x00000000),
+                border: Border.all(
+                  color: done || highlighted ? cs.primary : cs.outline,
+                  width: 2,
                 ),
-                alignment: Alignment.center,
-                child: SelectionMark(
-                  selected: done,
-                  color: cs.onPrimary,
-                  size: 18,
-                ),
+              ),
+              alignment: Alignment.center,
+              child: SelectionMark(
+                selected: done,
+                color: cs.onPrimary,
+                size: 18,
               ),
             ),
           ),
@@ -219,6 +242,8 @@ class _DueTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = dueTone(context, task, highlighted: highlighted);
     final outlined = !highlighted && (task.done || !task.due.isBefore(today()));
+    final painted = outlined ? _taskSurface(context) : tone.bg;
+    final ink = _taskInk(tone.fg, painted);
     return AnimatedContainer(
       duration: context.motion(Motion.short),
       curve: Motion.effects,
@@ -232,15 +257,15 @@ class _DueTag extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.calendar_today_outlined, size: 14, color: tone.fg),
+            Icon(Icons.calendar_today_outlined, size: 14, color: ink),
             const SizedBox(width: 6),
             Flexible(
               child: AnimatedDefaultTextStyle(
                 duration: context.motion(Motion.short),
                 curve: Motion.effects,
                 style:
-                    context.tt.labelMedium?.copyWith(color: tone.fg) ??
-                    TextStyle(color: tone.fg),
+                    context.tt.labelMedium?.copyWith(color: ink) ??
+                    TextStyle(color: ink),
                 child: Text(dueText(task.due)),
               ),
             ),

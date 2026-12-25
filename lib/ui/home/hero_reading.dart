@@ -3,8 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/foundation/journal_theme.dart';
-import '../kit/animation/motion.dart';
-import '../kit/animation/tab_switcher.dart';
 import '../kit/components/shapes.dart';
 
 /// The focal point between a phase heading and the metrics strip. Only verified
@@ -215,91 +213,22 @@ class _PaperEmblem extends CustomPainter {
 }
 
 /// Same optical footprint across phases; silhouette changes, layout does not.
-class HomePhaseBadge extends StatefulWidget {
+class HomePhaseBadge extends StatelessWidget {
   const HomePhaseBadge({
     super.key,
     required this.tone,
     required this.shape,
     required this.child,
-    this.size = 48,
   });
   final Tone tone;
   final JournalShape shape;
   final Widget child;
-  final double size;
   @override
-  State<HomePhaseBadge> createState() => _HomePhaseBadgeState();
-}
-
-class _HomePhaseBadgeState extends State<HomePhaseBadge> {
-  late JournalShape _from = widget.shape;
-  late JournalShape _to = widget.shape;
-  bool _moving = false;
-  bool get _animate =>
-      !context.reduceMotion &&
-      TabWorkMode.activeOf(context) &&
-      TickerMode.valuesOf(context).enabled &&
-      (ModalRoute.isCurrentOf(context) ?? true);
-  void _snap() {
-    _from = _to = widget.shape;
-    _moving = false;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_animate) _snap();
-  }
-
-  @override
-  void didUpdateWidget(HomePhaseBadge oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_animate) {
-      _snap();
-    } else if (widget.shape != _to) {
-      // A third silhouette waits for the current Material morph rather than snapping halfway.
-      if (!_moving || widget.shape == _from) {
-        _from = _to;
-        _to = widget.shape;
-        _moving = true;
-      }
-    }
-  }
-
-  void _landed() {
-    if (!_moving || !mounted) return;
-    setState(() {
-      _from = _to;
-      _moving = false;
-      if (_animate && widget.shape != _to) {
-        _to = widget.shape;
-        _moving = true;
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final decoration = ShapeDecoration(
-      shape: expressiveShape(_to),
-      color: widget.tone.fg,
-    );
-    return SizedBox.square(
-      dimension: widget.size,
-      child: _animate
-          ? AnimatedContainer(
-              alignment: Alignment.center,
-              duration: Motion.medium,
-              curve: Motion.effects,
-              onEnd: _landed,
-              decoration: decoration,
-              child: widget.child,
-            )
-          : Container(
-              alignment: Alignment.center,
-              decoration: decoration,
-              child: widget.child,
-            ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: 48,
+    height: 48,
+    alignment: Alignment.center,
+    decoration: ShapeDecoration(shape: expressiveShape(shape), color: tone.fg),
+    child: child,
+  );
 }

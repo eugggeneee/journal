@@ -15,7 +15,6 @@ import '../../logic/schedule/check_coordinator.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
-import '../kit/components/busy_indicator.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/widgets.dart';
 import '../kit/components/record_list.dart';

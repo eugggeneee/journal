@@ -146,7 +146,7 @@ class _Banner extends StatelessWidget {
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: .5, end: 1),
         duration: context.motion(Motion.ms(650)),
-        curve: Motion.defaultSpatial,
+        curve: Motion.spring,
         builder: (context, v, child) => Transform.scale(scale: v, child: child),
         child: CookieIcon(
           icon: reached
@@ -586,13 +586,11 @@ class _LimitDial extends StatelessWidget {
       excludeSemantics: true,
       child: onTap == null
           ? content
-          : PressScale(
-              child: InkWell(
-                onTap: onTap,
-                excludeFromSemantics: true,
-                borderRadius: BorderRadius.circular(24),
-                child: content,
-              ),
+          : InkWell(
+              onTap: onTap,
+              excludeFromSemantics: true,
+              borderRadius: BorderRadius.circular(24),
+              child: content,
             ),
     );
   }
@@ -616,11 +614,13 @@ class _ReserveFill extends StatelessWidget {
       color: color,
       trackColor: trackColor,
     );
-    if (context.reduceMotion) return gauge(fraction);
+    final duration = context.motion(Motion.medium);
+    if (duration == Duration.zero) return gauge(fraction);
     return TweenAnimationBuilder<double>(
+      key: ValueKey('reserve-fraction-transition-$id'),
       tween: Tween(begin: 0, end: fraction),
-      duration: context.motion(Motion.medium),
-      curve: Motion.fastEffects,
+      duration: duration,
+      curve: Motion.standard,
       builder: (context, value, _) => gauge(value),
     );
   }

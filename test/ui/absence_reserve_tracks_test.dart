@@ -209,8 +209,10 @@ void main() {
       expect(
         find.ancestor(
           of: _fill('month'),
-          matching: find.byWidgetPredicate(
-            (w) => w is TweenAnimationBuilder<double>,
+          // The beta.22 card wrapper can retain a zero-duration press
+          // controller. This assertion targets the gauge's own transition.
+          matching: find.byKey(
+            const ValueKey('reserve-fraction-transition-month'),
           ),
         ),
         findsNothing,

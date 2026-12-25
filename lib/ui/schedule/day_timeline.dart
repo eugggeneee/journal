@@ -8,8 +8,6 @@ import '../../data/task_index.dart';
 import '../../logic/bells.dart';
 import '../absences/absence_actions.dart';
 import '../kit/components/widgets.dart' show segmentRadius, Pill;
-import '../kit/animation/motion.dart';
-import '../kit/animation/tab_switcher.dart';
 import '../tasks/task_tile.dart';
 import 'calendar_grid.dart' show darkerLessons;
 import 'marks.dart' show MarkPill;
@@ -515,13 +513,13 @@ class _DayTimelineState extends State<DayTimeline> {
     final open = collapsed != s.number && focus == s.number,
         live = on(s),
         past = mood(s) == 'Завершена';
-    final fg = live ? c.onPrimaryContainer : c.onSurface;
+    final fg = live ? c.onPrimary : c.onSurface;
     final hd = live ? c.primary : c.secondaryContainer;
     final hdInk = live ? c.onPrimary : c.onSecondaryContainer;
     final bg = open
         ? c.surfaceContainer
         : live
-        ? c.primaryContainer
+        ? c.primary
         : past
         ? c.surfaceContainerLow
         : (darkRows.contains(s.number)
@@ -548,10 +546,12 @@ class _DayTimelineState extends State<DayTimeline> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _FoldHeader(
-              base: open ? hd : bg,
-              ink: hdInk,
-              expressive: open && live && !MediaQuery.highContrastOf(context),
+            Ink(
+              decoration: _HeaderSurface(
+                base: open ? hd : bg,
+                ink: hdInk,
+                expressive: live && !MediaQuery.highContrastOf(context),
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -648,78 +648,8 @@ class _DayTimelineState extends State<DayTimeline> {
   }
 }
 
-/// The folded-paper illustration follows focus without moving text, ink
-/// gestures or the tappable title block. Color roles change immediately so
-/// foreground contrast is preserved throughout the geometric transition.
-class _FoldHeader extends StatefulWidget {
-  const _FoldHeader({
-    required this.base,
-    required this.ink,
-    required this.expressive,
-    required this.child,
-  });
-  final Color base, ink;
-  final bool expressive;
-  final Widget child;
-
-  @override
-  State<_FoldHeader> createState() => _FoldHeaderState();
-}
-
-class _FoldHeaderState extends State<_FoldHeader>
-    with SingleTickerProviderStateMixin {
-  late final _spring = AnimationController.unbounded(
-    vsync: this,
-    value: widget.expressive ? 1 : 0,
-  );
-
-  bool get _enabled =>
-      !context.reduceMotion &&
-      !MediaQuery.highContrastOf(context) &&
-      TickerMode.valuesOf(context).enabled &&
-      TabWorkMode.activeOf(context) &&
-      (ModalRoute.isCurrentOf(context) ?? true);
-
-  void _retarget() =>
-      Motion.springTo(_spring, widget.expressive ? 1 : 0, enabled: _enabled);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_enabled) _retarget();
-  }
-
-  @override
-  void didUpdateWidget(_FoldHeader oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.expressive != oldWidget.expressive || !_enabled) {
-      _retarget();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spring.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _spring,
-    child: widget.child,
-    builder: (context, child) => Ink(
-      decoration: _HeaderSurface(
-        base: widget.base,
-        ink: widget.ink,
-        expressive: _spring.value.clamp(0.0, 1.0).toDouble(),
-      ),
-      child: child,
-    ),
-  );
-}
-
-/// Approved folded-paper, painted below content and ripple. High contrast
-/// deliberately substitutes a uniform header.
+/// Approved static folded-paper, painted below the content/ripple. The system
+/// high-contrast setting deliberately substitutes a uniform header.
 class _HeaderSurface extends Decoration {
   const _HeaderSurface({
     required this.base,
@@ -727,7 +657,7 @@ class _HeaderSurface extends Decoration {
     required this.expressive,
   });
   final Color base, ink;
-  final double expressive;
+  final bool expressive;
 
   @override
   BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
@@ -752,7 +682,7 @@ class _HeaderPainter extends BoxPainter {
     final rect = offset & sz;
     final brush = Paint()..isAntiAlias = true;
     canvas.drawRect(rect, brush..color = surface.base);
-    if (surface.expressive <= 0) return;
+    if (!surface.expressive) return;
     canvas.save();
     canvas.clipRect(rect);
     canvas.translate(offset.dx, offset.dy);
@@ -771,7 +701,7 @@ class _HeaderPainter extends BoxPainter {
       ..lineTo(w * .55, h + 2)
       ..cubicTo(w * .47, h * .81, w * .50, h * .26, w * .39, -2)
       ..close();
-    path(back, .125 * surface.expressive);
+    path(back, .125);
     final front = Path()
       ..moveTo(w * .67, -2)
       ..lineTo(w * .93, -2)
@@ -780,7 +710,7 @@ class _HeaderPainter extends BoxPainter {
       ..lineTo(w * .62, h + 2)
       ..cubicTo(w * .74, h * .79, w * .72, h * .32, w * .67, -2)
       ..close();
-    path(front, .065 * surface.expressive);
+    path(front, .065);
     canvas.restore();
   }
 }

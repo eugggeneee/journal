@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui show ImageFilter;
+
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart'
     show PipelineOwner, RenderAbstractViewport, RenderParagraph, RenderProxyBox;
@@ -6,8 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/tab_switcher.dart';
 
-/// The real, final Text always controls sizing and semantics. Only changed
-/// digit cells are clipped and repainted while a minute turns over.
+/// The real final Text always controls sizing and semantics. Moving ink
+/// turns over as elastic glyph silhouettes; there is no rectangular reel
+/// aperture, background overlay, or hidden duplicate accessibility value.
 class CountdownRoll extends StatefulWidget {
   const CountdownRoll({
     super.key,
@@ -17,8 +21,13 @@ class CountdownRoll extends StatefulWidget {
     this.suffix = '',
     this.textKey,
     this.textScaler,
+    this.opticalWidth,
   });
   final String value, suffix;
+
+  /// Optional stable natural width of the full timer's two-digit optical slot.
+  /// Format changes can retain the complete old ink inside this real slot.
+  final double? opticalWidth;
   final int minutes;
   final TextStyle style;
   final Key? textKey;
@@ -30,7 +39,7 @@ class CountdownRoll extends StatefulWidget {
 String _at(String s, int column) =>
     column < s.length ? s[s.length - 1 - column] : '';
 
-class _Wheel {
+class _Wheel<T> {
   _Wheel(
     this.from,
     this.to,
@@ -38,22 +47,51 @@ class _Wheel {
     required this.duration,
     double velocity = 0,
   }) : _spring = SpringSimulation(
-         Motion.springDescription(spatial: Motion.level != 1),
+         Motion.level == 1
+             ? SpringDescription.withDampingRatio(
+                 mass: 1,
+                 stiffness: 3800,
+                 ratio: 1,
+               )
+             : SpringDescription.withDampingRatio(
+                 mass: 1,
+                 stiffness: 300,
+                 ratio: .48,
+               ),
          from,
          to.toDouble(),
          velocity,
        );
   final double from;
   final int to;
-  final Map<int, String> glyphs;
+  final Map<int, T> glyphs;
   final double duration;
   final SpringSimulation _spring;
-  double at(double t) => t == 0 ? from : _spring.x(t * duration);
-  _Wheel retarget(double t, String target, int direction, double nextDuration) {
-    final x = at(t);
-    final v = _spring.dx(t * duration);
+  // The actual spring is preserved for almost the entire movement. Correct
+  // only its subpixel tail with a C¹ Hermite term so the final frame lands
+  // exactly on the tabular baseline at zero velocity (no timer-cutoff snap).
+  static const _tail = .79;
+  (double, double) _sample(double t) {
+    if (t <= 0) return (from, _spring.dx(0));
+    if (t >= 1) return (to.toDouble(), 0);
+    final seconds = t * duration;
+    final x = _spring.x(seconds), v = _spring.dx(seconds);
+    if (t <= _tail) return (x, v);
+    final span = duration * (1 - _tail);
+    final u = (t - _tail) / (1 - _tail), u2 = u * u, u3 = u2 * u;
+    final error = to - _spring.x(duration);
+    final tangent = -_spring.dx(duration) * span;
+    final correction = (3 * u2 - 2 * u3) * error + (u3 - u2) * tangent;
+    final slope =
+        ((6 * u - 6 * u2) * error + (3 * u2 - 2 * u) * tangent) / span;
+    return (x + correction, v + slope);
+  }
+
+  double at(double t) => _sample(t).$1;
+  _Wheel<T> retarget(double t, T target, int direction, double nextDuration) {
+    final (x, v) = _sample(t);
     if (glyphs[to] == target)
-      return _Wheel(x, to, glyphs, duration: nextDuration, velocity: v);
+      return _Wheel<T>(x, to, glyphs, duration: nextDuration, velocity: v);
     final near = {
       for (final e in glyphs.entries)
         if ((e.key - x).abs() < 1.001) e.key: e.value,
@@ -62,7 +100,7 @@ class _Wheel {
     final dest =
         existing?.key ??
         (direction > 0 ? (x + .999999).ceil() : (x - .999999).floor());
-    return _Wheel(
+    return _Wheel<T>(
       x,
       dest,
       {...near, dest: target},
@@ -72,10 +110,31 @@ class _Wheel {
   }
 }
 
+/// A complete number or a frozen in-flight wheel pose. On a change of
+/// number format (10→9 / 61→60), a current wheel can become the departing
+/// pose without dropping its visible extra glyphs or resetting its position.
+class _NumberPose {
+  const _NumberPose(this.value, {this.wheels = const {}, this.time = 1});
+  final String value;
+  final Map<int, _Wheel<String>> wheels;
+  final double time;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _NumberPose &&
+          wheels.isEmpty &&
+          other.wheels.isEmpty &&
+          value == other.value;
+  @override
+  int get hashCode => wheels.isEmpty ? value.hashCode : identityHashCode(this);
+}
+
 class _CountdownRollState extends State<CountdownRoll>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final _clock = AnimationController(vsync: this, value: 1);
-  Map<int, _Wheel> _wheels = const {};
+  Map<int, _Wheel<String>> _wheels = const {};
+  _Wheel<_NumberPose>? _format;
+  int _level = Motion.level;
   bool _enabled = false;
   @override
   void initState() {
@@ -99,6 +158,7 @@ class _CountdownRollState extends State<CountdownRoll>
 
   void _snap() {
     _wheels = const {};
+    _format = null;
     _clock.value = 1;
   }
 
@@ -108,7 +168,8 @@ class _CountdownRollState extends State<CountdownRoll>
         TabWorkMode.activeOf(context) &&
         TickerMode.valuesOf(context).enabled &&
         (ModalRoute.isCurrentOf(context) ?? true);
-    if (!_enabled) _snap();
+    if (!_enabled || (_level != Motion.level && Motion.level != 0)) _snap();
+    _level = Motion.level;
   }
 
   @override
@@ -129,26 +190,48 @@ class _CountdownRollState extends State<CountdownRoll>
     if (old.value == widget.value) return;
     final dir = widget.minutes <= old.minutes ? 1 : -1;
     final now = _clock.value;
-    final span = Motion.level == 1 ? Motion.short : Motion.ms(420);
+    // Enough physical settling time for the glyph to return to its original
+    // baseline and alpha. At this duration the residual error is subpixel.
+    final span = Motion.level == 1 ? Motion.short : Motion.ms(680);
     final seconds = span.inMicroseconds / Duration.microsecondsPerSecond;
-    final next = <int, _Wheel>{};
+    final next = <int, _Wheel<String>>{};
+    final runningFormat = _clock.isAnimating ? _format : null;
+    _Wheel<_NumberPose>? nextFormat;
     if (_enabled && _inView) {
-      for (var i = 0; i < widget.value.length; i++) {
-        final before = _at(old.value, i), after = _at(widget.value, i);
-        if (after == ':') continue;
-        final running = _wheels[i];
-        if (_clock.isAnimating && running != null) {
-          next[i] = running.retarget(now, after, dir, seconds);
-        } else if (before != after) {
-          next[i] = _Wheel(0, dir, {
-            0: before == ':' ? '' : before,
-            dir: after,
-          }, duration: seconds);
+      final number = _NumberPose(widget.value);
+      final differentFormat =
+          old.value.length != widget.value.length ||
+          old.value.indexOf(':') != widget.value.indexOf(':');
+      if (runningFormat != null) {
+        nextFormat = runningFormat.retarget(now, number, dir, seconds);
+      } else if (differentFormat) {
+        nextFormat = _Wheel<_NumberPose>(0, dir, {
+          0: _NumberPose(
+            old.value,
+            wheels: _clock.isAnimating ? _wheels : const {},
+            time: now,
+          ),
+          dir: number,
+        }, duration: seconds);
+      } else {
+        for (var i = 0; i < widget.value.length; i++) {
+          final before = _at(old.value, i), after = _at(widget.value, i);
+          if (after == ':') continue;
+          final running = _wheels[i];
+          if (_clock.isAnimating && running != null) {
+            next[i] = running.retarget(now, after, dir, seconds);
+          } else if (before != after) {
+            next[i] = _Wheel<String>(0, dir, {
+              0: before,
+              dir: after,
+            }, duration: seconds);
+          }
         }
       }
     }
     _wheels = next;
-    if (next.isEmpty) {
+    _format = nextFormat;
+    if (next.isEmpty && nextFormat == null) {
       _clock.value = 1;
     } else {
       _clock.duration = span;
@@ -168,6 +251,9 @@ class _CountdownRollState extends State<CountdownRoll>
     return _RollingInk(
       clock: _clock,
       wheels: _wheels,
+      format: _format,
+      opticalWidth: widget.opticalWidth,
+      direction: Directionality.of(context),
       numericLength: widget.value.length,
       child: Text(
         widget.value + widget.suffix,
@@ -183,11 +269,17 @@ class _RollingInk extends SingleChildRenderObjectWidget {
   const _RollingInk({
     required this.clock,
     required this.wheels,
+    required this.format,
+    required this.opticalWidth,
+    required this.direction,
     required this.numericLength,
     required super.child,
   });
   final Animation<double> clock;
-  final Map<int, _Wheel> wheels;
+  final Map<int, _Wheel<String>> wheels;
+  final _Wheel<_NumberPose>? format;
+  final double? opticalWidth;
+  final TextDirection direction;
   final int numericLength;
   @override
   _RollBox createRenderObject(BuildContext context) => _RollBox(this);
@@ -199,10 +291,24 @@ class _RollingInk extends SingleChildRenderObjectWidget {
 class _RollBox extends RenderProxyBox {
   _RollBox(this._config);
   _RollingInk _config;
-  final _glyphs = <(String, int), TextPainter>{};
+  final _glyphs = <(String, int, int, bool), TextPainter>{};
   Object? _layoutKey;
   @override
   bool get isRepaintBoundary => true;
+
+  // Allow the disappearing extra digit to occupy the already reserved
+  // optical slot, even though the final paragraph now has one character.
+  // This is paint bounds only: the real Text still supplies the layout.
+  @override
+  Rect get paintBounds {
+    final extra = math.max(
+      0.0,
+      (_config.opticalWidth ?? size.width) - size.width,
+    );
+    final left = _config.direction == TextDirection.rtl ? -extra : 0.0;
+    return Rect.fromLTWH(left, 0, size.width + extra, size.height);
+  }
+
   void _clear() {
     for (final p in _glyphs.values) {
       p.dispose();
@@ -240,53 +346,61 @@ class _RollBox extends RenderProxyBox {
 
   // Shape every moving glyph in its real paragraph, not a standalone Text:
   // fallback faces, tracking, baseline and pixel snapping depend on context.
-  TextPainter _ink(RenderParagraph p, String body, int hiddenMask) =>
-      _glyphs.putIfAbsent((body, hiddenMask), () {
-        final runs = <InlineSpan>[];
-        var start = 0;
-        bool hidden(int i) => i < _config.numericLength
-            ? (hiddenMask & (1 << i)) != 0
-            : hiddenMask < 0;
-        while (start < body.length) {
-          final invisible = hidden(start);
-          var end = start + 1;
-          while (end < body.length && hidden(end) == invisible) {
-            end++;
-          }
-          runs.add(
-            TextSpan(
-              text: body.substring(start, end),
-              style: invisible
-                  ? const TextStyle(color: Color(0x00000000))
-                  : null,
-            ),
-          );
-          start = end;
+  TextPainter _ink(
+    RenderParagraph p,
+    String body,
+    int hiddenMask, {
+    int? numericLength,
+    bool freeWidth = false,
+  }) {
+    final length = numericLength ?? _config.numericLength;
+    return _glyphs.putIfAbsent((body, hiddenMask, length, freeWidth), () {
+      final runs = <InlineSpan>[];
+      var start = 0;
+      bool hidden(int i) =>
+          i < length ? (hiddenMask & (1 << i)) != 0 : hiddenMask < 0;
+      while (start < body.length) {
+        final invisible = hidden(start);
+        var end = start + 1;
+        while (end < body.length && hidden(end) == invisible) {
+          end++;
         }
-        final source = p.text;
-        return TextPainter(
-          text: TextSpan(
-            children: runs,
-            style: source.style,
-            locale: source is TextSpan ? source.locale : null,
+        runs.add(
+          TextSpan(
+            text: body.substring(start, end),
+            style: invisible ? const TextStyle(color: Color(0x00000000)) : null,
           ),
-          textAlign: p.textAlign,
-          textScaler: p.textScaler,
-          textDirection: p.textDirection,
-          locale: p.locale,
-          maxLines: p.maxLines,
-          strutStyle: p.strutStyle,
-          textHeightBehavior: p.textHeightBehavior,
-          textWidthBasis: p.textWidthBasis,
-          hyphens: p.hyphens,
-          ellipsis: p.overflow == TextOverflow.ellipsis ? '\u2026' : null,
-        )..layout(
-          minWidth: p.constraints.minWidth,
-          maxWidth: p.softWrap || p.overflow == TextOverflow.ellipsis
-              ? p.constraints.maxWidth
-              : double.infinity,
         );
-      });
+        start = end;
+      }
+      final source = p.text;
+      return TextPainter(
+        text: TextSpan(
+          children: runs,
+          style: source.style,
+          locale: source is TextSpan ? source.locale : null,
+        ),
+        textAlign: p.textAlign,
+        textScaler: p.textScaler,
+        textDirection: p.textDirection,
+        locale: p.locale,
+        maxLines: p.maxLines,
+        strutStyle: p.strutStyle,
+        textHeightBehavior: p.textHeightBehavior,
+        textWidthBasis: p.textWidthBasis,
+        hyphens: p.hyphens,
+        ellipsis: p.overflow == TextOverflow.ellipsis ? '\u2026' : null,
+      )..layout(
+        minWidth: freeWidth ? 0 : p.constraints.minWidth,
+        maxWidth: freeWidth
+            ? double.infinity
+            : p.softWrap || p.overflow == TextOverflow.ellipsis
+            ? p.constraints.maxWidth
+            : double.infinity,
+      );
+    });
+  }
+
   RenderParagraph? _paragraph(RenderObject r) {
     if (r is RenderParagraph) return r;
     RenderParagraph? found;
@@ -296,10 +410,210 @@ class _RollBox extends RenderProxyBox {
     return found;
   }
 
+  /// Elastic optical turnover. The entire digit is progressively compressed
+  /// toward its incoming/outgoing edge. Its opacity and very soft vertical
+  /// feather come from that same physical position, so it never travels
+  /// behind a hard aperture. A tiny blur is applied only to transparent
+  /// isolated moving ink, never to the surface or stationary text.
+  void _feather(
+    Canvas canvas,
+    Rect optical,
+    double position,
+    VoidCallback paint,
+  ) {
+    final d = position.abs();
+    if (d >= 1) return;
+    if (d < .00001) {
+      paint();
+      return;
+    }
+    final visible = 1 - d;
+    final alpha = (255 * visible * visible * (3 - 2 * visible)).round();
+    if (alpha == 0) return;
+    final squeeze = math.sin(math.pi * d / 2);
+    final scaleY = 1 - .90 * squeeze;
+    // A compact old/new turnover, not a crop: both half-poses are separated
+    // at crossover, with full opacity existing only at the actual baseline.
+    final travel = position.sign * (1 - scaleY) * optical.height * .48;
+    // Retain more of the glyph's volume during the turnover. The
+    // horizontal envelope never expands past its own optical column.
+    final scaleX = 1 - .065 * squeeze + .028 * math.sin(math.pi * d);
+    final blur = (optical.height * .022 * squeeze).clamp(0.0, 2.4);
+    // The inflated layer bounds are merely an allocation hint. They contain
+    // the complete compressed glyph and its feather; never clip its edges.
+    final margin = 4 * blur + 4;
+    final paintLayer = Paint()
+      ..color = Color.fromARGB(alpha, 255, 255, 255)
+      ..imageFilter = ui.ImageFilter.blur(
+        sigmaX: 0,
+        sigmaY: blur,
+        tileMode: TileMode.decal,
+      );
+    canvas.saveLayer(optical.inflate(margin), paintLayer);
+    final center = optical.center;
+    canvas.save();
+    canvas.translate(center.dx, center.dy + travel);
+    canvas.scale(scaleX, scaleY);
+    canvas.translate(-center.dx, -center.dy);
+    paint();
+    canvas.restore();
+    canvas.restore();
+  }
+
+  Rect _glyphBounds(TextPainter ink, int index, Offset offset, double height) {
+    final boxes = ink.getBoxesForSelection(
+      TextSelection(baseOffset: index, extentOffset: index + 1),
+    );
+    if (boxes.isEmpty)
+      return Rect.fromLTWH(offset.dx, offset.dy, ink.width, height);
+    final box = boxes.first.toRect();
+    return Rect.fromLTWH(offset.dx + box.left, offset.dy, box.width, height);
+  }
+
+  Rect _numericBounds(TextPainter ink, int length) {
+    // Exactly the width used by FittedBox for the expanded, suffix-free
+    // Journal digit face. Selection boxes may omit a trailing advance.
+    if (ink.text?.toPlainText().length == length) {
+      return Rect.fromLTWH(0, 0, ink.width, ink.height);
+    }
+    final boxes = ink.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: length),
+    );
+    if (boxes.isEmpty) return Rect.fromLTWH(0, 0, ink.width, ink.height);
+    var left = boxes.first.left, right = boxes.first.right;
+    for (final box in boxes.skip(1)) {
+      left = math.min(left, box.left);
+      right = math.max(right, box.right);
+    }
+    return Rect.fromLTWH(left, 0, right - left, ink.height);
+  }
+
+  int _maskFor(Map<int, _Wheel<String>> wheels, int length) {
+    var mask = 0;
+    for (final col in wheels.keys) {
+      mask |= 1 << (length - 1 - col);
+    }
+    return mask;
+  }
+
+  /// Paint one complete numeric pose. When it contains a frozen wheel (rapid
+  /// 11→10→9, for example), reproduce the exact visible old glyphs instead
+  /// of resetting to the previous final numeric string.
+  void _paintNumericPose(
+    Canvas canvas,
+    RenderParagraph paragraph,
+    _NumberPose pose,
+    String suffix,
+    Offset offset, {
+    required bool freeWidth,
+  }) {
+    final length = pose.value.length;
+    final body = pose.value + suffix;
+    final all = (1 << length) - 1;
+    final moving = _maskFor(pose.wheels, length);
+    final stationary = _ink(
+      paragraph,
+      body,
+      ~all | moving,
+      numericLength: length,
+      freeWidth: freeWidth,
+    );
+    stationary.paint(canvas, offset);
+    for (final e in pose.wheels.entries) {
+      final k = length - 1 - e.key, wheel = e.value;
+      final x = wheel.at(pose.time);
+      for (final g in wheel.glyphs.entries) {
+        final pos = g.key - x;
+        if (pos.abs() >= 1 || g.value.isEmpty) continue;
+        final ink = _ink(
+          paragraph,
+          body.replaceRange(k, k + 1, g.value),
+          ~(1 << k),
+          numericLength: length,
+          freeWidth: freeWidth,
+        );
+        final optical = _glyphBounds(ink, k, offset, stationary.height);
+        _feather(canvas, optical, pos, () => ink.paint(canvas, offset));
+      }
+    }
+  }
+
+  void _paintFormat(
+    Canvas canvas,
+    RenderParagraph paragraph,
+    Offset offset,
+    String original,
+    _Wheel<_NumberPose> wheel,
+    double time,
+  ) {
+    final length = _config.numericLength;
+    final suffix = original.substring(length);
+    final all = (1 << length) - 1;
+    // Units/remaining caption are the current real paragraph only.
+    _ink(paragraph, original, all).paint(canvas, offset);
+    final currentInk = _ink(paragraph, original, 0, numericLength: length);
+    final currentBounds = _numericBounds(currentInk, length);
+    final currentWidth = currentBounds.width;
+    final reserve = _config.opticalWidth;
+    // The expanded slot has invariant width and height in DayCard. Its
+    // FittedBox uses the same scale for 1/2-digit values and a smaller scale
+    // for the hour format. Reconstruct the outgoing relative fit exactly.
+    double fit(double width) => reserve == null
+        ? math.min(1, currentWidth / math.max(width, .001))
+        : math.min(1, reserve / math.max(width, .001));
+    final currentFit = fit(currentWidth);
+    final x = wheel.at(time);
+    for (final g in wheel.glyphs.entries) {
+      final pos = g.key - x;
+      if (pos.abs() >= 1) continue;
+      final pose = g.value;
+      final poseLength = pose.value.length;
+      final oldInk = _ink(
+        paragraph,
+        pose.value + suffix,
+        0,
+        numericLength: poseLength,
+        freeWidth: true,
+      );
+      final oldBounds = _numericBounds(oldInk, poseLength);
+      final ratio = fit(oldBounds.width) / currentFit;
+      final width = oldBounds.width * ratio;
+      final height = oldBounds.height * ratio;
+      // Preserve the expanded timer's bottom-start optical alignment (RTL
+      // mirrors the start, but the numeric glyph sequence is unchanged).
+      final dx =
+          currentBounds.left +
+          (_config.direction == TextDirection.rtl ? currentWidth - width : 0.0);
+      final dy = currentBounds.height - height;
+      final optical = Rect.fromLTWH(
+        offset.dx + dx,
+        offset.dy + dy,
+        width,
+        height,
+      );
+      _feather(canvas, optical, pos, () {
+        canvas.save();
+        canvas.translate(optical.left, optical.top);
+        canvas.scale(ratio, ratio);
+        _paintNumericPose(
+          canvas,
+          paragraph,
+          pose,
+          suffix,
+          Offset(-oldBounds.left, 0),
+          freeWidth: true,
+        );
+        canvas.restore();
+      });
+    }
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final c = _config;
-    if (c.clock.value >= 1 || c.wheels.isEmpty || child == null) {
+    if (c.clock.value >= 1 ||
+        (c.wheels.isEmpty && c.format == null) ||
+        child == null) {
       super.paint(context, offset);
       return;
     }
@@ -326,67 +640,25 @@ class _RollBox extends RenderProxyBox {
     }
     final original = paragraph.text.toPlainText();
     final canvas = context.canvas;
-    var movingMask = 0;
-    for (final col in c.wheels.keys) {
-      movingMask |= 1 << (c.numericLength - 1 - col);
-    }
-    // Preserve stationary glyphs exactly: shape the entire original phrase and
-    // hide just the turning glyphs by ink, not hard cell borders. In this font
-    // optical overhang can cross even a tabular cell's geometric boundary.
-    _ink(paragraph, original, movingMask).paint(canvas, offset);
     final t = c.clock.value;
-    final bounds = offset & size;
-    canvas.save();
-    canvas.clipRect(bounds);
+    if (c.format case final format?) {
+      _paintFormat(canvas, paragraph, offset, original, format, t);
+      return;
+    }
+    final movingMask = _maskFor(c.wheels, c.numericLength);
+    // Stationary glyphs, colon and suffix are precisely the original Text.
+    _ink(paragraph, original, movingMask).paint(canvas, offset);
     for (final e in c.wheels.entries) {
       final k = c.numericLength - 1 - e.key, wheel = e.value;
       final x = wheel.at(t);
       for (final g in wheel.glyphs.entries) {
-        final pos = g.key - x, d = pos.abs();
-        if (d >= 1 || g.value.isEmpty) continue;
+        final pos = g.key - x;
+        if (pos.abs() >= 1 || g.value.isEmpty) continue;
         final body = original.replaceRange(k, k + 1, g.value);
         final ink = _ink(paragraph, body, ~(1 << k));
-        if (d < .00001) {
-          ink.paint(canvas, offset);
-          continue;
-        }
-        // A shorter throw and soft ingress/egress keep the numeral in the
-        // open composition rather than sliding behind a rectangular mask.
-        final visible = 1 - d;
-        final alpha = (255 * visible * visible * (3 - 2 * visible)).round();
-        if (alpha == 0) continue;
-        final feather = (d * 4).clamp(0.0, 1.0);
-        final edge = Color.fromARGB(
-          (255 * (1 - feather)).round(),
-          255,
-          255,
-          255,
-        );
-        canvas.saveLayer(
-          bounds,
-          Paint()..color = Color.fromARGB(alpha, 255, 255, 255),
-        );
-        ink.paint(canvas, offset + Offset(0, pos * size.height * .56));
-        final fade = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            edge,
-            const Color(0xFFFFFFFF),
-            const Color(0xFFFFFFFF),
-            edge,
-          ],
-          stops: const [0, .16, .84, 1],
-        );
-        canvas.drawRect(
-          bounds,
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = fade.createShader(bounds),
-        );
-        canvas.restore();
+        final optical = _glyphBounds(ink, k, offset, size.height);
+        _feather(canvas, optical, pos, () => ink.paint(canvas, offset));
       }
     }
-    canvas.restore();
   }
 }

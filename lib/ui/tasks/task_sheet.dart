@@ -200,7 +200,14 @@ class _TaskFormState extends State<_TaskForm> {
       child: FilledButton.icon(
         icon: const Icon(Icons.check_rounded, size: 22),
         onPressed: _canSave ? _commit : null,
-        label: Text(editing ? 'Готово' : 'Сохранить'),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            editing ? 'Готово' : 'Сохранить',
+            maxLines: 1,
+            softWrap: false,
+          ),
+        ),
       ),
     );
     return SheetScaffold(
@@ -242,16 +249,28 @@ class _TaskFormState extends State<_TaskForm> {
                 ? 'Например, «параграф 5, задачи 3–7»'
                 : 'Например, «принести тетрадь»',
             filled: true,
-            fillColor: cs.surfaceContainer,
+            fillColor: cs.surfaceContainerHighest,
             floatingLabelBehavior: FloatingLabelBehavior.always,
             contentPadding: const JournalInsets.all(20),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
               borderSide: BorderSide.none,
             ),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
               borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
+              borderSide: BorderSide(color: cs.primary, width: 2),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
+              borderSide: BorderSide(color: cs.error),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
+              borderSide: BorderSide(color: cs.error, width: 2),
             ),
           ),
         ),

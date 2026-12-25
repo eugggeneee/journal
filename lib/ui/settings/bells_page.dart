@@ -26,18 +26,24 @@ Future<int?> pickMinutes(
   int initial, {
   String? help,
 }) async {
-  final t = await showJournalDialog<TimeOfDay>(
-    context,
-    (ctx) => MediaQuery(
+  final t = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay(
+      hour: (initial ~/ 60).clamp(0, 23).toInt(),
+      minute: initial % 60,
+    ),
+    barrierColor: context.cs.scrim.withValues(alpha: .32),
+    helpText: help,
+    cancelText: 'Отмена',
+    confirmText: 'Готово',
+    builder: (ctx, child) => MediaQuery(
       data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
-      child: TimePickerDialog(
-        initialTime: TimeOfDay(
-          hour: (initial ~/ 60).clamp(0, 23).toInt(),
-          minute: initial % 60,
+      child: Theme(
+        data: Theme.of(ctx).copyWith(
+          inputDecorationTheme: Theme.of(ctx).inputDecorationTheme
+              .copyWith(fillColor: ctx.cs.surfaceContainerHighest),
         ),
-        helpText: help,
-        cancelText: 'Отмена',
-        confirmText: 'Готово',
+        child: child ?? const SizedBox.shrink(),
       ),
     ),
   );
@@ -256,187 +262,180 @@ class _BellsPageState extends State<BellsPage> {
               ),
             )
           : null,
-      body: ValueListenableBuilder<double>(
-        valueListenable: feedbackHeight(context),
-        builder: (context, occupied, child) => AnimatedPadding(
-          duration: context.motion(Motion.short),
-          curve: Motion.defaultEffects,
-          padding: JournalInsets.only(
-            bottom: occupied.clamp(
-              0.0,
-              MediaQuery.sizeOf(context).height * .35,
-            ),
-          ),
-          child: child,
-        ),
-        child: ContentFrame(
-          child: CustomScrollView(
-            slivers: [
-              const SubHeader('Звонки', subtitle: 'Время пар и перерывы'),
-              Inset(
-                children: [
-                  SettingsGroup.controls(
-                    'Профиль звонков',
-                    children: [
-                      ExpressiveSwitch<String>(
-                        segments: [
-                          for (final key in kBellKeys)
-                            ButtonSegment(
-                              value: key,
-                              label: Text(
-                                key == kBellShort
-                                    ? 'Сокращённый'
-                                    : bellTitle(key),
-                              ),
-                              icon:
-                                  widget.setup &&
-                                      store.settings.confirmedBells.contains(
-                                        key,
-                                      )
-                                  ? const Icon(Icons.check_rounded, size: 16)
-                                  : null,
-                              tooltip: bellTitle(key),
+      body: ContentFrame(
+        child: CustomScrollView(
+          slivers: [
+            const SubHeader('Звонки', subtitle: 'Время пар и перерывы'),
+            Inset(
+              children: [
+                SettingsGroup.controls(
+                  'Профиль звонков',
+                  children: [
+                    ExpressiveSwitch<String>(
+                      segments: [
+                        for (final key in kBellKeys)
+                          ButtonSegment(
+                            value: key,
+                            label: Text(
+                              key == kBellShort
+                                  ? 'Сокращённый'
+                                  : bellTitle(key),
                             ),
-                        ],
-                        value: _key,
-                        onChanged: (key) => setState(() => _key = key),
+                            icon:
+                                widget.setup &&
+                                    store.settings.confirmedBells.contains(key)
+                                ? const Icon(Icons.check_rounded, size: 16)
+                                : null,
+                            tooltip: bellTitle(key),
+                          ),
+                      ],
+                      value: _key,
+                      onChanged: (key) => setState(() => _key = key),
+                    ),
+                    Padding(
+                      padding: const JournalInsets.fromLTRB(8, 12, 8, 0),
+                      child: Text(
+                        hint,
+                        style: tt.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
+                        ),
                       ),
+                    ),
+                  ],
+                ),
+                if (presets.isNotEmpty)
+                  SettingsGroup(
+                    'Готовые расписания',
+                    children: [
+                      for (var i = 0; i < presets.length; i++)
+                        Builder(
+                          builder: (context) {
+                            final preset = presets[i];
+                            final selected = p.sameAs(preset.profile);
+                            return Semantics(
+                              selected: selected,
+                              child: SegmentCard(
+                                index: i,
+                                count: presets.length,
+                                color: selected
+                                    ? cs.primaryContainer
+                                    : cs.surfaceContainer,
+                                onTap: () => _applyPreset(store, preset),
+                                child: BadgeRow(
+                                  tone: selected
+                                      ? Tone(cs.primary, cs.onPrimary)
+                                      : null,
+                                  icon: Icons.schedule_rounded,
+                                  title: preset.title,
+                                  subtitle: preset.subtitle,
+                                  trailing: Icon(
+                                    selected
+                                        ? Icons.check_rounded
+                                        : Icons.add_rounded,
+                                    color: selected
+                                        ? cs.onPrimaryContainer
+                                        : cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                Smooth(
+                  child: problem == null
+                      ? const SizedBox(
+                          key: ValueKey('problem-none'),
+                          width: double.infinity,
+                        )
+                      : Padding(
+                          key: ValueKey(problem),
+                          padding: const JournalInsets.only(top: 12),
+                          child: Container(
+                            padding: const JournalInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: cs.errorContainer,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              children: [
+                                const IconBox(
+                                  icon: Icons.error_outline_rounded,
+                                  size: 32,
+                                  glyphSize: 20,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    problem,
+                                    style: tt.bodyMedium?.copyWith(
+                                      color: cs.onErrorContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                ),
+                SettingsGroup.controls(
+                  'Пары',
+                  trailing: nums.isEmpty ? null : pairsText(nums.length),
+                  children: [
+                    if (nums.isEmpty)
                       Padding(
-                        padding: const JournalInsets.fromLTRB(8, 12, 8, 0),
+                        padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
                         child: Text(
-                          hint,
+                          'Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.',
                           style: tt.bodyMedium?.copyWith(
                             color: cs.onSurfaceVariant,
                             height: 1.35,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  if (presets.isNotEmpty)
-                    SettingsGroup(
-                      'Готовые расписания',
-                      children: [
-                        for (var i = 0; i < presets.length; i++)
-                          Builder(
-                            builder: (context) {
-                              final preset = presets[i];
-                              final selected = p.sameAs(preset.profile);
-                              return Semantics(
-                                selected: selected,
-                                child: SegmentCard(
-                                  index: i,
-                                  count: presets.length,
-                                  color: selected
-                                      ? cs.primaryContainer
-                                      : cs.surfaceContainer,
-                                  onTap: () => _applyPreset(store, preset),
-                                  child: BadgeRow(
-                                    tone: selected
-                                        ? Tone(cs.primary, cs.onPrimary)
-                                        : null,
-                                    icon: Icons.schedule_rounded,
-                                    title: preset.title,
-                                    subtitle: preset.subtitle,
-                                    trailing: Icon(
-                                      selected
-                                          ? Icons.check_rounded
-                                          : Icons.add_rounded,
-                                      color: selected
-                                          ? cs.onPrimaryContainer
-                                          : cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                  Smooth(
-                    child: problem == null
-                        ? const SizedBox(
-                            key: ValueKey('problem-none'),
-                            width: double.infinity,
-                          )
-                        : Padding(
-                            key: ValueKey(problem),
-                            padding: const JournalInsets.only(top: 12),
-                            child: Container(
-                              padding: const JournalInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: cs.errorContainer,
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Row(
-                                children: [
-                                  const IconBox(
-                                    icon: Icons.error_outline_rounded,
-                                    size: 32,
-                                    glyphSize: 20,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      problem,
-                                      style: tt.bodyMedium?.copyWith(
-                                        color: cs.onErrorContainer,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                  ),
-                  SettingsGroup.controls(
-                    'Пары',
-                    trailing: nums.isEmpty ? null : pairsText(nums.length),
-                    children: [
-                      if (nums.isEmpty)
-                        Padding(
-                          padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
-                          child: Text(
-                            'Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.',
-                            style: tt.bodyMedium?.copyWith(
-                              color: cs.onSurfaceVariant,
-                              height: 1.35,
-                            ),
-                          ),
+                    ...rows,
+                    if (nums.length < kMaxPairs)
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Добавить пару'),
+                          onPressed: () => _addPair(store),
                         ),
-                      ...rows,
-                      if (nums.length < kMaxPairs)
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.tonalIcon(
-                            icon: const Icon(Icons.add_rounded),
-                            label: const Text('Добавить пару'),
-                            onPressed: () => _addPair(store),
-                          ),
-                        ),
-                    ],
-                  ),
-                  SettingsGroup(
-                    'Дополнительно',
-                    children: [
-                      for (var i = 0; i < extra.length; i++)
-                        SegmentCard(
-                          index: i,
-                          count: extra.length,
-                          onTap: extraActions[i],
-                          child: extra[i],
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 32 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                  ],
+                ),
+                SettingsGroup(
+                  'Дополнительно',
+                  children: [
+                    for (var i = 0; i < extra.length; i++)
+                      SegmentCard(
+                        index: i,
+                        count: extra.length,
+                        onTap: extraActions[i],
+                        child: extra[i],
+                      ),
+                  ],
+                ),
+              ],
+            ),
+            SliverToBoxAdapter(
+              child: ValueListenableBuilder<double>(
+                valueListenable: feedbackHeight(context),
+                builder: (context, occupied, _) => SizedBox(
+                  height:
+                      32 +
+                      MediaQuery.paddingOf(context).bottom +
+                      occupied.clamp(
+                        0.0,
+                        MediaQuery.sizeOf(context).height * .35,
+                      ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -909,20 +908,6 @@ class _PairField extends StatelessWidget {
   }
 }
 
-/// Width ratios are animated from the live value, never by replacing or
-/// scaling the entire row when the user changes a break.
-typedef _HalvesRatios = ({double gap, double first});
-
-class _HalvesTween extends Tween<_HalvesRatios> {
-  _HalvesTween({required _HalvesRatios end}) : super(end: end);
-
-  @override
-  _HalvesRatios lerp(double t) => (
-    gap: begin!.gap + (end!.gap - begin!.gap) * t,
-    first: begin!.first + (end!.first - begin!.first) * t,
-  );
-}
-
 /// Схема пары: первая половина, перерыв и вторая половина. Длины пропорциональны минутам,
 /// но перерыв никогда не уже [_minGap], иначе значок в нём обрезается (перерыв в 5 минут).
 class _HalvesBar extends StatelessWidget {
@@ -970,42 +955,41 @@ class _HalvesBar extends StatelessWidget {
           final free = (box.maxWidth - _space * 2)
               .clamp(0.0, double.infinity)
               .toDouble();
-          return TweenAnimationBuilder<_HalvesRatios>(
-            tween: _HalvesTween(
-              end: (gap: gap / (a + gap + b), first: a / (a + b)),
+          final gapW = (free * gap / (a + gap + b))
+              .clamp(math.min(_minGap, free * .5), free * .5)
+              .toDouble();
+          final rest = (free - gapW).clamp(0.0, double.infinity).toDouble();
+          final wa = rest * a / (a + b);
+          final wb = rest - wa;
+          return TweenAnimationBuilder<double>(
+            key: ValueKey(
+              '${slot.firstHalf}-${slot.breakMinutes}-${slot.secondHalf}',
             ),
-            duration: context.motion(Motion.medium),
-            curve: Motion.spatial,
-            builder: (context, ratios, _) {
-              // Spring overshoot may be expressive, but widths are always
-              // nonnegative and their sum remains exactly the available width.
-              final gapW = (free * ratios.gap)
-                  .clamp(math.min(_minGap, free * .5), free * .5)
-                  .toDouble();
-              final rest = free - gapW;
-              final wa = rest * ratios.first.clamp(0.0, 1.0).toDouble();
-              final wb = rest - wa;
-              return Row(
-                children: [
-                  half(wa, slot.firstHalf),
-                  const SizedBox(width: _space),
-                  SizedBox(
-                    width: gapW,
-                    child: Center(
-                      child: SettingsBadge(
-                        icon: slot.lunchInside
-                            ? Icons.restaurant_outlined
-                            : Icons.coffee_outlined,
-                        size: math.min(_height, gapW),
-                        tone: Tone(cs.primaryContainer, cs.onPrimaryContainer),
-                      ),
+            tween: Tween<double>(begin: 0.85, end: 1),
+            duration: context.motion(Motion.ms(380)),
+            curve: Motion.spring,
+            builder: (context, v, child) =>
+                Transform.scale(scale: v, child: child),
+            child: Row(
+              children: [
+                half(wa, slot.firstHalf),
+                const SizedBox(width: _space),
+                SizedBox(
+                  width: gapW,
+                  child: Center(
+                    child: SettingsBadge(
+                      icon: slot.lunchInside
+                          ? Icons.restaurant_outlined
+                          : Icons.coffee_outlined,
+                      size: math.min(_height, gapW),
+                      tone: Tone(cs.primaryContainer, cs.onPrimaryContainer),
                     ),
                   ),
-                  const SizedBox(width: _space),
-                  half(wb, slot.secondHalf),
-                ],
-              );
-            },
+                ),
+                const SizedBox(width: _space),
+                half(wb, slot.secondHalf),
+              ],
+            ),
           );
         },
       ),

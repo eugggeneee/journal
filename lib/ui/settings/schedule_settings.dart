@@ -77,11 +77,16 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
                     child: _refreshing
                         ? ExcludeSemantics(
                             key: const ValueKey('refresh-busy'),
-                            child: const JournalBusyIndicator(
-                              label: 'Обновление расписания',
-                              size: 24,
-                              strokeWidth: 3,
-                            ),
+                            child: context.reduceMotion
+                                ? Icon(
+                                    Icons.hourglass_top_rounded,
+                                    semanticLabel: 'Обновление расписания',
+                                    color: context.cs.onSurfaceVariant,
+                                  )
+                                : const CircularProgressIndicator(
+                                    semanticsLabel: 'Обновление расписания',
+                                    strokeWidth: 3,
+                                  ),
                           )
                         : Icon(
                             Icons.chevron_right_rounded,

@@ -92,27 +92,28 @@ class _TransparencyPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final tint = MatteChrome.tintOpacity(
-      TransparencyMode.values[level],
-      cs.brightness,
-    );
+    Color tintAt(int level) => level == 0
+        ? cs.surfaceContainerLow
+        : Color.alphaBlend(
+            MatteChrome.tintBase(cs, cs.surfaceContainerLow).withValues(
+              alpha: MatteChrome.tintOpacity(
+                TransparencyMode.values[level],
+                cs.brightness,
+              ),
+            ),
+            cs.primaryContainer,
+          );
     Widget panel(bool active, IconData icon) => Container(
+      key: ValueKey('transparency-preview-panel-${icon.codePoint}'),
       height: 44,
       alignment: Alignment.center,
       decoration: BoxDecoration(
+        color: tintAt(active ? level : 0),
         borderRadius: BorderRadius.circular(16),
-        color: !active || level == 0
-            ? cs.surfaceContainerLow
-            : Color.alphaBlend(
-                MatteChrome.tintBase(
-                  cs,
-                  cs.surfaceContainerLow,
-                ).withValues(alpha: tint),
-                cs.primaryContainer,
-              ),
       ),
       child: Icon(icon, color: cs.onSurfaceVariant),
     );
+
     return Semantics(
       label: 'Предпросмотр интенсивности прозрачности',
       child: ExcludeSemantics(

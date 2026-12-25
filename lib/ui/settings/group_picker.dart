@@ -4,7 +4,6 @@ import '../../core/haptics.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
-import '../kit/components/busy_indicator.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
 import '../kit/inputs/settings_tiles.dart';
@@ -96,7 +95,9 @@ class _GroupSheetState extends State<GroupSheet> {
       stateKey = 'loading';
       body = const Padding(
         padding: JournalInsets.symmetric(vertical: 56),
-        child: Center(child: JournalBusyIndicator(label: 'Загрузка групп')),
+        child: Center(
+          child: CircularProgressIndicator(semanticsLabel: 'Загрузка групп'),
+        ),
       );
     } else if (_offline) {
       stateKey = 'offline';

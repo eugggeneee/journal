@@ -15,10 +15,9 @@ import '../grades/grades_page.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/tab_switcher.dart';
 import '../kit/components/fab_scope.dart';
-import '../kit/components/feedback.dart';
 import '../kit/components/matte_chrome.dart';
-import '../kit/components/shapes.dart';
 import '../kit/foundation/platform_transparency.dart';
+import '../kit/components/feedback.dart';
 import '../home/home_page.dart';
 import '../schedule/schedule_page.dart';
 import '../schedule/schedule_changes_sheet.dart';
@@ -348,17 +347,18 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final bottomInset = underlap
         ? navHeight + MediaQuery.paddingOf(context).bottom + 1
         : 0.0;
+    final page = FabScope(
+      hasFab:
+          !sideRail &&
+          ((_tab == 2 && StoreScope.of(context).grades.isNotEmpty) ||
+              (_tab == 3 && StoreScope.of(context).absences.isNotEmpty)),
+      child: TabSwitcher(index: _tab, enabled: _appActive, children: _pages),
+    );
     final body = CoreChromeScope(
       topMode: topMode,
       bottomMode: bottomMode,
       bottomInset: bottomInset,
-      child: FabScope(
-        hasFab:
-            !sideRail &&
-            ((_tab == 2 && StoreScope.of(context).grades.isNotEmpty) ||
-                (_tab == 3 && StoreScope.of(context).absences.isNotEmpty)),
-        child: TabSwitcher(index: _tab, enabled: _appActive, children: _pages),
-      ),
+      child: page,
     );
     return PopScope(
       canPop: _tab == 0,
@@ -426,23 +426,17 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                             key: ValueKey(reduced),
                             backgroundColor: const Color(0x00000000),
                             surfaceTintColor: const Color(0x00000000),
-                            indicatorColor: const Color(0x00000000),
                             animationDuration: reduced
                                 ? Duration.zero
                                 : Motion.medium,
                             selectedIndex: _tab,
                             onDestinationSelected: _select,
                             destinations: [
-                              for (final (index, item) in _items.indexed)
+                              for (final (idle, selected, label) in _items)
                                 NavigationDestination(
-                                  icon: _NavSpringIcon(
-                                    key: ValueKey('nav-spring-$index'),
-                                    idle: item.$1,
-                                    active: item.$2,
-                                    selected: index == _tab,
-                                    reduced: reduced,
-                                  ),
-                                  label: item.$3,
+                                  icon: Icon(idle),
+                                  selectedIcon: Icon(selected),
+                                  label: label,
                                 ),
                             ],
                           ),
@@ -483,57 +477,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               ),
       ),
     );
-  }
-}
-
-/// Keep Material's real destinations, semantics and tap areas, while the
-/// soft capsule performs a bounded physical selection morph behind the icon.
-class _NavSpringIcon extends StatelessWidget {
-  const _NavSpringIcon({
-    super.key,
-    required this.idle,
-    required this.active,
-    required this.selected,
-    required this.reduced,
-  });
-  final IconData idle, active;
-  final bool selected, reduced;
-  @override
-  Widget build(BuildContext context) {
-    final tone = navigationTone(context.cs);
-    Widget paint(double spatial, double effect) => SizedBox(
-      width: 60,
-      height: 32,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: Transform.scale(
-              key: const ValueKey('selection-spring-paint'),
-              scale: spatial.clamp(0.0, 1.08),
-              transformHitTests: false,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: tone.bg.withValues(alpha: effect),
-                ),
-              ),
-            ),
-          ),
-          Icon(
-            selected ? active : idle,
-            color: selected ? tone.fg : context.cs.onSurfaceVariant,
-            size: 24,
-          ),
-        ],
-      ),
-    );
-    return reduced
-        ? paint(selected ? 1 : 0, selected ? 1 : 0)
-        : SpringSelection(
-            selected: selected,
-            builder: (_, spatial, effects) => paint(spatial, effects),
-          );
   }
 }
 
@@ -616,57 +559,43 @@ class _LandscapeRail extends StatelessWidget {
               onTap: () => onSelected(index),
               borderRadius: BorderRadius.circular(24),
               child: Center(
-                child: SpringSelection(
-                  selected: current,
-                  builder: (_, spatial, effect) => SizedBox(
-                    width: wide ? 152 : 44,
-                    height: wide ? 40 : 32,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Positioned.fill(
-                          child: Transform.scale(
-                            scale: spatial.clamp(0.0, 1.08),
-                            transformHitTests: false,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(
-                                  wide ? 20 : 16,
-                                ),
-                                color: tones.bg.withValues(alpha: effect),
-                              ),
-                            ),
+                child: AnimatedContainer(
+                  duration: duration,
+                  curve: Motion.effects,
+                  alignment: Alignment.center,
+                  width: wide ? 152 : 44,
+                  height: wide ? 40 : 32,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(wide ? 20 : 16),
+                    color: current ? tones.bg : null,
+                  ),
+                  // Единая направляющая: метки не сдвигают значок
+                  // при смене вкладки или разной длине названий.
+                  child: wide
+                      ? Padding(
+                          padding: const JournalInsets.symmetric(
+                            horizontal: 12,
                           ),
-                        ),
-                        if (wide)
-                          Padding(
-                            padding: const JournalInsets.symmetric(
-                              horizontal: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                glyph,
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    label,
-                                    maxLines: 1,
-                                    style: context.tt.labelMedium?.copyWith(
-                                      color: ink,
-                                      fontWeight: current
-                                          ? FontWeight.w600
-                                          : FontWeight.w500,
-                                    ),
+                          child: Row(
+                            children: [
+                              glyph,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  style: context.tt.labelMedium?.copyWith(
+                                    color: ink,
+                                    fontWeight: current
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
                                   ),
                                 ),
-                              ],
-                            ),
-                          )
-                        else
-                          glyph,
-                      ],
-                    ),
-                  ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : glyph,
                 ),
               ),
             ),

@@ -202,7 +202,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                     width: math.max(0.0, math.min(box.maxWidth - 2, size + 5)),
                     height: recorded ? extent - 4 : size,
                     duration: context.motion(Motion.short),
-                    curve: Motion.defaultEffects,
+                    curve: Motion.effects,
                     decoration: ShapeDecoration(
                       color: recorded ? fill(k) : null,
                       shape: shape(k, size, side),
@@ -362,14 +362,15 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
               },
               child: AnimatedSwitcher(
                 duration: context.motion(Motion.medium),
+                switchInCurve: Motion.decelerate,
                 transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim.drive(CurveTween(curve: Motion.defaultEffects)),
+                  opacity: anim,
                   child: SlideTransition(
                     position: anim.drive(
                       Tween<Offset>(
                         begin: Offset(0.035 * _direction, 0),
                         end: Offset.zero,
-                      ).chain(CurveTween(curve: Motion.defaultSpatial)),
+                      ),
                     ),
                     transformHitTests: false,
                     child: child,

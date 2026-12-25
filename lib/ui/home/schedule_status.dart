@@ -4,7 +4,6 @@ import '../../logic/schedule/schedule_service.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'hero_reading.dart';
-import 'home_fold_motion.dart';
 
 /// Одна композиция для состояний расписания. Родитель сохраняет собственную
 /// поверхность и скругления; знак и текст не создают вложенную карточку.
@@ -22,7 +21,6 @@ class HomeScheduleStatus extends StatelessWidget {
     this.glyph,
     this.trailing,
     this.hero = false,
-    this.expansion = 1,
   });
 
   final DayState? state;
@@ -33,7 +31,6 @@ class HomeScheduleStatus extends StatelessWidget {
   final Tone markTone;
   final Widget? action, glyph, trailing;
   final bool hero;
-  final double expansion;
 
   @override
   Widget build(BuildContext context) {
@@ -58,10 +55,14 @@ class HomeScheduleStatus extends StatelessWidget {
       DayStatus.dayOff => (JournalShape.softCookie, Icons.event_outlined),
     };
     final badge = ExcludeSemantics(
-      child: HomePhaseBadge(
-        size: hero ? 52 : 44,
-        tone: Tone(markTone.fg, markTone.bg),
-        shape: shape,
+      child: Container(
+        width: hero ? 52 : 44,
+        height: hero ? 52 : 44,
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
+          shape: expressiveShape(shape),
+          color: markTone.bg,
+        ),
         child: glyph ?? Icon(icon, size: hero ? 26 : 22, color: markTone.fg),
       ),
     );
@@ -130,25 +131,18 @@ class HomeScheduleStatus extends StatelessWidget {
                 const SizedBox(height: JournalLayout.space2),
                 heading,
               ],
-              if (details.isNotEmpty)
-                HomeReveal(
-                  amount: expansion,
-                  opacity: homeExpandedOpacity(expansion),
-                  child: Padding(
-                    padding: const JournalInsets.only(
-                      top: JournalLayout.space3,
-                    ),
-                    child: HomeHeroReading(
-                      tone: Tone(markTone.fg, markTone.bg),
-                      caption: details.join('\n'),
-                      motif:
-                          state?.status == DayStatus.offline ||
-                              state?.status == DayStatus.error
-                          ? HomeHeroMotif.disconnected
-                          : HomeHeroMotif.planner,
-                    ),
-                  ),
+              if (details.isNotEmpty) ...[
+                const SizedBox(height: JournalLayout.space3),
+                HomeHeroReading(
+                  tone: Tone(markTone.fg, markTone.bg),
+                  caption: details.join('\n'),
+                  motif:
+                      state?.status == DayStatus.offline ||
+                          state?.status == DayStatus.error
+                      ? HomeHeroMotif.disconnected
+                      : HomeHeroMotif.planner,
                 ),
+              ],
               if (action != null) ...[
                 const SizedBox(height: JournalLayout.space3),
                 Align(

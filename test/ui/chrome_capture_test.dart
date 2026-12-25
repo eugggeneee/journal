@@ -17,6 +17,7 @@ import 'package:journal/ui/grades/grades_page.dart';
 import 'package:journal/ui/home/home_page.dart';
 import 'package:journal/ui/kit/components/matte_chrome.dart';
 import 'package:journal/ui/kit/foundation/platform_transparency.dart';
+import 'package:journal/ui/kit/inputs/settings_tiles.dart';
 import 'package:journal/ui/schedule/day_view.dart';
 import 'package:journal/ui/schedule/week_view.dart';
 import 'package:journal/ui/settings/transparency_page.dart';
@@ -314,6 +315,11 @@ void main() {
 
         await tab(1);
         await capture('day');
+        await t.tap(find.byTooltip('Ещё').hitTestable().first);
+        await settle();
+        await capture('day-quick-actions');
+        await t.tap(find.byTooltip('Закрыть').hitTestable().first);
+        await settle();
         final day = find.byWidgetPredicate((w) => w is DayView && w.visible);
         await scroll(day, 180);
         expect(scrollPosition(day).pixels, greaterThan(0));
@@ -357,7 +363,10 @@ void main() {
         await t.tap(find.text('Оформление').hitTestable().first);
         await settle();
         await capture('appearance');
-        final transparency = find.text('Прозрачность');
+        final transparency = find.descendant(
+          of: find.byType(SettingsTile),
+          matching: find.text('Прозрачность'),
+        );
         if (transparency.evaluate().isEmpty) {
           await t.scrollUntilVisible(transparency, 150);
         }

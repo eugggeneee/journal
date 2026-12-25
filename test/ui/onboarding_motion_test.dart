@@ -126,35 +126,4 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-  testWidgets('повторный звонок сохраняет положение и возвращается в покой', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: StartArt(scene: StartScene.welcome, active: true),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final bell = find.bySemanticsLabel('Позвонить в колокольчик');
-    final rotate = find.descendant(of: bell, matching: find.byType(Transform));
-    double angleSample() =>
-        tester.widget<Transform>(rotate.first).transform.entry(0, 1);
-    await tester.tap(bell);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 48));
-    final value = angleSample();
-    expect(value.abs(), greaterThan(.001));
-    await tester.tap(bell);
-    await tester.pump();
-    expect(angleSample(), closeTo(value, .005));
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(angleSample().isFinite, isTrue);
-    await tester.pumpAndSettle();
-    expect(angleSample(), closeTo(0, .001));
-    expect(tester.takeException(), isNull);
-  });
 }

@@ -10,7 +10,6 @@ import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../absences/absence_actions.dart';
 import '../kit/animation/motion.dart';
-import '../kit/animation/tab_switcher.dart';
 import '../kit/components/widgets.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -23,7 +22,6 @@ import '../settings/bells_page.dart';
 import 'day_bar.dart';
 import 'countdown_roll.dart';
 import 'hero_surface.dart';
-import 'home_fold_motion.dart';
 import 'schedule_facts.dart';
 import 'hero_reading.dart';
 
@@ -247,12 +245,16 @@ class DayCard extends StatelessWidget {
               ),
       ),
     );
-    Widget foldButton(double open) => IconButton(
+    final foldButton = IconButton(
       tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
       color: fg,
       style: IconButton.styleFrom(backgroundColor: fg.withValues(alpha: .09)),
-      icon: Transform.rotate(
-        angle: (1 - open) * math.pi,
+      icon: TweenAnimationBuilder<double>(
+        tween: Tween(end: folded ? .5 : 0),
+        duration: context.motion(Motion.medium),
+        curve: Motion.standard,
+        builder: (_, turns, icon) =>
+            Transform.rotate(angle: turns * 2 * math.pi, child: icon),
         child: const Icon(Icons.keyboard_double_arrow_up_rounded),
       ),
       onPressed: () {
@@ -269,7 +271,7 @@ class DayCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: child,
     );
-    Widget summary(double open) => stackedSummary
+    final summary = stackedSummary
         ? Stack(
             key: const ValueKey('home-lesson-summary'),
             alignment: AlignmentDirectional.topEnd,
@@ -291,7 +293,7 @@ class DayCard extends StatelessWidget {
                   ],
                 ),
               ),
-              foldButton(open),
+              foldButton,
             ],
           )
         : Row(
@@ -319,7 +321,7 @@ class DayCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: JournalLayout.space2),
-              foldButton(open),
+              foldButton,
             ],
           );
     final endTime = fmtMin(minute + left);
@@ -518,16 +520,35 @@ class DayCard extends StatelessWidget {
         // width to the caption rather than partitioning the whole row by flex.
         const gap = 9.0;
         final available = (bounds.maxWidth - gap).clamp(0.0, double.infinity);
+        // Keep the two-digit optical slot through 10→9 and 61→60. The note
+        // is not allowed to shift with the number of characters. Full hours
+        // fit in that exact allocated width with their existing digit face.
+        final measure = TextPainter(
+          text: TextSpan(text: '88', style: digits),
+          textDirection: Directionality.of(context),
+          textScaler: dense
+              ? TextScaler.noScaling
+              : MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout();
+        final opticalWidth = measure.width;
+        final clockWidth = math.min(
+          opticalWidth,
+          available * (constrainedVertically ? .5 : .625),
+        );
+        final clockHeight =
+            measure.height *
+            (measure.width > 0 ? clockWidth / measure.width : 1);
+        measure.dispose();
         return Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: available * (constrainedVertically ? .5 : .625),
-              ),
+            SizedBox(
+              width: clockWidth,
+              height: clockHeight,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
+                alignment: AlignmentDirectional.bottomStart,
                 child: Transform.translate(
                   key: const ValueKey('home-timer-visual-offset'),
                   offset: const Offset(0, -8),
@@ -536,6 +557,7 @@ class DayCard extends StatelessWidget {
                     minutes: left,
                     style: digits,
                     textKey: const ValueKey('home-timer-clock'),
+                    opticalWidth: opticalWidth,
                     textScaler: dense ? TextScaler.noScaling : null,
                   ),
                 ),
@@ -708,11 +730,14 @@ class DayCard extends StatelessWidget {
         ],
       ],
     );
+    final duration = context.motion(Motion.medium);
     Widget layout(double open) {
       // A single accessible countdown survives the visual handoff. The
       // treatments briefly overlap only at very low opacity, not full strength.
-      final compactLabel = homeCompactOpacity(open);
-      final expandedLabel = homeExpandedOpacity(open);
+      const showCompact = Interval(0, .56);
+      const showExpanded = Interval(.42, 1);
+      final compactLabel = 1 - showCompact.transform(open);
+      final expandedLabel = showExpanded.transform(open);
       Widget countdown() => reason.isEmpty
           ? const SizedBox.shrink()
           : Semantics(
@@ -722,12 +747,12 @@ class DayCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: JournalLayout.space3),
-                  HomeReveal(
+                  _DayReveal(
                     amount: 1 - open,
                     opacity: compactLabel,
                     child: compactTimer,
                   ),
-                  HomeReveal(
+                  _DayReveal(
                     amount: open,
                     opacity: expandedLabel,
                     child: timer,
@@ -758,17 +783,17 @@ class DayCard extends StatelessWidget {
                 if (sideBySide && reason.isNotEmpty)
                   Row(
                     children: [
-                      Expanded(child: summary(open)),
+                      Expanded(child: summary),
                       const SizedBox(width: JournalLayout.space4),
                       Expanded(child: countdown()),
                     ],
                   )
                 else ...[
-                  summary(open),
+                  summary,
                   countdown(),
                 ],
                 if (reading != null)
-                  HomeReveal(
+                  _DayReveal(
                     amount: open,
                     child: Padding(
                       padding: const JournalInsets.only(
@@ -784,7 +809,7 @@ class DayCard extends StatelessWidget {
                         : JournalLayout.space2,
                   ),
                   if (!dense && !completed)
-                    HomeReveal(
+                    _DayReveal(
                       amount: open,
                       child: Padding(
                         padding: const JournalInsets.only(
@@ -806,7 +831,7 @@ class DayCard extends StatelessWidget {
                   ),
                 ],
                 if (expandedMetrics != null)
-                  HomeReveal(
+                  _DayReveal(
                     amount: open,
                     opacity: expandedLabel,
                     child: Padding(
@@ -829,7 +854,7 @@ class DayCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (foldedMetrics != null)
-                  HomeReveal(
+                  _DayReveal(
                     amount: 1 - open,
                     opacity: compactLabel,
                     child: Padding(
@@ -855,7 +880,7 @@ class DayCard extends StatelessWidget {
                       ),
                     ),
                 ],
-                HomeReveal(amount: open, child: expandedExtra),
+                _DayReveal(amount: open, child: expandedExtra),
               ],
             ),
           ),
@@ -863,11 +888,48 @@ class DayCard extends StatelessWidget {
       );
     }
 
-    return HomeFoldMotion(folded: folded, builder: layout);
+    return duration == Duration.zero
+        ? layout(folded ? 0 : 1)
+        : TweenAnimationBuilder<double>(
+            tween: Tween(end: folded ? 0 : 1),
+            duration: duration,
+            curve: Motion.standard,
+            builder: (_, open, _) => layout(open),
+          );
   }
 }
 
-class _LessonActions extends StatefulWidget {
+/// Reveals the existing child from its start edge instead of substituting an
+/// instant layout and stretching the outer card around the new snapshot.
+class _DayReveal extends StatelessWidget {
+  const _DayReveal({required this.amount, required this.child, this.opacity});
+
+  final double amount;
+  final double? opacity;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => amount == 0
+      ? const SizedBox.shrink()
+      : ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: amount,
+            child: IgnorePointer(
+              ignoring: amount < 1,
+              child: ExcludeFocus(
+                excluding: amount < 1,
+                child: ExcludeSemantics(
+                  excluding: amount < 1,
+                  child: Opacity(opacity: opacity ?? amount, child: child),
+                ),
+              ),
+            ),
+          ),
+        );
+}
+
+class _LessonActions extends StatelessWidget {
   const _LessonActions({
     required this.date,
     required this.slot,
@@ -876,148 +938,9 @@ class _LessonActions extends StatefulWidget {
   final DateTime date;
   final LessonSlot slot;
   final AppStore store;
-  @override
-  State<_LessonActions> createState() => _LessonActionsState();
-}
-
-class _LessonActionsState extends State<_LessonActions>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
-  late final _press = List.generate(
-    3,
-    (_) => AnimationController.unbounded(vsync: this),
-  );
-  late final _clock = Listenable.merge(_press);
-  int? _active;
-  int _level = Motion.level;
-  Object? _measureKey;
-  double _measuredGrowth = 0;
-  bool get _visible =>
-      TabWorkMode.activeOf(context) &&
-      TickerMode.valuesOf(context).enabled &&
-      (ModalRoute.isCurrentOf(context) ?? true);
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  void _highlight(int i, bool down) {
-    if (!mounted || (!down && _active != i)) return;
-    final next = down ? i : null;
-    if (next == _active) return;
-    _active = next;
-    _retarget();
-  }
-
-  void _retarget() {
-    for (var j = 0; j < _press.length; j++) {
-      Motion.springTo(
-        _press[j],
-        j == _active ? 1 : 0,
-        spatial: j != _active,
-        enabled: _visible && !context.reduceMotion,
-      );
-    }
-  }
-
-  @override
-  void didUpdateWidget(_LessonActions oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_level != Motion.level) {
-      _level = Motion.level;
-      if (_press.any((controller) => controller.isAnimating)) _retarget();
-    }
-    if (widget.slot.number != oldWidget.slot.number ||
-        widget.date != oldWidget.date)
-      _rest();
-  }
-
-  void _rest() {
-    _active = null;
-    for (final controller in _press) {
-      if (controller.value != 0 || controller.isAnimating) controller.value = 0;
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_visible) {
-      _rest();
-    } else if (context.reduceMotion) {
-      for (var i = 0; i < _press.length; i++) {
-        final target = i == _active ? 1.0 : 0.0;
-        if (_press[i].value != target || _press[i].isAnimating)
-          _press[i].value = target;
-      }
-    }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _rest();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    for (final controller in _press) controller.dispose();
-    super.dispose();
-  }
-
-  double _growthFor(
-    BuildContext context,
-    double baseWidth,
-    TextStyle style,
-    List<String> labels,
-  ) {
-    final scale = MediaQuery.textScalerOf(context),
-        direction = Directionality.of(context),
-        locale = Localizations.maybeLocaleOf(context);
-    final key = (baseWidth, style, scale, direction, locale, labels.join('\n'));
-    if (_measureKey == key) return _measuredGrowth;
-    _measureKey = key;
-    if (baseWidth <= 48) return _measuredGrowth = 0;
-    double height(String label, double width) {
-      final painter = TextPainter(
-        text: TextSpan(text: label, style: style),
-        textScaler: scale,
-        textDirection: direction,
-        textAlign: TextAlign.center,
-        locale: locale,
-      )..layout(maxWidth: math.max(0, width - 8));
-      final h = painter.height;
-      painter.dispose();
-      return h;
-    }
-
-    final heights = [for (final label in labels) height(label, baseWidth)];
-    final donors = labels.length - 1;
-    final maxGrowth = math.min(.15, (1 - 48 / baseWidth) * donors);
-    bool fits(double growth) {
-      final floor = baseWidth * (1 - growth / donors);
-      for (var i = 0; i < labels.length; i++) {
-        if (height(labels[i], floor) > heights[i] + .01) return false;
-      }
-      return true;
-    }
-
-    if (fits(maxGrowth)) return _measuredGrowth = maxGrowth;
-    var lo = 0.0, hi = maxGrowth;
-    for (var step = 0; step < 8; step++) {
-      final grow = (hi + lo) / 2;
-      if (fits(grow)) {
-        lo = grow;
-      } else {
-        hi = grow;
-      }
-    }
-    return _measuredGrowth = lo;
-  }
 
   @override
   Widget build(BuildContext context) {
-    final store = widget.store, date = widget.date, slot = widget.slot;
     final cs = context.cs;
     final absent = store.absenceFor(date, slot.number) != null;
     final mark = store.markFor(date, slot.number);
@@ -1051,28 +974,18 @@ class _LessonActionsState extends State<_LessonActions>
         ),
       ),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final count = actions.length;
-        final gap = math.min(
-          JournalLayout.groupGap,
-          constraints.maxWidth / (count * 4),
-        );
-        final available = math.max(
-          0.0,
-          constraints.maxWidth - gap * (count - 1),
-        );
-        final baseWidth = available / count;
-        final style = context.tt.labelMedium ?? const TextStyle(fontSize: 12);
-        final growth = _growthFor(context, baseWidth, style, [
-          for (final action in actions) action.$2,
-        ]);
-        final floor = baseWidth * (1 - growth / (count - 1));
-        final contents = [
-          for (var i = 0; i < count; i++)
-            Align(
-              child: SizedBox(
-                width: floor,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < actions.length; i++) ...[
+            if (i != 0) const SizedBox(width: JournalLayout.groupGap),
+            Expanded(
+              child: GroupTile(
+                index: i,
+                count: actions.length,
+                color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
+                onTap: actions[i].$3,
                 child: Padding(
                   padding: const JournalInsets.symmetric(
                     horizontal: 4,
@@ -1090,7 +1003,7 @@ class _LessonActionsState extends State<_LessonActions>
                       Text(
                         actions[i].$2,
                         textAlign: TextAlign.center,
-                        style: style.copyWith(
+                        style: context.tt.labelMedium?.copyWith(
                           color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
                         ),
                       ),
@@ -1099,61 +1012,9 @@ class _LessonActionsState extends State<_LessonActions>
                 ),
               ),
             ),
-        ];
-        return AnimatedBuilder(
-          animation: _clock,
-          builder: (context, _) {
-            final p = [for (final a in _press) a.value.clamp(-.1, 1.0)];
-            final sum = p.fold(0.0, (a, b) => a + b);
-            final raw = [
-              for (final value in p)
-                baseWidth *
-                    (1 + growth * (value - (sum - value) / (count - 1))),
-            ];
-            // Project pressure widths into the available total with label and target floors.
-            final excess = raw.fold(
-              0.0,
-              (a, b) => a + math.max(0.0, b - floor),
-            );
-            final allowance = available - floor * count;
-            final widths = [
-              for (final width in raw)
-                floor +
-                    (excess <= 0
-                        ? 0
-                        : math.max(0.0, width - floor) * allowance / excess),
-            ];
-            widths[count - 1] =
-                available - widths.take(count - 1).fold(0.0, (a, b) => a + b);
-            return IntrinsicHeight(
-              child: Row(
-                key: const ValueKey('home-quick-actions'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < count; i++) ...[
-                    if (i != 0) SizedBox(width: gap),
-                    SizedBox(
-                      key: ValueKey('home-quick-action-$i'),
-                      width: widths[i],
-                      child: GroupTile(
-                        index: i,
-                        count: count,
-                        color: i == 0
-                            ? cs.primaryContainer
-                            : cs.surfaceContainerHigh,
-                        onTap: actions[i].$3,
-                        onHighlightChanged: (down) => _highlight(i, down),
-                        pressedAmount: p[i].clamp(0.0, 1.0),
-                        child: contents[i],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
-        );
-      },
+          ],
+        ],
+      ),
     );
   }
 }

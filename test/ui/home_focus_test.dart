@@ -14,7 +14,6 @@ import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/day_metrics.dart';
 import 'package:journal/ui/home/home_page.dart';
-import 'package:journal/ui/home/hero_surface.dart';
 import 'package:journal/ui/home/hero_reading.dart';
 import 'package:journal/ui/kit/animation/visible_clock.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
@@ -115,7 +114,6 @@ Future<void> _mount(
   ScheduleRepo? repo,
   ValueChanged<int>? onTab,
   ValueChanged<DateTime>? onDay,
-  bool reduceMotion = true,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -131,7 +129,7 @@ Future<void> _mount(
       builder: (context, navigator) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(textScale),
-          disableAnimations: reduceMotion,
+          disableAnimations: true,
         ),
         child: StoreScope(
           store: store,
@@ -479,70 +477,6 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
-  }
-
-  for (final (status, reason) in <(DayStatus, RestReason?)>[
-    (DayStatus.dayOff, null),
-    (DayStatus.dayOff, RestReason.possible),
-    (DayStatus.offline, null),
-    (DayStatus.error, null),
-    (DayStatus.archiveUnavailable, null),
-    (DayStatus.noGroup, null),
-    (DayStatus.notPublished, null),
-  ]) {
-    testWidgets('Пружина главной без рывка: $status/$reason, 320dp / 200%', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      final store = await _fixture(seedSchedule: false);
-      addTearDown(store.dispose);
-      try {
-        await _mount(
-          tester,
-          store,
-          size: const Size(320, 740),
-          textScale: 2,
-          brightness: status.index.isEven ? Brightness.light : Brightness.dark,
-          missing: DayState(status, reason: reason),
-          reduceMotion: false,
-        );
-        final hero = find.byType(HeroSurface),
-            metric = find.byKey(const ValueKey('metric-tile-0')),
-            expanded = tester.getRect(hero);
-        expect(find.descendant(of: hero, matching: metric), findsOneWidget);
-        store.setDayCardFolded(true);
-        await tester.pump();
-        expect(tester.getRect(hero), expanded);
-        await tester.pump(const Duration(milliseconds: 75));
-        expect(tester.getSize(hero).height, lessThan(expanded.height));
-        expect(metric, findsNWidgets(2));
-        expect(find.semantics.byLabel(RegExp(r'^Средний балл,')), findsNothing);
-        for (var i = 0; i < 6; i++) {
-          final inFlight = tester.getRect(hero);
-          store.setDayCardFolded(!store.settings.dayCardFolded);
-          await tester.pump();
-          expect(tester.getRect(hero).height, closeTo(inFlight.height, .01));
-          expect(tester.getRect(hero).top, closeTo(expanded.top, .01));
-          await tester.pump(const Duration(milliseconds: 24));
-          expect(tester.takeException(), isNull);
-        }
-        await tester.pumpAndSettle();
-        expect(store.settings.dayCardFolded, isTrue);
-        expect(metric, findsOneWidget);
-        expect(find.ancestor(of: metric, matching: hero), findsNothing);
-        expect(
-          find.semantics.byLabel(RegExp(r'^Средний балл,')),
-          findsOneWidget,
-        );
-        store.setDayCardFolded(false);
-        await tester.pumpAndSettle();
-        expect(tester.getRect(hero), expanded);
-        expect(find.ancestor(of: metric, matching: hero), findsOneWidget);
-        expect(tester.hasRunningAnimations, isFalse);
-      } finally {
-        semantics.dispose();
-      }
-    });
   }
 
   for (final (status, title) in <(DayStatus?, String)>[
