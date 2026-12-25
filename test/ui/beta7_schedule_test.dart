@@ -12,6 +12,7 @@ import 'package:journal/ui/schedule/schedule_date_heading.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/day_timeline.dart';
 import 'package:journal/ui/kit/components/widgets.dart' show JournalGroupRow;
+import 'package:journal/ui/kit/components/matte_chrome.dart';
 import 'package:journal/ui/kit/sheets/sheet.dart';
 import 'package:journal/ui/schedule/lesson_sheet.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
@@ -40,6 +41,7 @@ class _Repo extends ScheduleRepo {
   DayStatus status = DayStatus.ok;
   bool cachedOffline = false;
   bool empty = false;
+  List<LessonSlot> slots = _slots;
   Completer<void>? wait;
   final refreshed = <DateTime>[];
 
@@ -55,7 +57,7 @@ class _Repo extends ScheduleRepo {
       schedule: DaySchedule(
         date: date,
         group: store.settings.group,
-        slots: empty ? const [] : _slots,
+        slots: empty ? const [] : slots,
         fetchedAt: date,
       ),
     );
@@ -89,6 +91,9 @@ void main() {
     Brightness brightness = Brightness.light,
     double scale = 1,
     Widget? bottomNavigationBar,
+    TransparencyMode topChromeMode = TransparencyMode.off,
+    bool highContrast = false,
+    bool accessibleNavigation = false,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
@@ -100,14 +105,126 @@ void main() {
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(scale),
             disableAnimations: true,
+            highContrast: highContrast,
+            accessibleNavigation: accessibleNavigation,
           ),
           child: StoreScope(store: store, repo: repo, child: navigator!),
         ),
-        home: Scaffold(body: body, bottomNavigationBar: bottomNavigationBar),
+        home: Scaffold(
+          body: CoreChromeScope(
+            topMode: topChromeMode,
+            bottomMode: TransparencyMode.off,
+            bottomInset: 0,
+            child: body,
+          ),
+          bottomNavigationBar: bottomNavigationBar,
+        ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('матовая шапка расписания работает только над прокруткой', (
+    tester,
+  ) async {
+    repo.slots = [
+      for (var i = 1; i <= 7; i++)
+        LessonSlot(
+          number: i,
+          entries: [
+            LessonEntry(subject: 'Предмет $i', room: '101', teacher: 'А. А.'),
+          ],
+        ),
+    ];
+    final controller = ScheduleController();
+    final chrome = find.byType(MatteChrome);
+    final divider = find.byType(CalendarDateDivider);
+    for (final brightness in Brightness.values) {
+      await screen(
+        tester,
+        SchedulePage(key: ValueKey(brightness), controller: controller),
+        size: const Size(390, 568),
+        brightness: brightness,
+        topChromeMode: TransparencyMode.expressive,
+      );
+      controller.jumpTo(date);
+      await tester.pumpAndSettle();
+      final day = find.byWidgetPredicate(
+        (widget) => widget is DayView && widget.visible,
+      );
+      final list = find.descendant(of: day, matching: find.byType(ListView));
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: list, matching: find.byType(Scrollable)),
+      );
+      final pinned = tester.getRect(divider);
+      expect(tester.widget<MatteChrome>(chrome).mode, TransparencyMode.off);
+      expect(tester.widget<DayView>(day).topChromeInset, greaterThan(0));
+      expect(tester.getTopLeft(list).dy, lessThan(pinned.bottom));
+      expect(scrollable.position.maxScrollExtent, greaterThan(100));
+      await tester.dragFrom(
+        Offset(195, pinned.bottom + 160),
+        const Offset(0, -120),
+      );
+      await tester.pumpAndSettle();
+      expect(scrollable.position.pixels, greaterThan(0));
+      expect(
+        tester.widget<MatteChrome>(chrome).mode,
+        TransparencyMode.expressive,
+      );
+      expect(tester.getRect(divider), pinned);
+      expect(find.byTooltip('Ещё').hitTestable(), findsOneWidget);
+      scrollable.position.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tester.widget<MatteChrome>(chrome).mode, TransparencyMode.off);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('неподвижные дни и доступность не требуют прозрачности', (
+    tester,
+  ) async {
+    final controller = ScheduleController();
+    for (final (status, contrast, accessible) in [
+      (DayStatus.dayOff, false, false),
+      (DayStatus.ok, true, false),
+      (DayStatus.ok, false, true),
+    ]) {
+      repo.status = status;
+      await screen(
+        tester,
+        SchedulePage(
+          key: ValueKey((status, contrast, accessible)),
+          controller: controller,
+        ),
+        size: const Size(320, 568),
+        scale: 2,
+        topChromeMode: TransparencyMode.expressive,
+        highContrast: contrast,
+        accessibleNavigation: accessible,
+      );
+      controller.jumpTo(date);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MatteChrome>(find.byType(MatteChrome)).mode,
+        TransparencyMode.off,
+      );
+      if (status == DayStatus.dayOff) {
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('fixed-schedule-panel')))
+              .dy,
+          tester.getBottomLeft(find.byType(CalendarDateDivider)).dy,
+        );
+      } else {
+        expect(tester.widget<DayView>(find.byType(DayView)).topChromeInset, 0);
+      }
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
 
   testWidgets('Позднее расписание заменяет выходной на открытом экране', (
     tester,
@@ -505,8 +622,8 @@ void main() {
     gate.complete();
     await tester.pumpAndSettle();
     expect(find.text('Загружаем расписание дня…'), findsNothing);
-    expect(find.byKey(const ValueKey('pult-row-1')),findsOneWidget);
-    expect(find.byKey(const ValueKey('pult-row-2')),findsOneWidget);
+    expect(find.byKey(const ValueKey('pult-row-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pult-row-2')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -523,9 +640,12 @@ void main() {
       await tester.pumpAndSettle();
       final details = find.byType(LessonDetails);
       expect(details, findsNothing);
-      final second=find.byKey(const ValueKey('pult-row-2'));
-      final action=find.byKey(const ValueKey('pult-action-2'));
-      if(action.evaluate().isEmpty){await tester.tap(second);await tester.pumpAndSettle();}
+      final second = find.byKey(const ValueKey('pult-row-2'));
+      final action = find.byKey(const ValueKey('pult-action-2'));
+      if (action.evaluate().isEmpty) {
+        await tester.tap(second);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(action);
       await tester.pumpAndSettle();
       expect(tester.widget<LessonDetails>(details).slot.number, 2);

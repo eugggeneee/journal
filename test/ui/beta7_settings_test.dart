@@ -218,6 +218,10 @@ void main() {
       expect(store.settings.bell(kBellWeek).sameAs(preset.profile), isTrue);
       final firstRow = find.byKey(const ValueKey('pair-$kBellWeek-1'));
       await tester.ensureVisible(firstRow);
+      // The visible viewport is shortened while the Undo snackbar is present.
+      // Flush the actual Scrollable jump before hit-testing the row.
+      await tester.pumpAndSettle();
+      expect(firstRow.hitTestable(), findsOneWidget);
       await tester.tap(firstRow);
       await tester.pumpAndSettle();
       expect(find.text('Начало'), findsOneWidget);

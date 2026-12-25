@@ -417,6 +417,20 @@ Future<void> _gradeCalculator(
       stateRepo.answers.remove(day);
       store.putSchedule(cachedDiff, memoryOnly:true);
       ctl.jumpTo(day); await settle();
+// @transparency
+      // requires: transparency-soft transparency-off transparency-expressive
+      final beforeTransparency = store.settings.transparency;
+      store.setTransparency(1);
+      nav().push(MaterialPageRoute<void>(builder: (_) => const TransparencyPage()));
+      await settle();
+      await checkShot('transparency-soft', find.text('Мягкая'));
+      await press(find.text('Нет'));
+      await checkShot('transparency-off', find.text('Нет'));
+      await press(find.text('Выразительная'));
+      await checkShot('transparency-expressive', find.text('Выразительная'));
+      await leave();
+      store.setTransparency(beforeTransparency);
+      await settle();
 // @reminders
       // requires: reminder-task-options reminder-task-date reminder-task-time reminder-mark-options reminder-pair-options
       nav().push(MaterialPageRoute<void>(builder: (_) => const TasksPage()));

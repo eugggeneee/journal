@@ -72,6 +72,10 @@
       "kind": "captured",
       "scene": "teacher-schedule"
     },
+    "TransparencyPage": {
+      "kind": "captured",
+      "scene": "transparency-soft"
+    },
     "ThemePage": {
       "kind": "captured",
       "scene": "appearance"

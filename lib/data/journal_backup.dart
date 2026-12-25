@@ -32,7 +32,8 @@ const _portableFields = {
 };
 const _restoreKeys = {
   ..._portableFields,
-  ..._oldWidgetFileFlags, _oldWidgetFileTheme,
+  ..._oldWidgetFileFlags,
+  _oldWidgetFileTheme,
   'widgetV2Background',
   AppStore._kData,
   AppStore._kSched,
@@ -150,7 +151,9 @@ class _FileExtras {
     final skipped = List<String>.from(data['skippedReminders'] as List);
     if (skipped.any((s) => !_validSkip(s)))
       throw const FormatException('Некорректная отмена');
-    fields.removeWhere((k, _) => _oldWidgetFileFlags.contains(k) || k == _oldWidgetFileTheme);
+    fields.removeWhere(
+      (k, _) => _oldWidgetFileFlags.contains(k) || k == _oldWidgetFileTheme,
+    );
     return _FileExtras(fields, days, rules, skipped);
   }
   static bool _validSkip(String key) {
@@ -228,7 +231,12 @@ extension JournalFiles on AppStore {
       }
       candidate._applyBackup(records, strict: true);
       if (complete) {
-        if (!_equalValue(records, candidate.exportMap()))
+        final settings = Map<String, dynamic>.from(records['settings'] as Map);
+        settings.putIfAbsent('transparency', () => 1);
+        settings.putIfAbsent('transparencyBottomNav', () => true);
+        settings.putIfAbsent('transparencyTopBars', () => true);
+        final canonical = {...records, 'settings': settings};
+        if (!_equalValue(canonical, candidate.exportMap()))
           throw const FormatException();
         extras = _FileExtras.read(parsed);
       }

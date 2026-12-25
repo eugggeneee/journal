@@ -21,7 +21,14 @@ class _StartProgressState extends State<StartProgress>
   late final _step = AnimationController(vsync: this, value: 1);
   late final _repaint = Listenable.merge([_phase, _step]);
   late final AppLifecycleListener _lifecycle;
-  late int _previous = widget.index;
+  late List<double> _fromEnvelope = List.generate(
+    widget.count,
+    (i) => i == widget.index ? 1.0 : 0.0,
+  );
+  late List<double> _fromFilled = List.generate(
+    widget.count,
+    (i) => i <= widget.index ? 1.0 : 0.0,
+  );
   bool _enabled = false;
   bool _appActive =
       (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
@@ -43,8 +50,20 @@ class _StartProgressState extends State<StartProgress>
   void didUpdateWidget(StartProgress oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncMotion();
-    if (widget.index == oldWidget.index) return;
-    _previous = oldWidget.index;
+    if (widget.index == oldWidget.index && widget.count == oldWidget.count)
+      return;
+    final t = Motion.effects.transform(_step.value);
+    double sample(List<double> from, int i, bool target) => i < from.length
+        ? from[i] * (1 - t) + (target ? t : 0)
+        : (target ? 1 : 0);
+    _fromEnvelope = List.generate(
+      widget.count,
+      (i) => sample(_fromEnvelope, i, i == oldWidget.index),
+    );
+    _fromFilled = List.generate(
+      widget.count,
+      (i) => sample(_fromFilled, i, i <= oldWidget.index),
+    );
     final duration = context.motion(Motion.medium);
     if (_enabled && duration != Duration.zero) {
       _step.duration = duration;
@@ -104,7 +123,8 @@ class _StartProgressState extends State<StartProgress>
               muted: cs.outlineVariant,
               bed: cs.primaryContainer,
               index: widget.index,
-              previous: _previous,
+              fromEnvelope: _fromEnvelope,
+              fromFilled: _fromFilled,
               count: widget.count,
               step: _step,
               phase: _phase,
@@ -125,7 +145,8 @@ class _StepRibbon extends CustomPainter {
     required this.muted,
     required this.bed,
     required this.index,
-    required this.previous,
+    required this.fromEnvelope,
+    required this.fromFilled,
     required this.count,
     required this.step,
     required this.phase,
@@ -138,7 +159,7 @@ class _StepRibbon extends CustomPainter {
   final Color muted;
   final Color bed;
   final int index;
-  final int previous;
+  final List<double> fromEnvelope, fromFilled;
   final int count;
   final Animation<double> step;
   final Animation<double> phase;
@@ -155,16 +176,11 @@ class _StepRibbon extends CustomPainter {
     final ink = Paint();
     for (var i = 0; i < count; i++) {
       final x = i * (width + gap);
-      final envelope = i == index
-          ? progress
-          : i == previous
-          ? 1 - progress
-          : 0.0;
-      final fill = Color.lerp(
-        i <= previous ? primary : muted,
-        i <= index ? primary : muted,
-        progress,
-      )!;
+      final envelope =
+          fromEnvelope[i] * (1 - progress) + (i == index ? progress : 0);
+      final filled =
+          fromFilled[i] * (1 - progress) + (i <= index ? progress : 0);
+      final fill = Color.lerp(muted, primary, filled)!;
       final base = RRect.fromRectAndRadius(
         Rect.fromLTWH(x, center - 2, width, 4),
         const Radius.circular(2),
@@ -187,7 +203,7 @@ class _StepRibbon extends CustomPainter {
       final usable = width - stroke;
       final cycles = (usable / 20).round().clamp(1, 7);
       final amplitude = math.min(4.0, usable / 8) * envelope * amplitudeScale;
-      final shift = live && i == index ? math.pi * 2 * phase.value : 0.0;
+      final shift = live ? math.pi * 2 * phase.value : 0.0;
       final points = math.max(20, cycles * 16);
       final path = Path()..moveTo(left, center);
       for (var n = 1; n <= points; n++) {
@@ -217,7 +233,8 @@ class _StepRibbon extends CustomPainter {
       old.muted != muted ||
       old.bed != bed ||
       old.index != index ||
-      old.previous != previous ||
+      old.fromEnvelope != fromEnvelope ||
+      old.fromFilled != fromFilled ||
       old.count != count ||
       old.live != live ||
       old.amplitudeScale != amplitudeScale ||

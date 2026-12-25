@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/overlay_motion.dart';
+import '../kit/components/matte_chrome.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
@@ -82,6 +85,7 @@ class _SchedulePageState extends State<SchedulePage>
   bool _wasWeek = false;
   int _pageTrip = 0;
   int? _requestedPage;
+  final _underlappingDay = ValueNotifier<(DateTime, String)?>(null);
   int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
 
   late DateTime _base = studyDay();
@@ -119,6 +123,7 @@ class _SchedulePageState extends State<SchedulePage>
     WidgetsBinding.instance.removeObserver(this);
     _pc.dispose();
     _strip.dispose();
+    _underlappingDay.dispose();
     super.dispose();
   }
 
@@ -334,51 +339,41 @@ class _SchedulePageState extends State<SchedulePage>
     ];
     return PopupMenuButton<int>(
       tooltip: 'Ещё',
+      popUpAnimationStyle: OverlayMotion.popup(context),
+      clipBehavior: Clip.antiAlias,
       position: PopupMenuPosition.under,
-      color: context.cs.surfaceContainerHigh,
-      surfaceTintColor: const Color(0x00000000),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       padding: compact ? JournalInsets.zero : const JournalInsets.all(8),
       icon: CookieIcon(icon: Icons.more_vert_rounded, size: compact ? 36 : 44),
       onSelected: (i) => options[i].$4(),
       itemBuilder: (context) => [
         for (var i = 0; i < options.length; i++) ...[
-          if (i > 0 && options[i].$3 != options[i - 1].$3)
-            const PopupMenuDivider(),
-          if (options[i].$3 != 'Переход' && (i == 0 || options[i].$3 != options[i-1].$3))
+          if (options[i].$3 != 'Переход' &&
+              (i == 0 || options[i].$3 != options[i - 1].$3))
             PopupMenuItem<int>(
-              enabled: false, height: 32,
-              child: Semantics(header: true, child: Text(options[i].$3, style: context.tt.labelMedium)),
+              enabled: false,
+              height: 32,
+              padding: const JournalInsets.symmetric(
+                horizontal: 12,
+                vertical: 4,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  options[i].$3,
+                  style: context.tt.labelMedium?.copyWith(
+                    color: context.cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
             ),
-          PopupMenuItem(
+          PopupMenuItem<int>(
             value: i,
-            child: options[i].$2 == Icons.refresh_rounded
-                ? Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    padding: const JournalInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: context.cs.secondaryContainer,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Row(children: [
-                      Icon(Icons.refresh_rounded, color: context.cs.onSecondaryContainer),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(options[i].$1,
-                        style: context.tt.labelLarge?.copyWith(color: context.cs.onSecondaryContainer))),
-                    ]),
-                  )
-                : Row(
-              children: [
-                Icon(
-                  options[i].$2,
-                  size: 20,
-                  color: context.cs.onSurfaceVariant,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(options[i].$1, style: context.tt.labelLarge),
-                ),
-              ],
+            height: 52,
+            padding: const JournalInsets.symmetric(vertical: 2),
+            child: JournalMenuRow(
+              label: options[i].$1,
+              icon: options[i].$2,
+              prominent: options[i].$2 == Icons.refresh_rounded,
             ),
           ),
         ],
@@ -451,6 +446,7 @@ class _SchedulePageState extends State<SchedulePage>
       });
     }
     final cs = context.cs;
+    final topMode = CoreChromeScope.topModeOf(context);
     final compact = ScheduleDateHeading.compactOf(context);
     final landscapeChrome = ScheduleDateHeading.landscapeChromeOf(context);
     final monthSelector = Tooltip(
@@ -574,29 +570,41 @@ class _SchedulePageState extends State<SchedulePage>
           ),
         );
 
-    final pages = NotificationListener<ScrollStartNotification>(
-      onNotification: _takeOverDaySwipe,
-      child: PageView.builder(
-        controller: _pc,
-        itemCount: _total,
-        onPageChanged: (i) {
-          if (_requestedPage != null || _indexOf(_selected) == i) return;
-          Haptics.selection();
-          _selectDate(i);
-        },
-        itemBuilder: (context, i) {
-          final d = _dateAt(i);
-          return DayView(
-            key: ValueKey('${ymd(d)}|${store.settings.group}'),
-            date: d,
-            refresh: _refresh,
-            onJump: _jumpTo,
-
-            visible: sameDay(d, _selected),
-          );
-        },
-      ),
-    );
+    Widget pages(double topInset) =>
+        NotificationListener<ScrollStartNotification>(
+          onNotification: _takeOverDaySwipe,
+          child: PageView.builder(
+            controller: _pc,
+            itemCount: _total,
+            onPageChanged: (i) {
+              if (_requestedPage != null || _indexOf(_selected) == i) return;
+              Haptics.selection();
+              _selectDate(i);
+            },
+            itemBuilder: (context, i) {
+              final d = _dateAt(i);
+              final group = store.settings.group;
+              return DayView(
+                key: ValueKey('${ymd(d)}|$group'),
+                date: d,
+                refresh: _refresh,
+                onJump: _jumpTo,
+                visible: sameDay(d, _selected),
+                topChromeInset: topInset,
+                onUnderlapChanged: topInset == 0
+                    ? null
+                    : (underlap) {
+                        if (!mounted ||
+                            !sameDay(d, _selected) ||
+                            store.settings.group != group) {
+                          return;
+                        }
+                        _underlappingDay.value = underlap ? (d, group) : null;
+                      },
+              );
+            },
+          ),
+        );
 
     return ContentFrame(
       child: LayoutBuilder(
@@ -607,24 +615,76 @@ class _SchedulePageState extends State<SchedulePage>
           final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
           final teacherLabel =
               chromeWidth >= (inline ? 760 : 530) && scale <= 1.15;
-          return Column(
+          // Замер шапки происходит в том же layout-проходе. Лента рисуется
+          // перед шапкой и может проходить под ней; её область нажатий
+          // по-прежнему начинается под закреплёнными действиями.
+          final allowUnderlap =
+              !week &&
+              topMode != TransparencyMode.off &&
+              box.hasBoundedHeight &&
+              !MediaQuery.highContrastOf(context) &&
+              !MediaQuery.accessibleNavigationOf(context);
+          final chrome = Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               header(inline: inline, teacherLabel: teacherLabel),
-              if (week)
-                Expanded(
-                  child: WeekView(
-                    refresh: _refresh,
-                    selected: _selected,
-                    onShift: _shiftWeek,
-                    onOpenDay: _openFromWeek,
-                  ),
-                )
-              else ...[
-                // The same swipeable date strip stays pinned above the list.
+              if (!week) ...[
                 if (!inline) strip(inline: false),
                 const CalendarDateDivider(),
-                Expanded(child: pages),
               ],
+            ],
+          );
+          return Column(
+            verticalDirection: VerticalDirection.up,
+            children: [
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  sortKey: const OrdinalSortKey(1),
+                  child: LayoutBuilder(
+                    builder: (context, bodyBox) {
+                      final height = allowUnderlap
+                          ? box.maxHeight
+                          : bodyBox.maxHeight;
+                      final topInset = (height - bodyBox.maxHeight)
+                          .clamp(0.0, height)
+                          .toDouble();
+                      return OverflowBox(
+                        alignment: Alignment.bottomCenter,
+                        minHeight: height,
+                        maxHeight: height,
+                        child: week
+                            ? WeekView(
+                                refresh: _refresh,
+                                selected: _selected,
+                                onShift: _shiftWeek,
+                                onOpenDay: _openFromWeek,
+                              )
+                            : pages(topInset),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              Semantics(
+                container: true,
+                sortKey: const OrdinalSortKey(0),
+                child: ValueListenableBuilder<(DateTime, String)?>(
+                  valueListenable: _underlappingDay,
+                  child: chrome,
+                  builder: (context, day, child) => MatteChrome(
+                    mode:
+                        allowUnderlap &&
+                            day != null &&
+                            sameDay(day.$1, _selected) &&
+                            day.$2 == store.settings.group
+                        ? topMode
+                        : TransparencyMode.off,
+                    color: cs.surface,
+                    child: child!,
+                  ),
+                ),
+              ),
             ],
           );
         },

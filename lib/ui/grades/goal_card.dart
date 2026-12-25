@@ -86,7 +86,7 @@ class GoalCard extends StatelessWidget {
                     child: Text(
                       'Цель по предмету',
                       style: tt.titleMedium?.copyWith(
-                        fontWeight: JournalType.emphasis,
+                        fontWeight: JournalType.heading,
                       ),
                     ),
                   ),
@@ -110,11 +110,12 @@ class GoalCard extends StatelessWidget {
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       fmtApproxAvg(avg),
-                      style: tt.headlineSmall?.copyWith(
+                      style: tt.headlineLarge?.copyWith(
                         fontWeight: JournalType.heading,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -127,7 +128,7 @@ class GoalCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 // ExpressiveProgress уже интерполирует значение и уважает Reduced Motion.
                 ExpressiveProgress(
                   value: (avg / goal).clamp(0.0, 1.0).toDouble(),
@@ -136,6 +137,7 @@ class GoalCard extends StatelessWidget {
                     accent.withValues(alpha: .18),
                     journalGroupRow(cs),
                   ),
+                  height: 18,
                   semanticLabel: 'Прогресс до цели',
                 ),
                 const SizedBox(height: 10),

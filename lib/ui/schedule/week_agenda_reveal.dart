@@ -21,15 +21,31 @@ class WeekAgendaReveal extends StatefulWidget {
 
 class _WeekAgendaRevealState extends State<WeekAgendaReveal>
     with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(
-    vsync: this,
-    value: widget.expanded ? 1 : 0,
-  )..addStatusListener(_settled);
-  late final _size = _controller.drive(CurveTween(curve: Motion.standard));
-  late final _opacity = _controller.drive(
-    CurveTween(curve: const Interval(.03, .86, curve: Motion.effects)),
-  );
+  late final _controller =
+      AnimationController.unbounded(vsync: this, value: widget.expanded ? 1 : 0)
+        ..addListener(_atEdge)
+        ..addStatusListener(_settled);
   bool _updating = false;
+
+  double get _progress => _controller.value.clamp(0.0, 1.0).toDouble();
+  double get _destination => widget.expanded ? 1 : 0;
+
+  void _atEdge() {
+    // At a full reveal or collapse the remaining, invisible overshoot must
+    // not delay focus, input or removal of the hidden subtree.
+    if (_updating ||
+        !_controller.isAnimating ||
+        (_progress - _destination).abs() >= .0003) {
+      return;
+    }
+    _updating = true;
+    try {
+      _controller.value = _destination;
+    } finally {
+      _updating = false;
+    }
+    if (mounted) setState(() {});
+  }
 
   void _settled(AnimationStatus status) {
     if (!_updating &&
@@ -44,19 +60,15 @@ class _WeekAgendaRevealState extends State<WeekAgendaReveal>
   void _target({required bool animate}) {
     _updating = true;
     try {
-      if (!animate) {
-        _controller.value = widget.expanded ? 1 : 0;
-      } else {
-        _controller
-          ..duration = Motion.ms(248)
-          ..reverseDuration = Motion.ms(192);
-        // Retarget from this exact frame: no jump and no duplicate outgoing tree.
-        if (widget.expanded) {
-          _controller.forward();
-        } else {
-          _controller.reverse();
-        }
-      }
+      // Retarget from the same physical position and current velocity.
+      // Layout is bounded to the real child size; no invisible overshoot
+      // produces negative heights or empty space between schedule rows.
+      Motion.springTo(
+        _controller,
+        _destination,
+        speed: MotionSpeed.normal,
+        enabled: animate,
+      );
     } finally {
       _updating = false;
     }
@@ -92,26 +104,38 @@ class _WeekAgendaRevealState extends State<WeekAgendaReveal>
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.expanded && _controller.isDismissed) {
+    if (!widget.expanded && !_controller.isAnimating && _progress == 0) {
       return const SizedBox.shrink();
     }
-    final accessible = widget.expanded && _controller.isCompleted;
-    return SizeTransition(
-      sizeFactor: _size,
-      alignment: Alignment.topCenter,
-      child: FadeTransition(
-        opacity: _opacity,
-        child: ExcludeSemantics(
+    final accessible =
+        widget.expanded && !_controller.isAnimating && _progress == 1;
+    return AnimatedBuilder(
+      animation: _controller,
+      child: ExcludeSemantics(
+        excluding: !accessible,
+        child: ExcludeFocus(
           excluding: !accessible,
-          child: ExcludeFocus(
-            excluding: !accessible,
-            child: IgnorePointer(
-              ignoring: !accessible,
-              child: TickerMode(enabled: accessible, child: widget.child),
-            ),
+          child: IgnorePointer(
+            ignoring: !accessible,
+            child: TickerMode(enabled: accessible, child: widget.child),
           ),
         ),
       ),
+      builder: (context, child) {
+        final size = _progress;
+        final alpha = const Interval(
+          .03,
+          .86,
+          curve: Motion.effects,
+        ).transform(size).clamp(0.0, 1.0).toDouble();
+        return ClipRect(
+          child: Align(
+            heightFactor: size,
+            alignment: Alignment.topCenter,
+            child: Opacity(opacity: alpha, child: child),
+          ),
+        );
+      },
     );
   }
 }

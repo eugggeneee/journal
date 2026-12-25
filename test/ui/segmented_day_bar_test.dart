@@ -145,6 +145,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       expect(tester.getSize(_part('node-2')).width, greaterThan(active.width));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(_part('node-2')).width,
+        closeTo(active.width * 1.15, .001),
+      );
+      expect(tester.getRect(_rail).width, 392);
       await g.cancel();
       await tester.pumpAndSettle();
       expect(opened, isEmpty);

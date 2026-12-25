@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show listEquals;
 
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import '../../core/dates.dart';
 import '../../data/models.dart';
 import '../../logic/subject_names.dart';
 import '../kit/animation/motion.dart';
+import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 
 /// Чередование начинается заново в каждом дне. Смена кабинета или порядка
@@ -62,12 +65,6 @@ class CalendarDate extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final isToday = sameDay(date, studyDay());
-    final dayColor = selected ? cs.onPrimary : cs.onSurface;
-    final nameColor = selected
-        ? cs.onPrimary
-        : isWeekend(date)
-        ? cs.error
-        : cs.onSurfaceVariant;
     final duration = context.motion(Motion.short);
     return Semantics(
       button: true,
@@ -86,55 +83,87 @@ class CalendarDate extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(48),
-            child: AnimatedContainer(
-              duration: duration,
-              curve: Motion.standard,
-              margin: JournalInsets.symmetric(
-                vertical: compact ? (selected ? 2 : 5) : (selected ? 0 : 6),
-              ),
-              decoration: BoxDecoration(
-                color: selected ? cs.primary : cs.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(48),
-              ),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        weekdayShort(date),
-                        style: context.tt.labelMedium?.copyWith(
-                          color: nameColor,
-                          fontWeight: JournalType.emphasis,
-                        ),
-                      ),
-                      SizedBox(height: compact ? 0 : 2),
-                      Text(
-                        '${date.day}',
-                        style: context.tt.titleMedium?.copyWith(
-                          fontWeight: JournalType.emphasis,
-                          color: dayColor,
-                          fontSize: compact
-                              ? context.tt.labelLarge?.fontSize
-                              : null,
-                        ),
-                      ),
-                      SizedBox(height: compact ? 1 : 3),
-                      AnimatedContainer(
-                        duration: duration,
-                        curve: Motion.standard,
-                        height: 4,
-                        width: marked || isToday ? 4 : 0,
-                        decoration: BoxDecoration(
-                          color: selected ? cs.onPrimary : cs.primary,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ],
+            child: SpringSelection(
+              selected: selected,
+              builder: (context, spatial, amount) {
+                final background = Color.lerp(
+                  cs.surfaceContainerLow,
+                  cs.primary,
+                  amount.clamp(0.0, 1.0).toDouble(),
+                )!;
+                final luma = background.computeLuminance() + .05;
+                Color readable(Color preferred) {
+                  final ink = preferred.computeLuminance() + .05;
+                  return math.max(luma, ink) / math.min(luma, ink) >= 4.5
+                      ? preferred
+                      : onColorFor(background);
+                }
+
+                final selectedInk = amount >= .5;
+                final dayColor = readable(
+                  selectedInk ? cs.onPrimary : cs.onSurface,
+                );
+                final nameColor = readable(
+                  selectedInk
+                      ? cs.onPrimary
+                      : isWeekend(date)
+                      ? cs.error
+                      : cs.onSurfaceVariant,
+                );
+                final normal = compact ? 5.0 : 6.0;
+                final active = compact ? 2.0 : 0.0;
+                final inset = (normal + (active - normal) * spatial)
+                    .clamp(active, normal)
+                    .toDouble();
+                return Container(
+                  margin: JournalInsets.symmetric(vertical: inset),
+                  decoration: BoxDecoration(
+                    color: background,
+                    borderRadius: BorderRadius.circular(48),
                   ),
-                ),
-              ),
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            weekdayShort(date),
+                            style: context.tt.labelMedium?.copyWith(
+                              color: nameColor,
+                              fontWeight: JournalType.emphasis,
+                            ),
+                          ),
+                          SizedBox(height: compact ? 0 : 2),
+                          Text(
+                            '${date.day}',
+                            style: context.tt.titleMedium?.copyWith(
+                              fontWeight: JournalType.emphasis,
+                              color: dayColor,
+                              fontSize: compact
+                                  ? context.tt.labelLarge?.fontSize
+                                  : null,
+                            ),
+                          ),
+                          SizedBox(height: compact ? 1 : 3),
+                          AnimatedContainer(
+                            duration: duration,
+                            curve: Motion.defaultEffects,
+                            height: 4,
+                            width: marked || isToday ? 4 : 0,
+                            decoration: BoxDecoration(
+                              color: readable(
+                                selectedInk ? cs.onPrimary : cs.primary,
+                              ),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),

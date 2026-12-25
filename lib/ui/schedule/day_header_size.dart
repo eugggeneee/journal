@@ -21,7 +21,7 @@ class DayHeaderSize extends StatelessWidget {
     }
     return AnimatedSize(
       duration: Motion.ms(expanded ? 248 : 192),
-      curve: Motion.standard,
+      curve: Motion.defaultEffects,
       alignment: AlignmentDirectional.topStart,
       child: child,
     );

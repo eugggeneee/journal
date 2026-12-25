@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../animation/scene.dart';
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';
+import '../animation/tab_switcher.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
 import 'expressive.dart';
 import 'fab_scope.dart';
+import 'matte_chrome.dart';
 import 'shapes.dart';
 
 part 'page_layout.dart';
@@ -22,3 +24,75 @@ const Duration kQuickHold = Motion.quickHold;
 
 /// Запас снизу под плавающую кнопку, чтобы она не закрывала последние элементы списка.
 const double kFabClearance = 88;
+
+/// Opaque, rounded rows within the shared Material menu route. Menus retain
+/// their native actions, focus and selection; long labels may wrap freely.
+class JournalMenuRow extends StatelessWidget {
+  const JournalMenuRow({
+    super.key,
+    required this.label,
+    this.icon,
+    this.prominent = false,
+    this.selected = false,
+    this.reserveCheck = false,
+  });
+  final String label;
+  final IconData? icon;
+  final bool prominent, selected, reserveCheck;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final ink = prominent ? cs.onSecondaryContainer : cs.onSurface;
+    return Semantics(
+      selected: reserveCheck ? selected : null,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const JournalInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: prominent ? cs.secondaryContainer : null,
+          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+        ),
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              ExcludeSemantics(
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: prominent ? ink : cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Text(
+                label,
+                style: context.tt.labelLarge?.copyWith(
+                  color: ink,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                ),
+              ),
+            ),
+            if (reserveCheck) ...[
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: selected
+                    ? ExcludeSemantics(
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 20,
+                          color: cs.primary,
+                        ),
+                      )
+                    : null,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
 import '../foundation/journal_theme.dart';
+import '../animation/motion.dart';
+import '../animation/reveal.dart';
 import '../components/widgets.dart';
 import '../components/shapes.dart';
 
@@ -42,12 +44,16 @@ class SettingsTile extends StatelessWidget {
       plain: plain,
       tone: tone,
     );
-    return onTap == null ? row : InkWell(onTap: onTap, child: row);
+    return onTap == null
+        ? row
+        : PressScale(
+            child: InkWell(onTap: onTap, child: row),
+          );
   }
 }
 
 /// Переключатель Material 3 с галочкой на включённом положении.
-class SettingsSwitch extends StatelessWidget {
+class SettingsSwitch extends StatefulWidget {
   const SettingsSwitch({
     super.key,
     required this.value,
@@ -57,9 +63,26 @@ class SettingsSwitch extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
+  State<SettingsSwitch> createState() => _SettingsSwitchState();
+}
+
+class _SettingsSwitchState extends State<SettingsSwitch> {
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Switch(
-    value: value,
-    onChanged: switch (onChanged) {
+    key: context.reduceMotion
+        ? ValueKey(widget.value)
+        : const ValueKey('animated'),
+    focusNode: _focus,
+    value: widget.value,
+    onChanged: switch (widget.onChanged) {
       final callback? => (v) {
         Haptics.selection();
         callback(v);

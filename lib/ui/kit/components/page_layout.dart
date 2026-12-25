@@ -144,7 +144,8 @@ class PageScroll extends StatelessWidget {
                         : JournalLayout.sectionGap)) +
                 (usesLandscapeLayout(context)
                     ? MediaQuery.paddingOf(context).bottom
-                    : 0),
+                    : 0) +
+                CoreChromeScope.bottomInsetOf(context),
           ),
         ),
       ],
@@ -177,6 +178,7 @@ class LargePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    final chrome = CoreChromeScope.topModeOf(context);
     final view = PageScroll(
       bottomGap: bottomGap,
       onRefresh: onRefresh,
@@ -184,7 +186,15 @@ class LargePage extends StatelessWidget {
         pinned: true,
         toolbarHeight: pageToolbarHeight(context),
         titleSpacing: JournalLayout.gutter,
-        backgroundColor: cs.surface,
+        backgroundColor: const Color(0x00000000),
+        surfaceTintColor: const Color(0x00000000),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        flexibleSpace: MatteChrome(
+          mode: chrome,
+          color: cs.surface,
+          child: const SizedBox.expand(),
+        ),
         title: PageTitle(title, subtitle: subtitle),
         actions: actions,
       ),

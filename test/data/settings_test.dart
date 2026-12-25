@@ -29,7 +29,9 @@ void main() {
   test('цветовая тема по умолчанию — «как в системе», и она сохраняется', () {
     expect(Settings().themeColor, 'auto');
     expect(Settings.fromJson({'group': '6312'}).themeColor, 'auto');
-    final back = Settings.fromJson(Settings(group: '6312', themeColor: 'teal').toJson());
+    final back = Settings.fromJson(
+      Settings(group: '6312', themeColor: 'teal').toJson(),
+    );
     expect(back.themeColor, 'teal');
   });
 
@@ -40,11 +42,48 @@ void main() {
     expect(Settings.fromJson({'group': '6312', 'mot': 7}).motion, 0);
   });
 
+  test('transparency defaults, round trip and strict validation', () {
+    final old = Settings.fromJson({'group': '6312'});
+    expect(old.transparency, 1);
+    expect(old.transparencyBottomNav, isTrue);
+    expect(old.transparencyTopBars, isTrue);
+    for (final level in [0, 1, 2]) {
+      final back = Settings.fromJson(
+        Settings(
+          transparency: level,
+          transparencyBottomNav: false,
+          transparencyTopBars: false,
+        ).toJson(),
+        strict: true,
+      );
+      expect(back.transparency, level);
+      expect(back.transparencyBottomNav, isFalse);
+      expect(back.transparencyTopBars, isFalse);
+    }
+    for (final invalid in [
+      {'transparency': 3},
+      {'transparency': '1'},
+      {'transparency': null},
+      {'transparencyBottomNav': 1},
+      {'transparencyTopBars': null},
+    ]) {
+      expect(
+        () => Settings.fromJson(invalid, strict: true),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('свёрнутая карточка дня сохраняется, по умолчанию развёрнута', () {
     expect(Settings().dayCardFolded, isFalse);
-    final back = Settings.fromJson(Settings(group: '6312', dayCardFolded: true).toJson());
+    final back = Settings.fromJson(
+      Settings(group: '6312', dayCardFolded: true).toJson(),
+    );
     expect(back.dayCardFolded, isTrue);
-    expect(Settings.fromJson({'group': '6312', 'dc': 'да'}).dayCardFolded, isFalse);
+    expect(
+      Settings.fromJson({'group': '6312', 'dc': 'да'}).dayCardFolded,
+      isFalse,
+    );
   });
 
   test('устаревший ключ в копии настроек не мешает чтению', () {
@@ -59,9 +98,12 @@ void main() {
     expect(AppPalette.byId('nope').id, AppPalette.standardId);
   });
 
-  testWidgets('очередь применяет последний значок и сверяет ответ системы', (tester) async {
+  testWidgets('очередь применяет последний значок и сверяет ответ системы', (
+    tester,
+  ) async {
     const channel = MethodChannel('eugggeneee.journal/app_icon');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     var actual = 'default';
     final changed = <String>[];
@@ -88,9 +130,12 @@ void main() {
     }
   });
 
-  testWidgets('при временном отказе iOS смена значка повторяется один раз', (tester) async {
+  testWidgets('при временном отказе iOS смена значка повторяется один раз', (
+    tester,
+  ) async {
     const channel = MethodChannel('eugggeneee.journal/app_icon');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {
       var attempts = 0;
@@ -98,7 +143,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'get') return 'default';
         requested.add(call.arguments['id'] as String);
-        if (++attempts == 1) throw PlatformException(code: 'NSPOSIXErrorDomain', details: 35);
+        if (++attempts == 1)
+          throw PlatformException(code: 'NSPOSIXErrorDomain', details: 35);
         return true;
       });
       final change = AppIcons.set('teal');
@@ -121,27 +167,33 @@ void main() {
     }
   });
 
-  testWidgets('применённый iOS значок остаётся выбранным при ошибке подтверждения', (tester) async {
-    const channel = MethodChannel('eugggeneee.journal/app_icon');
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final calls = <String>[];
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    try {
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call.method);
-        if (call.method == 'get') return 'teal';
-        throw PlatformException(code: 'NSPOSIXErrorDomain', details: 5);
-      });
-      expect(await AppIcons.set('teal'), isTrue);
-      expect(calls, ['set', 'get']);
-    } finally {
-      messenger.setMockMethodCallHandler(channel, null);
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
+  testWidgets(
+    'применённый iOS значок остаётся выбранным при ошибке подтверждения',
+    (tester) async {
+      const channel = MethodChannel('eugggeneee.journal/app_icon');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          if (call.method == 'get') return 'teal';
+          throw PlatformException(code: 'NSPOSIXErrorDomain', details: 5);
+        });
+        expect(await AppIcons.set('teal'), isTrue);
+        expect(calls, ['set', 'get']);
+      } finally {
+        messenger.setMockMethodCallHandler(channel, null);
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   test('для каждой темы есть значок приложения', () {
-    final ids = (jsonDecode(File('assets/icons/icons.json').readAsStringSync()) as List).cast<String>();
+    final ids = (jsonDecode(
+      File('assets/icons/icons.json').readAsStringSync(),
+    ) as List).cast<String>();
     expect(AppPalette.choices.map((c) => c.id).toList(), ids);
     for (final id in ids) {
       final name = id == 'default' ? 'AppIcon' : 'Icon_$id';
@@ -149,18 +201,36 @@ void main() {
       final spec = jsonDecode(File('$base/icon.json').readAsStringSync());
       for (final group in spec['groups']) {
         for (final layer in group['layers']) {
-          expect(File('$base/Assets/${layer['image-name']}').existsSync(), isTrue);
+          expect(
+            File('$base/Assets/${layer['image-name']}').existsSync(),
+            isTrue,
+          );
         }
       }
-      final key = id.replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]!.toLowerCase()}');
+      final key = id.replaceAllMapped(
+        RegExp('[A-Z]'),
+        (m) => '_${m[0]!.toLowerCase()}',
+      );
       final launcher = id == 'default' ? 'ic_launcher' : 'ic_launcher_$key';
       for (final suffix in ['', '_round']) {
-        expect(File('assets/icons/android/mipmap-anydpi-v26/$launcher$suffix.xml').existsSync(), isTrue);
-        for (final density in ['mdpi','hdpi','xhdpi','xxhdpi','xxxhdpi']) {
-          expect(File('assets/icons/android/mipmap-$density/$launcher$suffix.png').existsSync(), isTrue);
+        expect(
+          File('assets/icons/android/mipmap-anydpi-v26/$launcher$suffix.xml')
+              .existsSync(),
+          isTrue,
+        );
+        for (final density in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+          expect(
+            File('assets/icons/android/mipmap-$density/$launcher$suffix.png')
+                .existsSync(),
+            isTrue,
+          );
         }
       }
-      expect(File('assets/icons/preview/$id.png').existsSync(), isTrue, reason: 'preview/$id.png');
+      expect(
+        File('assets/icons/preview/$id.png').existsSync(),
+        isTrue,
+        reason: 'preview/$id.png',
+      );
     }
     final previews = Directory('assets/icons/preview')
         .listSync()
@@ -172,7 +242,9 @@ void main() {
     expect(previews, equals({for (final id in ids) '$id.png'}));
   });
 
-  testWidgets('в пакет Flutter попадают только нужные превью тем', (tester) async {
+  testWidgets('в пакет Flutter попадают только нужные превью тем', (
+    tester,
+  ) async {
     final previews = {
       for (final choice in AppPalette.choices)
         'assets/icons/preview/${choice.id}.png',
@@ -181,7 +253,9 @@ void main() {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final assets = manifest.listAssets().toSet();
       expect(
-        assets.where((asset) => asset.startsWith('assets/icons/preview/')).toSet(),
+        assets
+            .where((asset) => asset.startsWith('assets/icons/preview/'))
+            .toSet(),
         previews,
       );
       for (final path in previews) {
@@ -204,7 +278,13 @@ void main() {
     final back = Settings.fromJson(s.toJson());
     expect(back.goals, {'Математика': 9, 'Физика': 8});
     // недостающие блоки дописываются в конец в обычном порядке
-    expect(back.homeOrder, [kBlockRecent, kBlockMetrics, kBlockTasks, kBlockTomorrow, kBlockWeek]);
+    expect(back.homeOrder, [
+      kBlockRecent,
+      kBlockMetrics,
+      kBlockTasks,
+      kBlockTomorrow,
+      kBlockWeek,
+    ]);
     expect(back.homeHidden, [kBlockWeek]);
     expect(back.weekView, isTrue);
   });
@@ -246,7 +326,16 @@ void main() {
   });
 
   test('задание: сохранение, чтение и повреждённые записи', () {
-    final t = Task(id: 't1', text: 'Сдать реферат', due: DateTime(2026, 11, 20), subject: 'Физика', date: DateTime(2026, 11, 16), lesson: 2, homework: false, done: true);
+    final t = Task(
+      id: 't1',
+      text: 'Сдать реферат',
+      due: DateTime(2026, 11, 20),
+      subject: 'Физика',
+      date: DateTime(2026, 11, 16),
+      lesson: 2,
+      homework: false,
+      done: true,
+    );
     final back = Task.tryFromJson(t.toJson())!;
     expect(back.text, 'Сдать реферат');
     expect(back.due, DateTime(2026, 11, 20));

@@ -26,6 +26,7 @@ CHECKS = {
     "empty": {"ui/kit/components/empty_records.dart": ("class EmptyRecordsPage ",)},
     "calculator": {"ui/grades/grade_calculator_sheet.dart": ("showGradeCalculator(", "grade-calculator-target", "Отметки для прогноза")},
     "diff": {"ui/schedule/schedule_changes_sheet.dart": ("showScheduleChanges(", "schedule-changes", "compareScheduleSlots(", "Что изменилось")},
+    "transparency": {"ui/settings/transparency_page.dart": ("class TransparencyPage", "Выразительная", "Нижнее меню", "Верхние панели")},
     "reminders": {"ui/app/reminder_field.dart": ("class ReminderField ", "class PairReminder ", "Выбрать дату и время",)},
 }
 NEW = {"empty", "calculator", "diff", "reminders"}
@@ -51,6 +52,8 @@ def available(app: Path):
             files = dict(files)
             files["ui/schedule/day_presentation.dart"] = files.pop("ui/schedule/day_view.dart")
         missing=[rel for rel in files if not (app/"lib"/rel).is_file()]
+        if missing and group == "transparency" and int(m[1]) < 101 and len(missing)==len(files):
+            continue
         if missing and group in NEW and int(m[1])<86 and len(missing)==len(files):
             continue
         if missing:
@@ -92,6 +95,8 @@ def inject(source:str,app:Path)->str:
              "package:journal/ui/settings/bells_sheet.dart"]
     if "empty" in groups:
         imports+=["package:journal/ui/kit/components/empty_records.dart"]
+    if "transparency" in groups:
+        imports+=["package:journal/ui/settings/transparency_page.dart"]
     if "reminders" in groups:
         imports+=["package:journal/ui/app/reminder_field.dart"]
     if "calculator" in groups:

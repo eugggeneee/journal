@@ -203,7 +203,7 @@ class _GradeTrend extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              Spark(grades: window, height: 36, barWidth: 24, spread: true),
+              Spark(grades: window, height: 44, barWidth: 24, spread: true),
             ],
           ],
         );

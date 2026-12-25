@@ -23,14 +23,16 @@ const double _kMonthGap = 8;
 
 DateTime _monthStart(DateTime d) => DateTime(d.year, d.month);
 
-int _monthsBetween(DateTime a, DateTime b) => (b.year - a.year) * 12 + b.month - a.month;
+int _monthsBetween(DateTime a, DateTime b) =>
+    (b.year - a.year) * 12 + b.month - a.month;
 
 int _rowsIn(DateTime month) {
   final lead = DateTime(month.year, month.month, 1).weekday - 1;
   return ((lead + monthEnd(month).day) / 7).ceil();
 }
 
-double _monthHeight(DateTime month) => _kMonthTitle + _rowsIn(month) * _kRow + _kMonthGap;
+double _monthHeight(DateTime month) =>
+    _kMonthTitle + _rowsIn(month) * _kRow + _kMonthGap;
 
 /// Подписи дней недели: будни и выходные разными оттенками.
 class CalendarWeekdays extends StatelessWidget {
@@ -75,6 +77,7 @@ class CalendarDayCell extends StatelessWidget {
     this.inBand = false,
     this.roundLeft = false,
     this.roundRight = false,
+    this.surfaceColor,
   });
 
   final DateTime date;
@@ -90,19 +93,15 @@ class CalendarDayCell extends StatelessWidget {
   /// Полоса закругляется слева/справа: в начале и конце строки недели и месяца.
   final bool roundLeft;
   final bool roundRight;
+  final Color? surfaceColor;
 
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
     final filled = isStart || isEnd;
-    final Color fg = filled
-        ? cs.onPrimary
-        : inBand
-            ? cs.onPrimaryContainer
-            : enabled
-                ? cs.onSurface
-                : cs.onSurface.withValues(alpha: 0.38);
-    final label = StringBuffer(isToday ? 'Сегодня, ${longDate(date)}' : longDate(date));
+    final label = StringBuffer(
+      isToday ? 'Сегодня, ${longDate(date)}' : longDate(date),
+    );
     if (isStart && isEnd) {
       label.write(', выбрано');
     } else if (isStart) {
@@ -125,68 +124,108 @@ class CalendarDayCell extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             final half = box.maxWidth / 2;
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                if (band)
-                  Positioned(
-                    left: isStart ? half : 0,
-                    right: isEnd ? half : 0,
-                    top: (_kRow - _kDisc) / 2,
-                    height: _kDisc,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: BorderRadius.horizontal(
-                          left: Radius.circular(roundLeft ? _kDisc / 2 : 0),
-                          right: Radius.circular(roundRight ? _kDisc / 2 : 0),
+            final back = inBand
+                ? cs.primaryContainer
+                : surfaceColor ?? cs.surface;
+            final idleInk = inBand
+                ? cs.onPrimaryContainer
+                : enabled
+                ? cs.onSurface
+                : cs.onSurface.withValues(alpha: .38);
+            return TweenAnimationBuilder<double>(
+              tween: Tween(end: filled ? 1.0 : 0.0),
+              duration: context.motion(Motion.short),
+              curve: Motion.spatial,
+              builder: (context, spatial, _) {
+                final amount = spatial.clamp(0.0, 1.0).toDouble();
+                final fill = Color.lerp(back, cs.primary, amount)!;
+                final preferred = amount >= .5 ? cs.onPrimary : idleInk;
+                final a = preferred.computeLuminance() + .05;
+                final b = fill.computeLuminance() + .05;
+                final contrast = a > b ? a / b : b / a;
+                final fg = amount == 0 || contrast >= 4.5
+                    ? preferred
+                    : onColorFor(fill);
+                return Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (band)
+                      Positioned(
+                        left: isStart ? half : 0,
+                        right: isEnd ? half : 0,
+                        top: (_kRow - _kDisc) / 2,
+                        height: _kDisc,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: cs.primaryContainer,
+                            borderRadius: BorderRadius.horizontal(
+                              left: Radius.circular(roundLeft ? _kDisc / 2 : 0),
+                              right: Radius.circular(
+                                roundRight ? _kDisc / 2 : 0,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                // Выбранное число «вырастает» с лёгкой пружинкой и так же уходит.
-                AnimatedScale(
-                  scale: filled ? 1 : 0,
-                  duration: context.motion(Motion.short),
-                  curve: Motion.spatial,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
-                    child: const SizedBox.square(dimension: _kDisc),
-                  ),
-                ),
-                if (isToday && !filled)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: inBand ? cs.onPrimaryContainer : cs.primary, width: 1.5),
-                    ),
-                    child: const SizedBox.square(dimension: _kDisc),
-                  ),
-                Material(
-                  type: MaterialType.transparency,
-                  child: InkResponse(
-                    onTap: enabled ? onTap : null,
-                    containedInkWell: true,
-                    highlightShape: BoxShape.circle,
-                    customBorder: const CircleBorder(),
-                    radius: _kDisc / 2 + 4,
-                    child: SizedBox(
-                      width: _kDisc + 6,
-                      height: _kRow,
-                      child: Center(
-                        child: Text(
-                          '${date.day}',
-                          style: context.tt.titleSmall?.copyWith(
-                            color: fg,
-                            fontWeight: filled || isToday ? JournalType.heading : FontWeight.w500,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                    // Цвет и форма меняются одновременно. Диск достаточно
+                    // широк на каждом кадре, чтобы надпись не теряла контраст.
+                    if (amount > 0)
+                      Transform.scale(
+                        scale: (.92 + .08 * spatial)
+                            .clamp(.92, box.maxWidth >= _kDisc + 2 ? 1.02 : 1.0)
+                            .toDouble(),
+                        transformHitTests: false,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: fill,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const SizedBox.square(dimension: _kDisc),
+                        ),
+                      ),
+                    // Сохраняем исходный индикатор сегодняшнего дня.
+                    if (isToday && !filled && amount == 0)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: inBand ? cs.onPrimaryContainer : cs.primary,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: const SizedBox.square(dimension: _kDisc),
+                      ),
+                    Material(
+                      type: MaterialType.transparency,
+                      child: InkResponse(
+                        onTap: enabled ? onTap : null,
+                        containedInkWell: true,
+                        highlightShape: BoxShape.circle,
+                        customBorder: const CircleBorder(),
+                        radius: _kDisc / 2 + 4,
+                        child: SizedBox(
+                          width: _kDisc + 6,
+                          height: _kRow,
+                          child: Center(
+                            child: Text(
+                              '${date.day}',
+                              style: context.tt.titleSmall?.copyWith(
+                                color: fg,
+                                fontWeight: filled || isToday
+                                    ? JournalType.heading
+                                    : FontWeight.w500,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             );
           },
         ),
@@ -207,6 +246,7 @@ class CalendarMonthGrid extends StatelessWidget {
     this.start,
     this.end,
     this.minRows = 0,
+    this.surfaceColor,
   });
 
   final DateTime month;
@@ -218,6 +258,7 @@ class CalendarMonthGrid extends StatelessWidget {
 
   /// Минимальное число строк: шторке нужна постоянная высота, чтобы страницы не «прыгали».
   final int minRows;
+  final Color? surfaceColor;
 
   @override
   Widget build(BuildContext context) {
@@ -237,11 +278,18 @@ class CalendarMonthGrid extends StatelessWidget {
       final column = index % 7;
       return CalendarDayCell(
         date: date,
+        surfaceColor: surfaceColor,
         enabled: !date.isBefore(first) && !date.isAfter(last),
         isToday: sameDay(date, now),
         isStart: s != null && sameDay(date, s),
-        isEnd: (e != null && sameDay(date, e)) || (e == null && s != null && sameDay(date, s)),
-        inBand: bandStart != null && bandEnd != null && !date.isBefore(bandStart) && !date.isAfter(bandEnd),
+        isEnd:
+            (e != null && sameDay(date, e)) ||
+            (e == null && s != null && sameDay(date, s)),
+        inBand:
+            bandStart != null &&
+            bandEnd != null &&
+            !date.isBefore(bandStart) &&
+            !date.isAfter(bandEnd),
         roundLeft: column == 0 || day == 1,
         roundRight: column == 6 || day == days,
         onTap: () => onTap(date),
@@ -251,7 +299,11 @@ class CalendarMonthGrid extends StatelessWidget {
     return Column(
       children: [
         for (var r = 0; r < rows; r++)
-          Row(children: [for (var c = 0; c < 7; c++) Expanded(child: cell(r * 7 + c))]),
+          Row(
+            children: [
+              for (var c = 0; c < 7; c++) Expanded(child: cell(r * 7 + c)),
+            ],
+          ),
       ],
     );
   }
@@ -273,13 +325,18 @@ Future<DateTimeRange?> showRangePicker(
     first: dateOnly(first ?? DateTime(2020)),
     last: dateOnly(last ?? DateTime(2100)),
   );
-  return Navigator.of(context).push<DateTimeRange>(
-    MaterialPageRoute<DateTimeRange>(builder: (_) => page),
-  );
+  return Navigator.of(
+    context,
+  ).push<DateTimeRange>(MaterialPageRoute<DateTimeRange>(builder: (_) => page));
 }
 
 class _RangePage extends StatefulWidget {
-  const _RangePage({required this.initial, required this.title, required this.first, required this.last});
+  const _RangePage({
+    required this.initial,
+    required this.title,
+    required this.first,
+    required this.last,
+  });
   final DateTimeRange initial;
   final String title;
   final DateTime first;
@@ -293,14 +350,20 @@ class _RangePageState extends State<_RangePage> {
   late DateTime? _start = dateOnly(widget.initial.start);
   late DateTime? _end = dateOnly(widget.initial.end);
   late final DateTime _firstMonth = _monthStart(widget.first);
-  late final int _count = _monthsBetween(_firstMonth, _monthStart(widget.last)) + 1;
-  late final ScrollController _scroll = ScrollController(initialScrollOffset: _offsetOf(_start ?? today()));
+  late final int _count =
+      _monthsBetween(_firstMonth, _monthStart(widget.last)) + 1;
+  late final ScrollController _scroll = ScrollController(
+    initialScrollOffset: _offsetOf(_start ?? today()),
+  );
 
   DateTime _monthAt(int i) => DateTime(_firstMonth.year, _firstMonth.month + i);
 
   /// Отступ начала месяца с датой [d]: высоты месяцев известны заранее, поэтому прокрутка точная.
   double _offsetOf(DateTime d) {
-    final index = _monthsBetween(_firstMonth, _monthStart(d)).clamp(0, _count - 1).toInt();
+    final index = _monthsBetween(
+      _firstMonth,
+      _monthStart(d),
+    ).clamp(0, _count - 1).toInt();
     var offset = 0.0;
     for (var i = 0; i < index; i++) {
       offset += _monthHeight(_monthAt(i));
@@ -316,11 +379,17 @@ class _RangePageState extends State<_RangePage> {
 
   void _reveal(DateTime d) {
     if (!_scroll.hasClients) return;
-    final target = _offsetOf(d).clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+    final target = _offsetOf(d)
+        .clamp(0.0, _scroll.position.maxScrollExtent)
+        .toDouble();
     if (context.reduceMotion) {
       _scroll.jumpTo(target);
     } else {
-      _scroll.animateTo(target, duration: Motion.page, curve: Motion.emphasized);
+      _scroll.animateTo(
+        target,
+        duration: Motion.page,
+        curve: Motion.emphasized,
+      );
     }
   }
 
@@ -359,7 +428,8 @@ class _RangePageState extends State<_RangePage> {
     final s = _start;
     final e = _end;
     if (s == null) return 'Выберите даты';
-    if (e == null || sameDay(s, e)) return e == null ? '${shortDate(s)} — …' : shortDate(s);
+    if (e == null || sameDay(s, e))
+      return e == null ? '${shortDate(s)} — …' : shortDate(s);
     return '${shortDate(s)} – ${shortDate(e)}';
   }
 
@@ -407,7 +477,10 @@ class _RangePageState extends State<_RangePage> {
                           header: true,
                           child: Text(
                             widget.title,
-                            style: context.tt.titleMedium?.copyWith(fontWeight: JournalType.emphasis, color: cs.onSurfaceVariant),
+                            style: context.tt.titleMedium?.copyWith(
+                              fontWeight: JournalType.emphasis,
+                              color: cs.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),
@@ -421,7 +494,9 @@ class _RangePageState extends State<_RangePage> {
                       ),
                       const SizedBox(width: 4),
                       FilledButton(
-                        style: FilledButton.styleFrom(minimumSize: const Size(64, 44)),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(64, 44),
+                        ),
                         onPressed: _start == null ? null : _done,
                         child: const Text('Готово'),
                       ),
@@ -436,7 +511,10 @@ class _RangePageState extends State<_RangePage> {
                       child: Text(
                         _summary,
                         key: ValueKey(_summary),
-                        style: context.tt.headlineMedium?.copyWith(fontWeight: JournalType.heading, letterSpacing: -0.5),
+                        style: context.tt.headlineMedium?.copyWith(
+                          fontWeight: JournalType.heading,
+                          letterSpacing: -0.5,
+                        ),
                       ),
                     ),
                   ),
@@ -449,7 +527,9 @@ class _RangePageState extends State<_RangePage> {
                       child: Text(
                         _caption,
                         key: ValueKey(_caption),
-                        style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                        style: context.tt.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -463,7 +543,11 @@ class _RangePageState extends State<_RangePage> {
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (context, i) {
                       final p = presets[i];
-                      final on = _start != null && _end != null && sameDay(_start!, p.$2) && sameDay(_end!, p.$3);
+                      final on =
+                          _start != null &&
+                          _end != null &&
+                          sameDay(_start!, p.$2) &&
+                          sameDay(_end!, p.$3);
                       return Center(
                         child: ChoiceChip(
                           label: Text(p.$1),
@@ -482,7 +566,10 @@ class _RangePageState extends State<_RangePage> {
                   child: CalendarWeekdays(),
                 ),
                 const SizedBox(height: 8),
-                Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.6)),
+                Divider(
+                  height: 1,
+                  color: cs.outlineVariant.withValues(alpha: 0.6),
+                ),
                 Expanded(
                   child: EdgeFade(
                     child: ListView.builder(
@@ -499,7 +586,12 @@ class _RangePageState extends State<_RangePage> {
                               SizedBox(
                                 height: _kMonthTitle,
                                 child: Padding(
-                                  padding: const JournalInsets.fromLTRB(12, 8, 12, 0),
+                                  padding: const JournalInsets.fromLTRB(
+                                    12,
+                                    8,
+                                    12,
+                                    0,
+                                  ),
                                   child: Align(
                                     alignment: Alignment.bottomLeft,
                                     child: Semantics(
@@ -542,18 +634,31 @@ class _RangePageState extends State<_RangePage> {
 // ───────────────────────── выбор одной даты ─────────────────────────
 
 /// Шторка выбора даты: месяцы листаются свайпом или стрелками. Возвращает null при закрытии.
-Future<DateTime?> showDayPicker(BuildContext context, DateTime initial, {DateTime? first, DateTime? last}) {
+Future<DateTime?> showDayPicker(
+  BuildContext context,
+  DateTime initial, {
+  DateTime? first,
+  DateTime? last,
+}) {
   final a = dateOnly(first ?? DateTime(2020));
   final b = dateOnly(last ?? DateTime(2100));
   final init = dateOnly(initial);
   return showAdaptiveSheet<DateTime>(
     context,
-    (ctx) => _DaySheet(initial: init.isBefore(a) ? a : (init.isAfter(b) ? b : init), first: a, last: b),
+    (ctx) => _DaySheet(
+      initial: init.isBefore(a) ? a : (init.isAfter(b) ? b : init),
+      first: a,
+      last: b,
+    ),
   );
 }
 
 class _DaySheet extends StatefulWidget {
-  const _DaySheet({required this.initial, required this.first, required this.last});
+  const _DaySheet({
+    required this.initial,
+    required this.first,
+    required this.last,
+  });
   final DateTime initial;
   final DateTime first;
   final DateTime last;
@@ -565,7 +670,8 @@ class _DaySheet extends StatefulWidget {
 class _DaySheetState extends State<_DaySheet> {
   late DateTime _selected = widget.initial;
   late final DateTime _firstMonth = _monthStart(widget.first);
-  late final int _count = _monthsBetween(_firstMonth, _monthStart(widget.last)) + 1;
+  late final int _count =
+      _monthsBetween(_firstMonth, _monthStart(widget.last)) + 1;
   late int _page = _monthsBetween(_firstMonth, _monthStart(widget.initial));
   late final PageController _pc = PageController(initialPage: _page);
 
@@ -635,7 +741,10 @@ class _DaySheetState extends State<_DaySheet> {
                   child: Text(
                     monthYear(month),
                     key: ValueKey(monthKey(month)),
-                    style: context.tt.titleMedium?.copyWith(fontWeight: JournalType.heading, color: cs.primary),
+                    style: context.tt.titleMedium?.copyWith(
+                      fontWeight: JournalType.heading,
+                      color: cs.primary,
+                    ),
                   ),
                 ),
               ),
@@ -663,6 +772,7 @@ class _DaySheetState extends State<_DaySheet> {
               start: _selected,
               end: _selected,
               minRows: 6,
+              surfaceColor: cs.surfaceContainerLow,
               onTap: (d) {
                 Haptics.selection();
                 setState(() => _selected = d);
@@ -674,4 +784,3 @@ class _DaySheetState extends State<_DaySheet> {
     );
   }
 }
-

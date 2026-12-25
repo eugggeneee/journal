@@ -90,7 +90,7 @@ class _GradesPageState extends State<GradesPage> {
               stats: stats,
               onCalculator: () => showGradeCalculator(context),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             ExpressiveSwitch<int>(
               segments: const [
                 ButtonSegment(
@@ -125,10 +125,9 @@ class _GradesPageState extends State<GradesPage> {
       RecordSliver<SubjectStat>(
         top: 8,
         rows: rows,
-        header: SectionHeader(
+        header: _GradeSectionHeading(
           'Предметы',
           trailing: subjectsText(rows.entries.length),
-          top: 0,
         ),
         itemBuilder: (_, i, subject, key) => Reveal(
           key: key,
@@ -152,7 +151,7 @@ class _GradesPageState extends State<GradesPage> {
     final filter = subjects.contains(_filter) ? _filter : null;
     final rows = records.journal(filter);
     return [
-      SliverFilterRow(
+      _GradeFilterRow(
         label: filter == null ? 'Все предметы' : filter,
         active: filter != null,
         onClear: () => setState(() => _filter = null),
@@ -174,11 +173,10 @@ class _GradesPageState extends State<GradesPage> {
         groupOf: (entry) => entry.month,
         isGroupHeader: (entry) => entry is _GradeMonth,
         itemBuilder: (_, __, entry, key) => switch (entry) {
-          _GradeMonth(:final label, :final count) => SectionHeader(
+          _GradeMonth(:final label, :final count) => _GradeSectionHeading(
             label,
             key: key,
             trailing: gradesText(count),
-            top: 0,
           ),
           _GradeRow(:final grade, :final index, :final count) => Reveal(
             key: key,
@@ -193,6 +191,100 @@ class _GradesPageState extends State<GradesPage> {
         },
       ),
     ];
+  }
+}
+
+/// Prominent overview heading, aligned to the cards without another panel.
+class _GradeSectionHeading extends StatelessWidget {
+  const _GradeSectionHeading(this.label, {super.key, required this.trailing});
+  final String label, trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const JournalInsets.fromLTRB(0, 0, 2, 4),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      runSpacing: 4,
+      children: [
+        Text(
+          label,
+          style: context.tt.titleLarge?.copyWith(
+            color: context.cs.onSurface,
+            fontWeight: JournalType.heading,
+          ),
+        ),
+        Text(
+          trailing,
+          style: context.tt.labelLarge?.copyWith(
+            color: context.cs.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Full-width filter stays solid while the journal scrolls beneath chrome.
+class _GradeFilterRow extends StatelessWidget {
+  const _GradeFilterRow({
+    required this.label,
+    required this.active,
+    required this.onClear,
+    required this.onTap,
+  });
+  final String label;
+  final bool active;
+  final VoidCallback onClear, onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final bg = active ? cs.secondaryContainer : journalGroupRow(cs);
+    final fg = active ? cs.onSecondaryContainer : cs.onSurface;
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const JournalInsets.fromLTRB(16, 8, 16, 8),
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(28),
+          clipBehavior: Clip.antiAlias,
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const JournalInsets.fromLTRB(16, 12, 12, 12),
+                    child: Row(
+                      children: [
+                        Icon(Icons.filter_list_rounded, color: fg),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: context.tt.titleMedium?.copyWith(color: fg),
+                          ),
+                        ),
+                        Icon(Icons.expand_more_rounded, color: fg),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (active)
+                IconButton(
+                  tooltip: 'Сбросить фильтр',
+                  onPressed: onClear,
+                  icon: Icon(Icons.close_rounded, color: fg),
+                ),
+              if (active) const SizedBox(width: 4),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -270,7 +362,7 @@ class GradesHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final tt = context.tt;
-    final fg = cs.onPrimaryContainer;
+    final fg = primaryTone(cs).fg;
     final highest = stats.distribution.fold<int>(0, (a, b) => a > b ? a : b);
     final summary = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,7 +376,7 @@ class GradesHero extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Средний балл',
-                    style: tt.labelMedium?.copyWith(color: fg),
+                    style: tt.labelLarge?.copyWith(color: fg),
                   ),
                 ),
                 if (onCalculator != null)
@@ -315,7 +407,7 @@ class GradesHero extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 2),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
@@ -328,92 +420,183 @@ class GradesHero extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          (details ??
-                  [
-                    gradesText(stats.count),
-                    subjectsText(stats.subjects.length),
-                  ])
-              .join(' · '),
-          style: tt.labelLarge?.copyWith(color: fg),
-        ),
+        const SizedBox(height: 6),
+        if (details != null)
+          Text(details!.join(' · '), style: tt.labelLarge?.copyWith(color: fg))
+        else
+          _GradeMetricPair(stats: stats),
       ],
     );
-    final chart = Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: 'Распределение отметок',
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // На крупном шрифте «10» не сжимается относительно остальных
-          // делений: две строки используют прежнюю общую шкалу высот.
-          final minSlot =
-              MediaQuery.textScalerOf(context)
-                      .scale(tt.labelMedium?.fontSize ?? 14) *
-                  1.4 +
-              4;
-          final perRow = box.maxWidth >= minSlot * stats.distribution.length
-              ? stats.distribution.length
-              : 5;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
+    final chartBg = cs.surfaceContainerHigh;
+    final chart = Material(
+      color: chartBg,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(12),
+        bottom: Radius.circular(28),
+      ),
+      child: Padding(
+        padding: const JournalInsets.fromLTRB(16, 12, 16, 12),
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          label: 'Распределение отметок',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (
-                var start = 0;
-                start < stats.distribution.length;
-                start += perRow
-              ) ...[
-                if (start > 0) const SizedBox(height: JournalLayout.titleGap),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    for (
-                      var i = start;
-                      i < start + perRow && i < stats.distribution.length;
-                      i++
-                    )
-                      Expanded(
-                        child: _DistributionBar(
-                          grade: i + 1,
-                          count: stats.distribution[i],
-                          highest: highest,
-                          color: fg,
+              ExcludeSemantics(
+                child: Text('Распределение отметок', style: tt.titleMedium),
+              ),
+              const SizedBox(height: 8),
+              LayoutBuilder(
+                builder: (context, box) {
+                  // На крупном шрифте «10» не сжимается относительно остальных
+                  // делений: две строки используют прежнюю общую шкалу высот.
+                  final minSlot =
+                      MediaQuery.textScalerOf(context)
+                              .scale(tt.labelMedium?.fontSize ?? 14) *
+                          1.4 +
+                      4;
+                  final perRow =
+                      box.maxWidth >= minSlot * stats.distribution.length
+                      ? stats.distribution.length
+                      : 5;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (
+                        var start = 0;
+                        start < stats.distribution.length;
+                        start += perRow
+                      ) ...[
+                        if (start > 0)
+                          const SizedBox(height: JournalLayout.titleGap),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            for (
+                              var i = start;
+                              i < start + perRow &&
+                                  i < stats.distribution.length;
+                              i++
+                            )
+                              Expanded(
+                                child: _DistributionBar(
+                                  grade: i + 1,
+                                  count: stats.distribution[i],
+                                  highest: highest,
+                                  color: cs.onSurfaceVariant,
+                                  background: chartBg,
+                                ),
+                              ),
+                          ],
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                      ],
+                    ],
+                  );
+                },
+              ),
             ],
-          );
-        },
+          ),
+        ),
       ),
     );
-    return HeroCard(
+    final hero = HeroCard(
       tone: primaryTone(cs),
       expressive: true,
-      child: LayoutBuilder(
-        builder: (context, bounds) {
-          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-          if (usesLandscapeLayout(context) &&
-              bounds.maxWidth >= 500 &&
-              scale <= 1.55) {
-            return Row(
-              key: const ValueKey('grades-landscape-summary'),
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(flex: 4, child: summary),
-                const SizedBox(width: 20),
-                Expanded(flex: 5, child: chart),
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [summary, const SizedBox(height: 12), chart],
+      child: summary,
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        if (usesLandscapeLayout(context) &&
+            bounds.maxWidth >= 500 &&
+            scale <= 1.55) {
+          return Row(
+            key: const ValueKey('grades-landscape-summary'),
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(flex: 4, child: hero),
+              const SizedBox(width: 20),
+              Expanded(flex: 5, child: chart),
+            ],
           );
-        },
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [hero, const SizedBox(height: 3), chart],
+        );
+      },
+    );
+  }
+}
+
+class _GradeMetricPair extends StatelessWidget {
+  const _GradeMetricPair({required this.stats});
+  final GradeStats stats;
+
+  Widget tile(BuildContext context, String label, int value, bool first) {
+    final cs = context.cs;
+    return Material(
+      color: Color.lerp(cs.primaryContainer, cs.surfaceContainerLow, .6),
+      borderRadius: BorderRadius.horizontal(
+        left: Radius.circular(first ? 24 : 8),
+        right: Radius.circular(first ? 8 : 24),
       ),
+      child: Semantics(
+        label: '$value $label',
+        excludeSemantics: true,
+        child: Padding(
+          padding: const JournalInsets.fromLTRB(12, 8, 12, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$value',
+                style: context.tt.headlineSmall?.copyWith(
+                  fontWeight: JournalType.heading,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Text(
+                label,
+                style: context.tt.labelMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = [
+      gradesText(stats.count),
+      subjectsText(stats.subjects.length),
+    ];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: tile(
+            context,
+            labels[0].split(' ').skip(1).join(' '),
+            stats.count,
+            true,
+          ),
+        ),
+        const SizedBox(width: 3),
+        Expanded(
+          child: tile(
+            context,
+            labels[1].split(' ').skip(1).join(' '),
+            stats.subjects.length,
+            false,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -424,9 +607,10 @@ class _DistributionBar extends StatelessWidget {
     required this.count,
     required this.highest,
     required this.color,
+    required this.background,
   });
   final int grade, count, highest;
-  final Color color;
+  final Color color, background;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -438,15 +622,24 @@ class _DistributionBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (count > 1)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$count',
+                style: context.tt.labelSmall?.copyWith(color: color),
+              ),
+            ),
+          const SizedBox(height: 3),
           AnimatedContainer(
             duration: context.motion(Motion.medium),
-            curve: Motion.standard,
+            curve: Motion.fastEffects,
             width: double.infinity,
             height: count == 0 ? 4 : 8 + 30 * count / highest,
             decoration: BoxDecoration(
               color: count == 0
                   ? color.withValues(alpha: .24)
-                  : gradeChartFill(context, grade),
+                  : gradeChartFill(context, grade, background: background),
               borderRadius: BorderRadius.circular(8),
             ),
           ),
@@ -476,39 +669,105 @@ class _SubjectCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = neutralTone(context);
+    final cs = context.cs;
     final impact = stat.lastImpact;
     final last = stat.grades.length > 12
         ? stat.grades.sublist(stat.grades.length - 12)
         : stat.grades;
-    return OverviewCard(
-      index: index,
-      count: count,
-      title: stat.subject,
-      subtitle: '${gradesText(stat.count)} · последняя ${stat.last.value}',
-      bottom: Spark(grades: last, height: 20, barWidth: 5),
-      trailing: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ValuePill(
-            tone: tone,
-            child: AnimatedNumber(value: stat.average, format: fmtApproxAvg),
+    final goal = StoreScope.of(context).settings.goals[stat.subject];
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          stat.subject,
+          style: context.tt.titleMedium?.copyWith(
+            fontWeight: JournalType.emphasis,
           ),
-          if (impact != null && impact.abs() >= 0.005)
-            Padding(
-              padding: const JournalInsets.only(top: 6),
-              child: Icon(
-                impact > 0
-                    ? Icons.trending_up_rounded
-                    : Icons.trending_down_rounded,
-                size: 20,
-                color: context.cs.onSurfaceVariant,
-                semanticLabel: impact > 0
-                    ? 'Средний балл вырос'
-                    : 'Средний балл снизился',
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${gradesText(stat.count)} · последняя ${stat.last.value}',
+          style: context.tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 6),
+        Spark(grades: last, height: 24, barWidth: 10),
+      ],
+    );
+    final average = DecoratedBox(
+      decoration: BoxDecoration(
+        color: cs.secondaryContainer,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const JournalInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedNumber(
+              value: stat.average,
+              format: fmtApproxAvg,
+              style: context.tt.headlineSmall?.copyWith(
+                color: cs.onSecondaryContainer,
+                fontWeight: JournalType.heading,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-        ],
+            Wrap(
+              spacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  goal == null ? 'средний балл' : 'цель $goal',
+                  style: context.tt.labelSmall?.copyWith(
+                    color: cs.onSecondaryContainer,
+                  ),
+                ),
+                if (impact != null && impact.abs() >= .005)
+                  Icon(
+                    impact > 0
+                        ? Icons.trending_up_rounded
+                        : Icons.trending_down_rounded,
+                    size: 14,
+                    color: cs.onSecondaryContainer,
+                    semanticLabel: impact > 0
+                        ? 'Средний балл вырос'
+                        : 'Средний балл снизился',
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    return SegmentCard(
+      index: index,
+      count: count,
+      appear: false,
+      child: Padding(
+        padding: const JournalInsets.fromLTRB(16, 12, 12, 12),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            return box.maxWidth / scale < 250
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [info, const SizedBox(height: 10), average],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: info),
+                      const SizedBox(width: 12),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth * .4,
+                        ),
+                        child: SizedBox(width: 116 * scale, child: average),
+                      ),
+                    ],
+                  );
+          },
+        ),
       ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -563,7 +822,7 @@ class Spark extends StatelessWidget {
         Widget bar(Grade g) => AnimatedContainer(
           key: ValueKey(g.id),
           duration: context.motion(Motion.medium),
-          curve: Motion.effects,
+          curve: Motion.defaultEffects,
           width: width,
           height: 4 + (height - 4) * g.value / 10,
           margin: spread ? null : JournalInsets.only(right: gap),
@@ -656,7 +915,7 @@ class GradeTile extends StatelessWidget {
       },
       onTap: () => showGradeSheet(context, edit: grade),
       badge: CookieIcon(
-        size: 40,
+        size: 50,
         bg: tone.bg,
         glyph: Semantics(
           label: 'Отметка ${grade.value}',
@@ -669,7 +928,10 @@ class GradeTile extends StatelessWidget {
                 '${grade.value}',
                 maxLines: 1,
                 softWrap: false,
-                style: context.tt.titleMedium?.copyWith(color: tone.fg),
+                style: context.tt.titleLarge?.copyWith(
+                  color: tone.fg,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ),

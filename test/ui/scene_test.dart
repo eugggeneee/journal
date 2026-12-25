@@ -58,9 +58,13 @@ void main() {
       expect(opacity(t, 1), start);
       await t.pump(const Duration(milliseconds: 130));
       expect(opacity(t, 1), greaterThan(start));
+      final beforeRevision = opacity(t, 1);
       await t.pumpWidget(scene(2));
       expect(find.text('Карточка 1'), findsNothing);
-      expect(opacity(t, 1), start);
+      // Updating data during entry retains the current visual phase.
+      expect(opacity(t, 1), beforeRevision);
+      await t.pump(const Duration(milliseconds: 16));
+      expect(opacity(t, 1), greaterThanOrEqualTo(beforeRevision));
       await t.pumpAndSettle();
       await t.pumpWidget(scene(2));
       expect(opacity(t, 1), 1);

@@ -46,8 +46,22 @@ class ChoiceTag extends StatelessWidget {
     showCheckmark: false,
     materialTapTargetSize: MaterialTapTargetSize.padded,
     selectedColor: context.cs.primaryContainer,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+    shape: WidgetStateOutlinedBorder.resolveWith(
+      (states) => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(
+          states.contains(WidgetState.pressed) ? 16 : JournalLayout.shapeXs,
+        ),
+      ),
+    ),
+    chipAnimationStyle: ChipAnimationStyle(
+      selectAnimation: AnimationStyle(duration: context.motion(Motion.shape)),
+      enableAnimation: AnimationStyle(duration: context.motion(Motion.short)),
+      avatarDrawerAnimation: AnimationStyle(
+        duration: context.motion(Motion.short),
+      ),
+      deleteDrawerAnimation: AnimationStyle(
+        duration: context.motion(Motion.short),
+      ),
     ),
     side: BorderSide(
       color: selected ? const Color(0x00000000) : context.cs.outlineVariant,

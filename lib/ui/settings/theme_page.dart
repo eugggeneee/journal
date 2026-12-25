@@ -6,6 +6,7 @@ import '../kit/inputs/settings_tiles.dart';
 import '../kit/inputs/selectors.dart';
 import 'theme_widgets.dart';
 import 'settings_group.dart';
+import 'transparency_page.dart';
 
 /// Экран «Тема и значок»: режим (светлая/тёмная), цвет и значок приложения.
 class ThemePage extends StatelessWidget {
@@ -20,7 +21,10 @@ class ThemePage extends StatelessWidget {
       body: ContentFrame(
         child: CustomScrollView(
           slivers: [
-            const SubHeader('Оформление', subtitle: 'Тема и значок'),
+            const SubHeader(
+              'Оформление',
+              subtitle: 'Тема, прозрачность и значок',
+            ),
             Inset(
               children: [
                 const ThemePreview(),
@@ -45,6 +49,26 @@ class ThemePage extends StatelessWidget {
                 SettingsGroup.controls(
                   'Цвет',
                   children: [const ThemeColorField(), const ThemeQuickColors()],
+                ),
+                SettingsGroup(
+                  'Прозрачность',
+                  children: [
+                    SettingsTile(
+                      icon: Icons.blur_on_rounded,
+                      title: 'Прозрачность',
+                      subtitle: const [
+                        'Нет',
+                        'Мягкая',
+                        'Выразительная',
+                      ][store.settings.transparency],
+                      showChevron: true,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TransparencyPage(),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const AppIconSection(),
               ],

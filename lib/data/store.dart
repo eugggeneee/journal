@@ -23,13 +23,15 @@ class AppStore extends ChangeNotifier {
   int _widgetEpoch;
   bool _backgroundStore = false;
   int get widgetEpoch => _widgetEpoch;
-  bool get currentWidgetEpoch => _widgetEpoch == (_prefs.getInt('widgetEpoch') ?? 0);
+  bool get currentWidgetEpoch =>
+      _widgetEpoch == (_prefs.getInt('widgetEpoch') ?? 0);
 
   void _invalidateWidgets() {
     _widgetEpoch = (_prefs.getInt('widgetEpoch') ?? 0) + 1;
     unawaited(_prefs.setInt('widgetEpoch', _widgetEpoch));
     unawaited(_prefs.remove('widgetV2Background'));
   }
+
   final SharedPreferences _prefs;
   late final releases = ReleaseUpdates(_prefs);
 
@@ -45,7 +47,13 @@ class AppStore extends ChangeNotifier {
     if (text.length > maxBackupInputBytes) return true;
     var bytes = 0;
     for (final rune in text.runes) {
-      bytes += rune <= 0x7f ? 1 : rune <= 0x7ff ? 2 : rune <= 0xffff ? 3 : 4;
+      bytes += rune <= 0x7f
+          ? 1
+          : rune <= 0x7ff
+          ? 2
+          : rune <= 0xffff
+          ? 3
+          : 4;
       if (bytes > maxBackupInputBytes) return true;
     }
     return false;
@@ -62,13 +70,18 @@ class AppStore extends ChangeNotifier {
   bool get newTaskAlerts => _prefs.getBool('newTaskAlerts') ?? false;
   bool get personalTasks => _prefs.getBool('personalTasks') ?? true;
   bool get personalMarks => _prefs.getBool('personalMarks') ?? true;
-  bool get hasAlerts => lessonAlerts || endAlerts || taskAlerts || digestAlerts || newTaskAlerts ||
+  bool get hasAlerts =>
+      lessonAlerts ||
+      endAlerts ||
+      taskAlerts ||
+      digestAlerts ||
+      newTaskAlerts ||
       personal.isNotEmpty;
   int get watchGeneration => _prefs.getInt('watchGeneration') ?? 0;
   late final personal = <String, int>{
     for (final item in _prefs.getStringList('personalAlerts') ?? <String>[])
       if (item.contains('|') && int.tryParse(item.split('|').first) != null)
-        item.substring(item.indexOf('|')+1):int.parse(item.split('|').first),
+        item.substring(item.indexOf('|') + 1): int.parse(item.split('|').first),
   };
 
   void setPersonal(String key, int? rule) {
@@ -82,17 +95,20 @@ class AppStore extends ChangeNotifier {
   }
 
   void _savePersonal() {
-    unawaited(_prefs.setStringList('personalAlerts', [
-      for(final entry in personal.entries) '${entry.value}|${entry.key}',
-    ]));
+    unawaited(
+      _prefs.setStringList('personalAlerts', [
+        for (final entry in personal.entries) '${entry.value}|${entry.key}',
+      ]),
+    );
   }
 
   static bool _isPersonalAlert(String? route) =>
       route != null && (route.startsWith('task/') || route.startsWith('mark/'));
 
   bool get hasLegacyAlertSkips =>
-      (_prefs.getStringList('skippedAlerts') ?? const <String>[])
-          .any((item) => !item.startsWith('route/'));
+      (_prefs.getStringList('skippedAlerts') ?? const <String>[]).any(
+        (item) => !item.startsWith('route/'),
+      );
 
   bool skipped(int id, DateTime at, {String? route}) {
     final stamp = at.millisecondsSinceEpoch;
@@ -127,7 +143,9 @@ class AppStore extends ChangeNotifier {
     final now = journalNow().millisecondsSinceEpoch;
     final stamp = at.millisecondsSinceEpoch;
     final items = (_prefs.getStringList('skippedAlerts') ?? const <String>[])
-        .where((s) => (int.tryParse(s.substring(s.lastIndexOf('/') + 1)) ?? 0) > now)
+        .where(
+          (s) => (int.tryParse(s.substring(s.lastIndexOf('/') + 1)) ?? 0) > now,
+        )
         .toSet();
     // Личное напоминание принадлежит записи, а не номеру запроса ОС:
     // при коллизии хеша номер может измениться после удаления другого правила.
@@ -140,8 +158,15 @@ class AppStore extends ChangeNotifier {
     personal.clear();
     unawaited(_prefs.remove('personalAlerts'));
     unawaited(_prefs.remove('skippedAlerts'));
-    setAlerts(lessons:false, tasks:false, end:false, digest:false, newTasks:false);
+    setAlerts(
+      lessons: false,
+      tasks: false,
+      end: false,
+      digest: false,
+      newTasks: false,
+    );
   }
+
   bool get firstOnly => _prefs.getBool('firstOnly') ?? true;
   bool get endAlerts => _prefs.getBool('endAlerts') ?? false;
   bool get morningAlerts => _prefs.getBool('morningAlerts') ?? false;
@@ -151,27 +176,46 @@ class AppStore extends ChangeNotifier {
   int get alertHour => (_prefs.getInt('alertHour') ?? 19).clamp(0, 23);
 
   void setAlerts({
-    bool? lessons, bool? tasks, bool? details, int? lead, int? hour,
-    bool? first, bool? end, bool? morning, int? morningTime,
-    bool? digest, bool? newTasks, bool? individualTasks, bool? individualMarks,
-    bool? check, bool? quiet, bool? skipNight, bool? respectNight,
+    bool? lessons,
+    bool? tasks,
+    bool? details,
+    int? lead,
+    int? hour,
+    bool? first,
+    bool? end,
+    bool? morning,
+    int? morningTime,
+    bool? digest,
+    bool? newTasks,
+    bool? individualTasks,
+    bool? individualMarks,
+    bool? check,
+    bool? quiet,
+    bool? skipNight,
+    bool? respectNight,
   }) {
     if (check != null && check != checkSchedule) {
-      unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
+      unawaited(
+        _prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch),
+      );
       unawaited(_prefs.setBool('checkSchedule', check));
       _unpublished.clear();
     }
     if (digest != null) unawaited(_prefs.setBool('digestAlerts', digest));
     if (newTasks != null) unawaited(_prefs.setBool('newTaskAlerts', newTasks));
-    if (individualTasks != null) unawaited(_prefs.setBool('personalTasks', individualTasks));
-    if (individualMarks != null) unawaited(_prefs.setBool('personalMarks', individualMarks));
+    if (individualTasks != null)
+      unawaited(_prefs.setBool('personalTasks', individualTasks));
+    if (individualMarks != null)
+      unawaited(_prefs.setBool('personalMarks', individualMarks));
     if (quiet != null) unawaited(_prefs.setBool('quietHours', quiet));
     if (skipNight != null) unawaited(_prefs.setBool('quietSkip', skipNight));
-    if (respectNight != null) unawaited(_prefs.setBool('quietPersonal', respectNight));
+    if (respectNight != null)
+      unawaited(_prefs.setBool('quietPersonal', respectNight));
     if (first != null) unawaited(_prefs.setBool('firstOnly', first));
     if (end != null) unawaited(_prefs.setBool('endAlerts', end));
     if (morning != null) unawaited(_prefs.setBool('morningAlerts', morning));
-    if (morningTime != null) unawaited(_prefs.setInt('morningHour', morningTime.clamp(6, 10)));
+    if (morningTime != null)
+      unawaited(_prefs.setInt('morningHour', morningTime.clamp(6, 10)));
     if (lessons != null) unawaited(_prefs.setBool('lessonAlerts', lessons));
     if (tasks != null) unawaited(_prefs.setBool('taskAlerts', tasks));
     if (details != null) unawaited(_prefs.setBool('alertDetails', details));
@@ -229,9 +273,12 @@ class AppStore extends ChangeNotifier {
     if (raw == null) return;
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! Map || decoded['settings'] is! Map ||
-          decoded['grades'] is! List || decoded['absences'] is! List ||
-          (decoded['version'] == 3 && (decoded['marks'] is! List || decoded['tasks'] is! List)) ||
+      if (decoded is! Map ||
+          decoded['settings'] is! Map ||
+          decoded['grades'] is! List ||
+          decoded['absences'] is! List ||
+          (decoded['version'] == 3 &&
+              (decoded['marks'] is! List || decoded['tasks'] is! List)) ||
           (decoded['version'] is int && decoded['version'] > 3)) {
         throw const FormatException();
       }
@@ -239,15 +286,21 @@ class AppStore extends ChangeNotifier {
     } catch (_) {
       _recoveryRequired = true;
       // Никогда не заменяем предыдущий повреждённый экземпляр.
-      if (_prefs.getKeys().any((key) => key.startsWith('data_v1_recovery') && _prefs.get(key) == raw)) {
+      if (_prefs.getKeys().any(
+        (key) => key.startsWith('data_v1_recovery') && _prefs.get(key) == raw,
+      )) {
         await _prefs.reload();
-        _protectedOriginal = _prefs.getKeys().any((key) => key.startsWith('data_v1_recovery') && _prefs.get(key) == raw);
+        _protectedOriginal = _prefs.getKeys().any(
+          (key) => key.startsWith('data_v1_recovery') && _prefs.get(key) == raw,
+        );
         if (_protectedOriginal) return;
       }
       var key = 'data_v1_recovery';
-      if (_prefs.containsKey(key)) key = '${key}_${journalNow().microsecondsSinceEpoch}';
+      if (_prefs.containsKey(key))
+        key = '${key}_${journalNow().microsecondsSinceEpoch}';
       try {
-        if (!_prefs.containsKey(key)) _protectedOriginal = await _prefs.setString(key, raw);
+        if (!_prefs.containsKey(key))
+          _protectedOriginal = await _prefs.setString(key, raw);
       } catch (_) {
         _protectedOriginal = false;
       }
@@ -263,8 +316,10 @@ class AppStore extends ChangeNotifier {
           if (item is! Map) throw FormatException(key);
           void integer(String field, int min, int max) {
             final value = item[field];
-            if (value is! int || value < min || value > max) throw FormatException(key);
+            if (value is! int || value < min || value > max)
+              throw FormatException(key);
           }
+
           if (key == 'grades') {
             integer('v', 1, 10);
           } else {
@@ -292,9 +347,9 @@ class AppStore extends ChangeNotifier {
       _uniqueBackupKeys(restoredTasks.map((record) => record.id));
       // У пропусков без номера пары допустимы несколько записей за день.
       _uniqueBackupKeys(
-        restoredAbsences.where((record) => record.lesson > 0).map(
-          (record) => (dateOnly(record.date), record.lesson),
-        ),
+        restoredAbsences
+            .where((record) => record.lesson > 0)
+            .map((record) => (dateOnly(record.date), record.lesson)),
       );
       _uniqueBackupKeys(
         restoredMarks.map((record) => (dateOnly(record.date), record.lesson)),
@@ -330,14 +385,14 @@ class AppStore extends ChangeNotifier {
   // ───────────────────────── запись ─────────────────────────
 
   Map<String, dynamic> exportMap() => {
-        'app': _kBackupId,
-        'version': 3,
-        'settings': settings.toJson(),
-        'grades': grades.map((g) => g.toJson()).toList(),
-        'absences': absences.map((a) => a.toJson()).toList(),
-        'marks': marks.map((m) => m.toJson()).toList(),
-        'tasks': tasks.map((t) => t.toJson()).toList(),
-      };
+    'app': _kBackupId,
+    'version': 3,
+    'settings': settings.toJson(),
+    'grades': grades.map((g) => g.toJson()).toList(),
+    'absences': absences.map((a) => a.toJson()).toList(),
+    'marks': marks.map((m) => m.toJson()).toList(),
+    'tasks': tasks.map((t) => t.toJson()).toList(),
+  };
 
   final _encoder = JournalEncoder();
   bool _dataDirty = false;
@@ -363,7 +418,13 @@ class AppStore extends ChangeNotifier {
     do {
       _dataDirty = false;
       try {
-        final value = _encoder.snapshot(settings, grades, absences, marks, tasks);
+        final value = _encoder.snapshot(
+          settings,
+          grades,
+          absences,
+          marks,
+          tasks,
+        );
         final text = value is String ? value : await value;
         stored = await _prefs.setString(_kData, text);
       } catch (_) {
@@ -393,10 +454,14 @@ class AppStore extends ChangeNotifier {
     _cacheWriteDone = Completer<void>();
     _cacheDirty = false;
     final snapshot = jsonEncode(_cache.values.map((s) => s.toJson()).toList());
-    unawaited(_prefs.setString(_kSched, snapshot).then<void>(
-      _finishCacheWrite,
-      onError: (Object _) => _finishCacheWrite(false),
-    ));
+    unawaited(
+      _prefs
+          .setString(_kSched, snapshot)
+          .then<void>(
+            _finishCacheWrite,
+            onError: (Object _) => _finishCacheWrite(false),
+          ),
+    );
   }
 
   void _finishCacheWrite(bool stored) {
@@ -444,14 +509,17 @@ class AppStore extends ChangeNotifier {
     if (missingAt == null) {
       if (_unpublished.remove(key) == null) return;
     } else {
-      if (_cache.containsKey(key) || (last != null && !missingAt.isAfter(last))) return;
+      if (_cache.containsKey(key) || (last != null && !missingAt.isAfter(last)))
+        return;
       _unpublished[key] = missingAt;
-      if (_unpublished.length > maxCached) _unpublished.remove(_unpublished.keys.first);
+      if (_unpublished.length > maxCached)
+        _unpublished.remove(_unpublished.keys.first);
     }
     notifyListeners();
   }
 
-  DaySchedule? cachedSchedule(String group, DateTime date) => _cache['$group|${ymd(date)}'];
+  DaySchedule? cachedSchedule(String group, DateTime date) =>
+      _cache['$group|${ymd(date)}'];
 
   // Only foreground navigation changes eviction order. The next cache write
   // persists the order together with the data that could evict an older day.
@@ -462,7 +530,8 @@ class AppStore extends ChangeNotifier {
     return cached;
   }
 
-  Iterable<DaySchedule> schedulesFor(String group) => _cache.values.where((s) => s.group == group);
+  Iterable<DaySchedule> schedulesFor(String group) =>
+      _cache.values.where((s) => s.group == group);
 
   void _trimSchedules() {
     final overflow = _cache.length - maxCached;
@@ -473,7 +542,11 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  void putSchedule(DaySchedule s, {bool deferCacheWrite = false, bool memoryOnly = false}) {
+  void putSchedule(
+    DaySchedule s, {
+    bool deferCacheWrite = false,
+    bool memoryOnly = false,
+  }) {
     if (_cacheDisposed) return;
     _unpublished.remove('${s.group}|${ymd(s.date)}');
     final key = '${s.group}|${ymd(s.date)}';
@@ -512,12 +585,14 @@ class AppStore extends ChangeNotifier {
     _changed();
   }
 
-  List<Grade> gradesOf(String subject) => grades.where((g) => g.subject == subject).toList();
+  List<Grade> gradesOf(String subject) =>
+      grades.where((g) => g.subject == subject).toList();
 
   /// Предмет последней по дате отметки — удобная подсказка при добавлении новой.
   String? get lastGradeSubject {
     if (grades.isEmpty) return null;
-    final sorted = [...grades]..sort((a, b) {
+    final sorted = [...grades]
+      ..sort((a, b) {
         final c = a.date.compareTo(b.date);
         return c != 0 ? c : compareGradeIds(a.id, b.id);
       });
@@ -602,7 +677,9 @@ class AppStore extends ChangeNotifier {
   /// Один пропуск на пару в день: повторное добавление заменяет предыдущий.
   void _putAbsence(Absence a) {
     if (a.lesson > 0) {
-      absences.removeWhere((x) => x.id != a.id && x.lesson == a.lesson && sameDay(x.date, a.date));
+      absences.removeWhere(
+        (x) => x.id != a.id && x.lesson == a.lesson && sameDay(x.date, a.date),
+      );
     }
     final i = absences.indexWhere((x) => x.id == a.id);
     if (i >= 0) {
@@ -635,7 +712,11 @@ class AppStore extends ChangeNotifier {
 
   /// Удаляет пропуски дня; если [lessons] задан — только эти пары.
   void clearAbsencesOn(DateTime date, {Set<int>? lessons}) {
-    absences.removeWhere((a) => sameDay(a.date, date) && (lessons == null || lessons.contains(a.lesson)));
+    absences.removeWhere(
+      (a) =>
+          sameDay(a.date, date) &&
+          (lessons == null || lessons.contains(a.lesson)),
+    );
     _absenceVersion++;
     _changed();
   }
@@ -649,7 +730,9 @@ class AppStore extends ChangeNotifier {
 
   /// Отмена переноса не публикует промежуточный снимок без исходной записи.
   void restoreDays(Map<DateTime, List<Absence>> snapshots) {
-    absences.removeWhere((a) => snapshots.keys.any((day) => sameDay(a.date, day)));
+    absences.removeWhere(
+      (a) => snapshots.keys.any((day) => sameDay(a.date, day)),
+    );
     absences.addAll(snapshots.values.expand((day) => day));
     _absenceVersion++;
     _changed();
@@ -663,14 +746,16 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
-  List<Absence> absencesOn(DateTime date) => absences.where((a) => sameDay(a.date, date)).toList();
-
+  List<Absence> absencesOn(DateTime date) =>
+      absences.where((a) => sameDay(a.date, date)).toList();
 
   // ───────────────────────── пометки к дате ─────────────────────────
 
   /// Одна пометка на пару (или на весь день) в день: новая заменяет прежнюю.
   void _putMark(DayMark m) {
-    marks.removeWhere((x) => x.id != m.id && x.lesson == m.lesson && sameDay(x.date, m.date));
+    marks.removeWhere(
+      (x) => x.id != m.id && x.lesson == m.lesson && sameDay(x.date, m.date),
+    );
     final i = marks.indexWhere((x) => x.id == m.id);
     if (i >= 0) {
       marks[i] = m;
@@ -690,7 +775,8 @@ class AppStore extends ChangeNotifier {
   }
 
   List<DayMark> marksOn(DateTime date) {
-    final list = marks.where((m) => sameDay(m.date, date)).toList()..sort((a, b) => a.lesson.compareTo(b.lesson));
+    final list = marks.where((m) => sameDay(m.date, date)).toList()
+      ..sort((a, b) => a.lesson.compareTo(b.lesson));
     return list;
   }
 
@@ -714,7 +800,8 @@ class AppStore extends ChangeNotifier {
 
   /// Какие звонки действуют в этот день: день с пометкой «Сокращённый день» идёт по своему расписанию звонков,
   /// остальные дни по будням или субботе. Пометку достаточно поставить, звонки подставятся сами.
-  String bellKeyOn(DateTime date) => markFor(date, 0)?.label == kShortDayMark ? kBellShort : bellKeyFor(date);
+  String bellKeyOn(DateTime date) =>
+      markFor(date, 0)?.label == kShortDayMark ? kBellShort : bellKeyFor(date);
 
   /// Расписание звонков, действующее в этот день.
   BellProfile bellProfileFor(DateTime date) => settings.bell(bellKeyOn(date));
@@ -736,7 +823,8 @@ class AppStore extends ChangeNotifier {
   // ───────────────────────── лимиты и семестры ─────────────────────────
 
   /// Текущий семестр (на сегодня или на указанную дату).
-  Semester semesterOn([DateTime? now]) => semesterFor(now ?? journalNow(), settings.semesterSplits);
+  Semester semesterOn([DateTime? now]) =>
+      semesterFor(now ?? journalNow(), settings.semesterSplits);
 
   int _semesterChange = 0;
 
@@ -756,7 +844,10 @@ class AppStore extends ChangeNotifier {
 
   /// Удаляются только просмотренные записи. Изменённая после выбора отметка
   /// с тем же ID — другой неизменяемый объект, её не затрагиваем.
-  VoidCallback? finishFirstSemester(DateTime from, {Set<Grade> reset = const {}}) {
+  VoidCallback? finishFirstSemester(
+    DateTime from, {
+    Set<Grade> reset = const {},
+  }) {
     final day = dateOnly(from);
     if (!canEndSemester(day, settings.semesterSplits)) return null;
     final originalSettings = settings;
@@ -765,7 +856,9 @@ class AppStore extends ChangeNotifier {
     final token = ++_semesterChange;
     final removed = <(int, Grade)>[];
     if (reset.isNotEmpty) {
-      final allowed = semesterResetCandidates(day).where(reset.contains).toSet();
+      final allowed = semesterResetCandidates(day)
+          .where(reset.contains)
+          .toSet();
       var i = 0;
       grades.removeWhere((grade) {
         final index = i++;
@@ -779,8 +872,10 @@ class AppStore extends ChangeNotifier {
     // Отмена действует только на этот переход; импорт или новый переход
     // не получают старые записи из предыдущего состояния журнала.
     return () {
-      if (_semesterChange != token || !identical(settings, originalSettings) ||
-          settings.semesterSplits['$year'] != split) return;
+      if (_semesterChange != token ||
+          !identical(settings, originalSettings) ||
+          settings.semesterSplits['$year'] != split)
+        return;
       if (removed.isNotEmpty) {
         final existing = grades.map((g) => g.id).toSet();
         final restored = <Grade>[];
@@ -833,7 +928,9 @@ class AppStore extends ChangeNotifier {
     final g = group.trim();
     if (g.isEmpty || g == settings.group) return;
     _invalidateWidgets();
-    unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
+    unawaited(
+      _prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch),
+    );
     personal.removeWhere((key, rule) => rule < 0 || key.startsWith('pair/'));
     _savePersonal();
     settings.group = g;
@@ -843,8 +940,12 @@ class AppStore extends ChangeNotifier {
 
   bool get onboarded => settings.onboarded;
 
-  bool get bellsReady => kBellKeys.every((key) =>
-      settings.confirmedBells.contains(key) && !settings.bell(key).isEmpty && settings.bell(key).problem == null);
+  bool get bellsReady => kBellKeys.every(
+    (key) =>
+        settings.confirmedBells.contains(key) &&
+        !settings.bell(key).isEmpty &&
+        settings.bell(key).problem == null,
+  );
 
   bool confirmBells(String key) {
     if (!kBellKeys.contains(key)) return false;
@@ -904,6 +1005,24 @@ class AppStore extends ChangeNotifier {
   void setMotion(int v) {
     if (v == settings.motion || v < 0 || v > 2) return;
     settings.motion = v;
+    _changed();
+  }
+
+  void setTransparency(int v) {
+    if (v == settings.transparency || v < 0 || v > 2) return;
+    settings.transparency = v;
+    _changed();
+  }
+
+  void setTransparencyBottomNav(bool v) {
+    if (settings.transparencyBottomNav == v) return;
+    settings.transparencyBottomNav = v;
+    _changed();
+  }
+
+  void setTransparencyTopBars(bool v) {
+    if (settings.transparencyTopBars == v) return;
+    settings.transparencyTopBars = v;
     _changed();
   }
 
@@ -979,7 +1098,8 @@ class AppStore extends ChangeNotifier {
     final pretty = const JsonEncoder.withIndent('  ').convert(payload);
     if (!exceedsBackupInputLimit(pretty)) return pretty;
     final compact = jsonEncode(payload);
-    if (exceedsBackupInputLimit(compact)) throw const FormatException('Копия больше 8 МиБ');
+    if (exceedsBackupInputLimit(compact))
+      throw const FormatException('Копия больше 8 МиБ');
     return compact;
   }
 
@@ -993,12 +1113,20 @@ class AppStore extends ChangeNotifier {
         return 'Это не резервная копия приложения';
       }
       final version = decoded['version'];
-      if (version is! int || version < 1 || version > 3) return 'Неподдерживаемая версия резервной копии';
-      final requiredLists = ['grades', 'absences', if (version >= 2) 'marks', if (version >= 3) 'tasks'];
-      if (decoded['settings'] is! Map || requiredLists.any((key) => decoded[key] is! List)) {
+      if (version is! int || version < 1 || version > 3)
+        return 'Неподдерживаемая версия резервной копии';
+      final requiredLists = [
+        'grades',
+        'absences',
+        if (version >= 2) 'marks',
+        if (version >= 3) 'tasks',
+      ];
+      if (decoded['settings'] is! Map ||
+          requiredLists.any((key) => decoded[key] is! List)) {
         return 'В резервной копии отсутствуют данные';
       }
-      if (_recoveryRequired && !_protectedOriginal) return 'Сначала сохраните оригинал. Освободите место и перезапустите Journal.';
+      if (_recoveryRequired && !_protectedOriginal)
+        return 'Сначала сохраните оригинал. Освободите место и перезапустите Journal.';
       _applyBackup(decoded, strict: true);
       _invalidateWidgets();
       _recoveryRequired = false;
@@ -1006,7 +1134,9 @@ class AppStore extends ChangeNotifier {
       personal.clear();
       unawaited(_prefs.remove('personalAlerts'));
       unawaited(_prefs.remove('skippedAlerts'));
-      unawaited(_prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch));
+      unawaited(
+        _prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch),
+      );
       _changed();
       return null;
     } on _DuplicateBackupRecords {

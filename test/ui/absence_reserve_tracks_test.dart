@@ -7,8 +7,7 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
 import 'package:journal/ui/absences/absence_limit.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
-import 'package:journal/ui/kit/components/overview.dart';
-import 'package:journal/ui/kit/foundation/journal_theme.dart';
+import 'package:journal/ui/kit/components/widgets.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,30 +16,46 @@ Finder _row(String id) => find.byKey(ValueKey('reserve-$id'));
 Finder _fill(String id) => find.byKey(ValueKey('reserve-fill-$id'));
 
 double _value(WidgetTester tester, String id) =>
-    tester.widget<FractionallySizedBox>(_fill(id)).widthFactor!;
+    tester.widget<ReserveGauge>(_fill(id)).fraction;
 
 void main() {
-  testWidgets('Шеврон семестра отражается ровно один раз в RTL', (tester) async {
+  testWidgets('Шеврон семестра отражается ровно один раз в RTL', (
+    tester,
+  ) async {
     var taps = 0;
     for (final direction in TextDirection.values) {
       for (final theme in Brightness.values) {
-        await tester.pumpWidget(MaterialApp(
-          theme: AppTheme.themeFor('auto', theme),
-          home: Directionality(
-            textDirection: direction,
-            child: Scaffold(body: LimitCounters(
-              monthHours: 4, semesterHours: 16,
-              semester: semesterFor(today(), {}),
-              onSemesterTap: () => taps++,
-            )),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.themeFor('auto', theme),
+            home: Directionality(
+              textDirection: direction,
+              child: Scaffold(
+                body: LimitCounters(
+                  monthHours: 4,
+                  semesterHours: 16,
+                  semester: semesterFor(today(), {}),
+                  onSemesterTap: () => taps++,
+                ),
+              ),
+            ),
           ),
-        ));
+        );
         await tester.pumpAndSettle();
-        final arrow = find.descendant(of: _row('semester'), matching: find.byIcon(Icons.chevron_right_rounded));
+        final arrow = find.descendant(
+          of: _row('semester'),
+          matching: find.byIcon(Icons.chevron_right_rounded),
+        );
         expect(arrow, findsOneWidget);
         expect(tester.widget<Icon>(arrow).icon!.matchTextDirection, isTrue);
         expect(Directionality.of(tester.element(arrow)), direction);
-        expect(find.descendant(of: _row('month'), matching: find.byIcon(Icons.chevron_right_rounded)), findsNothing);
+        expect(
+          find.descendant(
+            of: _row('month'),
+            matching: find.byIcon(Icons.chevron_right_rounded),
+          ),
+          findsNothing,
+        );
         await tester.tap(arrow);
         await tester.pumpAndSettle();
       }
@@ -48,7 +63,7 @@ void main() {
     expect(taps, 4);
   });
 
-  testWidgets('вкладка Пропуски: дорожки и карточка семестра в двух темах', (
+  testWidgets('вкладка Пропуски: кольца и карточка семестра в двух темах', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(402, 874);
@@ -95,11 +110,20 @@ void main() {
       expect(Theme.of(tester.element(monthly)).brightness, brightness);
       expect(find.text('Запас часов'), findsOneWidget);
       final hero = find.byKey(const ValueKey('reserve-hero'));
-      expect(tester.widget<HeroCard>(hero).expressive, isTrue);
+      expect(
+        tester.widget<SegmentCard>(hero).borderRadius,
+        const BorderRadius.vertical(
+          top: Radius.circular(40),
+          bottom: Radius.circular(8),
+        ),
+      );
       final clip = find.descendant(of: hero, matching: find.byType(ClipRRect));
       expect(
         tester.widget<ClipRRect>(clip.first).borderRadius,
-        JournalLayout.heroShape,
+        const BorderRadius.vertical(
+          top: Radius.circular(40),
+          bottom: Radius.circular(8),
+        ),
       );
       expect(
         find.descendant(of: monthly, matching: find.text('4 из 10 ч')),
@@ -119,9 +143,10 @@ void main() {
       final period = store.semesterOn(today());
       final expected = period.upcoming ? 72 : 68;
       expect(_value(tester, 'semester'), expected / 72);
+      expect(tester.getSize(_fill('month')), tester.getSize(_fill('semester')));
       expect(
-        tester.getSize(_fill('month')).width / .6,
-        closeTo(tester.getSize(_fill('semester')).width / (expected / 72), .01),
+        tester.getCenter(_fill('month')).dy,
+        closeTo(tester.getCenter(_fill('semester')).dy, .01),
       );
       await tester.tap(
         find.descendant(of: semester, matching: find.text('За семестр')),
@@ -180,7 +205,7 @@ void main() {
       expect(find.text('7 из 10 ч'), findsOneWidget);
       expect(find.text('75 из 72 ч'), findsOneWidget);
       expect(_value(tester, 'month'), .3);
-      expect(_value(tester, 'semester'), 1);
+      expect(_value(tester, 'semester'), 0);
       expect(
         find.ancestor(
           of: _fill('month'),
@@ -199,7 +224,7 @@ void main() {
   });
 
   testWidgets(
-    'дорожка заполняется плавно, выключенный режим ставит итог сразу',
+    'кольцо заполняется плавно, выключенный режим ставит итог сразу',
     (tester) async {
       final original = Motion.level;
       Motion.level = 0;
@@ -228,6 +253,36 @@ void main() {
       await tester.pumpWidget(screen(8, reduced: true));
       expect(_value(tester, 'month'), .2);
       expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'кольцо показывает только запас: нет пропусков, предел и превышение',
+    (tester) async {
+      for (final (hours, fraction) in [
+        (0, 1.0),
+        (7, .3),
+        (10, 0.0),
+        (13, 0.0),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: Scaffold(
+                body: LimitCounters(
+                  monthHours: hours,
+                  semesterHours: hours,
+                  semester: semesterFor(today(), {}),
+                  onSemesterTap: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(_value(tester, 'month'), fraction);
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 }

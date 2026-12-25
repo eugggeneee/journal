@@ -4,11 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';
+import '../animation/tab_switcher.dart';
 import '../foundation/journal_theme.dart';
 import 'shapes.dart';
 
 /// Connected options: neutral joined cells; selection detaches as a soft tonal pill.
-class ExpressiveSwitch<T> extends StatelessWidget {
+class ExpressiveSwitch<T> extends StatefulWidget {
   const ExpressiveSwitch({
     super.key,
     required this.segments,
@@ -27,14 +28,193 @@ class ExpressiveSwitch<T> extends StatelessWidget {
   final Map<T, String> segmentLabels;
 
   @override
+  State<ExpressiveSwitch<T>> createState() => _ExpressiveSwitchState<T>();
+}
+
+class _ExpressiveSwitchState<T> extends State<ExpressiveSwitch<T>>
+    with TickerProviderStateMixin {
+  final Map<T, AnimationController> _press = {};
+  final Set<T> _held = {};
+  List<ButtonSegment<T>> get segments => widget.segments;
+  T get value => widget.value;
+  ValueChanged<T> get onChanged => widget.onChanged;
+  double get minimumHeight => widget.minimumHeight;
+  Map<T, Key> get segmentKeys => widget.segmentKeys;
+  Map<T, String> get segmentLabels => widget.segmentLabels;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpressiveSwitch<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    final current = segments.map((item) => item.value).toSet();
+    for (final key in _press.keys.toList()) {
+      if (!current.contains(key)) {
+        _press.remove(key)?.dispose();
+        _held.remove(key);
+      }
+    }
+    for (final key in current) {
+      _press.putIfAbsent(
+        key,
+        () => AnimationController.unbounded(vsync: this)..addListener(_tick),
+      );
+    }
+  }
+
+  void _tick() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _visible =>
+      TickerMode.valuesOf(context).enabled &&
+      TabWorkMode.activeOf(context) &&
+      (ModalRoute.isCurrentOf(context) ?? true);
+
+  void _highlight(T key, bool pressed) {
+    final controller = _press[key];
+    if (controller == null) return;
+    if (!_visible) {
+      _held.remove(key);
+      controller.stop();
+      controller.value = 0;
+      return;
+    }
+    if (pressed) {
+      _held.add(key);
+    } else {
+      _held.remove(key);
+    }
+    if (context.reduceMotion) {
+      controller.stop();
+      controller.value = pressed ? 1 : 0;
+    } else {
+      Motion.springTo(controller, pressed ? 1 : 0);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_visible) _held.clear();
+    if (context.reduceMotion || !_visible) {
+      for (final entry in _press.entries) {
+        entry.value.stop();
+        entry.value.value = _held.contains(entry.key) ? 1 : 0;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _press.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  double _amount(T value) =>
+      (context.reduceMotion
+              ? (_held.contains(value) ? 1.0 : 0.0)
+              : _press[value]!.value)
+          .clamp(0.0, 1.0)
+          .toDouble();
+
+  double? _minimumWidth(ButtonSegment<T> item, BuildContext context) {
+    final label = item.label;
+    if (label != null && (label is! Text || label.data == null)) return null;
+    final icon = item.icon;
+    if (icon != null && icon is! Icon) return null;
+    final text = label as Text?;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text?.data ?? '',
+        style: context.tt.labelLarge!.merge(text?.style),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    final iconWidth = icon is Icon ? (icon.size ?? 18) : 0.0;
+    // Keep an extra two pixels to avoid glyph rounding at the width boundary.
+    return math.max(
+      JournalLayout.touchTarget,
+      width + iconWidth + (iconWidth > 0 && text != null ? 4 : 0) + 14,
+    );
+  }
+
+  List<double> _widths(List<double> minimum, double total) {
+    final remaining = List<int>.generate(minimum.length, (i) => i);
+    final baseline = List<double>.filled(minimum.length, 0);
+    var space = total;
+    // Water-fill baseline widths. Equal dimensions whenever natural labels fit.
+    while (remaining.isNotEmpty) {
+      final average = space / remaining.length;
+      final fixed = remaining.where((i) => minimum[i] > average).toList();
+      if (fixed.isEmpty) {
+        for (final i in remaining) {
+          baseline[i] = average;
+        }
+        break;
+      }
+      for (final i in fixed) {
+        baseline[i] = minimum[i];
+        space -= minimum[i];
+        remaining.remove(i);
+      }
+    }
+    final desired = List<double>.generate(
+      minimum.length,
+      (i) => baseline[i] * .15 * _amount(segments[i].value),
+    );
+    final available = List<double>.generate(
+      minimum.length,
+      (i) => (baseline[i] - minimum[i]) * (1 - _amount(segments[i].value)),
+    );
+    final requested = desired.fold(0.0, (a, b) => a + b);
+    final room = available.fold(0.0, (a, b) => a + b);
+    final shift = math.min(requested, room);
+    if (shift <= 0 || requested <= 0 || room <= 0) return baseline;
+    return List<double>.generate(
+      minimum.length,
+      (i) =>
+          baseline[i] +
+          shift * desired[i] / requested -
+          shift * available[i] / room,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cs = context.cs;
     final selectedTone = navigationTone(cs);
     return LayoutBuilder(
       builder: (context, box) {
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final natural = segments
+            .map((item) => _minimumWidth(item, context))
+            .toList();
+        final total =
+            box.maxWidth - JournalLayout.groupGap * (segments.length - 1);
+        final known = natural.every((width) => width != null);
+        final minimum = known ? natural.cast<double>() : <double>[];
         final vertical =
-            box.maxWidth / scale < 76 * segments.length && scale > 1.15;
+            total < JournalLayout.touchTarget * segments.length ||
+            (known && minimum.fold(0.0, (a, b) => a + b) > total) ||
+            (!known &&
+                box.maxWidth / scale < 76 * segments.length &&
+                scale > 1.15);
+        final widths = known && !vertical ? _widths(minimum, total) : null;
         final children = <Widget>[
           for (var i = 0; i < segments.length; i++) ...[
             if (i > 0)
@@ -58,11 +238,9 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                         topEnd: trailing,
                         bottomEnd: trailing,
                       ).resolve(Directionality.of(context));
-                Widget button = TweenAnimationBuilder<double>(
-                  duration: context.motion(Motion.shape),
-                  curve: Motion.standard,
-                  tween: Tween(end: selected ? 1.0 : 0.0),
-                  builder: (context, amount, _) {
+                Widget button = SpringSelection(
+                  selected: selected,
+                  builder: (context, spatial, amount) {
                     // Switch ink at the contrast crossover, never interpolate
                     // two opposite foreground/background pairs through gray.
                     final bg = Color.lerp(
@@ -84,9 +262,13 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                         ? preferred
                         : onColorFor(bg);
                     final shape = BorderRadius.lerp(
-                      joined,
-                      BorderRadius.circular(100),
-                      amount,
+                      BorderRadius.lerp(
+                        joined,
+                        BorderRadius.circular(100),
+                        spatial.clamp(0.0, 1.0).toDouble(),
+                      ),
+                      BorderRadius.circular(16),
+                      _amount(item.value),
                     )!;
                     final content = Wrap(
                       alignment: WrapAlignment.center,
@@ -121,6 +303,9 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                                 }
                               : null,
                           borderRadius: shape,
+                          onHighlightChanged: item.enabled
+                              ? (pressed) => _highlight(item.value, pressed)
+                              : null,
                           child: ConstrainedBox(
                             constraints: BoxConstraints(
                               minHeight: minimumHeight,
@@ -171,7 +356,13 @@ class ExpressiveSwitch<T> extends StatelessWidget {
               : Row(
                   children: [
                     for (final (index, child) in children.indexed)
-                      if (index.isEven) Expanded(child: child) else child,
+                      if (index.isEven)
+                        if (widths != null)
+                          SizedBox(width: widths[index ~/ 2], child: child)
+                        else
+                          Expanded(child: child)
+                      else
+                        child,
                   ],
                 ),
         );

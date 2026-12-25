@@ -1,5 +1,6 @@
+import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart'
-    show PipelineOwner, RenderParagraph, RenderProxyBox;
+    show PipelineOwner, RenderAbstractViewport, RenderParagraph, RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/motion.dart';
@@ -30,71 +31,119 @@ String _at(String s, int column) =>
     column < s.length ? s[s.length - 1 - column] : '';
 
 class _Wheel {
-  const _Wheel(this.from, this.to, this.glyphs);
+  _Wheel(
+    this.from,
+    this.to,
+    this.glyphs, {
+    required this.duration,
+    double velocity = 0,
+  }) : _spring = SpringSimulation(
+         Motion.springDescription(spatial: Motion.level != 1),
+         from,
+         to.toDouble(),
+         velocity,
+       );
   final double from;
   final int to;
   final Map<int, String> glyphs;
-  double at(double t) => from + (to - from) * t;
-  _Wheel retarget(double t, String target, int direction) {
+  final double duration;
+  final SpringSimulation _spring;
+  double at(double t) => t == 0 ? from : _spring.x(t * duration);
+  _Wheel retarget(double t, String target, int direction, double nextDuration) {
     final x = at(t);
-    if (glyphs[to] == target) return _Wheel(x, to, glyphs);
+    final v = _spring.dx(t * duration);
+    if (glyphs[to] == target)
+      return _Wheel(x, to, glyphs, duration: nextDuration, velocity: v);
     final near = {
       for (final e in glyphs.entries)
         if ((e.key - x).abs() < 1.001) e.key: e.value,
     };
-    // On reversal reuse the visible original glyph. On rapid retarget, never
-    // replace a partly visible glyph; insert the new one outside the aperture.
     final existing = near.entries.where((e) => e.value == target).firstOrNull;
     final dest =
         existing?.key ??
         (direction > 0 ? (x + .999999).ceil() : (x - .999999).floor());
-    return _Wheel(x, dest, {...near, dest: target});
+    return _Wheel(
+      x,
+      dest,
+      {...near, dest: target},
+      duration: nextDuration,
+      velocity: v,
+    );
   }
 }
 
 class _CountdownRollState extends State<CountdownRoll>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final _clock = AnimationController(vsync: this, value: 1);
   Map<int, _Wheel> _wheels = const {};
   bool _enabled = false;
-  // A small spatial overshoot followed by a quiet landing; calm mode has
-  // no overshoot, and Reduce Motion never starts the controller.
-  static double _ease(double t) =>
-      (Motion.level == 1 ? Motion.standard : const Cubic(.23, 1.24, .38, 1.0))
-          .transform(t);
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  bool get _inView {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed)
+      return false;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final view = RenderAbstractViewport.maybeOf(box);
+    return view == null ||
+        MatrixUtils.transformRect(
+          box.getTransformTo(view),
+          box.paintBounds,
+        ).overlaps(view.paintBounds);
+  }
+
+  void _snap() {
+    _wheels = const {};
+    _clock.value = 1;
+  }
+
+  void _syncEnabled() {
     _enabled =
         !context.reduceMotion &&
         TabWorkMode.activeOf(context) &&
         TickerMode.valuesOf(context).enabled &&
         (ModalRoute.isCurrentOf(context) ?? true);
-    if (!_enabled) {
-      _wheels = const {};
-      _clock.value = 1;
-    }
+    if (!_enabled) _snap();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncEnabled();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _snap();
   }
 
   @override
   void didUpdateWidget(CountdownRoll old) {
     super.didUpdateWidget(old);
+    _syncEnabled();
     if (old.value == widget.value) return;
     final dir = widget.minutes <= old.minutes ? 1 : -1;
-    final now = _ease(_clock.value);
+    final now = _clock.value;
+    final span = Motion.level == 1 ? Motion.short : Motion.ms(420);
+    final seconds = span.inMicroseconds / Duration.microsecondsPerSecond;
     final next = <int, _Wheel>{};
-    if (_enabled) {
+    if (_enabled && _inView) {
       for (var i = 0; i < widget.value.length; i++) {
         final before = _at(old.value, i), after = _at(widget.value, i);
         if (after == ':') continue;
         final running = _wheels[i];
         if (_clock.isAnimating && running != null) {
-          next[i] = running.retarget(now, after, dir);
+          next[i] = running.retarget(now, after, dir, seconds);
         } else if (before != after) {
           next[i] = _Wheel(0, dir, {
             0: before == ':' ? '' : before,
             dir: after,
-          });
+          }, duration: seconds);
         }
       }
     }
@@ -102,13 +151,14 @@ class _CountdownRollState extends State<CountdownRoll>
     if (next.isEmpty) {
       _clock.value = 1;
     } else {
-      _clock.duration = Motion.level == 1 ? Motion.short : Motion.ms(420);
+      _clock.duration = span;
       _clock.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _clock.dispose();
     super.dispose();
   }
@@ -284,7 +334,7 @@ class _RollBox extends RenderProxyBox {
     // hide just the turning glyphs by ink, not hard cell borders. In this font
     // optical overhang can cross even a tabular cell's geometric boundary.
     _ink(paragraph, original, movingMask).paint(canvas, offset);
-    final t = _CountdownRollState._ease(c.clock.value);
+    final t = c.clock.value;
     final bounds = offset & size;
     canvas.save();
     canvas.clipRect(bounds);
@@ -320,7 +370,12 @@ class _RollBox extends RenderProxyBox {
         final fade = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [edge, const Color(0xFFFFFFFF), const Color(0xFFFFFFFF), edge],
+          colors: [
+            edge,
+            const Color(0xFFFFFFFF),
+            const Color(0xFFFFFFFF),
+            edge,
+          ],
           stops: const [0, .16, .84, 1],
         );
         canvas.drawRect(

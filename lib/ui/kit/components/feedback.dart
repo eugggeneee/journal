@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';
+import '../animation/overlay_motion.dart';
 import '../foundation/journal_theme.dart';
 
 // Only screens with bottom-aligned controls subscribe. Measure the actual
@@ -18,10 +19,6 @@ ValueListenable<double> feedbackHeight(BuildContext context) =>
     _heights[ScaffoldMessenger.of(context)] ??= _FeedbackHeight();
 
 enum FeedbackTone { info, success, problem }
-
-AnimationStyle _feedbackTiming(BuildContext context) => context.reduceMotion
-    ? AnimationStyle.noAnimation
-    : AnimationStyle(duration: Motion.short, reverseDuration: Motion.press);
 
 /// A floating bar must fit above the bottom navigation, FAB and keyboard.
 bool _feedbackIsDocked(MediaQueryData? media) {
@@ -109,14 +106,16 @@ void _showFeedback(
             children: [
               if (effectiveWidth >= 148) ...[
                 ExcludeSemantics(
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: colors.ink.withValues(alpha: .10),
-                      shape: BoxShape.circle,
+                  child: OverlayGlyphMotion(
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: colors.ink.withValues(alpha: .10),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(colors.icon, color: colors.ink, size: 18),
                     ),
-                    child: Icon(colors.icon, color: colors.ink, size: 18),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -176,7 +175,7 @@ void _showFeedback(
       showCloseIcon: false,
       duration: readableDuration,
     ),
-    snackBarAnimationStyle: _feedbackTiming(context),
+    snackBarAnimationStyle: OverlayMotion.feedback(context),
   );
   if (height != null) {
     controller.closed.then((_) {

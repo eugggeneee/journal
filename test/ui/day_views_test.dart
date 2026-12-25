@@ -177,13 +177,17 @@ void main() {
         await screen(tester, CalendarDate(date: date, selected: selected, onTap: () {}), brightness: brightness);
         final digit = find.text('${date.day}');
         final cs = Theme.of(tester.element(digit)).colorScheme;
-        final containers = tester.widgetList<AnimatedContainer>(find.descendant(
+        final pill = tester.widgetList<Container>(find.ancestor(
+          of: digit,
+          matching: find.byType(Container),
+        )).firstWhere((w) => w.decoration is BoxDecoration);
+        final marker = tester.widgetList<AnimatedContainer>(find.descendant(
           of: find.byType(CalendarDate),
           matching: find.byType(AnimatedContainer),
-        )).toList();
-        expect((containers.first.decoration! as BoxDecoration).color, selected ? cs.primary : cs.surfaceContainerLow);
-        expect((containers.last.decoration! as BoxDecoration).color, selected ? cs.onPrimary : cs.primary);
-        expect(tester.getSize(find.byWidget(containers.last)).width, 4);
+        )).single;
+        expect((pill.decoration! as BoxDecoration).color, selected ? cs.primary : cs.surfaceContainerLow);
+        expect((marker.decoration! as BoxDecoration).color, selected ? cs.onPrimary : cs.primary);
+        expect(tester.getSize(find.byWidget(marker)).width, 4);
         expect(tester.widget<Text>(digit).style!.color, selected ? cs.onPrimary : cs.onSurface);
         expect(find.bySemanticsLabel('Сегодня, ${longDate(date)}'), findsOneWidget);
       }
@@ -838,7 +842,8 @@ void main() {
     final distant = DateTime(2031, 3, 5);
     controller.jumpTo(distant);
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(PageView).first, const Offset(-320, 0));
+    final strip = find.byKey(const ValueKey('schedule-week-strip'));
+    await tester.drag(find.descendant(of: strip, matching: find.byType(PageView)), const Offset(-320, 0));
     await tester.pumpAndSettle();
     expect(controller.selected, addDays(distant, 7));
     await tester.tap(find.byTooltip('Ещё'));
@@ -874,7 +879,7 @@ void main() {
     expect(controller.selected, selected);
     final dateChip = find
         .descendant(
-          of: find.byType(PageView).first,
+          of: strip,
           matching: find.text('${selected.day}'),
         )
         .hitTestable();

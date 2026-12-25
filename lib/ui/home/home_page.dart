@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
@@ -20,6 +21,7 @@ import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/components/feedback.dart';
+import '../kit/components/matte_chrome.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
@@ -37,6 +39,7 @@ import '../tasks/tasks_page.dart';
 import 'day_card.dart';
 import 'day_metrics.dart';
 import 'hero_surface.dart';
+import 'home_fold_motion.dart';
 import 'rest_hero.dart';
 import 'schedule_status.dart';
 import 'schedule_facts.dart';
@@ -362,6 +365,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       child: LayoutBuilder(
         builder: (context, viewport) {
           final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          final visibleHeight =
+              (viewport.maxHeight - CoreChromeScope.bottomInsetOf(context))
+                  .clamp(0.0, double.infinity);
           final landscape = usesLandscapeLayout(context);
           final split =
               landscape &&
@@ -383,7 +389,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                   JournalLayout.inset,
                   split ? MediaQuery.paddingOf(context).top + 8 : 12,
                   JournalLayout.inset,
-                  24 + (landscape ? MediaQuery.paddingOf(context).bottom : 0),
+                  24 +
+                      (landscape ? MediaQuery.paddingOf(context).bottom : 0) +
+                      CoreChromeScope.bottomInsetOf(context),
                 ),
                 sliver: split || available.isEmpty
                     ? SliverList(delegate: SliverChildListDelegate(blocks))
@@ -391,9 +399,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                         // Короткий режим не поднимает уже проскролленную
                         // карточку дня и не сдвигает видимый переключатель.
                         child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: viewport.maxHeight,
-                          ),
+                          constraints: BoxConstraints(minHeight: visibleHeight),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -420,7 +426,11 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                     child: IgnorePointer(
                       child: AnimatedBuilder(
                         animation: _scroll,
-                        child: ColoredBox(color: bodyColor),
+                        child: MatteChrome(
+                          mode: CoreChromeScope.topModeOf(context),
+                          color: bodyColor,
+                          child: const SizedBox.expand(),
+                        ),
                         builder: (_, scrim) =>
                             _scroll.hasClients && _scroll.offset > 0
                             ? scrim!
@@ -456,7 +466,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                       child: ValueListenableBuilder<DateTime>(
                         valueListenable: _clock,
                         builder: (context, now, _) =>
-                            _hero(context, store, day, now, viewport.maxHeight),
+                            _hero(context, store, day, now, visibleHeight),
                       ),
                     ),
                   ),
@@ -545,55 +555,73 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       compact: compact,
     );
     final folded = store.settings.dayCardFolded;
-    Widget foldButton() => IconButton(
+    Widget foldButton(double open) => IconButton(
       key: const ValueKey('home-status-fold'),
       tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
       style: IconButton.styleFrom(
         backgroundColor: calm.fg.withValues(alpha: .09),
         foregroundColor: calm.fg,
       ),
-      icon: Icon(
-        folded
-            ? Icons.keyboard_double_arrow_down_rounded
-            : Icons.keyboard_double_arrow_up_rounded,
+      icon: Transform.rotate(
+        angle: (1 - open) * math.pi,
+        child: const Icon(Icons.keyboard_double_arrow_up_rounded),
       ),
-      onPressed: () => store.setDayCardFolded(!folded),
+      onPressed: () {
+        Haptics.selection();
+        store.setDayCardFolded(!folded);
+      },
     );
-    Widget statusSurface({required Widget child, Object? revision}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        HeroSurface(
-          revision: revision,
-          compact: folded,
-          tone: calm,
-          header: hdr,
-          footer: showMetrics && !folded ? metrics(calm, true) : null,
-          child: child,
-        ),
-        if (showMetrics && folded)
-          Padding(
-            padding: const JournalInsets.fromLTRB(
-              JournalLayout.inset,
-              JournalLayout.space3,
-              JournalLayout.inset,
-              0,
+    Widget statusSurface({
+      required Widget Function(double open) child,
+      Object? revision,
+    }) {
+      final expandedMetrics = showMetrics ? metrics(calm, true) : null;
+      final compactMetrics = showMetrics ? metrics(calm, false) : null;
+      return HomeFoldMotion(
+        folded: folded,
+        builder: (open) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HeroSurface(
+              revision: revision,
+              expansion: open,
+              compactSpacing: true,
+              tone: calm,
+              header: hdr,
+              footer: expandedMetrics,
+              footerExpansion: open,
+              child: child(open),
             ),
-            child: metrics(calm, false),
-          ),
-      ],
-    );
+            if (compactMetrics != null)
+              HomeReveal(
+                amount: 1 - open,
+                opacity: homeCompactOpacity(open),
+                child: Padding(
+                  padding: const JournalInsets.fromLTRB(
+                    JournalLayout.inset,
+                    JournalLayout.space3,
+                    JournalLayout.inset,
+                    0,
+                  ),
+                  child: compactMetrics,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
     final st = homeScheduleFacts(_latest(store), day, store.settings.group);
     if (st == null) {
       final reduced = context.reduceMotion;
       return statusSurface(
-        revision: ('loading', day, folded),
-        child: HomeScheduleStatus(
+        revision: ('loading', day),
+        child: (open) => HomeScheduleStatus(
           key: const ValueKey('home-today-status'),
           state: null,
-          trailing: foldButton(),
-          details: folded
-              ? const []
-              : const ['Получаем расписание на сегодня.'],
+          trailing: foldButton(open),
+          expansion: open,
+          details: const ['Получаем расписание на сегодня.'],
           title: 'Загружаем расписание',
           ink: calm.fg,
           secondaryInk: calm.fg,
@@ -684,18 +712,19 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       ),
     };
     return statusSurface(
-      revision: (day, st.status, st.note, st.reason, folded),
-      child: HomeScheduleStatus(
+      revision: (day, st.status, st.note, st.reason),
+      child: (open) => HomeScheduleStatus(
         key: const ValueKey('home-today-status'),
         state: st,
-        trailing: foldButton(),
+        trailing: foldButton(open),
+        expansion: open,
         hero: true,
         eyebrow: 'Расписание на сегодня',
         ink: calm.fg,
         secondaryInk: calm.fg,
         markTone: Tone(calm.fg, calm.bg),
         title: title,
-        details: folded ? const [] : [message],
+        details: [message],
         action: st.status == DayStatus.noGroup
             ? FilledButton.icon(
                 style: FilledButton.styleFrom(

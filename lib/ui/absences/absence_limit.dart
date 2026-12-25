@@ -10,7 +10,6 @@ import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
-import '../kit/components/overview.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -147,7 +146,7 @@ class _Banner extends StatelessWidget {
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: .5, end: 1),
         duration: context.motion(Motion.ms(650)),
-        curve: Motion.spring,
+        curve: Motion.defaultSpatial,
         builder: (context, v, child) => Transform.scale(scale: v, child: child),
         child: CookieIcon(
           icon: reached
@@ -232,8 +231,7 @@ class _Banner extends StatelessWidget {
   }
 }
 
-/// Запас часов без уважительной причины. Периоды считаются независимо,
-/// а шкала показывает, какая доля каждого лимита ещё не израсходована.
+/// Запас часов без уважительной причины. Месяц и семестр независимы.
 class LimitCounters extends StatelessWidget {
   const LimitCounters({
     super.key,
@@ -242,86 +240,179 @@ class LimitCounters extends StatelessWidget {
     required this.semester,
     required this.onSemesterTap,
   });
-
-  final int monthHours;
-  final int semesterHours;
+  final int monthHours, semesterHours;
   final Semester semester;
   final VoidCallback onSemesterTap;
 
   @override
   Widget build(BuildContext context) {
-    final cs = context.cs;
-    final tone = primaryTone(cs);
-    return HeroCard(
+    final tone = primaryTone(context.cs);
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    _LimitDial month({double titleHeight = 0, double subtitleHeight = 20}) =>
+        _LimitDial(
+          titleHeight: titleHeight,
+          subtitleHeight: subtitleHeight,
+          id: 'month',
+          title: 'За месяц',
+          subtitle: monthYear(journalNow()).split(' ').first.toLowerCase(),
+          hours: monthHours,
+          limit: kMonthLimit,
+          warnFrom: kMonthWarnFrom,
+          tone: tone,
+        );
+    _LimitDial term({double titleHeight = 0, double subtitleHeight = 20}) =>
+        _LimitDial(
+          titleHeight: titleHeight,
+          subtitleHeight: subtitleHeight,
+          id: 'semester',
+          title: 'За семестр',
+          subtitle: semester.upcoming
+              ? 'Каникулы'
+              : '${semester.number}-й семестр',
+          hours: semesterHours,
+          limit: kSemesterLimit,
+          warnFrom: kSemesterWarnFrom,
+          tone: tone,
+          onTap: onSemesterTap,
+        );
+    return SegmentCard(
       key: const ValueKey('reserve-hero'),
-      tone: tone,
-      expressive: true,
+      index: 0,
+      count: 1,
+      color: tone.bg,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(40),
+        bottom: Radius.circular(8),
+      ),
       child: Stack(
-        clipBehavior: Clip.none,
         children: [
-          // The same clipped soft cookie as GradesHero is painted by HeroCard.
-          // A cropped clover adds a second, quiet silhouette in its corner.
-          PositionedDirectional(
-            top: -38,
-            end: -37,
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: Transform.rotate(
-                  angle: -.22,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: tone.fg.withValues(alpha: .055),
-                      shape: expressiveShape(JournalShape.clover),
-                    ),
-                    child: const SizedBox.square(dimension: 120),
+          if (!MediaQuery.highContrastOf(context))
+            PositionedDirectional(
+              top: -80,
+              end: -64,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: tone.fg.withValues(alpha: .065),
+                    shape: expressiveShape(JournalShape.softCookie),
                   ),
+                  child: const SizedBox.square(dimension: 230),
                 ),
               ),
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Запас часов',
-                style: context.tt.headlineSmall?.copyWith(
-                  color: tone.fg,
-                  fontWeight: JournalType.heading,
-                  height: 1.04,
+          Padding(
+            padding: const JournalInsets.fromLTRB(20, 20, 20, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Запас часов',
+                            style: context.tt.headlineSmall?.copyWith(
+                              color: tone.fg,
+                              fontWeight: JournalType.heading,
+                              height: 1.04,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'Без уважительной причины',
+                            style: context.tt.labelMedium?.copyWith(
+                              color: tone.fg,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (scale <= 1.3) ...[
+                      const SizedBox(width: 8),
+                      ExcludeSemantics(
+                        child: CookieIcon(
+                          icon: Icons.hourglass_empty_rounded,
+                          size: 42,
+                          bg: Color.alphaBlend(
+                            tone.fg.withValues(alpha: .1),
+                            tone.bg,
+                          ),
+                          fg: tone.fg,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Без уважительной причины',
-                style: context.tt.labelMedium?.copyWith(color: tone.fg),
-              ),
-              const SizedBox(height: 20),
-              _LimitTrack(
-                id: 'month',
-                title: 'За месяц',
-                subtitle: monthYear(journalNow())
-                    .split(' ')
-                    .first
-                    .toLowerCase(),
-                hours: monthHours,
-                limit: kMonthLimit,
-                warnFrom: kMonthWarnFrom,
-                tone: tone,
-              ),
-              const SizedBox(height: 12),
-              _LimitTrack(
-                id: 'semester',
-                title: 'За семестр',
-                subtitle: semester.upcoming
-                    ? 'Каникулы'
-                    : '${semester.number}-й семестр',
-                hours: semesterHours,
-                limit: kSemesterLimit,
-                warnFrom: kSemesterWarnFrom,
-                tone: tone,
-                onTap: onSemesterTap,
-              ),
-            ],
+                const SizedBox(height: 18),
+                LayoutBuilder(
+                  builder: (context, box) {
+                    if (box.maxWidth < 250 || box.maxWidth / scale < 230) {
+                      return Column(
+                        children: [month(), const SizedBox(height: 20), term()],
+                      );
+                    }
+                    final width = (box.maxWidth - 12) / 2;
+                    double height(
+                      String value,
+                      TextStyle? style,
+                      double available,
+                    ) {
+                      final painter = TextPainter(
+                        text: TextSpan(text: value, style: style),
+                        textDirection: Directionality.of(context),
+                        textScaler: MediaQuery.textScalerOf(context),
+                        locale: Localizations.maybeLocaleOf(context),
+                      )..layout(maxWidth: math.max(1, available));
+                      final result = painter.height;
+                      painter.dispose();
+                      return result;
+                    }
+
+                    final m = month();
+                    final t = term();
+                    final titleStyle = context.tt.titleMedium?.copyWith(
+                      fontWeight: JournalType.heading,
+                      height: 1.10,
+                    );
+                    final captionStyle = context.tt.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    );
+                    final titleHeight = math.max(
+                      height(m.title, titleStyle, width),
+                      height(t.title, titleStyle, width),
+                    );
+                    final subtitleHeight = math.max(
+                      20.0,
+                      math.max(
+                        height(m.subtitle, captionStyle, width),
+                        height(t.subtitle, captionStyle, width - 24),
+                      ),
+                    );
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: month(
+                            titleHeight: titleHeight,
+                            subtitleHeight: subtitleHeight,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: term(
+                            titleHeight: titleHeight,
+                            subtitleHeight: subtitleHeight,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -329,8 +420,8 @@ class LimitCounters extends StatelessWidget {
   }
 }
 
-class _LimitTrack extends StatelessWidget {
-  const _LimitTrack({
+class _LimitDial extends StatelessWidget {
+  const _LimitDial({
     required this.id,
     required this.title,
     required this.subtitle,
@@ -339,18 +430,33 @@ class _LimitTrack extends StatelessWidget {
     required this.warnFrom,
     required this.tone,
     this.onTap,
+    required this.titleHeight,
+    required this.subtitleHeight,
   });
-
+  final double titleHeight, subtitleHeight;
   final String id, title, subtitle;
   final int hours, limit, warnFrom;
   final Tone tone;
   final VoidCallback? onTap;
-
   @override
   Widget build(BuildContext context) {
     final ink = tone.fg;
-    final track = Color.alphaBlend(ink.withValues(alpha: .20), tone.bg);
     final level = limitLevel(hours, warnFrom: warnFrom, limit: limit);
+    // Кольцо всегда показывает остаток. При достижении лимита оно пустое,
+    // красный след и явная подпись отличают ноль от свободного лимита.
+    final trackInk = level == LimitLevel.reached
+        ? absenceAccent(context, excused: false)
+        : ink;
+    final track = Color.alphaBlend(
+      trackInk.withValues(
+        alpha: MediaQuery.highContrastOf(context)
+            ? .42
+            : level == LimitLevel.reached
+            ? .32
+            : .18,
+      ),
+      tone.bg,
+    );
     final fill = switch (level) {
       LimitLevel.reached => gradeChartFill(context, 1, background: track),
       LimitLevel.near => gradeChartFill(context, 4, background: track),
@@ -364,82 +470,113 @@ class _LimitTrack extends StatelessWidget {
         : level == LimitLevel.near
         ? 'Близко к лимиту'
         : 'Осталось';
-    final label =
-        '$title, $subtitle. До лимита ${hoursRemaining(remaining)}. '
-        'Использовано: ${hoursText(hours)}. Лимит: ${hoursText(limit)}.'
-        '${level == LimitLevel.ok ? '' : ' $status'}';
-    final captionStyle = context.tt.labelMedium?.copyWith(color: ink);
-    final period = Text(
-      title,
-      style: context.tt.titleSmall?.copyWith(
-        color: ink,
-        fontWeight: JournalType.heading,
-      ),
+    final captionStyle = context.tt.labelMedium?.copyWith(
+      color: ink,
+      fontWeight: FontWeight.w500,
     );
-    final amount = Text(
-      '$remaining ч',
-      style: context.tt.headlineMedium?.copyWith(
-        color: ink,
-        fontWeight: JournalType.heading,
-        fontFeatures: const [FontFeature.tabularFigures()],
-        letterSpacing: -.85,
-        height: 1.04,
-      ),
-    );
-    final detail = Text(subtitle, style: captionStyle);
-    final usage = Text(
-      '$hours из $limit ч',
-      style: context.tt.labelLarge?.copyWith(color: ink),
-    );
-    // Material mirrors this directional glyph automatically in RTL.
-    final chevron = Icon(Icons.chevron_right_rounded, size: 20, color: ink);
-    Widget content = Padding(
-      padding: const JournalInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 4,
-            children: [
-              period,
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 5,
-                children: [detail, if (onTap != null) chevron],
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final inRing = level == LimitLevel.ok && scale <= 1.35;
+    final content = Column(
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: titleHeight),
+          child: Center(
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: context.tt.titleMedium?.copyWith(
+                color: ink,
+                fontWeight: JournalType.heading,
+                height: 1.10,
               ),
-            ],
+            ),
           ),
+        ),
+        const SizedBox(height: 3),
+        ConstrainedBox(
+          constraints: BoxConstraints(minHeight: subtitleHeight),
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    subtitle,
+                    style: captionStyle,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                if (onTap != null) ...[
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right_rounded, size: 20, color: ink),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, box) {
+            final diameter = math.min(
+              box.maxWidth,
+              math.max(112.0, 86 * scale),
+            );
+            final amount = Text(
+              '$remaining ч',
+              style: context.tt.headlineMedium?.copyWith(
+                color: ink,
+                fontSize: 31,
+                letterSpacing: -.8,
+                height: 1.04,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            );
+            final ring = SizedBox.square(
+              dimension: diameter,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _ReserveFill(
+                    id: id,
+                    fraction: remaining / limit,
+                    color: fill,
+                    trackColor: track,
+                  ),
+                  Padding(
+                    padding: const JournalInsets.all(14),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            amount,
+                            if (inRing) Text(status, style: captionStyle),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+            return ring;
+          },
+        ),
+        if (!inRing) ...[
           const SizedBox(height: 5),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 10,
-            runSpacing: 4,
-            children: [amount, usage],
-          ),
-          const SizedBox(height: 6),
-          _ReserveFill(
-            id: id,
-            fraction: level == LimitLevel.reached ? 1 : remaining / limit,
-            color: fill,
-            trackColor: track,
-          ),
-          const SizedBox(height: 1),
-          Text(status, style: captionStyle),
+          Text(status, textAlign: TextAlign.center, style: captionStyle),
         ],
-      ),
+        const SizedBox(height: 8),
+        Text(
+          '$hours из $limit ч',
+          textAlign: TextAlign.center,
+          style: context.tt.labelLarge?.copyWith(color: ink),
+        ),
+      ],
     );
-    if (onTap != null) {
-      content = InkWell(
-        onTap: onTap,
-        excludeFromSemantics: true,
-        borderRadius: BorderRadius.circular(21),
-        child: content,
-      );
-    }
+    final label =
+        '$title, $subtitle. До лимита ${hoursRemaining(remaining)}. Использовано: ${hoursText(hours)}. Лимит: ${hoursText(limit)}.${level == LimitLevel.ok ? '' : ' $status'}';
     return Semantics(
       key: ValueKey('reserve-$id'),
       container: true,
@@ -447,7 +584,16 @@ class _LimitTrack extends StatelessWidget {
       onTap: onTap,
       label: label,
       excludeSemantics: true,
-      child: content,
+      child: onTap == null
+          ? content
+          : PressScale(
+              child: InkWell(
+                onTap: onTap,
+                excludeFromSemantics: true,
+                borderRadius: BorderRadius.circular(24),
+                child: content,
+              ),
+            ),
     );
   }
 }
@@ -459,48 +605,84 @@ class _ReserveFill extends StatelessWidget {
     required this.color,
     required this.trackColor,
   });
-
   final String id;
   final double fraction;
-  final Color color;
-  final Color trackColor;
-
+  final Color color, trackColor;
   @override
   Widget build(BuildContext context) {
-    final duration = context.motion(Motion.medium);
-    Widget track(double value) => SizedBox(
-      height: 14,
-      child: Padding(
-        padding: const JournalInsets.symmetric(vertical: 2),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(5),
-          child: ColoredBox(
-            color: trackColor,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FractionallySizedBox(
-                key: ValueKey('reserve-fill-$id'),
-                widthFactor: value,
-                heightFactor: 1,
-                alignment: AlignmentDirectional.centerStart,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    Widget gauge(double value) => ReserveGauge(
+      key: ValueKey('reserve-fill-$id'),
+      fraction: value.clamp(0, 1).toDouble(),
+      color: color,
+      trackColor: trackColor,
     );
-    if (duration == Duration.zero) return track(fraction);
+    if (context.reduceMotion) return gauge(fraction);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: fraction),
-      duration: duration,
-      curve: Motion.standard,
-      builder: (context, value, _) => track(value.clamp(0, 1).toDouble()),
+      duration: context.motion(Motion.medium),
+      curve: Motion.fastEffects,
+      builder: (context, value, _) => gauge(value),
     );
   }
+}
+
+/// Реальная доля остатка, а не декоративное кольцо.
+class ReserveGauge extends StatelessWidget {
+  const ReserveGauge({
+    super.key,
+    required this.fraction,
+    required this.color,
+    required this.trackColor,
+  });
+  final double fraction;
+  final Color color, trackColor;
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _ReservePainter(
+      fraction,
+      color,
+      trackColor,
+      Directionality.of(context),
+    ),
+  );
+}
+
+class _ReservePainter extends CustomPainter {
+  const _ReservePainter(
+    this.fraction,
+    this.color,
+    this.trackColor,
+    this.direction,
+  );
+  final double fraction;
+  final Color color, trackColor;
+  final TextDirection direction;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.shortestSide <= 14) return;
+    final r = size.shortestSide / 2 - 7;
+    final center = size.center(Offset.zero);
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10
+      ..strokeCap = StrokeCap.round
+      ..color = trackColor;
+    canvas.drawCircle(center, r, p);
+    if (fraction <= 0) return;
+    p.color = color;
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: r),
+      -math.pi / 2,
+      2 * math.pi * fraction * (direction == TextDirection.rtl ? -1 : 1),
+      false,
+      p,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ReservePainter old) =>
+      old.fraction != fraction ||
+      old.color != color ||
+      old.trackColor != trackColor ||
+      old.direction != direction;
 }

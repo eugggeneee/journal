@@ -5,6 +5,7 @@ import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/reveal.dart';
 import '../kit/animation/selection_mark.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
@@ -70,24 +71,27 @@ class TaskCheck extends StatelessWidget {
           width: 48,
           height: 48,
           child: Center(
-            child: AnimatedContainer(
-              duration: context.motion(Motion.short),
-              curve: Motion.standard,
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: done ? cs.primary : const Color(0x00000000),
-                border: Border.all(
-                  color: done || highlighted ? cs.primary : cs.outline,
-                  width: 2,
+            child: PressScale(
+              scale: .92,
+              child: AnimatedContainer(
+                duration: context.motion(Motion.short),
+                curve: Motion.standard,
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: done ? cs.primary : const Color(0x00000000),
+                  border: Border.all(
+                    color: done || highlighted ? cs.primary : cs.outline,
+                    width: 2,
+                  ),
                 ),
-              ),
-              alignment: Alignment.center,
-              child: SelectionMark(
-                selected: done,
-                color: cs.onPrimary,
-                size: 18,
+                alignment: Alignment.center,
+                child: SelectionMark(
+                  selected: done,
+                  color: cs.onPrimary,
+                  size: 18,
+                ),
               ),
             ),
           ),

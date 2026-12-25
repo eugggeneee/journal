@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/palette.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../kit/animation/motion.dart';
+import '../kit/animation/reveal.dart';
 import 'page_transitions.dart';
 
 /// Тема Material 3 (официальный пакет material_ui).
@@ -218,28 +220,36 @@ class AppTheme {
         useIndicator: true,
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 56),
-          padding: const JournalInsets.symmetric(horizontal: 24),
-          textStyle: type.titleMedium,
-        ).copyWith(shape: _morph),
+        style: _MotionButtonStyle(
+          FilledButton.styleFrom(
+            minimumSize: const Size(64, 56),
+            padding: const JournalInsets.symmetric(horizontal: 24),
+            textStyle: type.titleMedium,
+          ).copyWith(shape: _morph),
+        ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(64, 56),
-          padding: const JournalInsets.symmetric(horizontal: 24),
-          side: BorderSide(color: s.outlineVariant),
-          textStyle: type.titleMedium,
-        ).copyWith(shape: _morph),
+        style: _MotionButtonStyle(
+          OutlinedButton.styleFrom(
+            minimumSize: const Size(64, 56),
+            padding: const JournalInsets.symmetric(horizontal: 24),
+            side: BorderSide(color: s.outlineVariant),
+            textStyle: type.titleMedium,
+          ).copyWith(shape: _morph),
+        ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(64, 48),
-          padding: const JournalInsets.symmetric(horizontal: 16),
-          textStyle: type.titleMedium,
-        ).copyWith(shape: _morph),
+        style: _MotionButtonStyle(
+          TextButton.styleFrom(
+            minimumSize: const Size(64, 48),
+            padding: const JournalInsets.symmetric(horizontal: 16),
+            textStyle: type.titleMedium,
+          ).copyWith(shape: _morph),
+        ),
       ),
-      iconButtonTheme: IconButtonThemeData(style: ButtonStyle(shape: _morph)),
+      iconButtonTheme: IconButtonThemeData(
+        style: _MotionButtonStyle(ButtonStyle(shape: _morph)),
+      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: s.primaryContainer,
         foregroundColor: s.onPrimaryContainer,
@@ -305,10 +315,12 @@ class AppTheme {
         dragHandleColor: s.onSurfaceVariant.withValues(alpha: 0.4),
         clipBehavior: Clip.antiAlias,
         backgroundColor: s.surfaceContainerLow,
+        modalBackgroundColor: s.surfaceContainerLow,
+        modalBarrierColor: s.scrim.withValues(alpha: .32),
         surfaceTintColor: const Color(0x00000000),
-        elevation: 0,
-        modalElevation: 0,
-        shadowColor: const Color(0x00000000),
+        elevation: 3,
+        modalElevation: 3,
+        shadowColor: s.shadow.withValues(alpha: .18),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(JournalLayout.cardRadius),
@@ -317,9 +329,10 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: s.surfaceContainerHigh,
+        barrierColor: s.scrim.withValues(alpha: .32),
         surfaceTintColor: const Color(0x00000000),
-        elevation: 0,
-        shadowColor: const Color(0x00000000),
+        elevation: 3,
+        shadowColor: s.shadow.withValues(alpha: .18),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
         ),
@@ -354,10 +367,11 @@ class AppTheme {
       popupMenuTheme: PopupMenuThemeData(
         color: s.surfaceContainerHigh,
         surfaceTintColor: const Color(0x00000000),
-        elevation: 0,
+        elevation: 3,
+        shadowColor: s.shadow.withValues(alpha: .18),
+        menuPadding: const JournalInsets.symmetric(horizontal: 8, vertical: 8),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
-          side: BorderSide(color: s.outlineVariant),
+          borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
         ),
       ),
       timePickerTheme: TimePickerThemeData(
@@ -368,8 +382,39 @@ class AppTheme {
         hourMinuteShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
         ),
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? s.primaryContainer
+              : s.surfaceContainerHighest,
+        ),
+        hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? s.onPrimaryContainer
+              : s.onSurface,
+        ),
+        hourMinuteTextStyle: type.displaySmall?.copyWith(
+          fontSize: 48,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        dialBackgroundColor: s.surfaceContainerHighest,
+        dialHandColor: s.primary,
+        dialTextColor: WidgetStateColor.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? s.onPrimary : s.onSurface,
+        ),
         dayPeriodShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+        ),
+        dayPeriodBorderSide: BorderSide.none,
+        dayPeriodColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? s.secondaryContainer
+              : s.surfaceContainerHighest,
+        ),
+        dayPeriodTextColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? s.onSecondaryContainer
+              : s.onSurface,
         ),
       ),
       dividerTheme: DividerThemeData(
@@ -379,4 +424,59 @@ class AppTheme {
       ),
     );
   }
+}
+
+/// Keep the theme identity stable across accessibility changes. Duration is
+/// resolved when the native button builds rather than cached in ThemeData.
+class _MotionButtonStyle extends ButtonStyle {
+  _MotionButtonStyle(this.base)
+    : super(
+        textStyle: base.textStyle,
+        backgroundColor: base.backgroundColor,
+        foregroundColor: base.foregroundColor,
+        overlayColor: base.overlayColor,
+        shadowColor: base.shadowColor,
+        surfaceTintColor: base.surfaceTintColor,
+        elevation: base.elevation,
+        padding: base.padding,
+        minimumSize: base.minimumSize,
+        fixedSize: base.fixedSize,
+        maximumSize: base.maximumSize,
+        iconColor: base.iconColor,
+        iconSize: base.iconSize,
+        iconAlignment: base.iconAlignment,
+        side: base.side,
+        shape: base.shape,
+        mouseCursor: base.mouseCursor,
+        visualDensity: base.visualDensity,
+        tapTargetSize: base.tapTargetSize,
+        enableFeedback: base.enableFeedback,
+        alignment: base.alignment,
+        splashFactory: base.splashFactory,
+        backgroundBuilder: base.backgroundBuilder,
+        foregroundBuilder: _foreground,
+      );
+
+  final ButtonStyle base;
+
+  static Widget _foreground(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) => PressScale(
+    enabled: !states.contains(WidgetState.disabled),
+    scale: .97,
+    child: child ?? const SizedBox.shrink(),
+  );
+
+  @override
+  Duration get animationDuration => Motion.shape;
+
+  @override
+  int get hashCode => base.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _MotionButtonStyle && base == other.base;
 }

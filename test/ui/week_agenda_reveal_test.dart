@@ -137,16 +137,22 @@ void main() {
       expect(a, inExclusiveRange(0, 160));
       await t.pumpWidget(screen(false, lesson));
       expect(height(), closeTo(a, .001));
-      await t.pump(const Duration(milliseconds: 20));
+      // Повтор сохраняет физическую скорость: сначала продолжается
+      // начатое движение, затем пружина меняет направление.
+      await t.pump(const Duration(milliseconds: 1));
+      expect(height(), greaterThanOrEqualTo(a));
+      await t.pump(const Duration(milliseconds: 60));
       final b = height();
       expect(b, inExclusiveRange(0, a));
       await t.pumpWidget(screen(true, lesson));
       expect(height(), closeTo(b, .001));
+      await t.pump(const Duration(milliseconds: 1));
+      expect(height(), lessThanOrEqualTo(b));
       for (var i = 0; i < 13; i++) {
-        final last = height();
         await t.pump(const Duration(milliseconds: 24));
-        expect(height(), inInclusiveRange(last, 160));
+        expect(height(), inInclusiveRange(0, 160));
       }
+      await t.pumpAndSettle();
       expect(height(), 160);
       expect(count, 1);
       await t.pumpWidget(screen(true, lesson));

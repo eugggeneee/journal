@@ -38,7 +38,7 @@ class _MotionSceneState extends State<MotionScene>
   }
 
   void _start() {
-    if (!_active || !widget.enabled || Motion.off) return;
+    if (!_active || !widget.enabled || Motion.off || _clock.isAnimating) return;
     _clock.duration = widget.brief || Motion.level == 1
         ? Motion.short
         : Motion.long;
