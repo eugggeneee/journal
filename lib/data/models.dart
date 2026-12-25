@@ -1,18 +1,26 @@
 import '../core/dates.dart';
 
-int _int(Object? v, int fallback) => v is num ? v.toInt() : (int.tryParse('$v') ?? fallback);
+int _int(Object? v, int fallback) =>
+    v is num ? v.toInt() : (int.tryParse('$v') ?? fallback);
 String _str(Object? v) => v == null ? '' : '$v';
 
 /// Одна строка расписания: предмет + аудитория + преподаватель.
 class LessonEntry {
-  const LessonEntry({required this.subject, required this.room, required this.teacher});
+  const LessonEntry({
+    required this.subject,
+    required this.room,
+    required this.teacher,
+  });
   final String subject;
   final String room;
   final String teacher;
 
   Map<String, dynamic> toJson() => {'s': subject, 'r': room, 't': teacher};
-  factory LessonEntry.fromJson(Map<String, dynamic> j) =>
-      LessonEntry(subject: _str(j['s']), room: _str(j['r']), teacher: _str(j['t']));
+  factory LessonEntry.fromJson(Map<String, dynamic> j) => LessonEntry(
+    subject: _str(j['s']),
+    room: _str(j['r']),
+    teacher: _str(j['t']),
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -39,13 +47,16 @@ class LessonSlot {
     return out;
   }
 
-  Map<String, dynamic> toJson() => {'n': number, 'e': entries.map((e) => e.toJson()).toList()};
+  Map<String, dynamic> toJson() => {
+    'n': number,
+    'e': entries.map((e) => e.toJson()).toList(),
+  };
   factory LessonSlot.fromJson(Map<String, dynamic> j) => LessonSlot(
-        number: _int(j['n'], 0),
-        entries: ((j['e'] as List?) ?? const [])
-            .map((e) => LessonEntry.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList(),
-      );
+    number: _int(j['n'], 0),
+    entries: ((j['e'] as List?) ?? const [])
+        .map((e) => LessonEntry.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList(),
+  );
 }
 
 /// Версия видимых пар для анимации. Время фоновой проверки её не меняет.
@@ -84,13 +95,13 @@ class DaySchedule {
       .toList();
 
   Map<String, dynamic> toJson() => {
-        'd': ymd(date),
-        'g': group,
-        'f': fetchedAt.millisecondsSinceEpoch,
-        'slots': slots.map((s) => s.toJson()).toList(),
-        if (previousSlots case final previous?)
-          'previousSlots': previous.map((s) => s.toJson()).toList(),
-      };
+    'd': ymd(date),
+    'g': group,
+    'f': fetchedAt.millisecondsSinceEpoch,
+    'slots': slots.map((s) => s.toJson()).toList(),
+    if (previousSlots case final previous?)
+      'previousSlots': previous.map((s) => s.toJson()).toList(),
+  };
 
   static DaySchedule? tryFromJson(Object? raw) {
     try {
@@ -140,23 +151,29 @@ class Grade {
   };
   final String note;
 
-  Grade copyWith({String? subject, int? value, DateTime? date, String? kind, String? note}) => Grade(
-        id: id,
-        subject: subject ?? this.subject,
-        value: value ?? this.value,
-        date: date ?? this.date,
-        kind: kind ?? this.kind,
-        note: note ?? this.note,
-      );
+  Grade copyWith({
+    String? subject,
+    int? value,
+    DateTime? date,
+    String? kind,
+    String? note,
+  }) => Grade(
+    id: id,
+    subject: subject ?? this.subject,
+    value: value ?? this.value,
+    date: date ?? this.date,
+    kind: kind ?? this.kind,
+    note: note ?? this.note,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        's': subject,
-        'v': value,
-        'd': ymd(date),
-        'k': kind,
-        'n': note,
-      };
+    'id': id,
+    's': subject,
+    'v': value,
+    'd': ymd(date),
+    'k': kind,
+    'n': note,
+  };
 
   static Grade? tryFromJson(Object? raw) {
     try {
@@ -204,26 +221,25 @@ class Absence {
     int? hours,
     bool? excused,
     String? note,
-  }) =>
-      Absence(
-        id: id,
-        date: date ?? this.date,
-        lesson: lesson ?? this.lesson,
-        subject: subject ?? this.subject,
-        hours: hours ?? this.hours,
-        excused: excused ?? this.excused,
-        note: note ?? this.note,
-      );
+  }) => Absence(
+    id: id,
+    date: date ?? this.date,
+    lesson: lesson ?? this.lesson,
+    subject: subject ?? this.subject,
+    hours: hours ?? this.hours,
+    excused: excused ?? this.excused,
+    note: note ?? this.note,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'd': ymd(date),
-        'l': lesson,
-        's': subject,
-        'h': hours,
-        'e': excused,
-        'n': note,
-      };
+    'id': id,
+    'd': ymd(date),
+    'l': lesson,
+    's': subject,
+    'h': hours,
+    'e': excused,
+    'n': note,
+  };
 
   static Absence? tryFromJson(Object? raw) {
     try {
@@ -245,7 +261,6 @@ class Absence {
     }
   }
 }
-
 
 /// Профили звонков: будни, суббота и сокращённый день.
 const String kBellWeek = 'week';
@@ -270,7 +285,12 @@ const int kMaxPairs = 7;
 
 /// Время одной пары (минуты от полуночи). Внутри пары может быть перерыв.
 class BellSlot {
-  const BellSlot({required this.start, required this.end, this.breakStart, this.breakEnd});
+  const BellSlot({
+    required this.start,
+    required this.end,
+    this.breakStart,
+    this.breakEnd,
+  });
   final int start;
   final int end;
   final int? breakStart;
@@ -294,7 +314,8 @@ class BellSlot {
       start >= 0 &&
       end <= 24 * 60 &&
       end > start &&
-      (!hasBreak || (breakStart! > start && breakEnd! > breakStart! && breakEnd! < end));
+      (!hasBreak ||
+          (breakStart! > start && breakEnd! > breakStart! && breakEnd! < end));
 
   BellSlot withoutBreak() => BellSlot(start: start, end: end);
 
@@ -303,9 +324,15 @@ class BellSlot {
   static BellSlot? tryFromJson(Object? raw) {
     try {
       final l = (raw as List).map((e) => _int(e, -1)).toList();
-      if (l.length < 2 || l[0] < 0 || l[1] > 24 * 60 || l[1] <= l[0]) return null;
+      if (l.length < 2 || l[0] < 0 || l[1] > 24 * 60 || l[1] <= l[0])
+        return null;
       final hasBreak = l.length >= 4 && l[2] >= 0 && l[3] > l[2];
-      final slot = BellSlot(start: l[0], end: l[1], breakStart: hasBreak ? l[2] : null, breakEnd: hasBreak ? l[3] : null);
+      final slot = BellSlot(
+        start: l[0],
+        end: l[1],
+        breakStart: hasBreak ? l[2] : null,
+        breakEnd: hasBreak ? l[3] : null,
+      );
       return slot.valid ? slot : slot.withoutBreak();
     } catch (_) {
       return null;
@@ -346,7 +373,8 @@ class BellProfile {
 
   /// Те же пары и тот же обед (для подсветки применённого готового расписания).
   bool sameAs(BellProfile o) {
-    if (o.lunchAfter != lunchAfter || o.slots.length != slots.length) return false;
+    if (o.lunchAfter != lunchAfter || o.slots.length != slots.length)
+      return false;
     for (final e in slots.entries) {
       if (o.slots[e.key] != e.value) return false;
     }
@@ -382,21 +410,27 @@ class BellProfile {
   }
 
   Map<String, dynamic> toJson() => {
-        's': {for (final e in slots.entries) '${e.key}': e.value.toJson()},
-        'l': lunchAfter,
-      };
+    's': {for (final e in slots.entries) '${e.key}': e.value.toJson()},
+    'l': lunchAfter,
+  };
 
   factory BellProfile.fromJson(Object? raw) {
     try {
       final j = Map<String, dynamic>.from(raw as Map);
       final slots = <int, BellSlot>{};
-      for (final e in Map<String, dynamic>.from((j['s'] as Map?) ?? const {}).entries) {
+      for (final e in Map<String, dynamic>.from(
+        (j['s'] as Map?) ?? const {},
+      ).entries) {
         final n = int.tryParse(e.key);
         final slot = BellSlot.tryFromJson(e.value);
-        if (n != null && n >= 1 && n <= kMaxPairs && slot != null) slots[n] = slot;
+        if (n != null && n >= 1 && n <= kMaxPairs && slot != null)
+          slots[n] = slot;
       }
       final lunch = _int(j['l'], 0);
-      return BellProfile(slots: slots, lunchAfter: lunch >= 1 && lunch < kMaxPairs ? lunch : 0);
+      return BellProfile(
+        slots: slots,
+        lunchAfter: lunch >= 1 && lunch < kMaxPairs ? lunch : 0,
+      );
     } catch (_) {
       return const BellProfile();
     }
@@ -407,10 +441,12 @@ class BellProfile {
     final nums = slots.keys.toList()..sort();
     for (var i = 0; i < nums.length; i++) {
       final slot = slots[nums[i]]!;
-      if (!slot.valid) return '${nums[i]}-я пара: проверьте время и перерыв внутри пары';
+      if (!slot.valid)
+        return '${nums[i]}-я пара: проверьте время и перерыв внутри пары';
       if (i > 0) {
         final prev = slots[nums[i - 1]]!;
-        if (slot.start < prev.end) return '${nums[i]}-я пара начинается раньше конца ${nums[i - 1]}-й';
+        if (slot.start < prev.end)
+          return '${nums[i]}-я пара начинается раньше конца ${nums[i - 1]}-й';
       }
     }
     return null;
@@ -419,7 +455,12 @@ class BellProfile {
 
 /// Пометка к дате: «ОКР», «Зачёт», «Практика» или своя. [lesson] == 0 — на весь день.
 class DayMark {
-  DayMark({required this.id, required this.date, required this.lesson, required this.label});
+  DayMark({
+    required this.id,
+    required this.date,
+    required this.lesson,
+    required this.label,
+  });
   final String id;
   final DateTime date;
   final int lesson;
@@ -427,10 +468,19 @@ class DayMark {
 
   bool get wholeDay => lesson <= 0;
 
-  DayMark copyWith({DateTime? date, int? lesson, String? label}) =>
-      DayMark(id: id, date: date ?? this.date, lesson: lesson ?? this.lesson, label: label ?? this.label);
+  DayMark copyWith({DateTime? date, int? lesson, String? label}) => DayMark(
+    id: id,
+    date: date ?? this.date,
+    lesson: lesson ?? this.lesson,
+    label: label ?? this.label,
+  );
 
-  Map<String, dynamic> toJson() => {'id': id, 'd': ymd(date), 'l': lesson, 't': label};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'd': ymd(date),
+    'l': lesson,
+    't': label,
+  };
 
   static DayMark? tryFromJson(Object? raw) {
     try {
@@ -473,27 +523,33 @@ class Task {
   final bool homework; // true — домашнее задание, false — заметка
   final bool done;
 
-  Task copyWith({String? text, DateTime? due, String? subject, bool? homework, bool? done}) => Task(
-        id: id,
-        text: text ?? this.text,
-        due: due ?? this.due,
-        subject: subject ?? this.subject,
-        date: date,
-        lesson: lesson,
-        homework: homework ?? this.homework,
-        done: done ?? this.done,
-      );
+  Task copyWith({
+    String? text,
+    DateTime? due,
+    String? subject,
+    bool? homework,
+    bool? done,
+  }) => Task(
+    id: id,
+    text: text ?? this.text,
+    due: due ?? this.due,
+    subject: subject ?? this.subject,
+    date: date,
+    lesson: lesson,
+    homework: homework ?? this.homework,
+    done: done ?? this.done,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        't': text,
-        'due': ymd(due),
-        's': subject,
-        if (date != null) 'd': ymd(date!),
-        'l': lesson,
-        'hw': homework,
-        'ok': done,
-      };
+    'id': id,
+    't': text,
+    'due': ymd(due),
+    's': subject,
+    if (date != null) 'd': ymd(date!),
+    'l': lesson,
+    'hw': homework,
+    'ok': done,
+  };
 
   static Task? tryFromJson(Object? raw) {
     try {
@@ -524,8 +580,15 @@ const String kBlockTasks = 'tasks';
 const String kBlockTomorrow = 'tomorrow';
 const String kBlockWeek = 'week';
 const String kBlockRecent = 'recent';
-const List<String> kHomeBlocks = [kBlockMetrics, kBlockTasks, kBlockTomorrow, kBlockWeek, kBlockRecent];
+const List<String> kHomeBlocks = [
+  kBlockMetrics,
+  kBlockTasks,
+  kBlockTomorrow,
+  kBlockWeek,
+  kBlockRecent,
+];
 const Set<String> kHomeTaskBlocks = {kBlockTasks, kBlockRecent};
+
 /// Both persisted IDs represent one tomorrow panel. Older backups can have
 /// either ID hidden; keep the panel if any legacy schedule block was visible.
 const Set<String> kHomeScheduleBlocks = {kBlockTomorrow, kBlockWeek};
@@ -562,6 +625,9 @@ class Settings {
     this.absenceHours = 2,
     this.haptics = true,
     this.motion = 0,
+    this.transparency = 1,
+    this.transparencyBottomNav = true,
+    this.transparencyTopBars = true,
     this.dayCardFolded = false,
     this.autoRefresh = true,
     this.weekView = false,
@@ -571,15 +637,20 @@ class Settings {
     Map<String, BellProfile>? bells,
     Map<String, String>? semesterSplits,
     Map<String, int>? dismissed,
-  })  : confirmedBells = confirmedBells.where(kBellKeys.contains).toSet(),
-        extraSubjects = extraSubjects ?? [],
-        goals = goals ?? {},
-        homeOrder = normalizeHomeOrder(homeOrder ?? const []),
-        homeHidden = (homeHidden ?? <String>[]).where(kHomeBlocks.contains).toSet().toList(),
-        bells = bells ?? {},
-        semesterSplits = semesterSplits ?? {},
-        dismissed = dismissed ?? {} {
-    this.confirmedBells.removeWhere((key) => bell(key).isEmpty || bell(key).problem != null);
+  }) : confirmedBells = confirmedBells.where(kBellKeys.contains).toSet(),
+       extraSubjects = extraSubjects ?? [],
+       goals = goals ?? {},
+       homeOrder = normalizeHomeOrder(homeOrder ?? const []),
+       homeHidden = (homeHidden ?? <String>[])
+           .where(kHomeBlocks.contains)
+           .toSet()
+           .toList(),
+       bells = bells ?? {},
+       semesterSplits = semesterSplits ?? {},
+       dismissed = dismissed ?? {} {
+    this.confirmedBells.removeWhere(
+      (key) => bell(key).isEmpty || bell(key).problem != null,
+    );
   }
 
   String group; // пусто — группа ещё не выбрана
@@ -594,8 +665,12 @@ class Settings {
   int absenceHours; // сколько часов отмечать при быстром нажатии: 1 или 2
   bool haptics; // тактильная отдача
   int motion; // анимации: 0 — выразительные, 1 — спокойные, 2 — выключены
+  int transparency;
+  bool transparencyBottomNav;
+  bool transparencyTopBars;
   bool dayCardFolded; // карточка дня на главной свёрнута в тонкую полоску
-  bool autoRefresh; // подгружать расписание при запуске и возвращении в приложение
+  bool
+  autoRefresh; // подгружать расписание при запуске и возвращении в приложение
   bool weekView; // расписание показано неделей (на широких экранах)
 
   /// Цели по предметам: ключ предмета → целевой средний балл (1…10).
@@ -615,30 +690,35 @@ class Settings {
   final Map<String, int> dismissed;
 
   /// Звонки по ключу; для сокращённого дня до первой правки действует шаблон колледжа.
-  BellProfile bell(String key) => bells[key] ?? (key == kBellShort ? kShortDayProfile : const BellProfile());
+  BellProfile bell(String key) =>
+      bells[key] ??
+      (key == kBellShort ? kShortDayProfile : const BellProfile());
 
   Map<String, dynamic> toJson() => {
-        'group': group,
-        'extra': extraSubjects,
-        'onb': onboarded,
-        'confirmedBells': confirmedBells.toList(),
-        'followThemeIcon': followThemeIcon,
-        'theme': themeMode,
-        'tc': themeColor,
-        'oled': oled,
-        'ah': absenceHours,
-        'hap': haptics,
-        'mot': motion,
-        'dc': dayCardFolded,
-        'auto': autoRefresh,
-        'wv': weekView,
-        'goal': goals,
-        'ho': homeOrder,
-        'hh': homeHidden,
-        'bells': {for (final e in bells.entries) e.key: e.value.toJson()},
-        'sem': semesterSplits,
-        'dis': dismissed,
-      };
+    'group': group,
+    'extra': extraSubjects,
+    'onb': onboarded,
+    'confirmedBells': confirmedBells.toList(),
+    'followThemeIcon': followThemeIcon,
+    'theme': themeMode,
+    'tc': themeColor,
+    'oled': oled,
+    'ah': absenceHours,
+    'hap': haptics,
+    'mot': motion,
+    'transparency': transparency,
+    'transparencyBottomNav': transparencyBottomNav,
+    'transparencyTopBars': transparencyTopBars,
+    'dc': dayCardFolded,
+    'auto': autoRefresh,
+    'wv': weekView,
+    'goal': goals,
+    'ho': homeOrder,
+    'hh': homeHidden,
+    'bells': {for (final e in bells.entries) e.key: e.value.toJson()},
+    'sem': semesterSplits,
+    'dis': dismissed,
+  };
 
   factory Settings.fromJson(Object? raw, {bool strict = false}) {
     try {
@@ -648,13 +728,26 @@ class Settings {
       final color = _str(j['tc']).trim();
       final hours = _int(j['ah'], 2);
       final motion = _int(j['mot'], 0);
+      final transparency = j['transparency'];
+      final bottom = j['transparencyBottomNav'];
+      final top = j['transparencyTopBars'];
+      if (strict &&
+          ((j.containsKey('transparency') &&
+                  (transparency is! int ||
+                      transparency < 0 ||
+                      transparency > 2)) ||
+              (j.containsKey('transparencyBottomNav') && bottom is! bool) ||
+              (j.containsKey('transparencyTopBars') && top is! bool))) {
+        throw const FormatException('Прозрачность');
+      }
       final onboarded = j['onb'] is bool ? j['onb'] as bool : group.isNotEmpty;
       return Settings(
         group: group,
         extraSubjects: ((j['extra'] as List?) ?? const []).map(_str).toList(),
         // если группа уже выбрана — приветствие не показываем
         onboarded: onboarded,
-        confirmedBells: (j['confirmedBells'] as List? ?? []).whereType<String>(),
+        confirmedBells: (j['confirmedBells'] as List? ?? [])
+            .whereType<String>(),
         followThemeIcon: j['followThemeIcon'] == true,
         themeMode: theme >= 0 && theme <= 2 ? theme : 0,
         themeColor: color.isEmpty ? 'auto' : color,
@@ -662,25 +755,44 @@ class Settings {
         absenceHours: hours == 1 ? 1 : 2,
         haptics: j['hap'] is bool ? j['hap'] as bool : true,
         motion: motion >= 0 && motion <= 2 ? motion : 0,
+        transparency:
+            transparency is int && transparency >= 0 && transparency <= 2
+            ? transparency
+            : 1,
+        transparencyBottomNav: bottom is bool ? bottom : true,
+        transparencyTopBars: top is bool ? top : true,
         dayCardFolded: j['dc'] is bool ? j['dc'] as bool : false,
         autoRefresh: j['auto'] is bool ? j['auto'] as bool : true,
         weekView: j['wv'] is bool ? j['wv'] as bool : false,
         goals: {
-          for (final e in Map<String, dynamic>.from((j['goal'] as Map?) ?? const {}).entries)
-            if (e.key.isNotEmpty && _int(e.value, 0) >= 1 && _int(e.value, 0) <= 10) e.key: _int(e.value, 0),
+          for (final e in Map<String, dynamic>.from(
+            (j['goal'] as Map?) ?? const {},
+          ).entries)
+            if (e.key.isNotEmpty &&
+                _int(e.value, 0) >= 1 &&
+                _int(e.value, 0) <= 10)
+              e.key: _int(e.value, 0),
         },
         homeOrder: ((j['ho'] as List?) ?? const []).map(_str).toList(),
         homeHidden: ((j['hh'] as List?) ?? const []).map(_str).toList(),
         bells: {
-          for (final e in Map<String, dynamic>.from((j['bells'] as Map?) ?? const {}).entries)
+          for (final e in Map<String, dynamic>.from(
+            (j['bells'] as Map?) ?? const {},
+          ).entries)
             if (kBellKeys.contains(e.key)) e.key: BellProfile.fromJson(e.value),
         },
         semesterSplits: {
-          for (final e in Map<String, dynamic>.from((j['sem'] as Map?) ?? const {}).entries)
-            if (int.tryParse(e.key) != null && parseYmd(_str(e.value)) != null) e.key: _str(e.value),
+          for (final e in Map<String, dynamic>.from(
+            (j['sem'] as Map?) ?? const {},
+          ).entries)
+            if (int.tryParse(e.key) != null && parseYmd(_str(e.value)) != null)
+              e.key: _str(e.value),
         },
         dismissed: {
-          for (final e in Map<String, dynamic>.from((j['dis'] as Map?) ?? const {}).entries) e.key: _int(e.value, 0),
+          for (final e in Map<String, dynamic>.from(
+            (j['dis'] as Map?) ?? const {},
+          ).entries)
+            e.key: _int(e.value, 0),
         },
       );
     } catch (_) {
@@ -693,16 +805,17 @@ class Settings {
 int _idCounter = 0;
 String newId() => '${journalNow().microsecondsSinceEpoch}-${_idCounter++}';
 
-
 /// Числовой суффикс сравнивается внутри одной временной метки.
 /// Идентификаторы старых форматов упорядочены лексикографически.
 int compareGradeIds(String a, String b) {
   (String, int) parts(String id) {
     final split = id.lastIndexOf('-');
-    if (split < 1 || int.tryParse(id.substring(0, split)) == null) return (id, -1);
+    if (split < 1 || int.tryParse(id.substring(0, split)) == null)
+      return (id, -1);
     final suffix = int.tryParse(id.substring(split + 1));
     return suffix == null ? (id, -1) : (id.substring(0, split), suffix);
   }
+
   final left = parts(a), right = parts(b);
   final prefix = left.$1.compareTo(right.$1);
   if (prefix != 0) return prefix;

@@ -513,13 +513,13 @@ class _DayTimelineState extends State<DayTimeline> {
     final open = collapsed != s.number && focus == s.number,
         live = on(s),
         past = mood(s) == 'Завершена';
-    final fg = live ? c.onPrimaryContainer : c.onSurface;
+    final fg = live ? c.onPrimary : c.onSurface;
     final hd = live ? c.primary : c.secondaryContainer;
     final hdInk = live ? c.onPrimary : c.onSecondaryContainer;
     final bg = open
         ? c.surfaceContainer
         : live
-        ? c.primaryContainer
+        ? c.primary
         : past
         ? c.surfaceContainerLow
         : (darkRows.contains(s.number)
@@ -550,7 +550,7 @@ class _DayTimelineState extends State<DayTimeline> {
               decoration: _HeaderSurface(
                 base: open ? hd : bg,
                 ink: hdInk,
-                expressive: open && live && !MediaQuery.highContrastOf(context),
+                expressive: live && !MediaQuery.highContrastOf(context),
               ),
               child: Row(
                 children: [

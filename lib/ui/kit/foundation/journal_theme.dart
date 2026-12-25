@@ -34,7 +34,9 @@ abstract final class JournalLayout {
   /// Insets for custom composed panels; ordinary groups add no inner gutter.
   static const double groupInset = 8;
   static const double groupRadius = 28;
-  static const double groupRowRadius = groupRadius - groupInset;
+  // Joined cards now form the outer surface themselves; they have the
+  // same outer radius as standalone cards, not the former nested inset.
+  static const double groupRowRadius = groupRadius;
   static const double groupSeparation = 20;
   static const double itemGap = 8;
   static const double sectionGap = 24;
@@ -386,6 +388,7 @@ Tone absenceEmptyArtTone(BuildContext context) =>
     _gradePastel(203, context.isDark).tone;
 
 Tone warnTone(BuildContext context) => context.accents.sun.tone;
+
 /// Пастельные тона из семантических ролей схемы: второй и третий акцент Material 3.
 /// Нужны, чтобы цвет на экране не сводился к одному оттенку, но оставался в палитре темы.
 Tone secondaryTone(ColorScheme s) =>

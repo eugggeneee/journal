@@ -59,6 +59,49 @@ final class AppIconChannel {
 '''
 
 
+
+TRANSPARENCY_SWIFT = '''
+
+/// Foreground-only accessibility signal for Journal-owned opaque/blurred chrome.
+final class JournalTransparencyChannel: NSObject {
+  private static var foreground: JournalTransparencyChannel?
+  private let channel: FlutterMethodChannel
+
+  static func register(with registry: FlutterPluginRegistry) {
+    guard let registrar = registry.registrar(forPlugin: "JournalTransparencyChannel") else { return }
+    foreground = JournalTransparencyChannel(channel: FlutterMethodChannel(
+      name: "eugggeneee.journal/transparency", binaryMessenger: registrar.messenger()
+    ))
+  }
+
+  private init(channel: FlutterMethodChannel) {
+    self.channel = channel
+    super.init()
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "get" else { result(FlutterMethodNotImplemented); return }
+      DispatchQueue.main.async {
+        result(UIAccessibility.isReduceTransparencyEnabled)
+      }
+    }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(transparencyChanged(_:)),
+      name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil
+    )
+  }
+
+  @objc private func transparencyChanged(_ notification: Notification) {
+    DispatchQueue.main.async { [weak self] in
+      self?.channel.invokeMethod("changed", arguments: UIAccessibility.isReduceTransparencyEnabled)
+    }
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
+}
+'''
+
+
 def install_icons(ids):
     source = os.path.join(ICONS, 'ios')
     names = ['AppIcon' if i == 'default' else 'Icon_' + i for i in ids]
@@ -103,18 +146,36 @@ def install_icons(ids):
 
 def patch_delegate():
     path = os.path.join(RUNNER, 'AppDelegate.swift')
-    s = open(path, encoding='utf-8').read()
-    if 'AppIconChannel' in s:
-        return True
+    with open(path, encoding='utf-8') as f:
+        s = f.read()
     implicit = 'GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)'
     classic = 'GeneratedPluginRegistrant.register(with: self)'
-    if implicit in s:
-        s = s.replace(implicit, implicit + '\n    AppIconChannel.register(with: engineBridge.pluginRegistry)', 1)
-    elif classic in s:
-        s = s.replace(classic, classic + '\n    AppIconChannel.register(with: self)', 1)
-    else:
-        return False
-    open(path, 'w', encoding='utf-8').write(s + SWIFT)
+    implicit_icon = 'AppIconChannel.register(with: engineBridge.pluginRegistry)'
+    classic_icon = 'AppIconChannel.register(with: self)'
+    if implicit_icon not in s and classic_icon not in s:
+        if implicit in s:
+            s = s.replace(implicit, implicit + '\n    ' + implicit_icon, 1)
+        elif classic in s:
+            s = s.replace(classic, classic + '\n    ' + classic_icon, 1)
+        else:
+            return False
+    # Widget installer replaces everything after this marker on each run.
+    # App-only channels must live BEFORE it, even when upgrading generated code.
+    marker = '// Journal widget bridge'
+    def add_app_source(source, addition):
+        if marker in source:
+            return source.replace(marker, addition.lstrip() + '\n' + marker, 1)
+        return source + addition
+    if 'final class AppIconChannel' not in s:
+        s = add_app_source(s, SWIFT)
+    icon_hook = implicit_icon if implicit_icon in s else classic_icon
+    transparency_hook = icon_hook.replace('AppIconChannel.', 'JournalTransparencyChannel.')
+    if transparency_hook not in s:
+        s = s.replace(icon_hook, icon_hook + '\n    ' + transparency_hook, 1)
+    if 'final class JournalTransparencyChannel' not in s:
+        s = add_app_source(s, TRANSPARENCY_SWIFT)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(s)
     return True
 
 

@@ -80,9 +80,11 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
                             child: context.reduceMotion
                                 ? Icon(
                                     Icons.hourglass_top_rounded,
+                                    semanticLabel: 'Обновление расписания',
                                     color: context.cs.onSurfaceVariant,
                                   )
                                 : const CircularProgressIndicator(
+                                    semanticsLabel: 'Обновление расписания',
                                     strokeWidth: 3,
                                   ),
                           )

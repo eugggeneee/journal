@@ -36,6 +36,20 @@ class _SheetPresentation extends InheritedWidget {
       oldWidget.dialog != dialog;
 }
 
+/// Only screen chrome can have translucent material. Form controls in a
+/// modal route use a solid tonal fill, while retaining focus/error indicators.
+Widget _opaqueOverlayInputs(BuildContext context, Widget child) {
+  final theme = Theme.of(context);
+  return Theme(
+    data: theme.copyWith(
+      inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+        fillColor: context.cs.surfaceContainerHighest,
+      ),
+    ),
+    child: child,
+  );
+}
+
 /// На телефоне — модальная шторка снизу, на планшете и ПК — диалог по центру.
 Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
   final size = MediaQuery.sizeOf(context);
@@ -52,6 +66,7 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
     return showDialog<T>(
       animationStyle: timing,
       context: context,
+      barrierColor: context.cs.scrim.withValues(alpha: .32),
       builder: (ctx) {
         final current = MediaQuery.sizeOf(ctx);
         final compact = isShortLandscape(current);
@@ -68,7 +83,7 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
             ),
             child: _SheetPresentation(
               dialog: true,
-              child: Builder(builder: builder),
+              child: _opaqueOverlayInputs(ctx, Builder(builder: builder)),
             ),
           ),
         );
@@ -80,9 +95,13 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 640),
+    backgroundColor: context.cs.surfaceContainerLow,
+    barrierColor: context.cs.scrim.withValues(alpha: .32),
     sheetAnimationStyle: timing,
-    builder: (context) =>
-        _SheetPresentation(dialog: false, child: Builder(builder: builder)),
+    builder: (context) => _SheetPresentation(
+      dialog: false,
+      child: _opaqueOverlayInputs(context, Builder(builder: builder)),
+    ),
   );
 }
 
@@ -432,6 +451,15 @@ AnimationStyle _alertMotion(BuildContext context) => context.reduceMotion
         reverseCurve: Motion.standard,
       );
 
+/// Solid route for form controls and alerts, with the established dialog timing.
+Future<T?> showJournalDialog<T>(BuildContext context, WidgetBuilder builder) =>
+    showDialog<T>(
+      context: context,
+      animationStyle: _alertMotion(context),
+      barrierColor: context.cs.scrim.withValues(alpha: .32),
+      builder: (ctx) => _opaqueOverlayInputs(ctx, Builder(builder: builder)),
+    );
+
 Widget _alertGlyph(
   BuildContext context,
   IconData icon, {
@@ -466,10 +494,9 @@ Future<bool> confirmDialog(
   bool destructive = false,
   IconData? icon,
 }) async {
-  final r = await showDialog<bool>(
-    context: context,
-    animationStyle: _alertMotion(context),
-    builder: (ctx) => AlertDialog(
+  final r = await showJournalDialog<bool>(
+    context,
+    (ctx) => AlertDialog(
       scrollable: true,
       icon: _alertGlyph(
         ctx,
@@ -507,10 +534,9 @@ Future<void> infoDialog(
   String title,
   String message, {
   bool problem = false,
-}) => showDialog<void>(
-  context: context,
-  animationStyle: _alertMotion(context),
-  builder: (ctx) => AlertDialog(
+}) => showJournalDialog<void>(
+  context,
+  (ctx) => AlertDialog(
     scrollable: true,
     icon: _alertGlyph(
       ctx,
@@ -536,10 +562,9 @@ Future<String?> promptText(
   BuildContext context, {
   required String title,
   String hint = '',
-}) => showDialog<String>(
-  context: context,
-  animationStyle: _alertMotion(context),
-  builder: (ctx) => _PromptDialog(title: title, hint: hint),
+}) => showJournalDialog<String>(
+  context,
+  (ctx) => _PromptDialog(title: title, hint: hint),
 );
 
 class _PromptDialog extends StatefulWidget {

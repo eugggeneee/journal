@@ -520,16 +520,35 @@ class DayCard extends StatelessWidget {
         // width to the caption rather than partitioning the whole row by flex.
         const gap = 9.0;
         final available = (bounds.maxWidth - gap).clamp(0.0, double.infinity);
+        // Keep the two-digit optical slot through 10→9 and 61→60. The note
+        // is not allowed to shift with the number of characters. Full hours
+        // fit in that exact allocated width with their existing digit face.
+        final measure = TextPainter(
+          text: TextSpan(text: '88', style: digits),
+          textDirection: Directionality.of(context),
+          textScaler: dense
+              ? TextScaler.noScaling
+              : MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout();
+        final opticalWidth = measure.width;
+        final clockWidth = math.min(
+          opticalWidth,
+          available * (constrainedVertically ? .5 : .625),
+        );
+        final clockHeight =
+            measure.height *
+            (measure.width > 0 ? clockWidth / measure.width : 1);
+        measure.dispose();
         return Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: available * (constrainedVertically ? .5 : .625),
-              ),
+            SizedBox(
+              width: clockWidth,
+              height: clockHeight,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
+                alignment: AlignmentDirectional.bottomStart,
                 child: Transform.translate(
                   key: const ValueKey('home-timer-visual-offset'),
                   offset: const Offset(0, -8),
@@ -538,6 +557,7 @@ class DayCard extends StatelessWidget {
                     minutes: left,
                     style: digits,
                     textKey: const ValueKey('home-timer-clock'),
+                    opticalWidth: opticalWidth,
                     textScaler: dense ? TextScaler.noScaling : null,
                   ),
                 ),

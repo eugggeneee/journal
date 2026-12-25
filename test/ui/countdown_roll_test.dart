@@ -31,33 +31,60 @@ void main() {
     String suffix = '',
     bool plain = false,
     double scale = 1,
-  }) => t.pumpWidget(
-    MaterialApp(
-      home: MediaQuery(
-        data: MediaQueryData(
-          disableAnimations: reduced,
-          textScaler: TextScaler.linear(scale),
-        ),
-        child: Scaffold(
-          body: Align(
-            alignment: Alignment.topLeft,
-            child: RepaintBoundary(
-              key: frame,
-              child: plain
-                  ? Text(value + suffix, key: txt, style: face)
-                  : CountdownRoll(
-                      value: value,
-                      minutes: minutes,
-                      suffix: suffix,
-                      textKey: txt,
-                      style: face,
-                    ),
+    bool stableSlot = false,
+    TextDirection direction = TextDirection.ltr,
+  }) {
+    final measure = TextPainter(
+      text: const TextSpan(text: '88', style: face),
+      textDirection: direction,
+      textScaler: TextScaler.linear(scale),
+    )..layout();
+    final width = measure.width, height = measure.height;
+    measure.dispose();
+    final clock = plain
+        ? Text(value + suffix, key: txt, style: face)
+        : CountdownRoll(
+            value: value,
+            minutes: minutes,
+            suffix: suffix,
+            textKey: txt,
+            style: face,
+            opticalWidth: stableSlot ? width : null,
+          );
+    return t.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: direction,
+          child: MediaQuery(
+            data: MediaQueryData(
+              disableAnimations: reduced,
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: RepaintBoundary(
+                  key: frame,
+                  child: stableSlot
+                      ? SizedBox(
+                          width: width,
+                          height: height,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.bottomStart,
+                            child: clock,
+                          ),
+                        )
+                      : clock,
+                ),
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
   Future<({int w, int h, Uint8List px})> image(WidgetTester t) async =>
       (await t.runAsync(() async {
         final im = await t
@@ -195,7 +222,7 @@ void main() {
           await t.pumpAndSettle();
           await mount(t, b, bb, scale: scale);
           final rect = t.getRect(find.byKey(frame));
-          for (var i = 0; i < 25; i++) {
+          for (var i = 0; i < 56; i++) {
             await t.pump(const Duration(milliseconds: 18));
             expect(t.getRect(find.byKey(frame)), rect);
             expect(t.widget<Text>(find.byKey(txt)).data, b);
@@ -207,6 +234,107 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'stable optical slot preserves whole outgoing number and clean resting ink',
+    (t) async {
+      final semantics = t.ensureSemantics();
+      try {
+        for (final direction in TextDirection.values) {
+          for (final (hz, scale) in [(60, 1.0), (120, 2.0)]) {
+            final dt = Duration(microseconds: (1000000 / hz).round());
+            for (final (a, b, aa, bb) in [
+              ('10', '9', 10, 9),
+              ('9', '10', 9, 10),
+              ('1:01', '60', 61, 60),
+              ('60', '1:01', 60, 61),
+            ]) {
+              await mount(
+                t,
+                a,
+                aa,
+                stableSlot: true,
+                direction: direction,
+                scale: scale,
+              );
+              await t.pumpAndSettle();
+              final before = await image(t);
+              await mount(
+                t,
+                b,
+                bb,
+                stableSlot: true,
+                direction: direction,
+                scale: scale,
+              );
+              final start = await image(t);
+              expect(start.w, before.w);
+              expect(start.h, before.h);
+              expect(
+                start.px,
+                before.px,
+                reason:
+                    'whole departing value must remain exact at t=0: $a→$b/$direction/$scale',
+              );
+              expect(find.bySemanticsLabel(b), findsOneWidget);
+              expect(find.bySemanticsLabel(a), findsNothing);
+              for (var i = 0; i < hz; i++) {
+                await t.pump(dt);
+                expect(t.widget<Text>(find.byKey(txt)).data, b);
+              }
+              final end = await image(t);
+              expect(t.hasRunningAnimations, isFalse);
+              await mount(
+                t,
+                b,
+                bb,
+                stableSlot: true,
+                direction: direction,
+                scale: scale,
+                plain: true,
+              );
+              expect((await image(t)).px, end.px);
+            }
+          }
+        }
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'an interrupted digit becomes the exact departing format pose; reversal retains pixels',
+    (t) async {
+      for (final scale in [1.0, 2.0]) {
+        await mount(t, '11', 11, stableSlot: true, scale: scale);
+        await t.pumpAndSettle();
+        await mount(t, '10', 10, stableSlot: true, scale: scale);
+        await t.pump(const Duration(milliseconds: 112));
+        final turning = await image(t);
+        await mount(t, '9', 9, stableSlot: true, scale: scale);
+        expect(
+          (await image(t)).px,
+          turning.px,
+          reason: 'no discontinuity at in-flight 11→10→9',
+        );
+        await t.pump(const Duration(milliseconds: 87));
+        final group = await image(t);
+        await mount(t, '10', 10, stableSlot: true, scale: scale);
+        expect(
+          (await image(t)).px,
+          group.px,
+          reason: 'no discontinuity when whole format reverses',
+        );
+        await t.pumpAndSettle();
+        final end = await image(t);
+        await mount(t, '10', 10, stableSlot: true, scale: scale, plain: true);
+        expect((await image(t)).px, end.px);
+        expect(t.hasRunningAnimations, isFalse);
+      }
+    },
+  );
+
   testWidgets(
     'сокращённое движение, отключение в процессе и спокойный режим не оставляют фоновых тиков',
     (t) async {

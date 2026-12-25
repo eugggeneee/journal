@@ -32,12 +32,19 @@ Future<int?> pickMinutes(
       hour: (initial ~/ 60).clamp(0, 23).toInt(),
       minute: initial % 60,
     ),
+    barrierColor: context.cs.scrim.withValues(alpha: .32),
     helpText: help,
     cancelText: 'Отмена',
     confirmText: 'Готово',
     builder: (ctx, child) => MediaQuery(
       data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
-      child: child ?? const SizedBox.shrink(),
+      child: Theme(
+        data: Theme.of(ctx).copyWith(
+          inputDecorationTheme: Theme.of(ctx).inputDecorationTheme
+              .copyWith(fillColor: ctx.cs.surfaceContainerHighest),
+        ),
+        child: child ?? const SizedBox.shrink(),
+      ),
     ),
   );
   return t == null ? null : t.hour * 60 + t.minute;
@@ -415,8 +422,17 @@ class _BellsPageState extends State<BellsPage> {
               ],
             ),
             SliverToBoxAdapter(
-              child: SizedBox(
-                height: 32 + MediaQuery.paddingOf(context).bottom,
+              child: ValueListenableBuilder<double>(
+                valueListenable: feedbackHeight(context),
+                builder: (context, occupied, _) => SizedBox(
+                  height:
+                      32 +
+                      MediaQuery.paddingOf(context).bottom +
+                      occupied.clamp(
+                        0.0,
+                        MediaQuery.sizeOf(context).height * .35,
+                      ),
+                ),
               ),
             ),
           ],
@@ -578,7 +594,11 @@ class _PairSheet extends StatelessWidget {
     BellProfile p,
     BellSlot slot,
   ) async {
-    final m = await pickMinutes(context, slot.start, help: '$n-я пара · начало');
+    final m = await pickMinutes(
+      context,
+      slot.start,
+      help: '$n-я пара · начало',
+    );
     if (m == null || !context.mounted) return;
     if (m >= 24 * 60 - 1)
       return _warn(context, 'Слишком поздно для начала пары');
@@ -679,7 +699,11 @@ class _PairSheet extends StatelessWidget {
     Haptics.light();
     store.setBellProfile(key, p.withSlot(n, null));
     Navigator.of(context).pop();
-    showUndo(messenger, '$n-я пара удалена', () => store.setBellProfile(key, p));
+    showUndo(
+      messenger,
+      '$n-я пара удалена',
+      () => store.setBellProfile(key, p),
+    );
   }
 
   @override
@@ -1030,7 +1054,11 @@ class _AutoFillSheetState extends State<_AutoFillSheet> {
           valueLabel: fmtMin(first),
           trailing: Icon(Icons.edit_outlined, color: cs.onSurfaceVariant),
           onTap: () async {
-            final m = await pickMinutes(context, first, help: 'Начало 1-й пары');
+            final m = await pickMinutes(
+              context,
+              first,
+              help: 'Начало 1-й пары',
+            );
             if (mounted && m != null) setState(() => first = m);
           },
         ),

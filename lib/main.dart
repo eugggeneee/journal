@@ -133,14 +133,25 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
                       top: false,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(children: [
-                          Expanded(child: Semantics(
-                            liveRegion: true,
-                            child: Text('Изменения не сохранены. Повторите запись.',
-                              style: TextStyle(color: context.cs.onErrorContainer)),
-                          )),
-                          TextButton(onPressed: store.flushData, child: const Text('Повторить')),
-                        ]),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  'Изменения не сохранены. Повторите запись.',
+                                  style: TextStyle(
+                                    color: context.cs.onErrorContainer,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: store.flushData,
+                              child: const Text('Повторить'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -184,9 +195,17 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
             Motion.level = store.settings.motion;
             final color = store.settings.themeColor;
             final appearance = (
-              color, store.settings.themeMode, store.settings.oled,
-              store.settings.followThemeIcon, store.settings.motion, store.saveFailed,
-              _foreground, context.reduceMotion,
+              color,
+              store.settings.themeMode,
+              store.settings.oled,
+              store.settings.followThemeIcon,
+              store.settings.motion,
+              store.saveFailed,
+              store.settings.transparency,
+              store.settings.transparencyBottomNav,
+              store.settings.transparencyTopBars,
+              _foreground,
+              context.reduceMotion,
             );
             if (lastAppearance == appearance && app != null) return app!;
             lastAppearance = appearance;
@@ -198,7 +217,11 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
               themeMode: _modes[store.settings.themeMode],
               theme: AppTheme.themeFor(color, Brightness.light),
-              darkTheme: AppTheme.themeFor(color, Brightness.dark, oled: store.settings.oled),
+              darkTheme: AppTheme.themeFor(
+                color,
+                Brightness.dark,
+                oled: store.settings.oled,
+              ),
               // Смена темы — плавное перетекание всех цветов, а не мгновенная перекраска.
               themeAnimationDuration: _foreground
                   ? context.motion(Motion.long)

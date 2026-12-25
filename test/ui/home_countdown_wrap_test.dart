@@ -205,6 +205,52 @@ void main() {
     }
   });
 
+  testWidgets('область подписи таймера не перескакивает при 10→9 и 61→60', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    await loadFonts(tester);
+    final caption = find.byKey(_captionKey);
+    for (final hz in [60, 120]) {
+      final dt = Duration(microseconds: (1000000 / hz).round());
+      for (final (width, scale) in [(402.0, 1.0), (320.0, 2.0)]) {
+        time.value = DateTime(2026, 11, 18, 8, 59);
+        await mount(
+          tester,
+          width: width,
+          height: 900,
+          scale: scale,
+          brightness: Brightness.dark,
+          reduce: false,
+        );
+        expect(tester.widget<Text>(find.byKey(_clockKey)).data, '1:01');
+        final initial = tester.getRect(caption);
+        time.value = time.value.add(const Duration(minutes: 1));
+        await tester.pump();
+        expect(tester.widget<Text>(find.byKey(_clockKey)).data, '60');
+        for (var i = 0; i < (hz * .20).round(); i++) {
+          await tester.pump(dt);
+          expect(tester.getRect(caption).left, closeTo(initial.left, .01));
+          expect(tester.getRect(caption).bottom, closeTo(initial.bottom, .01));
+        }
+        await tester.pumpAndSettle();
+        time.value = _atElevenMinutes.add(const Duration(minutes: 1));
+        await tester.pumpAndSettle();
+        final ten = tester.getRect(caption);
+        expect(tester.widget<Text>(find.byKey(_clockKey)).data, '10');
+        time.value = time.value.add(const Duration(minutes: 1));
+        await tester.pump();
+        for (var i = 0; i < (hz * .50).round(); i++) {
+          await tester.pump(dt);
+          expect(tester.getRect(caption), ten);
+        }
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(find.byKey(_clockKey)).data, '9');
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
   testWidgets('на низком экране часы, минуты и время конца не перекрываются', (
     tester,
   ) async {

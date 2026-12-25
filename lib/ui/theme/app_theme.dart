@@ -254,7 +254,7 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+          borderRadius: BorderRadius.circular(JournalLayout.shapeS),
         ),
         // Выбранный чип залит цветом, обводка у него прозрачная: размер при выборе не меняется.
         side: WidgetStateBorderSide.resolveWith(
@@ -281,15 +281,15 @@ class AppTheme {
           vertical: 16,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
           borderSide: BorderSide(color: s.primary, width: 2),
         ),
         // Значок в поле окрашивается вместе с рамкой, когда в поле ввода курсор.
@@ -305,10 +305,12 @@ class AppTheme {
         dragHandleColor: s.onSurfaceVariant.withValues(alpha: 0.4),
         clipBehavior: Clip.antiAlias,
         backgroundColor: s.surfaceContainerLow,
+        modalBackgroundColor: s.surfaceContainerLow,
+        modalBarrierColor: s.scrim.withValues(alpha: .32),
         surfaceTintColor: const Color(0x00000000),
-        elevation: 0,
-        modalElevation: 0,
-        shadowColor: const Color(0x00000000),
+        elevation: 3,
+        modalElevation: 3,
+        shadowColor: s.shadow.withValues(alpha: .18),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(JournalLayout.cardRadius),
@@ -317,9 +319,10 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: s.surfaceContainerHigh,
+        barrierColor: s.scrim.withValues(alpha: .32),
         surfaceTintColor: const Color(0x00000000),
-        elevation: 0,
-        shadowColor: const Color(0x00000000),
+        elevation: 3,
+        shadowColor: s.shadow.withValues(alpha: .18),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
         ),
@@ -337,7 +340,9 @@ class AppTheme {
         refreshBackgroundColor: s.surfaceContainerHigh,
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(JournalLayout.shapeM),
+        ),
         contentPadding: const JournalInsets.symmetric(
           horizontal: 16,
           vertical: 2,
@@ -354,10 +359,11 @@ class AppTheme {
       popupMenuTheme: PopupMenuThemeData(
         color: s.surfaceContainerHigh,
         surfaceTintColor: const Color(0x00000000),
-        elevation: 0,
+        elevation: 3,
+        shadowColor: s.shadow.withValues(alpha: .18),
+        menuPadding: const JournalInsets.symmetric(horizontal: 8, vertical: 8),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
-          side: BorderSide(color: s.outlineVariant),
+          borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
         ),
       ),
       timePickerTheme: TimePickerThemeData(
@@ -368,8 +374,39 @@ class AppTheme {
         hourMinuteShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
         ),
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? s.primaryContainer
+              : s.surfaceContainerHighest,
+        ),
+        hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? s.onPrimaryContainer
+              : s.onSurface,
+        ),
+        hourMinuteTextStyle: type.displaySmall?.copyWith(
+          fontSize: 48,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+        dialBackgroundColor: s.surfaceContainerHighest,
+        dialHandColor: s.primary,
+        dialTextColor: WidgetStateColor.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? s.onPrimary : s.onSurface,
+        ),
         dayPeriodShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+        ),
+        dayPeriodBorderSide: BorderSide.none,
+        dayPeriodColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? s.secondaryContainer
+              : s.surfaceContainerHighest,
+        ),
+        dayPeriodTextColor: WidgetStateColor.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? s.onSecondaryContainer
+              : s.onSurface,
         ),
       ),
       dividerTheme: DividerThemeData(

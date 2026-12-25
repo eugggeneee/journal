@@ -291,11 +291,14 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
                   children: [
                     const SizedBox(height: 16),
                     SubjectPicker(
+                      key: const ValueKey('absence-manual-subject'),
                       selected: manualSubject,
                       onSelect: (s) => setState(() => manualSubject = s),
                     ),
                     Padding(
-                      padding: const JournalInsets.fromLTRB(4, 8, 4, 0),
+                      padding: const JournalInsets.only(
+                        top: JournalLayout.itemGap,
+                      ),
                       child: Text(
                         'На эту дату расписания нет — укажите предмет.',
                         style: context.tt.bodySmall?.copyWith(
@@ -430,7 +433,7 @@ class _QuickAbsenceState extends State<_QuickAbsence> {
         child: (!whole && names.isNotEmpty)
             ? Padding(
                 key: const ValueKey('names'),
-                padding: const JournalInsets.fromLTRB(4, 10, 4, 0),
+                padding: const JournalInsets.only(top: JournalLayout.itemGap),
                 child: Text(
                   names,
                   style: context.tt.bodyMedium?.copyWith(
@@ -491,14 +494,19 @@ class _AbsenceFormState extends State<_AbsenceForm> {
   bool _manualSubject = false;
 
   void _selectSlot(DateTime day, int number) {
-    final original = _schedule()?.slots.where((s) => s.number == lesson).firstOrNull;
-    if (subject.isNotEmpty && (original == null || !original.subjects.contains(subject))) {
+    final original = _schedule()?.slots
+        .where((s) => s.number == lesson)
+        .firstOrNull;
+    if (subject.isNotEmpty &&
+        (original == null || !original.subjects.contains(subject))) {
       _manualSubject = true;
     }
     setState(() {
       date = day;
       lesson = number;
-      final hit = _schedule()?.slots.where((s) => s.number == number).firstOrNull;
+      final hit = _schedule()?.slots
+          .where((s) => s.number == number)
+          .firstOrNull;
       if (!_manualSubject && hit != null) subject = hit.subject;
     });
   }
@@ -517,12 +525,16 @@ class _AbsenceFormState extends State<_AbsenceForm> {
       final replace = await confirmDialog(
         context,
         title: 'Заменить пропуск?',
-        message: '${fullDate(date)}, $lesson-я пара. Предыдущая запись и её примечание будут заменены.',
+        message:
+            '${fullDate(date)}, $lesson-я пара. Предыдущая запись и её примечание будут заменены.',
         confirmLabel: 'Заменить',
         destructive: true,
       );
-      if (!mounted || !replace || revision != store.absencesVersion ||
-          !identical(records, store.absences)) return;
+      if (!mounted ||
+          !replace ||
+          revision != store.absencesVersion ||
+          !identical(records, store.absences))
+        return;
     }
     final beforeNew = store.snapshotDay(date);
     final beforeOld = (edit != null && !sameDay(edit.date, date))
@@ -604,7 +616,14 @@ class _AbsenceFormState extends State<_AbsenceForm> {
           child: FilledButton.icon(
             icon: const Icon(Icons.check_rounded, size: 22),
             onPressed: _canSave ? _save : null,
-            label: Text(editing ? 'Готово' : 'Сохранить'),
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                editing ? 'Готово' : 'Сохранить',
+                maxLines: 1,
+                softWrap: false,
+              ),
+            ),
           ),
         ),
       ],
@@ -672,10 +691,43 @@ class _AbsenceFormState extends State<_AbsenceForm> {
         SubjectPicker(
           selected: subject,
           suggested: suggested,
-          onSelect: (s) => setState(() { _manualSubject = true; subject = s; }),
+          onSelect: (s) => setState(() {
+            _manualSubject = true;
+            subject = s;
+          }),
         ),
-        if (lesson > 0 && sched != null && sched.slots.any((s) => s.number == lesson && !s.subjects.contains(subject)))
-          Text('Предмет отличается от расписания. Проверьте выбор перед сохранением.'),
+        if (lesson > 0 &&
+            sched != null &&
+            sched.slots.any(
+              (s) => s.number == lesson && !s.subjects.contains(subject),
+            ))
+          Padding(
+            padding: const JournalInsets.only(top: JournalLayout.itemGap),
+            child: Semantics(
+              liveRegion: true,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: JournalLayout.itemGap),
+                  Expanded(
+                    child: Text(
+                      'Предмет отличается от расписания. Проверьте выбор перед сохранением.',
+                      style: context.tt.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         const FieldLabel('Сколько часов'),
         _AbsenceHours(
           hours: hours,

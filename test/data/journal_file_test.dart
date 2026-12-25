@@ -79,13 +79,53 @@ void main() {
     expect(restored.personal, source.personal);
     expect(restored.skipped(111, DateTime(2090), route: 'task/t1'), isTrue);
     expect(restored.cachedSchedule('6312', day)!.previousSlots, isEmpty);
-    expect((await SharedPreferences.getInstance()).containsKey('widgetTimes'), isFalse);
     expect(
-      restored.widgetV2Personal || restored.widgetV2Rooms || restored.alertDetails,
+      (await SharedPreferences.getInstance()).containsKey('widgetTimes'),
+      isFalse,
+    );
+    expect(
+      restored.widgetV2Personal ||
+          restored.widgetV2Rooms ||
+          restored.alertDetails,
       isFalse,
     );
     expect(restored.lessonAlerts, isTrue);
     expect(restored.alertLead, 25);
+  });
+
+  test('old .journal gains only new transparency defaults; malformed values cannot restore', () async {
+    final old = jsonDecode(
+      source.exportJournal().split('\n').last,
+    ) as Map<String, dynamic>;
+    final settings = old['journal']['settings'] as Map<String, dynamic>;
+    for (final key in [
+      'transparency',
+      'transparencyBottomNav',
+      'transparencyTopBars',
+    ]) {
+      settings.remove(key);
+    }
+    final target = await AppStore.load();
+    expect(await target.importJournal('JOURNAL/1\n${jsonEncode(old)}'), isNull);
+    expect(target.settings.transparency, 1);
+    expect(target.settings.transparencyBottomNav, isTrue);
+    expect(target.settings.transparencyTopBars, isTrue);
+    expect(target.grades.single.id, 'g1');
+    settings['transparency'] = 7;
+    expect(
+      await target.importJournal('JOURNAL/1\n${jsonEncode(old)}'),
+      isNotNull,
+    );
+    expect(target.grades.single.id, 'g1');
+    target.setTransparency(2);
+    target.setTransparencyBottomNav(false);
+    target.setTransparencyTopBars(false);
+    await target.flushData();
+    SharedPreferences.resetStatic();
+    final restored = await AppStore.load();
+    expect(restored.settings.transparency, 2);
+    expect(restored.settings.transparencyBottomNav, isFalse);
+    expect(restored.settings.transparencyTopBars, isFalse);
   });
 
   test(

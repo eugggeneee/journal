@@ -450,46 +450,56 @@ class _Forecast extends StatelessWidget {
     final goal = fmtAvg(target / 100);
     final maximum = fmtAvg(result.maximumAverage);
     if (options.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      return SegmentCard(
+        key: const ValueKey('grade-calculator-unreachable'),
+        index: 0,
+        count: 1,
+        appear: false,
+        color: cs.surfaceContainerHigh,
+        child: Padding(
+          padding: const JournalInsets.all(JournalLayout.inset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ExcludeSemantics(
-                child: CookieIcon(
-                  icon: Icons.flag_outlined,
-                  size: 40,
-                  bg: cs.tertiaryContainer,
-                  fg: cs.onTertiaryContainer,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: CookieIcon(
+                      icon: Icons.flag_outlined,
+                      size: 40,
+                      bg: cs.tertiaryContainer,
+                      fg: cs.onTertiaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'За $count ${plural(count, 'отметку', 'отметки', 'отметок')} цель $goal недостижима',
+                      style: tt.titleMedium?.copyWith(color: cs.onSurface),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'За $count ${plural(count, 'отметку', 'отметки', 'отметок')} цель $goal недостижима',
-                  style: tt.titleMedium?.copyWith(color: cs.onSurface),
-                ),
+              const SizedBox(height: 8),
+              Text(
+                maximum == goal
+                    ? '≈ $maximum получится после округления. Точное значение ниже цели.'
+                    : 'Максимальный средний балл: ≈ $maximum.',
+                style: tt.bodyMedium?.copyWith(color: cs.onSurface),
               ),
+              if (!mixed && rule != GradeCalculationRule.finalOkr) ...[
+                const SizedBox(height: 4),
+                Text(
+                  bestCount == null
+                      ? 'Новые текущие десятки не позволят достичь этой цели.'
+                      : 'Минимум для цели: ${gradesText(bestCount)} по 10.',
+                  style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            maximum == goal
-                ? '≈ $maximum получится после округления. Точное значение ниже цели.'
-                : 'Максимальный средний балл: ≈ $maximum.',
-            style: tt.bodyMedium?.copyWith(color: cs.onSurface),
-          ),
-          if (!mixed && rule != GradeCalculationRule.finalOkr) ...[
-            const SizedBox(height: 4),
-            Text(
-              bestCount == null
-                  ? 'Новые текущие десятки не позволят достичь этой цели.'
-                  : 'Минимум для цели: ${gradesText(bestCount)} по 10.',
-              style: tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
-            ),
-          ],
-        ],
+        ),
       );
     }
     return Column(
@@ -511,7 +521,7 @@ class _Forecast extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         for (var i = 0; i < options.length; i++) ...[
-          if (i > 0) const SizedBox(height: 4),
+          if (i > 0) const SizedBox(height: JournalLayout.groupGap),
           _PlanRow(index: i, last: i == options.length - 1, plan: options[i]),
         ],
       ],
@@ -577,6 +587,11 @@ class _PlanRow extends StatelessWidget {
             Builder(
               builder: (context) {
                 final tone = gradeTone(context, mark.grade);
+                final a = tone.bg.computeLuminance() + .05;
+                final b = tone.fg.computeLuminance() + .05;
+                final ink = (a > b ? a / b : b / a) >= 4.5
+                    ? tone.fg
+                    : onColorFor(tone.bg);
                 return DecoratedBox(
                   decoration: BoxDecoration(
                     color: tone.bg,
@@ -594,7 +609,7 @@ class _PlanRow extends StatelessWidget {
                           ? '${mark.grade}'
                           : '${mark.grade} × ${mark.count}',
                       style: tt.labelLarge?.copyWith(
-                        color: tone.fg,
+                        color: ink,
                         fontWeight: JournalType.heading,
                       ),
                     ),
@@ -612,10 +627,10 @@ class _PlanRow extends StatelessWidget {
         color: cs.surfaceContainerHigh,
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(
-            index == 0 ? JournalLayout.shapeXl : JournalLayout.shapeS,
+            index == 0 ? JournalLayout.cardRadius : JournalLayout.joinedRadius,
           ),
           bottom: Radius.circular(
-            last ? JournalLayout.shapeXl : JournalLayout.shapeS,
+            last ? JournalLayout.cardRadius : JournalLayout.joinedRadius,
           ),
         ),
       ),

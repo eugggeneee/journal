@@ -15,6 +15,8 @@ import '../grades/grades_page.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/tab_switcher.dart';
 import '../kit/components/fab_scope.dart';
+import '../kit/components/matte_chrome.dart';
+import '../kit/foundation/platform_transparency.dart';
 import '../kit/components/feedback.dart';
 import '../home/home_page.dart';
 import '../schedule/schedule_page.dart';
@@ -318,16 +320,45 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      PlatformTransparency(child: Builder(builder: _buildShell));
+
+  Widget _buildShell(BuildContext context) {
     final reduced = !_appActive || context.reduceMotion;
     final sideRail = usesLandscapeLayout(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    final body = FabScope(
+    final settings = StoreScope.of(context).settings;
+    final mode =
+        TransparencyMode.values[settings.transparency.clamp(0, 2).toInt()];
+    final opaque =
+        MediaQuery.highContrastOf(context) ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        MediaQuery.viewInsetsOf(context).bottom > 0 ||
+        PlatformTransparency.reduceOf(context) ||
+        (context.isDark && context.cs.surface == const Color(0xff000000));
+    final topMode = settings.transparencyTopBars && !opaque
+        ? mode
+        : TransparencyMode.off;
+    final bottomMode = !sideRail && settings.transparencyBottomNav && !opaque
+        ? mode
+        : TransparencyMode.off;
+    final underlap = bottomMode != TransparencyMode.off;
+    final double navHeight = NavigationBarTheme.of(context).height ?? 80;
+    final bottomInset = underlap
+        ? navHeight + MediaQuery.paddingOf(context).bottom + 1
+        : 0.0;
+    final page = FabScope(
       hasFab:
           !sideRail &&
           ((_tab == 2 && StoreScope.of(context).grades.isNotEmpty) ||
               (_tab == 3 && StoreScope.of(context).absences.isNotEmpty)),
       child: TabSwitcher(index: _tab, enabled: _appActive, children: _pages),
+    );
+    final body = CoreChromeScope(
+      topMode: topMode,
+      bottomMode: bottomMode,
+      bottomInset: bottomInset,
+      child: page,
     );
     return PopScope(
       canPop: _tab == 0,
@@ -336,6 +367,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         setState(() => _tab = 0);
       },
       child: Scaffold(
+        extendBody: underlap,
         body: Row(
           children: [
             if (sideRail)
@@ -371,36 +403,47 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         ),
         bottomNavigationBar: sideRail
             ? null
-            : ColoredBox(
+            : MatteChrome(
+                mode: bottomMode,
                 color:
                     NavigationBarTheme.of(context).backgroundColor ??
-                    context.cs.surfaceContainer,
-                child: Align(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 840),
-                    child: MediaQuery.withClampedTextScaling(
-                      // Labels share four fixed touch targets. Keep the text
-                      // ceiling local to the bar, not the page content.
-                      maxScaleFactor: _navLabelScaleCeiling(context),
-                      child: NavigationBar(
-                        key: ValueKey(reduced),
-                        animationDuration: reduced
-                            ? Duration.zero
-                            : Motion.medium,
-                        selectedIndex: _tab,
-                        onDestinationSelected: _select,
-                        destinations: [
-                          for (final (idle, selected, label) in _items)
-                            NavigationDestination(
-                              icon: Icon(idle),
-                              selectedIcon: Icon(selected),
-                              label: label,
-                            ),
-                        ],
+                    context.cs.surfaceContainerLow,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: context.cs.outlineVariant.withValues(alpha: .6),
+                    ),
+                    Align(
+                      heightFactor: 1,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 840),
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: _navLabelScaleCeiling(context),
+                          child: NavigationBar(
+                            key: ValueKey(reduced),
+                            backgroundColor: const Color(0x00000000),
+                            surfaceTintColor: const Color(0x00000000),
+                            animationDuration: reduced
+                                ? Duration.zero
+                                : Motion.medium,
+                            selectedIndex: _tab,
+                            onDestinationSelected: _select,
+                            destinations: [
+                              for (final (idle, selected, label) in _items)
+                                NavigationDestination(
+                                  icon: Icon(idle),
+                                  selectedIcon: Icon(selected),
+                                  label: label,
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
         floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,

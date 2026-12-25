@@ -78,6 +78,7 @@ class _ChoiceGrid extends StatelessWidget {
         children: [
           for (final it in items)
             SizedBox(
+              key: ValueKey(it.label),
               width: w.floorToDouble(),
               child: _ChoiceTile(item: it, round: round),
             ),
@@ -246,7 +247,10 @@ class ThemeColorField extends StatelessWidget {
         child: BadgeRow(
           icon: Icons.palette_outlined,
           title: 'Цвет темы',
-          subtitle: AppTheme.nameOf(store.settings.themeColor, hasDynamic: hasDynamic),
+          subtitle: AppTheme.nameOf(
+            store.settings.themeColor,
+            hasDynamic: hasDynamic,
+          ),
           trailing: Icon(
             Icons.expand_more_rounded,
             color: context.cs.onSurfaceVariant,
@@ -327,28 +331,27 @@ class ThemeQuickColors extends StatelessWidget {
 }
 
 /// Шторка выбора цвета: тема применяется сразу, шторка остаётся открытой, чтобы видеть результат.
-Future<void> showThemeColorSheet(
-  BuildContext context,
-) => showAdaptiveSheet<void>(
-  context,
-  (ctx) => SettingsDetailSheet(
-    child: SheetScaffold(
-      title: 'Цвет темы',
-      subtitle: 'Применяется сразу ко всему приложению',
-      leading: SettingsBadge(
-        icon: Icons.palette_outlined,
-        tone: Tone(ctx.cs.primaryContainer, ctx.cs.onPrimaryContainer),
+Future<void> showThemeColorSheet(BuildContext context) =>
+    showAdaptiveSheet<void>(
+      context,
+      (ctx) => SettingsDetailSheet(
+        child: SheetScaffold(
+          title: 'Цвет темы',
+          subtitle: 'Применяется сразу ко всему приложению',
+          leading: SettingsBadge(
+            icon: Icons.palette_outlined,
+            tone: Tone(ctx.cs.primaryContainer, ctx.cs.onPrimaryContainer),
+          ),
+          fill: true,
+          footer: FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(),
+            icon: const Icon(Icons.check_rounded),
+            label: const Text('Готово'),
+          ),
+          children: const [ThemeColorGrid()],
+        ),
       ),
-      fill: true,
-      footer: FilledButton.icon(
-        onPressed: () => Navigator.of(ctx).pop(),
-        icon: const Icon(Icons.check_rounded),
-        label: const Text('Готово'),
-      ),
-      children: const [ThemeColorGrid()],
-    ),
-  ),
-);
+    );
 
 /// Живой макет приложения: рисуется цветами текущей темы, поэтому на глазах перекрашивается при выборе.
 class ThemePreview extends StatelessWidget {
@@ -403,7 +406,7 @@ class ThemePreview extends StatelessWidget {
                     _PreviewLine(color: cs.surfaceContainerHigh),
                     const SizedBox(height: 8),
                     FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       widthFactor: .74,
                       child: _PreviewLine(color: cs.surfaceContainerHigh),
                     ),

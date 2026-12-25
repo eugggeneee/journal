@@ -11,6 +11,7 @@ import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
 import 'expressive.dart';
 import 'fab_scope.dart';
+import 'matte_chrome.dart';
 import 'shapes.dart';
 
 part 'page_layout.dart';
@@ -22,3 +23,85 @@ const Duration kQuickHold = Motion.quickHold;
 
 /// Запас снизу под плавающую кнопку, чтобы она не закрывала последние элементы списка.
 const double kFabClearance = 88;
+
+/// Opaque, rounded rows within the shared Material menu route. Menus retain
+/// their native actions, focus and selection; long labels may wrap freely.
+class JournalMenuRow extends StatelessWidget {
+  const JournalMenuRow({
+    super.key,
+    required this.label,
+    this.icon,
+    this.prominent = false,
+    this.selected = false,
+    this.reserveCheck = false,
+  });
+  final String label;
+  final IconData? icon;
+  final bool prominent, selected, reserveCheck;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = context.cs;
+    final accented = prominent || selected;
+    final ink = accented ? cs.onSecondaryContainer : cs.onSurface;
+    return Semantics(
+      selected: reserveCheck ? selected : null,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: accented ? cs.secondaryContainer : null,
+          borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
+        ),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const JournalInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                ExcludeSemantics(
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: accented
+                          ? cs.surfaceContainerHigh
+                          : cs.surfaceContainerHighest,
+                      shape: expressiveShape(JournalShape.softCookie),
+                    ),
+                    child: Icon(icon, size: 18, color: cs.onSurfaceVariant),
+                  ),
+                ),
+                const SizedBox(width: 9),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.tt.labelLarge?.copyWith(
+                    color: ink,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (reserveCheck) ...[
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: selected
+                      ? ExcludeSemantics(
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 20,
+                            color: ink,
+                          ),
+                        )
+                      : null,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

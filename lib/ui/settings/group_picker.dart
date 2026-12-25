@@ -95,7 +95,9 @@ class _GroupSheetState extends State<GroupSheet> {
       stateKey = 'loading';
       body = const Padding(
         padding: JournalInsets.symmetric(vertical: 56),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(
+          child: CircularProgressIndicator(semanticsLabel: 'Загрузка групп'),
+        ),
       );
     } else if (_offline) {
       stateKey = 'offline';

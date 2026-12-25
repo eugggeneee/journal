@@ -12,6 +12,7 @@ import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/components/widgets.dart';
+import '../kit/components/matte_chrome.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../settings/group_picker.dart';
 import 'day_actions.dart';
@@ -31,10 +32,16 @@ class DayView extends StatefulWidget {
     this.refresh = 0,
     required this.onJump,
     this.visible = true,
+    this.topChromeInset = 0,
+    this.onUnderlapChanged,
   });
   final DateTime date;
   final int refresh;
   final bool visible;
+
+  /// Высота закреплённой шапки, под которую проходит только лента пар.
+  final double topChromeInset;
+  final ValueChanged<bool>? onUnderlapChanged;
 
   /// Открыть другой день (например, ближайший учебный из карточки выходного).
   final ValueChanged<DateTime> onJump;
@@ -50,6 +57,44 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   bool _checking = false;
   int _checked = 0;
   late DateTime _sampled = journalNow();
+  final _dayScroll = ScrollController();
+  bool? _reportedUnderlap;
+  bool _underlapQueued = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _dayScroll.addListener(_queueUnderlapReport);
+  }
+
+  @override
+  void dispose() {
+    _dayScroll.dispose();
+    super.dispose();
+  }
+
+  void _queueUnderlapReport() {
+    if (_underlapQueued ||
+        !widget.visible ||
+        widget.onUnderlapChanged == null) {
+      return;
+    }
+    _underlapQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _underlapQueued = false;
+      if (!mounted || !widget.visible || widget.onUnderlapChanged == null) {
+        return;
+      }
+      final underlap =
+          widget.topChromeInset > 0 &&
+          _dayScroll.hasClients &&
+          _dayScroll.position.hasContentDimensions &&
+          _dayScroll.position.pixels > _dayScroll.position.minScrollExtent + .5;
+      if (_reportedUnderlap == underlap) return;
+      _reportedUnderlap = underlap;
+      widget.onUnderlapChanged!(underlap);
+    });
+  }
 
   @override
   bool get clockContentVisible => widget.visible;
@@ -81,6 +126,12 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   @override
   void didUpdateWidget(DayView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.visible != oldWidget.visible ||
+        widget.topChromeInset != oldWidget.topChromeInset ||
+        (widget.onUnderlapChanged == null) !=
+            (oldWidget.onUnderlapChanged == null)) {
+      _reportedUnderlap = null;
+    }
     if (widget.refresh != oldWidget.refresh) _load(force: true);
   }
 
@@ -120,12 +171,16 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     final store = StoreScope.of(context);
     final st = displayedScheduleDay(store, widget.date, _st);
     final schedule = st?.schedule;
+    _queueUnderlapReport();
     final content =
         st?.status == DayStatus.ok &&
             schedule != null &&
             schedule.slots.isNotEmpty
         ? _dayList(store, st!, schedule)
-        : _emptyDay(store, st);
+        : Padding(
+            padding: JournalInsets.only(top: widget.topChromeInset),
+            child: _emptyDay(store, st),
+          );
     return MotionScene(
       enabled: widget.visible,
       revision: (
@@ -144,7 +199,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             Positioned(
               left: 0,
               right: 0,
-              top: 0,
+              top: widget.topChromeInset,
               child: IgnorePointer(
                 child: LinearProgressIndicator(
                   semanticsLabel: 'Проверяем расписание',
@@ -174,7 +229,12 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             delegate: SliverChildListDelegate.fixed([
               KeyedSubtree(
                 key: ValueKey('day-${st?.status.name ?? 'loading'}'),
-                child: _statusPanel(context, store, st),
+                child: Padding(
+                  padding: JournalInsets.only(
+                    bottom: CoreChromeScope.bottomInsetOf(context),
+                  ),
+                  child: _statusPanel(context, store, st),
+                ),
               ),
             ]),
           ),
@@ -193,9 +253,16 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
 
     return RefreshIndicator(
       onRefresh: _refreshFromPull,
+      edgeOffset: widget.topChromeInset,
       child: ListView(
+        controller: _dayScroll,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const JournalInsets.fromLTRB(16, 8, 16, 24),
+        padding: JournalInsets.fromLTRB(
+          16,
+          8 + widget.topChromeInset,
+          16,
+          24 + CoreChromeScope.bottomInsetOf(context),
+        ),
         children: [
           MotionPart(
             role: MotionRole.title,

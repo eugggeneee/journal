@@ -6,7 +6,7 @@
 
 | Параметр | Значение | Источник |
 | --- | --- | --- |
-| Версия в рабочем дереве | `1.1.1-beta.22+98` | [pubspec.yaml](../../../pubspec.yaml) |
+| Версия в рабочем дереве | `1.1.1-beta.23+99` | [pubspec.yaml](../../../pubspec.yaml) |
 | Dart SDK | `>=3.13.0 <4.0.0` | [pubspec.yaml](../../../pubspec.yaml) |
 | Ограничение Flutter SDK | `>=3.47.0` | [pubspec.yaml](../../../pubspec.yaml) |
 | Закреплённая версия Flutter | `3.50.3` | [.fvmrc](../../../.fvmrc) |
@@ -112,6 +112,7 @@
 | [`TasksPage`](../../../lib/ui/tasks/tasks_page.dart) | Сценарий съёмки | `tasks` |
 | [`TeacherSchedulePage`](../../../lib/ui/schedule/teacher_schedule_page.dart) | Сценарий съёмки | `teacher-schedule` |
 | [`ThemePage`](../../../lib/ui/settings/theme_page.dart) | Сценарий съёмки | `appearance` |
+| [`TransparencyPage`](../../../lib/ui/settings/transparency_page.dart) | Сценарий съёмки | `transparency-soft` |
 | [`WeekView`](../../../lib/ui/schedule/week_view.dart) | Сценарий съёмки | `schedule-week` |
 | [`WidgetSettingsPage`](../../../lib/ui/settings/widget_settings.dart) | Исключён из этой съёмки | Не назначена |
 

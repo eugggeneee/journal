@@ -20,8 +20,8 @@ import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/components/feedback.dart';
+import '../kit/components/matte_chrome.dart';
 import '../kit/components/expressive.dart';
-import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/window_layout.dart';
@@ -162,83 +162,97 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     DateTime now, {
     bool hasLessonActions = false,
   }) {
-    return Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final calendarDate = _showZone
-                    ? '${longDate(now)}\nВремя пар — по Минску'
-                    : longDate(now);
-                final date =
-                    _latest(StoreScope.of(context))?.schedule?.previousSlots ==
-                        null
-                    ? calendarDate
-                    : '$calendarDate\nРасписание изменилось';
-                return FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    box.maxWidth < MediaQuery.textScalerOf(context).scale(140)
-                        ? date.replaceFirst(', ', ',\n')
-                        : date,
-                    style: context.tt.titleMedium?.copyWith(
-                      color: fg,
-                      fontWeight: JournalType.emphasis,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
+    final calendarDate = _showZone
+        ? '${longDate(now)}\nВремя пар — по Минску'
+        : longDate(now);
+    final date =
+        _latest(StoreScope.of(context))?.schedule?.previousSlots == null
+        ? calendarDate
+        : '$calendarDate\nРасписание изменилось';
+    final dateText = Semantics(
+      header: true,
+      child: Text(
+        date,
+        key: const ValueKey('home-header-date'),
+        style: context.tt.titleMedium?.copyWith(
+          color: fg,
+          fontWeight: JournalType.emphasis,
         ),
-        const SizedBox(width: 8),
-        TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: fg,
-            backgroundColor: fg.withValues(alpha: .09),
-            padding: const JournalInsets.symmetric(horizontal: 8),
-            minimumSize: const Size(48, 40),
-          ),
-          onPressed: () => openGroupPicker(context),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 84),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.groups_outlined, size: 16),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      StoreScope.of(context).settings.group,
-                      style: context.tt.labelLarge?.copyWith(color: fg),
-                    ),
-                  ),
+      ),
+    );
+    final group = TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: fg,
+        backgroundColor: fg.withValues(alpha: .09),
+        padding: const JournalInsets.symmetric(horizontal: 8),
+        minimumSize: const Size.square(JournalLayout.touchTarget),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      onPressed: () => openGroupPicker(context),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 84),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.groups_outlined, size: 16),
+            const SizedBox(width: 4),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  StoreScope.of(context).settings.group,
+                  style: context.tt.labelLarge?.copyWith(color: fg),
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
-        if (!hasLessonActions)
-          IconButton(
-            tooltip: 'Добавить отметку',
-            color: fg,
-            icon: const Icon(Icons.add_rounded),
-            onPressed: () => showGradeSheet(context),
+      ),
+    );
+    final controls = <Widget>[
+      group,
+      if (!hasLessonActions)
+        IconButton(
+          tooltip: 'Добавить отметку',
+          style: IconButton.styleFrom(
+            foregroundColor: fg,
+            minimumSize: const Size.square(JournalLayout.touchTarget),
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.padded,
           ),
-        const SizedBox(width: 4),
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            color: fg.withValues(alpha: .09),
-            shape: expressiveShape(JournalShape.sunny),
-          ),
-          child: SettingsButton(color: fg),
+          icon: const Icon(Icons.add_rounded),
+          onPressed: () => showGradeSheet(context),
         ),
-      ],
+      const SizedBox(width: 4),
+      // SettingsButton already supplies its own tonal surface.
+      SettingsButton(color: fg),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Keep the customary single-row header on normal phones. At large
+        // text scales the date must remain at the requested size; don't
+        // squeeze it behind the group and settings controls.
+        final minimumDateWidth = MediaQuery.textScalerOf(context).scale(142);
+        final controlWidth = hasLessonActions ? 160.0 : 208.0;
+        if (box.maxWidth < minimumDateWidth + controlWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              dateText,
+              const SizedBox(height: JournalLayout.space2),
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: controls),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: dateText),
+            const SizedBox(width: JournalLayout.space2),
+            ...controls,
+          ],
+        );
+      },
     );
   }
 
@@ -362,6 +376,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       child: LayoutBuilder(
         builder: (context, viewport) {
           final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          final visibleHeight =
+              (viewport.maxHeight - CoreChromeScope.bottomInsetOf(context))
+                  .clamp(0.0, double.infinity);
           final landscape = usesLandscapeLayout(context);
           final split =
               landscape &&
@@ -383,7 +400,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                   JournalLayout.inset,
                   split ? MediaQuery.paddingOf(context).top + 8 : 12,
                   JournalLayout.inset,
-                  24 + (landscape ? MediaQuery.paddingOf(context).bottom : 0),
+                  24 +
+                      (landscape ? MediaQuery.paddingOf(context).bottom : 0) +
+                      CoreChromeScope.bottomInsetOf(context),
                 ),
                 sliver: split || available.isEmpty
                     ? SliverList(delegate: SliverChildListDelegate(blocks))
@@ -391,9 +410,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                         // Короткий режим не поднимает уже проскролленную
                         // карточку дня и не сдвигает видимый переключатель.
                         child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: viewport.maxHeight,
-                          ),
+                          constraints: BoxConstraints(minHeight: visibleHeight),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -420,7 +437,11 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                     child: IgnorePointer(
                       child: AnimatedBuilder(
                         animation: _scroll,
-                        child: ColoredBox(color: bodyColor),
+                        child: MatteChrome(
+                          mode: CoreChromeScope.topModeOf(context),
+                          color: bodyColor,
+                          child: const SizedBox.expand(),
+                        ),
                         builder: (_, scrim) =>
                             _scroll.hasClients && _scroll.offset > 0
                             ? scrim!
@@ -456,7 +477,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                       child: ValueListenableBuilder<DateTime>(
                         valueListenable: _clock,
                         builder: (context, now, _) =>
-                            _hero(context, store, day, now, viewport.maxHeight),
+                            _hero(context, store, day, now, visibleHeight),
                       ),
                     ),
                   ),
@@ -926,7 +947,7 @@ class _LimitNote extends StatelessWidget {
               padding: const JournalInsets.only(bottom: 8),
               child: Material(
                 color: tone.bg,
-                borderRadius: BorderRadius.circular(100),
+                borderRadius: BorderRadius.circular(JournalLayout.tileRadius),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () {
@@ -934,7 +955,7 @@ class _LimitNote extends StatelessWidget {
                     onTab(3);
                   },
                   child: Padding(
-                    padding: const JournalInsets.fromLTRB(14, 12, 12, 12),
+                    padding: const JournalInsets.all(JournalLayout.space3),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

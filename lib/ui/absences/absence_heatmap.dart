@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -90,18 +92,25 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                     horizontal: 12,
                     vertical: 10,
                   ),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 4,
+                  child: Row(
                     children: [
-                      Text(
-                        e.key,
-                        style: ctx.tt.titleSmall?.copyWith(
-                          fontWeight: JournalType.emphasis,
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.book_outlined,
+                          color: ctx.cs.onSurfaceVariant,
+                          size: 22,
                         ),
                       ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          e.key,
+                          style: ctx.tt.titleSmall?.copyWith(
+                            fontWeight: JournalType.emphasis,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Pill(hoursText(e.value), tone: neutralTone(ctx)),
                     ],
                   ),
@@ -188,23 +197,24 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                         width: 1.5,
                       )
                     : BorderSide.none;
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      height: dateExtent,
-                      child: Center(
-                        child: AnimatedContainer(
-                          width: size,
-                          height: size,
-                          duration: context.motion(Motion.short),
-                          curve: Motion.effects,
-                          decoration: ShapeDecoration(
-                            color: recorded ? fill(k) : null,
-                            shape: shape(k, size, side),
-                          ),
-                          padding: const JournalInsets.symmetric(horizontal: 2),
-                          alignment: Alignment.center,
+                return Center(
+                  child: AnimatedContainer(
+                    width: math.max(0.0, math.min(box.maxWidth - 2, size + 5)),
+                    height: recorded ? extent - 4 : size,
+                    duration: context.motion(Motion.short),
+                    curve: Motion.effects,
+                    decoration: ShapeDecoration(
+                      color: recorded ? fill(k) : null,
+                      shape: shape(k, size, side),
+                    ),
+                    padding: const JournalInsets.symmetric(
+                      horizontal: 2,
+                      vertical: 2,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
@@ -221,28 +231,24 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    SizedBox(
-                      height: hoursExtent,
-                      child: recorded
-                          ? FittedBox(
+                        if (recorded)
+                          Flexible(
+                            child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
                                 '$hours ч',
-                                maxLines: 1,
-                                softWrap: false,
                                 style: hoursStyle?.copyWith(
-                                  color: cs.onSurfaceVariant,
+                                  color: absence.fg,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],
                                 ),
                               ),
-                            )
-                          : null,
+                            ),
+                          ),
+                      ],
                     ),
-                  ],
+                  ),
                 );
               },
             ),
@@ -267,72 +273,82 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
       index: 0,
       count: 1,
       child: Padding(
-        padding: const JournalInsets.fromLTRB(8, 8, 8, 12),
+        padding: const JournalInsets.fromLTRB(10, 10, 10, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                IconButton.filledTonal(
-                  tooltip: 'Предыдущий месяц',
-                  icon: const Icon(Icons.chevron_left_rounded),
-                  onPressed: () => _shift(-1),
-                ),
-                Expanded(
-                  child: Semantics(
-                    button: !_isCurrent,
-                    value: summary,
-                    onTap: _isCurrent ? null : _toCurrent,
-                    label: _isCurrent
-                        ? monthYear(_month)
-                        : '${monthYear(_month)}. Вернуться к текущему месяцу',
-                    excludeSemantics: true,
-                    child: InkWell(
+            Container(
+              padding: const JournalInsets.symmetric(
+                horizontal: 4,
+                vertical: 5,
+              ),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainer,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Row(
+                children: [
+                  IconButton.filledTonal(
+                    tooltip: 'Предыдущий месяц',
+                    icon: const Icon(Icons.chevron_left_rounded),
+                    onPressed: () => _shift(-1),
+                  ),
+                  Expanded(
+                    child: Semantics(
+                      button: !_isCurrent,
+                      value: summary,
                       onTap: _isCurrent ? null : _toCurrent,
-                      excludeFromSemantics: true,
-                      borderRadius: BorderRadius.circular(
-                        JournalLayout.tileRadius,
-                      ),
-                      child: Container(
-                        constraints: const BoxConstraints(
-                          minHeight: JournalLayout.touchTarget,
+                      label: _isCurrent
+                          ? monthYear(_month)
+                          : '${monthYear(_month)}. Вернуться к текущему месяцу',
+                      excludeSemantics: true,
+                      child: InkWell(
+                        onTap: _isCurrent ? null : _toCurrent,
+                        excludeFromSemantics: true,
+                        borderRadius: BorderRadius.circular(
+                          JournalLayout.tileRadius,
                         ),
-                        alignment: Alignment.center,
-                        padding: const JournalInsets.symmetric(vertical: 4),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Swap(
-                              alignment: Alignment.center,
-                              child: Text(
-                                monthYear(_month),
-                                key: ValueKey((_month.year, _month.month)),
-                                textAlign: TextAlign.center,
-                                style: tt.titleMedium?.copyWith(
-                                  fontWeight: JournalType.heading,
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minHeight: JournalLayout.touchTarget,
+                          ),
+                          alignment: Alignment.center,
+                          padding: const JournalInsets.symmetric(vertical: 4),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Swap(
+                                alignment: Alignment.center,
+                                child: Text(
+                                  monthYear(_month),
+                                  key: ValueKey((_month.year, _month.month)),
+                                  textAlign: TextAlign.center,
+                                  style: tt.titleMedium?.copyWith(
+                                    fontWeight: JournalType.heading,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              summary,
-                              textAlign: TextAlign.center,
-                              style: tt.bodySmall?.copyWith(
-                                color: cs.onSurfaceVariant,
+                              const SizedBox(height: 2),
+                              Text(
+                                summary,
+                                textAlign: TextAlign.center,
+                                style: tt.bodySmall?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Следующий месяц',
-                  icon: const Icon(Icons.chevron_right_rounded),
-                  onPressed: _isCurrent ? null : () => _shift(1),
-                ),
-              ],
+                  IconButton.filledTonal(
+                    tooltip: 'Следующий месяц',
+                    icon: const Icon(Icons.chevron_right_rounded),
+                    onPressed: _isCurrent ? null : () => _shift(1),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             const CalendarWeekdays(),

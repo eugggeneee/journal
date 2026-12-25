@@ -421,11 +421,27 @@ void main() {
       await tester.pump();
       expect(_shownTab(2), findsOneWidget);
       expect(_shownTab(0), findsNothing);
+      final title = find.descendant(
+        of: _shownTab(2),
+        matching: find.text('Отметки'),
+      );
+      expect(title, findsOneWidget);
+      final arrived = tester.getRect(title);
+      // Focus transfer can enqueue one deferred LayoutBuilder rebuild in the
+      // now-active tab. No clock time advances, and neither the page nor its
+      // title may shift while that layout-only callback is drained.
+      await tester.pump();
+      expect(_shownTab(2), findsOneWidget);
+      expect(_shownTab(0), findsNothing);
+      expect(tester.getRect(title), arrived);
       expect(tester.hasRunningAnimations, isFalse);
       tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
       await tester.pump();
       expect(_shownTab(2), findsOneWidget);
       expect(_shownTab(0), findsNothing);
+      expect(tester.getRect(title), arrived);
+      await tester.pump();
+      expect(tester.getRect(title), arrived);
       expect(tester.hasRunningAnimations, isFalse);
     },
   );

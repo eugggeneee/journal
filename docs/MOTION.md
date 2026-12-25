@@ -44,3 +44,7 @@
 - [Material 3 Motion](https://m3.material.io/styles/motion/overview/how-it-works) и [MotionScheme](https://developer.android.com/reference/kotlin/androidx/compose/material3/MotionScheme.html): выразительность остаётся в геометрии, а прозрачность и цвет меняются без перелёта.
 - [Apple HIG: Motion](https://developer.apple.com/design/human-interface-guidelines/motion) и [Android Predictive Back](https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture): интерактивный жест можно отменить, нажатие не ждёт окончания декора, декоративное движение отключается по желанию и по системному сигналу.
 - [Flutter: Performance best practices](https://docs.flutter.dev/perf/best-practices) и [DevTools Performance](https://docs.flutter.dev/tools/devtools/performance): две соседние непрозрачные области только во время перелистывания и одна в покое, заранее собранные дети, без синхронного разбора данных внутри эффекта. Для аппаратной оценки записывать profile-трассу холодного и повторного прогона и отдельно смотреть UI/raster p90 и p99.
+
+## Отсчёт в beta.23
+
+Обновлена только анимация изменения цифр отсчёта. Неподвижные цифры, подписи и фирменный шрифт сохраняются; переход не имеет видимой рамки, изменение направления и системное ограничение движения проверяются отдельно. Физика остальных существующих компонентов и переходов не меняется относительно beta.22.

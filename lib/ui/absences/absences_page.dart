@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -132,10 +134,10 @@ class _AbsencesPageState extends State<AbsencesPage>
               LayoutBuilder(
                 builder: (context, bounds) {
                   final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-                  final summary = JournalGroup(
+                  final summary = Column(
                     key: const ValueKey('absence-summary-group'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       LimitCounters(
                         monthHours: monthHours,
                         semesterHours: semesterHours,
@@ -143,12 +145,12 @@ class _AbsencesPageState extends State<AbsencesPage>
                         onSemesterTap: () =>
                             _openSemester(context, semester, semesterHours),
                       ),
+                      const SizedBox(height: JournalLayout.groupGap),
                       LimitBanners(
                         monthHours: monthHours,
                         semesterHours: semesterHours,
                         semester: semester,
                       ),
-                      ]),
                       AbsencesHero(stats: stats),
                     ],
                   );
@@ -173,7 +175,11 @@ class _AbsencesPageState extends State<AbsencesPage>
                   }
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [summary, const SizedBox(height: 8), heatMap],
+                    children: [
+                      summary,
+                      const SizedBox(height: JournalLayout.groupSeparation),
+                      heatMap,
+                    ],
                   );
                 },
               ),
@@ -193,25 +199,67 @@ class _AbsencesPageState extends State<AbsencesPage>
   ) {
     final rows = records.journal(_filter);
     return [
-      SliverFilterRow(
-        label: const [
-          'Все пропуски',
-          'Без уважительной',
-          'По уважительной',
-        ][_filter],
-        active: _filter != 0,
-        onClear: () => setState(() => _filter = 0),
-        onTap: () => showSelectSheet<int>(
-          context,
-          title: 'Показать пропуски',
-          value: _filter,
-          options: const [
-            MenuOption(0, 'Все пропуски', icon: Icons.apps_rounded),
-            MenuOption(1, 'Без уважительной', icon: Icons.event_busy_rounded),
-            MenuOption(2, 'По уважительной', icon: Icons.verified_rounded),
-          ],
-          onSelected: (v) => setState(() => _filter = v),
-        ),
+      Inset(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(64, 48),
+                    padding: const JournalInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                  ),
+                  onPressed: () => showSelectSheet<int>(
+                    context,
+                    title: 'Показать пропуски',
+                    value: _filter,
+                    options: const [
+                      MenuOption(0, 'Все пропуски', icon: Icons.apps_rounded),
+                      MenuOption(
+                        1,
+                        'Без уважительной',
+                        icon: Icons.event_busy_rounded,
+                      ),
+                      MenuOption(
+                        2,
+                        'По уважительной',
+                        icon: Icons.verified_rounded,
+                      ),
+                    ],
+                    onSelected: (v) => setState(() => _filter = v),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.filter_list_rounded),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          const [
+                            'Все пропуски',
+                            'Без уважительной',
+                            'По уважительной',
+                          ][_filter],
+                        ),
+                      ),
+                      const Icon(Icons.expand_more_rounded),
+                    ],
+                  ),
+                ),
+              ),
+              if (_filter != 0) ...[
+                const SizedBox(width: 4),
+                IconButton.filledTonal(
+                  tooltip: 'Сбросить фильтр',
+                  onPressed: () => setState(() => _filter = 0),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
       if (rows.entries.isEmpty)
         const FadeInSlivers(
@@ -222,15 +270,14 @@ class _AbsencesPageState extends State<AbsencesPage>
         RecordSliver<Absence>(
           top: 16,
           rows: rows,
-          itemBuilder: (_, i, absence, key) => Reveal(
-            key: key,
-            animate: _fresh.isFresh(absence.id),
-            child: _AbsenceTile(
-              absence: absence,
-              store: store,
-              index: i,
-              count: rows.entries.length,
-            ),
+          itemBuilder: (context, i, absence, key) => _absenceTile(
+            context,
+            absence,
+            store,
+            i,
+            rows.entries.length,
+            key,
+            _fresh.isFresh(absence.id),
           ),
         ),
     ];
@@ -249,18 +296,17 @@ class _AbsencesPageState extends State<AbsencesPage>
           trailing: subjectsText(rows.entries.length),
           top: 4,
         ),
-        itemBuilder: (_, i, entry, key) => Reveal(
+        itemBuilder: (context, i, entry, key) => _subjectCard(
+          context,
+          name: entry.key.isEmpty ? 'Без предмета' : entry.key,
+          hours: entry.value,
+          records: stats.bySubjectCount[entry.key] ?? 0,
+          last: stats.lastBySubject[entry.key],
+          share: entry.value / maxV,
+          index: i,
+          count: rows.entries.length,
           key: key,
-          animate: _freshSubjects.isFresh(entry.key),
-          child: _SubjectCard(
-            name: entry.key.isEmpty ? 'Без предмета' : entry.key,
-            hours: entry.value,
-            records: stats.bySubjectCount[entry.key] ?? 0,
-            last: stats.lastBySubject[entry.key],
-            share: entry.value / maxV,
-            index: i,
-            count: rows.entries.length,
-          ),
+          fresh: _freshSubjects.isFresh(entry.key),
         ),
       ),
     ];
@@ -308,46 +354,83 @@ class _AbsenceRecords {
   );
 }
 
-/// Карточка предмета в обзоре пропусков: устроена так же, как карточка предмета в отметках.
-class _SubjectCard extends StatelessWidget {
-  const _SubjectCard({
-    required this.name,
-    required this.hours,
-    required this.records,
-    required this.last,
-    required this.share,
-    required this.index,
-    required this.count,
-  });
-  final String name;
-  final int hours;
-  final int records;
-  final DateTime? last;
-  final double share;
-  final int index;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final date = last;
-    return OverviewCard(
-      index: index,
-      count: count,
-      title: name,
-      subtitle: date == null
-          ? absencesText(records)
-          : '${absencesText(records)} · последний ${shortDate(date)}',
-      bottom: _AnimatedBar(value: share, color: context.cs.onSurfaceVariant),
-      trailing: ValuePill(
-        tone: neutralTone(context),
-        child: AnimatedNumber(
-          value: hours.toDouble(),
-          format: (v) => '${v.round()} ч',
-        ),
+/// Карточка предмета в соединённой ленивой группе без второй подложки.
+Widget _subjectCard(
+  BuildContext context, {
+  required String name,
+  required int hours,
+  required int records,
+  required DateTime? last,
+  required double share,
+  required int index,
+  required int count,
+  required Key key,
+  required bool fresh,
+}) => SegmentCard(
+  key: key,
+  index: index,
+  count: count,
+  appear: false,
+  child: Reveal(
+    animate: fresh,
+    child: Padding(
+      padding: const JournalInsets.fromLTRB(16, 12, 12, 12),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          final info = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name,
+                style: context.tt.titleMedium?.copyWith(
+                  fontWeight: JournalType.emphasis,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                last == null
+                    ? absencesText(records)
+                    : '${absencesText(records)} · последний ${shortDate(last)}',
+                style: context.tt.bodySmall?.copyWith(
+                  color: context.cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 9),
+              _AnimatedBar(value: share, color: context.cs.primary),
+            ],
+          );
+          final total = ValuePill(
+            key: ValueKey('absence-subject-total-$name'),
+            tone: neutralTone(context),
+            child: AnimatedNumber(
+              value: hours.toDouble(),
+              format: (v) => '${v.round()} ч',
+            ),
+          );
+          // Use the same typography-aware breakpoint as the grades subject
+          // card. At 200% a value must not squeeze a subject into letters.
+          return box.maxWidth / scale < 250
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    info,
+                    const SizedBox(height: JournalLayout.itemGap),
+                    total,
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: JournalLayout.titleGap),
+                    total,
+                  ],
+                );
+        },
       ),
-    );
-  }
-}
+    ),
+  ),
+);
 
 /// Итоговая карточка пропусков: всего часов и доля уважительных. Цвета — из палитры Material Design.
 class AbsencesHero extends StatelessWidget {
@@ -364,53 +447,72 @@ class AbsencesHero extends StatelessWidget {
     final pairs = '≈ ${pairsText(pairsValue)}';
     final unexColor = absenceAccent(context, excused: false);
     final exColor = absenceAccent(context, excused: true);
-    return HeroCard(
-      tone: tone,
-      expressive: false,
-      padding: const JournalInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'По причинам',
-            style: context.tt.titleMedium?.copyWith(
-              color: fg,
-              fontWeight: JournalType.emphasis,
+    return SegmentCard(
+      index: 0,
+      count: 1,
+      color: tone.bg,
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(8),
+        bottom: Radius.circular(28),
+      ),
+      child: Padding(
+        padding: const JournalInsets.fromLTRB(20, 16, 20, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'По причинам',
+              style: context.tt.titleLarge?.copyWith(
+                color: fg,
+                fontWeight: JournalType.emphasis,
+              ),
             ),
-          ),
-          Text(
-            '${hoursText(stats.totalHours)} за всё время · $pairs',
-            style: context.tt.bodyMedium?.copyWith(color: fg),
-          ),
-          const SizedBox(height: 8),
-          _SplitBar(
-            unexcused: unex,
-            excused: ex,
-            unexColor: unexColor,
-            exColor: exColor,
-            gapColor: tone.bg,
-            emptyColor: fg.withValues(alpha: 0.2),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 16,
-            runSpacing: 4,
-            children: [
-              _Legend(
-                color: unexColor,
-                label: 'Без уважительной',
-                hours: unex,
-                fg: fg,
-              ),
-              _Legend(
-                color: exColor,
-                label: 'По уважительной',
-                hours: ex,
-                fg: fg,
-              ),
-            ],
-          ),
-        ],
+            const SizedBox(height: 3),
+            Text(
+              '${hoursText(stats.totalHours)} за всё время · $pairs',
+              style: context.tt.bodyMedium?.copyWith(color: fg),
+            ),
+            const SizedBox(height: 12),
+            _SplitBar(
+              unexcused: unex,
+              excused: ex,
+              unexColor: unexColor,
+              exColor: exColor,
+              gapColor: tone.bg,
+              emptyColor: fg.withValues(alpha: .20),
+            ),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, box) {
+                final un = _ReasonTile(
+                  label: 'Без уважительной',
+                  hours: unex,
+                  tone: absenceTone(context, excused: false),
+                );
+                final exc = _ReasonTile(
+                  label: 'По уважительной',
+                  hours: ex,
+                  tone: absenceTone(context, excused: true),
+                );
+                if (box.maxWidth /
+                        (MediaQuery.textScalerOf(context).scale(16) / 16) <
+                    255)
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [un, const SizedBox(height: 4), exc],
+                  );
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: un),
+                    const SizedBox(width: 4),
+                    Expanded(child: exc),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -448,31 +550,41 @@ class _SplitBar extends StatelessWidget {
               duration: context.motion(Motion.long),
               curve: Motion.standard,
               builder: (context, v, _) {
-                final inner = v > 0.001 && v < 0.999;
+                final filled = total == 0 ? 0.0 : box.maxWidth * v.clamp(0, 1);
+                final gap = math.min(
+                  3.0,
+                  math.min(filled, box.maxWidth - filled),
+                );
                 return Stack(
+                  key: const ValueKey('absence-split-contour'),
                   children: [
                     Positioned.fill(
                       child: ColoredBox(
-                        color: total == 0 ? emptyColor : exColor,
+                        color: total == 0 ? emptyColor : gapColor,
                       ),
                     ),
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: box.maxWidth * v,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
+                    if (total > 0) ...[
+                      PositionedDirectional(
+                        start: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: filled - gap,
+                        child: ColoredBox(
+                          key: const ValueKey('absence-split-unexcused'),
                           color: unexColor,
-                          border: Border(
-                            right: BorderSide(
-                              color: gapColor,
-                              width: inner ? 3 : 0,
-                            ),
-                          ),
                         ),
                       ),
-                    ),
+                      PositionedDirectional(
+                        start: filled,
+                        top: 0,
+                        bottom: 0,
+                        width: box.maxWidth - filled,
+                        child: ColoredBox(
+                          key: const ValueKey('absence-split-excused'),
+                          color: exColor,
+                        ),
+                      ),
+                    ],
                   ],
                 );
               },
@@ -499,95 +611,105 @@ class _AnimatedBar extends StatelessWidget {
   );
 }
 
-class _Legend extends StatelessWidget {
-  const _Legend({
-    required this.color,
+class _ReasonTile extends StatelessWidget {
+  const _ReasonTile({
     required this.label,
     required this.hours,
-    required this.fg,
+    required this.tone,
   });
-  final Color color;
   final String label;
   final int hours;
-  final Color fg;
-
+  final Tone tone;
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      ),
-      const SizedBox(width: 6),
-      Flexible(
-        child: Text(
-          '$hours ч · $label',
-          style: context.tt.labelMedium?.copyWith(color: fg),
+  Widget build(BuildContext context) => Container(
+    padding: const JournalInsets.all(11),
+    decoration: BoxDecoration(
+      color: tone.bg,
+      borderRadius: BorderRadius.circular(18),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '$hours ч',
+          style: context.tt.headlineSmall?.copyWith(
+            color: tone.fg,
+            fontWeight: JournalType.heading,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
-      ),
-    ],
+        const SizedBox(height: 2),
+        Text(label, style: context.tt.labelMedium?.copyWith(color: tone.fg)),
+      ],
+    ),
   );
 }
 
-class _AbsenceTile extends StatelessWidget {
-  const _AbsenceTile({
-    required this.absence,
-    required this.store,
-    required this.index,
-    required this.count,
-  });
-  final Absence absence;
-  final AppStore store;
-  final int index;
-  final int count;
+Widget _absenceTile(
+  BuildContext context,
+  Absence a,
+  AppStore store,
+  int index,
+  int count,
+  Key key,
+  bool fresh,
+) {
+  final tone = absenceTone(context, excused: a.excused);
+  final cs = context.cs;
+  final details = [
+    if (a.lesson > 0) '${a.lesson}-я пара',
+    if (a.note.isNotEmpty) a.note,
+  ].join(' · ');
+  final status = a.excused ? 'По уважительной' : 'Без уважительной';
+  final accent = absenceAccent(context, excused: a.excused);
+  double contrast(Color background) {
+    final a = accent.computeLuminance() + .05;
+    final b = background.computeLuminance() + .05;
+    return math.max(a, b) / math.min(a, b);
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final a = absence;
-    final tone = absenceTone(context, excused: a.excused);
-    final cs = context.cs;
-    final description = [
-      a.subject.isEmpty ? 'Без предмета' : a.subject,
-      if (a.lesson > 0) '${a.lesson}-я пара',
-      if (a.note.isNotEmpty) a.note,
-    ].join(' · ');
-    final status = a.excused ? 'По уважительной' : 'Без уважительной';
-    return SegmentCard(
-      index: index,
-      count: count,
-      dismissKey: ValueKey('a-${a.id}'),
-      swipeRightIcon: a.excused
-          ? Icons.event_busy_rounded
-          : Icons.verified_rounded,
-      onSwipeRight: () {
-        final m = ScaffoldMessenger.of(context);
-        final before = store.snapshotDay(a.date);
-        store.saveAbsence(a.copyWith(excused: !a.excused));
-        Haptics.selection();
-        showUndo(
-          m,
-          a.excused
-              ? 'Отмечено как неуважительная'
-              : 'Отмечено как уважительная',
-          () => store.restoreDay(a.date, before),
-        );
-      },
-      onDelete: () {
-        final m = ScaffoldMessenger.of(context);
-        final before = store.snapshotDay(a.date);
-        store.deleteAbsence(a.id);
-        Haptics.medium();
-        showUndo(m, 'Пропуск удалён', () => store.restoreDay(a.date, before));
-      },
-      onTap: () => showAbsenceSheet(context, edit: a),
+  final statusInk =
+      contrast(journalGroupRow(cs)) >= 4.5 &&
+          contrast(cs.surfaceContainerLow) >= 4.5
+      ? accent
+      : cs.onSurfaceVariant;
+  return SegmentCard(
+    key: key,
+    index: index,
+    count: count,
+    appear: false,
+    dismissKey: ValueKey('a-${a.id}'),
+    swipeRightIcon: a.excused
+        ? Icons.event_busy_rounded
+        : Icons.verified_rounded,
+    onSwipeRight: () {
+      final m = ScaffoldMessenger.of(context);
+      final before = store.snapshotDay(a.date);
+      store.saveAbsence(a.copyWith(excused: !a.excused));
+      Haptics.selection();
+      showUndo(
+        m,
+        a.excused ? 'Отмечено как неуважительная' : 'Отмечено как уважительная',
+        () => store.restoreDay(a.date, before),
+      );
+    },
+    onDelete: () {
+      final m = ScaffoldMessenger.of(context);
+      final before = store.snapshotDay(a.date);
+      store.deleteAbsence(a.id);
+      Haptics.medium();
+      showUndo(m, 'Пропуск удалён', () => store.restoreDay(a.date, before));
+    },
+    onTap: () => showAbsenceSheet(context, edit: a),
+    child: Reveal(
+      animate: fresh,
       child: Padding(
-        padding: const JournalInsets.symmetric(vertical: 12, horizontal: 16),
+        padding: const JournalInsets.symmetric(vertical: 12, horizontal: 14),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             CookieIcon(
-              size: 52,
+              size: 48,
               bg: tone.bg,
               glyph: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -597,24 +719,37 @@ class _AbsenceTile extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(longDate(a.date), style: context.tt.titleLarge),
                   Text(
-                    description,
-                    style: context.tt.bodyMedium?.copyWith(
+                    longDate(a.date),
+                    style: context.tt.labelMedium?.copyWith(
                       color: cs.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
+                  Text(
+                    a.subject.isEmpty ? 'Без предмета' : a.subject,
+                    style: context.tt.titleMedium?.copyWith(
+                      fontWeight: JournalType.heading,
+                    ),
+                  ),
+                  if (details.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      details,
+                      style: context.tt.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
                   Text(
                     status,
-                    style: context.tt.labelMedium?.copyWith(
-                      color: absenceAccent(context, excused: a.excused),
-                    ),
+                    style: context.tt.labelMedium?.copyWith(color: statusInk),
                   ),
                 ],
               ),
@@ -622,8 +757,8 @@ class _AbsenceTile extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Подробности семестра: период, часы и переход к настройкам (там же кнопка «Завершить 1-й семестр»).
@@ -683,23 +818,26 @@ class _SemesterSheet extends StatelessWidget {
       leading: IconBox(icon: Icons.school_rounded, size: 52),
       footer: compact ? null : settings,
       children: [
-        JournalGroup(key: const ValueKey('semester-details-group'), children: [
-        _row(context, Icons.event_rounded, 'Период', period),
-        _row(
-          context,
-          Icons.event_busy_rounded,
-          'Без уважительной причины',
-          '${hoursText(hours)} из $kSemesterLimit',
+        JournalGroup(
+          key: const ValueKey('semester-details-group'),
+          children: [
+            _row(context, Icons.event_rounded, 'Период', period),
+            _row(
+              context,
+              Icons.event_busy_rounded,
+              'Без уважительной причины',
+              '${hoursText(hours)} из $kSemesterLimit',
+            ),
+            _row(
+              context,
+              Icons.hourglass_bottom_rounded,
+              'Осталось до лимита',
+              left > 0
+                  ? hoursText(left)
+                  : 'лимит ${left == 0 ? 'достигнут' : 'превышен'}',
+            ),
+          ],
         ),
-        _row(
-          context,
-          Icons.hourglass_bottom_rounded,
-          'Осталось до лимита',
-          left > 0
-              ? hoursText(left)
-              : 'лимит ${left == 0 ? 'достигнут' : 'превышен'}',
-        ),
-        ]),
         Padding(
           padding: const JournalInsets.fromLTRB(4, 8, 4, 0),
           child: Text(

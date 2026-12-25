@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
@@ -10,6 +12,7 @@ import '../app/scope.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/shapes.dart';
+import '../kit/components/matte_chrome.dart';
 import '../kit/components/widgets.dart' show segmentRadius;
 import '../kit/foundation/journal_theme.dart';
 import 'day_presentation.dart';
@@ -73,7 +76,9 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
           !frame.hasSize)
         return;
       final y = header.localToGlobal(Offset.zero, ancestor: frame).dy;
-      if (y < 0 || y + header.size.height > frame.size.height) {
+      final visibleHeight =
+          frame.size.height - CoreChromeScope.bottomInsetOf(context);
+      if (y < 0 || y + header.size.height > visibleHeight) {
         _scroll.position.ensureVisible(
           header,
           alignment: .06,
@@ -264,7 +269,11 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                     16,
                     0,
                     16,
-                    20 + MediaQuery.paddingOf(context).bottom,
+                    20 +
+                        math.max(
+                          MediaQuery.paddingOf(context).bottom,
+                          CoreChromeScope.bottomInsetOf(context),
+                        ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
