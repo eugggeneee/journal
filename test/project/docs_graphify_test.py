@@ -34,6 +34,43 @@ def fixture(root):
 
 
 class DocsGraphifyTests(unittest.TestCase):
+    def test_graphify_entity_ids_do_not_depend_on_the_extraction_root(self):
+        a_root, b_root = 'tmp_journal_graph_abcd', 'workspace_long_path_journal_graph_efgh'
+        unchanged = 'x' + a_root + '_other'  # not a complete root component
+
+        def fixture_ids(root):
+            leading = root + '_lib_library_method'
+            nested = 'lib_part_dart_' + root + '_lib_library_getter'
+            nodes = {key: {'id': key, 'label': label, 'source_file': 'lib/part.dart'}
+                     for key, label in ((leading, 'method'), (nested, 'getter'), (unchanged, 'other'))}
+            edges = {(leading, nested, 'defines'), (nested, leading, 'calls')}
+            return nodes, edges
+
+        a, a_edges = fixture_ids(a_root)
+        b, b_edges = fixture_ids(b_root)
+        ca, ea = project_graph.canonicalize_entity_ids(a, a_edges, a_root)
+        cb, eb = project_graph.canonicalize_entity_ids(b, b_edges, b_root)
+        self.assertEqual(len(ca), len(a))
+        self.assertEqual(len(ea), len(a_edges))
+        self.assertEqual(ca[unchanged], a[unchanged])
+        self.assertEqual(ca, cb)
+        self.assertEqual(ea, eb)
+        method = 'journal_source_lib_library_method'
+        getter = 'lib_part_dart_journal_source_lib_library_getter'
+        self.assertEqual(set(ca), {method, getter, unchanged})
+        self.assertEqual(ea, {(method, getter, 'defines'), (getter, method, 'calls')})
+        self.assertEqual(a[a_root + '_lib_library_method']['id'], a_root + '_lib_library_method')
+
+    def test_graphify_root_canonicalization_fails_closed_on_id_collision(self):
+        root = 'tmp_journal_graph_abcd'
+        for ids in ((root + '_method', 'journal_source_method'), ('file:lib/main.dart',)):
+            with self.subTest(ids=ids):
+                nodes = {key: {'id': key} for key in ids}
+                with self.assertRaisesRegex(ValueError, 'collide'):
+                    project_graph.canonicalize_entity_ids(nodes, set(), root)
+        with self.assertRaisesRegex(ValueError, 'Empty'):
+            project_graph.canonicalize_entity_ids({}, set(), '')
+
     def test_equivalent_tree_keeps_every_real_node_and_link_and_both_revisions(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

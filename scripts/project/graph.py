@@ -44,9 +44,25 @@ def validate(data, files):
     assert not re.search(rb'(?i)([A-Z]:[/\\\\](?:Users|Windows)|/home/runner/|/private/var/|/tmp/journal-graph-)',encode(data))
 
 
+def canonicalize_entity_ids(nodes, edges, root_id):
+    # Graphify's Dart part-of extractor can embed the resolved temporary root
+    # in both a leading and an interior entity-ID component. Replace only the
+    # normalized root used for this extraction, retaining its stable namespace.
+    if not root_id:
+        raise ValueError('Empty Graphify extraction root ID')
+    pattern = re.compile(r'(^|_)' + re.escape(root_id) + r'(?=_|$)')
+    ids = {old: pattern.sub(r'\1journal_source', old) for old in nodes}
+    if len(set(ids.values())) != len(ids) or any(new.startswith('file:') for new in ids.values()):
+        raise ValueError('Canonical Graphify entity IDs collide')
+    return ({new: dict(nodes[old], id=new) for old, new in ids.items()},
+            {(ids[source], ids[target], relation) for source, target, relation in edges})
+
+
 def generate(ref, files):
+    # Import lazily so snapshot verification does not require the generator.
+    from graphify.ids import normalize_id
     with tempfile.TemporaryDirectory(prefix='journal-graph-') as temp:
-        work = Path(temp)
+        work = Path(temp).resolve()
         with tarfile.open(fileobj=io.BytesIO(git('archive','--format=tar',ref))) as archive:
             archive.extractall(work, members=[m for m in archive if m.isfile() and m.name in files],filter='data')
         subprocess.run(['graphify','update','.','--no-cluster'],cwd=work,env={**os.environ,'PYTHONUTF8':'1'},check=True)
@@ -68,6 +84,7 @@ def generate(ref, files):
             raise ValueError('Graphify не извлёк ни одного узла')
         edges = {(e['source'],e['target'],e.get('relation','related')) for e in raw.get('links',raw.get('edges',[]))
                  if e['source'] in nodes and e['target'] in nodes}
+        nodes, edges = canonicalize_entity_ids(nodes, edges, normalize_id(work.as_posix()))
         for node in nodes.values():
             edges.add(('file:'+node['source_file'],node['id'],'contains'))
         for path in files:

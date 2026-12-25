@@ -15,10 +15,11 @@ on:
       - 'test/project/JournalWidgetDraftProbe.java'
       - '.github/workflows/widget-probes.yml'
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: widget-v2-proof-${{ github.ref }}
+  group: widget-v2-proof-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   apple:
@@ -171,10 +172,18 @@ jobs:
           profile: ${{ matrix.device }}
           disable-animations: true
           script: bash scripts/acceptance/android.sh
-      - run: python3 scripts/acceptance/verify.py "$JOURNAL_PROBE_DEVICE"
-      - if: always()
+      - name: Verify every Android matrix image and record exact source
+        run: python3 scripts/acceptance/verify.py "$JOURNAL_PROBE_DEVICE"
+      - name: Preserve full verified Android matrix
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
           name: widget-v2-android-${{ matrix.device }}-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+      - name: Preserve incomplete Android matrices for diagnosis
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-v2-android-partial-${{ matrix.device }}-${{ github.run_id }}
           path: evidence/
           if-no-files-found: warn
