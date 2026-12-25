@@ -130,6 +130,7 @@
 | Граф проекта | [`graph.yml`](../../../.github/workflows/graph.yml) |
 | Native icons | [`native-icons.yml`](../../../.github/workflows/native-icons.yml) |
 | Полная галерея Journal | [`palette-galleries.yml`](../../../.github/workflows/palette-galleries.yml) |
+| Атлас Penpot beta.23 | [`penpot-beta23.yml`](../../../.github/workflows/penpot-beta23.yml) |
 | Версии в README | [`readme-badges.yml`](../../../.github/workflows/readme-badges.yml) |
 | Release | [`release.yml`](../../../.github/workflows/release.yml) |
 | Пак экранов приложения Journal | [`screenshots.yml`](../../../.github/workflows/screenshots.yml) |
