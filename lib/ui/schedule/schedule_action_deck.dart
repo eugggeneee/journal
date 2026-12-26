@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 
 import '../kit/animation/motion.dart';
+import '../kit/animation/reveal.dart';
 import '../kit/components/widgets.dart';
 import '../kit/inputs/settings_tiles.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -166,26 +167,19 @@ class _ScheduleActionDeck extends StatelessWidget {
           if (title != null) title,
           for (final (i, row) in rows.indexed) ...[
             if (i > 0) const SizedBox(height: JournalLayout.groupGap),
-            Material(
-              key: ValueKey('schedule-action-row-${row.$1}'),
-              // Rows leave and rejoin as soft separate tablets. Their
-              // material follows the actual sheet (including drag reversal);
-              // a second Material tween would lag behind it.
-              animationDuration: Duration.zero,
-              borderRadius: flex == 0
-                  ? row.$2
-                  : BorderRadius.lerp(
-                      row.$2,
-                      const BorderRadius.horizontal(
-                        left: Radius.elliptical(34, 20),
-                        right: Radius.elliptical(34, 20),
-                      ),
-                      flex,
-                    ),
+            Transform.translate(
+              offset: Offset((Directionality.of(context) == TextDirection.ltr ? 1 : -1) *
+                flex * (i.isEven ? -7 : 7), 0),
+              child: ContactSurface(
+              surfaceKey: ValueKey('schedule-action-row-${row.$1}'),
+              radius: BorderRadius.lerp(row.$2,
+                BorderRadiusDirectional.horizontal(
+                  start: Radius.elliptical(i.isEven ? 40 : 14, 24),
+                  end: Radius.elliptical(i.isEven ? 14 : 40, 24),
+                ).resolve(Directionality.of(context)), flex)!,
               color: fill,
-              clipBehavior: Clip.antiAlias,
               child: row.$3,
-            ),
+            )),
           ],
         ],
       ),
@@ -240,7 +234,7 @@ class _DeckFollow extends StatelessWidget {
       final arch = 4 * t * (1 - t);
       final flex = arch * arch;
       return Transform.translate(
-        offset: Offset(0, depth * flex),
+        offset: Offset(0, depth * 2.25 * flex),
         child: builder(context, flex, title),
       );
     }

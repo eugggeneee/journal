@@ -77,6 +77,22 @@ class MotionValue extends StatefulWidget {
   State<MotionValue> createState() => _MotionValueState();
 }
 
+// The closed form reconstructs start as end + (start - end). On
+// reversal that subtraction can cost one ulp, enough for a different
+// contour key. The event frame must reuse the exact rendered sample.
+class _AnchoredSpring extends SpringSimulation {
+  _AnchoredSpring(SpringDescription spring, this.origin, double end,
+      this.speed, {required super.snapToEnd, required super.tolerance})
+      : super(spring, origin, end, speed);
+  final double origin, speed;
+
+  @override
+  double x(double time) => time == 0 ? origin : super.x(time);
+
+  @override
+  double dx(double time) => time == 0 ? speed : super.dx(time);
+}
+
 class _MotionValueState extends State<MotionValue>
     with SingleTickerProviderStateMixin {
   late final _position = AnimationController.unbounded(
@@ -190,7 +206,7 @@ class _MotionValueState extends State<MotionValue>
     }
     final travel = math.max(distance.abs(), velocity.abs() / frequency);
     _position.animateWith(
-      SpringSimulation(
+      _AnchoredSpring(
         SpringDescription.withDampingRatio(
           mass: 1,
           stiffness: frequency * frequency,

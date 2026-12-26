@@ -125,7 +125,7 @@ class MotionPart extends StatelessWidget {
   Widget build(BuildContext context) {
     final scene = context.dependOnInheritedWidgetOfExactType<_SceneClock>();
     if (scene == null) return child;
-    final start = stage.clamp(0, 5) * .065;
+    final start = stage.clamp(0, 5) * .078;
     final ornament = role == MotionRole.ornament;
     final badge = role == MotionRole.badge;
     return AnimatedBuilder(
@@ -146,14 +146,14 @@ class MotionPart extends StatelessWidget {
         final left = calm
             ? 0.0
             : scene.pulse
-            ? breath * (ornament || badge ? .28 : .13)
+            ? breath * (ornament || badge ? .54 : .13)
             : ornament || badge
             ? _spring(t)
             : 1 - Motion.decelerate.transform(t);
         final dy = switch (role) {
           MotionRole.title => scene.pulse ? 0.0 : 4.0,
           MotionRole.detail => scene.pulse ? 0.0 : 3.0,
-          MotionRole.ornament => 7.0,
+          MotionRole.ornament => 14.0,
           MotionRole.action => scene.pulse ? 0.0 : 3.0,
           MotionRole.badge || MotionRole.row => 0.0,
         };
@@ -183,10 +183,10 @@ class MotionPart extends StatelessWidget {
             transformHitTests: false,
             transform: Matrix4.identity()
               ..translateByDouble(0, dy * left * direction, 0, 1)
-              ..rotateZ(ornament ? direction * left * .085 : 0)
+              ..rotateZ(ornament ? direction * left * .24 : 0)
               ..scaleByDouble(
-                scale + .19 * stretch,
-                scale - .14 * stretch,
+                scale + .42 * stretch,
+                scale - .33 * stretch,
                 1,
                 1,
               ),

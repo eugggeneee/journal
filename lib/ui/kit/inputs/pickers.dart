@@ -289,16 +289,18 @@ class FilterButton extends StatelessWidget {
     final cs = context.cs;
     final fg = active ? cs.onPrimaryContainer : cs.onSurfaceVariant;
     final clearable = active && onClear != null;
-    return Material(
-      animationDuration: context.motion(Motion.short),
+    return PressScale.contour(
+      builder: (context, pressure, child) => Material(
+      animationDuration: Duration.zero,
       color: active ? cs.primaryContainer : const Color(0x00000000),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+        borderRadius: contactCorners(BorderRadius.circular(JournalLayout.shapeXs),pressure),
         side: BorderSide(
           color: active ? const Color(0x00000000) : cs.outlineVariant,
         ),
       ),
       clipBehavior: Clip.antiAlias,
+      child: child),
       child: InkWell(
         onTap: () {
           Haptics.selection();
@@ -308,7 +310,7 @@ class FilterButton extends StatelessWidget {
         child: MotionSize(
           duration: context.motion(Motion.short),
           curve: Motion.standard,
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart.resolve(Directionality.of(context)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               minHeight: JournalLayout.touchTarget,

@@ -137,7 +137,7 @@ class JournalGroupRow extends StatelessWidget {
                 // Пружина уже вычислила видимый контур этого кадра.
                 animationDuration: Duration.zero,
                 color: journalGroupRow(context.cs),
-                borderRadius: radius,
+                borderRadius: JointTension.shape(context,radius),
                 clipBehavior: Clip.antiAlias,
                 child: content,
               ),
@@ -364,7 +364,7 @@ class _SegmentCardState extends State<SegmentCard> {
     Widget clip(BorderRadius rest, Widget? content) => PressScale.contour(
       enabled: widget.onTap != null || widget.onLongPress != null,
       builder: (context, pressure, child) =>
-          ClipRRect(borderRadius: contactCorners(rest, pressure), child: child),
+          ClipRRect(borderRadius: contactCorners(JointTension.shape(context, rest), pressure), child: child),
       child: content!,
     );
     final shape = explicitRadius == null
@@ -482,23 +482,14 @@ class GroupTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rest = BorderRadius.horizontal(
-      left: Radius.circular(
-        index == 0 ? JournalLayout.panelRadius : JournalLayout.joinedRadius,
-      ),
-      right: Radius.circular(
-        index == count - 1
-            ? JournalLayout.panelRadius
-            : JournalLayout.joinedRadius,
-      ),
-    );
+    final rest = BorderRadiusDirectional.horizontal(
+      start: Radius.circular(index == 0 ? JournalLayout.panelRadius : JournalLayout.joinedRadius),
+      end: Radius.circular(index == count-1 ? JournalLayout.panelRadius : JournalLayout.joinedRadius),
+    ).resolve(Directionality.of(context));
     return PressScale.contour(
-      builder: (context, pressure, content) => Material(
-        color: color,
-        animationDuration: Duration.zero,
-        clipBehavior: Clip.antiAlias,
-        borderRadius: contactCorners(rest, pressure),
-        child: InkWell(onTap: onTap, child: content),
+      builder: (context, pressure, content) => ConnectedBand.paintCell(
+        context, index, color, contactCorners(rest, pressure),
+        InkWell(onTap: onTap, borderRadius: contactCorners(rest, pressure), child: content),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: JournalLayout.touchTarget),

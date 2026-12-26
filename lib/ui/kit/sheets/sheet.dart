@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/dates.dart';
 import '../animation/motion.dart';
+import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
 import '../components/widgets.dart';
@@ -128,8 +129,8 @@ class _DialogArrivalState extends State<_DialogArrival> {
         return Transform.translate(
           offset: Offset(0, (calm ? 2 : 7) * displacement),
           child: Transform.scale(
-            scaleX: 1 - (calm ? .01 : .036) * displacement + .008 * tension,
-            scaleY: 1 - (calm ? .015 : .052) * displacement - .012 * tension,
+            scaleX: 1 - (calm ? .01 : .052) * displacement + .022 * tension,
+            scaleY: 1 - (calm ? .015 : .078) * displacement - .034 * tension,
             child: surface,
           ),
         );
@@ -250,6 +251,37 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
   );
 }
 
+/// The sheet's existing route animation is also the coordinate of the
+/// two material layers. A back gesture traverses the same path in reverse.
+class _SheetLayer extends StatelessWidget {
+  const _SheetLayer({required this.child, this.heading = false});
+  final Widget child;
+  final bool heading;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = MotionPolicy.levelOf(context) == 0 && !_quietOverlay(context);
+    final route = enabled ? ModalRoute.of(context)?.animation : null;
+    return AnimatedBuilder(
+      animation: route ?? kAlwaysCompleteAnimation,
+      child: child,
+      builder: (context, content) {
+        final t = route?.value ?? 1;
+        final bow = 4 * t * (1 - t);
+        final flex = bow * bow;
+        final s = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+        return JointTension(
+          pull: flex,
+          child: Transform.translate(
+            offset: heading ? Offset(-8 * s * flex, -3 * flex) : Offset(0, 17 * flex * (1.25 - t)),
+            child: content,
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Каркас шторки: заголовок, прокручиваемое содержимое и закреплённая нижняя панель.
 class SheetScaffold extends StatefulWidget {
   const SheetScaffold({
@@ -323,7 +355,7 @@ class _SheetScaffoldState extends State<SheetScaffold> {
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final compactTitle = textScale >= 1.6 && size.width / textScale < 230;
     Widget heading({bool compact = false, bool preserveSubtitle = false}) =>
-        Padding(
+        _SheetLayer(heading: true, child: Padding(
           padding: compact
               ? const JournalInsets.fromLTRB(16, 4, 12, 6)
               : JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
@@ -365,7 +397,7 @@ class _SheetScaffoldState extends State<SheetScaffold> {
               ?trailing,
             ],
           ),
-        );
+        ));
     Widget search({bool compact = false}) => Padding(
       padding: compact
           ? const JournalInsets.fromLTRB(16, 4, 16, 4)
@@ -375,7 +407,7 @@ class _SheetScaffoldState extends State<SheetScaffold> {
         child: pinned ?? const SizedBox.shrink(),
       ),
     );
-    final fields = Padding(
+    final fields = _SheetLayer(child: Padding(
       key: _fieldsKey,
       padding: JournalInsets.fromLTRB(
         short ? 16 : 24,
@@ -387,7 +419,7 @@ class _SheetScaffoldState extends State<SheetScaffold> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
       ),
-    );
+    ));
     final inlineHeading = scrollHeader && !pinnedLayout;
     final result = EdgeFade(
       child: SingleChildScrollView(

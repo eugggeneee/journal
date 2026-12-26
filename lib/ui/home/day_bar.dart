@@ -930,7 +930,9 @@ class _SegmentPainter extends CustomPainter {
         size.width / 2,
         lerpDouble(lerpDouble(a, b, f)!, 6, frame.press)!,
       );
-      return Radius.elliptical(r * (1 + .26 * strain), r * (1 - .18 * strain));
+      // The face taking space flattens. Its donors curl up instead.
+      final left = strain * (1 - frame.press);
+      return Radius.elliptical(r * (1 - .58 * left), r * (1 + .31 * left));
     }
 
     final shape = RRect.fromRectAndCorners(

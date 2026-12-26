@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/scene.dart';
+import '../kit/animation/motion.dart';
 import '../../core/dates.dart';
 import '../../data/store.dart';
 import '../../logic/limits.dart';
@@ -109,6 +110,8 @@ class _MetricSkin extends StatelessWidget {
       ),
     );
 
+    final bend = MotionPolicy.levelOf(context) == 0 ? 4 * density * (1-density) : 0.0;
+    final accent = 14 * bend * bend;
     final row = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -126,10 +129,10 @@ class _MetricSkin extends StatelessWidget {
                   weights[i],
                 )!,
                 radius: BorderRadiusDirectional.only(
-                  topStart: Radius.circular(i == 0 ? 24 : 12),
-                  topEnd: Radius.circular(i == 2 ? 24 : 12),
-                  bottomStart: i == 0 ? corner : const Radius.circular(12),
-                  bottomEnd: i == 2 ? corner : const Radius.circular(12),
+                  topStart: Radius.circular(i == 0 ? 24 - accent : 12 + accent * (1-density)),
+                  topEnd: Radius.circular(i == 2 ? 24 - accent : 12 + accent * density),
+                  bottomStart: i == 0 ? corner : Radius.circular(12 + accent * density),
+                  bottomEnd: i == 2 ? corner : Radius.circular(12 + accent * (1-density)),
                 ).resolve(Directionality.of(context)),
                 child: InkWell(
                   onTap: items[i].$4,

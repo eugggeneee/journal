@@ -184,10 +184,18 @@ class _StartArtState extends State<StartArt>
         // масштабом и больше не требуют кадров после появления экрана.
         final remaining = 1 - Motion.decelerate.transform(t);
         final direction = center - _center;
-        final drift = floats ? direction * (-.07 * remaining) : Offset.zero;
+        final drift = floats ? direction * (-.18 * remaining) : Offset.zero;
+        final arc = floats ? 16 * t * t * rest * rest * _flightSoftness : 0.0;
+        final turn = center.dx < _center.dx ? -1 : 1;
         return Transform.translate(
           offset: drift,
-          child: Transform.scale(scale: scale, child: artwork),
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..rotateZ(turn * arc * .32)
+              ..scaleByDouble(scale - .13 * arc, scale + .11 * arc, 1, 1),
+            child: artwork,
+          ),
         );
       },
     ),

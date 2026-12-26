@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/dates.dart';
+import 'contact_drive.dart';
 import 'motion.dart';
 import 'physical_motion.dart';
 
@@ -438,16 +439,47 @@ BorderRadius contactCorners(BorderRadius rest, double pressure) {
       : pressure > 1
       ? 1 + (pressure - 1) / (1 + (pressure - 1) / .12)
       : pressure;
-  double shoulder(double radius, double compression) =>
-      radius + t * radius * (8 / (4 + radius) - compression);
-  Radius deform(Radius r) =>
-      Radius.elliptical(shoulder(r.x, .68), shoulder(r.y, .20));
+  // A radius of 100 means "cap". Merely shrinking it to 50 still
+  // rasterizes as the same full stadium on a 48 dp button.
+  double shoulder(double r, double target) {
+    // Radii can themselves be in flight while pressure changes.
+    final small = (1 - (r - 8) / 14).clamp(0.0, 1.0);
+    final stop = target + (18 - target) * small * small * (3 - 2 * small);
+    final cap = ((r - 24) / 38).clamp(0.0, 1.0);
+    final fold = t * (1 + (1 - t) * cap * cap * (3 - 2 * cap));
+    return (r + (stop - r) * fold).clamp(0, double.infinity);
+  }
+  Radius deform(Radius r) => Radius.elliptical(
+    shoulder(r.x, 6), shoulder(r.y, 10),
+  );
   return BorderRadius.only(
     topLeft: deform(rest.topLeft),
     topRight: deform(rest.topRight),
     bottomLeft: deform(rest.bottomLeft),
     bottomRight: deform(rest.bottomRight),
   );
+}
+
+/// Lateral strain from a parent route or a mode handoff. Only ink
+/// consumers listen; the body of the row and its focus stay in place.
+class JointTension extends InheritedWidget {
+  const JointTension({super.key, required this.pull, required super.child});
+  final double pull;
+
+  static BorderRadius shape(BuildContext context, BorderRadius rest) {
+    final tension = context.dependOnInheritedWidgetOfExactType<JointTension>();
+    final q = tension?.pull ?? 0;
+    if (q == 0) return rest;
+    final t = q.clamp(-1.0, 1.0);
+    final head = Radius.elliptical(29 + t * 11, 23 + t * 5);
+    final foot = Radius.elliptical(29 - t * 11, 23 - t * 5);
+    return BorderRadius.lerp(rest, BorderRadiusDirectional.only(
+      topStart: head, topEnd: foot, bottomStart: foot, bottomEnd: head,
+    ).resolve(Directionality.of(context)),t*t)!;
+  }
+
+  @override
+  bool updateShouldNotify(JointTension old) => old.pull != pull;
 }
 
 /// Общая координата для контура карточки и её знака. Вложенное
@@ -475,7 +507,7 @@ class ContactSurface extends StatelessWidget {
       animationDuration: Duration.zero,
       clipBehavior: Clip.antiAlias,
       color: color,
-      borderRadius: contactCorners(radius, pressure),
+      borderRadius: contactCorners(JointTension.shape(context, radius), pressure),
       child: body,
     ),
     child: child,
@@ -531,12 +563,30 @@ class PressScale extends StatefulWidget {
   State<PressScale> createState() => _PressScaleState();
 }
 
-class _PressScaleState extends State<PressScale> {
+class _PressScaleState extends State<PressScale> with SingleTickerProviderStateMixin {
+  ContactDrive? _drive;
   int? _pointer;
   Offset _start = Offset.zero;
 
-  void _clear(int pointer) {
-    if (_pointer == pointer) setState(() => _pointer = null);
+  void _clear(int pointer, {bool cancelled = true}) {
+    if (_pointer != pointer) return;
+    if (widget._contour != null) {
+      _pointer = null;
+      _drive!.release(cancelled: cancelled);
+    } else {
+      setState(() => _pointer = null);
+    }
+  }
+
+  void _reset() {
+    _pointer = null;
+    _drive?.resetContact();
+  }
+
+  @override
+  void dispose() {
+    _drive?.dispose();
+    super.dispose();
   }
 
   bool get _enabled =>
@@ -548,13 +598,13 @@ class _PressScaleState extends State<PressScale> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_enabled) _pointer = null;
+    if (!_enabled) _reset();
   }
 
   @override
   void didUpdateWidget(PressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_enabled) _pointer = null;
+    if (!_enabled || (widget._contour == null) != (oldWidget._contour == null)) _reset();
   }
 
   @override
@@ -569,30 +619,36 @@ class _PressScaleState extends State<PressScale> {
           : (e) {
               if (_pointer != null || e.buttons != kPrimaryButton) return;
               _start = e.position;
-              setState(() => _pointer = e.pointer);
+              if (contour != null) {
+                _pointer = e.pointer;
+                _drive!.press();
+              } else {
+                setState(() => _pointer = e.pointer);
+              }
             },
       onPointerMove: (e) {
         if ((e.position - _start).distanceSquared > kTouchSlop * kTouchSlop) {
           _clear(e.pointer);
         }
       },
-      onPointerUp: (e) => _clear(e.pointer),
+      onPointerUp: (e) => _clear(e.pointer, cancelled: false),
       onPointerCancel: (e) => _clear(e.pointer),
-      child: MotionValue(
-        target: contour != null ? (down ? 1 : 0) : (down ? widget.scale : 1),
+      child: contour != null ? AnimatedBuilder(
+        animation: _drive ??= ContactDrive(this),
+        child: widget.child,
+        builder: (context, child) {
+          final p = _drive!.value;
+          return contour(context, p, ContactInk(pressure: p, child: child!));
+        },
+      ) : MotionValue(
+        target: down ? widget.scale : 1,
         enabled: enabled,
         speed: MotionSpeed.fast,
-        domain: contour == null && down
+        domain: down
             ? MotionDomain.effects
             : MotionDomain.spatial,
         child: widget.child,
-        builder: contour != null
-            ? (context, pressure, child) => contour(
-                context,
-                pressure,
-                ContactInk(pressure: pressure, child: child!),
-              )
-            : (context, scale, child) => Transform.scale(
+        builder: (context, scale, child) => Transform.scale(
                 scale: scale,
                 transformHitTests: false,
                 child: child,

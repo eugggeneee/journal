@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show LongPressGestureRecognizer;
 import 'package:material_ui/material_ui.dart';
 
+import '../animation/connected_band.dart';
 import '../animation/scene.dart';
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';

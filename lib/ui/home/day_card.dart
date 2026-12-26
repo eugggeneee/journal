@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/scene.dart';
+import '../kit/animation/reveal.dart';
+import '../kit/animation/connected_band.dart';
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
@@ -693,10 +695,9 @@ class DayCard extends StatelessWidget {
           ),
         if (inLesson && next != null) ...[
           const SizedBox(height: 16),
-          Material(
+          ContactSurface(
             color: cs.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
-            clipBehavior: Clip.antiAlias,
+            radius: BorderRadius.circular(JournalLayout.cardRadius),
             child: InkWell(
               onTap: () => showLessonSheet(context, now, next),
               child: Padding(
@@ -930,7 +931,7 @@ class _LessonActions extends StatelessWidget {
         ),
       ),
     ];
-    return IntrinsicHeight(
+    return ConnectedBand.actions(count: actions.length, child: IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -971,6 +972,6 @@ class _LessonActions extends StatelessWidget {
           ],
         ],
       ),
-    );
+    ));
   }
 }

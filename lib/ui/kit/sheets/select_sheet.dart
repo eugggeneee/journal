@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
 import '../animation/physical_motion.dart';
+import '../animation/reveal.dart';
 import '../animation/selection_mark.dart';
 import '../foundation/journal_theme.dart';
 import 'sheet.dart';
@@ -78,13 +79,14 @@ class OptionTile extends StatelessWidget {
             // roll into the pill at slightly different rates, on a single
             // reversible spring. Content and the touch target stay still.
             final t = amount.clamp(0.0, 1.0);
-            final split = .36 * t * t * (1 - t) * (1 - t);
+            final split = 1.48 * t * t * (1 - t) * (1 - t);
             double corner(double start, double phase) =>
                 (start + (JournalLayout.shapeXl - start) * phase).clamp(
                   0.0,
                   double.infinity,
                 );
-            return Material(
+            return PressScale.contour(
+              builder: (_, pressure, body) => Material(
               animationDuration: Duration.zero,
               color: card
                   ? Color.lerp(cs.surfaceContainerHigh, cs.primaryContainer, t)
@@ -93,12 +95,13 @@ class OptionTile extends StatelessWidget {
                   : cs.primaryContainer.withValues(
                       alpha: cs.primaryContainer.a * t,
                     ),
-              borderRadius: BorderRadius.vertical(
+              borderRadius: contactCorners(BorderRadius.vertical(
                 top: Radius.circular(corner(top, amount + split)),
                 bottom: Radius.circular(corner(bottom, amount - split)),
-              ),
+              ),pressure),
               clipBehavior: Clip.antiAlias,
-              child: content,
+              child: body),
+              child: content!,
             );
           },
           child: InkWell(

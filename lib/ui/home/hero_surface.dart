@@ -54,8 +54,12 @@ class _HeroSurfaceState extends State<HeroSurface> {
     final bend = _elastic! ? 4 * open * (1 - open) : 0.0;
     final strain = bend * bend;
     final corner = between(JournalLayout.shapeXl, JournalLayout.heroRadius);
-    final radius = BorderRadius.vertical(
-      bottom: Radius.elliptical(corner + 6 * strain, corner - 4 * strain),
+    // The corner next to the handle carries the weight first. Keep
+    // both shoulders inside the margin reserved by the metric tiles.
+    final roll = 16 * strain * (1 - open);
+    final radius = BorderRadius.only(
+      bottomLeft: Radius.elliptical(corner - 18 * strain, corner - 7 * strain),
+      bottomRight: Radius.elliptical(corner + roll + 6 * strain, corner + roll - 4 * strain),
     );
     final highContrast = MediaQuery.highContrastOf(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -66,14 +70,17 @@ class _HeroSurfaceState extends State<HeroSurface> {
           borderRadius: radius,
           child: ClipRRect(
             borderRadius: radius,
-            child: ColoredBox(
+            child: ClipPath(
+              clipBehavior: strain == 0 ? Clip.none : Clip.antiAlias,
+              clipper: _FoldSeam(open, strain),
+              child: ColoredBox(
               color: widget.tone.bg,
               child: Stack(
                 children: [
                   if (!highContrast)
                     Positioned(
-                      right: -66,
-                      top: between(12, 84),
+                      right: -66 + 34 * strain,
+                      top: between(12, 84) - 25 * strain,
                       child: IgnorePointer(
                         child: RepaintBoundary(
                           child: MotionPart(
@@ -90,8 +97,8 @@ class _HeroSurfaceState extends State<HeroSurface> {
                     ),
                   if (open > 0 && !highContrast)
                     Positioned(
-                      left: -152 + 24 * strain,
-                      bottom: -156 + 18 * strain,
+                      left: -152 + 63 * strain,
+                      bottom: -156 + 48 * strain,
                       child: IgnorePointer(
                         child: MotionPart(
                           stage: 3,
@@ -143,12 +150,36 @@ class _HeroSurfaceState extends State<HeroSurface> {
                   ),
                 ],
               ),
-            ),
+            )),
           ),
         ),
       ),
     );
   }
+}
+
+/// Bow the two exposed edges in the gutter. Neither the title nor the
+/// countdown inherits this deformation. No second surface, no new clock.
+class _FoldSeam extends CustomClipper<Path> {
+  const _FoldSeam(this.open, this.flex);
+  final double open, flex;
+  @override
+  Path getClip(Size size) {
+    final w = size.width, h = size.height;
+    final pull = 10 * flex;
+    final joint = w * (.28 + .44 * open);
+    return Path()
+      ..moveTo(0, 0)..lineTo(w, 0)
+      ..cubicTo(w, h*.35, w - pull * 1.8, h*.58, w, h)
+      ..lineTo(w*.84, h)
+      ..cubicTo(joint + .08*w, h, joint + .12*w, h-pull*.66, joint, h-pull*.66)
+      ..cubicTo(joint-.12*w,h-pull*.66,joint-.08*w,h,.16*w,h)
+      ..lineTo(0,h)
+      ..cubicTo(0,h*.66,pull,h*.6,0,0)
+      ..close();
+  }
+  @override
+  bool shouldReclip(_FoldSeam old) => open != old.open || flex != old.flex;
 }
 
 class _HeroEcho extends StatelessWidget {
@@ -159,7 +190,12 @@ class _HeroEcho extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: DecoratedBox(
+    child: Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.identity()
+        ..rotateZ(strain * .37)
+        ..scaleByDouble(1 + .10 * strain, 1 - .075 * strain, 1, 1),
+      child: DecoratedBox(
       decoration: ShapeDecoration(
         gradient: JournalDepth.ornament(color),
         shape: strain == 0
@@ -167,9 +203,9 @@ class _HeroEcho extends StatelessWidget {
             : ShapeBorder.lerp(
                 expressiveShape(JournalShape.softCookie),
                 expressiveShape(JournalShape.flower),
-                .28 * strain,
+                .43 * strain,
               )!,
       ),
-    ),
+    )),
   );
 }

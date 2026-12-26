@@ -138,8 +138,8 @@ class TaskCheck extends StatelessWidget {
                   children: [
                     Transform.scale(
                       key: ValueKey('task-stamp-${task.id}'),
-                      scaleX: 1 + .055 * swell,
-                      scaleY: 1 - .07 * swell,
+                      scaleX: 1 + .14 * swell,
+                      scaleY: 1 - .16 * swell,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           // An elastic stamp: opposite shoulders flatten
@@ -152,11 +152,11 @@ class TaskCheck extends StatelessWidget {
                               ? null
                               : BorderRadius.only(
                                   topLeft: Radius.elliptical(
-                                    13 - 8 * swell,
+                                    13 - 10 * swell,
                                     13 - 4 * swell,
                                   ),
                                   bottomRight: Radius.elliptical(
-                                    13 - 8 * swell,
+                                    13 - 10 * swell,
                                     13 - 4 * swell,
                                   ),
                                   topRight: const Radius.circular(13),

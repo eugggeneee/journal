@@ -265,11 +265,11 @@ class _DateInkClip extends CustomClipper<RRect> {
     // foreground is revealed through exactly the same wet edge as the fill.
     final crown = rect.shortestSide / 2;
     final bell = 4 * phase * (1 - phase);
-    final shoulder = crown * (1 - (expressive ? .76 * bell * bell : 0));
+    final shoulder = crown * (1 - (expressive ? .95 * bell * bell : 0));
     return RRect.fromRectAndCorners(
       rect,
-      topLeft: Radius.circular(shoulder),
-      bottomRight: Radius.circular(shoulder),
+      topLeft: Radius.elliptical(shoulder, shoulder + (crown-shoulder) * phase),
+      bottomRight: Radius.elliptical(shoulder + (crown-shoulder)*(1-phase),shoulder),
       topRight: Radius.circular(crown),
       bottomLeft: Radius.circular(crown),
     );

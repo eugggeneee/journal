@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/reveal.dart';
+import '../kit/animation/tab_switcher.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -38,7 +40,20 @@ class SettingsGroup extends StatelessWidget {
       child is JournalGroupContent;
 
   @override
-  Widget build(BuildContext context) => JournalGroup(
+  Widget build(BuildContext context) {
+    final clock = JournalRouteTitleTravel.routeOf(context);
+    return AnimatedBuilder(
+      animation: clock,
+      builder: (context, group) {
+        final t = clock.value;
+        final arc = 4 * t * (1 - t);
+        final flex = arc * arc;
+        final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+        return JointTension(pull: flex, child: Transform.translate(
+          offset: Offset(direction * 11 * flex, 0), child: group,
+        ));
+      },
+      child: JournalGroup(
     margin: const JournalInsets.only(bottom: JournalLayout.groupSeparation),
     header: SectionHeader(title, top: 0, trailing: trailing),
     footer: footer,
@@ -58,5 +73,6 @@ class SettingsGroup extends StatelessWidget {
         else
           child,
     ],
-  );
+  ));
+  }
 }

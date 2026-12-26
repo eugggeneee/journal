@@ -13,6 +13,7 @@ import '../absences/absences_page.dart';
 import '../grades/grade_sheet.dart';
 import '../grades/grades_page.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/navigation_ink.dart';
 import '../kit/animation/tab_switcher.dart';
 import '../kit/animation/physical_motion.dart';
 import '../kit/components/fab_scope.dart';
@@ -434,7 +435,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         constraints: const BoxConstraints(maxWidth: 840),
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: _navLabelScaleCeiling(context),
-                          child: NavigationBar(
+                          child: NavigationInk(
+                            index: _tab, count: _items.length, enabled: !reduced,
+                            bar: (start, end, moving) => NavigationBar(
+                            indicatorColor: moving ? const Color(0x00000000) : null,
                             key: ValueKey(reduced),
                             backgroundColor: const Color(0x00000000),
                             surfaceTintColor: const Color(0x00000000),
@@ -446,16 +450,18 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                             destinations: [
                               for (var i = 0; i < _items.length; i++)
                                 NavigationDestination(
-                                  icon: _DestinationGlyph(
+                                  icon: KeyedSubtree(
+                                    key: i == 0 ? start : i == _items.length - 1 ? end : null,
+                                    child: _DestinationGlyph(
                                     selected: i == _tab,
                                     idle: _items[i].$1,
                                     active: _items[i].$2,
                                     quiet: reduced,
-                                  ),
+                                  )),
                                   label: _items[i].$3,
                                 ),
                             ],
-                          ),
+                          )),
                         ),
                       ),
                     ),
@@ -730,12 +736,12 @@ class _DestinationGlyph extends StatelessWidget {
         // so reversing a tap cannot cause a discontinuity.
         final pressure = arc * (1 - 2 * t);
         return Transform.translate(
-          offset: Offset(0, -1.65 * arc),
+          offset: Offset(0, -2.85 * arc),
           transformHitTests: false,
           child: Transform.scale(
             alignment: Alignment.bottomCenter,
-            scaleX: 1 - .047 * arc + .10 * pressure,
-            scaleY: 1 + .058 * arc - .12 * pressure,
+            scaleX: 1 - .088 * arc + .18 * pressure,
+            scaleY: 1 + .088 * arc - .18 * pressure,
             transformHitTests: false,
             child: image,
           ),

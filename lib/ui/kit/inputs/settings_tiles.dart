@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
 import '../animation/reveal.dart';
+import '../animation/motion.dart';
+import '../animation/physical_motion.dart';
 import '../animation/tab_switcher.dart';
 import '../foundation/journal_theme.dart';
 import '../components/widgets.dart';
@@ -64,7 +66,18 @@ class SettingsSwitch extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Switch(
+  Widget build(BuildContext context) => MotionValue(
+    enabled: MotionPolicy.levelOf(context) == 0,
+    target: value ? 1 : 0,
+    builder: (context, amount, child) {
+      final neck = 4 * amount * (1 - amount);
+      return Transform.scale(
+        scaleX: 1 + .095 * neck,
+        scaleY: 1 - .16 * neck,
+        transformHitTests: false, child: child,
+      );
+    },
+    child: Switch(
     value: value,
     onChanged: switch (onChanged) {
       final callback? => (v) {
@@ -78,7 +91,7 @@ class SettingsSwitch extends StatelessWidget {
           ? const Icon(Icons.check_rounded)
           : null,
     ),
-  );
+  ));
 }
 
 /// Строка настроек с нейтральной выразительной подложкой значка.
@@ -201,19 +214,20 @@ class SettingsHeroArtwork extends StatelessWidget {
       builder: (context, content) {
         final t = route.value;
         final bend = 4 * t * (1 - t);
-        final flex = bend * bend;
+        final flex = MotionPolicy.levelOf(context) == 0 && !context.reduceMotion ? bend * bend : 0.0;
         // Обе розетки следуют системному жесту, включая отмену.
         return ClipRRect(
-          borderRadius: radius,
+          borderRadius: BorderRadius.lerp(radius,
+            const BorderRadius.only(topLeft: Radius.circular(14), topRight: Radius.circular(48), bottomLeft: Radius.circular(52), bottomRight: Radius.circular(12)), flex)!,
           child: Stack(
             children: [
               Positioned(
-                right: -16 + 34 * flex,
+                right: -16 + 86 * flex,
                 top: -64 + 14 * flex,
                 child: shape(144, .12, flex),
               ),
               Positioned(
-                right: -28 - 14 * flex,
+                right: -28 - 32 * flex,
                 bottom: -64 + 22 * flex,
                 child: shape(144, .09, flex * t),
               ),

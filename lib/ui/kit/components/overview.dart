@@ -312,8 +312,10 @@ class RecordModeSlivers extends StatelessWidget {
       final direction = Directionality.of(context) == TextDirection.ltr
           ? 1
           : -1;
-      final dx = direction * 4 * velocity / (7 + velocity.abs());
-      return _RecordModeOffset(dx: dx, child: body!);
+      final load = velocity / (7 + velocity.abs());
+      final flex = MotionPolicy.levelOf(context) == 0 ? 1.32 * load : 0.0;
+      final dx = direction * (4 * load + 5.5 * flex);
+      return JointTension(pull: flex, child: _RecordModeOffset(dx: dx, child: body!));
     },
   );
 }
@@ -363,7 +365,7 @@ class SliverFilterRow extends StatelessWidget {
     child: Padding(
       padding: const JournalInsets.fromLTRB(16, 8, 16, 0),
       child: Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: FilterButton(
           icon: Icons.filter_list_rounded,
           label: label,

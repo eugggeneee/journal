@@ -65,7 +65,7 @@ class WeekAgendaReveal extends StatelessWidget {
         alignment: Alignment.topCenter,
         heightFactor: t,
         child: Transform.translate(
-          offset: Offset(0, -3 * rest * rest),
+          offset: Offset(0, -3 * rest * rest - 12 * rest * t * (1 + 2 * t)),
           child: Opacity(
             opacity: 1 - rest * rest,
             child: ExcludeSemantics(
@@ -114,7 +114,7 @@ class ScheduleDisclosureTurn extends StatelessWidget {
     final flex = MotionPolicy.levelOf(context) == 0 ? 4 * t * (1 - t) : 0.0;
     final strain = flex * flex;
     return Transform.scale(
-      scaleX: 1 + .14 * strain,
+      scaleX: 1 + .24 * strain,
       scaleY: 1 - .27 * strain,
       child: Transform.rotate(angle: math.pi * phase, child: child),
     );

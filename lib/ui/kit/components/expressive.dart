@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/haptics.dart';
 import '../animation/connected_band.dart';
 import '../animation/physical_motion.dart';
+import '../animation/motion.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import 'shapes.dart';
@@ -123,15 +124,23 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                               context,
                               i,
                             );
-                            final contour = contactCorners(shape, pressure);
+                            final active = MotionPolicy.levelOf(context) == 0;
+                            final flex = active ? 4 * amount * (1 - amount) : 0.0;
+                            final contour = contactCorners(BorderRadius.lerp(shape,
+                              BorderRadiusDirectional.only(
+                                topStart: Radius.circular(6 + 14 * geometry),
+                                topEnd: Radius.circular(20 - 14 * geometry),
+                                bottomStart: Radius.circular(20 - 14 * geometry),
+                                bottomEnd: Radius.circular(6 + 14 * geometry),
+                              ).resolve(Directionality.of(context)), flex * flex)!, pressure);
                             return Stack(
                               clipBehavior: Clip.none,
                               children: [
                                 PositionedDirectional(
                                   start: start,
                                   end: -end,
-                                  top: 0,
-                                  bottom: 0,
+                                  top: active ? 2 * pressure.abs() : 0,
+                                  bottom: active ? 2 * pressure.abs() : 0,
                                   child: IgnorePointer(
                                     child: Container(
                                       decoration: BoxDecoration(
@@ -144,6 +153,8 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                                 Material(
                                   type: MaterialType.transparency,
                                   child: InkWell(
+                                    splashFactory: active ? NoSplash.splashFactory : null,
+                                    highlightColor: active ? const Color(0x00000000) : null,
                                     onTap: item.enabled
                                         ? () {
                                             if (!selected) {

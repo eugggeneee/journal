@@ -446,8 +446,10 @@ class _RollBox extends RenderProxyBox {
     final travel = position.sign * (1 - scaleY) * optical.height * .48;
     // Retain more of the glyph's volume during the turnover. The
     // horizontal envelope never expands past its own optical column.
-    final scaleX = 1 - .065 * squeeze + .028 * math.sin(math.pi * strain);
-    final blur = (optical.height * .022 * squeeze).clamp(0.0, 2.4);
+    // Shoulders gather first, then spread as the flattened ink lands.
+    // Optical columns (including the colon) never change width.
+    final scaleX = 1 - .20 * squeeze * squeeze + .045 * math.sin(math.pi * strain);
+    final blur = (optical.height * .014 * squeeze).clamp(0.0, 2.4);
     // The inflated layer bounds are merely an allocation hint. They contain
     // the complete compressed glyph and its feather; never clip its edges.
     final margin = 4 * blur + 4;

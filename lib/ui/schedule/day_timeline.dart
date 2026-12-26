@@ -546,16 +546,19 @@ class _DayTimelineState extends State<DayTimeline> {
               ? 4 * phase * (1 - phase)
               : 0.0;
           final flex = bend * bend;
-          final lift = Radius.elliptical(18 * flex, 9 * flex);
+          final head = Radius.elliptical(24 * flex, 15 * flex);
+          final foot = Radius.elliptical(36 * flex, 28 * flex);
           return Material(
             color: Color.lerp(closedFill, c.surfaceContainer, phase),
             animationDuration: Duration.zero,
             borderRadius:
                 shape +
-                BorderRadius.vertical(
-                  top: lift * (1 - phase),
-                  bottom: lift * phase,
-                ),
+                BorderRadiusDirectional.only(
+                  topStart: head * (1-phase),
+                  topEnd: head * phase,
+                  bottomStart: foot * (.55 + .45 * phase),
+                  bottomEnd: foot * (1 - .45 * phase),
+                ).resolve(Directionality.of(context)),
             clipBehavior: Clip.antiAlias,
             child: panel,
           );
@@ -733,8 +736,8 @@ class _HeaderPainter extends BoxPainter {
     final w = sz.width, h = sz.height;
     // The back sheet bows out while the front returns towards the spine.
     // Once settled the displacement is exactly zero in both directions.
-    final bend = (w * .046).clamp(0.0, 15.0) * surface.bow;
-    final lift = (h * .09).clamp(0.0, 7.0) * surface.bow;
+    final bend = (w * .16).clamp(0.0, 59.0) * surface.bow;
+    final lift = (h * .23).clamp(0.0, 16.0) * surface.bow;
     Color tone(double alpha) =>
         Color.alphaBlend(surface.ink.withValues(alpha: alpha), surface.base);
     void path(Path p, double a) => canvas.drawPath(p, brush..color = tone(a));
@@ -756,7 +759,7 @@ class _HeaderPainter extends BoxPainter {
       ..lineTo(w * .55, h + 2)
       ..cubicTo(w * .47, h * .81, w * .50, h * .26, w * .39, -2)
       ..close();
-    path(back, .125);
+    path(back, .125 + .038 * surface.bow);
     final front = Path()
       ..moveTo(w * .67, -2)
       ..lineTo(w * .93, -2)
@@ -772,7 +775,7 @@ class _HeaderPainter extends BoxPainter {
       ..lineTo(w * .62, h + 2)
       ..cubicTo(w * .74, h * .79, w * .72 - bend, h * .32, w * .67, -2)
       ..close();
-    path(front, .065);
+    path(front, .065 + .04 * surface.bow);
     canvas.restore();
   }
 }
