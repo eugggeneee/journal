@@ -111,8 +111,11 @@ Future<void> _gradeCalculator(
       }
       Future<void> press(Finder candidate) async {
         final target = top(candidate);
-        await tester.ensureVisible(target);
+        // Fixed matte chrome overlays the scroll viewport. Align the real
+        // control away from both chrome bars before sending a pointer.
+        await Scrollable.ensureVisible(tester.element(target), alignment: .5);
         await settle();
+        expect(target.hitTestable(), findsOneWidget);
         await tester.tap(target);
         await settle();
       }
@@ -417,6 +420,13 @@ Future<void> _gradeCalculator(
       stateRepo.answers.remove(day);
       store.putSchedule(cachedDiff, memoryOnly:true);
       ctl.jumpTo(day); await settle();
+// @quickactions
+      // requires: schedule-quick-actions
+      await tab(1);
+      await settle();
+      await press(find.byTooltip('Ещё'));
+      await checkShot('schedule-quick-actions', find.byKey(const ValueKey('schedule-action-deck')));
+      await leave();
 // @transparency
       // requires: transparency-soft transparency-off transparency-expressive
       final beforeTransparency = store.settings.transparency;

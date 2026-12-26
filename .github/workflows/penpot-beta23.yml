@@ -1,0 +1,129 @@
+name: Атлас Penpot beta.23
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Полный SHA опубликованной beta.23
+        type: string
+        required: true
+      gallery_sha:
+        description: Полный SHA ветки screenshots с проверенной галереей
+        type: string
+        required: true
+      gallery_key:
+        description: Ключ архива app-screens/index (SHA-256)
+        type: string
+        required: true
+      publish_branch:
+        description: Создать отдельную ветку с Penpot после всех проверок
+        type: boolean
+        default: false
+
+concurrency:
+  group: penpot-beta23
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  atlas:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      GALLERY_SHA: ${{ inputs.gallery_sha }}
+      GALLERY_KEY: ${{ inputs.gallery_key }}
+    steps:
+      - name: Проверить входные данные
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GALLERY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GALLERY_KEY" =~ ^[0-9a-f]{64}$ ]]
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Сверить точный источник и архив
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none origin refs/heads/screenshots:refs/remotes/origin/screenshots
+          git merge-base --is-ancestor "$GALLERY_SHA" refs/remotes/origin/screenshots
+          git merge-base --is-ancestor "$SOURCE_SHA" HEAD
+          python3 scripts/project/penpot_beta23_gate.py plan "$RUNNER_TEMP/plan.json"
+          # Read only exact validated objects, never the moving channel.
+          recipe=$(jq -er .release.recipe "$RUNNER_TEMP/plan.json")
+          git merge-base --is-ancestor "$recipe" HEAD
+          git worktree add --detach "$RUNNER_TEMP/release-app" "$SOURCE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/recipe" "$recipe"
+          mkdir "$RUNNER_TEMP/originals"
+          archive=$(jq -er .path "$RUNNER_TEMP/plan.json")
+          git archive "$GALLERY_SHA:$archive" | tar -xf - -C "$RUNNER_TEMP/originals"
+          python3 -m pip install --quiet -r "$RUNNER_TEMP/recipe/scripts/screenshots/requirements.txt"
+          env TAG=v1.1.1-beta.23 SOURCE_SHA="$SOURCE_SHA" RECIPE_SHA="$recipe" RELEASE_KEY="$GALLERY_KEY" \
+            python3 "$RUNNER_TEMP/recipe/scripts/screenshots/app_capture.py" complete \
+            --root "$RUNNER_TEMP/originals" --app "$RUNNER_TEMP/release-app" --wide
+      - name: Скачать и проверить предыдущий экспорт Git LFS
+        run: |
+          set -euo pipefail
+          git lfs install --local
+          base=docs/designs/penpot/Journal-1.1.1-beta.22.penpot
+          git lfs pull --include="$base" --exclude="" origin
+          [[ "$(stat -c %s "$base")" == 557579949 ]]
+          echo "3fc10d4d19bdc01651044dd630d438d23636a8dbcaa98f1bd28627814041e48a  $base" | sha256sum --check
+      - name: Собрать атлас и сверить исходные PNG
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/atlas"
+          mkdir "$out"
+          recipe=$(jq -er .release.recipe "$RUNNER_TEMP/plan.json")
+          python3 scripts/project/append_beta23.py \
+            --base docs/designs/penpot/Journal-1.1.1-beta.22.penpot \
+            --app "$RUNNER_TEMP/release-app" --recipe-root "$RUNNER_TEMP/recipe" --root "$RUNNER_TEMP/originals" \
+            --tag v1.1.1-beta.23 --source "$SOURCE_SHA" --recipe "$recipe" --key "$GALLERY_KEY" \
+            --output "$out/Journal-1.1.1-beta.23.penpot" \
+            --manifest "$out/Journal-1.1.1-beta.23-captures.json"
+          python3 scripts/project/penpot_beta23_gate.py verify "$RUNNER_TEMP/plan.json" "$out" "$RUNNER_TEMP/originals"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: Journal-beta23-Penpot-verified
+          path: ${{ runner.temp }}/atlas
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - name: Подготовить отдельную ветку для просмотра
+        if: inputs.publish_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/project/penpot_beta23_gate.py stage "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/atlas"
+          git lfs track docs/designs/penpot/Journal-1.1.1-beta.23.penpot
+          git add -- .gitattributes docs/designs docs/handbook/design/penpot.md
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'docs(penpot): атлас Journal beta.23'
+          branch="penpot/beta23-${SOURCE_SHA:0:12}"
+          # No direct push to main; never replace any existing review branch.
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          [[ -z "$(git ls-remote origin "refs/heads/$branch")" ]]
+          python3 scripts/project/penpot_beta23_gate.py recheck "$RUNNER_TEMP/plan.json"
+          gh auth setup-git
+          git lfs push origin HEAD
+          git push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
+          # Read from a fresh checkout/LFS transfer, not local worktree or cache.
+          git clone --filter=blob:none --single-branch --branch "$branch" --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/durable"
+          git -C "$RUNNER_TEMP/durable" sparse-checkout init --no-cone
+          git -C "$RUNNER_TEMP/durable" sparse-checkout set '/.gitattributes' '/docs/designs/penpot/Journal-1.1.1-beta.23.penpot'
+          git -C "$RUNNER_TEMP/durable" checkout "$branch"
+          git -C "$RUNNER_TEMP/durable" lfs pull --include='docs/designs/penpot/Journal-1.1.1-beta.23.penpot' --exclude=''
+          cmp "$RUNNER_TEMP/atlas/Journal-1.1.1-beta.23.penpot" "$RUNNER_TEMP/durable/docs/designs/penpot/Journal-1.1.1-beta.23.penpot"
+          printf '%s\n' "Проверенная ветка: $branch. Требуется просмотр и отдельное слияние в main." >> "$GITHUB_STEP_SUMMARY"
