@@ -6,7 +6,7 @@ import '../../data/models.dart';
 import '../app/current_lesson.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
-import '../kit/animation/physical_motion.dart';
+import '../kit/components/overview.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
@@ -131,16 +131,26 @@ class _GradeFormState extends State<_GradeForm> {
         background: accent,
         foreground: onAccent,
         builder: (_, fill, ink) {
-          final face = DecoratedBox(
-            decoration: ShapeDecoration(color: fill, shape: sealShape),
-          );
-          return MotionValue.sampled(
+          return RecordShapeLag(
             target: v?.toDouble() ?? 0,
-            speed: MotionSpeed.fast,
-            builder: (_, _, velocity, label) {
-              // Цифра остаётся на месте: сжимается только оттиск.
-              // При быстром выборе следующей отметки движение непрерывно.
-              final strain = .055 * velocity / (26 + velocity.abs());
+            compliance: .58,
+            builder: (_, lag, label) {
+              // Меняется сам силуэт оттиска; текст и место касания неподвижны.
+              final strain = .055 * lag;
+              final soft = lag * lag * .68;
+              final face = DecoratedBox(
+                key: const ValueKey('grade-seal-contour'),
+                decoration: ShapeDecoration(
+                  color: fill,
+                  shape: soft == 0
+                      ? sealShape
+                      : ShapeBorder.lerp(
+                          sealShape,
+                          expressiveShape(JournalShape.softCookie),
+                          soft,
+                        )!,
+                ),
+              );
               return Stack(
                 fit: StackFit.expand,
                 children: [

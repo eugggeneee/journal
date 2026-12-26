@@ -4,6 +4,7 @@ import '../animation/scene.dart';
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
 import 'widgets.dart';
+import 'overview.dart';
 
 enum EmptyRecordsKind { grades, absences }
 
@@ -487,13 +488,19 @@ class _RecordIllustration extends StatelessWidget {
       role: diameter >= 90 ? MotionRole.badge : MotionRole.ornament,
       child: Transform.rotate(
         angle: angle,
-        child: CustomPaint(
-          painter: _RecordForm(shape, fill: tone?.bg, outline: outline),
-          child: icon == null
-              ? null
-              : Center(
-                  child: Icon(icon, size: iconSize, color: tone?.fg),
-                ),
+        child: Builder(
+          builder: (context) => CustomPaint(
+            painter: _RecordForm(
+              diameter > 90 ? RecordPresence.shapeOf(context, shape) : shape,
+              fill: tone?.bg,
+              outline: outline,
+            ),
+            child: icon == null
+                ? null
+                : Center(
+                    child: Icon(icon, size: iconSize, color: tone?.fg),
+                  ),
+          ),
         ),
       ),
     ),

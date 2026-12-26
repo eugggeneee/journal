@@ -58,6 +58,13 @@ class _GradesPageState extends State<GradesPage> {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
+    return RecordPresence(
+      populated: store.grades.isNotEmpty,
+      child: _content(context, store),
+    );
+  }
+
+  Widget _content(BuildContext context, AppStore store) {
     final records = _projection.read(store.grades, _GradeRecords.new);
     final stats = records.stats;
     final empty = records.source.isEmpty;
@@ -544,12 +551,17 @@ class GradesHero extends StatelessWidget {
               top: -64,
               end: -44,
               child: IgnorePointer(
-                child: Container(
-                  width: 224,
-                  height: 224,
-                  decoration: ShapeDecoration(
-                    color: tone.fg.withValues(alpha: .075),
-                    shape: expressiveShape(JournalShape.softCookie),
+                child: Builder(
+                  builder: (context) => Container(
+                    width: 224,
+                    height: 224,
+                    decoration: ShapeDecoration(
+                      color: tone.fg.withValues(alpha: .075),
+                      shape: RecordPresence.shapeOf(
+                        context,
+                        expressiveShape(JournalShape.softCookie),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -721,11 +733,14 @@ class _DistributionBar extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 3),
-          MotionValue(
+          MotionValue.sampled(
             target: count == 0 ? 4 : 8 + 30 * count / highest,
-            domain: MotionDomain.effects,
-            builder: (context, extent, child) =>
-                SizedBox(width: double.infinity, height: extent, child: child),
+            bounds: (4, 38),
+            builder: (context, extent, speed, child) => SizedBox(
+              width: double.infinity,
+              height: extent,
+              child: _ChartInkCap(speed: speed / 90, child: child!),
+            ),
             child: AnimatedContainer(
               duration: context.paletteMotion(Motion.short),
               curve: Motion.effects,
@@ -922,20 +937,20 @@ class Spark extends StatelessWidget {
             spread &&
             window.length <= 8 &&
             slot >= MediaQuery.textScalerOf(context).scale(18) + 4;
-        Widget bar(Grade g) => MotionValue(
+        Widget bar(Grade g) => MotionValue.sampled(
           key: ValueKey(g.id),
           // Анимируем отметку, не ширину колонки: поворот экрана и смена
           // масштаба шрифта сразу дают графику новое место.
           target: g.value.toDouble(),
-          domain: MotionDomain.effects,
-          builder: (_, value, child) => Padding(
+          bounds: (1, 10),
+          builder: (_, value, speed, child) => Padding(
             padding: spread
                 ? JournalInsets.zero
                 : JournalInsets.only(right: gap),
             child: SizedBox(
               width: width,
               height: 4 + (height - 4) * value / 10,
-              child: child,
+              child: _ChartInkCap(speed: speed / 15, child: child!),
             ),
           ),
           child: AnimatedContainer(
@@ -1070,4 +1085,54 @@ class GradeTile extends StatelessWidget {
       trailing: shortDate(grade.date),
     );
   }
+}
+
+/// The leading shoulder bends inside the already measured bar. Its top and
+/// baseline keep representing exactly the spring's bounded data value.
+class _ChartInkCap extends StatelessWidget {
+  const _ChartInkCap({required this.speed, required this.child});
+  final double speed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final strain = speed / (1 + speed.abs());
+    return ClipPath(
+      clipper: _ChartShoulder(strain),
+      clipBehavior: strain == 0 ? Clip.none : Clip.antiAlias,
+      child: child,
+    );
+  }
+}
+
+class _ChartShoulder extends CustomClipper<Path> {
+  const _ChartShoulder(this.strain);
+  final double strain;
+
+  @override
+  Path getClip(Size size) {
+    final w = size.width, h = size.height;
+    final x = w.clamp(0, 20).toDouble() * .91 * strain.abs();
+    final y = h.clamp(0, 16).toDouble() * strain.abs();
+    if (strain > 0) {
+      return Path()
+        ..moveTo(0, 0)
+        ..lineTo(w - x, 0)
+        ..quadraticBezierTo(w, y * .22, w, y)
+        ..lineTo(w, h)
+        ..lineTo(0, h)
+        ..close();
+    }
+    return Path()
+      ..moveTo(x, 0)
+      ..lineTo(w, 0)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..lineTo(0, y)
+      ..quadraticBezierTo(0, y * .22, x, 0)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_ChartShoulder old) => old.strain != strain;
 }

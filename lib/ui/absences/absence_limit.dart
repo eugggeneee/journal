@@ -12,6 +12,7 @@ import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/shapes.dart';
+import '../kit/components/overview.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 
@@ -298,12 +299,17 @@ class LimitCounters extends StatelessWidget {
               top: -80,
               end: -64,
               child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: tone.fg.withValues(alpha: .065),
-                    shape: expressiveShape(JournalShape.softCookie),
+                child: Builder(
+                  builder: (context) => DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: tone.fg.withValues(alpha: .065),
+                      shape: RecordPresence.shapeOf(
+                        context,
+                        expressiveShape(JournalShape.softCookie),
+                      ),
+                    ),
+                    child: const SizedBox.square(dimension: 230),
                   ),
-                  child: const SizedBox.square(dimension: 230),
                 ),
               ),
             ),

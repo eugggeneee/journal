@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/motion.dart';
+import '../kit/animation/tab_switcher.dart' show JournalRouteTitleTravel;
 
 /// Навигация использует жесты и механику переходов платформы. Настройка
 /// движения подменяет значения анимаций, а не стек маршрутов и не их экраны.
@@ -69,6 +70,7 @@ class JournalPageTransitionsBuilder extends PageTransitionsBuilder {
   ) => _RouteMotionPreference(
     animation: animation,
     secondary: secondaryAnimation,
+    titleTravel: true,
     child: child,
     builder: (context, primary, secondary, child) => platformMotion
         .buildTransitions(route, context, primary, secondary, child),
@@ -87,12 +89,14 @@ class _RouteMotionPreference extends StatefulWidget {
     required this.animation,
     required this.secondary,
     required this.builder,
+    this.titleTravel = false,
     required this.child,
   });
 
   final Animation<double> animation;
   final Animation<double> secondary;
   final _RouteBuilder builder;
+  final bool titleTravel;
   final Widget child;
 
   @override
@@ -101,13 +105,15 @@ class _RouteMotionPreference extends StatefulWidget {
 
 class _RouteMotionPreferenceState extends State<_RouteMotionPreference> {
   bool _settledVisually = false;
+  bool? _flightExpressive;
 
   bool get _moving =>
       widget.animation.isAnimating || widget.secondary.isAnimating;
 
   void _onStatus(AnimationStatus _) {
-    if (!_moving && _settledVisually && mounted) {
-      setState(() => _settledVisually = false);
+    if (!_moving && mounted) {
+      _flightExpressive = null;
+      if (_settledVisually) setState(() => _settledVisually = false);
     }
   }
 
@@ -135,6 +141,7 @@ class _RouteMotionPreferenceState extends State<_RouteMotionPreference> {
       _unlisten(old);
       _listen();
       _settledVisually = false;
+      _flightExpressive = null;
     }
   }
 
@@ -150,11 +157,20 @@ class _RouteMotionPreferenceState extends State<_RouteMotionPreference> {
         context.reduceMotion || MediaQuery.accessibleNavigationOf(context);
     if (reduce && _moving) _settledVisually = true;
     final still = reduce || _settledVisually;
+    final expressive = MotionPolicy.levelOf(context) == 0;
+    if (_moving) _flightExpressive ??= expressive;
     return widget.builder(
       context,
       still ? kAlwaysCompleteAnimation : widget.animation,
       still ? kAlwaysDismissedAnimation : widget.secondary,
-      widget.child,
+      widget.titleTravel
+          ? JournalRouteTitleTravel(
+              animation: still || !(_flightExpressive ?? expressive)
+                  ? kAlwaysCompleteAnimation
+                  : widget.animation,
+              child: widget.child,
+            )
+          : widget.child,
     );
   }
 }

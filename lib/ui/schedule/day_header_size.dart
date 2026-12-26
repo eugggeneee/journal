@@ -13,14 +13,13 @@ class DayHeaderSize extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (context.reduceMotion ||
-        !TickerMode.valuesOf(context).enabled ||
-        !TabWorkMode.activeOf(context) ||
-        !(ModalRoute.isCurrentOf(context) ?? true)) {
-      return child;
-    }
-    return AnimatedSize(
-      duration: Motion.ms(expanded ? 248 : 192),
+    final active =
+        TabWorkMode.activeOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    // Keep the live title subtree across a system motion toggle or a
+    // temporarily covered route. MotionSize snaps without remounting it.
+    return MotionSize(
+      duration: active ? Motion.ms(expanded ? 248 : 192) : Duration.zero,
       curve: Motion.standard,
       alignment: AlignmentDirectional.topStart,
       child: child,

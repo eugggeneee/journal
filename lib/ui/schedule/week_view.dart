@@ -11,7 +11,6 @@ import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/animation/motion.dart';
-import '../kit/animation/physical_motion.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/components/widgets.dart' show segmentRadius;
@@ -324,215 +323,230 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
       if (isToday) 'Сегодня',
       if (count != 0) pairsText(count) else if (!open) short,
     ].join(' · ');
-    final tone = isToday
-        ? cs.primary
-        : open
-        ? cs.secondaryContainer
-        : cs.surfaceContainerHigh;
-    final ink = isToday
-        ? cs.onPrimary
-        : open
-        ? cs.onSecondaryContainer
-        : cs.onSurfaceVariant;
     final marks = notes
         .map((m) => m.wholeDay ? m.label : '${m.lesson}-я пара · ${m.label}')
         .toList();
     final cached = state?.fromCache == true ? state?.note : null;
     return Padding(
       padding: const JournalInsets.only(top: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            key: _dateKeys.putIfAbsent(date, () => GlobalKey()),
-            children: [
-              Tooltip(
-                message: 'Открыть день: ${longDate(date)}',
-                excludeFromSemantics: true,
-                child: Semantics(
-                  label: 'Открыть день: ${longDate(date)}',
-                  button: true,
-                  excludeSemantics: true,
-                  onTap: () => widget.onOpenDay(date),
-                  child: Material(
-                    color: tone,
-                    shape: expressiveShape(
-                      isToday
-                          ? JournalShape.cookie
-                          : open
-                          ? JournalShape.softCookie
-                          : JournalShape.squircle,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      key: ValueKey('week-date-$id'),
-                      onTap: () => widget.onOpenDay(date),
-                      child: SizedBox.square(
-                        dimension: 52,
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${date.day}',
-                              style: context.tt.headlineSmall?.copyWith(
-                                fontWeight: JournalType.heading,
-                                color: ink,
+      child: WeekAgendaReveal(
+        expanded: open,
+        headerBuilder: (_, phase, child) =>
+            _WeekHeaderPhase(phase: phase, child: child!),
+        header: Row(
+          key: _dateKeys.putIfAbsent(date, () => GlobalKey()),
+          children: [
+            Tooltip(
+              message: 'Открыть день: ${longDate(date)}',
+              excludeFromSemantics: true,
+              child: Semantics(
+                label: 'Открыть день: ${longDate(date)}',
+                button: true,
+                excludeSemantics: true,
+                onTap: () => widget.onOpenDay(date),
+                child: Builder(
+                  builder: (context) {
+                    final phase = _WeekHeaderPhase.of(context);
+                    final ink = isToday
+                        ? cs.onPrimary
+                        : Color.lerp(
+                            cs.onSurfaceVariant,
+                            cs.onSecondaryContainer,
+                            phase,
+                          );
+                    return Material(
+                      animationDuration: Duration.zero,
+                      color: isToday
+                          ? cs.primary
+                          : Color.lerp(
+                              cs.surfaceContainerHigh,
+                              cs.secondaryContainer,
+                              phase,
+                            ),
+                      shape: isToday
+                          ? expressiveShape(JournalShape.cookie)
+                          : ShapeBorder.lerp(
+                              expressiveShape(JournalShape.squircle),
+                              expressiveShape(JournalShape.softCookie),
+                              phase,
+                            ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: ValueKey('week-date-$id'),
+                        onTap: () => widget.onOpenDay(date),
+                        child: SizedBox.square(
+                          dimension: 52,
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${date.day}',
+                                style: context.tt.headlineSmall?.copyWith(
+                                  fontWeight: JournalType.heading,
+                                  color: ink,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  expanded: open,
-                  header: true,
-                  label: [
-                    longDate(date),
-                    if (summary.isNotEmpty) summary,
-                    if (cached != null) 'сохранённое расписание',
-                  ].join(', '),
-                  excludeSemantics: true,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Semantics(
+                button: true,
+                expanded: open,
+                header: true,
+                label: [
+                  longDate(date),
+                  if (summary.isNotEmpty) summary,
+                  if (cached != null) 'сохранённое расписание',
+                ].join(', '),
+                excludeSemantics: true,
+                onTap: () => _toggle(date),
+                child: InkWell(
+                  key: ValueKey('week-toggle-$id'),
+                  borderRadius: BorderRadius.circular(14),
                   onTap: () => _toggle(date),
-                  child: InkWell(
-                    key: ValueKey('week-toggle-$id'),
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => _toggle(date),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 56),
-                      child: Padding(
-                        padding: const JournalInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: Padding(
+                      padding: const JournalInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  weekdayName(date),
+                                  style: context.tt.titleLarge?.copyWith(
+                                    fontWeight: JournalType.heading,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                                if (summary.isNotEmpty)
                                   Text(
-                                    weekdayName(date),
-                                    style: context.tt.titleLarge?.copyWith(
-                                      fontWeight: JournalType.heading,
-                                      color: cs.onSurface,
+                                    summary,
+                                    style: context.tt.labelMedium?.copyWith(
+                                      color: isToday
+                                          ? cs.primary
+                                          : cs.onSurfaceVariant,
+                                      fontWeight: isToday
+                                          ? JournalType.emphasis
+                                          : null,
                                     ),
                                   ),
-                                  if (summary.isNotEmpty)
-                                    Text(
-                                      summary,
-                                      style: context.tt.labelMedium?.copyWith(
-                                        color: isToday
-                                            ? cs.primary
-                                            : cs.onSurfaceVariant,
-                                        fontWeight: isToday
-                                            ? JournalType.emphasis
-                                            : null,
-                                      ),
-                                    ),
-                                ],
+                              ],
+                            ),
+                          ),
+                          if (cached != null)
+                            Padding(
+                              padding: const JournalInsets.only(right: 4),
+                              child: Icon(
+                                Icons.cloud_off_outlined,
+                                size: 16,
+                                color: cs.onSurfaceVariant,
                               ),
                             ),
-                            if (cached != null)
-                              Padding(
-                                padding: const JournalInsets.only(right: 4),
-                                child: Icon(
-                                  Icons.cloud_off_outlined,
-                                  size: 16,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
-                            MotionValue(
-                              target: open ? 1 : 0,
-                              speed: MotionSpeed.fast,
-                              builder: (context, phase, child) =>
-                                  Transform.rotate(
-                                    angle: math.pi * phase,
-                                    child: child,
-                                  ),
+                          Builder(
+                            builder: (context) => ScheduleDisclosureTurn(
+                              phase: _WeekHeaderPhase.of(context),
                               child: Icon(
                                 Icons.expand_more_rounded,
                                 color: cs.onSurfaceVariant,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
+        child: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 6),
+              if (cached != null)
+                Padding(
+                  padding: const JournalInsets.fromLTRB(12, 2, 12, 8),
+                  child: Text(
+                    cached,
+                    style: context.tt.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              if (slots.isEmpty)
+                _AgendaNotice(
+                  label: short,
+                  detail: state == null || state.status == DayStatus.ok
+                      ? null
+                      : copy.message,
+                  icon: switch (state?.status) {
+                    DayStatus.offline => Icons.wifi_off_rounded,
+                    DayStatus.error => Icons.error_outline_rounded,
+                    DayStatus.noGroup => Icons.groups_outlined,
+                    DayStatus.dayOff => Icons.weekend_outlined,
+                    DayStatus.archiveUnavailable => Icons.history_rounded,
+                    _ => Icons.event_note_rounded,
+                  },
+                  action: () => widget.onOpenDay(date),
+                ),
+              for (final (j, slot) in slots.indexed)
+                Padding(
+                  padding: const JournalInsets.only(bottom: 2),
+                  child: _AgendaLesson(
+                    key: ValueKey('week-lesson-$id-${slot.number}'),
+                    date: date,
+                    slot: slot,
+                    store: store,
+                    minute: isToday ? _minuteOf(today) : null,
+                    index: j,
+                    count: count,
+                  ),
+                ),
+              for (final (j, label) in marks.indexed)
+                Padding(
+                  padding: const JournalInsets.only(top: 2),
+                  child: _AgendaNotice(
+                    label: label,
+                    icon: Icons.bookmark_border_rounded,
+                    action: () => showMarkSheet(context, date, edit: notes[j]),
+                  ),
+                ),
             ],
           ),
-          WeekAgendaReveal(
-            expanded: open,
-            child: Builder(
-              builder: (context) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 6),
-                  if (cached != null)
-                    Padding(
-                      padding: const JournalInsets.fromLTRB(12, 2, 12, 8),
-                      child: Text(
-                        cached,
-                        style: context.tt.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  if (slots.isEmpty)
-                    _AgendaNotice(
-                      label: short,
-                      detail: state == null || state.status == DayStatus.ok
-                          ? null
-                          : copy.message,
-                      icon: switch (state?.status) {
-                        DayStatus.offline => Icons.wifi_off_rounded,
-                        DayStatus.error => Icons.error_outline_rounded,
-                        DayStatus.noGroup => Icons.groups_outlined,
-                        DayStatus.dayOff => Icons.weekend_outlined,
-                        DayStatus.archiveUnavailable => Icons.history_rounded,
-                        _ => Icons.event_note_rounded,
-                      },
-                      action: () => widget.onOpenDay(date),
-                    ),
-                  for (final (j, slot) in slots.indexed)
-                    Padding(
-                      padding: const JournalInsets.only(bottom: 2),
-                      child: _AgendaLesson(
-                        key: ValueKey('week-lesson-$id-${slot.number}'),
-                        date: date,
-                        slot: slot,
-                        store: store,
-                        minute: isToday ? _minuteOf(today) : null,
-                        index: j,
-                        count: count,
-                      ),
-                    ),
-                  for (final (j, label) in marks.indexed)
-                    Padding(
-                      padding: const JournalInsets.only(top: 2),
-                      child: _AgendaNotice(
-                        label: label,
-                        icon: Icons.bookmark_border_rounded,
-                        action: () =>
-                            showMarkSheet(context, date, edit: notes[j]),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
+}
+
+// Only the stamp surface and its affordance depend on this phase. A whole
+// day's lesson/semantics tree must not rebuild when its paper unfolds.
+class _WeekHeaderPhase extends InheritedWidget {
+  const _WeekHeaderPhase({required this.phase, required super.child});
+  final double phase;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_WeekHeaderPhase>()!.phase;
+
+  @override
+  bool updateShouldNotify(_WeekHeaderPhase oldWidget) =>
+      phase != oldWidget.phase;
 }
 
 class _AgendaNotice extends StatelessWidget {

@@ -74,3 +74,7 @@
 ## Где сверить поведение
 
 [Раздел данных](../../../lib/ui/settings/data_settings.dart) · [Проверки импорта](../../../test/data/backup_input_test.dart) · [Главная](../../../lib/ui/settings/home_layout_page.dart) · [Темы](../../../lib/ui/settings/theme_page.dart) · [Поведение](../../../lib/ui/settings/behavior_settings.dart) · [Семестр](../../../lib/ui/settings/absence_settings.dart)
+
+### Заготовка движения beta.25
+
+Выбор группы и палитры получают плавное изменение контура с неподвижной подписью. Прозрачность меняется согласованно с краями предпросмотра; это не меняет цветовые роли темы и не добавляет прозрачность в непрозрачные меню.

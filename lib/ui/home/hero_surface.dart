@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
+import '../kit/animation/motion.dart';
 import '../kit/animation/scene.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -10,7 +11,7 @@ import '../kit/foundation/journal_depth.dart';
 
 /// Верх главной: цветная поверхность во всю ширину с закруглением снизу. Шапка (приветствие, настройки)
 /// стоит прямо на ней, поэтому экран читается как один цельный блок, а не набор карточек.
-class HeroSurface extends StatelessWidget {
+class HeroSurface extends StatefulWidget {
   const HeroSurface({
     super.key,
     required this.tone,
@@ -33,26 +34,40 @@ class HeroSurface extends StatelessWidget {
   final Widget? header;
 
   @override
+  State<HeroSurface> createState() => _HeroSurfaceState();
+}
+
+class _HeroSurfaceState extends State<HeroSurface> {
+  // Sample the profile at rest; changing it mid-fold must not pop the skin.
+  bool? _elastic;
+
+  @override
   Widget build(BuildContext context) {
-    final open = expansion ?? 1.0;
+    final open = widget.expansion ?? 1.0;
     double between(double min, double max) => lerpDouble(min, max, open)!;
 
+    // The fold spring already knows its presented position, including after a
+    // reversal. Borrow that coordinate for one soft compression, not a second
+    // animation. Both the strain and its derivative vanish at either rest.
+    final expressive = MotionPolicy.levelOf(context) == 0;
+    if (_elastic == null || open == 0 || open == 1) _elastic = expressive;
+    final bend = _elastic! ? 4 * open * (1 - open) : 0.0;
+    final strain = bend * bend;
+    final corner = between(JournalLayout.shapeXl, JournalLayout.heroRadius);
     final radius = BorderRadius.vertical(
-      bottom: Radius.circular(
-        between(JournalLayout.shapeXl, JournalLayout.heroRadius),
-      ),
+      bottom: Radius.elliptical(corner + 6 * strain, corner - 4 * strain),
     );
     final highContrast = MediaQuery.highContrastOf(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlayForSurface(tone.bg),
+      value: overlayForSurface(widget.tone.bg),
       child: MotionScene(
-        revision: revision,
+        revision: widget.revision,
         child: FocalSurface(
           borderRadius: radius,
           child: ClipRRect(
             borderRadius: radius,
             child: ColoredBox(
-              color: tone.bg,
+              color: widget.tone.bg,
               child: Stack(
                 children: [
                   if (!highContrast)
@@ -66,7 +81,8 @@ class HeroSurface extends StatelessWidget {
                             reverse: true,
                             child: _HeroEcho(
                               size: between(228, 328),
-                              color: tone.fg.withValues(alpha: .115),
+                              strain: strain,
+                              color: widget.tone.fg.withValues(alpha: .115),
                             ),
                           ),
                         ),
@@ -82,7 +98,7 @@ class HeroSurface extends StatelessWidget {
                           role: MotionRole.ornament,
                           child: _HeroEcho(
                             size: 320,
-                            color: tone.fg.withValues(alpha: open * .07),
+                            color: widget.tone.fg.withValues(alpha: open * .07),
                           ),
                         ),
                       ),
@@ -92,18 +108,20 @@ class HeroSurface extends StatelessWidget {
                       JournalLayout.inset,
                       MediaQuery.paddingOf(context).top + 4,
                       JournalLayout.inset,
-                      tight ? 8 : between(lessonLayout ? 12 : 8, 16),
+                      widget.tight
+                          ? 8
+                          : between(widget.lessonLayout ? 12 : 8, 16),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (header != null) ...[
-                          MotionPart(child: header!),
+                        if (widget.header != null) ...[
+                          MotionPart(child: widget.header!),
                           SizedBox(
-                            height: !lessonLayout
+                            height: !widget.lessonLayout
                                 ? JournalLayout.space2
-                                : tight
+                                : widget.tight
                                 ? JournalLayout.space3
                                 : JournalLayout.space4,
                           ),
@@ -111,13 +129,13 @@ class HeroSurface extends StatelessWidget {
                         MotionPart(
                           stage: 1,
                           role: MotionRole.title,
-                          child: child,
+                          child: widget.child,
                         ),
-                        if (footer != null)
+                        if (widget.footer != null)
                           MotionPart(
                             stage: 3,
                             role: MotionRole.row,
-                            child: footer!,
+                            child: widget.footer!,
                           ),
                       ],
                     ),
@@ -133,8 +151,8 @@ class HeroSurface extends StatelessWidget {
 }
 
 class _HeroEcho extends StatelessWidget {
-  const _HeroEcho({required this.size, required this.color});
-  final double size;
+  const _HeroEcho({required this.size, required this.color, this.strain = 0});
+  final double size, strain;
   final Color color;
 
   @override
@@ -143,7 +161,13 @@ class _HeroEcho extends StatelessWidget {
     child: DecoratedBox(
       decoration: ShapeDecoration(
         gradient: JournalDepth.ornament(color),
-        shape: expressiveShape(JournalShape.softCookie),
+        shape: strain == 0
+            ? expressiveShape(JournalShape.softCookie)
+            : ShapeBorder.lerp(
+                expressiveShape(JournalShape.softCookie),
+                expressiveShape(JournalShape.flower),
+                .28 * strain,
+              )!,
       ),
     ),
   );

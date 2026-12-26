@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/scope.dart';
+import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/inputs/settings_tiles.dart';
@@ -103,15 +105,38 @@ class _TransparencyPreview extends StatelessWidget {
             ),
             cs.primaryContainer,
           );
-    Widget panel(bool active, IconData icon) => Container(
-      key: ValueKey('transparency-preview-panel-${icon.codePoint}'),
-      height: 44,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: tintAt(active ? level : 0),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    Widget panel(bool active, IconData icon) => MotionValue.sampled(
+      target: active ? level.toDouble() : 0,
+      speed: MotionSpeed.standard,
       child: Icon(icon, color: cs.onSurfaceVariant),
+      builder: (context, amount, velocity, glyph) {
+        final x = amount.clamp(0.0, 2.0);
+        final low = x.floor();
+        final color = x == low
+            ? tintAt(low)
+            : Color.lerp(tintAt(low), tintAt(low + 1), x - low)!;
+        // A brief, shallow bend at the edge facing the artwork. Both the
+        // icon and the 44 dp panel keep their original positions.
+        final bend = MotionPolicy.levelOf(context) == 0
+            ? 4 * velocity / (16 + velocity.abs())
+            : 0.0;
+        const base = Radius.circular(16);
+        final facing = Radius.elliptical(16 + bend, 16 - bend);
+        final upper = icon == Icons.menu_rounded;
+        return Container(
+          key: ValueKey('transparency-preview-panel-${icon.codePoint}'),
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.vertical(
+              top: upper ? base : facing,
+              bottom: upper ? facing : base,
+            ),
+          ),
+          child: glyph,
+        );
+      },
     );
 
     return Semantics(

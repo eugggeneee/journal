@@ -23,6 +23,7 @@ import 'day_view.dart';
 import 'schedule_action_deck.dart';
 import 'schedule_date_heading.dart';
 import 'week_view.dart';
+import 'week_swipe.dart';
 import 'teacher_schedule_page.dart';
 
 /// Открывает выбранную дату из других вкладок.
@@ -591,7 +592,7 @@ class _SchedulePageState extends State<SchedulePage>
             itemBuilder: (context, i) {
               final d = _dateAt(i);
               final group = store.settings.group;
-              return DayView(
+              final page = DayView(
                 key: ValueKey('${ymd(d)}|$group'),
                 date: d,
                 refresh: _refresh,
@@ -608,6 +609,34 @@ class _SchedulePageState extends State<SchedulePage>
                         }
                         _underlappingDay.value = underlap ? (d, group) : null;
                       },
+              );
+              final lift =
+                  !context.reduceMotion &&
+                  MotionPolicy.levelOf(context) == 0 &&
+                  TickerMode.valuesOf(context).enabled;
+              final sign = Directionality.of(context) == TextDirection.ltr
+                  ? 1
+                  : -1;
+              return AnimatedBuilder(
+                animation: lift ? _pc : kAlwaysCompleteAnimation,
+                child: page,
+                builder: (context, child) {
+                  final position =
+                      lift &&
+                          _pc.positions.length == 1 &&
+                          _pc.position.hasContentDimensions
+                      ? _pc.page
+                      : null;
+                  final distance = position == null
+                      ? 0.0
+                      : (i - position).clamp(-1.0, 1.0);
+                  final u = distance.abs();
+                  final arch = 4 * u * (1 - u);
+                  return SchedulePageEdge(
+                    radius: sign * distance.sign * 16 * arch * arch,
+                    child: child!,
+                  );
+                },
               );
             },
           ),

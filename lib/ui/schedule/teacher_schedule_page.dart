@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +7,7 @@ import '../../data/models.dart';
 import '../../logic/bells.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
+import '../kit/animation/motion.dart';
 import '../kit/animation/physical_motion.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
@@ -17,6 +17,7 @@ import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart' show infoDialog;
 import 'schedule_date_heading.dart';
 import 'lesson_labels.dart';
+import 'week_agenda_reveal.dart';
 
 /// Расписание одного преподавателя, собранное из тех же строк, что и расписание
 /// группы. Важно: группировка выполняется после загрузки страницы целиком, поэтому
@@ -454,52 +455,69 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
         : _teacher.isEmpty
         ? 'Преподаватели'
         : _teacher;
-    final button = FilledButton.tonal(
-      key: const ValueKey('teacher-picker'),
-      style: FilledButton.styleFrom(
-        minimumSize: Size(0, compact ? JournalLayout.touchTarget : 60),
-        padding: JournalInsets.symmetric(
-          horizontal: compact ? 12 : 16,
-          vertical: compact ? 4 : 12,
-        ),
-        backgroundColor: cs.primaryContainer,
-        foregroundColor: cs.onPrimaryContainer,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(compact ? 24 : 20),
-        ),
-      ),
-      onPressed: pick,
-      child: Row(
-        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-        children: [
-          if (!compact) ...[
-            const Icon(Icons.person_outline_rounded, size: 24),
-            const SizedBox(width: 12),
-          ],
-          Flexible(
-            fit: compact ? FlexFit.loose : FlexFit.tight,
-            // The chosen name and the literal loading state must always be
-            // fully legible. The trailing affordance, not the text, moves.
-            child: Text(
-              caption,
-              style: (compact ? context.tt.titleMedium : context.tt.titleLarge)
-                  ?.copyWith(fontWeight: JournalType.heading),
-              maxLines: compact ? 1 : null,
-              overflow: compact ? TextOverflow.ellipsis : null,
+    final title = Text(
+      caption,
+      style: (compact ? context.tt.titleMedium : context.tt.titleLarge)
+          ?.copyWith(fontWeight: JournalType.heading),
+      maxLines: compact ? 1 : null,
+      overflow: compact ? TextOverflow.ellipsis : null,
+    );
+    final expressive = MotionPolicy.levelOf(context) == 0;
+    final button = MotionValue(
+      target: _selectingTeacher ? 1 : 0,
+      speed: MotionSpeed.fast,
+      child: title,
+      builder: (context, phase, text) {
+        final u = phase.clamp(0.0, 1.0);
+        final flex = expressive ? 4 * u * (1 - u) : 0.0;
+        final resting = compact ? 24.0 : 20.0;
+        final shoulder = Radius.circular(resting - 9 * flex * flex);
+        return FilledButton.tonal(
+          key: const ValueKey('teacher-picker'),
+          style: FilledButton.styleFrom(
+            animationDuration: Duration.zero,
+            minimumSize: Size(0, compact ? JournalLayout.touchTarget : 60),
+            padding: JournalInsets.symmetric(
+              horizontal: compact ? 12 : 16,
+              vertical: compact ? 4 : 12,
+            ),
+            backgroundColor: cs.primaryContainer,
+            foregroundColor: cs.onPrimaryContainer,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadiusDirectional.only(
+                topStart: Radius.circular(resting),
+                bottomStart: Radius.circular(resting),
+                topEnd: shoulder,
+                bottomEnd: shoulder,
+              ),
             ),
           ),
-          if (pick != null) ...[
-            SizedBox(width: compact ? 4 : 12),
-            MotionValue(
-              target: _selectingTeacher ? 1 : 0,
-              speed: MotionSpeed.fast,
-              child: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
-              builder: (_, phase, child) =>
-                  Transform.rotate(angle: math.pi * phase, child: child),
-            ),
-          ],
-        ],
-      ),
+          onPressed: pick,
+          child: Row(
+            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+            children: [
+              if (!compact) ...[
+                const Icon(Icons.person_outline_rounded, size: 24),
+                const SizedBox(width: 12),
+              ],
+              Flexible(
+                fit: compact ? FlexFit.loose : FlexFit.tight,
+                child: text!,
+              ),
+              if (pick != null) ...[
+                SizedBox(width: compact ? 4 : 12),
+                ScheduleDisclosureTurn(
+                  phase: phase,
+                  child: const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
     return pick == null
         ? button

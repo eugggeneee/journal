@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../logic/reminders.dart';
 import '../kit/components/feedback.dart';
 import '../kit/animation/scene.dart';
+import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart';
 import '../settings/bells_page.dart' show pickMinutes;
@@ -36,13 +40,10 @@ class ReminderField extends StatelessWidget {
               : at.isAfter(journalNow())
               ? 'Изменить'
               : 'Прошло'}';
-    final glyph = at == null
-        ? Icons.notifications_none_rounded
-        : Icons.notifications_active_rounded;
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: TextButton.icon(
-        icon: MotionChange(value: glyph, child: Icon(glyph)),
+        icon: _ReminderBell(armed: at != null),
         label: MotionChange(
           value: text,
           role: MotionRole.detail,
@@ -190,7 +191,7 @@ class PairReminder extends StatelessWidget {
         ? 'Напомнить о паре'
         : 'Напомнить за $selected мин';
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: AlignmentDirectional.centerStart,
       child: TextButton.icon(
         icon: MotionChange(
           value: selected,
@@ -235,4 +236,41 @@ class PairReminder extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Two silhouettes occupy one icon slot. Only enabling/disabling a reminder
+/// rings it; editing a time never replays the gesture or replaces the editor.
+class _ReminderBell extends StatelessWidget {
+  const _ReminderBell({required this.armed});
+  final bool armed;
+
+  @override
+  Widget build(BuildContext context) => MotionValue(
+    target: armed ? 1 : 0,
+    speed: MotionSpeed.standard,
+    builder: (context, amount, _) {
+      final t = amount.clamp(0.0, 1.0);
+      const off = Icon(Icons.notifications_none_rounded);
+      const on = Icon(Icons.notifications_active_rounded);
+      if (t <= 0) return off;
+      if (t >= 1) return on;
+      // Pendulum rotates about the hook, not about the centre. Both lobes
+      // taper to zero tangential velocity at the endpoints.
+      final angle = MotionPolicy.levelOf(context) == 0
+          ? .22 * math.sin(t * math.pi) * math.sin(2 * t * math.pi)
+          : 0.0;
+      return Transform.rotate(
+        angle: angle,
+        alignment: const Alignment(0, -.62),
+        transformHitTests: false,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Opacity(opacity: 1 - t, child: off),
+            Opacity(opacity: t, child: on),
+          ],
+        ),
+      );
+    },
+  );
 }

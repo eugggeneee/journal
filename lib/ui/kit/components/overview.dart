@@ -11,6 +11,79 @@ import 'widgets.dart';
 // Общий «скелет» страниц «Отметки» и «Пропуски»: итоговая карточка, переключатель режимов,
 // фильтр, карточки предметов и строки журнала. Страницы отличаются только данными и цветами.
 
+/// The leading and trailing edges of one flexible accent. Their difference is
+/// zero at both endpoints. Because both springs keep their *positions and
+/// velocities* on interruption, the visible contour doesn't reset or acquire
+/// a kink when another record is selected. Never use the lag for data or text.
+class RecordShapeLag extends StatelessWidget {
+  const RecordShapeLag({
+    super.key,
+    required this.target,
+    required this.compliance,
+    required this.builder,
+    this.child,
+  }) : assert(compliance > 0);
+
+  final double target, compliance;
+  final ValueWidgetBuilder<double> builder;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => MotionValue(
+    target: target,
+    speed: MotionSpeed.fast,
+    child: child,
+    builder: (_, leading, content) => MotionValue(
+      target: target,
+      speed: MotionSpeed.slow,
+      child: content,
+      builder: (context, trailing, child) {
+        final lag = leading - trailing;
+        return builder(context, lag / (compliance + lag.abs()), child);
+      },
+    ),
+  );
+}
+
+/// Keep the material handoff alive when EmptyRecordsPage is replaced by the
+/// populated scaffold (or restored by Undo). Only illustration ink observes
+/// it; the current labels, actions, focus and scroll geometry need no replicas.
+class RecordPresence extends StatelessWidget {
+  const RecordPresence({
+    super.key,
+    required this.populated,
+    required this.child,
+  });
+  final bool populated;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RecordShapeLag(
+    target: populated ? 1 : 0,
+    compliance: .18,
+    child: child,
+    builder: (_, lag, body) => _PresenceInk(lag: lag, child: body!),
+  );
+
+  static ShapeBorder shapeOf(BuildContext context, ShapeBorder resting) {
+    final lag =
+        context.dependOnInheritedWidgetOfExactType<_PresenceInk>()?.lag ?? 0;
+    if (lag == 0) return resting;
+    return ShapeBorder.lerp(
+      resting,
+      expressiveShape(JournalShape.cookie),
+      .74 * lag * lag,
+    )!;
+  }
+}
+
+class _PresenceInk extends InheritedWidget {
+  const _PresenceInk({required this.lag, required super.child});
+  final double lag;
+  @override
+  bool updateShouldNotify(_PresenceInk old) => old.lag != lag;
+}
+
 /// Итоговая карточка страницы: тональная поверхность с общей формой и внутренними отступами.
 class HeroCard extends StatelessWidget {
   const HeroCard({

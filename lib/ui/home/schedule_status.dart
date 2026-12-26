@@ -58,14 +58,10 @@ class HomeScheduleStatus extends StatelessWidget {
       DayStatus.dayOff => (JournalShape.softCookie, Icons.event_outlined),
     };
     final badge = ExcludeSemantics(
-      child: Container(
-        width: hero ? 52 : 44,
-        height: hero ? 52 : 44,
-        alignment: Alignment.center,
-        decoration: ShapeDecoration(
-          shape: expressiveShape(shape),
-          color: markTone.bg,
-        ),
+      child: HomeMorphMark(
+        extent: hero ? 52 : 44,
+        fill: markTone.bg,
+        shape: shape,
         child: glyph ?? Icon(icon, size: hero ? 26 : 22, color: markTone.fg),
       ),
     );
