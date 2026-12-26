@@ -174,7 +174,14 @@ class _ScheduleActionDeck extends StatelessWidget {
               animationDuration: Duration.zero,
               borderRadius: flex == 0
                   ? row.$2
-                  : BorderRadius.lerp(row.$2, BorderRadius.circular(22), flex),
+                  : BorderRadius.lerp(
+                      row.$2,
+                      const BorderRadius.horizontal(
+                        left: Radius.elliptical(34, 20),
+                        right: Radius.elliptical(34, 20),
+                      ),
+                      flex,
+                    ),
               color: fill,
               clipBehavior: Clip.antiAlias,
               child: row.$3,

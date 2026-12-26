@@ -239,8 +239,10 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                   final color = fill(intensity);
                   final radius = size * (.14 + .36 * intensity);
                   final relaxed = Radius.circular(radius);
-                  final tucked = Radius.circular(
-                    radius * (1 - 1.52 * presence * (1 - presence)),
+                  final fold = 4 * presence * (1 - presence);
+                  final tucked = Radius.elliptical(
+                    radius * (1 - .64 * fold),
+                    radius * (1 - .28 * fold),
                   );
                   final side = isToday
                       ? BorderSide(

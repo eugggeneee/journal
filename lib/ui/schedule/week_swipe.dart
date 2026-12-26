@@ -173,7 +173,8 @@ class SchedulePageEdge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final edge = Radius.circular(radius.abs());
+    final lift = radius.abs();
+    final edge = Radius.elliptical(lift, lift * (1 + lift / 20));
     return ClipRRect(
       borderRadius: BorderRadius.horizontal(
         left: radius > 0 ? edge : Radius.zero,

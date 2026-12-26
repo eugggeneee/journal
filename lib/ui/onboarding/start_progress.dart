@@ -19,7 +19,7 @@ class StartProgress extends StatefulWidget {
 
 class _StartProgressState extends State<StartProgress>
     with TickerProviderStateMixin {
-  late final _phase = AnimationController(vsync: this);
+  late final _phase = AnimationController(vsync: this, duration: Motion.wave);
   late final _step = AnimationController(vsync: this, value: 1);
   late final _repaint = Listenable.merge([_phase, _step]);
   late final AppLifecycleListener _lifecycle;
@@ -57,6 +57,7 @@ class _StartProgressState extends State<StartProgress>
       return;
     }
     if (widget.index == oldWidget.index) return;
+    if (!_phase.isAnimating) _phase.forward(from: 0);
     final duration = context.motion(Motion.medium);
     if (_enabled && duration != Duration.zero) {
       // Снимаем и положение, и скорость именно с нарисованной волны.
@@ -91,18 +92,18 @@ class _StartProgressState extends State<StartProgress>
   }
 
   void _syncMotion() {
+    final wasEnabled = _enabled;
     _enabled =
         _appActive &&
         !MediaQuery.accessibleNavigationOf(context) &&
         TickerMode.valuesOf(context).enabled &&
         context.motion(Motion.medium) != Duration.zero;
-    if (_enabled) {
-      if (!_phase.isAnimating) {
-        _phase.repeat(period: const Duration(milliseconds: 2200));
-      }
-    } else {
-      _phase.stop();
+    if (!_enabled) {
+      _phase.value = 0;
       _step.value = 1;
+    } else if (!wasEnabled) {
+      // Один проход на вход. Пересборка страницы не будит ленту.
+      _phase.forward(from: 0);
     }
   }
 
@@ -254,7 +255,8 @@ class _StepRibbon extends CustomPainter {
       final usable = width - stroke;
       final cycles = (usable / 20).round().clamp(1, 7);
       final amplitude = math.min(4.0, usable / 8) * envelope * amplitudeScale;
-      final shift = live ? math.pi * 2 * phase.value : 0.0;
+      final p = phase.value;
+      final shift = live && p < 1 ? math.pi * 2 * p * p * (3 - 2 * p) : 0.0;
       final points = math.max(20, cycles * 16);
       final path = Path()..moveTo(left, center);
       for (var n = 1; n <= points; n++) {

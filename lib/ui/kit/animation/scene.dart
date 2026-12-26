@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
@@ -30,7 +32,6 @@ class _MotionSceneState extends State<MotionScene>
   bool _first = true;
   bool _pulse = false;
   bool _calm = false;
-  Curve _spatial = Motion.spatial;
 
   @override
   void didChangeDependencies() {
@@ -46,7 +47,6 @@ class _MotionSceneState extends State<MotionScene>
     if (!_active || !widget.enabled || Motion.off || _clock.isAnimating) return;
     _pulse = pulse;
     _calm = Motion.level == 1;
-    _spatial = Motion.spatial;
     _clock.duration = pulse || widget.brief || _calm
         ? Motion.short
         : Motion.long;
@@ -74,7 +74,6 @@ class _MotionSceneState extends State<MotionScene>
     clock: _clock,
     pulse: _pulse,
     calm: _calm,
-    spatial: _spatial,
     child: widget.child,
   );
 }
@@ -84,19 +83,16 @@ class _SceneClock extends InheritedWidget {
     required this.clock,
     required this.pulse,
     required this.calm,
-    required this.spatial,
     required super.child,
   });
   final bool pulse, calm;
-  final Curve spatial;
   final Animation<double> clock;
 
   @override
   bool updateShouldNotify(_SceneClock oldWidget) =>
       oldWidget.clock != clock ||
       oldWidget.calm != calm ||
-      oldWidget.pulse != pulse ||
-      oldWidget.spatial != spatial;
+      oldWidget.pulse != pulse;
 }
 
 enum MotionRole { title, detail, action, ornament, row, badge }
@@ -114,6 +110,16 @@ class MotionPart extends StatelessWidget {
   final int stage;
   final MotionRole role;
   final bool reverse;
+
+  // Свободный отклик декора. Оболочка (1-t)² гасит и смещение,
+  // и скорость точно на последнем кадре общей сцены.
+  static double _spring(double t) {
+    final rest = 1 - t;
+    return rest *
+        rest *
+        math.exp(-3.4 * t) *
+        (math.cos(8 * t) + .675 * math.sin(8 * t));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -141,9 +147,9 @@ class MotionPart extends StatelessWidget {
             ? 0.0
             : scene.pulse
             ? breath * (ornament || badge ? .28 : .13)
-            : 1 -
-                  (ornament || badge ? scene.spatial : Motion.decelerate)
-                      .transform(t);
+            : ornament || badge
+            ? _spring(t)
+            : 1 - Motion.decelerate.transform(t);
         final dy = switch (role) {
           MotionRole.title => scene.pulse ? 0.0 : 4.0,
           MotionRole.detail => scene.pulse ? 0.0 : 3.0,
@@ -158,9 +164,8 @@ class MotionPart extends StatelessWidget {
                     ? .11
                     : badge
                     ? .08
-                    : role == MotionRole.row
-                    ? .014
                     : 0);
+        final stretch = ornament || badge ? left * (1 - left) : 0.0;
         final direction = reverse ? -1.0 : 1.0;
         return Opacity(
           opacity:
@@ -179,7 +184,12 @@ class MotionPart extends StatelessWidget {
             transform: Matrix4.identity()
               ..translateByDouble(0, dy * left * direction, 0, 1)
               ..rotateZ(ornament ? direction * left * .085 : 0)
-              ..scaleByDouble(scale, scale, 1, 1),
+              ..scaleByDouble(
+                scale + .19 * stretch,
+                scale - .14 * stretch,
+                1,
+                1,
+              ),
             child: content,
           ),
         );

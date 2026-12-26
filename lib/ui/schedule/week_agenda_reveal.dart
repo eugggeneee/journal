@@ -18,6 +18,7 @@ class WeekAgendaReveal extends StatelessWidget {
     this.surface,
     this.header,
     this.headerBuilder,
+    this.surfaceBuilder,
   }) : assert((header == null) == (headerBuilder == null));
 
   final bool expanded;
@@ -28,6 +29,7 @@ class WeekAgendaReveal extends StatelessWidget {
   /// Its static contents do not rebuild as the outline and height move.
   final Widget? header;
   final ValueWidgetBuilder<double>? headerBuilder;
+  final ValueWidgetBuilder<double>? surfaceBuilder;
 
   @override
   Widget build(BuildContext context) => MotionValue(
@@ -44,11 +46,13 @@ class WeekAgendaReveal extends StatelessWidget {
     builder: (context, phase, content) {
       final t = phase.clamp(0.0, 1.0);
       final details = _aperture(t, content!);
-      if (headerBuilder == null) return details;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [headerBuilder!(context, t, header), details],
-      );
+      final panel = headerBuilder == null
+          ? details
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [headerBuilder!(context, t, header), details],
+            );
+      return surfaceBuilder?.call(context, t, panel) ?? panel;
     },
   );
 

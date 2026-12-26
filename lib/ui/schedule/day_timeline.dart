@@ -524,7 +524,6 @@ class _DayTimelineState extends State<DayTimeline> {
         : (darkRows.contains(s.number)
               ? c.surfaceContainerHigh
               : c.surfaceContainer);
-    final bg = open ? c.surfaceContainer : closedFill;
     final shape = segmentRadius(idx, ordered.length, outer: 26, inner: 6);
 
     final labels = [
@@ -539,79 +538,91 @@ class _DayTimelineState extends State<DayTimeline> {
     return Padding(
       key: ValueKey('pult-item-${s.number}'),
       padding: const JournalInsets.only(bottom: 2),
-      child: Material(
-        color: bg,
-        borderRadius: shape,
-        clipBehavior: Clip.antiAlias,
-        child: WeekAgendaReveal(
-          expanded: open,
-          surface: c.surfaceContainer,
-          // The header, its focus node and its ripple keep their identity.
-          // Only the paper bows, on the aperture's own bounded spring.
-          header: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  label: labels,
-                  button: true,
-                  expanded: open,
+      child: WeekAgendaReveal(
+        surfaceBuilder: (context, phase, panel) {
+          // Усилие идёт от заголовка к свободной кромке. Одна
+          // координата управляет высотой, краями и фоном пары.
+          final bend = MotionPolicy.levelOf(context) == 0
+              ? 4 * phase * (1 - phase)
+              : 0.0;
+          final flex = bend * bend;
+          final lift = Radius.elliptical(18 * flex, 9 * flex);
+          return Material(
+            color: Color.lerp(closedFill, c.surfaceContainer, phase),
+            animationDuration: Duration.zero,
+            borderRadius:
+                shape +
+                BorderRadius.vertical(
+                  top: lift * (1 - phase),
+                  bottom: lift * phase,
+                ),
+            clipBehavior: Clip.antiAlias,
+            child: panel,
+          );
+        },
+        expanded: open,
+        surface: c.surfaceContainer,
+        // The header, its focus node and its ripple keep their identity.
+        // Only the paper bows, on the aperture's own bounded spring.
+        header: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: labels,
+                button: true,
+                expanded: open,
+                onLongPress: () =>
+                    toggleLessonAbsence(context, widget.store, widget.date, s),
+                onLongPressHint:
+                    widget.store.absenceFor(widget.date, s.number) == null
+                    ? 'отметить пропуск'
+                    : 'снять пропуск',
+                onTap: () => toggle(s),
+                excludeSemantics: true,
+                child: InkWell(
+                  key: ValueKey('pult-row-${s.number}'),
                   onLongPress: () => toggleLessonAbsence(
                     context,
                     widget.store,
                     widget.date,
                     s,
                   ),
-                  onLongPressHint:
-                      widget.store.absenceFor(widget.date, s.number) == null
-                      ? 'отметить пропуск'
-                      : 'снять пропуск',
                   onTap: () => toggle(s),
-                  excludeSemantics: true,
-                  child: InkWell(
-                    key: ValueKey('pult-row-${s.number}'),
-                    onLongPress: () => toggleLessonAbsence(
-                      context,
-                      widget.store,
-                      widget.date,
-                      s,
-                    ),
-                    onTap: () => toggle(s),
-                    child: DayHeaderSize(
-                      expanded: open,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 52),
-                        child: open ? _header(s, hdInk) : _compact(s, fg),
-                      ),
+                  child: DayHeaderSize(
+                    expanded: open,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      child: open ? _header(s, hdInk) : _compact(s, fg),
                     ),
                   ),
                 ),
               ),
-              if (open)
-                Padding(
-                  padding: const JournalInsets.only(right: 3),
-                  child: IconButton(
-                    key: ValueKey('pult-action-${s.number}'),
-                    onPressed: () => showLessonSheet(context, widget.date, s),
-                    icon: const Icon(Icons.more_vert_rounded, size: 22),
-                    color: hdInk,
-                    tooltip: 'Действия пары',
-                    constraints: const BoxConstraints(
-                      minHeight: 48,
-                      minWidth: 48,
-                    ),
+            ),
+            if (open)
+              Padding(
+                padding: const JournalInsets.only(right: 3),
+                child: IconButton(
+                  key: ValueKey('pult-action-${s.number}'),
+                  onPressed: () => showLessonSheet(context, widget.date, s),
+                  icon: const Icon(Icons.more_vert_rounded, size: 22),
+                  color: hdInk,
+                  tooltip: 'Действия пары',
+                  constraints: const BoxConstraints(
+                    minHeight: 48,
+                    minWidth: 48,
                   ),
                 ),
-            ],
-          ),
-          headerBuilder: (context, phase, header) => _LessonHeaderInk(
-            base: Color.lerp(closedFill, hd, phase)!,
-            ink: hdInk,
-            foldedPaper: live && !MediaQuery.highContrastOf(context),
-            phase: phase,
-            child: header!,
-          ),
-          child: Builder(builder: (_) => _body(s)),
+              ),
+          ],
         ),
+        headerBuilder: (context, phase, header) => _LessonHeaderInk(
+          base: Color.lerp(closedFill, hd, phase)!,
+          ink: hdInk,
+          foldedPaper: live && !MediaQuery.highContrastOf(context),
+          phase: phase,
+          child: header!,
+        ),
+        child: Builder(builder: (_) => _body(s)),
       ),
     );
   }

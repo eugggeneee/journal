@@ -441,13 +441,65 @@ BorderRadius contactCorners(BorderRadius rest, double pressure) {
   double shoulder(double radius, double compression) =>
       radius + t * radius * (8 / (4 + radius) - compression);
   Radius deform(Radius r) =>
-      Radius.elliptical(shoulder(r.x, .52), shoulder(r.y, .12));
+      Radius.elliptical(shoulder(r.x, .68), shoulder(r.y, .20));
   return BorderRadius.only(
     topLeft: deform(rest.topLeft),
     topRight: deform(rest.topRight),
     bottomLeft: deform(rest.bottomLeft),
     bottomRight: deform(rest.bottomRight),
   );
+}
+
+/// Общая координата для контура карточки и её знака. Вложенное
+/// содержимое не получает ни масштабирования, ни своего таймера.
+class ContactSurface extends StatelessWidget {
+  const ContactSurface({
+    super.key,
+    this.surfaceKey,
+    required this.color,
+    required this.radius,
+    required this.child,
+    this.enabled = true,
+  });
+  final Key? surfaceKey;
+  final Color color;
+  final BorderRadius radius;
+  final Widget child;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => PressScale.contour(
+    enabled: enabled,
+    builder: (context, pressure, body) => Material(
+      key: surfaceKey,
+      animationDuration: Duration.zero,
+      clipBehavior: Clip.antiAlias,
+      color: color,
+      borderRadius: contactCorners(radius, pressure),
+      child: body,
+    ),
+    child: child,
+  );
+}
+
+class ContactInk extends InheritedWidget {
+  const ContactInk({super.key, required this.pressure, required super.child});
+  final double pressure;
+
+  static ShapeBorder shapeOf(BuildContext context, ShapeBorder rest) {
+    final p =
+        context.dependOnInheritedWidgetOfExactType<ContactInk>()?.pressure ?? 0;
+    if (p == 0) return rest;
+    return ShapeBorder.lerp(
+      rest,
+      MaterialShapeBorder(shape: MaterialShapes.circle),
+      .88 * p.clamp(0, 1),
+    )!;
+  }
+
+  @override
+  bool updateShouldNotify(ContactInk oldWidget) =>
+      oldWidget.pressure != pressure;
 }
 
 /// Лёгкое «вдавливание» при нажатии: элемент чуть уменьшается и пружинит обратно.
@@ -534,13 +586,17 @@ class _PressScaleState extends State<PressScale> {
             ? MotionDomain.effects
             : MotionDomain.spatial,
         child: widget.child,
-        builder:
-            contour ??
-            (context, scale, child) => Transform.scale(
-              scale: scale,
-              transformHitTests: false,
-              child: child,
-            ),
+        builder: contour != null
+            ? (context, pressure, child) => contour(
+                context,
+                pressure,
+                ContactInk(pressure: pressure, child: child!),
+              )
+            : (context, scale, child) => Transform.scale(
+                scale: scale,
+                transformHitTests: false,
+                child: child,
+              ),
       ),
     );
   }

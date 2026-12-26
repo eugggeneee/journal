@@ -138,23 +138,19 @@ class SettingsHomePage extends StatelessWidget {
             Inset(
               children: [
                 Appear(
-                  child: PressScale(
-                    scale: 0.99,
-                    child: Material(
-                      color: cs.primaryContainer,
-                      borderRadius: SettingsHeroArtwork.radius,
-                      clipBehavior: Clip.antiAlias,
-                      child: SettingsHeroArtwork(
-                        color: cs.primary,
-                        child: InkWell(
-                          onTap: () {
-                            Haptics.selection();
-                            openGroupPicker(context);
-                          },
-                          child: Padding(
-                            padding: const JournalInsets.all(20),
-                            child: _ProfileHeading(group: s.group),
-                          ),
+                  child: ContactSurface(
+                    color: cs.primaryContainer,
+                    radius: SettingsHeroArtwork.radius,
+                    child: SettingsHeroArtwork(
+                      color: cs.primary,
+                      child: InkWell(
+                        onTap: () {
+                          Haptics.selection();
+                          openGroupPicker(context);
+                        },
+                        child: Padding(
+                          padding: const JournalInsets.all(20),
+                          child: _ProfileHeading(group: s.group),
                         ),
                       ),
                     ),

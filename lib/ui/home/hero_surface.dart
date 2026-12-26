@@ -81,7 +81,7 @@ class _HeroSurfaceState extends State<HeroSurface> {
                             reverse: true,
                             child: _HeroEcho(
                               size: between(228, 328),
-                              strain: strain,
+                              strain: strain * (1.45 + .85 * open),
                               color: widget.tone.fg.withValues(alpha: .115),
                             ),
                           ),
@@ -90,14 +90,15 @@ class _HeroSurfaceState extends State<HeroSurface> {
                     ),
                   if (open > 0 && !highContrast)
                     Positioned(
-                      left: -152,
-                      bottom: -156,
+                      left: -152 + 24 * strain,
+                      bottom: -156 + 18 * strain,
                       child: IgnorePointer(
                         child: MotionPart(
                           stage: 3,
                           role: MotionRole.ornament,
                           child: _HeroEcho(
                             size: 320,
+                            strain: strain * (2.1 - open),
                             color: widget.tone.fg.withValues(alpha: open * .07),
                           ),
                         ),

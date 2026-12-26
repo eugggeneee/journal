@@ -106,6 +106,11 @@ class JournalRouteTitleTravel extends StatelessWidget {
   final Animation<double> animation;
   final Widget child;
 
+  static Animation<double> routeOf(BuildContext context) {
+    final travel = context.dependOnInheritedWidgetOfExactType<_TitleTravel>();
+    return travel?.route == true ? travel!.clock : kAlwaysCompleteAnimation;
+  }
+
   @override
   Widget build(BuildContext context) =>
       _TitleTravel(clock: animation, start: 1, route: true, child: child);
@@ -344,14 +349,22 @@ class _TabFlight {
   double _decay(double t) =>
       math.exp(-initialVelocity.abs() * seconds * t / coast);
 
+  // Остаток пути критически затухающей пружины (1 + x) exp(-x).
+  // Замена времени доводит её до покоя за один переход без обрыва
+  // остаточной скорости. Вместе с позицией считаем производную по t.
+  (double, double) _response(double t) {
+    final q = 1 - t;
+    final x = 4.2 * t / q;
+    final decay = math.exp(-x);
+    return ((1 + x) * decay, 4.2 * x * decay / (q * q));
+  }
+
   // Точка на свободном пути всегда внутри полосы. Её выпуклая комбинация
   // с целью не может оголить фон даже при трёх быстрых встречных выборах.
   double position(double t) {
     if (t <= 0) return 0;
     if (t >= 1) return target;
-    final hold = 1 - t;
-    final hold2 = hold * hold;
-    final remaining = hold2 * hold2 * (1 + 4 * t);
+    final remaining = _response(t).$1;
     final free = coast == 0
         ? 0.0
         : initialVelocity.sign * coast * (1 - _decay(t));
@@ -361,12 +374,10 @@ class _TabFlight {
   double velocity(double t) {
     if (t >= 1 || seconds == 0) return 0;
     if (t <= 0) return initialVelocity;
-    final hold = 1 - t;
-    final hold3 = hold * hold * hold;
-    final remaining = hold3 * hold * (1 + 4 * t);
+    final (remaining, speed) = _response(t);
     final decay = coast == 0 ? 0.0 : _decay(t);
     final free = initialVelocity.sign * coast * (1 - decay);
-    return 20 * t * hold3 * (target - free) / seconds +
+    return speed * (target - free) / seconds +
         remaining * initialVelocity * decay;
   }
 }

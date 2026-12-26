@@ -13,9 +13,8 @@ class SettingsButton extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => PressScale(
-    scale: .96,
-    child: IconButton(
+  Widget build(BuildContext context) => PressScale.contour(
+    builder: (context, pressure, child) => IconButton(
       tooltip: 'Настройки',
       style: IconButton.styleFrom(
         backgroundColor: color == null
@@ -23,9 +22,13 @@ class SettingsButton extends StatelessWidget {
             : color!.withValues(alpha: .10),
         foregroundColor: color ?? context.cs.onSurfaceVariant,
         minimumSize: const Size.square(JournalLayout.touchTarget),
-        shape: MaterialShapeBorder(shape: MaterialShapes.cookie12Sided),
-      ),
-      icon: const Icon(Icons.settings_rounded),
+        shape: OutlinedBorder.lerp(
+          MaterialShapeBorder(shape: MaterialShapes.cookie12Sided),
+          MaterialShapeBorder(shape: MaterialShapes.square),
+          pressure.clamp(0, 1),
+        ),
+      ).copyWith(animationDuration: Duration.zero),
+      icon: child!,
       onPressed: () {
         // A repeated callback before the next frame still belongs to the old
         // route. Suppress only that stale callback, not subsequent valid taps.
@@ -36,5 +39,6 @@ class SettingsButton extends StatelessWidget {
         );
       },
     ),
+    child: const Icon(Icons.settings_rounded),
   );
 }

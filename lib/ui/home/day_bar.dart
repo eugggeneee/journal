@@ -925,12 +925,14 @@ class _SegmentPainter extends CustomPainter {
       width: size.width,
       height: h,
     );
-    Radius radius(double a, double b) => Radius.circular(
-      math.min(
+    Radius radius(double a, double b) {
+      final r = math.min(
         size.width / 2,
         lerpDouble(lerpDouble(a, b, f)!, 6, frame.press)!,
-      ),
-    );
+      );
+      return Radius.elliptical(r * (1 + .26 * strain), r * (1 - .18 * strain));
+    }
+
     final shape = RRect.fromRectAndCorners(
       box,
       topLeft: radius(

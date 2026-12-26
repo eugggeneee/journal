@@ -122,6 +122,14 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       expect(tester.hasRunningAnimations, isTrue);
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(await tester.runAsync(pixels), orderedEquals(still));
+      current.value = 2;
+      await tester.pump();
+      expect(tester.hasRunningAnimations, isTrue);
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.hasRunningAnimations, isFalse);
       await tester.pumpWidget(const SizedBox.shrink());
       expect(tester.takeException(), isNull);
     },

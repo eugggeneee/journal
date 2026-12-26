@@ -4,6 +4,8 @@ import '../../../core/dates.dart';
 import '../../../core/haptics.dart';
 import '../../app/scope.dart';
 import '../animation/motion.dart';
+import '../animation/physical_motion.dart';
+import '../animation/reveal.dart';
 import '../animation/selection_mark.dart';
 import '../foundation/journal_theme.dart';
 import '../components/shapes.dart';
@@ -145,10 +147,10 @@ class FieldTile extends StatelessWidget {
       label: '$label: ${has ? valueLabel : placeholder}',
       onTap: tap,
       excludeSemantics: true,
-      child: Material(
+      child: ContactSurface(
+        enabled: enabled,
         color: cs.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
-        clipBehavior: Clip.antiAlias,
+        radius: BorderRadius.circular(JournalLayout.cardRadius),
         child: InkWell(
           onTap: tap,
           child: ConstrainedBox(
@@ -162,17 +164,22 @@ class FieldTile extends StatelessWidget {
                     height: 48,
                     child: leading != null
                         ? Center(child: leading)
-                        : DecoratedBox(
-                            decoration: ShapeDecoration(
-                              color: cs.surfaceContainer,
-                              shape: MaterialShapeBorder(
-                                shape: MaterialShapes.clover8Leaf,
+                        : Builder(
+                            builder: (context) => DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: cs.surfaceContainer,
+                                shape: ContactInk.shapeOf(
+                                  context,
+                                  MaterialShapeBorder(
+                                    shape: MaterialShapes.clover8Leaf,
+                                  ),
+                                ),
                               ),
-                            ),
-                            child: Icon(
-                              icon,
-                              size: 22,
-                              color: cs.onSurfaceVariant,
+                              child: Icon(
+                                icon,
+                                size: 22,
+                                color: cs.onSurfaceVariant,
+                              ),
                             ),
                           ),
                   ),
@@ -490,15 +497,12 @@ class ChoiceSquare extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    final shape = selected
-        ? expressiveShape(JournalShape.cookie)
-        : RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(JournalLayout.shapeL),
-          );
-    final fg = selected
-        ? (accent == cs.primary ? cs.onPrimary : onColorFor(accent))
-        : tone.fg;
-    final duration = context.motion(Motion.short);
+    final selectedInk = (accent == cs.primary
+        ? cs.onPrimary
+        : onColorFor(accent));
+    final extent = size
+        .clamp(JournalLayout.touchTarget, double.infinity)
+        .toDouble();
     return Semantics(
       button: true,
       selected: selected,
@@ -506,36 +510,72 @@ class ChoiceSquare extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Material(
-            animationDuration: duration,
-            color: selected ? accent : tone.bg,
-            shape: shape,
-            child: InkWell(
-              customBorder: shape,
-              onTap: () {
-                Haptics.selection();
-                onTap();
-              },
-              child: SizedBox.square(
-                dimension: size
-                    .clamp(JournalLayout.touchTarget, double.infinity)
-                    .toDouble(),
-                child: Center(
-                  child: Padding(
-                    padding: const JournalInsets.all(8),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: ExcludeSemantics(
-                        child: Text(
-                          label,
-                          style: context.tt.titleLarge?.copyWith(color: fg),
+          MotionValue(
+            target: selected ? 1 : 0,
+            speed: MotionSpeed.fast,
+            builder: (context, amount, _) {
+              // Круг соединяет две разные семьи контуров. В точке
+              // склейки обе касательные нулевые, цифра остаётся на месте.
+              final t = amount.clamp(0.0, 1.0);
+              double ease(double x) => x * x * (3 - 2 * x);
+              final fill = Color.lerp(tone.bg, accent, t)!;
+              final ink = t == 0
+                  ? tone.fg
+                  : t == 1
+                  ? selectedInk
+                  : onColorFor(fill);
+              return PressScale.contour(
+                builder: (context, pressure, child) {
+                  final shape = t < .32
+                      ? RoundedRectangleBorder(
+                          borderRadius: contactCorners(
+                            BorderRadius.circular(
+                              JournalLayout.shapeL +
+                                  (extent / 2 - JournalLayout.shapeL) *
+                                      ease(t / .32),
+                            ),
+                            pressure * (1 - ease(t / .32)),
+                          ),
+                        )
+                      : ShapeBorder.lerp(
+                          MaterialShapeBorder(shape: MaterialShapes.circle),
+                          expressiveShape(JournalShape.cookie),
+                          ease((t - .32) / .68) *
+                              (1 - .55 * pressure.clamp(0.0, 1.0)),
+                        )!;
+                  return Material(
+                    animationDuration: Duration.zero,
+                    color: fill,
+                    shape: shape,
+                    child: InkWell(
+                      customBorder: shape,
+                      onTap: () {
+                        Haptics.selection();
+                        onTap();
+                      },
+                      child: child,
+                    ),
+                  );
+                },
+                child: SizedBox.square(
+                  dimension: extent,
+                  child: Center(
+                    child: Padding(
+                      padding: const JournalInsets.all(8),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ExcludeSemantics(
+                          child: Text(
+                            label,
+                            style: context.tt.titleLarge?.copyWith(color: ink),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
           if (marked)
             Positioned(

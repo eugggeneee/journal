@@ -135,6 +135,35 @@ Future<_Bench> mount(
 }
 
 void main() {
+  for (final hz in [60, 120]) {
+    testWidgets('Края пары следуют раскрытию без скачка при отмене, $hz Гц', (
+      t,
+    ) async {
+      await mount(t);
+      final frame = Duration(microseconds: (1000000 / hz).round());
+      BorderRadius shape() => t
+          .widget<Material>(
+            find.descendant(of: item(2), matching: find.byType(Material)).first,
+          )
+          .borderRadius!
+          .resolve(TextDirection.ltr);
+      final rest = shape();
+      await t.tap(row(2));
+      await t.pump();
+      expect(shape(), rest);
+      await t.pump(frame * (hz ~/ 15));
+      final mid = shape();
+      expect(mid.bottomLeft.x, greaterThan(rest.bottomLeft.x + 3));
+      expect(mid.bottomLeft.x, greaterThan(mid.bottomLeft.y));
+      await t.tap(row(2));
+      await t.pump();
+      expect(shape(), mid);
+      await t.pumpAndSettle();
+      expect(shape(), rest);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+  }
+
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     for (final (f, p) in [

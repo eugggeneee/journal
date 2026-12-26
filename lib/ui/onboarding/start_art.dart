@@ -164,7 +164,8 @@ class _StartArtState extends State<StartArt>
         // The contour unfolds from the same stroke as the orbit. Its clock
         // belongs to the scene: reversing/reducing motion cannot leave a
         // second spring running on an offstage illustration.
-        final softness = _flightSoftness * (1 - t) * (1 - t) * (1 + 2 * t);
+        final rest = 1 - t;
+        final softness = _flightSoftness * rest * rest * rest * (1 + 3 * t);
         final contour = form is MaterialShapeBorder && softness > 0
             ? ShapeBorder.lerp(form, _softForm, softness)!
             : form;

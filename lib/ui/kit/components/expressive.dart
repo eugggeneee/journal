@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
+import '../animation/connected_band.dart';
 import '../animation/physical_motion.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
@@ -118,28 +119,44 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                         return PressScale.contour(
                           enabled: item.enabled,
                           builder: (context, pressure, child) {
+                            final (start, end) = ConnectedBand.edgesOf(
+                              context,
+                              i,
+                            );
                             final contour = contactCorners(shape, pressure);
-                            return Container(
-                              clipBehavior: Clip.antiAlias,
-                              decoration: BoxDecoration(
-                                color: bg,
-                                borderRadius: contour,
-                              ),
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: InkWell(
-                                  onTap: item.enabled
-                                      ? () {
-                                          if (!selected) {
-                                            Haptics.selection();
-                                            onChanged(item.value);
-                                          }
-                                        }
-                                      : null,
-                                  borderRadius: contour,
-                                  child: child,
+                            return Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                PositionedDirectional(
+                                  start: start,
+                                  end: -end,
+                                  top: 0,
+                                  bottom: 0,
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: bg,
+                                        borderRadius: contour,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                Material(
+                                  type: MaterialType.transparency,
+                                  child: InkWell(
+                                    onTap: item.enabled
+                                        ? () {
+                                            if (!selected) {
+                                              Haptics.selection();
+                                              onChanged(item.value);
+                                            }
+                                          }
+                                        : null,
+                                    borderRadius: contour,
+                                    child: child,
+                                  ),
+                                ),
+                              ],
                             );
                           },
                           child: ConstrainedBox(
@@ -183,18 +200,25 @@ class ExpressiveSwitch<T> extends StatelessWidget {
             ),
           ],
         ];
-        return FocusTraversalGroup(
-          child: vertical
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                )
-              : Row(
-                  children: [
-                    for (final (index, child) in children.indexed)
-                      if (index.isEven) Expanded(child: child) else child,
-                  ],
-                ),
+        return ConnectedBand(
+          available: [for (final item in segments) item.enabled],
+          selected: segments.indexWhere((s) => s.value == value),
+          extent: vertical || segments.isEmpty
+              ? 0
+              : box.maxWidth / segments.length,
+          child: FocusTraversalGroup(
+            child: vertical
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  )
+                : Row(
+                    children: [
+                      for (final (index, child) in children.indexed)
+                        if (index.isEven) Expanded(child: child) else child,
+                    ],
+                  ),
+          ),
         );
       },
     );
@@ -224,14 +248,15 @@ class ExpressiveProgress extends StatelessWidget {
     return Semantics(
       label: semanticLabel,
       value: '${(100 * progress).round()}%',
-      child: MotionValue(
+      child: MotionValue.sampled(
         target: progress,
         speed: MotionSpeed.slow,
         domain: MotionDomain.effects,
-        builder: (context, amount, _) => CustomPaint(
+        builder: (context, amount, velocity, _) => CustomPaint(
           size: Size(double.infinity, height),
           painter: _ProgressWave(
             amount.clamp(0.0, 1.0).toDouble(),
+            velocity / (2 + velocity.abs()),
             color ?? context.cs.primary,
             trackColor ?? context.cs.surfaceContainerHighest,
           ),
@@ -242,8 +267,8 @@ class ExpressiveProgress extends StatelessWidget {
 }
 
 class _ProgressWave extends CustomPainter {
-  const _ProgressWave(this.value, this.fill, this.track);
-  final double value;
+  const _ProgressWave(this.value, this.flow, this.fill, this.track);
+  final double value, flow;
   final Color fill, track;
 
   @override
@@ -259,7 +284,17 @@ class _ProgressWave extends CustomPainter {
     if (value <= 0) return;
     final amplitude = math.min(3.0, y - 2);
     final end = 2 + (size.width - 4) * value;
-    double wave(double x) => y - amplitude * math.sin((x - 2) * math.pi / 8);
+    // У самого бегунка волна натягивается. Длина отражает только
+    // значение, а после остановки возвращается исходный профиль.
+    double wave(double x) {
+      final near = (1 - (end - x) / 56).clamp(0.0, 1.0);
+      final pull = flow * near * near;
+      return y -
+          amplitude *
+              (1 - .72 * pull.abs()) *
+              math.sin((x - 2 - 5 * pull) * math.pi / 8);
+    }
+
     final p = Path()..moveTo(2, y);
     for (double x = 3; x < end; x++) {
       p.lineTo(x, wave(x));
@@ -271,6 +306,7 @@ class _ProgressWave extends CustomPainter {
   @override
   bool shouldRepaint(_ProgressWave oldDelegate) =>
       value != oldDelegate.value ||
+      flow != oldDelegate.flow ||
       fill != oldDelegate.fill ||
       track != oldDelegate.track;
 }

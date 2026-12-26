@@ -224,9 +224,9 @@ class _WaveProgressState extends State<WaveProgress>
     if (context.reduceMotion ||
         Motion.level == 1 ||
         !TickerMode.valuesOf(context).enabled) {
-      _phase.stop();
-    } else if (!_phase.isAnimating) {
-      _phase.repeat();
+      _phase.value = 0;
+    } else if (_phase.isDismissed) {
+      _phase.forward();
     }
   }
 
@@ -254,10 +254,10 @@ class _WavePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final path = Path()..moveTo(0, size.height);
+    final p = phase.value;
+    final shift = p == 1 ? 0.0 : p * p * (3 - 2 * p) * math.pi * 2;
     for (double x = 0; x <= size.width; x += 2) {
-      final y =
-          size.height * .5 +
-          1.5 * math.sin(x / 24 * math.pi * 2 + phase.value * math.pi * 2);
+      final y = size.height * .5 + 1.5 * math.sin(x / 24 * math.pi * 2 + shift);
       path.lineTo(x, y);
     }
     path

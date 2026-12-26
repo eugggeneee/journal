@@ -151,9 +151,13 @@ class TaskCheck extends StatelessWidget {
                           borderRadius: swell == 0
                               ? null
                               : BorderRadius.only(
-                                  topLeft: Radius.circular(13 - 5.5 * swell),
-                                  bottomRight: Radius.circular(
-                                    13 - 5.5 * swell,
+                                  topLeft: Radius.elliptical(
+                                    13 - 8 * swell,
+                                    13 - 4 * swell,
+                                  ),
+                                  bottomRight: Radius.elliptical(
+                                    13 - 8 * swell,
+                                    13 - 4 * swell,
                                   ),
                                   topRight: const Radius.circular(13),
                                   bottomLeft: const Radius.circular(13),

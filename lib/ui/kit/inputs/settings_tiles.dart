@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
+import '../animation/reveal.dart';
+import '../animation/tab_switcher.dart';
 import '../foundation/journal_theme.dart';
 import '../components/widgets.dart';
 import '../components/shapes.dart';
@@ -42,7 +44,12 @@ class SettingsTile extends StatelessWidget {
       plain: plain,
       tone: tone,
     );
-    return onTap == null ? row : InkWell(onTap: onTap, child: row);
+    if (onTap == null) return row;
+    return PressScale.contour(
+      enabled: !plain,
+      builder: (_, _, child) => child!,
+      child: InkWell(onTap: onTap, child: row),
+    );
   }
 }
 
@@ -136,7 +143,10 @@ class SettingsBadge extends StatelessWidget {
       dimension: size,
       child: DecoratedBox(
         decoration: ShapeDecoration(
-          shape: expressiveShape(JournalShape.cookie),
+          shape: ContactInk.shapeOf(
+            context,
+            expressiveShape(JournalShape.cookie),
+          ),
           color: plain ? const Color(0x00000000) : colors.bg,
         ),
         child: Center(
@@ -166,26 +176,52 @@ class SettingsHeroArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget shape(double size, double alpha) => IgnorePointer(
+    Widget shape(double size, double alpha, double flex) => IgnorePointer(
       child: SizedBox.square(
         dimension: size,
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: color.withValues(alpha: alpha),
-            shape: MaterialShapeBorder(shape: MaterialShapes.cookie6Sided),
+            shape: ContactInk.shapeOf(
+              context,
+              ShapeBorder.lerp(
+                expressiveShape(JournalShape.softCookie),
+                expressiveShape(JournalShape.flower),
+                flex,
+              )!,
+            ),
           ),
         ),
       ),
     );
-    return ClipRRect(
-      borderRadius: radius,
-      child: Stack(
-        children: [
-          Positioned(right: -16, top: -64, child: shape(144, .12)),
-          Positioned(right: -28, bottom: -64, child: shape(144, .09)),
-          child,
-        ],
-      ),
+    final route = JournalRouteTitleTravel.routeOf(context);
+    return AnimatedBuilder(
+      animation: route,
+      child: child,
+      builder: (context, content) {
+        final t = route.value;
+        final bend = 4 * t * (1 - t);
+        final flex = bend * bend;
+        // Обе розетки следуют системному жесту, включая отмену.
+        return ClipRRect(
+          borderRadius: radius,
+          child: Stack(
+            children: [
+              Positioned(
+                right: -16 + 34 * flex,
+                top: -64 + 14 * flex,
+                child: shape(144, .12, flex),
+              ),
+              Positioned(
+                right: -28 - 14 * flex,
+                bottom: -64 + 22 * flex,
+                child: shape(144, .09, flex * t),
+              ),
+              content!,
+            ],
+          ),
+        );
+      },
     );
   }
 }

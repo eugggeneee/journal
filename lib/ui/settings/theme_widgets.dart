@@ -49,7 +49,7 @@ class PaletteSwatch extends StatelessWidget {
             : ShapeBorder.lerp(
                 rest,
                 MaterialShapeBorder(shape: MaterialShapes.circle, side: side),
-                13 * pulse * pulse,
+                16 * pulse * pulse,
               )!;
         return DecoratedBox(
           decoration: ShapeDecoration(color: scheme.primary, shape: form),
