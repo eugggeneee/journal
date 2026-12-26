@@ -1,0 +1,150 @@
+name: Атлас Penpot beta.24
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Точный SHA опубликованной beta.24
+        type: string
+        required: true
+      gallery_sha:
+        description: Полный SHA опубликованной галереи ветки screenshots
+        type: string
+        required: true
+      gallery_key:
+        description: Ключ неизменяемого архива app-screens (SHA-256)
+        type: string
+        required: true
+      publish_branch:
+        description: Создать отдельную ветку с Penpot после проверок
+        type: boolean
+        default: false
+
+concurrency:
+  group: penpot-beta24
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  atlas:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      GALLERY_SHA: ${{ inputs.gallery_sha }}
+      GALLERY_KEY: ${{ inputs.gallery_key }}
+      NATIVE_RUN: '51951331298'
+    steps:
+      - name: Проверить входные данные
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" == 3bfee58de33489567ec01407820008125585d172 ]]
+          [[ "$GALLERY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GALLERY_KEY" =~ ^[0-9a-f]{64}$ ]]
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Сверить точный источник и архив
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none origin refs/heads/screenshots:refs/remotes/origin/screenshots
+          python3 scripts/project/penpot_beta24_gate.py plan "$RUNNER_TEMP/plan.json"
+          # Read from pinned immutable objects, never the moving channel.
+          recipe=$(jq -er .release.recipe "$RUNNER_TEMP/plan.json")
+          git worktree add --detach "$RUNNER_TEMP/release-app" "$SOURCE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/recipe" "$recipe"
+          mkdir "$RUNNER_TEMP/originals"
+          archive=$(jq -er .path "$RUNNER_TEMP/plan.json")
+          git archive "$GALLERY_SHA:$archive" | tar -xf - -C "$RUNNER_TEMP/originals"
+          python3 -m pip install --quiet -r "$RUNNER_TEMP/recipe/scripts/screenshots/requirements.txt"
+          env TAG=v1.1.1-beta.24 SOURCE_SHA="$SOURCE_SHA" RECIPE_SHA="$recipe" RELEASE_KEY="$GALLERY_KEY" \
+            python3 "$RUNNER_TEMP/recipe/scripts/screenshots/app_capture.py" complete \
+            --root "$RUNNER_TEMP/originals" --app "$RUNNER_TEMP/release-app" --wide
+      - name: Получить четыре точных нативных артефакта из выпуска
+        run: |
+          set -euo pipefail
+          python3 scripts/project/penpot_native_receipts.py \
+            --repository "$GITHUB_REPOSITORY" --run-id "$NATIVE_RUN" \
+            --tag v1.1.1-beta.24 --source "$SOURCE_SHA" --out "$RUNNER_TEMP/native-originals"
+      - name: Скачать и проверить предыдущий экспорт Git LFS
+        run: |
+          set -euo pipefail
+          git lfs install --local
+          base=docs/designs/penpot/Journal-1.1.1-beta.22.penpot
+          git lfs pull --include="$base" --exclude="" origin
+          [[ "$(stat -c %s "$base")" == 557579949 ]]
+          echo "3fc10d4d19bdc01651044dd630d438d23636a8dbcaa98f1bd28627814041e48a  $base" | sha256sum --check
+      - name: Собрать атлас и независимо сверить изображения
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/atlas"
+          mkdir "$out"
+          recipe=$(jq -er .release.recipe "$RUNNER_TEMP/plan.json")
+          python3 scripts/project/append_beta24.py \
+            --base docs/designs/penpot/Journal-1.1.1-beta.22.penpot \
+            --app "$RUNNER_TEMP/release-app" --recipe-root "$RUNNER_TEMP/recipe" \
+            --root "$RUNNER_TEMP/originals" --native-root "$RUNNER_TEMP/native-originals" \
+            --tag v1.1.1-beta.24 --source "$SOURCE_SHA" --recipe "$recipe" --key "$GALLERY_KEY" \
+            --output "$out/Journal-1.1.1-beta.24.penpot" \
+            --manifest "$out/Journal-1.1.1-beta.24-captures.json"
+          python3 scripts/project/penpot_beta24_gate.py verify \
+            "$RUNNER_TEMP/plan.json" "$out" "$RUNNER_TEMP/originals" "$RUNNER_TEMP/native-originals"
+          git fetch --no-tags --filter=blob:none origin refs/heads/screenshots:refs/remotes/origin/screenshots
+          python3 scripts/project/penpot_beta24_gate.py recheck "$RUNNER_TEMP/plan.json"
+          python3 scripts/project/penpot_native_receipts.py \
+            --repository "$GITHUB_REPOSITORY" --run-id "$NATIVE_RUN" \
+            --tag v1.1.1-beta.24 --source "$SOURCE_SHA" --out "$RUNNER_TEMP/native-originals" --verify-only
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: Journal-beta24-Penpot-verified
+          path: ${{ runner.temp }}/atlas
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+      - name: Подготовить отдельную ветку для просмотра
+        if: inputs.publish_branch
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/atlas"
+          branch="penpot/beta24-${SOURCE_SHA:0:12}"
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          [[ -z "$(git ls-remote origin "refs/heads/$branch")" ]]
+          git fetch --no-tags --filter=blob:none origin refs/heads/screenshots:refs/remotes/origin/screenshots
+          python3 scripts/project/penpot_beta24_gate.py recheck "$RUNNER_TEMP/plan.json"
+          python3 scripts/project/penpot_native_receipts.py \
+            --repository "$GITHUB_REPOSITORY" --run-id "$NATIVE_RUN" \
+            --tag v1.1.1-beta.24 --source "$SOURCE_SHA" --out "$RUNNER_TEMP/native-originals" --verify-only
+          python3 scripts/project/penpot_beta24_gate.py stage "$RUNNER_TEMP/plan.json" "$out"
+          git lfs track docs/designs/penpot/Journal-1.1.1-beta.24.penpot
+          git add -- .gitattributes docs/designs/README.md \
+            docs/designs/penpot/README.md docs/designs/penpot/STATES.md docs/handbook/design/penpot.md \
+            docs/designs/penpot/Journal-1.1.1-beta.24.penpot \
+            docs/designs/penpot/Journal-1.1.1-beta.24-captures.json \
+            docs/designs/penpot/Journal-1.1.1-beta.24-release.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'docs(penpot): атлас Journal beta.24'
+          gh auth setup-git
+          git lfs push origin HEAD
+          # Never overwrite a review branch or race a moving main.
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          git fetch --no-tags --filter=blob:none origin refs/heads/screenshots:refs/remotes/origin/screenshots
+          python3 scripts/project/penpot_beta24_gate.py recheck "$RUNNER_TEMP/plan.json"
+          git push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
+          # Fetch a fresh LFS body, not the existing worktree/cache.
+          git clone --filter=blob:none --single-branch --branch "$branch" --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/durable"
+          git -C "$RUNNER_TEMP/durable" sparse-checkout init --no-cone
+          git -C "$RUNNER_TEMP/durable" sparse-checkout set '/.gitattributes' '/docs/designs/penpot/Journal-1.1.1-beta.24.penpot'
+          git -C "$RUNNER_TEMP/durable" checkout "$branch"
+          git -C "$RUNNER_TEMP/durable" lfs pull --include='docs/designs/penpot/Journal-1.1.1-beta.24.penpot' --exclude=''
+          cmp "$out/Journal-1.1.1-beta.24.penpot" "$RUNNER_TEMP/durable/docs/designs/penpot/Journal-1.1.1-beta.24.penpot"
+          printf '%s\n' "Проверенная ветка: $branch. Требуется просмотр и отдельное слияние в main." >> "$GITHUB_STEP_SUMMARY"
