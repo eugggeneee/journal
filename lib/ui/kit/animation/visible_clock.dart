@@ -11,7 +11,7 @@ mixin VisibleClock<T extends StatefulWidget> on State<T> {
   late final AppLifecycleListener _clockLifecycle;
   Timer? _clockTimer;
   bool _clockForeground = false;
-  bool _clockTabVisible = false;
+  bool _clockVisible = false;
   bool _clockRunning = false;
   bool _clockResumed = false;
 
@@ -46,7 +46,12 @@ mixin VisibleClock<T extends StatefulWidget> on State<T> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _clockTabVisible = TabWorkMode.activeOf(context);
+    final tabVisible = TabWorkMode.activeOf(context);
+    // Navigator retains opaque-covered routes with their tickers muted.
+    // A non-opaque sheet/dialog leaves the study screen onstage and still
+    // reading real time. Read both dependencies even when either is false.
+    final routeVisible = TickerMode.valuesOf(context).enabled;
+    _clockVisible = tabVisible && routeVisible;
     _reconcileClock();
   }
 
@@ -57,7 +62,7 @@ mixin VisibleClock<T extends StatefulWidget> on State<T> {
   }
 
   void _reconcileClock({bool resample = false}) {
-    final active = _clockForeground && _clockTabVisible && clockContentVisible;
+    final active = _clockForeground && _clockVisible && clockContentVisible;
     if (!active) {
       _clockRunning = false;
       _clockTimer?.cancel();

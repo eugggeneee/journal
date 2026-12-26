@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
@@ -52,11 +53,15 @@ class _StartArtState extends State<StartArt>
 
   late final _entry = AnimationController(vsync: this, value: 1);
   bool _played = false;
+  Duration _flightSpan = Duration.zero;
+  Duration _flightStagger = Duration.zero;
+  Curve _flightCurve = Motion.spatial;
 
   bool get _animate =>
       widget.active &&
       TickerMode.valuesOf(context).enabled &&
-      !context.reduceMotion;
+      !context.reduceMotion &&
+      !MediaQuery.accessibleNavigationOf(context);
 
   @override
   void didChangeDependencies() {
@@ -77,7 +82,10 @@ class _StartArtState extends State<StartArt>
       _entry.value = 1;
     } else if (!_played) {
       _played = true;
-      _entry.duration = Motion.long + Motion.stagger * 8;
+      _flightSpan = Motion.long;
+      _flightStagger = Motion.stagger;
+      _flightCurve = Motion.spatial;
+      _entry.duration = _flightSpan + _flightStagger * 8;
       _entry.forward(from: 0);
     }
   }
@@ -137,13 +145,14 @@ class _StartArtState extends State<StartArt>
       animation: _entry,
       child: child,
       builder: (context, staticChild) {
-        if (!_animate || _entry.isCompleted) return staticChild!;
-        final duration = _entry.duration!.inMicroseconds;
-        final offset = order * Motion.stagger.inMicroseconds;
-        final t =
-            ((_entry.value * duration - offset) / Motion.long.inMicroseconds)
-                .clamp(0.0, 1.0);
-        final scale = .86 + .14 * Motion.spatial.transform(t);
+        final settled = !_animate || _entry.isCompleted;
+        final duration = _entry.duration?.inMicroseconds ?? 0;
+        final offset = order * _flightStagger.inMicroseconds;
+        final t = settled || _flightSpan == Duration.zero
+            ? 1.0
+            : ((_entry.value * duration - offset) / _flightSpan.inMicroseconds)
+                  .clamp(0.0, 1.0);
+        final scale = .86 + .14 * _flightCurve.transform(t);
         // Орбитальные формы приходят к своему месту одновременно с
         // масштабом и больше не требуют кадров после появления экрана.
         final remaining = 1 - Motion.decelerate.transform(t);
@@ -760,27 +769,59 @@ class _BrandBell extends StatefulWidget {
 
 class _BrandBellState extends State<_BrandBell>
     with SingleTickerProviderStateMixin {
-  late final _swing = AnimationController(vsync: this);
+  late final _swing = AnimationController.unbounded(vsync: this, value: 0);
+  bool get _enabled =>
+      widget.active &&
+      !context.reduceMotion &&
+      !MediaQuery.accessibleNavigationOf(context) &&
+      TickerMode.valuesOf(context).enabled;
+  static final _expressive = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 280,
+    ratio: .42,
+  );
+  static final _calm = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 360,
+    ratio: .82,
+  );
+
+  void _rest() {
+    if (_swing.isAnimating || _swing.value != 0) _swing.value = 0;
+  }
 
   void _ring() {
     if (!widget.active) return;
     Haptics.selection();
-    if (context.reduceMotion || Motion.off) return;
-    _swing.duration = Motion.ms(850);
-    _swing.forward(from: 0);
+    if (!_enabled) return;
+    final calm = Motion.level == 1;
+    // Повторный удар сообщает колокольчику импульс, а не сбрасывает угол
+    // в ноль. Ограничиваем энергию серии быстрых нажатий.
+    final v = _swing.velocity;
+    final impulse = calm ? 1.65 : 3.3;
+    final speed = (v + (v < 0 ? -impulse : impulse)).clamp(-4.1, 4.1);
+    _swing.animateWith(
+      SpringSimulation(
+        calm ? _calm : _expressive,
+        _swing.value,
+        0,
+        speed,
+        tolerance: const Tolerance(distance: .00035, velocity: .003),
+        snapToEnd: true,
+      ),
+    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled)
-      _swing.reset();
+    if (!_enabled) _rest();
   }
 
   @override
   void didUpdateWidget(covariant _BrandBell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.active) _swing.reset();
+    if (!_enabled) _rest();
   }
 
   @override
@@ -803,9 +844,10 @@ class _BrandBellState extends State<_BrandBell>
         child: AnimatedBuilder(
           animation: _swing,
           builder: (_, child) {
-            final t = _swing.value;
             return Transform.rotate(
-              angle: .16 * math.sin(t * math.pi * 6) * (1 - t),
+              alignment: const Alignment(0, -.62),
+              transformHitTests: false,
+              angle: _swing.value,
               child: child,
             );
           },

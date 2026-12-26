@@ -26,18 +26,20 @@ ModalBottomSheetRoute<int> scheduleActionDeckRoute(
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 640),
-    backgroundColor: source.cs.surfaceContainerLow.withValues(alpha: 1),
+    // AppTheme's opaque modalBackgroundColor is surfaceContainerLow.
+    // Read it from the live route theme, not a snapshot of the opening day.
     elevation: 0,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     clipBehavior: Clip.antiAlias,
     showDragHandle: true,
-    sheetAnimationStyle: source.reduceMotion
+    sheetAnimationStyle:
+        source.reduceMotion || MediaQuery.accessibleNavigationOf(source)
         ? AnimationStyle.noAnimation
         : AnimationStyle(
-            duration: Motion.page,
-            reverseDuration: Motion.medium,
+            duration: Motion.ms(354),
+            reverseDuration: Motion.ms(214),
             curve: Motion.sheet,
             reverseCurve: Motion.sheet,
           ),
@@ -73,12 +75,18 @@ class _ScheduleActionDeck extends StatelessWidget {
             children: [
               _header(context),
               if (today.isNotEmpty) ...[
-                _group(context, today),
+                _DeckFollow(depth: 2, child: _group(context, today)),
                 const SizedBox(height: JournalLayout.groupSeparation),
               ],
-              _group(context, daily, heading: 'Записи дня'),
+              _DeckFollow(
+                depth: 4,
+                child: _group(context, daily, heading: 'Записи дня'),
+              ),
               const SizedBox(height: JournalLayout.groupSeparation),
-              _group(context, data, heading: 'Вид и данные'),
+              _DeckFollow(
+                depth: 6,
+                child: _group(context, data, heading: 'Вид и данные'),
+              ),
             ],
           ),
         ),
@@ -90,6 +98,13 @@ class _ScheduleActionDeck extends StatelessWidget {
     for (var i = 0; i < options.length; i++)
       if (options[i].$3 == group) i,
   ];
+
+  void _dismiss(BuildContext context, [int? result]) {
+    // The animation may keep this old tree mounted after pop. A second
+    // action must not accidentally pop the underlying SchedulePage.
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    Navigator.of(context).pop(result);
+  }
 
   Widget _header(BuildContext context) {
     final cs = context.cs;
@@ -129,7 +144,7 @@ class _ScheduleActionDeck extends StatelessWidget {
           ),
           IconButton(
             tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => _dismiss(context),
             icon: const Icon(Icons.close_rounded),
           ),
         ],
@@ -170,7 +185,7 @@ class _ScheduleActionDeck extends StatelessWidget {
         child: Semantics(
           button: true,
           child: InkWell(
-            onTap: () => Navigator.pop(context, index),
+            onTap: () => _dismiss(context, index),
             child: JournalRow(
               leading: ExcludeSemantics(
                 child: SettingsBadge(icon: glyph, size: 36),
@@ -184,6 +199,38 @@ class _ScheduleActionDeck extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The sheet is one object. Connected rows follow its actual route/drag
+/// phase as three surfaces, with zero offset and zero slope at both ends.
+/// No per-row ticker, eased drag, extra transparency or delayed hit target.
+class _DeckFollow extends StatelessWidget {
+  const _DeckFollow({required this.depth, required this.child});
+  final double depth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null ||
+        context.reduceMotion ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        Motion.level != 0) {
+      return child;
+    }
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, group) {
+        final t = animation.value.clamp(0.0, 1.0);
+        final flex = 4 * t * (1 - t);
+        return Transform.translate(
+          offset: Offset(0, depth * flex * flex),
+          child: group,
+        );
+      },
     );
   }
 }

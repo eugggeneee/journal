@@ -25,21 +25,29 @@ class MotionScene extends StatefulWidget {
 class _MotionSceneState extends State<MotionScene>
     with SingleTickerProviderStateMixin {
   late final _clock = AnimationController(vsync: this, value: 1);
-  bool _active = false;
+  bool get _active =>
+      !context.reduceMotion && TickerMode.valuesOf(context).enabled;
   bool _first = true;
+  bool _pulse = false;
+  bool _calm = false;
+  Curve _spatial = Motion.spatial;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _active = !context.reduceMotion && TickerMode.valuesOf(context).enabled;
-    if (_first && widget.enter) _start();
+    if (_first && widget.enter) _start(pulse: false);
     _first = false;
-    if (!_active && _clock.isAnimating) _clock.value = 1;
+    if ((!_active || Motion.off) && _clock.isAnimating) _clock.value = 1;
   }
 
-  void _start() {
-    if (!_active || !widget.enabled || Motion.off) return;
-    _clock.duration = widget.brief || Motion.level == 1
+  void _start({required bool pulse}) {
+    // Coalesce updates while a scene is landing. The incoming content and its
+    // semantics are already live; never rewind a visible parent or its rows.
+    if (!_active || !widget.enabled || Motion.off || _clock.isAnimating) return;
+    _pulse = pulse;
+    _calm = Motion.level == 1;
+    _spatial = Motion.spatial;
+    _clock.duration = pulse || widget.brief || _calm
         ? Motion.short
         : Motion.long;
     _clock.forward(from: 0);
@@ -51,7 +59,7 @@ class _MotionSceneState extends State<MotionScene>
     if (!widget.enabled || Motion.off) {
       if (_clock.isAnimating) _clock.value = 1;
     } else if (oldWidget.revision != widget.revision) {
-      _start();
+      _start(pulse: true);
     }
   }
 
@@ -62,16 +70,33 @@ class _MotionSceneState extends State<MotionScene>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _SceneClock(clock: _clock, child: widget.child);
+  Widget build(BuildContext context) => _SceneClock(
+    clock: _clock,
+    pulse: _pulse,
+    calm: _calm,
+    spatial: _spatial,
+    child: widget.child,
+  );
 }
 
 class _SceneClock extends InheritedWidget {
-  const _SceneClock({required this.clock, required super.child});
+  const _SceneClock({
+    required this.clock,
+    required this.pulse,
+    required this.calm,
+    required this.spatial,
+    required super.child,
+  });
+  final bool pulse, calm;
+  final Curve spatial;
   final Animation<double> clock;
 
   @override
-  bool updateShouldNotify(_SceneClock oldWidget) => oldWidget.clock != clock;
+  bool updateShouldNotify(_SceneClock oldWidget) =>
+      oldWidget.clock != clock ||
+      oldWidget.calm != calm ||
+      oldWidget.pulse != pulse ||
+      oldWidget.spatial != spatial;
 }
 
 enum MotionRole { title, detail, action, ornament, row, badge }
@@ -101,30 +126,38 @@ class MotionPart extends StatelessWidget {
       animation: scene.clock,
       child: child,
       builder: (context, content) {
-        final calm = Motion.level != 0;
-        final t = calm
+        final calm = scene.calm;
+        final t = calm || scene.pulse
             ? scene.clock.value
             : ((scene.clock.value - start) / (1 - start)).clamp(0.0, 1.0);
-        final fade = 1 - Motion.effects.transform(t);
+        // A data refresh is not a second entrance. A single asymmetrical breath
+        // starts and ends at rest, peaks at 1/3 and leaves reading text anchored.
+        final rest = 1 - t;
+        final breath = 45.5625 * t * t * rest * rest * rest * rest;
+        final fade = scene.pulse
+            ? breath * .16
+            : 1 - Motion.effects.transform(t);
         final left = calm
             ? 0.0
+            : scene.pulse
+            ? breath * (ornament || badge ? .28 : .13)
             : 1 -
-                  (ornament || badge ? Motion.spatial : Motion.decelerate)
+                  (ornament || badge ? scene.spatial : Motion.decelerate)
                       .transform(t);
         final dy = switch (role) {
-          MotionRole.title => 7.0,
-          MotionRole.detail => 5.0,
-          MotionRole.ornament => 9.0,
-          MotionRole.action => 3.0,
+          MotionRole.title => scene.pulse ? 0.0 : 4.0,
+          MotionRole.detail => scene.pulse ? 0.0 : 3.0,
+          MotionRole.ornament => 7.0,
+          MotionRole.action => scene.pulse ? 0.0 : 3.0,
           MotionRole.badge || MotionRole.row => 0.0,
         };
         final scale =
             1 -
             left *
                 (ornament
-                    ? .16
+                    ? .11
                     : badge
-                    ? .10
+                    ? .08
                     : role == MotionRole.row
                     ? .014
                     : 0);
@@ -145,7 +178,7 @@ class MotionPart extends StatelessWidget {
             transformHitTests: false,
             transform: Matrix4.identity()
               ..translateByDouble(0, dy * left * direction, 0, 1)
-              ..rotateZ(ornament ? direction * left * .14 : 0)
+              ..rotateZ(ornament ? direction * left * .085 : 0)
               ..scaleByDouble(scale, scale, 1, 1),
             child: content,
           ),

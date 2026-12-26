@@ -24,8 +24,11 @@ class TasksPage extends StatefulWidget {
 
 class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
   final _arrivals = FreshTracker();
+  final _allProjection = RecordProjection<Task, _TaskRecords>();
   final _projection = RecordProjection<Task, _TaskRecords>();
+  _TaskRecords? _observed;
   _TaskSections? _tracked;
+  bool _allowInsertion = false;
   String? _subject;
   bool _hideDone = false;
 
@@ -64,27 +67,33 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
     final filtered = _subject != null || _hideDone;
     final hasDone = store.tasks.any((task) => task.done);
     final hasFilters = filtered || subjects.isNotEmpty || hasDone;
+    final all = _allProjection.read(store.tasks, _TaskRecords.new);
+    // Freshness is a property of the task, not of its current section or
+    // whether a filter happens to expose it.
+    if (!identical(_observed, all)) {
+      _allowInsertion = _observed != null;
+      _observed = all;
+      _arrivals.sync(all.source.map((task) => task.id));
+    }
     final source = filtered
-        ? store.tasks
+        ? all.source
               .where(
                 (t) =>
                     (!_hideDone || !t.done) &&
                     (_subject == null || t.subject == _subject),
               )
               .toList()
-        : store.tasks;
-    final records = _projection.read(source, _TaskRecords.new);
+        : all.source;
+    final records = filtered ? _projection.read(source, _TaskRecords.new) : all;
     final sections = records.sections(today());
     final open = records.open;
     final empty = store.tasks.isEmpty;
     void resetFilter() => setState(() {
       _subject = null;
       _hideDone = false;
+      _allowInsertion = false;
     });
-    if (!identical(_tracked, sections)) {
-      _tracked = sections;
-      _arrivals.sync(sections.rows.keys);
-    }
+    _tracked = sections;
     return Scaffold(
       backgroundColor: cs.surface,
       floatingActionButton: empty
@@ -130,11 +139,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                               PopupMenuButton<String>(
                                 tooltip: 'Фильтр по предмету',
                                 initialValue: _subject ?? '',
-                                onSelected: (subject) => setState(
-                                  () => _subject = subject.isEmpty
-                                      ? null
-                                      : subject,
-                                ),
+                                onSelected: (subject) => setState(() {
+                                  _subject = subject.isEmpty ? null : subject;
+                                  _allowInsertion = false;
+                                }),
                                 itemBuilder: (_) => [
                                   for (final subject in ['', ...subjects])
                                     PopupMenuItem<String>(
@@ -191,8 +199,10 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                                 ),
                                 selectedColor: cs.secondaryContainer,
                                 selected: _hideDone,
-                                onSelected: (value) =>
-                                    setState(() => _hideDone = value),
+                                onSelected: (value) => setState(() {
+                                  _hideDone = value;
+                                  _allowInsertion = false;
+                                }),
                               ),
                             if (filtered && source.isNotEmpty)
                               TextButton(
@@ -247,6 +257,7 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
               )
             else
               RecordSliver<_TaskEntry>(
+                rowsOwnSurface: true,
                 rows: sections.rows,
                 top: 8,
                 groupOf: (entry) => entry.group,
@@ -254,12 +265,14 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                 itemBuilder: (_, __, entry, key) => switch (entry) {
                   _TaskHeading(:final title, :final count) => Reveal(
                     key: key,
-                    animate: _arrivals.isFresh(entry.key),
+                    // Retain the approved centered heading geometry, without
+                    // replaying an entrance when a task changes its section.
+                    animate: false,
                     child: SectionHeader(title, trailing: '$count', top: 4),
                   ),
                   _TaskRow(:final value, :final index, :final count) => Reveal(
                     key: key,
-                    animate: _arrivals.isFresh(entry.key),
+                    animate: _allowInsertion && _arrivals.isFresh(value.id),
                     child: TaskTile(
                       key: ValueKey('t-${value.id}'),
                       task: value,
@@ -359,5 +372,7 @@ class _TaskRow extends _TaskEntry {
   final Task value;
   final int index, count;
   @override
-  String get key => 'task-arrival-$group:${value.id}';
+  // One identity survives reassignment to a different section. Offscreen
+  // destinations still remain lazy; visible destinations keep their motion.
+  String get key => 'task-row-${value.id}';
 }

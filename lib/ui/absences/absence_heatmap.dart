@@ -7,6 +7,7 @@ import '../../core/haptics.dart';
 import '../../data/store.dart';
 import '../../logic/heatmap.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -21,11 +22,13 @@ class AbsenceHeatmap extends StatefulWidget {
   const AbsenceHeatmap({
     super.key,
     required this.store,
+    this.animateEntrance = true,
     this.recordsToken,
     this.initialMonth,
     this.onMonthChanged,
   });
   final AppStore store;
+  final bool animateEntrance;
   final Object? recordsToken;
   final DateTime? initialMonth;
   final ValueChanged<DateTime>? onMonthChanged;
@@ -41,9 +44,8 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
   AppStore? _cacheStore;
   Object? _cacheToken;
   final _months = MonthAbsenceCache();
-
-  /// Куда листали в последний раз: 1 — вперёд, -1 — назад (задаёт сторону въезда нового месяца).
-  int _direction = 1;
+  // Один шаг на жест, даже при возврате к сегодняшнему месяцу через несколько лет.
+  int _turn = 0;
 
   bool get _isCurrent {
     final n = journalNow();
@@ -54,7 +56,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
     if (delta > 0 && _isCurrent) return;
     Haptics.selection();
     setState(() {
-      _direction = delta > 0 ? 1 : -1;
+      _turn += delta.sign;
       _month = DateTime(_month.year, _month.month + delta);
     });
     widget.onMonthChanged?.call(_month);
@@ -65,7 +67,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
     Haptics.selection();
     final n = journalNow();
     setState(() {
-      _direction = 1;
+      _turn += DateTime(n.year, n.month).isAfter(_month) ? 1 : -1;
       _month = DateTime(n.year, n.month);
     });
     widget.onMonthChanged?.call(_month);
@@ -191,64 +193,86 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
             child: LayoutBuilder(
               builder: (context, box) {
                 final size = dateExtent.clamp(0.0, box.maxWidth).toDouble();
-                final side = isToday
-                    ? BorderSide(
-                        color: recorded ? absence.fg : cs.primary,
-                        width: 1.5,
-                      )
-                    : BorderSide.none;
-                return Center(
-                  child: AnimatedContainer(
+                // A data transition has two independent coordinates: occupancy
+                // changes the height/opacity; relative hours change the radius
+                // and tint. Sample current palette roles at paint time, not
+                // from the previous frame of the global theme animation.
+                final target = Offset(recorded ? 1 : 0, k);
+                final contents = Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '$day',
+                          style: dateStyle?.copyWith(
+                            color: recorded ? absence.fg : cs.onSurface,
+                            fontWeight: recorded || isToday
+                                ? JournalType.heading
+                                : FontWeight.w400,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (recorded)
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '$hours ч',
+                            style: hoursStyle?.copyWith(
+                              color: absence.fg,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+                Widget paint(Offset data, Widget? child) {
+                  final presence = data.dx;
+                  final intensity = data.dy;
+                  final color = fill(intensity);
+                  final side = isToday
+                      ? BorderSide(
+                          color: Color.lerp(cs.primary, absence.fg, presence)!,
+                          width: 1.5,
+                        )
+                      : BorderSide.none;
+                  return Container(
                     width: math.max(0.0, math.min(box.maxWidth - 2, size + 5)),
-                    height: recorded ? extent - 4 : size,
-                    duration: context.motion(Motion.short),
-                    curve: Motion.effects,
+                    height: size + (extent - 4 - size) * presence,
                     decoration: ShapeDecoration(
-                      color: recorded ? fill(k) : null,
-                      shape: shape(k, size, side),
+                      color: presence <= 0
+                          ? null
+                          : color.withValues(alpha: color.a * presence),
+                      shape: shape(intensity, size, side),
                     ),
                     padding: const JournalInsets.symmetric(
                       horizontal: 2,
                       vertical: 2,
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '$day',
-                              style: dateStyle?.copyWith(
-                                color: recorded ? absence.fg : cs.onSurface,
-                                fontWeight: recorded || isToday
-                                    ? JournalType.heading
-                                    : FontWeight.w400,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
+                    child: child,
+                  );
+                }
+
+                final quiet =
+                    context.reduceMotion ||
+                    !TickerMode.valuesOf(context).enabled;
+                return Center(
+                  child: quiet
+                      ? paint(target, contents)
+                      : TweenAnimationBuilder<Offset>(
+                          tween: Tween<Offset>(end: target),
+                          duration: context.motion(Motion.short),
+                          curve: Motion.effects,
+                          builder: (_, data, child) => paint(data, child),
+                          child: contents,
                         ),
-                        if (recorded)
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '$hours ч',
-                                style: hoursStyle?.copyWith(
-                                  color: absence.fg,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
                 );
               },
             ),
@@ -270,6 +294,7 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
     );
 
     return SegmentCard(
+      appear: widget.animateEntrance,
       index: 0,
       count: 1,
       child: Padding(
@@ -356,29 +381,30 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onHorizontalDragEnd: (d) {
-                final v = d.primaryVelocity ?? 0;
+                final direction = Directionality.of(context);
+                final v =
+                    (d.primaryVelocity ?? 0) *
+                    (direction == TextDirection.ltr ? 1 : -1);
                 if (v < -280) _shift(1);
                 if (v > 280) _shift(-1);
               },
-              child: AnimatedSwitcher(
-                duration: context.motion(Motion.medium),
-                switchInCurve: Motion.decelerate,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: anim.drive(
-                      Tween<Offset>(
-                        begin: Offset(0.035 * _direction, 0),
-                        end: Offset.zero,
-                      ),
-                    ),
-                    transformHitTests: false,
-                    child: child,
-                  ),
-                ),
-                // Два месяца не накладывают числа друг на друга.
-                layoutBuilder: (current, _) =>
-                    ClipRect(child: current ?? const SizedBox.shrink()),
+              // Доступен только показанный месяц. При быстрых нажатиях
+              // календарь слегка пружинит, но даты не гаснут и не двоятся.
+              child: MotionValue.sampled(
+                target: _turn.toDouble(),
+                speed: MotionSpeed.fast,
+                builder: (context, _, velocity, page) {
+                  final sign = Directionality.of(context) == TextDirection.ltr
+                      ? 1.0
+                      : -1.0;
+                  final displacement =
+                      sign * 5 * velocity / (5 + velocity.abs());
+                  return Transform.translate(
+                    key: const ValueKey('absence-calendar-travel'),
+                    offset: Offset(displacement, 0),
+                    child: page,
+                  );
+                },
                 child: grid,
               ),
             ),

@@ -11,7 +11,11 @@ import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/kit/inputs/settings_tiles.dart';
+import 'package:journal/ui/kit/foundation/journal_theme.dart'
+    show journalGroupRow;
 import 'package:journal/ui/schedule/schedule_page.dart';
+import 'package:journal/ui/schedule/lesson_sheet.dart';
+import 'package:journal/ui/schedule/teacher_schedule_page.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,8 +35,14 @@ const _slots = [
   ),
 ];
 
+class _TeacherSource extends ScheduleService {
+  @override
+  Future<FetchResult> download(DateTime date) async =>
+      const FetchResult(FetchStatus.notPublished);
+}
+
 class _Repo extends ScheduleRepo {
-  _Repo(super.store);
+  _Repo(AppStore store) : super(store, service: _TeacherSource());
   final refreshed = <DateTime>[];
   @override
   Future<DayState> load(DateTime date, {bool force = false}) async {
@@ -54,6 +64,14 @@ class _Repo extends ScheduleRepo {
     bool force = false,
     bool respectSetting = true,
   }) async {}
+}
+
+class _RouteAudit extends NavigatorObserver {
+  int pushes = 0, pops = 0;
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => pushes++;
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => pops++;
 }
 
 class _Binding extends AutomatedTestWidgetsFlutterBinding {
@@ -109,7 +127,9 @@ void main() {
     required Brightness brightness,
     bool reduce = false,
     bool future = true,
+    bool systemTheme = false,
     TextDirection direction = TextDirection.ltr,
+    List<NavigatorObserver> observers = const [],
   }) async {
     t.view
       ..physicalSize = size
@@ -119,7 +139,14 @@ void main() {
       RepaintBoundary(
         key: boundary,
         child: MaterialApp(
-          theme: AppTheme.themeFor('auto', brightness),
+          navigatorObservers: observers,
+          theme: AppTheme.themeFor(
+            'auto',
+            systemTheme ? Brightness.light : brightness,
+          ),
+          darkTheme: systemTheme
+              ? AppTheme.themeFor('auto', Brightness.dark)
+              : null,
           builder: (context, navigator) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(scale),
@@ -231,6 +258,186 @@ void main() {
     );
   }
 
+  testWidgets('a repeated rapid deck request cannot leave a ghost modal', (
+    t,
+  ) async {
+    await mount(
+      t,
+      size: const Size(390, 844),
+      scale: 1,
+      brightness: Brightness.light,
+    );
+    final button = t.widget<IconButton>(
+      find.byWidgetPredicate((w) => w is IconButton && w.tooltip == 'Ещё'),
+    );
+    final openDeck = button.onPressed!;
+    openDeck();
+    openDeck();
+    await t.pumpAndSettle();
+    expect(deck, findsOneWidget);
+    Navigator.of(t.element(deck)).pop();
+    openDeck();
+    await t.pumpAndSettle();
+    expect(deck, findsNothing);
+    openDeck();
+    await t.pumpAndSettle();
+    expect(deck, findsOneWidget);
+    Navigator.of(t.element(deck)).pop();
+    await t.pumpAndSettle();
+    await dispose(t);
+  });
+
+  testWidgets('a rapid double teacher action pushes one page', (t) async {
+    await mount(
+      t,
+      size: const Size(390, 844),
+      scale: 1,
+      brightness: Brightness.light,
+    );
+    final teacher = find.byKey(const ValueKey('open-teacher-schedule'));
+    final openTeacher = t.widget<IconButton>(teacher).onPressed!;
+    openTeacher();
+    openTeacher();
+    await t.pumpAndSettle();
+    expect(
+      find.byType(TeacherSchedulePage, skipOffstage: false),
+      findsOneWidget,
+    );
+    Navigator.of(t.element(find.byType(TeacherSchedulePage))).pop();
+    await t.pumpAndSettle();
+    expect(find.byType(TeacherSchedulePage, skipOffstage: false), findsNothing);
+    await dispose(t);
+  });
+
+  testWidgets('a repeated rapid lesson request leaves only one modal route', (
+    t,
+  ) async {
+    await mount(
+      t,
+      size: const Size(390, 844),
+      scale: 1,
+      brightness: Brightness.light,
+    );
+    final action = find.byKey(const ValueKey('pult-action-1'));
+    if (action.evaluate().isEmpty) {
+      await t.tap(find.byKey(const ValueKey('pult-row-1')));
+      await t.pumpAndSettle();
+    }
+    final openLesson = t.widget<IconButton>(action).onPressed!;
+    openLesson();
+    openLesson();
+    await t.pumpAndSettle();
+    expect(find.byType(LessonDetails, skipOffstage: false), findsOneWidget);
+    Navigator.of(t.element(find.byType(LessonDetails))).pop();
+    await t.pumpAndSettle();
+    expect(find.byType(LessonDetails, skipOffstage: false), findsNothing);
+    await dispose(t);
+  });
+
+  testWidgets(
+    'same-frame duplicate row dispatch cannot pop the schedule screen',
+    (t) async {
+      await mount(
+        t,
+        size: const Size(390, 844),
+        scale: 1,
+        brightness: Brightness.light,
+      );
+      await open(t);
+      final row = find.ancestor(
+        of: option('Показать неделю'),
+        matching: find.byType(InkWell),
+      );
+      final dispatch = t.widget<InkWell>(row.first).onTap!;
+      dispatch();
+      dispatch();
+      await t.pumpAndSettle();
+      expect(deck, findsNothing);
+      expect(find.byType(SchedulePage), findsOneWidget);
+      expect(store.settings.weekView, isTrue);
+      expect(t.takeException(), isNull);
+      await dispose(t);
+    },
+  );
+
+  testWidgets(
+    'close then select in the same frame cannot dispatch or remove the underlying page',
+    (t) async {
+      await mount(
+        t,
+        size: const Size(390, 844),
+        scale: 1,
+        brightness: Brightness.light,
+      );
+      await open(t);
+      final close = t
+          .widget<IconButton>(
+            find.descendant(
+              of: deck,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is IconButton &&
+                    w.icon is Icon &&
+                    (w.icon as Icon).icon == Icons.close_rounded,
+              ),
+            ),
+          )
+          .onPressed!;
+      final row = find.ancestor(
+        of: option('Показать неделю'),
+        matching: find.byType(InkWell),
+      );
+      final dispatch = t.widget<InkWell>(row.first).onTap!;
+      close();
+      dispatch();
+      close();
+      await t.pumpAndSettle();
+      expect(deck, findsNothing);
+      expect(find.byType(SchedulePage), findsOneWidget);
+      expect(store.settings.weekView, isFalse);
+      expect(t.takeException(), isNull);
+      await dispose(t);
+    },
+  );
+
+  testWidgets(
+    'lesson to grade handoff dispatches only once before the next frame',
+    (t) async {
+      final observer = _RouteAudit();
+      await mount(
+        t,
+        size: const Size(390, 844),
+        scale: 1,
+        brightness: Brightness.light,
+        observers: [observer],
+      );
+      final action = find.byKey(const ValueKey('pult-action-1'));
+      if (action.evaluate().isEmpty) {
+        await t.tap(find.byKey(const ValueKey('pult-row-1')));
+        await t.pumpAndSettle();
+      }
+      await t.tap(action);
+      await t.pumpAndSettle();
+      final footer = find.widgetWithText(
+        FilledButton,
+        'Добавить отметку по предмету',
+      );
+      final dispatch = t.widget<FilledButton>(footer).onPressed!;
+      final pushed = observer.pushes, popped = observer.pops;
+      dispatch();
+      dispatch();
+      await t.pumpAndSettle();
+      expect(observer.pushes - pushed, 1);
+      expect(observer.pops - popped, 1);
+      expect(find.text('Новая отметка'), findsOneWidget);
+      Navigator.of(t.element(find.text('Новая отметка'))).pop();
+      await t.pumpAndSettle();
+      expect(find.byType(SchedulePage), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await dispose(t);
+    },
+  );
+
   testWidgets('today action condition and modal stale group/date snapshots', (
     t,
   ) async {
@@ -265,6 +472,89 @@ void main() {
     expect(store.settings.weekView, isFalse);
     await dispose(t);
   });
+
+  testWidgets(
+    'open schedule sheet follows actual OS palette with one live opaque surface and action',
+    (t) async {
+      final platform = t.binding.platformDispatcher;
+      platform.platformBrightnessTestValue = Brightness.light;
+      addTearDown(platform.clearPlatformBrightnessTestValue);
+      await mount(
+        t,
+        size: const Size(390, 844),
+        scale: 1,
+        brightness: Brightness.light,
+        systemTheme: true,
+      );
+      await open(t);
+      final originalRoute = ModalRoute.of(t.element(deck));
+      final panel = find.byType(BottomSheet);
+      final row = find.byKey(const ValueKey('schedule-action-row-0'));
+      void checkPaint() {
+        expect(ModalRoute.of(t.element(deck)), same(originalRoute));
+        final theme = Theme.of(t.element(deck));
+        final cs = theme.colorScheme;
+        final surface = theme.bottomSheetTheme.modalBackgroundColor!;
+        // AppTheme already supplies precisely the formerly explicit role.
+        expect(surface, cs.surfaceContainerLow);
+        expect(surface.a, 1);
+        expect(t.widget<BottomSheet>(panel).backgroundColor, surface);
+        expect(
+          t
+              .widget<PhysicalShape>(
+                find
+                    .descendant(of: panel, matching: find.byType(PhysicalShape))
+                    .first,
+              )
+              .color,
+          surface,
+        );
+        expect(
+          t
+              .widget<PhysicalShape>(
+                find
+                    .descendant(of: row, matching: find.byType(PhysicalShape))
+                    .first,
+              )
+              .color,
+          journalGroupRow(cs),
+        );
+        expect(deck, findsOneWidget);
+        expect(option('Показать неделю'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      }
+
+      checkPaint();
+      for (final brightness in [
+        Brightness.dark,
+        Brightness.light,
+        Brightness.dark,
+      ]) {
+        platform.platformBrightnessTestValue = brightness;
+        await t.pump();
+        for (var i = 0; i < 16; i++) {
+          await t.pump(const Duration(milliseconds: 16));
+          checkPaint();
+        }
+        await t.pumpAndSettle();
+        expect(Theme.of(t.element(deck)).brightness, brightness);
+        checkPaint();
+      }
+      await t.ensureVisible(option('Показать неделю'));
+      await t.tap(option('Показать неделю').hitTestable());
+      await t.pumpAndSettle();
+      expect(store.settings.weekView, isTrue);
+      expect(deck, findsNothing);
+      expect(find.byType(SchedulePage), findsOneWidget);
+      await open(t);
+      expect(option('Показать день'), findsOneWidget);
+      await t.tap(option('Показать день').hitTestable());
+      await t.pumpAndSettle();
+      expect(store.settings.weekView, isFalse);
+      expect(deck, findsNothing);
+      await dispose(t);
+    },
+  );
 
   testWidgets(
     'bottom sheet is opaque throughout native travel and drag-dismissible',

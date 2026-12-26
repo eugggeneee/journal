@@ -110,8 +110,17 @@ void main() {
           await t.pump(const Duration(milliseconds: 80));
           expect(
             _metric,
-            findsNWidgets(2),
-          ); // Both actual InkWell rows still paint.
+            findsOneWidget,
+          ); // One fully painted skin follows the hero edge.
+          for (final fade in t.widgetList<Opacity>(
+            find.ancestor(of: _metric, matching: find.byType(Opacity)),
+          )) {
+            expect(
+              fade.opacity,
+              1,
+              reason: 'Цифра среднего балла не гаснет при переносе',
+            );
+          }
           expect(_focusableMetrics(), isEmpty);
           expect(_metricLabel, findsNothing);
           await t.pumpAndSettle();

@@ -8,6 +8,7 @@ import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
 import '../kit/inputs/settings_tiles.dart';
 import 'settings_group.dart';
+import 'settings_loading.dart';
 
 /// Открывает нижнюю шторку выбора группы (из профиля и меню расписания).
 Future<void> openGroupPicker(BuildContext context) {
@@ -34,8 +35,7 @@ Future<void> showGroupSheet(
   (ctx) => GroupSheet(
     selected: selected,
     onSelected: (g) {
-      Navigator.of(ctx).pop();
-      onSelected(g);
+      if (popCurrentJournalOverlay<void>(ctx)) onSelected(g);
     },
   ),
 );
@@ -95,9 +95,7 @@ class _GroupSheetState extends State<GroupSheet> {
       stateKey = 'loading';
       body = const Padding(
         padding: JournalInsets.symmetric(vertical: 56),
-        child: Center(
-          child: CircularProgressIndicator(semanticsLabel: 'Загрузка групп'),
-        ),
+        child: Center(child: SettingsLoading('Загрузка групп')),
       );
     } else if (_offline) {
       stateKey = 'offline';
@@ -283,9 +281,7 @@ class _GroupTile extends StatelessWidget {
             child: Padding(
               padding: const JournalInsets.symmetric(horizontal: 8),
               child: Center(
-                child: AnimatedDefaultTextStyle(
-                  duration: context.motion(Motion.short),
-                  curve: Motion.standard,
+                child: DefaultTextStyle(
                   maxLines: 1,
                   style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
                     fontWeight: JournalType.heading,

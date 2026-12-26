@@ -60,9 +60,29 @@ def require_instance_changes(before,after,selected=None):
         if {k:v for k,v in original.items() if k!=key}!={k:v for k,v in updated.items() if k!=key}:
             raise ValueError('save mutated another widget instance')
 
+BASELINE_PROVIDERS={'eugggeneee.journal.JournalCountdown','eugggeneee.journal.JournalDay'}
+
+def require_baseline_receipt(path):
+    rows=json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(rows,list) or len(rows)!=2:
+        raise ValueError('two predecessor pins required')
+    ids=set();names=set()
+    for row in rows:
+        if not isinstance(row,dict) or set(row)!={'id','provider'}:
+            raise ValueError('invalid predecessor pin')
+        widget_id=row['id'];provider=row['provider']
+        if type(widget_id) is not int or widget_id<=0 or not isinstance(provider,str):
+            raise ValueError('invalid predecessor identity')
+        ids.add(widget_id);names.add(provider)
+    if len(ids)!=2 or names!=BASELINE_PROVIDERS:
+        raise ValueError('wrong predecessor pin set')
+    return rows
+
 if __name__=='__main__':
     try:
-        if sys.argv[1]=='instances':
+        if sys.argv[1]=='baseline':
+            require_baseline_receipt(Path(sys.argv[2]))
+        elif sys.argv[1]=='instances':
             require_instance_changes(Path(sys.argv[2]),Path(sys.argv[3]),sys.argv[4] if len(sys.argv)>4 else None)
         elif len(sys.argv)==4:
             print(*editor_point(Path(sys.argv[1]),sys.argv[2],sys.argv[3]))

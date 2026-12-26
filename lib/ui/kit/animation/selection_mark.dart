@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'motion.dart';
+import 'physical_motion.dart';
 
 /// Штрих следует от короткого плеча галочки к длинному и стирается при отмене.
 /// Смысл выбранного состояния озвучивает родительский элемент управления.
@@ -10,23 +10,35 @@ class SelectionMark extends StatelessWidget {
     required this.selected,
     required this.color,
     this.size = 20,
-  });
+  }) : _progress = null;
 
+  /// Reuses a parent's actual animation sample; no second ticker or timeline.
+  const SelectionMark.progress({
+    super.key,
+    required double fraction,
+    required this.color,
+    this.size = 20,
+  }) : _progress = fraction,
+       selected = fraction >= .5;
+
+  final double? _progress;
   final bool selected;
   final Color color;
   final double size;
 
   @override
   Widget build(BuildContext context) {
+    Widget paint(double fraction) => CustomPaint(
+      size: Size.square(size),
+      painter: _CheckStroke(fraction.clamp(0, 1), color),
+    );
+    if (_progress case final fraction?) return paint(fraction);
     final target = selected ? 1.0 : 0.0;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: target),
-      duration: context.motion(Motion.short),
-      curve: Motion.standard,
-      builder: (context, fraction, _) => CustomPaint(
-        size: Size.square(size),
-        painter: _CheckStroke(fraction, color),
-      ),
+    return MotionValue(
+      target: target,
+      domain: MotionDomain.effects,
+      speed: MotionSpeed.fast,
+      builder: (context, fraction, _) => paint(fraction),
     );
   }
 }

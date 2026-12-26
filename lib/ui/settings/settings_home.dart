@@ -24,6 +24,7 @@ class SettingsHomePage extends StatelessWidget {
   const SettingsHomePage({super.key});
 
   void _open(BuildContext context, Widget page) {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     Haptics.selection();
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }

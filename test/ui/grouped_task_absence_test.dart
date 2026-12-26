@@ -109,7 +109,7 @@ void main() {
           find.byKey(const ValueKey('task-filters-group')),
           findsOneWidget,
         );
-        final row = find.byKey(const ValueKey('task-arrival-today:a'));
+        final row = find.byKey(const ValueKey('task-row-a'));
         await tester.ensureVisible(row);
         final check = find.descendant(
           of: row,
@@ -119,10 +119,7 @@ void main() {
         await tester.tap(check);
         await tester.pumpAndSettle();
         expect(store.tasks.where((t) => t.id == 'a').single.done, isTrue);
-        expect(
-          find.byKey(const ValueKey('task-arrival-today:b')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('task-row-b')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

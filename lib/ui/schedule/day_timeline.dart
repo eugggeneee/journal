@@ -7,6 +7,7 @@ import '../../data/store.dart';
 import '../../data/task_index.dart';
 import '../../logic/bells.dart';
 import '../absences/absence_actions.dart';
+import '../kit/animation/motion.dart';
 import '../kit/components/widgets.dart' show segmentRadius, Pill;
 import '../tasks/task_tile.dart';
 import 'calendar_grid.dart' show darkerLessons;
@@ -543,77 +544,74 @@ class _DayTimelineState extends State<DayTimeline> {
         color: bg,
         borderRadius: shape,
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Ink(
-              decoration: _HeaderSurface(
-                base: open ? hd : bg,
-                ink: hdInk,
-                expressive: live && !MediaQuery.highContrastOf(context),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      label: labels,
-                      button: true,
+        child: WeekAgendaReveal(
+          expanded: open,
+          surface: c.surfaceContainer,
+          // The header, its focus node and its ripple keep their identity.
+          // Only the paper bows, on the aperture's own bounded spring.
+          header: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  label: labels,
+                  button: true,
+                  expanded: open,
+                  onLongPress: () => toggleLessonAbsence(
+                    context,
+                    widget.store,
+                    widget.date,
+                    s,
+                  ),
+                  onLongPressHint:
+                      widget.store.absenceFor(widget.date, s.number) == null
+                      ? 'отметить пропуск'
+                      : 'снять пропуск',
+                  onTap: () => toggle(s),
+                  excludeSemantics: true,
+                  child: InkWell(
+                    key: ValueKey('pult-row-${s.number}'),
+                    onLongPress: () => toggleLessonAbsence(
+                      context,
+                      widget.store,
+                      widget.date,
+                      s,
+                    ),
+                    onTap: () => toggle(s),
+                    child: DayHeaderSize(
                       expanded: open,
-                      onLongPress: () => toggleLessonAbsence(
-                        context,
-                        widget.store,
-                        widget.date,
-                        s,
-                      ),
-                      onLongPressHint:
-                          widget.store.absenceFor(widget.date, s.number) == null
-                          ? 'отметить пропуск'
-                          : 'снять пропуск',
-                      onTap: () => toggle(s),
-                      excludeSemantics: true,
-                      child: InkWell(
-                        key: ValueKey('pult-row-${s.number}'),
-                        onLongPress: () => toggleLessonAbsence(
-                          context,
-                          widget.store,
-                          widget.date,
-                          s,
-                        ),
-                        onTap: () => toggle(s),
-                        child: DayHeaderSize(
-                          expanded: open,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 52),
-                            child: open ? _header(s, hdInk) : _compact(s, fg),
-                          ),
-                        ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 52),
+                        child: open ? _header(s, hdInk) : _compact(s, fg),
                       ),
                     ),
                   ),
-                  if (open)
-                    Padding(
-                      padding: const JournalInsets.only(right: 3),
-                      child: IconButton(
-                        key: ValueKey('pult-action-${s.number}'),
-                        onPressed: () =>
-                            showLessonSheet(context, widget.date, s),
-                        icon: const Icon(Icons.more_vert_rounded, size: 22),
-                        color: hdInk,
-                        tooltip: 'Действия пары',
-                        constraints: const BoxConstraints(
-                          minHeight: 48,
-                          minWidth: 48,
-                        ),
-                      ),
-                    ),
-                ],
+                ),
               ),
-            ),
-            WeekAgendaReveal(
-              expanded: open,
-              child: Builder(builder: (_) => _body(s)),
-            ),
-          ],
+              if (open)
+                Padding(
+                  padding: const JournalInsets.only(right: 3),
+                  child: IconButton(
+                    key: ValueKey('pult-action-${s.number}'),
+                    onPressed: () => showLessonSheet(context, widget.date, s),
+                    icon: const Icon(Icons.more_vert_rounded, size: 22),
+                    color: hdInk,
+                    tooltip: 'Действия пары',
+                    constraints: const BoxConstraints(
+                      minHeight: 48,
+                      minWidth: 48,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          headerBuilder: (context, phase, header) => _LessonHeaderInk(
+            base: open ? hd : bg,
+            ink: hdInk,
+            foldedPaper: live && !MediaQuery.highContrastOf(context),
+            phase: phase,
+            child: header!,
+          ),
+          child: Builder(builder: (_) => _body(s)),
         ),
       ),
     );
@@ -648,6 +646,39 @@ class _DayTimelineState extends State<DayTimeline> {
   }
 }
 
+/// Keep the seam anchored at both ends. Only the paper bows as the live
+/// lesson changes size; the ink, text, focus and touch geometry stay still.
+class _LessonHeaderInk extends StatelessWidget {
+  const _LessonHeaderInk({
+    required this.base,
+    required this.ink,
+    required this.foldedPaper,
+    required this.phase,
+    required this.child,
+  });
+  final Color base, ink;
+  final bool foldedPaper;
+  final double phase;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final expressive = foldedPaper && MotionPolicy.levelOf(context) == 0;
+    final arch = expressive ? 4 * phase * (1 - phase) : 0.0;
+    return Ink(
+      decoration: _HeaderSurface(
+        base: base,
+        ink: ink,
+        expressive: foldedPaper,
+        // A smooth tangent at both ends: never hard-clip an overshooting
+        // decorative spring, or leave the paper vibrating after the fold.
+        bow: arch * arch,
+      ),
+      child: child,
+    );
+  }
+}
+
 /// Approved static folded-paper, painted below the content/ripple. The system
 /// high-contrast setting deliberately substitutes a uniform header.
 class _HeaderSurface extends Decoration {
@@ -655,7 +686,9 @@ class _HeaderSurface extends Decoration {
     required this.base,
     required this.ink,
     required this.expressive,
+    required this.bow,
   });
+  final double bow;
   final Color base, ink;
   final bool expressive;
 
@@ -667,9 +700,10 @@ class _HeaderSurface extends Decoration {
       other is _HeaderSurface &&
       other.base == base &&
       other.ink == ink &&
-      other.expressive == expressive;
+      other.expressive == expressive &&
+      other.bow == bow;
   @override
-  int get hashCode => Object.hash(base, ink, expressive);
+  int get hashCode => Object.hash(base, ink, expressive, bow);
 }
 
 class _HeaderPainter extends BoxPainter {
@@ -687,6 +721,7 @@ class _HeaderPainter extends BoxPainter {
     canvas.clipRect(rect);
     canvas.translate(offset.dx, offset.dy);
     final w = sz.width, h = sz.height;
+    final bend = (w * .023).clamp(0.0, 8.0) * surface.bow;
     Color tone(double alpha) =>
         Color.alphaBlend(surface.ink.withValues(alpha: alpha), surface.base);
     void path(Path p, double a) => canvas.drawPath(p, brush..color = tone(a));
@@ -695,8 +730,15 @@ class _HeaderPainter extends BoxPainter {
     final back = Path()
       ..moveTo(w * .39, -2)
       ..lineTo(w * .64, -2)
-      ..cubicTo(w * .67, h * .15, w * .66, h * .49, w * .72, h * .54)
-      ..quadraticBezierTo(w * .77, h * .59, w * .82, h * .51)
+      ..cubicTo(
+        w * .67 + bend,
+        h * .15,
+        w * .66 + bend,
+        h * .49,
+        w * .72 + bend,
+        h * .54,
+      )
+      ..quadraticBezierTo(w * .77 + bend, h * .59, w * .82, h * .51)
       ..lineTo(w * .70, h + 2)
       ..lineTo(w * .55, h + 2)
       ..cubicTo(w * .47, h * .81, w * .50, h * .26, w * .39, -2)
@@ -705,10 +747,17 @@ class _HeaderPainter extends BoxPainter {
     final front = Path()
       ..moveTo(w * .67, -2)
       ..lineTo(w * .93, -2)
-      ..cubicTo(w * .85, h * .18, w * .84, h * .67, w * .77, h * .86)
+      ..cubicTo(
+        w * .85 - bend,
+        h * .18,
+        w * .84 - bend,
+        h * .67,
+        w * .77,
+        h * .86,
+      )
       ..quadraticBezierTo(w * .75, h * .95, w * .73, h + 2)
       ..lineTo(w * .62, h + 2)
-      ..cubicTo(w * .74, h * .79, w * .72, h * .32, w * .67, -2)
+      ..cubicTo(w * .74, h * .79, w * .72 - bend, h * .32, w * .67, -2)
       ..close();
     path(front, .065);
     canvas.restore();

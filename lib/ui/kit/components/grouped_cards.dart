@@ -111,40 +111,84 @@ class JournalGroupRow extends StatelessWidget {
     required this.first,
     required this.last,
     required this.child,
+    this.ownsSurface = false,
   });
   final bool first, last;
   final Widget child;
+
+  /// A SegmentCard behind a record wrapper owns the sole painted surface.
+  /// The row provides its section boundaries and gap, never a second clip.
+  final bool ownsSurface;
   @override
   Widget build(BuildContext context) {
-    final isSegment = child is SegmentCard;
+    final isSegment = ownsSurface || child is SegmentCard;
     final bounds = _GroupRowBounds(
       first: first,
       last: last,
       isSegment: isSegment,
       child: isSegment
           ? child
-          : Material(
-              color: journalGroupRow(context.cs),
-              borderRadius: _innerRadius(first, last),
-              clipBehavior: Clip.antiAlias,
+          : _GroupCorners(
+              first: first,
+              last: last,
+              outer: JournalLayout.groupRowRadius,
               child: child,
+              builder: (context, radius, content) => Material(
+                color: journalGroupRow(context.cs),
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: content,
+              ),
             ),
     );
-    return Padding(
-      padding: JournalInsets.only(bottom: last ? 0 : JournalLayout.groupGap),
+    return MotionValue(
+      target: last ? 0.0 : JournalLayout.groupGap,
+      domain: MotionDomain.effects,
+      speed: MotionSpeed.fast,
       child: bounds,
+      builder: (context, gap, content) => Padding(
+        padding: JournalInsets.only(
+          bottom: gap.clamp(0, JournalLayout.groupGap).toDouble(),
+        ),
+        child: content,
+      ),
     );
   }
 }
 
-BorderRadius _innerRadius(bool first, bool last) => BorderRadius.vertical(
-  top: Radius.circular(
-    first ? JournalLayout.groupRowRadius : JournalLayout.joinedRadius,
-  ),
-  bottom: Radius.circular(
-    last ? JournalLayout.groupRowRadius : JournalLayout.joinedRadius,
-  ),
-);
+/// Retarget each edge independently: adding or removing a neighbour doesn't
+/// restart the other corner, and never changes the row's hit region.
+class _GroupCorners extends StatelessWidget {
+  const _GroupCorners({
+    required this.first,
+    required this.last,
+    required this.outer,
+    required this.child,
+    required this.builder,
+  });
+  final bool first, last;
+  final double outer;
+  final Widget child;
+  final Widget Function(BuildContext, BorderRadius, Widget?) builder;
+  @override
+  Widget build(BuildContext context) => MotionValue(
+    target: first ? outer : JournalLayout.joinedRadius,
+    speed: MotionSpeed.standard,
+    builder: (context, top, _) => MotionValue(
+      target: last ? outer : JournalLayout.joinedRadius,
+      speed: MotionSpeed.standard,
+      child: child,
+      builder: (context, bottom, content) => builder(
+        context,
+        BorderRadius.vertical(
+          top: Radius.circular(math.max(0.0, top)),
+          bottom: Radius.circular(math.max(0.0, bottom)),
+        ),
+        content,
+      ),
+    ),
+  );
+}
 
 class _GroupRowBounds extends InheritedWidget {
   const _GroupRowBounds({
@@ -250,12 +294,11 @@ class _SegmentCardState extends State<SegmentCard> {
         (bounds.isSegment ||
             (bounds.first == (widget.index == 0) &&
                 bounds.last == (widget.index == widget.count - 1)));
-    final r =
-        widget.borderRadius ??
-        (aligned
-            ? _innerRadius(bounds.first, bounds.last)
-            : segmentRadius(widget.index, widget.count));
-
+    final first = aligned ? bounds.first : widget.index == 0;
+    final last = aligned ? bounds.last : widget.index == widget.count - 1;
+    final outer = aligned
+        ? JournalLayout.groupRowRadius
+        : JournalLayout.cardRadius;
     final d = context.motion(Motion.short);
     Widget inner = InkWell(onTap: widget.onTap, child: widget.child);
     final onLong = widget.onLongPress;
@@ -315,24 +358,39 @@ class _SegmentCardState extends State<SegmentCard> {
       );
     }
     // Когда рядом появляется или исчезает карточка, скругления и зазоры меняются плавно.
-    final card = AnimatedPadding(
-      duration: d,
-      curve: Motion.standard,
-      padding: JournalInsets.only(
-        bottom: aligned || widget.index == widget.count - 1
-            ? 0
-            : JournalLayout.groupGap,
-      ),
+    final explicitRadius = widget.borderRadius;
+    final shape = explicitRadius == null
+        ? _GroupCorners(
+            first: first,
+            last: last,
+            outer: outer,
+            child: body,
+            builder: (context, radius, content) =>
+                ClipRRect(borderRadius: radius, child: content),
+          )
+        : TweenAnimationBuilder<BorderRadius?>(
+            tween: BorderRadiusTween(end: explicitRadius),
+            duration: d,
+            curve: Motion.standard,
+            builder: (context, radius, child) =>
+                ClipRRect(borderRadius: radius ?? explicitRadius, child: child),
+            child: body,
+          );
+    final card = MotionValue(
+      target: aligned || widget.index == widget.count - 1
+          ? 0.0
+          : JournalLayout.groupGap,
+      domain: MotionDomain.effects,
+      speed: MotionSpeed.fast,
       child: PressScale(
         enabled: widget.onTap != null || widget.onLongPress != null,
-        child: TweenAnimationBuilder<BorderRadius?>(
-          tween: BorderRadiusTween(end: r),
-          duration: d,
-          curve: Motion.standard,
-          builder: (context, radius, child) =>
-              ClipRRect(borderRadius: radius ?? r, child: child),
-          child: body,
+        child: shape,
+      ),
+      builder: (context, gap, content) => Padding(
+        padding: JournalInsets.only(
+          bottom: gap.clamp(0, JournalLayout.groupGap).toDouble(),
         ),
+        child: content,
       ),
     );
     return widget.appear ? Appear(index: widget.index, child: card) : card;
@@ -383,8 +441,11 @@ class IconBox extends StatelessWidget {
       );
     }
     return AnimatedContainer(
-      duration: Motion.short,
-      curve: Motion.standard,
+      key: ValueKey(
+        context.reduceMotion || PalettePaintScope.directOf(context),
+      ),
+      duration: context.paletteMotion(Motion.short),
+      curve: Motion.effects,
       width: size,
       height: size,
       alignment: Alignment.center,
@@ -433,7 +494,7 @@ class GroupTile extends StatelessWidget {
       onTap: onTap,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: JournalLayout.touchTarget),
-        child: child,
+        child: PressScale(child: child),
       ),
     ),
   );
@@ -563,13 +624,15 @@ class JournalRow extends StatelessWidget {
       ),
     );
     if (onTap == null) return row;
-    return InkWell(
-      borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
-      onTap: () {
-        Haptics.selection();
-        onTap!();
-      },
-      child: row,
+    return PressScale(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
+        onTap: () {
+          Haptics.selection();
+          onTap!();
+        },
+        child: row,
+      ),
     );
   }
 }

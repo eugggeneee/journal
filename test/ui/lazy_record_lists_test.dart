@@ -76,26 +76,40 @@ class _ProbeState extends State<_Probe> {
 }
 
 void main() {
-  testWidgets('80 заданий: предмет, открытые записи и общий сброс', (tester) async {
+  testWidgets('80 заданий: предмет, открытые записи и общий сброс', (
+    tester,
+  ) async {
     final store = await _store();
     store.tasks = [
       for (var i = 0; i < 80; i++)
-        Task(id: 'f$i', text: 'Задача $i', due: today(),
-          subject: i.isEven ? 'Химия' : 'Физика', done: i % 4 == 0),
+        Task(
+          id: 'f$i',
+          text: 'Задача $i',
+          due: today(),
+          subject: i.isEven ? 'Химия' : 'Физика',
+          done: i % 4 == 0,
+        ),
     ];
     await _launch(tester, store);
     final heading = find.widgetWithText(SectionHeader, 'Ближайшие задания');
     if (!tester.any(heading)) {
-      await tester.scrollUntilVisible(heading, 240,
-          scrollable: find.byType(Scrollable).hitTestable().first);
+      await tester.scrollUntilVisible(
+        heading,
+        240,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
     }
     await _tap(tester, heading);
     await _tap(tester, find.text('Все предметы'));
     await _tap(tester, find.widgetWithText(PopupMenuItem<String>, 'Химия'));
     await _tap(tester, find.text('Только невыполненные'));
-    Iterable<String> tasks() => _rows(tester).keys.where((k) => k.contains(':f'));
+    Iterable<String> tasks() =>
+        _rows(tester).keys.where((k) => k.startsWith('task-row-f'));
     expect(tasks(), hasLength(20));
-    expect(tasks().every((k) => int.parse(k.split(':f').last) % 4 == 2), isTrue);
+    expect(
+      tasks().every((k) => int.parse(k.split('task-row-f').last) % 4 == 2),
+      isTrue,
+    );
     await _tap(tester, find.text('Сбросить фильтр'));
     expect(tasks(), hasLength(80));
     await _release(tester, store);
@@ -105,12 +119,27 @@ void main() {
     final store = await _store();
     await _launch(tester, store);
     final router = tester.state<NavigatorState>(find.byType(Navigator).first);
-    final grades = List.generate(300, (i) => Grade(id: 'g$i', date: addDays(today(),i),
-        subject: 'Химия', value: i == 299 ? 9 : 7));
-    router.push(MaterialPageRoute<void>(builder: (_) =>
-        Scaffold(body: SizedBox(width: 360, child: Spark(grades: grades)))));
+    final grades = List.generate(
+      300,
+      (i) => Grade(
+        id: 'g$i',
+        date: addDays(today(), i),
+        subject: 'Химия',
+        value: i == 299 ? 9 : 7,
+      ),
+    );
+    router.push(
+      MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          body: SizedBox(width: 360, child: Spark(grades: grades)),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('Показано 30 из 300, .*рост на 2')), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('Показано 30 из 300, .*рост на 2')),
+      findsOneWidget,
+    );
     expect(_key('g269'), findsNothing);
     expect(_key('g299'), findsOneWidget);
     await _release(tester, store);
@@ -363,8 +392,7 @@ void main() {
     Finder cell(int hours) => find.byWidgetPredicate(
       (w) =>
           w is Semantics &&
-          w.properties.label ==
-              '${date.day}-е число, ${hoursMissed(hours)}',
+          w.properties.label == '${date.day}-е число, ${hoursMissed(hours)}',
     );
     final scroll = find.byType(Scrollable).hitTestable().first;
     await tester.scrollUntilVisible(cell(2), 180, scrollable: scroll);
@@ -409,11 +437,11 @@ void main() {
       expect(rows.keys.length, 345); // 340 заданий + пять заголовков.
       expect(rows.keys.take(3), [
         'task-group-overdue',
-        'task-arrival-overdue:t-1000',
-        'task-arrival-overdue:t-1001',
+        'task-row-t-1000',
+        'task-row-t-1001',
       ]);
       expect(find.byType(TaskTile).evaluate().length, lessThan(35));
-      expect(_key('task-arrival-overdue:t-1280'), findsNothing);
+      expect(_key('task-row-t-1280'), findsNothing);
       await _tap(tester, find.text('Учебное задание 0').hitTestable());
       expect(find.text('Изменить задание'), findsOneWidget);
       final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
@@ -424,23 +452,21 @@ void main() {
       expect(find.text('Исправлено'), findsOneWidget);
       store.toggleTask('t-1000');
       await tester.pumpAndSettle();
-      expect(_rows(tester).keys, contains('task-arrival-done:t-1000'));
+      final moved = _rows(tester).keys;
+      expect(moved.where((key) => key == 'task-row-t-1000'), hasLength(1));
       expect(
-        _rows(tester).keys,
-        isNot(contains('task-arrival-overdue:t-1000')),
+        moved.indexOf('task-row-t-1000'),
+        greaterThan(moved.indexOf('task-group-done')),
       );
       store.saveTask(
         Task(id: 'new', text: 'Свежее задание', due: addDays(date, -4)),
       );
       await tester.pump();
-      expect(
-        tester.widget<Reveal>(_key('task-arrival-overdue:new')).animate,
-        isTrue,
-      );
+      expect(tester.widget<Reveal>(_key('task-row-new')).animate, isTrue);
       await tester.pumpAndSettle();
       store.deleteTask('new');
       await tester.pumpAndSettle();
-      expect(_rows(tester).keys, isNot(contains('task-arrival-overdue:new')));
+      expect(_rows(tester).keys, isNot(contains('task-row-new')));
       expect(tester.takeException(), isNull);
       await _release(tester, store);
     },

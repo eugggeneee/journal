@@ -19,6 +19,7 @@ import '../grades/subject_page.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
+import '../kit/animation/tab_switcher.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/components/expressive.dart';
@@ -37,12 +38,22 @@ import '../tasks/tasks_page.dart';
 import 'day_card.dart';
 import 'day_metrics.dart';
 import 'hero_surface.dart';
+import 'home_fold.dart';
+import 'home_metric_track.dart';
 import 'rest_hero.dart';
 import 'schedule_status.dart';
 import 'schedule_facts.dart';
 
 part 'home_focus.dart';
 part 'home_schedule.dart';
+
+// Decorative progress has no measurable percentage. Freeze its painter off
+// route/off tab as well as for reduced motion; the status announces its title.
+bool _animateScheduleProgress(BuildContext context) =>
+    !context.reduceMotion &&
+    TickerMode.valuesOf(context).enabled &&
+    TabWorkMode.activeOf(context) &&
+    (ModalRoute.isCurrentOf(context) ?? true);
 
 /// Главная: герой дня от верхней границы, быстрые действия и
 /// нейтральные группы, порядок и видимость которых определяет студент.
@@ -476,8 +487,10 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                       color: bodyColor,
                       child: ValueListenableBuilder<DateTime>(
                         valueListenable: _clock,
-                        builder: (context, now, _) =>
-                            _hero(context, store, day, now, visibleHeight),
+                        builder: (context, now, _) => HomeFoldScope(
+                          folded: store.settings.dayCardFolded,
+                          child: _hero(context, store, day, now, visibleHeight),
+                        ),
                       ),
                     ),
                   ),
@@ -559,7 +572,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     Widget hdr(Color fg) => _header(context, fg, now);
     final calm = Tone(cs.primaryContainer, cs.onPrimaryContainer);
     final showMetrics = !store.settings.homeHidden.contains(kBlockMetrics);
-    Widget metrics(Tone tone, bool compact) => DayMetrics(
+    DayMetrics metrics(Tone tone, bool compact) => DayMetrics(
       store: store,
       onTab: widget.onTab,
       tone: tone,
@@ -573,48 +586,47 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         backgroundColor: calm.fg.withValues(alpha: .09),
         foregroundColor: calm.fg,
       ),
-      icon: Icon(
-        folded
-            ? Icons.keyboard_double_arrow_down_rounded
-            : Icons.keyboard_double_arrow_up_rounded,
-      ),
+      icon: const HomeFoldChevron(),
       onPressed: () => store.setDayCardFolded(!folded),
     );
-    Widget statusSurface({required Widget child, Object? revision}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        HeroSurface(
-          revision: revision,
-          compact: folded,
-          tone: calm,
-          header: hdr,
-          footer: showMetrics && !folded ? metrics(calm, true) : null,
-          child: child,
-        ),
-        if (showMetrics && folded)
-          Padding(
-            padding: const JournalInsets.fromLTRB(
-              JournalLayout.inset,
-              JournalLayout.space3,
-              JournalLayout.inset,
-              0,
-            ),
-            child: metrics(calm, false),
+    Widget statusSurface({
+      required Widget Function(double open) child,
+      Object? revision,
+    }) {
+      final inside = showMetrics ? metrics(calm, true) : null;
+      final dateHeader = hdr(calm.fg);
+      final outside = showMetrics ? metrics(calm, false) : null;
+      return HomeFold(
+        folded: folded,
+        builder: (open) => HomeMetricTrack(
+          open: open,
+          innerGap: 8,
+          bottomInset: 8 + 8 * open,
+          inside: inside,
+          outside: outside,
+          hero: (slot) => HeroSurface(
+            revision: revision,
+            expansion: open,
+            tone: calm,
+            header: dateHeader,
+            footer: slot,
+            child: child(open),
           ),
-      ],
-    );
+        ),
+      );
+    }
+
     final st = homeScheduleFacts(_latest(store), day, store.settings.group);
     if (st == null) {
-      final reduced = context.reduceMotion;
+      final animate = _animateScheduleProgress(context);
       return statusSurface(
-        revision: ('loading', day, folded),
-        child: HomeScheduleStatus(
+        revision: ('loading', day),
+        child: (open) => HomeScheduleStatus(
+          expansion: open,
           key: const ValueKey('home-today-status'),
           state: null,
           trailing: foldButton(),
-          details: folded
-              ? const []
-              : const ['Получаем расписание на сегодня.'],
+          details: const ['Получаем расписание на сегодня.'],
           title: 'Загружаем расписание',
           ink: calm.fg,
           secondaryInk: calm.fg,
@@ -626,7 +638,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
             child: CircularProgressIndicator(
               strokeWidth: 3,
               color: calm.bg,
-              value: reduced ? .25 : null,
+              value: animate ? null : .25,
             ),
           ),
         ),
@@ -705,8 +717,9 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       ),
     };
     return statusSurface(
-      revision: (day, st.status, st.note, st.reason, folded),
-      child: HomeScheduleStatus(
+      revision: (day, st.status, st.note, st.reason),
+      child: (open) => HomeScheduleStatus(
+        expansion: open,
         key: const ValueKey('home-today-status'),
         state: st,
         trailing: foldButton(),
@@ -716,7 +729,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         secondaryInk: calm.fg,
         markTone: Tone(calm.fg, calm.bg),
         title: title,
-        details: folded ? const [] : [message],
+        details: [message],
         action: st.status == DayStatus.noGroup
             ? FilledButton.icon(
                 style: FilledButton.styleFrom(

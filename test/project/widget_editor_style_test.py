@@ -52,6 +52,26 @@ class NativeEditorStyle(unittest.TestCase):
         self.assertIn('new DatePickerDialog(this',s)
         self.assertIn('JournalWidgetRenderV2.preview(this,id,kind,sz[0],sz[1],lock,now,opts)',s)
         self.assertIn('content.setScaleX(scale);content.setScaleY(scale)',s)
+    def test_native_save_spring_keeps_system_controls(self):
+        import shutil, subprocess
+        native=ROOT/'scripts/widgets/android_v2/native'
+        self.assertIn('new JournalSaveSurfaceV2(save,accent,high,dp(100),dp(16),dp(28))',self.editor)
+        self.assertIn('save.jumpDrawablesToCurrentState()',self.editor)
+        surface=(native/'JournalSaveSurfaceV2.java').read_text()
+        for marker in ('ValueAnimator.areAnimatorsEnabled()', 'ANIMATOR_DURATION_SCALE',
+                       'state_pressed','state_enabled','!host.isAttachedToWindow()',
+                       'spring.retarget(','jumpToCurrentState()'):
+            self.assertIn(marker,surface)
+        self.assertNotIn('OnTouchListener',surface)
+        # Compile and run the actual shared physics, not a Python copy of it.
+        java=shutil.which('java'); javac=shutil.which('javac')
+        if not java: self.skipTest('JDK required for native spring oracle')
+        compiler=[javac] if javac else [java,'--module','jdk.compiler/com.sun.tools.javac.Main']
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run([*compiler,'-d',d,str(native/'JournalPressCurveV2.java'),
+                            str(ROOT/'test/project/JournalWidgetPressProbe.java')],check=True)
+            subprocess.run([java,'-cp',d,'eugggeneee.journal.JournalWidgetPressProbe'],check=True)
+
     def test_draft_write_and_cancel_are_separate(self):
         s=self.editor
         self.assertIn('setResult(RESULT_CANCELED)',s)

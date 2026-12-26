@@ -59,12 +59,12 @@ class _Wheel<T> {
                  ratio: .48,
                ),
          from,
-         to.toDouble(),
+         to,
          velocity,
        );
   final double from;
-  final int to;
-  final Map<int, T> glyphs;
+  final double to;
+  final Map<double, T> glyphs;
   final double duration;
   final SpringSimulation _spring;
   // The actual spring is preserved for almost the entire movement. Correct
@@ -73,7 +73,7 @@ class _Wheel<T> {
   static const _tail = .79;
   (double, double) _sample(double t) {
     if (t <= 0) return (from, _spring.dx(0));
-    if (t >= 1) return (to.toDouble(), 0);
+    if (t >= 1) return (to, 0);
     final seconds = t * duration;
     final x = _spring.x(seconds), v = _spring.dx(seconds);
     if (t <= _tail) return (x, v);
@@ -94,12 +94,16 @@ class _Wheel<T> {
       return _Wheel<T>(x, to, glyphs, duration: nextDuration, velocity: v);
     final near = {
       for (final e in glyphs.entries)
-        if ((e.key - x).abs() < 1.001) e.key: e.value,
+        if ((e.key - x).abs() < 1) e.key: e.value,
     };
     final existing = near.entries.where((e) => e.value == target).firstOrNull;
-    final dest =
-        existing?.key ??
-        (direction > 0 ? (x + .999999).ceil() : (x - .999999).floor());
+    // Give the newcomer one full optical pitch beyond the visible edge.
+    // The spring may already have crossed the old destination. Rounding
+    // such a pose to integer cells skipped an empty station: during the
+    // next turn neither digit was visible. Fractional stations preserve
+    // the exact outgoing ink/velocity and start the new ink at zero alpha.
+    final edge = near.keys.fold<double>(x, direction > 0 ? math.max : math.min);
+    final dest = existing?.key ?? edge + direction;
     return _Wheel<T>(
       x,
       dest,
@@ -189,6 +193,7 @@ class _CountdownRollState extends State<CountdownRoll>
     _syncEnabled();
     if (old.value == widget.value) return;
     final dir = widget.minutes <= old.minutes ? 1 : -1;
+    final station = dir.toDouble();
     final now = _clock.value;
     // Enough physical settling time for the glyph to return to its original
     // baseline and alpha. At this duration the residual error is subpixel.
@@ -205,13 +210,13 @@ class _CountdownRollState extends State<CountdownRoll>
       if (runningFormat != null) {
         nextFormat = runningFormat.retarget(now, number, dir, seconds);
       } else if (differentFormat) {
-        nextFormat = _Wheel<_NumberPose>(0, dir, {
+        nextFormat = _Wheel<_NumberPose>(0, station, {
           0: _NumberPose(
             old.value,
             wheels: _clock.isAnimating ? _wheels : const {},
             time: now,
           ),
-          dir: number,
+          station: number,
         }, duration: seconds);
       } else {
         for (var i = 0; i < widget.value.length; i++) {
@@ -221,9 +226,9 @@ class _CountdownRollState extends State<CountdownRoll>
           if (_clock.isAnimating && running != null) {
             next[i] = running.retarget(now, after, dir, seconds);
           } else if (before != after) {
-            next[i] = _Wheel<String>(0, dir, {
+            next[i] = _Wheel<String>(0, station, {
               0: before,
-              dir: after,
+              station: after,
             }, duration: seconds);
           }
         }
@@ -430,14 +435,18 @@ class _RollBox extends RenderProxyBox {
     final visible = 1 - d;
     final alpha = (255 * visible * visible * (3 - 2 * visible)).round();
     if (alpha == 0) return;
-    final squeeze = math.sin(math.pi * d / 2);
+    // A spring crosses zero with nonzero velocity. Ease the absolute
+    // distance at neutral so the silhouette does not pinch twice with a
+    // sharp corner as the digit lands and rebounds.
+    final strain = d * d * (3 - 2 * d);
+    final squeeze = math.sin(math.pi * strain / 2);
     final scaleY = 1 - .90 * squeeze;
     // A compact old/new turnover, not a crop: both half-poses are separated
     // at crossover, with full opacity existing only at the actual baseline.
     final travel = position.sign * (1 - scaleY) * optical.height * .48;
     // Retain more of the glyph's volume during the turnover. The
     // horizontal envelope never expands past its own optical column.
-    final scaleX = 1 - .065 * squeeze + .028 * math.sin(math.pi * d);
+    final scaleX = 1 - .065 * squeeze + .028 * math.sin(math.pi * strain);
     final blur = (optical.height * .022 * squeeze).clamp(0.0, 2.4);
     // The inflated layer bounds are merely an allocation hint. They contain
     // the complete compressed glyph and its feather; never clip its edges.

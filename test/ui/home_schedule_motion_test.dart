@@ -10,6 +10,7 @@ import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/home_page.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
+import 'package:journal/ui/kit/animation/tab_switcher.dart';
 import 'package:journal/ui/schedule/calendar_grid.dart';
 import 'package:journal/ui/schedule/day_view.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
@@ -88,6 +89,60 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'Загрузка главной: живой статус без выдуманного процента и скрытого тикера',
+    (t) async {
+      repo.delayAll = true;
+      final semantics = t.ensureSemantics();
+      final policy = ValueNotifier((2, true, true));
+      await mount(
+        t,
+        ValueListenableBuilder<(int, bool, bool)>(
+          valueListenable: policy,
+          child: HomePage(onTab: (_) {}, onDay: (_) {}),
+          builder: (_, state, child) => MotionPolicy(
+            level: state.$1,
+            child: TabWorkMode(
+              active: state.$2,
+              child: TickerMode(enabled: state.$3, child: child!),
+            ),
+          ),
+        ),
+      );
+      final today = find.byKey(const ValueKey('home-today-status'));
+      final ring = find.descendant(
+        of: today,
+        matching: find.byType(CircularProgressIndicator),
+      );
+      double? value() => t.widget<CircularProgressIndicator>(ring).value;
+      expect(value(), isNotNull);
+      final announcement = t
+          .getSemantics(find.bySemanticsLabel('Загружаем расписание'))
+          .getSemanticsData();
+      expect(announcement.flagsCollection.isLiveRegion, isTrue);
+      expect(announcement.value, isEmpty);
+      expect(
+        t.semantics.simulatedAccessibilityTraversal().map(
+          (n) => n.getSemanticsData().value,
+        ),
+        isNot(contains('25%')),
+      );
+      policy.value = (0, true, true);
+      await t.pump();
+      expect(value(), isNull);
+      policy.value = (0, false, true);
+      await t.pumpAndSettle();
+      expect(value(), isNotNull);
+      expect(t.hasRunningAnimations, isFalse);
+      policy.value = (0, true, false);
+      await t.pumpAndSettle();
+      expect(value(), isNotNull);
+      expect(t.hasRunningAnimations, isFalse);
+      await t.pumpWidget(const SizedBox.shrink());
+      policy.dispose();
+      semantics.dispose();
+    },
+  );
   testWidgets('соседний день выбирается сразу, повторный тап меняет цель', (
     tester,
   ) async {
@@ -236,6 +291,48 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'Смена текущей пары не переигрывает шапку всей главной карточки',
+    (t) async {
+      final time = ValueNotifier(DateTime(2026, 11, 18, 9, 59));
+      const key = ValueKey('persistent-date');
+      await mount(
+        t,
+        SingleChildScrollView(
+          child: ValueListenableBuilder<DateTime>(
+            valueListenable: time,
+            builder: (_, now, _) => DayCard(
+              now: now,
+              slots: _lessons(now),
+              profile: _bells,
+              store: store,
+              header: (_, _) => const Text('Среда, 18 ноября', key: key),
+              onOpenDay: () {},
+              viewportHeight: 860,
+            ),
+          ),
+        ),
+      );
+      final date = find.byKey(key);
+      final origin = t.getRect(date);
+      time.value = DateTime(2026, 11, 18, 10, 0);
+      await t.pump();
+      expect(find.text('Идёт сейчас'), findsOneWidget);
+      for (var k = 0; k < 36; k++) {
+        expect(
+          t.getRect(date),
+          origin,
+          reason: 'Дата и статичные действия не участвуют в морфинге фазы',
+        );
+        await t.pump(const Duration(microseconds: 8333));
+      }
+      await t.pumpAndSettle();
+      expect(t.hasRunningAnimations, isFalse);
+      await t.pumpWidget(const SizedBox.shrink());
+      time.dispose();
+    },
+  );
 
   for (final reduce in [false, true]) {
     testWidgets('новое время сразу, сворачивание карточки: reduce=$reduce', (

@@ -28,10 +28,17 @@ Future<void> showLessonSheet(
   DateTime date,
   LessonSlot slot, {
   String? initialSubject,
-}) => showAdaptiveSheet<void>(
-  context,
-  (_) => LessonDetails(date: date, slot: slot, initialSubject: initialSubject),
-);
+}) async {
+  // Before the new sheet has painted its barrier, another pointer or
+  // accessibility activation can reach the old source. The Navigator
+  // already knows the source route is covered at that instant.
+  if (ModalRoute.of(context)?.isCurrent == false) return;
+  await showAdaptiveSheet<void>(
+    context,
+    (_) =>
+        LessonDetails(date: date, slot: slot, initialSubject: initialSubject),
+  );
+}
 
 /// Одна форма подробностей занятия во всех размерах окна.
 class LessonDetails extends StatefulWidget {
@@ -205,11 +212,14 @@ class _LessonDetailsState extends State<LessonDetails> {
           ),
     ];
 
-    BuildContext openAction() {
+    void openAction(void Function(BuildContext) action) {
+      // The old sheet still paints while the editor enters. Only the first
+      // action may pop it; a repeated callback cannot replace the new editor.
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final nav = Navigator.of(context);
       final host = nav.context;
       nav.pop();
-      return host;
+      action(host);
     }
 
     // A subgroup title is real schedule data and can span many lines. Keep
@@ -224,9 +234,9 @@ class _LessonDetailsState extends State<LessonDetails> {
         child: FilledButton.icon(
           icon: const Icon(Icons.star_outline_rounded),
           label: const Text('Добавить отметку по предмету'),
-          onPressed: () {
-            showGradeSheet(openAction(), subject: subject, date: date);
-          },
+          onPressed: () => openAction(
+            (host) => showGradeSheet(host, subject: subject, date: date),
+          ),
         ),
       ),
       children: [
@@ -293,9 +303,9 @@ class _LessonDetailsState extends State<LessonDetails> {
                         onPressed: remove,
                       ),
                       TextButton(
-                        onPressed: () {
-                          showAbsenceForm(openAction(), edit: absence);
-                        },
+                        onPressed: () => openAction(
+                          (host) => showAbsenceForm(host, edit: absence),
+                        ),
                         child: const Text('Подробнее'),
                       ),
                     ],
@@ -327,11 +337,13 @@ class _LessonDetailsState extends State<LessonDetails> {
                 size: 20,
               ),
               label: Text(dayMark == null ? 'Добавить' : 'Изменить'),
-              onPressed: () => showMarkSheet(
-                openAction(),
-                date,
-                lesson: slot.number,
-                edit: dayMark,
+              onPressed: () => openAction(
+                (host) => showMarkSheet(
+                  host,
+                  date,
+                  lesson: slot.number,
+                  edit: dayMark,
+                ),
               ),
             );
             final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
@@ -363,9 +375,7 @@ class _LessonDetailsState extends State<LessonDetails> {
             padding: const JournalInsets.only(bottom: 4),
             child: InkWell(
               borderRadius: BorderRadius.circular(JournalLayout.panelRadius),
-              onTap: () {
-                showTaskSheet(openAction(), edit: t);
-              },
+              onTap: () => openAction((host) => showTaskSheet(host, edit: t)),
               child: TaskSummary(task: t, store: store),
             ),
           ),
@@ -381,15 +391,15 @@ class _LessonDetailsState extends State<LessonDetails> {
                   size: 20,
                 ),
                 label: Text(hw ? 'Домашнее задание' : 'Заметка'),
-                onPressed: () {
-                  showTaskSheet(
-                    openAction(),
+                onPressed: () => openAction(
+                  (host) => showTaskSheet(
+                    host,
                     lessonDate: date,
                     lesson: slot.number,
                     subject: subject,
                     homework: hw,
-                  );
-                },
+                  ),
+                ),
               ),
           ],
         ),

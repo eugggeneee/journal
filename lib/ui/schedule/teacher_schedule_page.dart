@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +8,7 @@ import '../../data/models.dart';
 import '../../logic/bells.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -75,6 +77,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
   Timer? _midnight;
   Timer? _paintTimer;
   String _teacher = '';
+  bool _selectingTeacher = false;
   String _preferredTeacher = '';
   List<String> _teachers = const [];
   List<_TeacherLesson> _allLessons = const [];
@@ -358,6 +361,7 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
   }
 
   void _periodMenu() {
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     final choices = _relativePeriods(_today);
     int? selected;
     for (var i = 0; i < choices.length; i++) {
@@ -403,25 +407,35 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
     return range;
   }
 
-  void _pickTeacher() {
-    showSelectSheet<String>(
-      context,
-      title: 'Преподаватель',
-      subtitle: 'Чьи занятия показывать',
-      adaptiveChrome: ScheduleDateHeading.landscapeChromeOf(context),
-      value: _teacher,
-      options: [
-        for (final name in _teachers)
-          MenuOption(name, name, icon: Icons.person_outline_rounded),
-      ],
-      onSelected: (name) {
-        final currentGroup = StoreScope.of(context).settings.group;
-        setState(() {
-          _preferredTeacher = _teacher = name;
-          _lessons = _filterLessons(_allLessons, name, currentGroup);
-        });
-      },
-    );
+  Future<void> _pickTeacher() async {
+    if (_selectingTeacher ||
+        _teachers.isEmpty ||
+        ModalRoute.of(context)?.isCurrent == false)
+      return;
+    setState(() => _selectingTeacher = true);
+    try {
+      await showSelectSheet<String>(
+        context,
+        title: 'Преподаватель',
+        subtitle: 'Чьи занятия показывать',
+        adaptiveChrome: ScheduleDateHeading.landscapeChromeOf(context),
+        value: _teacher,
+        options: [
+          for (final name in _teachers)
+            MenuOption(name, name, icon: Icons.person_outline_rounded),
+        ],
+        onSelected: (name) {
+          if (!mounted || !_teachers.contains(name)) return;
+          final currentGroup = StoreScope.of(context).settings.group;
+          setState(() {
+            _preferredTeacher = _teacher = name;
+            _lessons = _filterLessons(_allLessons, name, currentGroup);
+          });
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _selectingTeacher = false);
+    }
   }
 
   Map<DateTime, List<_TeacherLesson>> get _byDay {
@@ -435,6 +449,11 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
   Widget _teacherPicker({required bool compact}) {
     final cs = context.cs;
     final pick = _teachers.isEmpty ? null : _pickTeacher;
+    final caption = _loading
+        ? 'Загрузка…'
+        : _teacher.isEmpty
+        ? 'Преподаватели'
+        : _teacher;
     final button = FilledButton.tonal(
       key: const ValueKey('teacher-picker'),
       style: FilledButton.styleFrom(
@@ -459,12 +478,10 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
           ],
           Flexible(
             fit: compact ? FlexFit.loose : FlexFit.tight,
+            // The chosen name and the literal loading state must always be
+            // fully legible. The trailing affordance, not the text, moves.
             child: Text(
-              _loading
-                  ? 'Загрузка…'
-                  : _teacher.isEmpty
-                  ? 'Преподаватели'
-                  : _teacher,
+              caption,
               style: (compact ? context.tt.titleMedium : context.tt.titleLarge)
                   ?.copyWith(fontWeight: JournalType.heading),
               maxLines: compact ? 1 : null,
@@ -473,7 +490,13 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
           ),
           if (pick != null) ...[
             SizedBox(width: compact ? 4 : 12),
-            const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+            MotionValue(
+              target: _selectingTeacher ? 1 : 0,
+              speed: MotionSpeed.fast,
+              child: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+              builder: (_, phase, child) =>
+                  Transform.rotate(angle: math.pi * phase, child: child),
+            ),
           ],
         ],
       ),
@@ -603,10 +626,24 @@ class _TeacherSchedulePageState extends State<TeacherSchedulePage>
                           SizedBox(height: compact ? 8 : 12),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: _completed / _total,
-                              minHeight: 4,
-                              semanticsLabel: 'Проверено дней: $_completed из $_total',
+                            child: Semantics(
+                              // Expose the network fact immediately. Do not speak
+                              // the spring's intermediate fractions as new data.
+                              label: 'Проверено дней: $_completed из $_total',
+                              value: '${(_completed * 100 / _total).round()}%',
+                              child: ExcludeSemantics(
+                                child: MotionValue(
+                                  key: ValueKey(_generation),
+                                  target: _completed / _total,
+                                  speed: MotionSpeed.fast,
+                                  domain: MotionDomain.effects,
+                                  builder: (context, fraction, _) =>
+                                      LinearProgressIndicator(
+                                        value: fraction.clamp(0.0, 1.0),
+                                        minHeight: 4,
+                                      ),
+                                ),
+                              ),
                             ),
                           ),
                         ],

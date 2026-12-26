@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../animation/scene.dart';
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
 import 'widgets.dart';
@@ -374,80 +375,89 @@ class _RecordIllustration extends StatelessWidget {
         child: SizedBox(
           width: 326,
           height: 224,
-          child: Stack(
-            children: [
-              _piece(
-                at: const Offset(152, 108),
-                diameter: 212,
-                shape: contour,
-                outline: orbit,
-              ),
-              _piece(
-                at: const Offset(152, 108),
-                diameter: 195,
-                shape: contour,
-                outline: orbit.withValues(alpha: .19),
-              ),
-              _piece(
-                at: const Offset(56, 49),
-                diameter: 50,
-                shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
-                tone: warm,
-              ),
-              _piece(
-                at: const Offset(271, 44),
-                diameter: 42,
-                shape: MaterialShapeBorder(shape: MaterialShapes.cookie4Sided),
-                outline: orbit,
-              ),
-              _piece(
-                at: const Offset(51, 166),
-                diameter: 49,
-                shape: MaterialShapeBorder(shape: MaterialShapes.cookie6Sided),
-                tone: soft,
-              ),
-              _piece(
-                at: const Offset(152, 108),
-                diameter: 172,
-                shape: anchor,
-                tone: main,
-                icon: grades
-                    ? Icons.menu_book_rounded
-                    : Icons.calendar_month_rounded,
-                iconSize: 74,
-                angle: grades ? -.12 : .08,
-              ),
-              _piece(
-                at: const Offset(246, 153),
-                diameter: 112,
-                shape: satellite,
-                tone: Tone(cs.surface, cs.onSurface),
-                angle: grades ? .12 : -.1,
-              ),
-              _piece(
-                at: const Offset(246, 153),
-                diameter: 99,
-                shape: satellite,
-                tone: companion,
-                icon: grades
-                    ? Icons.show_chart_rounded
-                    : Icons.schedule_rounded,
-                iconSize: 45,
-                angle: grades ? .12 : -.1,
-              ),
-              _piece(
-                at: const Offset(301, 101),
-                diameter: 30,
-                shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
-                tone: soft,
-              ),
-              _piece(
-                at: const Offset(109, 200),
-                diameter: 33,
-                shape: MaterialShapeBorder(shape: MaterialShapes.cookie4Sided),
-                outline: orbit,
-              ),
-            ],
+          child: MotionScene(
+            revision: kind,
+            child: Stack(
+              children: [
+                _piece(
+                  at: const Offset(152, 108),
+                  diameter: 212,
+                  shape: contour,
+                  outline: orbit,
+                ),
+                _piece(
+                  at: const Offset(152, 108),
+                  diameter: 195,
+                  shape: contour,
+                  outline: orbit.withValues(alpha: .19),
+                ),
+                _piece(
+                  at: const Offset(56, 49),
+                  diameter: 50,
+                  shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+                  tone: warm,
+                ),
+                _piece(
+                  at: const Offset(271, 44),
+                  diameter: 42,
+                  shape: MaterialShapeBorder(
+                    shape: MaterialShapes.cookie4Sided,
+                  ),
+                  outline: orbit,
+                ),
+                _piece(
+                  at: const Offset(51, 166),
+                  diameter: 49,
+                  shape: MaterialShapeBorder(
+                    shape: MaterialShapes.cookie6Sided,
+                  ),
+                  tone: soft,
+                ),
+                _piece(
+                  at: const Offset(152, 108),
+                  diameter: 172,
+                  shape: anchor,
+                  tone: main,
+                  icon: grades
+                      ? Icons.menu_book_rounded
+                      : Icons.calendar_month_rounded,
+                  iconSize: 74,
+                  angle: grades ? -.12 : .08,
+                ),
+                _piece(
+                  at: const Offset(246, 153),
+                  diameter: 112,
+                  shape: satellite,
+                  tone: Tone(cs.surface, cs.onSurface),
+                  angle: grades ? .12 : -.1,
+                ),
+                _piece(
+                  at: const Offset(246, 153),
+                  diameter: 99,
+                  shape: satellite,
+                  tone: companion,
+                  icon: grades
+                      ? Icons.show_chart_rounded
+                      : Icons.schedule_rounded,
+                  iconSize: 45,
+                  angle: grades ? .12 : -.1,
+                ),
+                _piece(
+                  at: const Offset(301, 101),
+                  diameter: 30,
+                  shape: MaterialShapeBorder(shape: MaterialShapes.clover4Leaf),
+                  tone: soft,
+                ),
+                _piece(
+                  at: const Offset(109, 200),
+                  diameter: 33,
+                  shape: MaterialShapeBorder(
+                    shape: MaterialShapes.cookie4Sided,
+                  ),
+                  outline: orbit,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -468,15 +478,23 @@ class _RecordIllustration extends StatelessWidget {
     top: at.dy - diameter / 2,
     width: diameter,
     height: diameter,
-    child: Transform.rotate(
-      angle: angle,
-      child: CustomPaint(
-        painter: _RecordForm(shape, fill: tone?.bg, outline: outline),
-        child: icon == null
-            ? null
-            : Center(
-                child: Icon(icon, size: iconSize, color: tone?.fg),
-              ),
+    child: MotionPart(
+      stage: diameter >= 150
+          ? 0
+          : diameter >= 90
+          ? 1
+          : 2,
+      role: diameter >= 90 ? MotionRole.badge : MotionRole.ornament,
+      child: Transform.rotate(
+        angle: angle,
+        child: CustomPaint(
+          painter: _RecordForm(shape, fill: tone?.bg, outline: outline),
+          child: icon == null
+              ? null
+              : Center(
+                  child: Icon(icon, size: iconSize, color: tone?.fg),
+                ),
+        ),
       ),
     ),
   );

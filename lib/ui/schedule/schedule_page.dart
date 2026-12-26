@@ -386,8 +386,12 @@ class _SchedulePageState extends State<SchedulePage>
   Widget _teacherAction({required bool label, required bool compact}) {
     const key = ValueKey('open-teacher-schedule');
     final cs = context.cs;
-    void open() => Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const TeacherSchedulePage()));
+    void open() {
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const TeacherSchedulePage()));
+    }
+
     if (!label) {
       return IconButton(
         key: key,

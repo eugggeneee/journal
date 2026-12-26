@@ -9,7 +9,6 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../absences/absence_actions.dart';
-import '../kit/animation/motion.dart';
 import '../kit/components/widgets.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -20,8 +19,12 @@ import '../grades/grade_sheet.dart';
 import '../schedule/marks.dart';
 import '../settings/bells_page.dart';
 import 'day_bar.dart';
+import 'day_metrics.dart';
+import 'home_metric_track.dart';
 import 'countdown_roll.dart';
 import 'hero_surface.dart';
+import 'home_fold.dart';
+import 'home_timer_handoff.dart';
 import 'schedule_facts.dart';
 import 'hero_reading.dart';
 
@@ -37,7 +40,7 @@ class DayCard extends StatelessWidget {
     required this.viewportHeight,
     this.metrics,
   });
-  final Widget Function(Tone, bool)? metrics;
+  final DayMetrics Function(Tone, bool)? metrics;
   final double viewportHeight;
   final DateTime now;
   final List<LessonSlot> slots;
@@ -145,14 +148,17 @@ class DayCard extends StatelessWidget {
                 ..sort((a, b) => a.number.compareTo(b.number)))
               .firstOrNull
         : null;
+    final foldedPlace =
+        focus == null &&
+        untimedSubject == null &&
+        clock.phase == DayPhase.after &&
+        completeTimes &&
+        end != null;
     final place = focus != null
         ? _place(focus)
         : untimedSubject != null
         ? _title(untimedSubject)
-        : folded &&
-              clock.phase == DayPhase.after &&
-              completeTimes &&
-              end != null
+        : foldedPlace
         ? 'Последний звонок в ${fmtMin(end)}'
         : '';
     final dense = availableHeight < scale.scale(560);
@@ -189,7 +195,7 @@ class DayCard extends StatelessWidget {
               captionLabel,
             ],
           );
-    final lessonText = Column(
+    final textContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
@@ -204,16 +210,37 @@ class DayCard extends StatelessWidget {
                 )
               : titleStyle.copyWith(color: fg),
         ),
-        if (place.isNotEmpty) ...[
-          const SizedBox(height: JournalLayout.space1),
-          Text(
-            place,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tt.bodyMedium?.copyWith(color: fg),
+        if (place.isNotEmpty)
+          Builder(
+            builder: (context) {
+              final row = Padding(
+                padding: const JournalInsets.only(top: JournalLayout.space1),
+                child: Text(
+                  place,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.bodyMedium?.copyWith(color: fg),
+                ),
+              );
+              return foldedPlace
+                  ? HomeFoldReveal(
+                      amount: 1 - HomeFold.of(context),
+                      fit: true,
+                      alignment: AlignmentDirectional.topStart,
+                      child: row,
+                    )
+                  : row;
+            },
           ),
-        ],
       ],
+    );
+    // A real lesson change may breathe in the updated text. Keep the date,
+    // footer, countdown and timeline at full opacity in their own coordinates.
+    final lessonText = MotionScene(
+      enter: false,
+      brief: true,
+      revision: (clock.phase, focus?.number, title, place),
+      child: MotionPart(role: MotionRole.detail, child: textContent),
     );
     final lessonBadge = MotionPart(
       stage: 2,
@@ -249,14 +276,7 @@ class DayCard extends StatelessWidget {
       tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
       color: fg,
       style: IconButton.styleFrom(backgroundColor: fg.withValues(alpha: .09)),
-      icon: TweenAnimationBuilder<double>(
-        tween: Tween(end: folded ? .5 : 0),
-        duration: context.motion(Motion.medium),
-        curve: Motion.standard,
-        builder: (_, turns, icon) =>
-            Transform.rotate(angle: turns * 2 * math.pi, child: icon),
-        child: const Icon(Icons.keyboard_double_arrow_up_rounded),
-      ),
+      icon: const HomeFoldChevron(useDownGlyph: false),
       onPressed: () {
         Haptics.selection();
         store.setDayCardFolded(!folded);
@@ -730,14 +750,28 @@ class DayCard extends StatelessWidget {
         ],
       ],
     );
-    final duration = context.motion(Motion.medium);
+    final dateHeader = header(fg, inLesson && current != null);
+    final currentActions = <Widget>[
+      if (inLesson && current != null) ...[
+        const SizedBox(height: 16),
+        _LessonActions(date: now, slot: current, store: store),
+        if (store.markFor(now, current.number) case final mark?)
+          Padding(
+            padding: const JournalInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Pill(
+                mark.label,
+                tone: neutralTone(context),
+                icon: markIcon(mark.label),
+              ),
+            ),
+          ),
+      ],
+    ];
     Widget layout(double open) {
-      // A single accessible countdown survives the visual handoff. The
-      // treatments briefly overlap only at very low opacity, not full strength.
-      const showCompact = Interval(0, .56);
-      const showExpanded = Interval(.42, 1);
-      final compactLabel = 1 - showCompact.transform(open);
-      final expandedLabel = showExpanded.transform(open);
+      // Keep one accessible countdown while its two visual densities hand off
+      // without overlapping their painted glyphs.
       Widget countdown() => reason.isEmpty
           ? const SizedBox.shrink()
           : Semantics(
@@ -747,15 +781,10 @@ class DayCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: JournalLayout.space3),
-                  _DayReveal(
-                    amount: 1 - open,
-                    opacity: compactLabel,
-                    child: compactTimer,
-                  ),
-                  _DayReveal(
-                    amount: open,
-                    opacity: expandedLabel,
-                    child: timer,
+                  HomeTimerHandoff(
+                    open: open,
+                    compact: compactTimer,
+                    expanded: timer,
                   ),
                 ],
               ),
@@ -764,86 +793,76 @@ class DayCard extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HeroSurface(
-            tone: tone,
-            revision: (
-              dateOnly(now),
-              clock.phase,
-              focus?.number,
-              title,
-              place,
-              lessonRevision(slots),
-            ),
-            expansion: open,
-            tight: dense,
-            header: (fg) => header(fg, inLesson && current != null),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (sideBySide && reason.isNotEmpty)
-                  Row(
-                    children: [
-                      Expanded(child: summary),
-                      const SizedBox(width: JournalLayout.space4),
-                      Expanded(child: countdown()),
-                    ],
-                  )
-                else ...[
-                  summary,
-                  countdown(),
-                ],
-                if (reading != null)
-                  _DayReveal(
-                    amount: open,
-                    child: Padding(
-                      padding: const JournalInsets.only(
-                        top: JournalLayout.space3,
-                      ),
-                      child: reading,
-                    ),
-                  ),
-                if (end != null && completeTimes) ...[
-                  SizedBox(
-                    height: constrainedVertically
-                        ? JournalLayout.space1
-                        : JournalLayout.space2,
-                  ),
-                  if (!dense && !completed)
-                    _DayReveal(
+          HomeMetricTrack(
+            open: open,
+            innerGap: dense ? JournalLayout.space2 : JournalLayout.space3,
+            bottomInset: dense ? 8 : 12 + 4 * open,
+            inside: expandedMetrics,
+            outside: foldedMetrics,
+            hero: (slot) => HeroSurface(
+              tone: tone,
+              revision: dateOnly(now),
+              expansion: open,
+              lessonLayout: true,
+              tight: dense,
+              header: dateHeader,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (sideBySide && reason.isNotEmpty)
+                    Row(
+                      children: [
+                        Expanded(child: summary),
+                        const SizedBox(width: JournalLayout.space4),
+                        Expanded(child: countdown()),
+                      ],
+                    )
+                  else ...[
+                    summary,
+                    countdown(),
+                  ],
+                  if (reading != null)
+                    HomeFoldReveal(
                       amount: open,
                       child: Padding(
                         padding: const JournalInsets.only(
-                          bottom: JournalLayout.space2,
+                          top: JournalLayout.space3,
                         ),
-                        child: timelineHeading,
+                        child: reading,
                       ),
                     ),
-                  // The row supplies its own continuous spatial transition.
-                  // Fading/scaling it a second time would mask the handoff.
-                  DayBar(
-                    slots: slots,
-                    profile: profile,
-                    minute: minute,
-                    fg: fg,
-                    bg: tone.bg,
-                    expansion: dense ? 0 : open,
-                    onOpen: (slot) => showLessonSheet(context, now, slot),
-                  ),
+                  if (end != null && completeTimes) ...[
+                    SizedBox(
+                      height: constrainedVertically
+                          ? JournalLayout.space1
+                          : JournalLayout.space2,
+                    ),
+                    if (!dense && !completed)
+                      HomeFoldReveal(
+                        amount: open,
+                        fit: true,
+                        child: Padding(
+                          padding: const JournalInsets.only(
+                            bottom: JournalLayout.space2,
+                          ),
+                          child: timelineHeading,
+                        ),
+                      ),
+                    // The row supplies its own continuous spatial transition.
+                    // Fading/scaling it a second time would mask the handoff.
+                    DayBar(
+                      slots: slots,
+                      profile: profile,
+                      minute: minute,
+                      fg: fg,
+                      bg: tone.bg,
+                      expansion: dense ? 0 : open,
+                      onOpen: (slot) => showLessonSheet(context, now, slot),
+                    ),
+                  ],
+                  if (slot != null) ClipRect(child: slot),
                 ],
-                if (expandedMetrics != null)
-                  _DayReveal(
-                    amount: open,
-                    opacity: expandedLabel,
-                    child: Padding(
-                      padding: JournalInsets.only(
-                        top: dense
-                            ? JournalLayout.space2
-                            : JournalLayout.space3,
-                      ),
-                      child: expandedMetrics,
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
           Padding(
@@ -853,34 +872,8 @@ class DayCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (foldedMetrics != null)
-                  _DayReveal(
-                    amount: 1 - open,
-                    opacity: compactLabel,
-                    child: Padding(
-                      padding: const JournalInsets.only(
-                        top: JournalLayout.space3,
-                      ),
-                      child: foldedMetrics,
-                    ),
-                  ),
-                if (inLesson && current != null) ...[
-                  const SizedBox(height: 16),
-                  _LessonActions(date: now, slot: current, store: store),
-                  if (store.markFor(now, current.number) case final mark?)
-                    Padding(
-                      padding: const JournalInsets.only(top: 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Pill(
-                          mark.label,
-                          tone: neutralTone(context),
-                          icon: markIcon(mark.label),
-                        ),
-                      ),
-                    ),
-                ],
-                _DayReveal(amount: open, child: expandedExtra),
+                ...currentActions,
+                HomeFoldReveal(amount: open, child: expandedExtra),
               ],
             ),
           ),
@@ -888,45 +881,8 @@ class DayCard extends StatelessWidget {
       );
     }
 
-    return duration == Duration.zero
-        ? layout(folded ? 0 : 1)
-        : TweenAnimationBuilder<double>(
-            tween: Tween(end: folded ? 0 : 1),
-            duration: duration,
-            curve: Motion.standard,
-            builder: (_, open, _) => layout(open),
-          );
+    return HomeFold(folded: folded, builder: layout);
   }
-}
-
-/// Reveals the existing child from its start edge instead of substituting an
-/// instant layout and stretching the outer card around the new snapshot.
-class _DayReveal extends StatelessWidget {
-  const _DayReveal({required this.amount, required this.child, this.opacity});
-
-  final double amount;
-  final double? opacity;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => amount == 0
-      ? const SizedBox.shrink()
-      : ClipRect(
-          child: Align(
-            alignment: Alignment.topCenter,
-            heightFactor: amount,
-            child: IgnorePointer(
-              ignoring: amount < 1,
-              child: ExcludeFocus(
-                excluding: amount < 1,
-                child: ExcludeSemantics(
-                  excluding: amount < 1,
-                  child: Opacity(opacity: opacity ?? amount, child: child),
-                ),
-              ),
-            ),
-          ),
-        );
 }
 
 class _LessonActions extends StatelessWidget {

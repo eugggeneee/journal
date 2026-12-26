@@ -253,10 +253,14 @@ class SectionHeader extends StatelessWidget {
           children: [
             label,
             if (trailing != null)
-              Text(
-                trailing!,
-                style: context.tt.labelLarge?.copyWith(
-                  color: trailingColor ?? context.cs.onSurfaceVariant,
+              MotionChange(
+                value: trailing,
+                role: MotionRole.detail,
+                child: Text(
+                  trailing!,
+                  style: context.tt.labelLarge?.copyWith(
+                    color: trailingColor ?? context.cs.onSurfaceVariant,
+                  ),
                 ),
               ),
           ],
@@ -275,7 +279,10 @@ class SectionHeader extends StatelessWidget {
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 heightFactor: 1,
-                child: SizedBox(width: double.infinity, child: row),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: PressScale(child: row),
+                ),
               ),
             ),
           );

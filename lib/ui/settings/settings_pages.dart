@@ -26,6 +26,8 @@ import 'bells_page.dart';
 import 'group_picker.dart';
 import 'settings_group.dart';
 
+import 'settings_loading.dart';
+
 part 'schedule_settings.dart';
 part 'absence_settings.dart';
 part 'behavior_settings.dart';

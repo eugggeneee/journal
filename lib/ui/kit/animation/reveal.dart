@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/dates.dart';
 import 'motion.dart';
+import 'physical_motion.dart';
 
 /// Запоминает, какие записи (отметки, пропуски) появились уже после первого показа списка —
 /// именно они должны плавно «въезжать», а не все сразу при открытии страницы.
@@ -75,6 +76,13 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   }
 
   @override
+  void didUpdateWidget(covariant Reveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((!widget.animate || context.reduceMotion) && _c.isAnimating)
+      _c.value = 1;
+  }
+
+  @override
   void dispose() {
     _c.dispose();
     super.dispose();
@@ -134,29 +142,16 @@ class Smooth extends StatelessWidget {
   final Duration? duration;
 
   @override
-  Widget build(BuildContext context) {
-    final d = context.motion(duration ?? Motion.short);
-    if (d == Duration.zero) return child;
-    return MotionSize(
-      duration: d,
-      curve: Motion.decelerate,
-      alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: d,
-        switchInCurve: Motion.fadeIn,
-        switchOutCurve: Motion.fadeOut,
-        transitionBuilder: (child, anim) =>
-            FadeTransition(opacity: anim, child: child),
-        layoutBuilder: (current, previous) =>
-            _transitionLayout(current, previous, Alignment.topCenter),
-        child: child,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _StableSwitch(
+    duration: duration,
+    alignment: Alignment.topCenter,
+    resize: true,
+    child: child,
+  );
 }
 
-/// Смена содержимого на месте (заголовок, подпись, текст кнопки): старое растворяется, новое проявляется
-/// и чуть всплывает. Размер блока не анимируется. Новому содержимому нужен другой [Key].
+/// Смена содержимого на месте. Новый ключ обозначает действительно новое
+/// содержимое; смена режима движения не должна пересоздавать живой элемент.
 class Swap extends StatelessWidget {
   const Swap({
     super.key,
@@ -166,36 +161,155 @@ class Swap extends StatelessWidget {
   });
   final Widget child;
   final AlignmentGeometry alignment;
-
-  /// По умолчанию [Motion.short].
   final Duration? duration;
-
-  static final Tween<Offset> _rise = Tween<Offset>(
-    begin: const Offset(0, 0.10),
-    end: Offset.zero,
+  @override
+  Widget build(BuildContext context) => _StableSwitch(
+    duration: duration,
+    alignment: alignment,
+    resize: false,
+    child: child,
   );
+}
+
+class _StableSwitch extends StatefulWidget {
+  const _StableSwitch({
+    required this.child,
+    required this.duration,
+    required this.alignment,
+    required this.resize,
+  });
+  final Widget child;
+  final Duration? duration;
+  final AlignmentGeometry alignment;
+  final bool resize;
+  @override
+  State<_StableSwitch> createState() => _StableSwitchState();
+}
+
+class _StableSwitchState extends State<_StableSwitch> {
+  GlobalKey _live = GlobalKey();
 
   @override
-  Widget build(BuildContext context) => context.reduceMotion
-      ? child
-      : AnimatedSwitcher(
-          duration: context.motion(duration ?? Motion.short),
-          switchInCurve: Motion.fadeIn,
-          switchOutCurve: Motion.fadeOut,
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: Motion.level == 1
-                ? child
-                : SlideTransition(
-                    position: anim.drive(_rise),
-                    transformHitTests: false,
-                    child: child,
-                  ),
-          ),
-          layoutBuilder: (current, previous) =>
-              _transitionLayout(current, previous, alignment),
-          child: child,
-        );
+  void didUpdateWidget(_StableSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Each fading child owns a separate anchor; never share a GlobalKey with
+    // its replacement. Policy changes alone keep the editor and its focus.
+    if (!Widget.canUpdate(oldWidget.child, widget.child)) _live = GlobalKey();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final live = KeyedSubtree(key: _live, child: widget.child);
+    final d = TickerMode.valuesOf(context).enabled
+        ? context.motion(widget.duration ?? Motion.short)
+        : Duration.zero;
+    final calm = MotionPolicy.levelOf(context) == 1;
+    final switched = d == Duration.zero
+        ? live
+        : AnimatedSwitcher(
+            duration: d,
+            switchInCurve: Motion.fadeIn,
+            switchOutCurve: Motion.fadeOut,
+            transitionBuilder: (child, anim) {
+              // Retain state only for the current subtree. The outgoing copy is
+              // paint-only; don't reparent a formerly live semantic/focus node
+              // into it (some render objects retain their last semantics node).
+              final content = Builder(
+                builder: (context) => TickerMode.valuesOf(context).enabled
+                    ? child
+                    : (child as KeyedSubtree).child,
+              );
+              return FadeTransition(
+                opacity: anim,
+                child: widget.resize
+                    ? content
+                    : _ProfiledSlide(
+                        animation: anim,
+                        calm: calm,
+                        child: content,
+                      ),
+              );
+            },
+            layoutBuilder: (current, previous) =>
+                _transitionLayout(current, previous, widget.alignment),
+            child: live,
+          );
+    return widget.resize
+        ? MotionSize(
+            duration: d,
+            curve: Motion.decelerate,
+            alignment: widget.alignment,
+            child: switched,
+          )
+        : switched;
+  }
+}
+
+/// Capture spatial style for each actual switcher entry. AnimatedSwitcher
+/// rebuilds its transition wrapper even for the same child; a policy change
+/// during the flight must not instantaneously remove its fractional travel.
+class _ProfiledSlide extends StatefulWidget {
+  const _ProfiledSlide({
+    required this.animation,
+    required this.calm,
+    required this.child,
+  });
+  final Animation<double> animation;
+  final bool calm;
+  final Widget child;
+
+  @override
+  State<_ProfiledSlide> createState() => _ProfiledSlideState();
+}
+
+class _ProfiledSlideState extends State<_ProfiledSlide> {
+  static final _rise = Tween<Offset>(
+    begin: const Offset(0, .10),
+    end: Offset.zero,
+  );
+  late bool _calm;
+
+  @override
+  void initState() {
+    super.initState();
+    _calm = widget.calm;
+    widget.animation.addStatusListener(_status);
+  }
+
+  void _status(AnimationStatus status) {
+    // At rest every spatial profile is exactly zero; the next departure may
+    // use the newest policy without changing the last visible pose.
+    if (status == AnimationStatus.completed && _calm != widget.calm) {
+      setState(() => _calm = widget.calm);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ProfiledSlide oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeStatusListener(_status);
+      widget.animation.addStatusListener(_status);
+      _calm = widget.calm;
+    } else if (widget.animation.isCompleted || widget.animation.value == 1) {
+      _calm = widget.calm;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeStatusListener(_status);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SlideTransition(
+    position: _calm
+        ? const AlwaysStoppedAnimation(Offset.zero)
+        : widget.animation.drive(_rise),
+    transformHitTests: false,
+    child: widget.child,
+  );
 }
 
 /// Число, которое плавно «досчитывается» до нового значения (средний балл, часы).
@@ -222,10 +336,10 @@ class AnimatedNumber extends StatelessWidget {
     return Semantics(
       label: format(value),
       excludeSemantics: true,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: value),
-        duration: context.motion(Motion.long),
-        curve: Motion.decelerate,
+      child: MotionValue(
+        target: value,
+        domain: MotionDomain.effects,
+        speed: MotionSpeed.slow,
         builder: (context, v, _) => Text(format(v), style: steadyStyle),
       ),
     );
@@ -274,6 +388,12 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
       _c.forward(from: 0);
     }
     _entered = true;
+  }
+
+  @override
+  void didUpdateWidget(covariant Appear oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (context.reduceMotion && _c.isAnimating) _c.value = 1;
   }
 
   @override
@@ -343,7 +463,10 @@ class _PressScaleState extends State<PressScale> {
   @override
   void didUpdateWidget(PressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled) _pointer = null;
+    if (!widget.enabled ||
+        context.reduceMotion ||
+        !TickerMode.valuesOf(context).enabled)
+      _pointer = null;
   }
 
   @override
@@ -369,12 +492,11 @@ class _PressScaleState extends State<PressScale> {
       },
       onPointerUp: (e) => _clear(e.pointer),
       onPointerCancel: (e) => _clear(e.pointer),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: down ? widget.scale : 1),
-        duration: enabled
-            ? (down ? Motion.press : Motion.short)
-            : Duration.zero,
-        curve: down ? Motion.effects : Motion.release,
+      child: MotionValue(
+        target: down ? widget.scale : 1,
+        enabled: enabled,
+        speed: MotionSpeed.fast,
+        domain: down ? MotionDomain.effects : MotionDomain.spatial,
         child: widget.child,
         builder: (context, scale, child) => Transform.scale(
           scale: scale,

@@ -1,5 +1,10 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
+import 'package:journal/ui/kit/animation/tab_switcher.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/ui/home/day_bar.dart';
 import 'package:journal/ui/theme/app_theme.dart';
@@ -34,6 +39,9 @@ Future<void> _screen(
   double scale = 1,
   bool compact = false,
   bool reduce = false,
+  bool tabActive = true,
+  bool tickerEnabled = true,
+  int? motionMode,
   ValueChanged<LessonSlot>? open,
 }) async {
   await tester.pumpWidget(
@@ -44,7 +52,13 @@ Future<void> _screen(
           textScaler: TextScaler.linear(scale),
           disableAnimations: reduce,
         ),
-        child: navigator!,
+        child: MotionPolicy(
+          level: motionMode ?? Motion.level,
+          child: TabWorkMode(
+            active: tabActive,
+            child: TickerMode(enabled: tickerEnabled, child: navigator!),
+          ),
+        ),
       ),
       home: Scaffold(
         body: Align(
@@ -69,7 +83,100 @@ Future<void> _screen(
   );
 }
 
+Future<Uint8List> _raster(WidgetTester t) async {
+  final boundary = t.renderObject<RenderRepaintBoundary>(_rail);
+  return (await t.runAsync(() async {
+    final image = await boundary.toImage();
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      return Uint8List.fromList(bytes!.buffer.asUint8List());
+    } finally {
+      image.dispose();
+    }
+  }))!;
+}
+
+int _differentPixels(Uint8List a, Uint8List b) {
+  expect(a.length, b.length);
+  var n = 0;
+  for (var i = 0; i < a.length; i += 4) {
+    if (a[i] != b[i] ||
+        a[i + 1] != b[i + 1] ||
+        a[i + 2] != b[i + 2] ||
+        a[i + 3] != b[i + 3])
+      n++;
+  }
+  return n;
+}
+
 void main() {
+  // Progress-only and inner-break crossings keep width constant. A focus
+  // crossing moves geometry too. None may leave a stale painted frame after
+  // the user disables motion or the parent pauses a covered tab.
+  for (final (before, after) in [(530, 539), (540, 550), (490, 550)]) {
+    for (final policy in ['system', 'app', 'tab', 'ticker']) {
+      testWidgets('Rail paint settles same-target $before→$after / $policy', (
+        t,
+      ) async {
+        final opened = <LessonSlot>[];
+        Future<void> at(int minute, {bool disabled = false}) => _screen(
+          t,
+          minute: minute,
+          reduce: disabled && policy == 'system',
+          tabActive: !disabled || policy != 'tab',
+          tickerEnabled: !disabled || policy != 'ticker',
+          motionMode: disabled && policy == 'app' ? 2 : 0,
+          open: opened.add,
+        );
+        await _screen(t, minute: after, reduce: true);
+        await t.pumpAndSettle();
+        final reference = await _raster(t);
+        await _screen(t, minute: before, reduce: true);
+        await t.pumpAndSettle();
+        await at(before);
+        await t.pumpAndSettle();
+        final ink = find.descendant(
+          of: _part('node-1'),
+          matching: find.byType(InkWell),
+        );
+        final inkElement = t.element(ink);
+        await at(after);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 32));
+        final moving = await _raster(t);
+        expect(
+          _differentPixels(moving, reference),
+          greaterThan(0),
+          reason: 'Probe needs a genuine frame in flight.',
+        );
+        expect(t.hasRunningAnimations, isTrue);
+        await at(after, disabled: true);
+        // No elapsed virtual time allowed: disabled means the current render
+        // is the truth, not a 210-ms catch-up after an accessibility change.
+        await t.pump();
+        final disabledPixels = _differentPixels(await _raster(t), reference);
+        final disabledTickers = t.binding.transientCallbackCount;
+        await at(after);
+        await t.pump();
+        final resumedPixels = _differentPixels(await _raster(t), reference);
+        final resumedTickers = t.binding.transientCallbackCount;
+        expect(
+          (disabledPixels, disabledTickers, resumedPixels, resumedTickers),
+          (0, 0, 0, 0),
+        );
+        expect(
+          t.element(ink),
+          same(inkElement),
+          reason: 'The interactive lesson is never remounted.',
+        );
+        await t.tap(_part('node-1'));
+        expect(opened, [_slots.first]);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets(
     'активная карточка уступает место следующей; пружина непрерывна при прерывании, ряд без полосы и не тикает в покое',
     (tester) async {
@@ -130,6 +237,40 @@ void main() {
     },
   );
 
+  testWidgets('Сжатый сосед начинает расширяться уже на следующем кадре', (
+    t,
+  ) async {
+    // At 113 dp the two lesson widths start at 55. The only donor reaches
+    // its 48 dp floor; the old raw-coordinate spring kept roughly half a
+    // pixel of invisible compression when focus reversed at the crest.
+    const profile = BellProfile(
+      slots: {
+        1: BellSlot(start: 500, end: 560),
+        2: BellSlot(start: 560, end: 620),
+      },
+    );
+    final slots = _slots.take(2).toList();
+    Future<void> at(int minute) =>
+        _screen(t, minute: minute, width: 113, slots: slots, profile: profile);
+    final second = _part('node-2');
+    Motion.level = 0;
+    await at(490);
+    await t.pumpAndSettle();
+    expect(t.getSize(second).width, closeTo(55, .001));
+    await at(510);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 226));
+    expect(t.getSize(second).width, closeTo(48, .001));
+    await at(570);
+    await t.pump();
+    expect(t.getSize(second).width, closeTo(48, .001));
+    await t.pump(const Duration(microseconds: 8333));
+    expect(t.getSize(second).width, greaterThan(48.04));
+    await t.pumpAndSettle();
+    expect(t.getSize(second).width, closeTo(62, .001));
+    expect(t.hasRunningAnimations, isFalse);
+  });
+
   testWidgets(
     'нажатие расширяет саму зону нажатия: край открывает только текущую пару, отмена не открывает ничего',
     (tester) async {
@@ -189,6 +330,26 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     },
   );
+  testWidgets(
+    'неактивная пара откликается чернилами, но не забирает фокус у текущей',
+    (t) async {
+      final opened = <LessonSlot>[];
+      await _screen(t, minute: 645, open: opened.add);
+      await t.pumpAndSettle();
+      final active = _part('node-2'), quiet = _part('node-3');
+      final activeBox = t.getRect(active), quietBox = t.getRect(quiet);
+      final gesture = await t.startGesture(quietBox.center);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      expect(t.getRect(active), activeBox);
+      expect(t.getRect(quiet), quietBox);
+      await gesture.up();
+      expect(opened, [_slots[2]]);
+      await t.pumpAndSettle();
+      expect(t.hasRunningAnimations, isFalse);
+    },
+  );
+
   testWidgets('паузы внутри и между парами используют реальные звонки', (
     tester,
   ) async {

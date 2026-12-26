@@ -251,10 +251,7 @@ public final class JournalWidgetConfigureV2 extends Activity {
         for(int i=0;i<visible.size();i++)segment(body,visible.get(i),i,visible.size(),i==0?0:SEAM);
     }
     private Drawable actionBackground(){
-        StateListDrawable shape=new StateListDrawable();
-        shape.addState(new int[]{-android.R.attr.state_enabled},round(high,28));
-        shape.addState(new int[]{android.R.attr.state_pressed},round(accent,16));
-        shape.addState(new int[]{},round(accent,100));
+        JournalSaveSurfaceV2 shape=new JournalSaveSurfaceV2(save,accent,high,dp(100),dp(16),dp(28));
         return new RippleDrawable(ColorStateList.valueOf((accentInk&0xffffff)|0x20000000),shape,null);
     }
     static int paletteColumnsFor(int available,int touch){
@@ -308,6 +305,7 @@ public final class JournalWidgetConfigureV2 extends Activity {
         FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(fullW,fullH,Gravity.TOP|Gravity.LEFT);box.leftMargin=(available-scaledW)/2;
         preview.removeAllViews();preview.addView(content,box);
     }
+    @Override protected void onStop(){if(save!=null)save.jumpDrawablesToCurrentState();super.onStop();}
     @Override public void onDestroy(){ready=false;if(preview!=null)preview.removeCallbacks(repaint);super.onDestroy();}
     private int dp(int d){return JournalWidgetRenderV2.ui(this,d);}
     private Spinner spin(String[] labels){

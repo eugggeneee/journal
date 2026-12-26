@@ -25,8 +25,17 @@ if [[ "${JOURNAL_UPGRADE:-false}" == "true" ]]; then
   adb install -r baseline/build/app/outputs/flutter-apk/app-debug.apk
   adb shell appwidget grantbind --package "$pkg" --user "$uid"
   adb shell am start -W -n "$pkg/.PinBeforeV2"
-  for ((i=0;i<30;i++));do adb shell run-as "$pkg" test -s files/before-v2.json && break; sleep 1;done
-  adb exec-out run-as "$pkg" cat files/before-v2.json > "$out/previous-pins.json";test -s "$out/previous-pins.json"
+  for ((i=0;i<45;i++));do
+    if adb shell run-as "$pkg" test -s files/baseline-failed.txt;then
+      adb exec-out run-as "$pkg" cat files/baseline-failed.txt > "$out/baseline-failed.txt"
+      cat "$out/baseline-failed.txt" >&2;exit 1
+    fi
+    adb shell run-as "$pkg" test -s files/before-v2.json && break
+    sleep 1
+  done
+  adb shell run-as "$pkg" test -s files/before-v2.json
+  adb exec-out run-as "$pkg" cat files/before-v2.json > "$out/previous-pins.json"
+  python3 scripts/acceptance/configure_check.py baseline "$out/previous-pins.json"
   args=(--ez upgrade true)
 fi
 adb install -r build/app/outputs/flutter-apk/app-debug.apk

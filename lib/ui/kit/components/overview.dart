@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../animation/motion.dart';
+import '../animation/physical_motion.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import '../inputs/pickers.dart';
@@ -32,7 +33,7 @@ class HeroCard extends StatelessWidget {
           ? JournalLayout.heroShape
           : BorderRadius.circular(JournalLayout.cardRadius),
       child: AnimatedContainer(
-        duration: context.motion(Motion.long),
+        duration: context.paletteMotion(Motion.long),
         curve: Motion.effects,
         color: tone.bg,
         child: Stack(
@@ -69,24 +70,33 @@ class ValuePill extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedContainer(
-    duration: Motion.short,
-    curve: Motion.standard,
-    padding: const JournalInsets.symmetric(horizontal: 14, vertical: 8),
-    decoration: BoxDecoration(
-      color: tone.bg,
-      borderRadius: BorderRadius.circular(18),
-    ),
-    child: AnimatedDefaultTextStyle(
-      duration: Motion.short,
+  Widget build(BuildContext context) {
+    final active = TickerMode.valuesOf(context).enabled;
+    final snap = context.reduceMotion || !active;
+    final duration = snap ? Duration.zero : context.paletteMotion(Motion.short);
+    return AnimatedContainer(
+      // A zero implicit duration alone can't stop an in-flight transition.
+      // This display has no editable state: settle its color and value on
+      // the same frame when motion is reduced or this surface is hidden.
+      key: ValueKey(snap),
+      duration: duration,
       curve: Motion.standard,
-      style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
-        color: tone.fg,
-        fontWeight: JournalType.heading,
+      padding: const JournalInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: tone.bg,
+        borderRadius: BorderRadius.circular(18),
       ),
-      child: child,
-    ),
-  );
+      child: AnimatedDefaultTextStyle(
+        duration: duration,
+        curve: Motion.standard,
+        style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
+          color: tone.fg,
+          fontWeight: JournalType.heading,
+        ),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// Карточка предмета в обзоре: название, подпись, график снизу и значение справа.
@@ -161,6 +171,7 @@ class EntryTile extends StatelessWidget {
     required this.badge,
     required this.title,
     required this.trailing,
+    this.appear = true,
     this.subtitle = '',
     this.onTap,
     this.dismissKey,
@@ -168,6 +179,7 @@ class EntryTile extends StatelessWidget {
     this.onSwipeRight,
     this.swipeRightIcon = Icons.check_rounded,
   });
+  final bool appear;
   final int index;
   final int count;
   final Widget badge;
@@ -184,6 +196,7 @@ class EntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     return SegmentCard(
+      appear: appear,
       index: index,
       count: count,
       dismissKey: dismissKey,
@@ -191,64 +204,71 @@ class EntryTile extends StatelessWidget {
       onSwipeRight: onSwipeRight,
       swipeRightIcon: swipeRightIcon,
       onTap: onTap,
-      child: JournalRow(
-        leading: badge,
-        title: title,
-        subtitle: subtitle,
-        trailing: Text(
-          trailing,
-          style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+      child: RecordModeRow(
+        child: JournalRow(
+          leading: badge,
+          title: title,
+          subtitle: subtitle,
+          trailing: Text(
+            trailing,
+            style: context.tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Содержимое режима: при смене режима (новый [key]) плавно проявляется, а карточки внутри
-/// въезжают каскадом.
-class FadeInSlivers extends StatefulWidget {
-  const FadeInSlivers({super.key, required this.slivers});
+/// Режим меняет только одну ленту. Нет второго списка, полупрозрачных
+/// букв и повторного каскада при быстрой смене фильтров.
+class RecordModeSlivers extends StatelessWidget {
+  const RecordModeSlivers({
+    super.key,
+    required this.mode,
+    required this.slivers,
+  });
+  final int mode;
   final List<Widget> slivers;
 
   @override
-  State<FadeInSlivers> createState() => _FadeInSliversState();
+  Widget build(BuildContext context) => MotionValue.sampled(
+    target: mode.toDouble(),
+    speed: MotionSpeed.fast,
+    child: SliverMainAxisGroup(slivers: slivers),
+    builder: (context, _, velocity, body) {
+      final direction = Directionality.of(context) == TextDirection.ltr
+          ? 1
+          : -1;
+      final dx = direction * 4 * velocity / (7 + velocity.abs());
+      return _RecordModeOffset(dx: dx, child: body!);
+    },
+  );
 }
 
-class _FadeInSliversState extends State<FadeInSlivers>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: Motion.medium,
-  );
-  late final Animation<double> _fade = _c.drive(
-    CurveTween(curve: Curves.easeOut),
-  );
+class _RecordModeOffset extends InheritedWidget {
+  const _RecordModeOffset({required this.dx, required super.child});
+  final double dx;
+  @override
+  bool updateShouldNotify(_RecordModeOffset old) => dx != old.dx;
+}
 
-  bool _started = false;
+/// На выбор вкладки откликается содержание строк, а не неподвижные заголовки
+/// и фильтры. Высота списка, hit targets и координаты прокрутки неизменны.
+class RecordModeRow extends StatelessWidget {
+  const RecordModeRow({super.key, required this.child});
+  final Widget child;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled) {
-      _c.value = 1;
-    } else if (!_started) {
-      _c.duration = Motion.short;
-      _c.forward(from: .25);
-    }
-    _started = true;
+  Widget build(BuildContext context) {
+    final dx =
+        context.dependOnInheritedWidgetOfExactType<_RecordModeOffset>()?.dx ??
+        0;
+    return Transform.translate(
+      offset: Offset(dx, 0),
+      transformHitTests: false,
+      child: child,
+    );
   }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SliverFadeTransition(
-    opacity: context.reduceMotion ? kAlwaysCompleteAnimation : _fade,
-    sliver: SliverMainAxisGroup(slivers: widget.slivers),
-  );
 }
 
 /// Кнопка-фильтр над списком журнала — на обеих страницах на одном и том же месте.

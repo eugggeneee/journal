@@ -7,6 +7,7 @@ import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/animation/selection_mark.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
@@ -49,12 +50,14 @@ Color _taskSurface(BuildContext context) {
   return color ?? Theme.of(context).scaffoldBackgroundColor;
 }
 
+double _contrast(Color foreground, Color background) {
+  final a = foreground.computeLuminance() + .05;
+  final b = background.computeLuminance() + .05;
+  return math.max(a, b) / math.min(a, b);
+}
+
 Color _taskInk(Color preferred, Color painted) {
-  final a = preferred.computeLuminance() + .05;
-  final b = painted.computeLuminance() + .05;
-  return math.max(a, b) / math.min(a, b) >= 4.5
-      ? preferred
-      : onColorFor(painted);
+  return _contrast(preferred, painted) >= 4.5 ? preferred : onColorFor(painted);
 }
 
 /// Круглая отметка «сделано»: нажатие переключает, сама зона нажатия 48 на 48.
@@ -73,13 +76,28 @@ class TaskCheck extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final done = task.done;
+    // Avoid ancestor walks and luminance work for settled rows.
+    late final surface = _taskSurface(context);
+    late final finalContrast = _contrast(cs.onPrimary, cs.primary);
     void toggle() {
+      if (!context.mounted) return;
+      // A rapid second pointer event may reuse this callback before build.
+      // Capture the live record, not the last painted done value.
+      final before = store.tasks.where((t) => t.id == task.id).firstOrNull;
+      if (before == null) return;
+      final messenger = ScaffoldMessenger.of(context);
       Haptics.selection();
-      store.toggleTask(task.id);
+      store.toggleTask(before.id);
       showUndo(
-        ScaffoldMessenger.of(context),
-        done ? 'Задание снова открыто' : 'Задание выполнено',
-        () => store.saveTask(task),
+        messenger,
+        before.done ? 'Задание снова открыто' : 'Задание выполнено',
+        () {
+          final live = store.tasks.where((t) => t.id == before.id).firstOrNull;
+          // Undo only the changed field. A later text/deadline edit or
+          // deletion must not be overwritten by this old notification.
+          if (live == null || live.done == before.done) return;
+          store.saveTask(live.copyWith(done: before.done));
+        },
       );
     }
 
@@ -97,25 +115,56 @@ class TaskCheck extends StatelessWidget {
           width: 48,
           height: 48,
           child: Center(
-            child: AnimatedContainer(
-              duration: context.motion(Motion.short),
-              curve: Motion.standard,
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: done ? cs.primary : const Color(0x00000000),
-                border: Border.all(
-                  color: done || highlighted ? cs.primary : cs.outline,
-                  width: 2,
-                ),
-              ),
-              alignment: Alignment.center,
-              child: SelectionMark(
-                selected: done,
-                color: cs.onPrimary,
-                size: 18,
-              ),
+            child: MotionValue(
+              target: done ? 1 : 0,
+              domain: MotionDomain.effects,
+              speed: MotionSpeed.fast,
+              builder: (context, value, _) {
+                final phase = value.clamp(0.0, 1.0).toDouble();
+                // Контур чуть расширяется по мере прорисовки галочки.
+                // Сама галочка и зона нажатия 48 dp не деформируются.
+                final swell = 4 * phase * (1 - phase);
+                final fill = cs.primary.withValues(alpha: phase);
+                var stroke = phase;
+                // Let the fill establish contrast before drawing the check.
+                // No ink-color switch or extra clock when the toggle reverses.
+                if (phase > 0 && phase < 1 && finalContrast > 3) {
+                  final painted = Color.alphaBlend(fill, surface);
+                  final ratio = _contrast(cs.onPrimary, painted);
+                  stroke *= ((ratio - 3) / (finalContrast - 3)).clamp(0, 1);
+                }
+                return Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Transform.scale(
+                      key: ValueKey('task-stamp-${task.id}'),
+                      scaleX: 1 + .055 * swell,
+                      scaleY: 1 - .07 * swell,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: fill,
+                          border: Border.all(
+                            color: Color.lerp(
+                              highlighted ? cs.primary : cs.outline,
+                              cs.primary,
+                              phase,
+                            )!,
+                            width: 2,
+                          ),
+                        ),
+                        child: const SizedBox.square(dimension: 26),
+                      ),
+                    ),
+                    if (stroke > 0)
+                      SelectionMark.progress(
+                        fraction: stroke,
+                        color: cs.onPrimary,
+                        size: 18,
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -242,36 +291,56 @@ class _DueTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final tone = dueTone(context, task, highlighted: highlighted);
     final outlined = !highlighted && (task.done || !task.due.isBefore(today()));
-    final painted = outlined ? _taskSurface(context) : tone.bg;
-    final ink = _taskInk(tone.fg, painted);
-    return AnimatedContainer(
-      duration: context.motion(Motion.short),
-      curve: Motion.effects,
-      decoration: BoxDecoration(
-        color: outlined ? const Color(0x00000000) : tone.bg,
-        borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
-        border: outlined ? Border.all(color: context.cs.outlineVariant) : null,
-      ),
-      child: Padding(
-        padding: const JournalInsets.symmetric(horizontal: 8, vertical: 3),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.calendar_today_outlined, size: 14, color: ink),
-            const SizedBox(width: 6),
-            Flexible(
-              child: AnimatedDefaultTextStyle(
-                duration: context.motion(Motion.short),
-                curve: Motion.effects,
-                style:
-                    context.tt.labelMedium?.copyWith(color: ink) ??
-                    TextStyle(color: ink),
-                child: Text(dueText(task.due)),
-              ),
-            ),
-          ],
+    final surface = _taskSurface(context);
+    final target = tone.bg.withValues(alpha: outlined ? 0 : 1);
+    final label = dueText(task.due);
+    Widget paint(Color background) {
+      final ink = _taskInk(tone.fg, Color.alphaBlend(background, surface));
+      final edge = 1 - background.a;
+      return DecoratedBox(
+        key: ValueKey('task-due-${task.id}'),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
+          border: edge == 0
+              ? null
+              : Border.all(
+                  color: context.cs.outlineVariant.withValues(
+                    alpha: context.cs.outlineVariant.a * edge,
+                  ),
+                  width: edge,
+                ),
         ),
-      ),
+        child: Padding(
+          padding: JournalInsets.symmetric(
+            horizontal: 8 + edge,
+            vertical: 3 + edge,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.calendar_today_outlined, size: 14, color: ink),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  style: context.tt.labelMedium?.copyWith(color: ink),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled) {
+      return paint(target);
+    }
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: target),
+      duration: context.paletteMotion(Motion.short),
+      curve: Motion.effects,
+      builder: (_, fill, _) => paint(fill ?? target),
     );
   }
 }

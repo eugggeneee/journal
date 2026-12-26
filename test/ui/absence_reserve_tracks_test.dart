@@ -6,6 +6,7 @@ import 'package:journal/logic/limits.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
 import 'package:journal/ui/absences/absence_limit.dart';
+import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
 import 'package:journal/ui/theme/app_theme.dart';
@@ -19,6 +20,40 @@ double _value(WidgetTester tester, String id) =>
     tester.widget<ReserveGauge>(_fill(id)).fraction;
 
 void main() {
+  testWidgets('Изменение числа часов не перезапускает то же предупреждение', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    final period = semesterFor(today(), {});
+    Widget app(int month) => MaterialApp(
+      builder: (_, navigator) => StoreScope(
+        store: store,
+        repo: ScheduleRepo(store),
+        child: navigator!,
+      ),
+      home: Scaffold(
+        body: LimitBanners(
+          monthHours: month,
+          semesterHours: 0,
+          semester: period,
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(10));
+    await tester.pumpAndSettle();
+    final title = find.text('Лимит месяца');
+    final original = tester.element(title);
+    await tester.pumpWidget(app(12));
+    expect(title, findsOneWidget);
+    expect(tester.element(title), same(original));
+    expect(find.textContaining('12 часов'), findsOneWidget);
+    expect(find.textContaining('Набрано 10'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    store.dispose();
+  });
+
   testWidgets('Шеврон семестра отражается ровно один раз в RTL', (
     tester,
   ) async {
@@ -253,6 +288,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(_value(tester, 'month'), .6);
       await tester.pumpWidget(screen(8, reduced: true));
+      expect(_value(tester, 'month'), .2);
+      // Re-enabling motion must not refill an already visible reserve from 0.
+      await tester.pumpWidget(screen(8));
       expect(_value(tester, 'month'), .2);
       expect(tester.takeException(), isNull);
     },

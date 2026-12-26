@@ -10,6 +10,7 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/widget_route.dart';
 import '../kit/components/feedback.dart';
+import '../kit/animation/scene.dart';
 import '../kit/foundation/journal_theme.dart' show JournalInsets;
 import 'scope.dart';
 import 'widget_sync.dart';
@@ -290,8 +291,18 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
         state.active ? 'Остановить отслеживание' : 'Отслеживать пару',
       ),
     );
+    // Only the visible control animates; permission/validity still removes it
+    // synchronously and never leaves an outgoing opt-in target.
+    final animatedButton = MotionChange(
+      value: state.active,
+      role: MotionRole.action,
+      child: button,
+    );
     if (!_settings)
-      return Align(alignment: AlignmentDirectional.centerStart, child: button);
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: animatedButton,
+      );
     return Padding(
       padding: const JournalInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(
@@ -301,7 +312,7 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
             'Отслеживание пары включено',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          button,
+          animatedButton,
         ],
       ),
     );

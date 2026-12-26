@@ -96,7 +96,7 @@ class _HomeScheduleState extends State<_HomeSchedule> {
       // В неподвижном режиме декоративная полоса не обозначает проценты.
       excludeSemantics: true,
       child: LinearProgressIndicator(
-        value: context.reduceMotion ? .5 : null,
+        value: _animateScheduleProgress(context) ? null : .5,
         minHeight: 2,
       ),
     );

@@ -58,12 +58,41 @@ void main() {
       expect(opacity(t, 1), start);
       await t.pump(const Duration(milliseconds: 130));
       expect(opacity(t, 1), greaterThan(start));
+      final live = opacity(t, 1);
       await t.pumpWidget(scene(2));
       expect(find.text('Карточка 1'), findsNothing);
-      expect(opacity(t, 1), start);
+      expect(opacity(t, 1), live);
+      await t.pump(const Duration(milliseconds: 32));
+      expect(opacity(t, 1), greaterThan(live));
       await t.pumpAndSettle();
       await t.pumpWidget(scene(2));
       expect(opacity(t, 1), 1);
+      expect(t.hasRunningAnimations, isFalse);
+    },
+  );
+  testWidgets(
+    'импульс после покоя не сбрасывается повторным событием и при смене профиля',
+    (t) async {
+      Motion.level = 2;
+      await t.pumpWidget(scene(1));
+      await t.pumpAndSettle();
+      Motion.level = 0;
+      await t.pumpWidget(scene(2));
+      expect(opacity(t, 0), 1);
+      await t.pump(const Duration(milliseconds: 65));
+      final pose = t
+          .widget<Transform>(find.byType(Transform).first)
+          .transform
+          .clone();
+      final alpha = opacity(t, 0);
+      expect(pose.isIdentity(), isFalse);
+      expect(alpha, inExclusiveRange(.86, 1));
+      Motion.level = 1;
+      await t.pumpWidget(scene(3));
+      expect(t.widget<Transform>(find.byType(Transform).first).transform, pose);
+      expect(opacity(t, 0), alpha);
+      await t.pumpAndSettle();
+      expect(opacity(t, 0), 1);
       expect(t.hasRunningAnimations, isFalse);
     },
   );
@@ -79,7 +108,9 @@ void main() {
     expect(t.hasRunningAnimations, isFalse);
     Motion.level = 1;
     await t.pumpWidget(scene(4));
-    expect(opacity(t, 0), lessThan(1));
+    expect(opacity(t, 0), 1); // A revision starts from the actual resting pose.
+    await t.pump(const Duration(milliseconds: 48));
+    expect(opacity(t, 0), inExclusiveRange(.94, 1));
     expect(
       t.widget<Transform>(find.byType(Transform).first).transform.isIdentity(),
       isTrue,

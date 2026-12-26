@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../logic/reminders.dart';
 import '../kit/components/feedback.dart';
+import '../kit/animation/scene.dart';
 import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart';
 import '../settings/bells_page.dart' show pickMinutes;
@@ -28,22 +29,24 @@ class ReminderField extends StatelessWidget {
     final store = StoreScope.of(context);
     final paused = mark ? !store.personalMarks : !store.personalTasks;
     final at = rule == null ? null : markTime(store, day, lesson, rule!);
+    final text = at == null
+        ? (rule == null ? 'Напомнить' : 'Время не подтверждено')
+        : '${shortDate(at)} · ${hhmm(at)} · ${paused
+              ? 'Приостановлено'
+              : at.isAfter(journalNow())
+              ? 'Изменить'
+              : 'Прошло'}';
+    final glyph = at == null
+        ? Icons.notifications_none_rounded
+        : Icons.notifications_active_rounded;
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
-        icon: Icon(
-          at == null
-              ? Icons.notifications_none_rounded
-              : Icons.notifications_active_rounded,
-        ),
-        label: Text(
-          at == null
-              ? (rule == null ? 'Напомнить' : 'Время не подтверждено')
-              : '${shortDate(at)} · ${hhmm(at)} · ${paused
-                    ? 'Приостановлено'
-                    : at.isAfter(journalNow())
-                    ? 'Изменить'
-                    : 'Прошло'}',
+        icon: MotionChange(value: glyph, child: Icon(glyph)),
+        label: MotionChange(
+          value: text,
+          role: MotionRole.detail,
+          child: Text(text),
         ),
         onPressed: () => showSelectSheet<int>(
           context,
@@ -61,16 +64,18 @@ class ReminderField extends StatelessWidget {
                     'За $m мин до пары',
                     icon: Icons.alarm_rounded,
                   ),
-            if (mark || !dateOnly(day).isBefore(today())) MenuOption(
-              0,
-              mark ? 'Сегодня вечером' : 'В день срока',
-              icon: Icons.today_rounded,
-            ),
-            if (mark || dateOnly(day).isAfter(today())) MenuOption(
-              1,
-              mark ? 'Завтра утром' : 'Накануне',
-              icon: Icons.schedule_rounded,
-            ),
+            if (mark || !dateOnly(day).isBefore(today()))
+              MenuOption(
+                0,
+                mark ? 'Сегодня вечером' : 'В день срока',
+                icon: Icons.today_rounded,
+              ),
+            if (mark || dateOnly(day).isAfter(today()))
+              MenuOption(
+                1,
+                mark ? 'Завтра утром' : 'Накануне',
+                icon: Icons.schedule_rounded,
+              ),
             const MenuOption(
               2,
               'Выбрать дату и время',
@@ -102,7 +107,10 @@ class ReminderField extends StatelessWidget {
               return;
             }
             final date = mode == 2
-                ? await pickDay(context, (at ?? day).isBefore(today()) ? today() : at ?? day)
+                ? await pickDay(
+                    context,
+                    (at ?? day).isBefore(today()) ? today() : at ?? day,
+                  )
                 : mark
                 ? addDays(today(), mode)
                 : addDays(day, -mode);
@@ -176,16 +184,22 @@ class PairReminder extends StatelessWidget {
           if (minskInstant(day, bell.start - m).isAfter(journalNow())) m,
     ];
     if (options.isEmpty && selected == null) return const SizedBox.shrink();
+    final text = !valid
+        ? 'Время не подтверждено'
+        : selected == null
+        ? 'Напомнить о паре'
+        : 'Напомнить за $selected мин';
     return Align(
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
-        icon: const Icon(Icons.notifications_none_rounded),
-        label: Text(
-          !valid
-              ? 'Время не подтверждено'
-              : selected == null
-              ? 'Напомнить о паре'
-              : 'Напомнить за $selected мин',
+        icon: MotionChange(
+          value: selected,
+          child: const Icon(Icons.notifications_none_rounded),
+        ),
+        label: MotionChange(
+          value: text,
+          role: MotionRole.detail,
+          child: Text(text),
         ),
         onPressed: () => showSelectSheet<int>(
           context,

@@ -24,7 +24,22 @@ final class JournalWidgetDraftProbe {
         int exact=View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY);host.measure(exact,exact);host.layout(0,0,w,w);
         Bitmap b=Bitmap.createBitmap(w,w,Bitmap.Config.ARGB_8888);host.draw(new Canvas(b));return b;
     }
+    /** Native framework probe for detached/disabled state, ripple propagation and exact endpoint geometry. */
+    private static void saveSurface(Context c){
+        android.widget.Button b=new android.widget.Button(c);
+        JournalSaveSurfaceV2 bg=new JournalSaveSurfaceV2(b,0xff445577,0xff111122,100,16,28);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),bg,null));
+        b.layout(0,0,320,56);b.getBackground().setBounds(0,0,320,56);
+        b.setEnabled(true);b.getBackground().setState(b.getDrawableState());b.jumpDrawablesToCurrentState();
+        must(bg.getCornerRadius()==28f,"resting pill radius");
+        b.setPressed(true);b.getBackground().setState(b.getDrawableState());
+        must(bg.getCornerRadius()==16f,"detached button should settle immediately");
+        b.setEnabled(false);b.getBackground().setState(b.getDrawableState());b.jumpDrawablesToCurrentState();
+        must(bg.getCornerRadius()==28f&&bg.getColor().getDefaultColor()==0xff111122,"disabled save color/radius");
+        must(b.getWidth()==320&&b.getHeight()==56,"save target shifted");
+    }
     static String run(Context c,int instance,long time)throws Exception {
+        saveSurface(c);
         ArrayList<SizeF> canon=new ArrayList<>();for(int[] family:JournalWidgetConfigureV2.SIZES)canon.add(new SizeF(family[0],family[1]));
         ArrayList<SizeF> crowded=new ArrayList<>(canon);for(int i=1;i<=38;i++)crowded.add(new SizeF(100+i*9,85+i*3));
         crowded.add(null);crowded.add(new SizeF(0,0));crowded.add(canon.get(0));

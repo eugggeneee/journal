@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
-import '../animation/motion.dart';
+import '../animation/physical_motion.dart';
+import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import 'shapes.dart';
 
@@ -43,6 +44,7 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                 height: vertical ? JournalLayout.groupGap : 0,
               ),
             Builder(
+              key: ValueKey(segments[i].value),
               builder: (context) {
                 final item = segments[i];
                 final selected = item.value == value;
@@ -58,17 +60,18 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                         topEnd: trailing,
                         bottomEnd: trailing,
                       ).resolve(Directionality.of(context));
-                Widget button = TweenAnimationBuilder<double>(
-                  duration: context.motion(Motion.shape),
-                  curve: Motion.standard,
-                  tween: Tween(end: selected ? 1.0 : 0.0),
+                final target = selected ? 1.0 : 0.0;
+                Widget button = MotionValue(
+                  target: target,
+                  speed: MotionSpeed.fast,
+                  domain: MotionDomain.effects,
                   builder: (context, amount, _) {
                     // Switch ink at the contrast crossover, never interpolate
                     // two opposite foreground/background pairs through gray.
                     final bg = Color.lerp(
                       cs.surfaceContainer,
                       selectedTone.bg,
-                      amount,
+                      amount.clamp(0.0, 1.0).toDouble(),
                     )!;
                     final luminance = bg.computeLuminance() + .05;
                     double contrast(Color color) {
@@ -83,11 +86,6 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                     final fg = contrast(preferred) >= 4.5
                         ? preferred
                         : onColorFor(bg);
-                    final shape = BorderRadius.lerp(
-                      joined,
-                      BorderRadius.circular(100),
-                      amount,
-                    )!;
                     final content = Wrap(
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -106,46 +104,63 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                             item.label!,
                       ],
                     );
-                    return Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(color: bg, borderRadius: shape),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: InkWell(
-                          onTap: item.enabled
-                              ? () {
-                                  if (!selected) {
-                                    Haptics.selection();
-                                    onChanged(item.value);
-                                  }
-                                }
-                              : null,
-                          borderRadius: shape,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: minimumHeight,
-                            ),
-                            child: Padding(
-                              padding: const JournalInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 6,
-                              ),
-                              child: Center(
-                                child: DefaultTextStyle(
-                                  textAlign: TextAlign.center,
-                                  style: context.tt.labelLarge!.copyWith(
-                                    color: fg,
+                    return MotionValue(
+                      target: target,
+                      speed: MotionSpeed.standard,
+                      builder: (context, geometry, _) {
+                        // Geometry may settle a little beyond its target; ink
+                        // never overshoots, so the pair stays contrast-safe.
+                        final shape = BorderRadius.lerp(
+                          joined,
+                          BorderRadius.circular(100),
+                          geometry.clamp(-.04, 1.04).toDouble(),
+                        )!;
+                        return Container(
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: bg,
+                            borderRadius: shape,
+                          ),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              onTap: item.enabled
+                                  ? () {
+                                      if (!selected) {
+                                        Haptics.selection();
+                                        onChanged(item.value);
+                                      }
+                                    }
+                                  : null,
+                              borderRadius: shape,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: minimumHeight,
+                                ),
+                                child: Padding(
+                                  padding: const JournalInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 6,
                                   ),
-                                  child: content,
+                                  child: Center(
+                                    child: DefaultTextStyle(
+                                      textAlign: TextAlign.center,
+                                      style: context.tt.labelLarge!.copyWith(
+                                        color: fg,
+                                      ),
+                                      child: content,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     );
                   },
                 );
+                button = PressScale(enabled: item.enabled, child: button);
                 if (item.tooltip case final tooltip?) {
                   button = Tooltip(message: tooltip, child: button);
                 }
@@ -203,14 +218,14 @@ class ExpressiveProgress extends StatelessWidget {
     return Semantics(
       label: semanticLabel,
       value: '${(100 * progress).round()}%',
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: progress),
-        duration: context.motion(Motion.long),
-        curve: Motion.effects,
+      child: MotionValue(
+        target: progress,
+        speed: MotionSpeed.slow,
+        domain: MotionDomain.effects,
         builder: (context, amount, _) => CustomPaint(
           size: Size(double.infinity, height),
           painter: _ProgressWave(
-            amount,
+            amount.clamp(0.0, 1.0).toDouble(),
             color ?? context.cs.primary,
             trackColor ?? context.cs.surfaceContainerHighest,
           ),
