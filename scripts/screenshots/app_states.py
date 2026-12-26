@@ -26,6 +26,7 @@ CHECKS = {
     "empty": {"ui/kit/components/empty_records.dart": ("class EmptyRecordsPage ",)},
     "calculator": {"ui/grades/grade_calculator_sheet.dart": ("showGradeCalculator(", "grade-calculator-target", "Отметки для прогноза")},
     "diff": {"ui/schedule/schedule_changes_sheet.dart": ("showScheduleChanges(", "schedule-changes", "compareScheduleSlots(", "Что изменилось")},
+    "quickactions": {"ui/schedule/schedule_action_deck.dart": ("schedule-action-deck", "Быстрые действия")},
     "transparency": {"ui/settings/transparency_page.dart": ("class TransparencyPage", "Выразительная", "Нижнее меню", "Верхние панели")},
     "reminders": {"ui/app/reminder_field.dart": ("class ReminderField ", "class PairReminder ", "Выбрать дату и время",)},
 }
@@ -52,6 +53,8 @@ def available(app: Path):
             files = dict(files)
             files["ui/schedule/day_presentation.dart"] = files.pop("ui/schedule/day_view.dart")
         missing=[rel for rel in files if not (app/"lib"/rel).is_file()]
+        if missing and group == "quickactions" and int(m[1]) < 99 and len(missing)==len(files):
+            continue
         if missing and group == "transparency" and int(m[1]) < 101 and len(missing)==len(files):
             continue
         if missing and group in NEW and int(m[1])<86 and len(missing)==len(files):
