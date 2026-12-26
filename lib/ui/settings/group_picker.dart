@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
 import '../app/scope.dart';
-import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/sheet.dart';
@@ -221,6 +220,7 @@ class _GroupGrid extends StatelessWidget {
         children: [
           for (final g in groups)
             SizedBox(
+              key: ValueKey(g),
               width: w,
               child: _GroupTile(
                 label: g,
@@ -248,16 +248,16 @@ class _GroupTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     // Одинаковая геометрия касания; выбранная капсула компактнее слева.
-    final shape = RoundedRectangleBorder(
-      borderRadius: selected
-          ? const BorderRadiusDirectional.only(
-              topStart: Radius.circular(17),
-              bottomStart: Radius.circular(17),
-              topEnd: Radius.circular(26),
-              bottomEnd: Radius.circular(26),
-            )
-          : BorderRadius.circular(26),
-    );
+    final rest =
+        (selected
+                ? const BorderRadiusDirectional.only(
+                    topStart: Radius.circular(17),
+                    bottomStart: Radius.circular(17),
+                    topEnd: Radius.circular(26),
+                    bottomEnd: Radius.circular(26),
+                  )
+                : BorderRadius.circular(26))
+            .resolve(Directionality.of(context));
     void tap() {
       Haptics.selection();
       onTap();
@@ -269,26 +269,32 @@ class _GroupTile extends StatelessWidget {
       label: 'Группа $label',
       onTap: tap,
       excludeSemantics: true,
-      child: Material(
-        animationDuration: context.motion(Motion.short),
-        color: selected ? cs.primaryContainer : cs.surfaceContainerHigh,
-        shape: shape,
-        child: InkWell(
-          customBorder: shape,
-          onTap: tap,
-          child: SizedBox(
-            height: 52,
-            child: Padding(
-              padding: const JournalInsets.symmetric(horizontal: 8),
-              child: Center(
-                child: DefaultTextStyle(
-                  maxLines: 1,
-                  style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
-                    fontWeight: JournalType.heading,
-                    color: selected ? cs.onPrimaryContainer : cs.onSurface,
-                  ),
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+      child: PressScale.contour(
+        builder: (_, pressure, number) {
+          final shape = RoundedRectangleBorder(
+            borderRadius: contactCorners(rest, pressure),
+          );
+          // One outline owns the surface and its ink; text, focus and hit
+          // target stay fixed while the shoulders take the contact.
+          return Material(
+            animationDuration: Duration.zero,
+            color: selected ? cs.primaryContainer : cs.surfaceContainerHigh,
+            shape: shape,
+            child: InkWell(customBorder: shape, onTap: tap, child: number),
+          );
+        },
+        child: SizedBox(
+          height: 52,
+          child: Padding(
+            padding: const JournalInsets.symmetric(horizontal: 8),
+            child: Center(
+              child: DefaultTextStyle(
+                maxLines: 1,
+                style: (context.tt.titleMedium ?? const TextStyle()).copyWith(
+                  fontWeight: JournalType.heading,
+                  color: selected ? cs.onPrimaryContainer : cs.onSurface,
                 ),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
               ),
             ),
           ),

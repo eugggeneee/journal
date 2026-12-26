@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+
+import '../kit/animation/motion.dart';
 
 import '../kit/animation/physical_motion.dart';
 import '../kit/animation/tab_switcher.dart';
@@ -86,5 +90,29 @@ class WeekAgendaReveal extends StatelessWidget {
             // changes antialiasing at the joined card's resting corners.
             child: Ink(color: expanded ? null : surface, child: aperture),
           );
+  }
+}
+
+/// The chevron briefly narrows at its turning point. Only the affordance
+/// yields; the surrounding number, reading baseline and touch target do not.
+class ScheduleDisclosureTurn extends StatelessWidget {
+  const ScheduleDisclosureTurn({
+    super.key,
+    required this.phase,
+    required this.child,
+  });
+  final double phase;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = phase.clamp(0.0, 1.0);
+    final flex = MotionPolicy.levelOf(context) == 0 ? 4 * t * (1 - t) : 0.0;
+    final strain = flex * flex;
+    return Transform.scale(
+      scaleX: 1 + .14 * strain,
+      scaleY: 1 - .27 * strain,
+      child: Transform.rotate(angle: math.pi * phase, child: child),
+    );
   }
 }

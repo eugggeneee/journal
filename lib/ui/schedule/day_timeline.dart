@@ -517,15 +517,14 @@ class _DayTimelineState extends State<DayTimeline> {
     final fg = live ? c.onPrimary : c.onSurface;
     final hd = live ? c.primary : c.secondaryContainer;
     final hdInk = live ? c.onPrimary : c.onSecondaryContainer;
-    final bg = open
-        ? c.surfaceContainer
-        : live
+    final closedFill = live
         ? c.primary
         : past
         ? c.surfaceContainerLow
         : (darkRows.contains(s.number)
               ? c.surfaceContainerHigh
               : c.surfaceContainer);
+    final bg = open ? c.surfaceContainer : closedFill;
     final shape = segmentRadius(idx, ordered.length, outer: 26, inner: 6);
 
     final labels = [
@@ -605,7 +604,7 @@ class _DayTimelineState extends State<DayTimeline> {
             ],
           ),
           headerBuilder: (context, phase, header) => _LessonHeaderInk(
-            base: open ? hd : bg,
+            base: Color.lerp(closedFill, hd, phase)!,
             ink: hdInk,
             foldedPaper: live && !MediaQuery.highContrastOf(context),
             phase: phase,
@@ -721,7 +720,10 @@ class _HeaderPainter extends BoxPainter {
     canvas.clipRect(rect);
     canvas.translate(offset.dx, offset.dy);
     final w = sz.width, h = sz.height;
-    final bend = (w * .023).clamp(0.0, 8.0) * surface.bow;
+    // The back sheet bows out while the front returns towards the spine.
+    // Once settled the displacement is exactly zero in both directions.
+    final bend = (w * .046).clamp(0.0, 15.0) * surface.bow;
+    final lift = (h * .09).clamp(0.0, 7.0) * surface.bow;
     Color tone(double alpha) =>
         Color.alphaBlend(surface.ink.withValues(alpha: alpha), surface.base);
     void path(Path p, double a) => canvas.drawPath(p, brush..color = tone(a));
@@ -734,11 +736,11 @@ class _HeaderPainter extends BoxPainter {
         w * .67 + bend,
         h * .15,
         w * .66 + bend,
-        h * .49,
+        h * .49 - lift,
         w * .72 + bend,
-        h * .54,
+        h * .54 - lift,
       )
-      ..quadraticBezierTo(w * .77 + bend, h * .59, w * .82, h * .51)
+      ..quadraticBezierTo(w * .77 + bend, h * .59 - lift, w * .82, h * .51)
       ..lineTo(w * .70, h + 2)
       ..lineTo(w * .55, h + 2)
       ..cubicTo(w * .47, h * .81, w * .50, h * .26, w * .39, -2)
@@ -751,7 +753,7 @@ class _HeaderPainter extends BoxPainter {
         w * .85 - bend,
         h * .18,
         w * .84 - bend,
-        h * .67,
+        h * .67 + lift,
         w * .77,
         h * .86,
       )

@@ -117,7 +117,7 @@ class TaskCheck extends StatelessWidget {
           child: Center(
             child: MotionValue(
               target: done ? 1 : 0,
-              domain: MotionDomain.effects,
+              bounds: (0, 1),
               speed: MotionSpeed.fast,
               builder: (context, value, _) {
                 final phase = value.clamp(0.0, 1.0).toDouble();
@@ -142,7 +142,22 @@ class TaskCheck extends StatelessWidget {
                       scaleY: 1 - .07 * swell,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
+                          // An elastic stamp: opposite shoulders flatten
+                          // locally while the tick is drawn on its own plane.
+                          // Exact circular endpoints, one surface, no clipping.
+                          shape: swell == 0
+                              ? BoxShape.circle
+                              : BoxShape.rectangle,
+                          borderRadius: swell == 0
+                              ? null
+                              : BorderRadius.only(
+                                  topLeft: Radius.circular(13 - 5.5 * swell),
+                                  bottomRight: Radius.circular(
+                                    13 - 5.5 * swell,
+                                  ),
+                                  topRight: const Radius.circular(13),
+                                  bottomLeft: const Radius.circular(13),
+                                ),
                           color: fill,
                           border: Border.all(
                             color: Color.lerp(

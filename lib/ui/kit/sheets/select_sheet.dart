@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
-import '../animation/motion.dart';
+import '../animation/physical_motion.dart';
 import '../animation/selection_mark.dart';
 import '../foundation/journal_theme.dart';
 import 'sheet.dart';
@@ -57,22 +57,12 @@ class OptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final fg = selected ? cs.onPrimaryContainer : cs.onSurface;
-    final shape = BorderRadius.vertical(
-      top: Radius.circular(
-        selected
-            ? JournalLayout.shapeXl
-            : first
-            ? JournalLayout.groupRowRadius
-            : JournalLayout.joinedRadius,
-      ),
-      bottom: Radius.circular(
-        selected
-            ? JournalLayout.shapeXl
-            : last
-            ? JournalLayout.groupRowRadius
-            : JournalLayout.joinedRadius,
-      ),
-    );
+    final top = first
+        ? JournalLayout.groupRowRadius
+        : JournalLayout.joinedRadius;
+    final bottom = last
+        ? JournalLayout.groupRowRadius
+        : JournalLayout.joinedRadius;
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     return Padding(
       padding: JournalInsets.only(bottom: last ? 0 : JournalLayout.groupGap),
@@ -80,13 +70,37 @@ class OptionTile extends StatelessWidget {
         button: true,
         selected: isAction ? null : selected,
         inMutuallyExclusiveGroup: !isAction,
-        child: Material(
-          animationDuration: context.motion(Motion.short),
-          color: selected
-              ? cs.primaryContainer
-              : (card ? cs.surfaceContainerHigh : const Color(0x00000000)),
-          borderRadius: shape,
-          clipBehavior: Clip.antiAlias,
+        child: MotionValue(
+          target: selected ? 1 : 0,
+          speed: MotionSpeed.standard,
+          builder: (context, amount, content) {
+            // The outside of a joined group stays put. Its two inside corners
+            // roll into the pill at slightly different rates, on a single
+            // reversible spring. Content and the touch target stay still.
+            final t = amount.clamp(0.0, 1.0);
+            final split = .36 * t * t * (1 - t) * (1 - t);
+            double corner(double start, double phase) =>
+                (start + (JournalLayout.shapeXl - start) * phase).clamp(
+                  0.0,
+                  double.infinity,
+                );
+            return Material(
+              animationDuration: Duration.zero,
+              color: card
+                  ? Color.lerp(cs.surfaceContainerHigh, cs.primaryContainer, t)
+                  : t == 0
+                  ? const Color(0x00000000)
+                  : cs.primaryContainer.withValues(
+                      alpha: cs.primaryContainer.a * t,
+                    ),
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(corner(top, amount + split)),
+                bottom: Radius.circular(corner(bottom, amount - split)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: content,
+            );
+          },
           child: InkWell(
             onTap: () {
               Haptics.selection();
@@ -267,18 +281,19 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
     String normalized(String text) =>
         text.trim().toLowerCase().replaceAll('ё', 'е');
     final query = normalized(_q.text);
-    final visible = query.isEmpty
-        ? widget.options
-        : widget.options
-              .where(
-                (o) =>
-                    normalized([?o.section, o.label].join(' ')).contains(query),
-              )
-              .toList();
+    // Key by the option's position before filtering, even for equal labels
+    // or values: a different result must not inherit another row's spring.
+    final visible = [
+      for (final (sourceIndex, option) in widget.options.indexed)
+        if (query.isEmpty ||
+            normalized([?option.section, option.label].join(' '))
+                .contains(query))
+          (sourceIndex, option),
+    ];
 
     final children = <Widget>[];
     String? lastSection;
-    for (final (index, o) in visible.indexed) {
+    for (final (index, (sourceIndex, o)) in visible.indexed) {
       if (o.section != null && o.section != lastSection) {
         children.add(
           Padding(
@@ -299,10 +314,11 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
       lastSection = o.section;
       children.add(
         OptionTile(
-          first: index == 0 || visible[index - 1].section != o.section,
+          key: ValueKey(sourceIndex),
+          first: index == 0 || visible[index - 1].$2.section != o.section,
           last:
               index == visible.length - 1 ||
-              visible[index + 1].section != o.section,
+              visible[index + 1].$2.section != o.section,
           label: o.label,
           icon: o.icon,
           selected: widget.value != null && o.value == widget.value,
@@ -375,7 +391,7 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
               textInputAction: TextInputAction.search,
               onSubmitted: (_) {
                 if (visible.length == 1)
-                  widget.onSelected(visible.single.value);
+                  widget.onSelected(visible.single.$2.value);
               },
               decoration: InputDecoration(
                 hintText: 'Поиск',

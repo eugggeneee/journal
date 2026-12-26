@@ -183,6 +183,12 @@ class CalendarDayCell extends StatelessWidget {
                     builder: (context, amount, _) {
                       final base = box.maxWidth.clamp(0.0, _kDisc);
                       final radius = amount.clamp(0.0, 1.06) * (base / 2);
+                      final t = amount.clamp(0.0, 1.0);
+                      final arch = 4 * t * (1 - t);
+                      final flex = MotionPolicy.levelOf(context) == 0
+                          ? arch * arch
+                          : 0.0;
+                      final sx = 1 + .21 * flex, sy = 1 - .13 * flex;
                       final glyph = Center(
                         child: number(amount >= 1 ? cs.onPrimary : fg, amount),
                       );
@@ -192,12 +198,17 @@ class CalendarDayCell extends StatelessWidget {
                         children: [
                           if (radius > 0)
                             Center(
-                              child: SizedBox.square(
-                                dimension: radius * 2,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: cs.primary,
-                                    shape: BoxShape.circle,
+                              child: Transform.scale(
+                                key: const ValueKey('calendar-disc-pose'),
+                                scaleX: sx,
+                                scaleY: sy,
+                                child: SizedBox.square(
+                                  dimension: radius * 2,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: cs.primary,
+                                      shape: BoxShape.circle,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -209,6 +220,9 @@ class CalendarDayCell extends StatelessWidget {
                                 colors: [cs.onPrimary, cs.onPrimary, fg, fg],
                                 stops: const [0, .985, 1, 1],
                                 radius: radius / bounds.shortestSide,
+                                transform: flex == 0
+                                    ? null
+                                    : _InkStretch(sx, sy),
                               ).createShader(bounds),
                               child: glyph,
                             )
@@ -238,6 +252,21 @@ class CalendarDayCell extends StatelessWidget {
       ),
     );
   }
+}
+
+// Paint the selected part of the one numeral through the very same ellipse
+// as its disc, rather than stretching text or running a second color clock.
+class _InkStretch extends GradientTransform {
+  const _InkStretch(this.x, this.y);
+  final double x, y;
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) =>
+      Matrix4.diagonal3Values(x, y, 1)..setTranslationRaw(
+        bounds.center.dx * (1 - x),
+        bounds.center.dy * (1 - y),
+        0,
+      );
 }
 
 /// Сетка одного месяца. [start] и [end] задают выбранный период; если [end] == null

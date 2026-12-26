@@ -121,11 +121,15 @@ class _DialogArrivalState extends State<_DialogArrival> {
                   q *
                   q *
                   (math.cos(7.5 * t) + (6.4 / 7.5) * math.sin(7.5 * t));
+        // The small cross-axis response reads as one surface changing
+        // tension, not a series of independently scaling controls. The
+        // envelope and its velocity are zero at both route endpoints.
+        final tension = calm ? 0.0 : 16 * t * t * q * q;
         return Transform.translate(
-          offset: Offset(0, (calm ? 2 : 5) * displacement),
+          offset: Offset(0, (calm ? 2 : 7) * displacement),
           child: Transform.scale(
-            scaleX: 1 - (calm ? .01 : .032) * displacement,
-            scaleY: 1 - (calm ? .015 : .048) * displacement,
+            scaleX: 1 - (calm ? .01 : .036) * displacement + .008 * tension,
+            scaleY: 1 - (calm ? .015 : .052) * displacement - .012 * tension,
             child: surface,
           ),
         );
@@ -144,7 +148,9 @@ class _SheetTravel extends Curve {
   double transformInternal(double t) {
     final x = exiting ? 1 - t : t;
     final q = 1 - x;
-    final remaining = math.exp(-3.5 * x) * q * q * (1 + 5.5 * x);
+    // Tangent-flat at lift and landing; the stronger early recovery puts
+    // the sheet within reach sooner, without ever leaving its viewport.
+    final remaining = math.exp(-4.45 * x) * q * q * (1 + 6.45 * x);
     return exiting ? remaining : 1 - remaining;
   }
 }

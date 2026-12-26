@@ -428,6 +428,28 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Длинное плечо капсулы при нажатии становится короче, а маленький радиус
+/// стыка мягко раскрывается. Меняется только контур, не метрики текста и ряда.
+BorderRadius contactCorners(BorderRadius rest, double pressure) {
+  if (pressure == 0) return rest;
+  // Пружине оставляем короткий упругий возврат без излома скорости на 0 и 1.
+  final t = pressure < 0
+      ? pressure / (1 - pressure / .12)
+      : pressure > 1
+      ? 1 + (pressure - 1) / (1 + (pressure - 1) / .12)
+      : pressure;
+  double shoulder(double radius, double compression) =>
+      radius + t * radius * (8 / (4 + radius) - compression);
+  Radius deform(Radius r) =>
+      Radius.elliptical(shoulder(r.x, .52), shoulder(r.y, .12));
+  return BorderRadius.only(
+    topLeft: deform(rest.topLeft),
+    topRight: deform(rest.topRight),
+    bottomLeft: deform(rest.bottomLeft),
+    bottomRight: deform(rest.bottomRight),
+  );
+}
+
 /// Лёгкое «вдавливание» при нажатии: элемент чуть уменьшается и пружинит обратно.
 /// Не мешает нажатиям и смахиванию — только следит за пальцем.
 class PressScale extends StatefulWidget {
@@ -436,10 +458,22 @@ class PressScale extends StatefulWidget {
     required this.child,
     this.enabled = true,
     this.scale = 0.985,
-  });
+  }) : _contour = null;
+
+  /// Пластика оболочки вместо масштабирования всего содержимого. Повторное
+  /// касание и отпускание продолжают движение с текущей скорости.
+  const PressScale.contour({
+    super.key,
+    required this.child,
+    required ValueWidgetBuilder<double> builder,
+    this.enabled = true,
+  }) : _contour = builder,
+       scale = 1;
+
   final Widget child;
   final bool enabled;
   final double scale;
+  final ValueWidgetBuilder<double>? _contour;
 
   @override
   State<PressScale> createState() => _PressScaleState();
@@ -453,29 +487,29 @@ class _PressScaleState extends State<PressScale> {
     if (_pointer == pointer) setState(() => _pointer = null);
   }
 
+  bool get _enabled =>
+      widget.enabled &&
+      !context.reduceMotion &&
+      TickerMode.valuesOf(context).enabled &&
+      (widget._contour == null || MotionPolicy.levelOf(context) == 0);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled)
-      _pointer = null;
+    if (!_enabled) _pointer = null;
   }
 
   @override
   void didUpdateWidget(PressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled ||
-        context.reduceMotion ||
-        !TickerMode.valuesOf(context).enabled)
-      _pointer = null;
+    if (!_enabled) _pointer = null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final enabled =
-        widget.enabled &&
-        !context.reduceMotion &&
-        TickerMode.valuesOf(context).enabled;
+    final enabled = _enabled;
     final down = enabled && _pointer != null;
+    final contour = widget._contour;
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: !enabled
@@ -493,16 +527,20 @@ class _PressScaleState extends State<PressScale> {
       onPointerUp: (e) => _clear(e.pointer),
       onPointerCancel: (e) => _clear(e.pointer),
       child: MotionValue(
-        target: down ? widget.scale : 1,
+        target: contour != null ? (down ? 1 : 0) : (down ? widget.scale : 1),
         enabled: enabled,
         speed: MotionSpeed.fast,
-        domain: down ? MotionDomain.effects : MotionDomain.spatial,
+        domain: contour == null && down
+            ? MotionDomain.effects
+            : MotionDomain.spatial,
         child: widget.child,
-        builder: (context, scale, child) => Transform.scale(
-          scale: scale,
-          transformHitTests: false,
-          child: child,
-        ),
+        builder:
+            contour ??
+            (context, scale, child) => Transform.scale(
+              scale: scale,
+              transformHitTests: false,
+              child: child,
+            ),
       ),
     );
   }

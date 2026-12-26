@@ -134,6 +134,8 @@ class JournalGroupRow extends StatelessWidget {
               outer: JournalLayout.groupRowRadius,
               child: child,
               builder: (context, radius, content) => Material(
+                // Пружина уже вычислила видимый контур этого кадра.
+                animationDuration: Duration.zero,
                 color: journalGroupRow(context.cs),
                 borderRadius: radius,
                 clipBehavior: Clip.antiAlias,
@@ -359,21 +361,26 @@ class _SegmentCardState extends State<SegmentCard> {
     }
     // Когда рядом появляется или исчезает карточка, скругления и зазоры меняются плавно.
     final explicitRadius = widget.borderRadius;
+    Widget clip(BorderRadius rest, Widget? content) => PressScale.contour(
+      enabled: widget.onTap != null || widget.onLongPress != null,
+      builder: (context, pressure, child) =>
+          ClipRRect(borderRadius: contactCorners(rest, pressure), child: child),
+      child: content!,
+    );
     final shape = explicitRadius == null
         ? _GroupCorners(
             first: first,
             last: last,
             outer: outer,
             child: body,
-            builder: (context, radius, content) =>
-                ClipRRect(borderRadius: radius, child: content),
+            builder: (context, radius, content) => clip(radius, content),
           )
         : TweenAnimationBuilder<BorderRadius?>(
             tween: BorderRadiusTween(end: explicitRadius),
             duration: d,
             curve: Motion.standard,
             builder: (context, radius, child) =>
-                ClipRRect(borderRadius: radius ?? explicitRadius, child: child),
+                clip(radius ?? explicitRadius, child),
             child: body,
           );
     final card = MotionValue(
@@ -382,10 +389,7 @@ class _SegmentCardState extends State<SegmentCard> {
           : JournalLayout.groupGap,
       domain: MotionDomain.effects,
       speed: MotionSpeed.fast,
-      child: PressScale(
-        enabled: widget.onTap != null || widget.onLongPress != null,
-        child: shape,
-      ),
+      child: shape,
       builder: (context, gap, content) => Padding(
         padding: JournalInsets.only(
           bottom: gap.clamp(0, JournalLayout.groupGap).toDouble(),
@@ -477,10 +481,8 @@ class GroupTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: color,
-    clipBehavior: Clip.antiAlias,
-    borderRadius: BorderRadius.horizontal(
+  Widget build(BuildContext context) {
+    final rest = BorderRadius.horizontal(
       left: Radius.circular(
         index == 0 ? JournalLayout.panelRadius : JournalLayout.joinedRadius,
       ),
@@ -489,15 +491,21 @@ class GroupTile extends StatelessWidget {
             ? JournalLayout.panelRadius
             : JournalLayout.joinedRadius,
       ),
-    ),
-    child: InkWell(
-      onTap: onTap,
+    );
+    return PressScale.contour(
+      builder: (context, pressure, content) => Material(
+        color: color,
+        animationDuration: Duration.zero,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: contactCorners(rest, pressure),
+        child: InkWell(onTap: onTap, child: content),
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: JournalLayout.touchTarget),
-        child: PressScale(child: child),
+        child: child,
       ),
-    ),
-  );
+    );
+  }
 }
 
 class JournalRow extends StatelessWidget {

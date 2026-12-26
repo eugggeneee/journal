@@ -6,7 +6,7 @@ import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/store.dart';
 import '../../logic/heatmap.dart';
-import '../kit/animation/motion.dart';
+import 'heat_cell_motion.dart';
 import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/widgets.dart';
@@ -237,6 +237,11 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                   final presence = data.dx;
                   final intensity = data.dy;
                   final color = fill(intensity);
+                  final radius = size * (.14 + .36 * intensity);
+                  final relaxed = Radius.circular(radius);
+                  final tucked = Radius.circular(
+                    radius * (1 - 1.52 * presence * (1 - presence)),
+                  );
                   final side = isToday
                       ? BorderSide(
                           color: Color.lerp(cs.primary, absence.fg, presence)!,
@@ -250,7 +255,17 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                       color: presence <= 0
                           ? null
                           : color.withValues(alpha: color.a * presence),
-                      shape: shape(intensity, size, side),
+                      shape: RoundedRectangleBorder(
+                        side: side,
+                        // The surface gathers on one diagonal as a day fills;
+                        // its measured height, hours and bright ink stay honest.
+                        borderRadius: BorderRadiusDirectional.only(
+                          topStart: relaxed,
+                          bottomEnd: relaxed,
+                          topEnd: tucked,
+                          bottomStart: tucked,
+                        ),
+                      ),
                     ),
                     padding: const JournalInsets.symmetric(
                       horizontal: 2,
@@ -260,19 +275,12 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
                   );
                 }
 
-                final quiet =
-                    context.reduceMotion ||
-                    !TickerMode.valuesOf(context).enabled;
                 return Center(
-                  child: quiet
-                      ? paint(target, contents)
-                      : TweenAnimationBuilder<Offset>(
-                          tween: Tween<Offset>(end: target),
-                          duration: context.motion(Motion.short),
-                          curve: Motion.effects,
-                          builder: (_, data, child) => paint(data, child),
-                          child: contents,
-                        ),
+                  child: HeatCellMotion(
+                    target: target,
+                    builder: (_, data, child) => paint(data, child),
+                    child: contents,
+                  ),
                 );
               },
             ),

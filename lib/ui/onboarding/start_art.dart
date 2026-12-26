@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/foundation/journal_theme.dart';
 
 enum StartScene { welcome, features, schedule, records, group, appearance }
@@ -56,6 +57,8 @@ class _StartArtState extends State<StartArt>
   Duration _flightSpan = Duration.zero;
   Duration _flightStagger = Duration.zero;
   Curve _flightCurve = Motion.spatial;
+  double _flightSoftness = 0;
+  static final _softForm = MaterialShapeBorder(shape: MaterialShapes.circle);
 
   bool get _animate =>
       widget.active &&
@@ -85,6 +88,7 @@ class _StartArtState extends State<StartArt>
       _flightSpan = Motion.long;
       _flightStagger = Motion.stagger;
       _flightCurve = Motion.spatial;
+      _flightSoftness = MotionPolicy.levelOf(context) == 0 ? .68 : 0;
       _entry.duration = _flightSpan + _flightStagger * 8;
       _entry.forward(from: 0);
     }
@@ -135,7 +139,11 @@ class _StartArtState extends State<StartArt>
     required double size,
     int order = 0,
     bool floats = false,
-    required Widget child,
+    Widget? child,
+    ShapeBorder? form,
+    Color? fill,
+    Color? edge,
+    double edgeWidth = 0,
   }) => Positioned(
     left: center.dx - size / 2,
     top: center.dy - size / 2,
@@ -153,6 +161,24 @@ class _StartArtState extends State<StartArt>
             : ((_entry.value * duration - offset) / _flightSpan.inMicroseconds)
                   .clamp(0.0, 1.0);
         final scale = .86 + .14 * _flightCurve.transform(t);
+        // The contour unfolds from the same stroke as the orbit. Its clock
+        // belongs to the scene: reversing/reducing motion cannot leave a
+        // second spring running on an offstage illustration.
+        final softness = _flightSoftness * (1 - t) * (1 - t) * (1 + 2 * t);
+        final contour = form is MaterialShapeBorder && softness > 0
+            ? ShapeBorder.lerp(form, _softForm, softness)!
+            : form;
+        final artwork = contour == null
+            ? staticChild
+            : CustomPaint(
+                painter: _FormPaint(
+                  contour,
+                  fill: fill,
+                  edge: edge!,
+                  edgeWidth: edgeWidth,
+                ),
+                child: staticChild,
+              );
         // Орбитальные формы приходят к своему месту одновременно с
         // масштабом и больше не требуют кадров после появления экрана.
         final remaining = 1 - Motion.decelerate.transform(t);
@@ -160,7 +186,7 @@ class _StartArtState extends State<StartArt>
         final drift = floats ? direction * (-.07 * remaining) : Offset.zero;
         return Transform.translate(
           offset: drift,
-          child: Transform.scale(scale: scale, child: staticChild),
+          child: Transform.scale(scale: scale, child: artwork),
         );
       },
     ),
@@ -182,18 +208,14 @@ class _StartArtState extends State<StartArt>
     size: diameter,
     order: order,
     floats: floats,
-    child: CustomPaint(
-      painter: _FormPaint(
-        shape,
-        fill: color,
-        edge: context.cs.surface,
-        edgeWidth: border,
-      ),
-      child: Center(
-        child:
-            child ??
-            (icon == null ? null : Icon(icon, size: iconSize, color: _ink)),
-      ),
+    form: shape,
+    fill: color,
+    edge: context.cs.surface,
+    edgeWidth: border,
+    child: Center(
+      child:
+          child ??
+          (icon == null ? null : Icon(icon, size: iconSize, color: _ink)),
     ),
   );
 
@@ -205,13 +227,9 @@ class _StartArtState extends State<StartArt>
   ) => _place(
     center: at,
     size: diameter,
-    child: CustomPaint(
-      painter: _FormPaint(
-        shape,
-        edge: context.cs.primary.withValues(alpha: alpha),
-        edgeWidth: 2,
-      ),
-    ),
+    form: shape,
+    edge: context.cs.primary.withValues(alpha: alpha),
+    edgeWidth: 2,
   );
 
   Offset _orbit(double radius, double degrees) {
@@ -682,9 +700,7 @@ class _ThemeArtwork extends StatelessWidget {
       height: height,
       decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
     );
-    return AnimatedContainer(
-      duration: context.motion(Motion.shapeMorph),
-      curve: Motion.effects,
+    return ColoredBox(
       color: bg,
       child: Padding(
         padding: const JournalInsets.symmetric(horizontal: 10),
@@ -743,7 +759,21 @@ class _ThemeArtwork extends StatelessWidget {
               const SizedBox(height: 3),
             ],
             const SizedBox(height: 3),
-            Center(child: line(selected ? 22 : 9, fg, height: 4)),
+            // Fixed artwork slot; the little navigation indicator reflects
+            // the selected half without moving either page or its controls.
+            Center(
+              child: SizedBox(
+                width: 28,
+                height: 4,
+                child: MotionValue(
+                  target: selected ? 22 : 9,
+                  speed: MotionSpeed.fast,
+                  builder: (context, width, _) => Center(
+                    child: line(width.clamp(6.0, 27.0), fg, height: 4),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

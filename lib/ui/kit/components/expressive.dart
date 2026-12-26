@@ -115,42 +115,49 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                           BorderRadius.circular(100),
                           geometry.clamp(-.04, 1.04).toDouble(),
                         )!;
-                        return Container(
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            color: bg,
-                            borderRadius: shape,
-                          ),
-                          child: Material(
-                            type: MaterialType.transparency,
-                            child: InkWell(
-                              onTap: item.enabled
-                                  ? () {
-                                      if (!selected) {
-                                        Haptics.selection();
-                                        onChanged(item.value);
-                                      }
-                                    }
-                                  : null,
-                              borderRadius: shape,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: minimumHeight,
+                        return PressScale.contour(
+                          enabled: item.enabled,
+                          builder: (context, pressure, child) {
+                            final contour = contactCorners(shape, pressure);
+                            return Container(
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: contour,
+                              ),
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: InkWell(
+                                  onTap: item.enabled
+                                      ? () {
+                                          if (!selected) {
+                                            Haptics.selection();
+                                            onChanged(item.value);
+                                          }
+                                        }
+                                      : null,
+                                  borderRadius: contour,
+                                  child: child,
                                 ),
-                                child: Padding(
-                                  padding: const JournalInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 6,
+                              ),
+                            );
+                          },
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: minimumHeight,
+                            ),
+                            child: Padding(
+                              padding: const JournalInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 6,
+                              ),
+                              child: Center(
+                                child: DefaultTextStyle(
+                                  textAlign: TextAlign.center,
+                                  style: context.tt.labelLarge!.copyWith(
+                                    color: fg,
                                   ),
-                                  child: Center(
-                                    child: DefaultTextStyle(
-                                      textAlign: TextAlign.center,
-                                      style: context.tt.labelLarge!.copyWith(
-                                        color: fg,
-                                      ),
-                                      child: content,
-                                    ),
-                                  ),
+                                  child: content,
                                 ),
                               ),
                             ),
@@ -160,7 +167,6 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                     );
                   },
                 );
-                button = PressScale(enabled: item.enabled, child: button);
                 if (item.tooltip case final tooltip?) {
                   button = Tooltip(message: tooltip, child: button);
                 }

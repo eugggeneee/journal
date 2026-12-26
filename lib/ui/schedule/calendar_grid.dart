@@ -159,7 +159,10 @@ class CalendarDate extends StatelessWidget {
                     if (phase > 0 && phase < 1)
                       Positioned.fill(
                         child: ClipRRect(
-                          clipper: _DateInkClip(phase),
+                          clipper: _DateInkClip(
+                            phase,
+                            MotionPolicy.levelOf(context) == 0,
+                          ),
                           child: activeFace,
                         ),
                       ),
@@ -245,8 +248,9 @@ class _DateFeedbackState extends State<_DateFeedback> {
 
 // A seed at the centre opens into the same stadium as the settled date.
 class _DateInkClip extends CustomClipper<RRect> {
-  const _DateInkClip(this.phase);
+  const _DateInkClip(this.phase, this.expressive);
   final double phase;
+  final bool expressive;
 
   @override
   RRect getClip(Size size) {
@@ -256,11 +260,24 @@ class _DateInkClip extends CustomClipper<RRect> {
       width: size.width * stretch,
       height: size.height * phase,
     );
-    return RRect.fromRectAndRadius(rect, const Radius.circular(48));
+    // The ink opens broadside, gathers at two opposed shoulders, then
+    // relaxes into the resting stadium. The number never distorts: its
+    // foreground is revealed through exactly the same wet edge as the fill.
+    final crown = rect.shortestSide / 2;
+    final bell = 4 * phase * (1 - phase);
+    final shoulder = crown * (1 - (expressive ? .76 * bell * bell : 0));
+    return RRect.fromRectAndCorners(
+      rect,
+      topLeft: Radius.circular(shoulder),
+      bottomRight: Radius.circular(shoulder),
+      topRight: Radius.circular(crown),
+      bottomLeft: Radius.circular(crown),
+    );
   }
 
   @override
-  bool shouldReclip(_DateInkClip oldClipper) => phase != oldClipper.phase;
+  bool shouldReclip(_DateInkClip oldClipper) =>
+      phase != oldClipper.phase || expressive != oldClipper.expressive;
 }
 
 class CalendarDateDivider extends StatelessWidget {

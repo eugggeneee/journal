@@ -90,6 +90,13 @@ class _AbsencesPageState extends State<AbsencesPage>
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
+    return RecordPresence(
+      populated: store.absences.isNotEmpty,
+      child: _content(context, store),
+    );
+  }
+
+  Widget _content(BuildContext context, AppStore store) {
     final records = _projection.read(store.absences, _AbsenceRecords.new);
     final empty = records.source.isEmpty;
     final stats = records.stats;

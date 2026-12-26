@@ -724,12 +724,18 @@ class _DestinationGlyph extends StatelessWidget {
                 ],
               );
         if (arc == 0) return image;
+        // A brief lateral compression as the outlined glyph takes ink, then
+        // a soft lift. The foot stays planted; labels and hit areas never
+        // ride the bounce. The shape depends on position, not destination,
+        // so reversing a tap cannot cause a discontinuity.
+        final pressure = arc * (1 - 2 * t);
         return Transform.translate(
-          offset: Offset(0, -1.15 * arc),
+          offset: Offset(0, -1.65 * arc),
           transformHitTests: false,
           child: Transform.scale(
-            scaleX: 1 - .035 * arc,
-            scaleY: 1 + .055 * arc,
+            alignment: Alignment.bottomCenter,
+            scaleX: 1 - .047 * arc + .10 * pressure,
+            scaleY: 1 + .058 * arc - .12 * pressure,
             transformHitTests: false,
             child: image,
           ),

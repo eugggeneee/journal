@@ -75,18 +75,12 @@ class _ScheduleActionDeck extends StatelessWidget {
             children: [
               _header(context),
               if (today.isNotEmpty) ...[
-                _DeckFollow(depth: 2, child: _group(context, today)),
+                _group(context, today, depth: 2),
                 const SizedBox(height: JournalLayout.groupSeparation),
               ],
-              _DeckFollow(
-                depth: 4,
-                child: _group(context, daily, heading: 'Записи дня'),
-              ),
+              _group(context, daily, depth: 4, heading: 'Записи дня'),
               const SizedBox(height: JournalLayout.groupSeparation),
-              _DeckFollow(
-                depth: 6,
-                child: _group(context, data, heading: 'Вид и данные'),
-              ),
+              _group(context, data, depth: 6, heading: 'Вид и данные'),
             ],
           ),
         ),
@@ -152,13 +146,45 @@ class _ScheduleActionDeck extends StatelessWidget {
     );
   }
 
-  Widget _group(BuildContext context, List<int> indices, {String? heading}) =>
-      Column(
+  Widget _group(
+    BuildContext context,
+    List<int> indices, {
+    required double depth,
+    String? heading,
+  }) {
+    final rows = [
+      for (final (i, index) in indices.indexed)
+        (index, segmentRadius(i, indices.length), _action(context, index)),
+    ];
+    final fill = journalGroupRow(context.cs);
+    return _DeckFollow(
+      depth: depth,
+      builder: (context, flex, title) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (heading != null)
-            JournalGroupHeading(
+          if (title != null) title,
+          for (final (i, row) in rows.indexed) ...[
+            if (i > 0) const SizedBox(height: JournalLayout.groupGap),
+            Material(
+              key: ValueKey('schedule-action-row-${row.$1}'),
+              // Rows leave and rejoin as soft separate tablets. Their
+              // material follows the actual sheet (including drag reversal);
+              // a second Material tween would lag behind it.
+              animationDuration: Duration.zero,
+              borderRadius: flex == 0
+                  ? row.$2
+                  : BorderRadius.lerp(row.$2, BorderRadius.circular(22), flex),
+              color: fill,
+              clipBehavior: Clip.antiAlias,
+              child: row.$3,
+            ),
+          ],
+        ],
+      ),
+      child: heading == null
+          ? null
+          : JournalGroupHeading(
               child: Text(
                 heading,
                 style: context.tt.labelLarge?.copyWith(
@@ -167,35 +193,22 @@ class _ScheduleActionDeck extends StatelessWidget {
                 ),
               ),
             ),
-          for (var i = 0; i < indices.length; i++) ...[
-            if (i > 0) const SizedBox(height: JournalLayout.groupGap),
-            _action(context, indices[i], segmentRadius(i, indices.length)),
-          ],
-        ],
-      );
+    );
+  }
 
-  Widget _action(BuildContext context, int index, BorderRadius radius) {
+  Widget _action(BuildContext context, int index) {
     final (label, glyph, _, _) = options[index];
-    return Material(
-      key: ValueKey('schedule-action-row-$index'),
-      borderRadius: radius,
-      color: journalGroupRow(context.cs),
-      clipBehavior: Clip.antiAlias,
-      child: MergeSemantics(
-        child: Semantics(
-          button: true,
-          child: InkWell(
-            onTap: () => _dismiss(context, index),
-            child: JournalRow(
-              leading: ExcludeSemantics(
-                child: SettingsBadge(icon: glyph, size: 36),
-              ),
-              title: label,
-              padding: const JournalInsets.symmetric(
-                horizontal: 14,
-                vertical: 8,
-              ),
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: () => _dismiss(context, index),
+          child: JournalRow(
+            leading: ExcludeSemantics(
+              child: SettingsBadge(icon: glyph, size: 36),
             ),
+            title: label,
+            padding: const JournalInsets.symmetric(horizontal: 14, vertical: 8),
           ),
         ),
       ),
@@ -203,34 +216,36 @@ class _ScheduleActionDeck extends StatelessWidget {
   }
 }
 
-/// The sheet is one object. Connected rows follow its actual route/drag
-/// phase as three surfaces, with zero offset and zero slope at both ends.
-/// No per-row ticker, eased drag, extra transparency or delayed hit target.
+/// One listener per connected group, not a row-by-row animation cascade.
+/// Ink, focus, scroll and reading order keep their identity on every frame.
 class _DeckFollow extends StatelessWidget {
-  const _DeckFollow({required this.depth, required this.child});
+  const _DeckFollow({required this.depth, required this.builder, this.child});
   final double depth;
-  final Widget child;
+  final ValueWidgetBuilder<double> builder;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
     final animation = ModalRoute.of(context)?.animation;
-    if (animation == null ||
-        context.reduceMotion ||
-        MediaQuery.accessibleNavigationOf(context) ||
-        Motion.level != 0) {
-      return child;
+    final follow = !context.reduceMotion && MotionPolicy.levelOf(context) == 0;
+    Widget sample(BuildContext context, Widget? title) {
+      final t = follow ? animation?.value.clamp(0.0, 1.0) ?? 1.0 : 1.0;
+      final arch = 4 * t * (1 - t);
+      final flex = arch * arch;
+      return Transform.translate(
+        offset: Offset(0, depth * flex),
+        child: builder(context, flex, title),
+      );
     }
+
+    // Keep an identical wrapper tree while reduced motion toggles. A stopped
+    // animation doesn't subscribe to the route, but retains all focused rows.
     return AnimatedBuilder(
-      animation: animation,
+      animation: follow && animation != null
+          ? animation
+          : kAlwaysCompleteAnimation,
+      builder: sample,
       child: child,
-      builder: (context, group) {
-        final t = animation.value.clamp(0.0, 1.0);
-        final flex = 4 * t * (1 - t);
-        return Transform.translate(
-          offset: Offset(0, depth * flex * flex),
-          child: group,
-        );
-      },
     );
   }
 }

@@ -55,34 +55,36 @@ class PageTitle extends StatelessWidget {
       fontWeight: JournalType.heading,
       height: maxLines > 1 ? 1.1 : null,
     );
-    return Semantics(
-      header: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          maxLines > 1
-              ? Text(
-                  title,
-                  maxLines: maxLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                )
-              : _shrink(
-                  Text(title, maxLines: 1, softWrap: false, style: style),
-                ),
-          if (subtitle != null)
-            _shrink(
-              Text(
-                subtitle!,
-                maxLines: 1,
-                softWrap: false,
-                style: tt.bodyMedium?.copyWith(
-                  color: context.cs.onSurfaceVariant,
+    return NavigationTitleHandoff(
+      child: Semantics(
+        header: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            maxLines > 1
+                ? Text(
+                    title,
+                    maxLines: maxLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  )
+                : _shrink(
+                    Text(title, maxLines: 1, softWrap: false, style: style),
+                  ),
+            if (subtitle != null)
+              _shrink(
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: tt.bodyMedium?.copyWith(
+                    color: context.cs.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

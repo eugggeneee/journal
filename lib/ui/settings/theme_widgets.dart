@@ -4,6 +4,7 @@ import '../../core/app_icons.dart';
 import '../../core/haptics.dart';
 import '../../core/palette.dart';
 import '../app/scope.dart';
+import '../kit/animation/motion.dart';
 import '../kit/animation/physical_motion.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
@@ -30,19 +31,28 @@ class PaletteSwatch extends StatelessWidget {
       child: Icon(Icons.check_rounded, color: scheme.onPrimary, size: 22),
       builder: (context, amount, velocity, check) {
         final ink = amount.clamp(0.0, 1.0);
+        final side = ink == 0
+            ? BorderSide.none
+            : BorderSide(
+                color: scheme.onSurface.withValues(alpha: ink),
+                width: 2 * ink,
+              );
+        final rest = MaterialShapeBorder(
+          shape: MaterialShapes.cookie9Sided,
+          side: side,
+        );
+        // Soften the nine shoulders as the selection crosses, then restore
+        // the Journal silhouette. No rotation or resizing of the check.
+        final pulse = ink * (1 - ink);
+        final form = pulse == 0 || MotionPolicy.levelOf(context) != 0
+            ? rest
+            : ShapeBorder.lerp(
+                rest,
+                MaterialShapeBorder(shape: MaterialShapes.circle, side: side),
+                13 * pulse * pulse,
+              )!;
         return DecoratedBox(
-          decoration: ShapeDecoration(
-            color: scheme.primary,
-            shape: MaterialShapeBorder(
-              shape: MaterialShapes.cookie9Sided,
-              side: ink == 0
-                  ? BorderSide.none
-                  : BorderSide(
-                      color: scheme.onSurface.withValues(alpha: ink),
-                      width: 2 * ink,
-                    ),
-            ),
-          ),
+          decoration: ShapeDecoration(color: scheme.primary, shape: form),
           child: Center(child: _choiceMark(amount, velocity, check!)),
         );
       },

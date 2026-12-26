@@ -57,9 +57,12 @@ class GoalCard extends StatelessWidget {
     final f = goal == null
         ? Forecast.none
         : Forecast.fromBalance(balance, goal);
-    final accent = f.reached
-        ? gradeChartFill(context, 10, background: journalGroupRow(cs))
-        : cs.primary;
+    late final reachedInk = gradeChartFill(
+      context,
+      10,
+      background: journalGroupRow(cs),
+    );
+    final accent = f.reached ? reachedInk : cs.primary;
 
     // JournalGroupRow уже рисует и обрезает карточку. Внутри нужен лишь
     // доступный InkWell: отдельные плиты под флагом и карандашом не нужны.
@@ -76,28 +79,58 @@ class GoalCard extends StatelessWidget {
               Row(
                 children: [
                   ExcludeSemantics(
-                    child: MotionValue.sampled(
+                    child: MotionValue(
                       target: f.reached ? 1 : 0,
+                      bounds: (0, 1),
                       speed: MotionSpeed.fast,
-                      builder: (_, _, velocity, flag) => Transform.rotate(
-                        // Наклон флага вокруг основания, без движения строки.
-                        alignment: AlignmentDirectional.bottomStart.resolve(
-                          Directionality.of(context),
-                        ),
-                        angle:
-                            (Directionality.of(context) == TextDirection.ltr
-                                ? -1
-                                : 1) *
-                            .095 *
-                            velocity /
-                            (4 + velocity.abs()),
-                        child: flag,
-                      ),
-                      child: Icon(
-                        f.reached ? Icons.flag_rounded : Icons.flag_outlined,
-                        color: accent,
-                        size: 23,
-                      ),
+                      builder: (context, phase, _) {
+                        final rtl =
+                            Directionality.of(context) == TextDirection.rtl;
+                        final flagInk = phase == 0
+                            ? cs.primary
+                            : Color.lerp(cs.primary, reachedInk, phase)!;
+                        final lean = 4 * phase * (1 - phase);
+                        return Transform.rotate(
+                          alignment: rtl
+                              ? Alignment.bottomRight
+                              : Alignment.bottomLeft,
+                          angle: (rtl ? 1 : -1) * .10 * lean,
+                          child: SizedBox.square(
+                            dimension: 23,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (phase < 1)
+                                  ClipPath(
+                                    clipper: _FlagFold(
+                                      phase,
+                                      rtl,
+                                      filled: false,
+                                    ),
+                                    child: Icon(
+                                      Icons.flag_outlined,
+                                      color: flagInk,
+                                      size: 23,
+                                    ),
+                                  ),
+                                if (phase > 0)
+                                  ClipPath(
+                                    clipper: _FlagFold(
+                                      phase,
+                                      rtl,
+                                      filled: true,
+                                    ),
+                                    child: Icon(
+                                      Icons.flag_rounded,
+                                      color: flagInk,
+                                      size: 23,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -177,4 +210,29 @@ class GoalCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Two complementary halves of the same fold, not two translucent icons.
+/// The ink unfolds from the pole without smearing the label or the progress.
+class _FlagFold extends CustomClipper<Path> {
+  const _FlagFold(this.phase, this.rtl, {required this.filled});
+  final double phase;
+  final bool rtl, filled;
+
+  @override
+  Path getClip(Size size) {
+    final x = size.width * (rtl ? 1 - phase : phase);
+    final bow = (rtl ? -1 : 1) * size.width * .14 * 4 * phase * (1 - phase);
+    final outside = filled != rtl ? 0.0 : size.width;
+    return Path()
+      ..moveTo(outside, 0)
+      ..lineTo(x, 0)
+      ..quadraticBezierTo(x + bow, size.height * .45, x, size.height)
+      ..lineTo(outside, size.height)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(_FlagFold old) =>
+      phase != old.phase || filled != old.filled || rtl != old.rtl;
 }

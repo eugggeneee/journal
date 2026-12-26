@@ -34,8 +34,25 @@ class _WeekSwipeState extends State<WeekSwipe> {
   bool get _enabled =>
       !context.reduceMotion &&
       !MediaQuery.accessibleNavigationOf(context) &&
-      Motion.level == 0 &&
+      MotionPolicy.levelOf(context) == 0 &&
       TickerMode.valuesOf(context).enabled;
+
+  bool? _wasEnabled;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = _enabled;
+    if (_wasEnabled != null && _wasEnabled != enabled) {
+      // A held pointer has an old visual pose even when MotionValue snaps.
+      // Rebase in finger space so restoring motion cannot replay that bend.
+      // Keep total gesture distance for the eventual navigation decision.
+      _origin = -_distance;
+      _drawn = _liftVelocity = 0;
+      _follow.value = (_follow.value.$1, 0);
+    }
+    _wasEnabled = enabled;
+  }
 
   @override
   void dispose() {
@@ -121,9 +138,16 @@ class _WeekSwipeState extends State<WeekSwipe> {
                   child: agenda,
                   builder: (context, offset, child) {
                     _drawn = offset;
+                    // Only the lifted edge rounds. Direct drag, elastic
+                    // release and an interrupted re-grab share one sample.
+                    // Typography and the fixed toolbar never stretch.
                     return Transform.translate(
                       offset: Offset(offset, 0),
-                      child: child,
+                      child: SchedulePageEdge(
+                        key: const ValueKey('week-page-lift'),
+                        radius: offset.clamp(-14.0, 14.0) * 1.3,
+                        child: child!,
+                      ),
                     );
                   },
                 ),
@@ -134,4 +158,29 @@ class _WeekSwipeState extends State<WeekSwipe> {
       ),
     ),
   );
+}
+
+/// A single curved free edge, not a scale effect on all of the page's text.
+/// Positive radius lifts the physical left edge; negative lifts the right.
+class SchedulePageEdge extends StatelessWidget {
+  const SchedulePageEdge({
+    super.key,
+    required this.radius,
+    required this.child,
+  });
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final edge = Radius.circular(radius.abs());
+    return ClipRRect(
+      borderRadius: BorderRadius.horizontal(
+        left: radius > 0 ? edge : Radius.zero,
+        right: radius < 0 ? edge : Radius.zero,
+      ),
+      clipBehavior: radius == 0 ? Clip.none : Clip.antiAlias,
+      child: child,
+    );
+  }
 }

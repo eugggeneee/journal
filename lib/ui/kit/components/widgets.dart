@@ -8,6 +8,7 @@ import '../../../core/haptics.dart';
 import '../animation/motion.dart';
 import '../animation/physical_motion.dart';
 import '../animation/reveal.dart';
+import '../animation/tab_switcher.dart' show NavigationTitleHandoff;
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
 import 'expressive.dart';

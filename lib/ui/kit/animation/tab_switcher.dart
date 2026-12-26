@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show RenderTransform;
 import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
@@ -14,6 +15,124 @@ class TabWorkMode extends InheritedWidget {
 
   @override
   bool updateShouldNotify(TabWorkMode oldWidget) => active != oldWidget.active;
+}
+
+/// A title follows the *painted page*, not the last tab the user tapped.
+/// Only this small subtree samples the navigator's existing clock. There is
+/// no second spring to chase the page or replay when accessibility changes.
+class NavigationTitleHandoff extends StatelessWidget {
+  const NavigationTitleHandoff({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = context.dependOnInheritedWidgetOfExactType<_TitleTravel>();
+    final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+    return AnimatedBuilder(
+      animation: source?.clock ?? kAlwaysCompleteAnimation,
+      child: child,
+      builder: (context, title) {
+        final x = source?.distance() ?? 0;
+        // A small outward lag in the ink, not in the page bounds or toolbar
+        // controls. The quartic lens has zero slope at both ends and hands
+        // its exact painted derivative through any interrupted tab flight.
+        final r = x.abs().clamp(0.0, 1.0);
+        final bend = r * (1 - r);
+        return _TitleOffset(
+          dx: direction * x.sign * 128 * bend * bend,
+          child: title,
+        );
+      },
+    );
+  }
+}
+
+// A fitted title can already use the entire toolbar at large text sizes.
+// Clamp to its measured spare width; don't shift text behind the back button
+// or actions, and don't introduce a layout pass on every animation sample.
+class _TitleOffset extends SingleChildRenderObjectWidget {
+  const _TitleOffset({required this.dx, super.child});
+  final double dx;
+
+  @override
+  RenderTransform createRenderObject(BuildContext context) =>
+      _RenderTitleOffset(dx);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderTitleOffset renderObject,
+  ) {
+    renderObject.dx = dx;
+  }
+}
+
+class _RenderTitleOffset extends RenderTransform {
+  _RenderTitleOffset(this._dx)
+    : super(transform: Matrix4.identity(), transformHitTests: false);
+  double _dx;
+  double _room = 0;
+  double _painted = 0;
+
+  set dx(double value) {
+    _dx = value;
+    _sync();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _room = (constraints.maxWidth - size.width).clamp(0.0, 8.0);
+    _sync();
+  }
+
+  void _sync() {
+    final x = _dx.clamp(-_room, _room);
+    if (x != _painted) {
+      _painted = x;
+      transform = Matrix4.translationValues(x, 0, 0);
+    }
+  }
+}
+
+/// Provides only the native route's primary progress. Back gestures still
+/// own every pixel of the route itself and drive the title directly.
+class JournalRouteTitleTravel extends StatelessWidget {
+  const JournalRouteTitleTravel({
+    super.key,
+    required this.animation,
+    required this.child,
+  });
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      _TitleTravel(clock: animation, start: 1, route: true, child: child);
+}
+
+class _TitleTravel extends InheritedWidget {
+  const _TitleTravel({
+    required this.clock,
+    required this.start,
+    this.flight,
+    this.route = false,
+    required super.child,
+  });
+  final Animation<double> clock;
+  final double start;
+  final _TabFlight? flight;
+  final bool route;
+
+  double distance() =>
+      route ? 1 - clock.value : start - (flight?.position(clock.value) ?? 0);
+
+  @override
+  bool updateShouldNotify(_TitleTravel old) =>
+      old.clock != clock ||
+      old.start != start ||
+      old.flight != flight ||
+      old.route != route;
 }
 
 /// Горизонтальная передача кадра, как при перелистывании дней расписания.
@@ -115,6 +234,7 @@ class _TabSwitcherState extends State<TabSwitcher>
       travel,
       velocity,
       duration,
+      expressive: _flight?.expressive ?? (MotionPolicy.levelOf(context) == 0),
       min: offsets.values.reduce(math.min),
       max: offsets.values.reduce(math.max),
     );
@@ -164,7 +284,24 @@ class _TabSwitcherState extends State<TabSwitcher>
                                     ),
                                     child: child,
                                   ),
-                              child: RepaintBoundary(child: widget.children[i]),
+                              child: _TitleTravel(
+                                clock:
+                                    _flight?.expressive == true &&
+                                        _start.containsKey(i)
+                                    ? _controller
+                                    : kAlwaysCompleteAnimation,
+                                start: _flight?.expressive == true
+                                    ? _start[i] ?? 0
+                                    : 0,
+                                flight:
+                                    _flight?.expressive == true &&
+                                        _start.containsKey(i)
+                                    ? _flight
+                                    : null,
+                                child: RepaintBoundary(
+                                  child: widget.children[i],
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -187,6 +324,7 @@ class _TabFlight {
     this.target,
     this.initialVelocity,
     Duration duration, {
+    required this.expressive,
     required double min,
     required double max,
   }) : seconds = duration.inMicroseconds / Duration.microsecondsPerSecond,
@@ -197,6 +335,7 @@ class _TabFlight {
            .clamp(0.0, double.infinity)
            .toDouble();
 
+  final bool expressive;
   final double target;
   final double initialVelocity;
   final double seconds;

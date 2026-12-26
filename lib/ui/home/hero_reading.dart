@@ -215,7 +215,7 @@ class _PaperEmblem extends CustomPainter {
 }
 
 /// Same optical footprint across phases; silhouette changes, layout does not.
-class HomePhaseBadge extends StatefulWidget {
+class HomePhaseBadge extends StatelessWidget {
   const HomePhaseBadge({
     super.key,
     required this.tone,
@@ -226,16 +226,36 @@ class HomePhaseBadge extends StatefulWidget {
   final JournalShape shape;
   final Widget child;
   @override
-  State<HomePhaseBadge> createState() => _HomePhaseBadgeState();
+  Widget build(BuildContext context) =>
+      HomeMorphMark(extent: 48, fill: tone.fg, shape: shape, child: child);
 }
 
-class _HomePhaseBadgeState extends State<HomePhaseBadge> {
+/// A single material silhouette for the focal lesson badge and schedule
+/// availability. Icon, semantics and tap geometry never stretch or duplicate.
+class HomeMorphMark extends StatefulWidget {
+  const HomeMorphMark({
+    super.key,
+    required this.extent,
+    required this.fill,
+    required this.shape,
+    required this.child,
+  });
+  final double extent;
+  final Color fill;
+  final JournalShape shape;
+  final Widget child;
+
+  @override
+  State<HomeMorphMark> createState() => _HomeMorphMarkState();
+}
+
+class _HomeMorphMarkState extends State<HomeMorphMark> {
   late Map<int, JournalShape> _stops = {0: widget.shape};
   double _position = 0;
   int _target = 0;
 
   @override
-  void didUpdateWidget(HomePhaseBadge oldWidget) {
+  void didUpdateWidget(HomeMorphMark oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.shape == oldWidget.shape) return;
     final lo = _position.floor(), hi = _position.ceil();
@@ -288,12 +308,12 @@ class _HomePhaseBadgeState extends State<HomePhaseBadge> {
     builder: (_, value, child) {
       _position = value;
       return Container(
-        width: 48,
-        height: 48,
+        width: widget.extent,
+        height: widget.extent,
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           shape: _interpolate(value),
-          color: widget.tone.fg,
+          color: widget.fill,
         ),
         child: child,
       );

@@ -419,6 +419,7 @@ class _SpringRowState extends State<_SpringRow>
   List<SpringSimulation> _springs = const [];
   double _t = 0;
   bool _enabled = false;
+  bool _elastic = false;
   static final _jelly = SpringDescription.withDampingRatio(
     mass: 1,
     stiffness: 325,
@@ -491,7 +492,11 @@ class _SpringRowState extends State<_SpringRow>
       _snap();
       return;
     }
-    final spring = MotionPolicy.levelOf(context) == 1 ? _calm : _jelly;
+    final calm = MotionPolicy.levelOf(context) == 1;
+    final spring = calm ? _calm : _jelly;
+    // Keep an in-flight contour continuous if the profile changes during
+    // a reversal. Off/hidden clears the entire geometry immediately.
+    if (_springs.isEmpty) _elastic = !calm;
     final velocities = _visibleVelocity(_widths, _minimum, [
       for (var i = 0; i < _widths.length; i++)
         _springs.isEmpty ? 0.0 : _springs[i].dx(_t),
@@ -533,6 +538,11 @@ class _SpringRowState extends State<_SpringRow>
   Widget build(BuildContext context) {
     final base = widget.base;
     final widths = _readableWidths(_widths, _minimum);
+    final speeds = _elastic && _springs.isNotEmpty
+        ? _visibleVelocity(_widths, _minimum, [
+            for (final spring in _springs) spring.dx(_t),
+          ])
+        : null;
     final right = base.last.$1 + base.last.$2;
     final gap = base.length < 2 ? 0.0 : base[1].$1 - base[0].$2;
     var left = 0.0;
@@ -546,13 +556,30 @@ class _SpringRowState extends State<_SpringRow>
           width: math.max(0, width),
           top: 0,
           height: 48,
-          child: widget.children[i],
+          child: _WidthFlow(
+            // Elasticity comes from the actual presented width in dp/s,
+            // not the time since a press. A neighbour being squeezed reacts
+            // in the opposite direction. No separate animation or replay.
+            rate: speeds == null ? 0 : speeds[i] / math.max(24.0, width),
+            child: widget.children[i],
+          ),
         ),
       );
       left += width + gap;
     }
     return Stack(children: tiles);
   }
+}
+
+/// Only the segment painter depends on width flow. Its static numeral,
+/// semantic selection and 48 dp hit target stay in their real coordinates.
+class _WidthFlow extends InheritedWidget {
+  const _WidthFlow({required this.rate, required super.child});
+  final double rate;
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_WidthFlow>()!.rate;
+  @override
+  bool updateShouldNotify(_WidthFlow old) => rate != old.rate;
 }
 
 typedef _Highlight = void Function(Key key, bool down);
@@ -741,25 +768,28 @@ class _DaySegment extends StatelessWidget {
               ),
             ),
     );
-    Widget drawFrame(_Frame frame, Widget? child) => CustomPaint(
-      painter: _SegmentPainter(
-        frame: frame,
-        pause: pause,
-        first: first,
-        last: last,
-        expansion: expansion,
-        bg: bg,
-        fg: fg,
-        pauseTone: pauseTone,
-        fillTone: fillTone,
-        inset: insetPause == null
-            ? null
-            : (
-                (insetPause.start - part.start) / part.duration,
-                (insetPause.end - part.start) / part.duration,
-              ),
+    Widget drawFrame(_Frame frame, Widget? child) => Builder(
+      builder: (context) => CustomPaint(
+        painter: _SegmentPainter(
+          frame: frame,
+          widthRate: _WidthFlow.of(context),
+          pause: pause,
+          first: first,
+          last: last,
+          expansion: expansion,
+          bg: bg,
+          fg: fg,
+          pauseTone: pauseTone,
+          fillTone: fillTone,
+          inset: insetPause == null
+              ? null
+              : (
+                  (insetPause.start - part.start) / part.duration,
+                  (insetPause.end - part.start) / part.duration,
+                ),
+        ),
+        child: child,
       ),
-      child: child,
     );
     return Semantics(
       label:
@@ -855,6 +885,7 @@ class _FrameTween extends Tween<_Frame> {
 class _SegmentPainter extends CustomPainter {
   const _SegmentPainter({
     required this.frame,
+    required this.widthRate,
     required this.pause,
     required this.first,
     required this.last,
@@ -867,6 +898,7 @@ class _SegmentPainter extends CustomPainter {
   });
 
   final _Frame frame;
+  final double widthRate;
   final bool pause;
   final bool first;
   final bool last;
@@ -881,9 +913,13 @@ class _SegmentPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0) return;
     final f = frame.focus;
-    final h = pause
+    final restHeight = pause
         ? lerpDouble(13, 16, expansion)! + 5 * f
         : lerpDouble(23, 28, expansion)! + 5 * f;
+    // A soft saturation has no clipping cusp at fast reversals. Even in
+    // dense rows this leaves the content, internal break and tap area clear.
+    final strain = widthRate / math.sqrt(1 + widthRate * widthRate);
+    final h = restHeight - (pause ? 1.6 : 3.4) * strain;
     final box = Rect.fromCenter(
       center: size.center(Offset.zero),
       width: size.width,
@@ -993,6 +1029,7 @@ class _SegmentPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SegmentPainter oldDelegate) =>
       oldDelegate.frame != frame ||
+      oldDelegate.widthRate != widthRate ||
       oldDelegate.pause != pause ||
       oldDelegate.first != first ||
       oldDelegate.last != last ||
