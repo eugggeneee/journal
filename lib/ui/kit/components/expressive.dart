@@ -124,7 +124,9 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                               context,
                               i,
                             );
-                            final active = MotionPolicy.levelOf(context) == 0;
+                            final active =
+                                MotionPolicy.levelOf(context) == 0 &&
+                                !context.reduceMotion;
                             final flex = active
                                 ? 4 * amount * (1 - amount)
                                 : 0.0;
@@ -149,8 +151,8 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                                 PositionedDirectional(
                                   start: start,
                                   end: -end,
-                                  top: active ? 2 * pressure.abs() : 0,
-                                  bottom: active ? 2 * pressure.abs() : 0,
+                                  top: active ? 2 * pressure * pressure : 0,
+                                  bottom: active ? 2 * pressure * pressure : 0,
                                   child: IgnorePointer(
                                     child: Container(
                                       decoration: BoxDecoration(

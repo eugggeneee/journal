@@ -37,6 +37,11 @@ class ConnectedBand extends StatefulWidget {
         ),
       );
 
+  static bool respondsToTouch(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Edges>() != null &&
+      MotionPolicy.levelOf(context) == 0 &&
+      !context.reduceMotion;
+
   static Widget paintCell(
     BuildContext context,
     int index,

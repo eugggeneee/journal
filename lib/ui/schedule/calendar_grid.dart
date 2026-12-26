@@ -273,8 +273,8 @@ class _DateInkClip extends CustomClipper<RRect> {
         shoulder + (crown - shoulder) * phase,
       ),
       bottomRight: Radius.elliptical(
-        shoulder + (crown - shoulder) * (1 - phase),
         shoulder,
+        shoulder + (crown - shoulder) * (1 - phase),
       ),
       topRight: Radius.circular(crown),
       bottomLeft: Radius.circular(crown),

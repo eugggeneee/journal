@@ -505,6 +505,13 @@ class GroupTile extends StatelessWidget {
         contactCorners(rest, pressure),
         InkWell(
           onTap: onTap,
+          // A rectangular splash would lag behind the yielding seam.
+          splashFactory: ConnectedBand.respondsToTouch(context)
+              ? NoSplash.splashFactory
+              : null,
+          highlightColor: ConnectedBand.respondsToTouch(context)
+              ? const Color(0x00000000)
+              : null,
           borderRadius: contactCorners(rest, pressure),
           child: content,
         ),

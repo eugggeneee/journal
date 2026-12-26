@@ -1,10 +1,99 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/ui/kit/animation/connected_band.dart';
 import 'package:journal/ui/kit/animation/contact_drive.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
+import 'package:journal/ui/kit/components/widgets.dart';
+import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  for (final direction in TextDirection.values) {
+    testWidgets('Три действия главной, обе границы и отмена · $direction', (
+      t,
+    ) async {
+      final taps = <int>[];
+      await t.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.themeFor('default', Brightness.light),
+          home: Directionality(
+            textDirection: direction,
+            child: Center(
+              child: SizedBox(
+                width: 350,
+                child: ConnectedBand.actions(
+                  count: 3,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < 3; i++) ...[
+                        if (i != 0) const SizedBox(width: 4),
+                        Expanded(
+                          child: GroupTile(
+                            index: i,
+                            count: 3,
+                            color: Colors.red,
+                            onTap: () => taps.add(i),
+                            child: Center(child: Text('$i')),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Finder cell(int i) => find.byType(GroupTile).at(i);
+      List<Rect> surfaces() => [
+        for (var i = 0; i < 3; i++)
+          t.getRect(
+            find
+                .descendant(of: cell(i), matching: find.byType(DecoratedBox))
+                .first,
+          ),
+      ]..sort((a, b) => a.left.compareTo(b.left));
+      List<Rect> layout() => [
+        for (var i = 0; i < 3; i++) ...[
+          t.getRect(cell(i)),
+          t.getRect(find.text('$i')),
+        ],
+      ];
+      final rest = surfaces(), labels = layout();
+      void check() {
+        final s = surfaces();
+        expect(s.first.left, rest.first.left);
+        expect(s.last.right, rest.last.right);
+        for (final i in [0, 1]) {
+          expect(s[i + 1].left - s[i].right, closeTo(4, .001));
+        }
+        expect(layout(), labels);
+      }
+
+      final finger = await t.startGesture(t.getCenter(cell(1)));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 112));
+      check();
+      final held = surfaces();
+      expect(held[1].width - rest[1].width, greaterThan(17));
+      expect(held.first.width, closeTo(held.last.width, .001));
+      await finger.cancel();
+      await t.pump();
+      expect(surfaces(), held);
+      await t.tap(cell(2));
+      await t.pump();
+      for (var i = 0; i < 42; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+        check();
+      }
+      expect(surfaces(), rest);
+      expect(taps, [2]);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+  }
+
   for (final hz in [60, 120]) {
     final step = Duration(microseconds: (1000000 / hz).round());
     testWidgets('Импульс между кадрами и повторный захват · $hz Гц', (t) async {

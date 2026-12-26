@@ -76,16 +76,30 @@ class AppTheme {
 
   /// Форма кнопки Material 3 Expressive: в покое капсула, при нажатии — мягкий прямоугольник.
   /// Material сам плавно перетекает между двумя формами.
-  static final WidgetStateProperty<OutlinedBorder> _morph =
-      WidgetStateProperty.resolveWith<OutlinedBorder>(
-        (states) => states.contains(WidgetState.pressed)
-            ? RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(
-                  JournalLayout.pressedRadius,
-                ),
-              )
-            : const StadiumBorder(),
-      );
+  static WidgetStateProperty<OutlinedBorder> _pressure(
+    BorderRadiusGeometry corners,
+  ) => WidgetStateProperty.resolveWith<OutlinedBorder>(
+    (states) => states.contains(WidgetState.pressed)
+        ? RoundedRectangleBorder(borderRadius: corners)
+        : const StadiumBorder(),
+  );
+
+  // One Material ink/focus host. The diagonal compression has direction on a
+  // broad action; a small icon needs a rounder, symmetric contact patch.
+  static final _morph = _pressure(
+    BorderRadius.circular(JournalLayout.pressedRadius),
+  );
+  static final _primary = _pressure(
+    const BorderRadiusDirectional.only(
+      topStart: Radius.elliptical(8, 12),
+      bottomEnd: Radius.elliptical(8, 12),
+      topEnd: Radius.circular(20),
+      bottomStart: Radius.circular(20),
+    ),
+  );
+  static final _icon = _pressure(
+    const BorderRadius.all(Radius.elliptical(9, 12)),
+  );
 
   static Duration _buttonDuration(int level) => switch (level) {
     >= 2 => Duration.zero,
@@ -269,7 +283,7 @@ class AppTheme {
           minimumSize: const Size(64, 56),
           padding: const JournalInsets.symmetric(horizontal: 24),
           textStyle: type.titleMedium,
-        ).copyWith(shape: _morph, animationDuration: buttonDuration),
+        ).copyWith(shape: _primary, animationDuration: buttonDuration),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
@@ -287,7 +301,7 @@ class AppTheme {
         ).copyWith(shape: _morph, animationDuration: buttonDuration),
       ),
       iconButtonTheme: IconButtonThemeData(
-        style: ButtonStyle(shape: _morph, animationDuration: buttonDuration),
+        style: ButtonStyle(shape: _icon, animationDuration: buttonDuration),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: s.primaryContainer,
