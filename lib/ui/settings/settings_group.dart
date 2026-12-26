@@ -48,31 +48,42 @@ class SettingsGroup extends StatelessWidget {
         final t = clock.value;
         final arc = 4 * t * (1 - t);
         final flex = arc * arc;
-        final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
-        return JointTension(pull: flex, child: Transform.translate(
-          offset: Offset(direction * 11 * flex, 0), child: group,
-        ));
+        final direction = Directionality.of(context) == TextDirection.ltr
+            ? 1
+            : -1;
+        return JointTension(
+          pull: flex,
+          child: Transform.translate(
+            offset: Offset(direction * 11 * flex, 0),
+            child: group,
+          ),
+        );
       },
       child: JournalGroup(
-    margin: const JournalInsets.only(bottom: JournalLayout.groupSeparation),
-    header: SectionHeader(title, top: 0, trailing: trailing),
-    footer: footer,
-    children: [
-      for (final (i, child) in children.indexed)
-        if (_onPage(child))
-          JournalGroupContent(
-            key: child.key is LocalKey ? ValueKey<Key>(child.key!) : null,
-            child: Padding(
-              padding: JournalInsets.only(
-                top: i > 0 && !_onPage(children[i - 1]) ? JournalLayout.groupGap : 0,
-                bottom: i < children.length - 1 ? JournalLayout.groupGap : 0,
-              ),
-              child: child,
-            ),
-          )
-        else
-          child,
-    ],
-  ));
+        margin: const JournalInsets.only(bottom: JournalLayout.groupSeparation),
+        header: SectionHeader(title, top: 0, trailing: trailing),
+        footer: footer,
+        children: [
+          for (final (i, child) in children.indexed)
+            if (_onPage(child))
+              JournalGroupContent(
+                key: child.key is LocalKey ? ValueKey<Key>(child.key!) : null,
+                child: Padding(
+                  padding: JournalInsets.only(
+                    top: i > 0 && !_onPage(children[i - 1])
+                        ? JournalLayout.groupGap
+                        : 0,
+                    bottom: i < children.length - 1
+                        ? JournalLayout.groupGap
+                        : 0,
+                  ),
+                  child: child,
+                ),
+              )
+            else
+              child,
+        ],
+      ),
+    );
   }
 }

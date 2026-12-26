@@ -506,6 +506,14 @@ void main() {
           size: const Size(320, 740),
           textScale: 2,
         );
+        // Sunday without a publication is a separate rest-day hero.
+        // Exercise the unconfirmed weekday card on every day of the week.
+        if (status == DayStatus.notPublished) {
+          final home =
+              tester.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+          home.onVisibleClock(DateTime.utc(2026, 12, 22, 8), resumed: true);
+          await tester.pumpAndSettle();
+        }
         final statusCard = find.byKey(const ValueKey('home-today-status'));
         final fold = find.byKey(const ValueKey('home-status-fold'));
         final expanded = tester.getSize(statusCard).height;

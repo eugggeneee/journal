@@ -314,8 +314,11 @@ class RecordModeSlivers extends StatelessWidget {
           : -1;
       final load = velocity / (7 + velocity.abs());
       final flex = MotionPolicy.levelOf(context) == 0 ? 1.32 * load : 0.0;
-      final dx = direction * (4 * load + 5.5 * flex);
-      return JointTension(pull: flex, child: _RecordModeOffset(dx: dx, child: body!));
+      final dx = direction * 4 * load;
+      return JointTension(
+        pull: flex,
+        child: _RecordModeOffset(dx: dx, child: body!),
+      );
     },
   );
 }

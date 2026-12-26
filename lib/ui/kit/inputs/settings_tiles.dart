@@ -74,24 +74,26 @@ class SettingsSwitch extends StatelessWidget {
       return Transform.scale(
         scaleX: 1 + .095 * neck,
         scaleY: 1 - .16 * neck,
-        transformHitTests: false, child: child,
+        transformHitTests: false,
+        child: child,
       );
     },
     child: Switch(
-    value: value,
-    onChanged: switch (onChanged) {
-      final callback? => (v) {
-        Haptics.selection();
-        callback(v);
+      value: value,
+      onChanged: switch (onChanged) {
+        final callback? => (v) {
+          Haptics.selection();
+          callback(v);
+        },
+        null => null,
       },
-      null => null,
-    },
-    thumbIcon: WidgetStateProperty.resolveWith<Icon?>(
-      (states) => states.contains(WidgetState.selected)
-          ? const Icon(Icons.check_rounded)
-          : null,
+      thumbIcon: WidgetStateProperty.resolveWith<Icon?>(
+        (states) => states.contains(WidgetState.selected)
+            ? const Icon(Icons.check_rounded)
+            : null,
+      ),
     ),
-  ));
+  );
 }
 
 /// Строка настроек с нейтральной выразительной подложкой значка.
@@ -214,11 +216,21 @@ class SettingsHeroArtwork extends StatelessWidget {
       builder: (context, content) {
         final t = route.value;
         final bend = 4 * t * (1 - t);
-        final flex = MotionPolicy.levelOf(context) == 0 && !context.reduceMotion ? bend * bend : 0.0;
+        final flex = MotionPolicy.levelOf(context) == 0 && !context.reduceMotion
+            ? bend * bend
+            : 0.0;
         // Обе розетки следуют системному жесту, включая отмену.
         return ClipRRect(
-          borderRadius: BorderRadius.lerp(radius,
-            const BorderRadius.only(topLeft: Radius.circular(14), topRight: Radius.circular(48), bottomLeft: Radius.circular(52), bottomRight: Radius.circular(12)), flex)!,
+          borderRadius: BorderRadius.lerp(
+            radius,
+            const BorderRadius.only(
+              topLeft: Radius.circular(14),
+              topRight: Radius.circular(48),
+              bottomLeft: Radius.circular(52),
+              bottomRight: Radius.circular(12),
+            ),
+            flex,
+          )!,
           child: Stack(
             children: [
               Positioned(

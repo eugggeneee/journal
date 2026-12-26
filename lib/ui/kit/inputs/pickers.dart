@@ -28,36 +28,42 @@ class ChoiceTag extends StatelessWidget {
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => ChoiceChip(
-    label: Text(label),
-    labelStyle: context.tt.labelMedium?.copyWith(
-      color: selected
-          ? context.cs.onPrimaryContainer
-          : context.cs.onSurfaceVariant,
+  Widget build(BuildContext context) => PressScale.contour(
+    builder: (context, pressure, child) => ChoiceChip(
+      label: child!,
+      labelStyle: context.tt.labelMedium?.copyWith(
+        color: selected
+            ? context.cs.onPrimaryContainer
+            : context.cs.onSurfaceVariant,
+      ),
+      avatar: icon == null
+          ? null
+          : Icon(
+              icon,
+              size: 16,
+              color: selected
+                  ? context.cs.onPrimaryContainer
+                  : context.cs.onSurfaceVariant,
+            ),
+      selected: selected,
+      showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      selectedColor: context.cs.primaryContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: contactCorners(
+          BorderRadius.circular(JournalLayout.shapeXs),
+          pressure,
+        ),
+      ),
+      side: BorderSide(
+        color: selected ? const Color(0x00000000) : context.cs.outlineVariant,
+      ),
+      onSelected: (_) {
+        Haptics.selection();
+        onTap();
+      },
     ),
-    avatar: icon == null
-        ? null
-        : Icon(
-            icon,
-            size: 16,
-            color: selected
-                ? context.cs.onPrimaryContainer
-                : context.cs.onSurfaceVariant,
-          ),
-    selected: selected,
-    showCheckmark: false,
-    materialTapTargetSize: MaterialTapTargetSize.padded,
-    selectedColor: context.cs.primaryContainer,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(JournalLayout.shapeXs),
-    ),
-    side: BorderSide(
-      color: selected ? const Color(0x00000000) : context.cs.outlineVariant,
-    ),
-    onSelected: (_) {
-      Haptics.selection();
-      onTap();
-    },
+    child: Text(label),
   );
 }
 
@@ -291,16 +297,20 @@ class FilterButton extends StatelessWidget {
     final clearable = active && onClear != null;
     return PressScale.contour(
       builder: (context, pressure, child) => Material(
-      animationDuration: Duration.zero,
-      color: active ? cs.primaryContainer : const Color(0x00000000),
-      shape: RoundedRectangleBorder(
-        borderRadius: contactCorners(BorderRadius.circular(JournalLayout.shapeXs),pressure),
-        side: BorderSide(
-          color: active ? const Color(0x00000000) : cs.outlineVariant,
+        animationDuration: Duration.zero,
+        color: active ? cs.primaryContainer : const Color(0x00000000),
+        shape: RoundedRectangleBorder(
+          borderRadius: contactCorners(
+            BorderRadius.circular(JournalLayout.shapeXs),
+            pressure,
+          ),
+          side: BorderSide(
+            color: active ? const Color(0x00000000) : cs.outlineVariant,
+          ),
         ),
+        clipBehavior: Clip.antiAlias,
+        child: child,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: child),
       child: InkWell(
         onTap: () {
           Haptics.selection();
@@ -310,7 +320,9 @@ class FilterButton extends StatelessWidget {
         child: MotionSize(
           duration: context.motion(Motion.short),
           curve: Motion.standard,
-          alignment: AlignmentDirectional.centerStart.resolve(Directionality.of(context)),
+          alignment: AlignmentDirectional.centerStart.resolve(
+            Directionality.of(context),
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               minHeight: JournalLayout.touchTarget,
@@ -528,7 +540,7 @@ class ChoiceSquare extends StatelessWidget {
                   : onColorFor(fill);
               return PressScale.contour(
                 builder: (context, pressure, child) {
-                  final shape = t < .32
+                  final contour = t < .32
                       ? RoundedRectangleBorder(
                           borderRadius: contactCorners(
                             BorderRadius.circular(
@@ -545,6 +557,12 @@ class ChoiceSquare extends StatelessWidget {
                           ease((t - .32) / .68) *
                               (1 - .55 * pressure.clamp(0.0, 1.0)),
                         )!;
+                  // The stamp presses into the page and flares sideways.
+                  // Selection and the finger exchange weight, never two
+                  // transforms on top of the number.
+                  final transfer = 4 * t * (1 - t);
+                  final load = pressure + .68 * transfer * (1 - pressure);
+                  final shape = load == 0 ? contour : _Stamp(contour, load);
                   return Material(
                     animationDuration: Duration.zero,
                     color: fill,
@@ -599,6 +617,49 @@ class ChoiceSquare extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Only transform ink. Even the widest key stays within half of the 8 dp
+/// gutter. The text, focus node and coordinate system of the tap stay put.
+class _Stamp extends ShapeBorder {
+  const _Stamp(this.outline, this.load);
+  final ShapeBorder outline;
+  final double load;
+
+  @override
+  EdgeInsetsGeometry get dimensions => outline.dimensions;
+
+  @override
+  ShapeBorder scale(double t) => _Stamp(outline.scale(t), load);
+
+  Path _press(Path path, Rect rect, TextDirection? direction) {
+    final t = load.clamp(-.25, 1.15);
+    final matrix = Matrix4.identity()
+      ..setEntry(0, 0, 1 + .055 * t)
+      ..setEntry(1, 1, 1 - .185 * t)
+      ..setEntry(0, 1, (direction == TextDirection.rtl ? -.04 : .04) * t);
+    return path
+        .shift(-rect.center)
+        .transform(matrix.storage)
+        .shift(rect.center + Offset(0, 1.75 * t));
+  }
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => _press(
+    outline.getOuterPath(rect, textDirection: textDirection),
+    rect,
+    textDirection,
+  );
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => _press(
+    outline.getInnerPath(rect, textDirection: textDirection),
+    rect,
+    textDirection,
+  );
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
 }
 
 /// Клавиатура 1–10: отдельный тон для каждого числа, выбор отмечен формой.
@@ -758,7 +819,8 @@ class ExcuseTile extends StatelessWidget {
     final subWidth = longestWord(sub, bodyStyle);
     painter.dispose();
     final available = (layoutWidth ?? double.infinity) - 24;
-    final inlineWidth = available - 50 - (selected ? 28 : 0);
+    // Reserve the mark before selection so neither line wraps on tap.
+    final inlineWidth = available - 50 - 28;
     final inline =
         compact && inlineWidth >= titleWidth && inlineWidth >= subWidth;
     final labelWidth = inline ? inlineWidth : available;
@@ -789,7 +851,8 @@ class ExcuseTile extends StatelessWidget {
               reasonIcon,
               const SizedBox(width: 10),
               Expanded(child: labels),
-              if (selected) ...[const SizedBox(width: 6), mark],
+              const SizedBox(width: 6),
+              mark,
             ],
           )
         : Column(
@@ -811,13 +874,18 @@ class ExcuseTile extends StatelessWidget {
       child: AnimatedOpacity(
         opacity: enabled ? 1 : 0.4,
         duration: context.motion(Motion.short),
-        child: Material(
-          animationDuration: context.motion(Motion.short),
-          color: tone.bg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(JournalLayout.cardRadius),
+        child: PressScale.contour(
+          enabled: enabled,
+          builder: (context, pressure, child) => Material(
+            animationDuration: Duration.zero,
+            color: tone.bg,
+            borderRadius: contactCorners(
+              BorderRadius.circular(JournalLayout.cardRadius),
+              pressure,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: child,
           ),
-          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: enabled
                 ? () {

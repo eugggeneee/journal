@@ -125,14 +125,24 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                               i,
                             );
                             final active = MotionPolicy.levelOf(context) == 0;
-                            final flex = active ? 4 * amount * (1 - amount) : 0.0;
-                            final contour = contactCorners(BorderRadius.lerp(shape,
-                              BorderRadiusDirectional.only(
-                                topStart: Radius.circular(6 + 14 * geometry),
-                                topEnd: Radius.circular(20 - 14 * geometry),
-                                bottomStart: Radius.circular(20 - 14 * geometry),
-                                bottomEnd: Radius.circular(6 + 14 * geometry),
-                              ).resolve(Directionality.of(context)), flex * flex)!, pressure);
+                            final flex = active
+                                ? 4 * amount * (1 - amount)
+                                : 0.0;
+                            final contour = contactCorners(
+                              BorderRadius.lerp(
+                                shape,
+                                BorderRadiusDirectional.only(
+                                  topStart: Radius.circular(6 + 14 * geometry),
+                                  topEnd: Radius.circular(20 - 14 * geometry),
+                                  bottomStart: Radius.circular(
+                                    20 - 14 * geometry,
+                                  ),
+                                  bottomEnd: Radius.circular(6 + 14 * geometry),
+                                ).resolve(Directionality.of(context)),
+                                flex * flex,
+                              )!,
+                              pressure,
+                            );
                             return Stack(
                               clipBehavior: Clip.none,
                               children: [
@@ -153,8 +163,12 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                                 Material(
                                   type: MaterialType.transparency,
                                   child: InkWell(
-                                    splashFactory: active ? NoSplash.splashFactory : null,
-                                    highlightColor: active ? const Color(0x00000000) : null,
+                                    splashFactory: active
+                                        ? NoSplash.splashFactory
+                                        : null,
+                                    highlightColor: active
+                                        ? const Color(0x00000000)
+                                        : null,
                                     onTap: item.enabled
                                         ? () {
                                             if (!selected) {

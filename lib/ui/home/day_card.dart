@@ -200,12 +200,11 @@ class DayCard extends StatelessWidget {
     final textContent = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        _LessonHeading(
           title,
           maxLines: focus == null ? 3 : 1,
-          overflow: TextOverflow.ellipsis,
           style: stackedSummary
-              ? tt.titleLarge?.copyWith(
+              ? tt.titleLarge!.copyWith(
                   color: fg,
                   height: 1.1,
                   fontWeight: JournalType.heading,
@@ -931,47 +930,112 @@ class _LessonActions extends StatelessWidget {
         ),
       ),
     ];
-    return ConnectedBand.actions(count: actions.length, child: IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i != 0) const SizedBox(width: JournalLayout.groupGap),
-            Expanded(
-              child: GroupTile(
-                index: i,
-                count: actions.length,
-                color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
-                onTap: actions[i].$3,
-                child: Padding(
-                  padding: const JournalInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 12,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        actions[i].$1,
-                        color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
-                        size: 22,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        actions[i].$2,
-                        textAlign: TextAlign.center,
-                        style: context.tt.labelMedium?.copyWith(
+    return ConnectedBand.actions(
+      count: actions.length,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < actions.length; i++) ...[
+              if (i != 0) const SizedBox(width: JournalLayout.groupGap),
+              Expanded(
+                child: GroupTile(
+                  index: i,
+                  count: actions.length,
+                  color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
+                  onTap: actions[i].$3,
+                  child: Padding(
+                    padding: const JournalInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          actions[i].$1,
                           color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
+                          size: 22,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          actions[i].$2,
+                          textAlign: TextAlign.center,
+                          style: context.tt.labelMedium?.copyWith(
+                            color: i == 0
+                                ? cs.onPrimaryContainer
+                                : cs.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
-    ));
+    );
+  }
+}
+
+class _LessonHeading extends StatelessWidget {
+  const _LessonHeading(
+    this.title, {
+    required this.style,
+    required this.maxLines,
+  });
+  final String title;
+  final TextStyle style;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget label(TextStyle face) => Text(
+      title,
+      style: face,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (maxLines != 1) return label(style);
+    // Roboto Flex can recover a few missing letters without reducing type
+    // size, overriding the system scaler or borrowing a second line.
+    return LayoutBuilder(
+      builder: (context, box) {
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 1,
+        );
+        try {
+          final separator = title.indexOf(' / ');
+          final requiredText = separator < 0
+              ? title
+              : '${title.substring(0, separator)}…';
+          bool fits(TextStyle face) {
+            painter
+              ..text = TextSpan(
+                text: requiredText,
+                style: DefaultTextStyle.of(context).style.merge(face),
+              )
+              ..layout(maxWidth: box.maxWidth);
+            return !painter.didExceedMaxLines;
+          }
+
+          if (!fits(style)) {
+            final compact = style.copyWith(
+              fontVariations: const [FontVariation('wdth', 68)],
+              letterSpacing: -.4,
+            );
+            if (fits(compact)) return label(compact);
+          }
+          return label(style);
+        } finally {
+          painter.dispose();
+        }
+      },
+    );
   }
 }

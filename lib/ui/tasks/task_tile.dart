@@ -138,7 +138,7 @@ class TaskCheck extends StatelessWidget {
                   children: [
                     Transform.scale(
                       key: ValueKey('task-stamp-${task.id}'),
-                      scaleX: 1 + .14 * swell,
+                      scaleX: 1 + .055 * swell,
                       scaleY: 1 - .16 * swell,
                       child: DecoratedBox(
                         decoration: BoxDecoration(

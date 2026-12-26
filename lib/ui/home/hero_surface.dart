@@ -59,7 +59,10 @@ class _HeroSurfaceState extends State<HeroSurface> {
     final roll = 16 * strain * (1 - open);
     final radius = BorderRadius.only(
       bottomLeft: Radius.elliptical(corner - 18 * strain, corner - 7 * strain),
-      bottomRight: Radius.elliptical(corner + roll + 6 * strain, corner + roll - 4 * strain),
+      bottomRight: Radius.elliptical(
+        corner + roll + 6 * strain,
+        corner + roll - 4 * strain,
+      ),
     );
     final highContrast = MediaQuery.highContrastOf(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -74,83 +77,86 @@ class _HeroSurfaceState extends State<HeroSurface> {
               clipBehavior: strain == 0 ? Clip.none : Clip.antiAlias,
               clipper: _FoldSeam(open, strain),
               child: ColoredBox(
-              color: widget.tone.bg,
-              child: Stack(
-                children: [
-                  if (!highContrast)
-                    Positioned(
-                      right: -66 + 34 * strain,
-                      top: between(12, 84) - 25 * strain,
-                      child: IgnorePointer(
-                        child: RepaintBoundary(
-                          child: MotionPart(
-                            role: MotionRole.ornament,
-                            reverse: true,
-                            child: _HeroEcho(
-                              size: between(228, 328),
-                              strain: strain * (1.45 + .85 * open),
-                              color: widget.tone.fg.withValues(alpha: .115),
+                color: widget.tone.bg,
+                child: Stack(
+                  children: [
+                    if (!highContrast)
+                      Positioned(
+                        right: -66 + 34 * strain,
+                        top: between(12, 84) - 25 * strain,
+                        child: IgnorePointer(
+                          child: RepaintBoundary(
+                            child: MotionPart(
+                              role: MotionRole.ornament,
+                              reverse: true,
+                              child: _HeroEcho(
+                                size: between(228, 328),
+                                strain: strain * (1.45 + .85 * open),
+                                color: widget.tone.fg.withValues(alpha: .115),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  if (open > 0 && !highContrast)
-                    Positioned(
-                      left: -152 + 63 * strain,
-                      bottom: -156 + 48 * strain,
-                      child: IgnorePointer(
-                        child: MotionPart(
-                          stage: 3,
-                          role: MotionRole.ornament,
-                          child: _HeroEcho(
-                            size: 320,
-                            strain: strain * (2.1 - open),
-                            color: widget.tone.fg.withValues(alpha: open * .07),
+                    if (open > 0 && !highContrast)
+                      Positioned(
+                        left: -152 + 63 * strain,
+                        bottom: -156 + 48 * strain,
+                        child: IgnorePointer(
+                          child: MotionPart(
+                            stage: 3,
+                            role: MotionRole.ornament,
+                            child: _HeroEcho(
+                              size: 320,
+                              strain: strain * (2.1 - open),
+                              color: widget.tone.fg.withValues(
+                                alpha: open * .07,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  Padding(
-                    padding: JournalInsets.fromLTRB(
-                      JournalLayout.inset,
-                      MediaQuery.paddingOf(context).top + 4,
-                      JournalLayout.inset,
-                      widget.tight
-                          ? 8
-                          : between(widget.lessonLayout ? 12 : 8, 16),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (widget.header != null) ...[
-                          MotionPart(child: widget.header!),
-                          SizedBox(
-                            height: !widget.lessonLayout
-                                ? JournalLayout.space2
-                                : widget.tight
-                                ? JournalLayout.space3
-                                : JournalLayout.space4,
-                          ),
-                        ],
-                        MotionPart(
-                          stage: 1,
-                          role: MotionRole.title,
-                          child: widget.child,
-                        ),
-                        if (widget.footer != null)
+                    Padding(
+                      padding: JournalInsets.fromLTRB(
+                        JournalLayout.inset,
+                        MediaQuery.paddingOf(context).top + 4,
+                        JournalLayout.inset,
+                        widget.tight
+                            ? 8
+                            : between(widget.lessonLayout ? 12 : 8, 16),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.header != null) ...[
+                            MotionPart(child: widget.header!),
+                            SizedBox(
+                              height: !widget.lessonLayout
+                                  ? JournalLayout.space2
+                                  : widget.tight
+                                  ? JournalLayout.space3
+                                  : JournalLayout.space4,
+                            ),
+                          ],
                           MotionPart(
-                            stage: 3,
-                            role: MotionRole.row,
-                            child: widget.footer!,
+                            stage: 1,
+                            role: MotionRole.title,
+                            child: widget.child,
                           ),
-                      ],
+                          if (widget.footer != null)
+                            MotionPart(
+                              stage: 3,
+                              role: MotionRole.row,
+                              child: widget.footer!,
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            )),
+            ),
           ),
         ),
       ),
@@ -169,15 +175,24 @@ class _FoldSeam extends CustomClipper<Path> {
     final pull = 10 * flex;
     final joint = w * (.28 + .44 * open);
     return Path()
-      ..moveTo(0, 0)..lineTo(w, 0)
-      ..cubicTo(w, h*.35, w - pull * 1.8, h*.58, w, h)
-      ..lineTo(w*.84, h)
-      ..cubicTo(joint + .08*w, h, joint + .12*w, h-pull*.66, joint, h-pull*.66)
-      ..cubicTo(joint-.12*w,h-pull*.66,joint-.08*w,h,.16*w,h)
-      ..lineTo(0,h)
-      ..cubicTo(0,h*.66,pull,h*.6,0,0)
+      ..moveTo(0, 0)
+      ..lineTo(w, 0)
+      ..cubicTo(w, h * .35, w - pull * 1.8, h * .58, w, h)
+      ..lineTo(w * .84, h)
+      ..cubicTo(
+        joint + .08 * w,
+        h,
+        joint + .12 * w,
+        h - pull * .66,
+        joint,
+        h - pull * .66,
+      )
+      ..cubicTo(joint - .12 * w, h - pull * .66, joint - .08 * w, h, .16 * w, h)
+      ..lineTo(0, h)
+      ..cubicTo(0, h * .66, pull, h * .6, 0, 0)
       ..close();
   }
+
   @override
   bool shouldReclip(_FoldSeam old) => open != old.open || flex != old.flex;
 }
@@ -196,16 +211,17 @@ class _HeroEcho extends StatelessWidget {
         ..rotateZ(strain * .37)
         ..scaleByDouble(1 + .10 * strain, 1 - .075 * strain, 1, 1),
       child: DecoratedBox(
-      decoration: ShapeDecoration(
-        gradient: JournalDepth.ornament(color),
-        shape: strain == 0
-            ? expressiveShape(JournalShape.softCookie)
-            : ShapeBorder.lerp(
-                expressiveShape(JournalShape.softCookie),
-                expressiveShape(JournalShape.flower),
-                .43 * strain,
-              )!,
+        decoration: ShapeDecoration(
+          gradient: JournalDepth.ornament(color),
+          shape: strain == 0
+              ? expressiveShape(JournalShape.softCookie)
+              : ShapeBorder.lerp(
+                  expressiveShape(JournalShape.softCookie),
+                  expressiveShape(JournalShape.flower),
+                  .43 * strain,
+                )!,
+        ),
       ),
-    )),
+    ),
   );
 }

@@ -436,32 +436,51 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                         child: MediaQuery.withClampedTextScaling(
                           maxScaleFactor: _navLabelScaleCeiling(context),
                           child: NavigationInk(
-                            index: _tab, count: _items.length, enabled: !reduced,
+                            index: _tab,
+                            count: _items.length,
+                            enabled: !reduced,
                             bar: (start, end, moving) => NavigationBar(
-                            indicatorColor: moving ? const Color(0x00000000) : null,
-                            key: ValueKey(reduced),
-                            backgroundColor: const Color(0x00000000),
-                            surfaceTintColor: const Color(0x00000000),
-                            animationDuration: reduced
-                                ? Duration.zero
-                                : Motion.medium,
-                            selectedIndex: _tab,
-                            onDestinationSelected: _select,
-                            destinations: [
-                              for (var i = 0; i < _items.length; i++)
-                                NavigationDestination(
-                                  icon: KeyedSubtree(
-                                    key: i == 0 ? start : i == _items.length - 1 ? end : null,
-                                    child: _DestinationGlyph(
-                                    selected: i == _tab,
-                                    idle: _items[i].$1,
-                                    active: _items[i].$2,
-                                    quiet: reduced,
-                                  )),
-                                  label: _items[i].$3,
-                                ),
-                            ],
-                          )),
+                              overlayColor:
+                                  reduced || MotionPolicy.levelOf(context) != 0
+                                  ? null
+                                  : WidgetStateProperty.resolveWith(
+                                      (states) =>
+                                          states.contains(WidgetState.pressed)
+                                          ? const Color(0x00000000)
+                                          : null,
+                                    ),
+                              indicatorColor: moving
+                                  ? const Color(0x00000000)
+                                  : null,
+                              key: ValueKey(reduced),
+                              backgroundColor: const Color(0x00000000),
+                              surfaceTintColor: const Color(0x00000000),
+                              animationDuration: reduced
+                                  ? Duration.zero
+                                  : Motion.medium,
+                              selectedIndex: _tab,
+                              onDestinationSelected: _select,
+                              destinations: [
+                                for (var i = 0; i < _items.length; i++)
+                                  NavigationDestination(
+                                    icon: KeyedSubtree(
+                                      key: i == 0
+                                          ? start
+                                          : i == _items.length - 1
+                                          ? end
+                                          : null,
+                                      child: _DestinationGlyph(
+                                        selected: i == _tab,
+                                        idle: _items[i].$1,
+                                        active: _items[i].$2,
+                                        quiet: reduced,
+                                      ),
+                                    ),
+                                    label: _items[i].$3,
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),

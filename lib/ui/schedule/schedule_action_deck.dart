@@ -168,18 +168,26 @@ class _ScheduleActionDeck extends StatelessWidget {
           for (final (i, row) in rows.indexed) ...[
             if (i > 0) const SizedBox(height: JournalLayout.groupGap),
             Transform.translate(
-              offset: Offset((Directionality.of(context) == TextDirection.ltr ? 1 : -1) *
-                flex * (i.isEven ? -7 : 7), 0),
+              offset: Offset(
+                (Directionality.of(context) == TextDirection.ltr ? 1 : -1) *
+                    flex *
+                    (i.isEven ? -7 : 7),
+                0,
+              ),
               child: ContactSurface(
-              surfaceKey: ValueKey('schedule-action-row-${row.$1}'),
-              radius: BorderRadius.lerp(row.$2,
-                BorderRadiusDirectional.horizontal(
-                  start: Radius.elliptical(i.isEven ? 40 : 14, 24),
-                  end: Radius.elliptical(i.isEven ? 14 : 40, 24),
-                ).resolve(Directionality.of(context)), flex)!,
-              color: fill,
-              child: row.$3,
-            )),
+                surfaceKey: ValueKey('schedule-action-row-${row.$1}'),
+                radius: BorderRadius.lerp(
+                  row.$2,
+                  BorderRadiusDirectional.horizontal(
+                    start: Radius.elliptical(i.isEven ? 40 : 14, 24),
+                    end: Radius.elliptical(i.isEven ? 14 : 40, 24),
+                  ).resolve(Directionality.of(context)),
+                  flex,
+                )!,
+                color: fill,
+                child: row.$3,
+              ),
+            ),
           ],
         ],
       ),

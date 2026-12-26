@@ -110,7 +110,9 @@ class _MetricSkin extends StatelessWidget {
       ),
     );
 
-    final bend = MotionPolicy.levelOf(context) == 0 ? 4 * density * (1-density) : 0.0;
+    final bend = MotionPolicy.levelOf(context) == 0
+        ? 4 * density * (1 - density)
+        : 0.0;
     final accent = 14 * bend * bend;
     final row = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,10 +131,18 @@ class _MetricSkin extends StatelessWidget {
                   weights[i],
                 )!,
                 radius: BorderRadiusDirectional.only(
-                  topStart: Radius.circular(i == 0 ? 24 - accent : 12 + accent * (1-density)),
-                  topEnd: Radius.circular(i == 2 ? 24 - accent : 12 + accent * density),
-                  bottomStart: i == 0 ? corner : Radius.circular(12 + accent * density),
-                  bottomEnd: i == 2 ? corner : Radius.circular(12 + accent * (1-density)),
+                  topStart: Radius.circular(
+                    i == 0 ? 24 - accent : 12 + accent * (1 - density),
+                  ),
+                  topEnd: Radius.circular(
+                    i == 2 ? 24 - accent : 12 + accent * density,
+                  ),
+                  bottomStart: i == 0
+                      ? corner
+                      : Radius.circular(12 + accent * density),
+                  bottomEnd: i == 2
+                      ? corner
+                      : Radius.circular(12 + accent * (1 - density)),
                 ).resolve(Directionality.of(context)),
                 child: InkWell(
                   onTap: items[i].$4,

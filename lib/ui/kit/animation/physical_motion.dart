@@ -81,9 +81,14 @@ class MotionValue extends StatefulWidget {
 // reversal that subtraction can cost one ulp, enough for a different
 // contour key. The event frame must reuse the exact rendered sample.
 class _AnchoredSpring extends SpringSimulation {
-  _AnchoredSpring(SpringDescription spring, this.origin, double end,
-      this.speed, {required super.snapToEnd, required super.tolerance})
-      : super(spring, origin, end, speed);
+  _AnchoredSpring(
+    SpringDescription spring,
+    this.origin,
+    double end,
+    this.speed, {
+    required super.snapToEnd,
+    required super.tolerance,
+  }) : super(spring, origin, end, speed);
   final double origin, speed;
 
   @override

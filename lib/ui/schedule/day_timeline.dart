@@ -554,7 +554,7 @@ class _DayTimelineState extends State<DayTimeline> {
             borderRadius:
                 shape +
                 BorderRadiusDirectional.only(
-                  topStart: head * (1-phase),
+                  topStart: head * (1 - phase),
                   topEnd: head * phase,
                   bottomStart: foot * (.55 + .45 * phase),
                   bottomEnd: foot * (1 - .45 * phase),

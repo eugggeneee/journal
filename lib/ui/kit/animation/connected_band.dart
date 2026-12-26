@@ -28,30 +28,50 @@ class ConnectedBand extends StatefulWidget {
   State<ConnectedBand> createState() => _ConnectedBandState();
 
   static Widget actions({required int count, required Widget child}) =>
-    LayoutBuilder(builder: (context, box) => ConnectedBand(
-      selected: -1,
-      available: List.filled(count, true),
-      extent: box.maxWidth / count,
-      child: child,
-    ));
+      LayoutBuilder(
+        builder: (context, box) => ConnectedBand(
+          selected: -1,
+          available: List.filled(count, true),
+          extent: box.maxWidth / count,
+          child: child,
+        ),
+      );
 
-  static Widget paintCell(BuildContext context, int index, Color color,
-      BorderRadius border, Widget content) {
+  static Widget paintCell(
+    BuildContext context,
+    int index,
+    Color color,
+    BorderRadius border,
+    Widget content,
+  ) {
     final rail = context.dependOnInheritedWidgetOfExactType<_Edges>();
     if (rail == null) {
-      return Material(color: color, animationDuration: Duration.zero,
-        borderRadius: border, clipBehavior: Clip.antiAlias, child: content);
+      return Material(
+        color: color,
+        animationDuration: Duration.zero,
+        borderRadius: border,
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
     }
-    return Stack(clipBehavior: Clip.none, fit: StackFit.passthrough, children: [
-      PositionedDirectional(
-        start: rail.offsets[index], end: -rail.offsets[index + 1],
-        top: 0, bottom: 0,
-        child: IgnorePointer(child: DecoratedBox(
-          decoration: BoxDecoration(color: color, borderRadius: border),
-        )),
-      ),
-      Material(type: MaterialType.transparency, child: content),
-    ]);
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
+      children: [
+        PositionedDirectional(
+          start: rail.offsets[index],
+          end: -rail.offsets[index + 1],
+          top: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: color, borderRadius: border),
+            ),
+          ),
+        ),
+        Material(type: MaterialType.transparency, child: content),
+      ],
+    );
   }
 
   static (double, double) edgesOf(BuildContext context, int index) {
@@ -60,7 +80,8 @@ class ConnectedBand extends StatefulWidget {
   }
 }
 
-class _ConnectedBandState extends State<ConnectedBand> with TickerProviderStateMixin {
+class _ConnectedBandState extends State<ConnectedBand>
+    with TickerProviderStateMixin {
   final List<ContactDrive> _load = [];
   late Listenable _changes;
 
@@ -71,7 +92,9 @@ class _ConnectedBandState extends State<ConnectedBand> with TickerProviderStateM
   }
 
   void _allocate() {
-    for (final drive in _load) { drive.dispose(); }
+    for (final drive in _load) {
+      drive.dispose();
+    }
     _load.clear();
     for (var i = 0; i < widget.available.length; i++) {
       _load.add(ContactDrive(this));
@@ -81,7 +104,9 @@ class _ConnectedBandState extends State<ConnectedBand> with TickerProviderStateM
 
   @override
   void dispose() {
-    for (final drive in _load) { drive.dispose(); }
+    for (final drive in _load) {
+      drive.dispose();
+    }
     super.dispose();
   }
 
@@ -98,7 +123,9 @@ class _ConnectedBandState extends State<ConnectedBand> with TickerProviderStateM
   void _reset() {
     _pointer = null;
     _pressed = -1;
-    for (final drive in _load) { drive.resetContact(); }
+    for (final drive in _load) {
+      drive.resetContact();
+    }
   }
 
   @override
@@ -130,23 +157,34 @@ class _ConnectedBandState extends State<ConnectedBand> with TickerProviderStateM
     final active = _enabled;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final reach = math.min(23.0, widget.extent * (n == 2 ? .14 : .082)) / math.max(1.0, scale);
+    final reach =
+        math.min(23.0, widget.extent * (n == 2 ? .14 : .082)) /
+        math.max(1.0, scale);
     Widget joint(int i, List<double> offsets) {
-      if (i >= n) return AnimatedBuilder(
-        animation: _changes, child: widget.child,
-        builder: (_, child) {
-          final positions = <double>[0];
-          double push(int k) => _load[k].value * (n > 2 && (k == 0 || k == n-1) ? 1.53 : 1);
-          // The second neighbour also yields when an outside cap is held.
-          for (int j = 1; j < n; j++) {
-            final wave = push(j-1) - push(j) +
-              .32 * ((j >= 2 ? push(j-2) : 0) - (j+1 < n ? push(j+1) : 0));
-            final d = offsets[j] + wave;
-            positions.add(active ? reach * 1.22 * d / (1 + .22 * d.abs()) : 0);
-          }
-          return _Edges(offsets: [...positions, 0], child: child!);
-        },
-      );
+      if (i >= n)
+        return AnimatedBuilder(
+          animation: _changes,
+          child: widget.child,
+          builder: (_, child) {
+            final positions = <double>[0];
+            double push(int k) =>
+                _load[k].value * (n > 2 && (k == 0 || k == n - 1) ? 1.53 : 1);
+            // The second neighbour also yields when an outside cap is held.
+            for (int j = 1; j < n; j++) {
+              final wave =
+                  push(j - 1) -
+                  push(j) +
+                  .32 *
+                      ((j >= 2 ? push(j - 2) : 0) -
+                          (j + 1 < n ? push(j + 1) : 0));
+              final d = offsets[j] + wave;
+              positions.add(
+                active ? reach * 1.22 * d / (1 + .22 * d.abs()) : 0,
+              );
+            }
+            return _Edges(offsets: [...positions, 0], child: child!);
+          },
+        );
       double side(int index) => index == i - 1
           ? 1
           : index == i
@@ -164,9 +202,7 @@ class _ConnectedBandState extends State<ConnectedBand> with TickerProviderStateM
           target: .72 * choice,
           speed: MotionSpeed.slow,
           builder: (_, body, _) {
-            final d = front - body;
-            final shift = d;
-            return joint(i + 1, [...offsets, shift]);
+            return joint(i + 1, [...offsets, front - body]);
           },
         ),
       );

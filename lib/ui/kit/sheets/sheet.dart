@@ -260,7 +260,8 @@ class _SheetLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = MotionPolicy.levelOf(context) == 0 && !_quietOverlay(context);
+    final enabled =
+        MotionPolicy.levelOf(context) == 0 && !_quietOverlay(context);
     final route = enabled ? ModalRoute.of(context)?.animation : null;
     return AnimatedBuilder(
       animation: route ?? kAlwaysCompleteAnimation,
@@ -273,7 +274,9 @@ class _SheetLayer extends StatelessWidget {
         return JointTension(
           pull: flex,
           child: Transform.translate(
-            offset: heading ? Offset(-8 * s * flex, -3 * flex) : Offset(0, 17 * flex * (1.25 - t)),
+            offset: heading
+                ? Offset(-8 * s * flex, -3 * flex)
+                : Offset(0, 17 * flex * (1.25 - t)),
             child: content,
           ),
         );
@@ -355,49 +358,52 @@ class _SheetScaffoldState extends State<SheetScaffold> {
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final compactTitle = textScale >= 1.6 && size.width / textScale < 230;
     Widget heading({bool compact = false, bool preserveSubtitle = false}) =>
-        _SheetLayer(heading: true, child: Padding(
-          padding: compact
-              ? const JournalInsets.fromLTRB(16, 4, 12, 6)
-              : JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
-          child: Row(
-            children: [
-              // При крупном тексте значок не отнимает ширину у названия.
-              // Действие справа и пояснение остаются доступны.
-              if (leading != null && !compact && !compactTitle) ...[
-                leading,
-                const SizedBox(width: 14),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        title,
-                        style: compact || compactTitle
-                            ? context.tt.titleMedium
-                            : context.tt.headlineMedium,
-                      ),
-                    ),
-                    if (subtitle != null && (!compact || preserveSubtitle))
-                      Padding(
-                        padding: const JournalInsets.only(top: 4),
+        _SheetLayer(
+          heading: true,
+          child: Padding(
+            padding: compact
+                ? const JournalInsets.fromLTRB(16, 4, 12, 6)
+                : JournalInsets.fromLTRB(24, wide ? 20 : 4, 12, 12),
+            child: Row(
+              children: [
+                // При крупном тексте значок не отнимает ширину у названия.
+                // Действие справа и пояснение остаются доступны.
+                if (leading != null && !compact && !compactTitle) ...[
+                  leading,
+                  const SizedBox(width: 14),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Semantics(
+                        header: true,
                         child: Text(
-                          subtitle,
-                          style: context.tt.bodyMedium?.copyWith(
-                            color: context.cs.onSurfaceVariant,
-                          ),
+                          title,
+                          style: compact || compactTitle
+                              ? context.tt.titleMedium
+                              : context.tt.headlineMedium,
                         ),
                       ),
-                  ],
+                      if (subtitle != null && (!compact || preserveSubtitle))
+                        Padding(
+                          padding: const JournalInsets.only(top: 4),
+                          child: Text(
+                            subtitle,
+                            style: context.tt.bodyMedium?.copyWith(
+                              color: context.cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              ?trailing,
-            ],
+                ?trailing,
+              ],
+            ),
           ),
-        ));
+        );
     Widget search({bool compact = false}) => Padding(
       padding: compact
           ? const JournalInsets.fromLTRB(16, 4, 16, 4)
@@ -407,19 +413,21 @@ class _SheetScaffoldState extends State<SheetScaffold> {
         child: pinned ?? const SizedBox.shrink(),
       ),
     );
-    final fields = _SheetLayer(child: Padding(
-      key: _fieldsKey,
-      padding: JournalInsets.fromLTRB(
-        short ? 16 : 24,
-        short ? 6 : 12,
-        short ? 16 : 24,
-        (short ? 8 : 16) + (hasFooter ? 0 : tail),
+    final fields = _SheetLayer(
+      child: Padding(
+        key: _fieldsKey,
+        padding: JournalInsets.fromLTRB(
+          short ? 16 : 24,
+          short ? 6 : 12,
+          short ? 16 : 24,
+          (short ? 8 : 16) + (hasFooter ? 0 : tail),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      ),
-    ));
+    );
     final inlineHeading = scrollHeader && !pinnedLayout;
     final result = EdgeFade(
       child: SingleChildScrollView(

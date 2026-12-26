@@ -268,8 +268,14 @@ class _DateInkClip extends CustomClipper<RRect> {
     final shoulder = crown * (1 - (expressive ? .95 * bell * bell : 0));
     return RRect.fromRectAndCorners(
       rect,
-      topLeft: Radius.elliptical(shoulder, shoulder + (crown-shoulder) * phase),
-      bottomRight: Radius.elliptical(shoulder + (crown-shoulder)*(1-phase),shoulder),
+      topLeft: Radius.elliptical(
+        shoulder,
+        shoulder + (crown - shoulder) * phase,
+      ),
+      bottomRight: Radius.elliptical(
+        shoulder + (crown - shoulder) * (1 - phase),
+        shoulder,
+      ),
       topRight: Radius.circular(crown),
       bottomLeft: Radius.circular(crown),
     );

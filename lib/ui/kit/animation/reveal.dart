@@ -449,9 +449,9 @@ BorderRadius contactCorners(BorderRadius rest, double pressure) {
     final fold = t * (1 + (1 - t) * cap * cap * (3 - 2 * cap));
     return (r + (stop - r) * fold).clamp(0, double.infinity);
   }
-  Radius deform(Radius r) => Radius.elliptical(
-    shoulder(r.x, 6), shoulder(r.y, 10),
-  );
+
+  Radius deform(Radius r) =>
+      Radius.elliptical(shoulder(r.x, 6), shoulder(r.y, 10));
   return BorderRadius.only(
     topLeft: deform(rest.topLeft),
     topRight: deform(rest.topRight),
@@ -473,9 +473,16 @@ class JointTension extends InheritedWidget {
     final t = q.clamp(-1.0, 1.0);
     final head = Radius.elliptical(29 + t * 11, 23 + t * 5);
     final foot = Radius.elliptical(29 - t * 11, 23 - t * 5);
-    return BorderRadius.lerp(rest, BorderRadiusDirectional.only(
-      topStart: head, topEnd: foot, bottomStart: foot, bottomEnd: head,
-    ).resolve(Directionality.of(context)),t*t)!;
+    return BorderRadius.lerp(
+      rest,
+      BorderRadiusDirectional.only(
+        topStart: head,
+        topEnd: foot,
+        bottomStart: foot,
+        bottomEnd: head,
+      ).resolve(Directionality.of(context)),
+      t * t,
+    )!;
   }
 
   @override
@@ -507,7 +514,10 @@ class ContactSurface extends StatelessWidget {
       animationDuration: Duration.zero,
       clipBehavior: Clip.antiAlias,
       color: color,
-      borderRadius: contactCorners(JointTension.shape(context, radius), pressure),
+      borderRadius: contactCorners(
+        JointTension.shape(context, radius),
+        pressure,
+      ),
       child: body,
     ),
     child: child,
@@ -563,7 +573,8 @@ class PressScale extends StatefulWidget {
   State<PressScale> createState() => _PressScaleState();
 }
 
-class _PressScaleState extends State<PressScale> with SingleTickerProviderStateMixin {
+class _PressScaleState extends State<PressScale>
+    with SingleTickerProviderStateMixin {
   ContactDrive? _drive;
   int? _pointer;
   Offset _start = Offset.zero;
@@ -604,7 +615,8 @@ class _PressScaleState extends State<PressScale> with SingleTickerProviderStateM
   @override
   void didUpdateWidget(PressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_enabled || (widget._contour == null) != (oldWidget._contour == null)) _reset();
+    if (!_enabled || (widget._contour == null) != (oldWidget._contour == null))
+      _reset();
   }
 
   @override
@@ -633,27 +645,31 @@ class _PressScaleState extends State<PressScale> with SingleTickerProviderStateM
       },
       onPointerUp: (e) => _clear(e.pointer, cancelled: false),
       onPointerCancel: (e) => _clear(e.pointer),
-      child: contour != null ? AnimatedBuilder(
-        animation: _drive ??= ContactDrive(this),
-        child: widget.child,
-        builder: (context, child) {
-          final p = _drive!.value;
-          return contour(context, p, ContactInk(pressure: p, child: child!));
-        },
-      ) : MotionValue(
-        target: down ? widget.scale : 1,
-        enabled: enabled,
-        speed: MotionSpeed.fast,
-        domain: down
-            ? MotionDomain.effects
-            : MotionDomain.spatial,
-        child: widget.child,
-        builder: (context, scale, child) => Transform.scale(
+      child: contour != null
+          ? AnimatedBuilder(
+              animation: _drive ??= ContactDrive(this),
+              child: widget.child,
+              builder: (context, child) {
+                final p = _drive!.value;
+                return contour(
+                  context,
+                  p,
+                  ContactInk(pressure: p, child: child!),
+                );
+              },
+            )
+          : MotionValue(
+              target: down ? widget.scale : 1,
+              enabled: enabled,
+              speed: MotionSpeed.fast,
+              domain: down ? MotionDomain.effects : MotionDomain.spatial,
+              child: widget.child,
+              builder: (context, scale, child) => Transform.scale(
                 scale: scale,
                 transformHitTests: false,
                 child: child,
               ),
-      ),
+            ),
     );
   }
 }

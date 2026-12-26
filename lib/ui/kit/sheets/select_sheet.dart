@@ -87,20 +87,28 @@ class OptionTile extends StatelessWidget {
                 );
             return PressScale.contour(
               builder: (_, pressure, body) => Material(
-              animationDuration: Duration.zero,
-              color: card
-                  ? Color.lerp(cs.surfaceContainerHigh, cs.primaryContainer, t)
-                  : t == 0
-                  ? const Color(0x00000000)
-                  : cs.primaryContainer.withValues(
-                      alpha: cs.primaryContainer.a * t,
-                    ),
-              borderRadius: contactCorners(BorderRadius.vertical(
-                top: Radius.circular(corner(top, amount + split)),
-                bottom: Radius.circular(corner(bottom, amount - split)),
-              ),pressure),
-              clipBehavior: Clip.antiAlias,
-              child: body),
+                animationDuration: Duration.zero,
+                color: card
+                    ? Color.lerp(
+                        cs.surfaceContainerHigh,
+                        cs.primaryContainer,
+                        t,
+                      )
+                    : t == 0
+                    ? const Color(0x00000000)
+                    : cs.primaryContainer.withValues(
+                        alpha: cs.primaryContainer.a * t,
+                      ),
+                borderRadius: contactCorners(
+                  BorderRadius.vertical(
+                    top: Radius.circular(corner(top, amount + split)),
+                    bottom: Radius.circular(corner(bottom, amount - split)),
+                  ),
+                  pressure,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: body,
+              ),
               child: content!,
             );
           },

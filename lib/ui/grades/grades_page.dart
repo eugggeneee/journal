@@ -1112,24 +1112,20 @@ class _ChartShoulder extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final w = size.width, h = size.height;
-    final x = w.clamp(0, 20).toDouble() * .91 * strain.abs();
-    final y = h.clamp(0, 16).toDouble() * strain.abs();
-    if (strain > 0) {
-      return Path()
-        ..moveTo(0, 0)
-        ..lineTo(w - x, 0)
-        ..quadraticBezierTo(w, y * .22, w, y)
-        ..lineTo(w, h)
-        ..lineTo(0, h)
-        ..close();
-    }
+    // The top rolls across the column as it rises, the waist draws
+    // inward as it falls. The baseline and the maximum stay fixed.
+    final pull = strain.abs();
+    final roll = w * .68 * pull;
+    final drop = h.clamp(0, 24) * pull;
+    final waist = w * .23 * pull;
+    final right = strain > 0;
+    final cap = right ? w - roll : roll;
     return Path()
-      ..moveTo(x, 0)
-      ..lineTo(w, 0)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..lineTo(0, y)
-      ..quadraticBezierTo(0, y * .22, x, 0)
+      ..moveTo(0, h)
+      ..cubicTo(waist, h * .65, 0, drop, 0, right ? 0 : drop)
+      ..cubicTo(0, 0, cap * .67, 0, cap, 0)
+      ..cubicTo(cap + (w - cap) * .52, 0, w, 0, w, right ? drop : 0)
+      ..cubicTo(w, drop, w - waist, h * .65, w, h)
       ..close();
   }
 
