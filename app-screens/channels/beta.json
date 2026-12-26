@@ -1,0 +1,24 @@
+{
+  "galleryTree": "1a4c676fa412551b673343e6ecc494774383fe3d",
+  "path": "app-screens/releases/v1.1.1-beta.24/25bf7a0b60e23524ef13b72c8a20bc6b0357013ff4be6959ad6fb50140aa7fb6",
+  "published": {
+    "assets": {
+      "Journal-v1.1.1-beta.24-android.apk": "sha256:5b663e7a5efb4f9bf3fe2e03d752841fe35c5e9429aa229c268c559b6e0f8452",
+      "Journal-v1.1.1-beta.24-ios.ipa": "sha256:3645a095a6ceb4e13348ef9b921bb502783ef20c7b3dd7bb21b857f1a184c426"
+    },
+    "channel": "beta",
+    "release_id": 498482118,
+    "sha": "3bfee58de33489567ec01407820008125585d172",
+    "tag": "v1.1.1-beta.24"
+  },
+  "release": {
+    "channel": "beta",
+    "digest": "922187d863e8430a0e5d3ad12ec064d72a21452812c5664bb929e166c5ad2232",
+    "key": "25bf7a0b60e23524ef13b72c8a20bc6b0357013ff4be6959ad6fb50140aa7fb6",
+    "recipe": "057d79826b90345f11500cc4ef3296db3afdb905",
+    "runner": "macos-15",
+    "source": "3bfee58de33489567ec01407820008125585d172",
+    "tag": "v1.1.1-beta.24"
+  },
+  "tree": "5929083b5060a5a209bd1d50f429bb6b774aeea6"
+}

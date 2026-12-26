@@ -1,0 +1,85 @@
+{
+  "model": "Pixel Tablet",
+  "specification": "https://support.google.com/googlepixeltablet/answer/13555146?hl=en",
+  "files": {
+    "landscape/porcelain.png": {
+      "canvas": [
+        2798,
+        1837
+      ],
+      "aperture": [
+        119,
+        117,
+        2560,
+        1600
+      ],
+      "sha256": "914ad4ff806a7f9181ab9caddb6d578cebf5db8e47f48190ee9029aadd762aa2"
+    },
+    "portrait/porcelain.png": {
+      "canvas": [
+        1837,
+        2798
+      ],
+      "aperture": [
+        120,
+        119,
+        1600,
+        2560
+      ],
+      "sha256": "e227f3e9db2111892bc45effe3bc53bb3c7e4882598c1a1b2af4c38dbc858f1c"
+    },
+    "landscape/hazel.png": {
+      "canvas": [
+        2798,
+        1837
+      ],
+      "aperture": [
+        119,
+        117,
+        2560,
+        1600
+      ],
+      "sha256": "c55ed523466794a7e3fcb88aece05f18ed61745344e1a8437eb8b4730d31c780"
+    },
+    "portrait/hazel.png": {
+      "canvas": [
+        1837,
+        2798
+      ],
+      "aperture": [
+        120,
+        119,
+        1600,
+        2560
+      ],
+      "sha256": "b19927bc16beaa9da34f356ca2d120e51360a8e5cedc4528a71d973d167f1e74"
+    },
+    "landscape/rose.png": {
+      "canvas": [
+        2798,
+        1837
+      ],
+      "aperture": [
+        119,
+        117,
+        2560,
+        1600
+      ],
+      "sha256": "f1f9c01bb58e458b131fcd38baa910e6cf2b1eccc14568ae441e43de91603939"
+    },
+    "portrait/rose.png": {
+      "canvas": [
+        1837,
+        2798
+      ],
+      "aperture": [
+        120,
+        119,
+        1600,
+        2560
+      ],
+      "sha256": "ab34fffce90f4ba12d0314ab3135d65d7be8ea80e64dd45546fe220954211b6a"
+    }
+  },
+  "finishes": "Porcelain from Android Studio. Rose and Hazel are illustrative color treatments."
+}

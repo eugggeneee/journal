@@ -1,0 +1,50 @@
+{
+  "device": {
+    "api": "36",
+    "avd": "Journal_Pixel10_AppScreens",
+    "configSHA256": "2f5c7ff20cc5baf8a07ae0075b1f5dec992bb3437d76c8fafd1337a0659ceb2a",
+    "environment": "Android Emulator",
+    "fingerprint": "google/sdk_gphone64_x86_64/emu64xa:16/BE4B.251210.005/14574095:user/release-keys",
+    "flutterView": {
+      "devicePixelRatio": 2.0,
+      "heightPixels": 1080,
+      "logicalHeightDp": 540,
+      "logicalWidthDp": 1212,
+      "widthPixels": 2424
+    },
+    "height": 1080,
+    "model": "Pixel 10",
+    "orientation": "landscape",
+    "os": "16",
+    "profile": "pixel_10",
+    "reportedModel": "sdk_gphone64_x86_64",
+    "screenSettings": {
+      "effectiveDensityDpi": 320,
+      "physicalDensityDpi": 420,
+      "setting": "android-window-manager-display-size"
+    },
+    "width": 2424
+  },
+  "files": {
+    "dark/absences.png": "1b1e0dcb358e23172613cc9a97f9ea7efbb717f68dec07968840129151d3f8a6",
+    "dark/grades.png": "9e61fbef0195429ef12ab2836a81e679882cf2de39fde23d9ea68cdb6009334c",
+    "dark/home.png": "94eea5817c7b35ba05007918e4a61b4a4e4b48a4679b8e85d1d6685ecd3dc758",
+    "dark/schedule.png": "cd4a295fb896f7a8848b05417182904c7a0e6d8757e033f1ea24a1396656f059",
+    "dark/teacher-schedule.png": "8bc1245888487316b3f3fc2e51fa6efab60587ffbb3736aa97521a0cc7f5c6fe",
+    "device.json": "bf4a09fddc24a12acb3bd0ed5389d5f03f7dd817c01d15f0e9ac54f0521b7bb3",
+    "light/absences.png": "029781ef156a7daeeb19fa54a9556a21e63f75eed2d7db9041c0a53dd77fa8e6",
+    "light/grades.png": "1e8b4417f180d8e1af60a6eaf3df337e5aee25073e8866e0bc48e5ac779e72f0",
+    "light/home.png": "e1cf5a5c02969f4bce18441f9007555f1fd038f3d362db198329e49ebaff72d4",
+    "light/schedule.png": "0861789052b75772ce7d44ae8febc1de7408318a03bfd5d319b1cb4cd04e9618",
+    "light/teacher-schedule.png": "c0207ed098dd74112c7313fe26cee4e9bce43725c380a7c14829ff373d0bb60f",
+    "proof.json": "f2c8d89cd5a280d8a85dac0bce56d7ac82f824ceabd0f32ef71d0f1a1def1145"
+  },
+  "profile": "pixel",
+  "recipe": "057d79826b90345f11500cc4ef3296db3afdb905",
+  "releaseKey": "25bf7a0b60e23524ef13b72c8a20bc6b0357013ff4be6959ad6fb50140aa7fb6",
+  "sceneCount": 10,
+  "schema": "journal-app-originals-v1",
+  "scope": "full",
+  "source": "3bfee58de33489567ec01407820008125585d172",
+  "tag": "v1.1.1-beta.24"
+}

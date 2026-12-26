@@ -1,0 +1,35 @@
+{
+  "model": "Google Pixel 10",
+  "screenXYWH": [
+    59,
+    55,
+    1080,
+    2424
+  ],
+  "landscapeXYWH": [
+    55,
+    66,
+    2424,
+    1080
+  ],
+  "body": [
+    1205,
+    2535
+  ],
+  "finishes": [
+    "indigo",
+    "frost",
+    "lemongrass",
+    "obsidian"
+  ],
+  "sha256": {
+    "portrait/indigo.png": "716973ceb6a40530348529f6a56c28eb6a74b9a65e222947440108e6bc61b1b9",
+    "landscape/indigo.png": "209a47640e3a6a913f2e0a35a52b4a4901c108eaefaa3b346410e8b2e7bfab3b",
+    "portrait/frost.png": "e14e016ce9e5d043659c21b0d17f5b48b7945387f612ffcf668b3c887ef57510",
+    "landscape/frost.png": "ebf9a27e174641072bad15d0736e163793fd5d482af1a14b25c0a99c00b71bb5",
+    "portrait/lemongrass.png": "bff9da32c0554acdd5110c40cb067ffcf4ef956ce9aa64fc834f5b52e35f2a48",
+    "landscape/lemongrass.png": "bbead2f1f427374d68723666ddf8dfb6a7752aa09f34b3267cafb996316efa5c",
+    "portrait/obsidian.png": "52e0ba3c472c55891f2b763925f6dc9b0694a44f108e2443e3aa8b5259a8c622",
+    "landscape/obsidian.png": "d0fb76850fa91720b859d39f00259cdba9c714913a97a387d3acb5b270500e61"
+  }
+}

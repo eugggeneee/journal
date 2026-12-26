@@ -1,0 +1,32 @@
+{
+  "device": {
+    "environment": "iOS Simulator",
+    "height": 1206,
+    "model": "iPhone 17",
+    "orientation": "landscapeRight",
+    "os": "26.2",
+    "width": 2622
+  },
+  "files": {
+    "dark/absences.png": "5cbb28734dc72622c819a5ac6fd3555ddc3e66f30932a22a045f62e8273b06c0",
+    "dark/grades.png": "bad3957544e5641c69bf42965b1db5583e3e3d2a9327a01345550455579d694a",
+    "dark/home.png": "8fea82bd83e85d71336d80b777b1366fc263fd205eaca9e062840f5fb167510b",
+    "dark/schedule.png": "1ad0915e693fb5cae0e332911c2b1d87aa2b61c37958b08f5d92c674b3a9e7df",
+    "dark/teacher-schedule.png": "1b56fbbdfb73316e6cebd1f2aee4b280e71c5483e6aa7e3d30dc171d1ba8ca6b",
+    "device.json": "10d4d8c82503e2ddbdb7b8cb540c7c303691fe3492f100e4245a33b5e9cdd244",
+    "light/absences.png": "938f7dcfaf86eb2875c3b3ba7392b21d44d5112f02afc8231dec704e8b49855f",
+    "light/grades.png": "d635e2ca8fe30680e483837a7c80a2c178c85add970e6ad38904ee19fc3026b8",
+    "light/home.png": "1690c992ca28ec31dbd173edbf2dbaa6e087a16c5e42b6c0b5d7815d8c982f2c",
+    "light/schedule.png": "82ae8236b1aef43df8b10ec6bd0e1f1def5c44e4956d0e78154c150c77587d74",
+    "light/teacher-schedule.png": "8eae5c1ce3a5e4dc64bf4b7c9ea94456f2e923ed3ba022fed6a46963f51ee23f",
+    "proof.json": "17fad7fa2f0b458249b11afc197cbba0cf05b408b6afc6608160986235c680ec"
+  },
+  "profile": "iphone",
+  "recipe": "057d79826b90345f11500cc4ef3296db3afdb905",
+  "releaseKey": "25bf7a0b60e23524ef13b72c8a20bc6b0357013ff4be6959ad6fb50140aa7fb6",
+  "sceneCount": 10,
+  "schema": "journal-app-originals-v1",
+  "scope": "full",
+  "source": "3bfee58de33489567ec01407820008125585d172",
+  "tag": "v1.1.1-beta.24"
+}

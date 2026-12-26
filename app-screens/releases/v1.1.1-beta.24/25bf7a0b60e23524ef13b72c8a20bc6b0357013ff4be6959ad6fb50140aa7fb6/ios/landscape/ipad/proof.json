@@ -1,0 +1,20 @@
+{
+  "bundleID": "eugggeneee.journal",
+  "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPad-A16",
+  "fixtureSHA256": "4ee0ad74e71c62d291c73fc5b7ce4803a596b3d2e8edff4fd86a77b93adef29f",
+  "installedSHA256": {
+    "Frameworks/App.framework/App": "65e3df014cb4ec625ebf18b146dd8d9d5534330481f50154c8aa7fb56676587f",
+    "Frameworks/App.framework/flutter_assets/kernel_blob.bin": "c37bea4bd281e76ead567993dc4df89ad9fa37bf817c2d800cc016362c79db63",
+    "Info.plist": "e4efa3540d7182b6086d29f96be5291db97ef30946055370893e61d7682f68fe",
+    "Runner": "4c1a6691bba404a1b2ff680a5e8e82135017c69320d45f5c5f37cec0eb21ff86"
+  },
+  "method": "simctl io after settled app test callback",
+  "model": "iPad (A16)",
+  "nativeVersion": "100",
+  "recipeSHA": "057d79826b90345f11500cc4ef3296db3afdb905",
+  "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-2",
+  "sourceLockSHA256": "6a589f23a63fffa164f976c7c5a3b62de561bc2498d0028eaa283d1b9c021a89",
+  "sourceSHA": "3bfee58de33489567ec01407820008125585d172",
+  "tag": "v1.1.1-beta.24",
+  "udid": "00312CC0-3A33-4A6D-8B37-CAE51742F935"
+}

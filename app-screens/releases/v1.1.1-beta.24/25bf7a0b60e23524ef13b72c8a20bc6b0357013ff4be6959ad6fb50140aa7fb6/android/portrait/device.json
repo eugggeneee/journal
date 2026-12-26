@@ -1,0 +1,26 @@
+{
+  "api": "36",
+  "avd": "Journal_Pixel10_AppScreens",
+  "configSHA256": "2f5c7ff20cc5baf8a07ae0075b1f5dec992bb3437d76c8fafd1337a0659ceb2a",
+  "environment": "Android Emulator",
+  "fingerprint": "google/sdk_gphone64_x86_64/emu64xa:16/BE4B.251210.005/14574095:user/release-keys",
+  "flutterView": {
+    "devicePixelRatio": 2.5,
+    "heightPixels": 2424,
+    "logicalHeightDp": 969.6,
+    "logicalWidthDp": 432,
+    "widthPixels": 1080
+  },
+  "height": 2424,
+  "model": "Pixel 10",
+  "orientation": "portrait",
+  "os": "16",
+  "profile": "pixel_10",
+  "reportedModel": "sdk_gphone64_x86_64",
+  "screenSettings": {
+    "effectiveDensityDpi": 400,
+    "physicalDensityDpi": 420,
+    "setting": "android-window-manager-display-size"
+  },
+  "width": 1080
+}

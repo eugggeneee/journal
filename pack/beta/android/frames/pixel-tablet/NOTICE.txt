@@ -1,0 +1,20 @@
+Pixel 10 device art, Copyright The Android Open Source Project.
+Android Studio artwork, Apache License 2.0. Original indigo.webp is back.webp,
+Git blob 987d8ed56e656466c6ee7f2bbfc7c5a9dc696192.
+https://android.googlesource.com/platform/tools/adt/idea/+/mirror-goog-studio-main/artwork/resources/device-art-resources/pixel_10/
+The PNG derivatives have modified studio lighting and approximate anodized finishes.
+https://store.google.com/us/product/pixel_10_specs?hl=en-US
+
+Device profile: Android Open Source Project, SDK nexus.xml,
+Git blob 3ae553b24a12375af35e210de249f282d8b39957. Extracted the Pixel 10
+record and adapted API version, schema, ABI, graphics extensions and RAM
+for a hosted x86_64 emulator. Display dimensions and density are unchanged.
+https://android.googlesource.com/platform/tools/base/+/mirror-goog-studio-main/sdklib/src/main/resources/com/android/sdklib/devices/nexus.xml
+
+Pixel Tablet device art, Copyright The Android Open Source Project.
+Android Studio artwork, Apache License 2.0. Original source:
+https://android.googlesource.com/platform/tools/adt/idea/+/mirror-goog-studio-main/artwork/resources/device-art-resources/pixel_tablet/
+back.webp 63cd8c042f52d07179063bdcb0c815434b5ca628
+mask.webp f7e99b803c1e6354c7d9c5d0b778b0c6d7c4c7ff
+layout 09d76f9e7c282bf0e5b6ef769d2915e203167344
+Exported PNGs may be rotated and recolored. Additional finishes are illustrative.

@@ -1,0 +1,28 @@
+{
+  "attempt": "1",
+  "binary": "Источник выпуска; временный отладочный Flutter integration APK, не магазинный APK.",
+  "debugLockSHA256": "bccb76a5021d5469b9c91b94631bcfcef3584902ee819dce26a3deab4dc51d2b",
+  "deviceSHA256": "bf4a09fddc24a12acb3bd0ed5389d5f03f7dd817c01d15f0e9ac54f0521b7bb3",
+  "elapsedSeconds": 426.58,
+  "files": {
+    "dark/absences.png": "1b1e0dcb358e23172613cc9a97f9ea7efbb717f68dec07968840129151d3f8a6",
+    "dark/grades.png": "9e61fbef0195429ef12ab2836a81e679882cf2de39fde23d9ea68cdb6009334c",
+    "dark/home.png": "94eea5817c7b35ba05007918e4a61b4a4e4b48a4679b8e85d1d6685ecd3dc758",
+    "dark/schedule.png": "cd4a295fb896f7a8848b05417182904c7a0e6d8757e033f1ea24a1396656f059",
+    "dark/teacher-schedule.png": "8bc1245888487316b3f3fc2e51fa6efab60587ffbb3736aa97521a0cc7f5c6fe",
+    "light/absences.png": "029781ef156a7daeeb19fa54a9556a21e63f75eed2d7db9041c0a53dd77fa8e6",
+    "light/grades.png": "1e8b4417f180d8e1af60a6eaf3df337e5aee25073e8866e0bc48e5ac779e72f0",
+    "light/home.png": "e1cf5a5c02969f4bce18441f9007555f1fd038f3d362db198329e49ebaff72d4",
+    "light/schedule.png": "0861789052b75772ce7d44ae8febc1de7408318a03bfd5d319b1cb4cd04e9618",
+    "light/teacher-schedule.png": "c0207ed098dd74112c7313fe26cee4e9bce43725c380a7c14829ff373d0bb60f"
+  },
+  "fixtureSHA256": "a9d17d6c3b3089f9e217a87c99be4eb9d391619dbd8bac0d8996e783780f59d7",
+  "installedSHA256": "19bd7ee3116272cab2dc763f09fed1694d313c2e37a29c4a30d92489df41d443",
+  "method": "adb exec-out screencap -p",
+  "profile": "full",
+  "recipeSHA": "057d79826b90345f11500cc4ef3296db3afdb905",
+  "run": "51961862942",
+  "sourceLockSHA256": "6a589f23a63fffa164f976c7c5a3b62de561bc2498d0028eaa283d1b9c021a89",
+  "sourceSHA": "3bfee58de33489567ec01407820008125585d172",
+  "tag": "v1.1.1-beta.24"
+}
