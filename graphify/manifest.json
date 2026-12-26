@@ -1,6 +1,6 @@
 {
-  "commit": "a51c96e3a6df8c270c155c6b38be6f208c1ab671",
-  "date": "2026-12-26T19:43:57+01:00",
+  "commit": "2e6c61d844778fcd050875474868ab3673a36fe3",
+  "date": "2026-12-26T20:02:54+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -870,7 +870,7 @@
     "lib/ui/settings/group_picker.dart": "462afd625fc4422fd8f09f40feead9df6b6be649",
     "lib/ui/settings/home_layout_page.dart": "fd52e9aad7dbaa130ef6e3798c59e67c3b624c38",
     "lib/ui/settings/schedule_settings.dart": "ce3642a5fd9be0df79a4bcc8724872f689ae1f97",
-    "lib/ui/settings/settings_button.dart": "f69ba104fed32f026d12ebca6649b4d2e86eed25",
+    "lib/ui/settings/settings_button.dart": "f927ce0920fb9ad3ad8e3420e297d67e8c71e63e",
     "lib/ui/settings/settings_group.dart": "029829c2c28ba8e25f35650ea9953ce071e4b10d",
     "lib/ui/settings/settings_home.dart": "c0686b36f7ab0deb45ad430fc85fd8c4e7a90e6e",
     "lib/ui/settings/settings_loading.dart": "925d7bff72631472a043dcf90920acdc203ef984",
@@ -1269,6 +1269,6 @@
     "test/ui/widget_v2_routes_test.dart": "dde7e98036ef6b3d623fc5e6f1986c5e06315616",
     "test/ui/widget_v2_tracking_test.dart": "af7655953091b8bd1d2fc57ccd408488e0742191"
   },
-  "treeSHA256": "4df2a448e00dc1900a7f7c8164de4ae1ccc3423d3b40b8f3c3cc74d605fae023",
+  "treeSHA256": "bcbb853f7be1dbbcd84bd523c2bfe25d280d87f6e6972ca7799c66f369c9be2a",
   "graphSHA256": "cec875537eb9f5235241e4aa372c846a967d34c91f3a96a7e5510bed0ca3b51a"
 }
