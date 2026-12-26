@@ -165,9 +165,9 @@ def git_head(path, sha):
         raise ValueError("Tracked source/recipe checkout modified")
 
 
-def verified_inputs(app, recipe_root, root, tag, source, recipe, key):
-    if tag!=TAG or not SHA40.fullmatch(source) or not SHA40.fullmatch(recipe) or not SHA64.fullmatch(key):
-        raise ValueError("Invalid beta.23 exact identity")
+def verified_inputs(app, recipe_root, root, tag, source, recipe, key, *, expected_tag=TAG):
+    if tag!=expected_tag or not SHA40.fullmatch(source) or not SHA40.fullmatch(recipe) or not SHA64.fullmatch(key):
+        raise ValueError(f"Invalid {expected_tag} exact identity")
     git_head(app,source)
     git_head(recipe_root,recipe)
     sys.path.insert(0,str(recipe_root/"scripts/screenshots"))
@@ -191,8 +191,162 @@ def verified_inputs(app, recipe_root, root, tag, source, recipe, key):
     return loaded,receipts
 
 
+# All seven families use the same semantic order on both platforms. Device
+# profiles remain separate screenshots even when PNG bytes are identical.
+WIDGET_KINDS=("now","schedule","tasks","grades","absences","week","actions","configuration")
+WIDGET_LABELS=dict(zip(WIDGET_KINDS,("Сейчас","Расписание","Задания","Отметки","Пропуски","Неделя","Действия","Настройка")))
+WIDGET_PROFILES={"ios":("iphone","ipad"),"android":("pixel","tablet")}
+WIDGET_DEVICES={"iphone":"iPhone","ipad":"iPad","pixel":"Pixel 6","tablet":"Pixel Tablet"}
+WIDGET_FAMILIES={
+    "ios":("small","medium","large","xlPortrait","xlPad","standby","circle","rect","inline"),
+    "android":("2x1","2x2","4x1","4x2","4x4","4x6","tablet","keyguard","configure"),
+}
+
+
+def add_widget_pages(rows, native_root, beta, key, identity, manifest, all_shapes,
+                     pending_media,pending_objects,new_pages,page_content,base_count,created_at):
+    """Two indexed pages, paired device profiles and grouped sizes/states.
+
+    Preserve original PNG bytes, write one manifest row per renderer capture.
+    Labels describe the actual render method, never a launcher or device test.
+    """
+    import struct
+    grouped={}
+    seen=set()
+    root_path=Path(native_root).resolve()
+    for row in rows:
+        profile=row["profile"]
+        kind=row["kind"]
+        family=row["family"]
+        capture_id=row["captureId"]
+        width,height=row["width"],row["height"]
+        sha=row["sha256"]
+        path=Path(row["path"])
+        platform=next((x for x,v in WIDGET_PROFILES.items() if profile in v),None)
+        if (platform is None or kind not in WIDGET_KINDS or family not in WIDGET_FAMILIES[platform]
+            or not re.fullmatch(r"[a-zA-Z0-9._-]{1,180}",capture_id)
+            or not SHA64.fullmatch(sha) or type(width)!=int or type(height)!=int
+            or not (0<width<=16384 and 0<height<=16384)):
+            raise ValueError(f"Invalid native widget evidence identity: {profile}/{capture_id}")
+        if (profile,capture_id) in seen:
+            raise ValueError("Duplicate original widget identity")
+        seen.add((profile,capture_id))
+        if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root_path):
+            raise ValueError("Widget image outside verified native root")
+        rel=path.resolve().relative_to(root_path).as_posix()
+        with path.open("rb") as stream:
+            header=stream.read(24)
+        if (len(header)!=24 or header[:16]!=bytes.fromhex("89504e470d0a1a0a0000000d49484452")
+            or struct.unpack(">II",header[16:])!=(width,height) or digest(path)!=sha):
+            raise ValueError(f"Native widget image changed: {profile}/{capture_id}")
+        if not isinstance(row["renderer"],str) or not row["renderer"]:
+            raise ValueError("Native widget renderer must be identified")
+        grouped.setdefault((platform,kind,family),{})[(profile,capture_id)]=(row,rel)
+
+    for platform,profiles in WIDGET_PROFILES.items():
+        name="iOS" if platform=="ios" else "Android"
+        pg=uid(key,"widgets",platform)
+        page_name=f"{beta}  {name} · Системные виджеты"
+        pgmeta={"id":pg,"name":page_name,"index":base_count+1+len(new_pages)}
+        count=sum(len(v) for (p,_,_),v in grouped.items() if p==platform)
+        for profile in profiles:
+            got={k for (p,k,f),v in grouped.items() if p==platform and any(x==profile for x,_ in v)}
+            expected=set(WIDGET_KINDS if platform=="android" else WIDGET_KINDS[:-1])
+            if got!=expected:
+                raise ValueError(f"Missing widget kinds: {profile}")
+        new_pages.append(pgmeta)
+        manifest["pages"].append({**pgmeta,"profile":"native-"+platform,"section":"Системные виджеты","sceneCount":count})
+        page_content.append((page_name,pg,count,pgmeta["index"]))
+        root=frame(ROOT,pg,ROOT,ROOT,"Root Frame",0,0,.01,.01,color="#FFFFFF")
+        shapes={ROOT:root}
+        all_shapes[pg]=shapes
+        def add_text(parent,suffix,copy,x,y,w,h,size=22,weight=500):
+            sid=uid(key,pg,parent,suffix)
+            if sid in shapes: raise ValueError("Duplicate widget label ID")
+            shapes[sid]=label(sid,pg,parent,copy,x,y,w,h,copy,size=size,weight=weight)
+            shapes[parent]["shapes"].append(sid)
+        def new_frame(suffix,copy,x,y,w,h):
+            fid=uid(key,pg,suffix)
+            if fid in shapes: raise ValueError("Duplicate widget frame ID")
+            shapes[fid]=frame(fid,pg,ROOT,ROOT,copy,x,y,w,h)
+            root["shapes"].append(fid)
+            return fid
+
+        tilew=568
+        gap=24
+        sectionw=tilew*4+gap*3
+        # Each kind is an immediately recognisable vertical lane. Within it,
+        # device pairs of the same capture remain adjacent, size by size.
+        header=new_frame("header",f"{name} · {beta}",48,48,sectionw,192)
+        add_text(header,"title",f"Journal · {name} · {count} оригиналов",68,64,sectionw-40,48,36,700)
+        add_text(header,"method","SwiftUI ImageRenderer (симуляторы); не SpringBoard" if platform=="ios"
+            else "RemoteViews-applied и Activity настроек (эмуляторы); не Launcher",68,118,sectionw-40,40,25)
+        add_text(header,"source",f'{identity["tag"]} · {identity["source"]} · физические устройства не проверены',
+                 68,170,sectionw-40,38,21)
+        for kind_index,kind in enumerate(WIDGET_KINDS):
+            families=[f for f in WIDGET_FAMILIES[platform] if (platform,kind,f) in grouped]
+            if not families: continue
+            anchor=48+kind_index*(sectionw+108)
+            top=278
+            heading=new_frame(f"{kind}:title",WIDGET_LABELS[kind],anchor,top,sectionw,100)
+            add_text(heading,"kind",f"{kind_index+1:02d} · {WIDGET_LABELS[kind]}",anchor+22,top+22,sectionw-44,58,39,700)
+            top+=124
+            for family in families:
+                entries=grouped[(platform,kind,family)]
+                heading=new_frame(f"{kind}:{family}:title",family,anchor,top,sectionw,68)
+                add_text(heading,"family",f"{family} · {len(entries)} кадров",anchor+20,top+16,sectionw-40,41,27,700)
+                top+=92
+                def order(capture_id):
+                    # The normal showcase comes before text-size and state matrices.
+                    ending=capture_id.rsplit("-",1)[-1]
+                    return (0 if ending=="light" else 1 if ending=="dark" else 2,capture_id)
+                ids=sorted({cid for _,cid in entries},key=order)
+                for start in range(0,len(ids),2):
+                    batch=[]
+                    for pair,cid in enumerate(ids[start:start+2]):
+                        for index,profile in enumerate(profiles):
+                            if (profile,cid) not in entries: continue
+                            row,rel=entries[(profile,cid)]
+                            # Never distort. Limit only the visual board size, not the image.
+                            w,h=row["width"],row["height"]
+                            max_height=780 if kind=="configuration" else 490
+                            scale=min(1,(tilew-40)/w,max_height/h)
+                            batch.append((pair*2+index,row,rel,w*scale,h*scale))
+                    tileh=206+max(e[4] for e in batch)
+                    for column,row,rel,iw,ih in batch:
+                        profile=row["profile"]; cid=row["captureId"]
+                        x=anchor+column*(tilew+gap); y=top
+                        frameid=new_frame(f"{profile}:{cid}",f"{WIDGET_DEVICES[profile]} · {cid}",x,y,tilew,tileh)
+                        add_text(frameid,"device",WIDGET_DEVICES[profile]+f' · {row["width"]} × {row["height"]} px',x+20,y+13,tilew-40,30,22,700)
+                        add_text(frameid,"capture",cid,x+20,y+50,tilew-40,58,18,500)
+                        details=" · ".join(str(row[k]) for k in ("fixture","textScale","renderMode") if row.get(k))
+                        add_text(frameid,"fixture",details,x+20,y+110,tilew-40,38,17)
+                        add_text(frameid,"renderer",row["renderer"],x+20,y+150,tilew-40,30,17,400)
+                        path=Path(row["path"]); sha=row["sha256"]
+                        dims=(row["width"],row["height"]); bx=x+(tilew-iw)/2; by=y+186
+                        mid=uid(key,"widget-media",profile,cid); oid=uid(key,"blob",sha); sid=uid(key,pg,"widget-image",profile,cid)
+                        name_png=f'{beta.replace(".","")}-{profile}-{cid}.png'
+                        shapes[sid]=image_shape(sid,pg,frameid,name_png,bx,by,iw,ih,mid,dims)
+                        shapes[frameid]["shapes"].append(sid)
+                        if mid in pending_media or (oid in pending_objects and pending_objects[oid][1]!=sha):
+                            raise ValueError("Widget media identity collision")
+                        pending_media[mid]={"id":mid,"width":dims[0],"height":dims[1],"name":name_png,"mtype":"image/png",
+                                            "mediaId":oid,"isLocal":True,"createdAt":created_at}
+                        pending_objects.setdefault(oid,(path,sha))
+                        manifest["images"].append(dict(evidence="widget",profile=profile,section=WIDGET_LABELS[kind],
+                            scene=cid,kind=kind,family=family,renderer=row["renderer"],fixture=row.get("fixture"),
+                            textScale=row.get("textScale"),renderMode=row.get("renderMode"),
+                            **{k:row[k] for k in ("widgetKind","settings","device") if k in row},
+                            path=rel,sha256=sha,width=dims[0],height=dims[1],pageId=pg,
+                            frameId=frameid,imageId=sid,mediaId=mid,objectId=oid,
+                            x=bx,y=by,frameWidth=iw,frameHeight=ih))
+                    top+=tileh+gap
+                top+=36
+
+
 def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
-           identity: dict, *, expected_sha: str=BASE_SHA):
+           identity: dict, *, expected_sha: str=BASE_SHA, widget_rows=None, native_receipts=None, native_root=None,
+           current_first=False):
     """Build from previously verified complete native capture bundle; no source mutation."""
     if output.exists() or manifest_output.exists() or output.resolve()==manifest_output.resolve():
         raise ValueError("Destinations must be new distinct files")
@@ -200,17 +354,36 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
         raise ValueError("All six native profiles required")
     meta,document,prefix,pages,filemeta=safe_base(base,expected_sha)
     old_title=document["name"]
-    title="Journal · 1.1.1-beta.23 · Интерфейс и системные виджеты"
+    # Beta23 continues to use its original schema and preserves all historical widgets.
+    # A later archive may add verified widget originals alongside the app gallery.
+    include_widgets = widget_rows is not None
+    if include_widgets != (native_root is not None) or include_widgets != (native_receipts is not None):
+        raise ValueError("Widget originals, receipts and their root must be supplied together")
+    tag=identity["tag"]
+    if not re.fullmatch(r"v1\.1\.1-beta\.\d+",tag):
+        raise ValueError("Unsupported atlas release tag")
+    if (tag == TAG) == include_widgets or (current_first and not include_widgets):
+        raise ValueError("Current widget evidence is mandatory for the new atlas schema")
+    page_offset=0 if current_first else len(pages)
+    version=tag[1:]
+    beta=version.split("-")[1]
+    title=f"Journal · {version} · Интерфейс и системные виджеты"
     meta["files"][0]["name"]=title
     document["name"]=title
-    # Base title alone changes. Page records remain byte-identical including their indices;
-    # newer pages are explicitly indexed at the end and all old widgets retain beta.22 labels.
+    # Historical content and IDs are immutable. The new atlas can put its
+    # current pages first by shifting historical indices, never rewriting shapes.
     key=identity["releaseKey"]
     manifest={"schema":"journal-penpot-app-append-v1","identity":identity,
               "baseSHA256":expected_sha, "baseTitle":old_title,"basePages":len(pages),
               "basePreservation":"all original ZIP entries unchanged except document and manifest titles",
               "widgetEvidence":"existing beta.22 native widget pages retained; not relabeled beta.23",
               "receipts":receipts,"pages":[],"images":[]}
+    if include_widgets:
+        manifest.update(schema="journal-penpot-app-widget-append-v1",
+                        widgetEvidence=f"{tag} native app-widget renderer originals; historical beta.22 widgets retained; launcher/physical device untested",
+                        nativeReceipts=native_receipts)
+    if current_first:
+        manifest["basePreservation"]="all original ZIP entries unchanged except document and manifest titles and historical page indices"
     all_shapes={}
     pending_media={}
     pending_objects={}
@@ -230,9 +403,9 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
             raise ValueError(f"Empty required route group: {profile}")
         for section,names in sections:
             label_name=f"{PLATFORM[profile][0]} · {section}"
-            page_name=f"beta.23  {label_name} · Нативные экраны"
+            page_name=f"{beta}  {label_name} · Нативные экраны"
             pg=uid(key,"page",profile,section)
-            pgmeta={"id":pg,"name":page_name,"index":len(pages)+1+len(new_pages)}
+            pgmeta={"id":pg,"name":page_name,"index":page_offset+1+len(new_pages)}
             new_pages.append(pgmeta)
             manifest["pages"].append({**pgmeta,"profile":profile,"section":section,"sceneCount":len(names)*2})
             root=frame(ROOT,pg,ROOT,ROOT,"Root Frame",0,0,.01,.01,color="#FFFFFF")
@@ -269,7 +442,7 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
                     rel=f"{mode}/{scene}.png"; path,sha=files[rel]
                     if not SHA64.fullmatch(sha) or digest(path)!=sha:
                         raise ValueError(f"Capture changed after verification: {profile}/{rel}")
-                    image_name=f"beta23-{profile}-{mode}-{scene}.png"
+                    image_name=f"{beta.replace('.', '')}-{profile}-{mode}-{scene}.png"
                     bx=x+20+j*(iw+32); by=y+105
                     text_in(scene_frame,mode,THEMES[mode],bx,y+65,iw,36,22,500)
                     media_id=uid(key,"media",profile,rel)
@@ -288,9 +461,17 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
                         frameId=scene_frame,imageId=sid,mediaId=media_id,objectId=object_id,
                         x=bx,y=by,frameWidth=iw,frameHeight=ih))
             page_content.append((page_name, pg, len(names)*2, pgmeta["index"]))
-    # Index appended before new pages, navigable via page names and editable text rows.
+    app_count=len(manifest["images"])
+    if include_widgets:
+        for record in manifest["images"]:
+            record["evidence"]="app"
+        add_widget_pages(widget_rows, native_root, beta, key, identity, manifest, all_shapes, pending_media,
+                         pending_objects, new_pages, page_content, page_offset, created_at)
+        manifest["appImageCount"]=app_count
+        manifest["widgetImageCount"]=len(manifest["images"])-app_count
+    # Index precedes all current pages; beta24 also precedes historical pages.
     pg=uid(key,"page","index")
-    idx={"id":pg,"name":"beta.23  00 · Индекс актуальных экранов","index":len(pages)}
+    idx={"id":pg,"name":f"{beta}  00 · Индекс актуальных экранов","index":page_offset}
     root=frame(ROOT,pg,ROOT,ROOT,"Root Frame",0,0,.01,.01,color="#FFFFFF")
     shapes={ROOT:root}
     panel=uid(key,pg,"panel")
@@ -300,9 +481,11 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
         sid=uid(key,pg,suffix)
         shapes[sid]=label(sid,pg,panel,copy,x,y,w,h,copy,size=size,weight=weight)
         shapes[panel]["shapes"].append(sid)
-    index_label("title","Journal · 1.1.1-beta.23",84,74,1720,66,44,700)
+    index_label("title",f"Journal · {version}",84,74,1720,66,44,700)
     index_label("identity",f'Проверенные нативные экраны · {identity["source"]}',84,140,1720,45,26)
-    index_label("preservation",f'Все {len(pages)} предыдущих страниц сохранены; виджеты · beta.22',84,188,1720,42,24)
+    index_label("preservation",
+                f'Все {len(pages)} предыдущих страниц сохранены; ' +
+                (f'актуальные виджеты · {beta}' if include_widgets else 'виджеты · beta.22'),84,188,1720,42,24)
     for i,(name,_,count,position) in enumerate(page_content):
         y=248+i*72
         index_label(str(i),f'{position+1:02d} · {name} · {count} кадров',84,y,1720,54,24)
@@ -311,9 +494,13 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
     manifest["pages"].insert(0,{**idx,"profile":"index","sceneCount":0})
     manifest["nativeImageCount"]=len(manifest["images"])
     manifest["newPages"]=len(new_pages)
+    historical_shift=len(new_pages) if current_first else 0
+    historical_pages={prefix+"pages/"+p["id"]+".json":p for p in pages}
+    if len(historical_pages)!=len(pages):
+        raise ValueError("Duplicate historical page identity")
     manifest["newMediaCount"]=len(pending_media)
     manifest["newObjectCount"]=len(pending_objects)
-    expected_images=sum(len(value[2]) for value in captures.values())
+    expected_images=sum(len(value[2]) for value in captures.values())+(len(widget_rows) if include_widgets else 0)
     if expected_images!=manifest["nativeImageCount"] or expected_images!=len(pending_media):
         raise ValueError("Incomplete native capture inventory")
     # Write adjacent temporary files, verify before atomic rename; never overwrite existing files.
@@ -330,6 +517,9 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
                     add_record(result,name,meta)
                 elif name==filemeta:
                     add_record(result,name,document)
+                elif historical_shift and name in historical_pages:
+                    old_page=historical_pages[name]
+                    add_record(result,name,{**old_page,"index":old_page["index"]+historical_shift})
                 else:
                     # Preserve uncompressed bytes, file metadata and compression method.
                     with old.open(info) as src, result.open(copy(info),"w",force_zip64=info.file_size>=2**31) as dst:
@@ -345,7 +535,8 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
                 add_record(result,"objects/"+oid+".json",{"id":oid,"bucket":"file-media-object",
                     "contentType":"image/png","size":path.stat().st_size})
                 add_record(result,"objects/"+oid+".png",path)
-        validate_output(base,tmpzip,prefix,filemeta,manifest,new_pages,all_shapes)
+        validate_output(base,tmpzip,prefix,filemeta,manifest,new_pages,all_shapes,
+                        historical_shift=historical_shift)
         manifest["outputSHA256"]=digest(tmpzip)
         manifest["outputBytes"]=tmpzip.stat().st_size
         with tempfile.NamedTemporaryFile(prefix=".penpot-manifest-",suffix=".json",
@@ -365,8 +556,8 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
     return manifest
 
 
-def validate_output(base, output, prefix, filemeta, manifest, new_pages, all_shapes):
-    """Check all base records byte-for-byte, all new references, geometry and original PNG SHA."""
+def validate_output(base, output, prefix, filemeta, manifest, new_pages, all_shapes, *, historical_shift=0):
+    """Check historical byte preservation, exact index shift, references and original PNG SHA."""
     with zipfile.ZipFile(base) as old, zipfile.ZipFile(output) as out:
         names=out.namelist()
         if len(names)!=len(set(names)):
@@ -388,6 +579,11 @@ def validate_output(base, output, prefix, filemeta, manifest, new_pages, all_sha
                 if n=="manifest.json": a["files"][0]["name"]=b["files"][0]["name"]
                 else: a["name"]=b["name"]
                 if a!=b: raise ValueError("Base metadata modified beyond title")
+                continue
+            if historical_shift and n.startswith(prefix+"pages/") and n.count("/")==3 and n.endswith(".json"):
+                a=json.loads(old.read(n)); b=json.loads(out.read(n))
+                a["index"]+=historical_shift
+                if a!=b: raise ValueError("Historical page modified beyond index")
                 continue
             # Exact byte hash checks; not merely size/CRC equivalence.
             with old.open(prior) as stream, out.open(n) as actual:
