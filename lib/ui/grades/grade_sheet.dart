@@ -6,12 +6,15 @@ import '../../data/models.dart';
 import '../app/current_lesson.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/pickers.dart';
 import '../kit/sheets/sheet.dart';
+
+import 'grade_wash.dart';
 
 const _kinds = [
   'Ответ',
@@ -120,101 +123,105 @@ class _GradeFormState extends State<_GradeForm> {
     final tone = v == null ? neutralTone(context) : gradeTone(context, v);
     final accent = v == null ? cs.surfaceContainerLow : gradeAccent(context, v);
     final onAccent = v == null ? cs.onSurfaceVariant : onColorFor(accent);
-    Color readable(Color candidate, Color background) {
-      final a = candidate.computeLuminance() + .05;
-      final b = background.computeLuminance() + .05;
-      return (a > b ? a / b : b / a) >= 4.5
-          ? candidate
-          : onColorFor(background);
-    }
-
-    final surfaceInk = readable(tone.fg, tone.bg);
-    final badgeInk = readable(onAccent, accent);
     final details = [dayCaption(date), if (kind.isNotEmpty) kind].join(' · ');
-    final badge = AnimatedContainer(
-      duration: context.motion(Motion.ms(260)),
-      curve: Motion.standard,
-      width: 60,
-      height: 60,
-      alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        color: accent,
-        shape: expressiveShape(JournalShape.cookie),
-      ),
-      // Считывание формы остаётся мгновенным, даже пока цифра
-      // плавно меняется; уходящая цифра не дублируется в семантике.
-      child: Semantics(
-        label: v == null ? 'Отметка не выбрана' : 'Отметка $v',
-        excludeSemantics: true,
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey(v),
-          duration: context.motion(Motion.short),
-          curve: Motion.effects,
-          tween: Tween(begin: .90, end: 1),
-          builder: (context, scale, child) =>
-              Transform.scale(scale: scale, child: child),
-          child: Padding(
-            padding: const JournalInsets.all(8),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                v == null ? '–' : '$v',
-                style: context.tt.headlineMedium?.copyWith(color: badgeInk),
+    final sealShape = expressiveShape(JournalShape.cookie);
+    final badge = SizedBox.square(
+      dimension: 60,
+      child: GradeWash(
+        background: accent,
+        foreground: onAccent,
+        builder: (_, fill, ink) {
+          final face = DecoratedBox(
+            decoration: ShapeDecoration(color: fill, shape: sealShape),
+          );
+          return MotionValue.sampled(
+            target: v?.toDouble() ?? 0,
+            speed: MotionSpeed.fast,
+            builder: (_, _, velocity, label) {
+              // Цифра остаётся на месте: сжимается только оттиск.
+              // При быстром выборе следующей отметки движение непрерывно.
+              final strain = .055 * velocity / (26 + velocity.abs());
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Transform.scale(
+                    key: const ValueKey('grade-seal-strain'),
+                    scaleX: 1 + strain,
+                    scaleY: 1 / (1 + strain),
+                    child: face,
+                  ),
+                  label!,
+                ],
+              );
+            },
+            child: Semantics(
+              label: v == null ? 'Отметка не выбрана' : 'Отметка $v',
+              excludeSemantics: true,
+              child: Padding(
+                padding: const JournalInsets.all(8),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    v == null ? '–' : '$v',
+                    style: context.tt.headlineMedium?.copyWith(color: ink),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-    final copy = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          subject.isEmpty ? 'Предмет не выбран' : subject,
-          style: context.tt.titleLarge?.copyWith(color: surfaceInk),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          details,
-          style: context.tt.bodyMedium?.copyWith(color: surfaceInk),
-        ),
-      ],
-    );
-    return AnimatedContainer(
-      duration: context.motion(Motion.ms(260)),
-      curve: Motion.standard,
-      padding: const JournalInsets.all(16),
-      decoration: BoxDecoration(
-        color: tone.bg,
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(28),
-          topRight: Radius.circular(28),
-          bottomRight: Radius.circular(28),
-          bottomLeft: Radius.circular(12),
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-          return box.maxWidth / scale < 180
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    badge,
-                    const SizedBox(height: JournalLayout.itemGap),
-                    copy,
-                  ],
-                )
-              : Row(
-                  children: [
-                    badge,
-                    const SizedBox(width: JournalLayout.inset),
-                    Expanded(child: copy),
-                  ],
-                );
+          );
         },
       ),
+    );
+    return GradeWash(
+      background: tone.bg,
+      foreground: tone.fg,
+      builder: (_, fill, ink) {
+        final copy = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              subject.isEmpty ? 'Предмет не выбран' : subject,
+              style: context.tt.titleLarge?.copyWith(color: ink),
+            ),
+            const SizedBox(height: 2),
+            Text(details, style: context.tt.bodyMedium?.copyWith(color: ink)),
+          ],
+        );
+        return Container(
+          padding: const JournalInsets.all(16),
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(28),
+              topRight: Radius.circular(28),
+              bottomRight: Radius.circular(28),
+              bottomLeft: Radius.circular(12),
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              return box.maxWidth / scale < 180
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        badge,
+                        const SizedBox(height: JournalLayout.itemGap),
+                        copy,
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        badge,
+                        const SizedBox(width: JournalLayout.inset),
+                        Expanded(child: copy),
+                      ],
+                    );
+            },
+          ),
+        );
+      },
     );
   }
 

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/foundation/journal_theme.dart';
+import '../kit/animation/physical_motion.dart';
+import '../kit/animation/tab_switcher.dart';
 import '../kit/components/shapes.dart';
 
 /// The focal point between a phase heading and the metrics strip. Only verified
@@ -213,7 +215,7 @@ class _PaperEmblem extends CustomPainter {
 }
 
 /// Same optical footprint across phases; silhouette changes, layout does not.
-class HomePhaseBadge extends StatelessWidget {
+class HomePhaseBadge extends StatefulWidget {
   const HomePhaseBadge({
     super.key,
     required this.tone,
@@ -224,11 +226,77 @@ class HomePhaseBadge extends StatelessWidget {
   final JournalShape shape;
   final Widget child;
   @override
-  Widget build(BuildContext context) => Container(
-    width: 48,
-    height: 48,
-    alignment: Alignment.center,
-    decoration: ShapeDecoration(shape: expressiveShape(shape), color: tone.fg),
-    child: child,
+  State<HomePhaseBadge> createState() => _HomePhaseBadgeState();
+}
+
+class _HomePhaseBadgeState extends State<HomePhaseBadge> {
+  late Map<int, JournalShape> _stops = {0: widget.shape};
+  double _position = 0;
+  int _target = 0;
+
+  @override
+  void didUpdateWidget(HomePhaseBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shape == oldWidget.shape) return;
+    final lo = _position.floor(), hi = _position.ceil();
+    final live = {lo: _stops[lo]!, hi: _stops[hi]!};
+    // Два конца текущего нативного морфа остаются на месте при реверсе.
+    // Для третьей формы проходим через ближайший конец; не подменяем
+    // незаконченный контур новым полигоном. Все устаревшие точки забываем.
+    final previous = _target;
+    final existing = live.entries
+        .where((e) => e.value == widget.shape)
+        .firstOrNull;
+    if (existing != null) {
+      _target = existing.key;
+    } else {
+      final anchor = _position.round();
+      final step = lo == hi
+          ? (previous < anchor ? -1 : 1)
+          : (anchor == lo ? -1 : 1);
+      _target = anchor + step;
+      live[_target] = widget.shape;
+    }
+    _stops = live;
+  }
+
+  ShapeBorder _interpolate(double coordinate) {
+    final lo = coordinate.floor(), hi = coordinate.ceil();
+    if (lo == hi) return expressiveShape(_stops[lo]!);
+    ShapeBorder polygon(JournalShape shape) => shape == JournalShape.pill
+        ? MaterialShapeBorder(shape: MaterialShapes.circle)
+        : expressiveShape(shape);
+    final p = coordinate - lo;
+    // Нулевая скорость контура на общем конце: разные пары полигонов
+    // могут иметь разные соответствия кривых, но стык остаётся гладким.
+    final blend = p * p * (3 - 2 * p);
+    return ShapeBorder.lerp(polygon(_stops[lo]!), polygon(_stops[hi]!), blend)!;
+  }
+
+  @override
+  Widget build(BuildContext context) => MotionValue(
+    target: _target.toDouble(),
+    speed: MotionSpeed.standard,
+    bounds: (
+      _stops.keys.reduce(math.min).toDouble(),
+      _stops.keys.reduce(math.max).toDouble(),
+    ),
+    enabled:
+        TabWorkMode.activeOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true),
+    child: widget.child,
+    builder: (_, value, child) {
+      _position = value;
+      return Container(
+        width: 48,
+        height: 48,
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
+          shape: _interpolate(value),
+          color: widget.tone.fg,
+        ),
+        child: child,
+      );
+    },
   );
 }

@@ -11,6 +11,7 @@ import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/components/widgets.dart' show segmentRadius;
@@ -20,6 +21,7 @@ import 'lesson_labels.dart';
 import 'lesson_sheet.dart';
 import 'marks.dart';
 import 'week_agenda_reveal.dart';
+import 'week_swipe.dart';
 
 /// Вертикальная лента: порядок пар задаёт расписание, время — профиль конкретного дня.
 class WeekView extends StatefulWidget {
@@ -44,7 +46,6 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   final _viewportKey = GlobalKey();
   final _dateKeys = <DateTime, GlobalKey>{};
   final _open = <DateTime>{};
-  double _swipe = 0;
   bool _keepSelectionVisible = true;
   bool _selectionCheckScheduled = false;
 
@@ -211,82 +212,66 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
     final today = minskClock(_clock);
     void shift(int direction) => widget.onShift(direction);
     final cs = context.cs;
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragStart: (_) => _swipe = 0,
-      onHorizontalDragUpdate: (event) => _swipe += event.primaryDelta ?? 0,
-      onHorizontalDragEnd: (event) {
-        if (_swipe.abs() < 54 && (event.primaryVelocity ?? 0).abs() < 420)
-          return;
-        final forward = (_swipe == 0 ? event.primaryVelocity ?? 0 : _swipe) < 0;
-        shift(
-          forward == (Directionality.of(context) == TextDirection.ltr) ? 1 : -1,
-        );
-      },
-      child: Column(
-        children: [
-          Padding(
-            padding: const JournalInsets.fromLTRB(16, 0, 12, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      'Лента недели',
-                      style: context.tt.titleMedium?.copyWith(
-                        fontWeight: JournalType.heading,
-                      ),
-                    ),
-                  ),
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Предыдущая неделя',
-                  onPressed: () => shift(-1),
-                  icon: const Icon(Icons.chevron_left_rounded),
-                ),
-                const SizedBox(width: 4),
-                IconButton.filledTonal(
-                  tooltip: 'Следующая неделя',
-                  onPressed: () => shift(1),
-                  icon: const Icon(Icons.chevron_right_rounded),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: SizedBox(
-              key: _viewportKey,
-              child: NotificationListener<UserScrollNotification>(
-                onNotification: (notice) {
-                  if (notice.depth == 0) _keepSelectionVisible = false;
-                  return false;
-                },
-                child: SingleChildScrollView(
-                  key: const ValueKey('weekly-agenda'),
-                  controller: _scroll,
-                  padding: JournalInsets.fromLTRB(
-                    16,
-                    0,
-                    16,
-                    20 +
-                        math.max(
-                          MediaQuery.paddingOf(context).bottom,
-                          CoreChromeScope.bottomInsetOf(context),
-                        ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (int i = 0; i < 7; i++)
-                        _section(addDays(monday, i), store, today, cs),
-                    ],
+    return WeekSwipe(
+      onShift: shift,
+      header: Padding(
+        padding: const JournalInsets.fromLTRB(16, 0, 12, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  'Лента недели',
+                  style: context.tt.titleMedium?.copyWith(
+                    fontWeight: JournalType.heading,
                   ),
                 ),
               ),
             ),
+            IconButton.filledTonal(
+              tooltip: 'Предыдущая неделя',
+              onPressed: () => shift(-1),
+              icon: const Icon(Icons.chevron_left_rounded),
+            ),
+            const SizedBox(width: 4),
+            IconButton.filledTonal(
+              tooltip: 'Следующая неделя',
+              onPressed: () => shift(1),
+              icon: const Icon(Icons.chevron_right_rounded),
+            ),
+          ],
+        ),
+      ),
+      agenda: SizedBox(
+        key: _viewportKey,
+        child: NotificationListener<UserScrollNotification>(
+          onNotification: (notice) {
+            if (notice.depth == 0) _keepSelectionVisible = false;
+            return false;
+          },
+          child: SingleChildScrollView(
+            key: const ValueKey('weekly-agenda'),
+            controller: _scroll,
+            padding: JournalInsets.fromLTRB(
+              16,
+              0,
+              16,
+              20 +
+                  math.max(
+                    MediaQuery.paddingOf(context).bottom,
+                    CoreChromeScope.bottomInsetOf(context),
+                  ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int i = 0; i < 7; i++)
+                  _section(addDays(monday, i), store, today, cs),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -462,10 +447,14 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                                   color: cs.onSurfaceVariant,
                                 ),
                               ),
-                            AnimatedRotation(
-                              turns: open ? .5 : 0,
-                              duration: context.motion(Motion.short),
-                              curve: Motion.standard,
+                            MotionValue(
+                              target: open ? 1 : 0,
+                              speed: MotionSpeed.fast,
+                              builder: (context, phase, child) =>
+                                  Transform.rotate(
+                                    angle: math.pi * phase,
+                                    child: child,
+                                  ),
                               child: Icon(
                                 Icons.expand_more_rounded,
                                 color: cs.onSurfaceVariant,

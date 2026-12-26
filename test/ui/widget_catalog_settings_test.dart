@@ -211,6 +211,12 @@ void main() {
             findsOneWidget,
           );
           await t.tap(retry);
+          await t.pump();
+          // Старая строка ещё сворачивается, но действие уже недоступно.
+          expect(
+            find.semantics.byLabel('Повторить синхронизацию').evaluate(),
+            isEmpty,
+          );
           await t.pumpAndSettle();
           expect(retries, 1);
           expect(find.text('Нет связи с виджетами'), findsNothing);

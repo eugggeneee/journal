@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../animation/scene.dart';
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';
+import '../animation/physical_motion.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
@@ -87,15 +88,25 @@ class JournalMenuRow extends StatelessWidget {
                 SizedBox(
                   width: 20,
                   height: 20,
-                  child: selected
-                      ? ExcludeSemantics(
-                          child: Icon(
-                            Icons.check_rounded,
-                            size: 20,
-                            color: ink,
+                  child: MotionValue(
+                    target: selected ? 1.0 : 0.0,
+                    speed: MotionSpeed.fast,
+                    domain: MotionDomain.effects,
+                    builder: (context, amount, child) => amount <= 0
+                        ? const SizedBox.shrink()
+                        : Opacity(
+                            opacity: amount.clamp(0.0, 1.0).toDouble(),
+                            child: Transform.scale(
+                              scale:
+                                  .8 + .2 * amount.clamp(0.0, 1.0).toDouble(),
+                              transformHitTests: false,
+                              child: child,
+                            ),
                           ),
-                        )
-                      : null,
+                    child: ExcludeSemantics(
+                      child: Icon(Icons.check_rounded, size: 20, color: ink),
+                    ),
+                  ),
                 ),
               ],
             ],

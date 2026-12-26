@@ -4,6 +4,7 @@ import '../../logic/schedule/schedule_service.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'hero_reading.dart';
+import 'home_fold.dart';
 
 /// Одна композиция для состояний расписания. Родитель сохраняет собственную
 /// поверхность и скругления; знак и текст не создают вложенную карточку.
@@ -21,6 +22,7 @@ class HomeScheduleStatus extends StatelessWidget {
     this.glyph,
     this.trailing,
     this.hero = false,
+    this.expansion = 1,
   });
 
   final DayState? state;
@@ -31,6 +33,7 @@ class HomeScheduleStatus extends StatelessWidget {
   final Tone markTone;
   final Widget? action, glyph, trailing;
   final bool hero;
+  final double expansion;
 
   @override
   Widget build(BuildContext context) {
@@ -131,18 +134,24 @@ class HomeScheduleStatus extends StatelessWidget {
                 const SizedBox(height: JournalLayout.space2),
                 heading,
               ],
-              if (details.isNotEmpty) ...[
-                const SizedBox(height: JournalLayout.space3),
-                HomeHeroReading(
-                  tone: Tone(markTone.fg, markTone.bg),
-                  caption: details.join('\n'),
-                  motif:
-                      state?.status == DayStatus.offline ||
-                          state?.status == DayStatus.error
-                      ? HomeHeroMotif.disconnected
-                      : HomeHeroMotif.planner,
+              if (details.isNotEmpty)
+                HomeFoldReveal(
+                  amount: expansion,
+                  child: Padding(
+                    padding: const JournalInsets.only(
+                      top: JournalLayout.space3,
+                    ),
+                    child: HomeHeroReading(
+                      tone: Tone(markTone.fg, markTone.bg),
+                      caption: details.join('\n'),
+                      motif:
+                          state?.status == DayStatus.offline ||
+                              state?.status == DayStatus.error
+                          ? HomeHeroMotif.disconnected
+                          : HomeHeroMotif.planner,
+                    ),
+                  ),
                 ),
-              ],
               if (action != null) ...[
                 const SizedBox(height: JournalLayout.space3),
                 Align(

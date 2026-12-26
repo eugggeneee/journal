@@ -9,7 +9,7 @@ import '../../data/store.dart';
 import '../../logic/limits.dart';
 import '../../logic/stats.dart';
 import '../app/scope.dart';
-import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/empty_records.dart';
 import '../kit/components/expressive.dart';
@@ -42,6 +42,25 @@ class _AbsencesPageState extends State<AbsencesPage>
   final FreshTracker _freshSubjects = FreshTracker();
   final _projection = RecordProjection<Absence, _AbsenceRecords>();
   _AbsenceRecords? _tracked;
+  bool _allowInsertion = false;
+  bool _firstOverview = true;
+
+  void _selectMode(int next) {
+    if (next == _mode) return;
+    setState(() {
+      _mode = next;
+      _allowInsertion = false;
+      _firstOverview = false;
+    });
+  }
+
+  void _selectFilter(int next) {
+    if (next == _filter) return;
+    setState(() {
+      _filter = next;
+      _allowInsertion = false;
+    });
+  }
 
   @override
   void initState() {
@@ -78,6 +97,7 @@ class _AbsencesPageState extends State<AbsencesPage>
     final semester = store.semesterOn(now);
     final (monthHours, semesterHours) = records.limits(now, semester);
     if (!identical(_tracked, records)) {
+      _allowInsertion = _tracked != null;
       _tracked = records;
       _fresh.sync(records.source.map((a) => a.id));
       _freshSubjects.sync(stats.bySubjectHours.keys);
@@ -105,7 +125,7 @@ class _AbsencesPageState extends State<AbsencesPage>
         ),
       ],
       value: _mode,
-      onChanged: (m) => setState(() => _mode = m),
+      onChanged: _selectMode,
     );
 
     return LargePage(
@@ -128,66 +148,81 @@ class _AbsencesPageState extends State<AbsencesPage>
       subtitle: hoursMissed(stats.totalHours),
       slivers: [
         Inset(children: [switcher, const SizedBox(height: 8)]),
-        if (_mode == 0) ...[
-          Inset(
-            children: [
-              LayoutBuilder(
-                builder: (context, bounds) {
-                  final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-                  final summary = Column(
-                    key: const ValueKey('absence-summary-group'),
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        RecordModeSlivers(
+          mode: _mode,
+          slivers: _mode == 0
+              ? [
+                  Inset(
                     children: [
-                      LimitCounters(
-                        monthHours: monthHours,
-                        semesterHours: semesterHours,
-                        semester: semester,
-                        onSemesterTap: () =>
-                            _openSemester(context, semester, semesterHours),
+                      LayoutBuilder(
+                        builder: (context, bounds) {
+                          final scale =
+                              MediaQuery.textScalerOf(context).scale(16) / 16;
+                          final summary = Column(
+                            key: const ValueKey('absence-summary-group'),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              LimitCounters(
+                                animateEntrance: _firstOverview,
+                                monthHours: monthHours,
+                                semesterHours: semesterHours,
+                                semester: semester,
+                                onSemesterTap: () => _openSemester(
+                                  context,
+                                  semester,
+                                  semesterHours,
+                                ),
+                              ),
+                              const SizedBox(height: JournalLayout.groupGap),
+                              LimitBanners(
+                                monthHours: monthHours,
+                                semesterHours: semesterHours,
+                                semester: semester,
+                              ),
+                              AbsencesHero(
+                                stats: stats,
+                                animateEntrance: _firstOverview,
+                              ),
+                            ],
+                          );
+                          final heatMap = AbsenceHeatmap(
+                            animateEntrance: _firstOverview,
+                            store: store,
+                            recordsToken: records,
+                            initialMonth: _calendarMonth,
+                            onMonthChanged: (month) => _calendarMonth = month,
+                          );
+                          if (usesLandscapeLayout(context) &&
+                              bounds.maxWidth >= 640 &&
+                              scale <= 1.35) {
+                            return Row(
+                              key: const ValueKey('absence-landscape-overview'),
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 6, child: summary),
+                                const SizedBox(width: 14),
+                                Expanded(flex: 5, child: heatMap),
+                              ],
+                            );
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              summary,
+                              const SizedBox(
+                                height: JournalLayout.groupSeparation,
+                              ),
+                              heatMap,
+                            ],
+                          );
+                        },
                       ),
-                      const SizedBox(height: JournalLayout.groupGap),
-                      LimitBanners(
-                        monthHours: monthHours,
-                        semesterHours: semesterHours,
-                        semester: semester,
-                      ),
-                      AbsencesHero(stats: stats),
                     ],
-                  );
-                  final heatMap = AbsenceHeatmap(
-                    store: store,
-                    recordsToken: records,
-                    initialMonth: _calendarMonth,
-                    onMonthChanged: (month) => _calendarMonth = month,
-                  );
-                  if (usesLandscapeLayout(context) &&
-                      bounds.maxWidth >= 640 &&
-                      scale <= 1.35) {
-                    return Row(
-                      key: const ValueKey('absence-landscape-overview'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 6, child: summary),
-                        const SizedBox(width: 14),
-                        Expanded(flex: 5, child: heatMap),
-                      ],
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      summary,
-                      const SizedBox(height: JournalLayout.groupSeparation),
-                      heatMap,
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
-          ..._subjects(records),
-        ] else
-          ..._journal(context, store, records),
+                  ),
+                  ..._subjects(records),
+                ]
+              : _journal(context, store, records),
+        ),
       ],
     );
   }
@@ -229,7 +264,7 @@ class _AbsencesPageState extends State<AbsencesPage>
                         icon: Icons.verified_rounded,
                       ),
                     ],
-                    onSelected: (v) => setState(() => _filter = v),
+                    onSelected: _selectFilter,
                   ),
                   child: Row(
                     children: [
@@ -253,7 +288,7 @@ class _AbsencesPageState extends State<AbsencesPage>
                 const SizedBox(width: 4),
                 IconButton.filledTonal(
                   tooltip: 'Сбросить фильтр',
-                  onPressed: () => setState(() => _filter = 0),
+                  onPressed: () => _selectFilter(0),
                   icon: const Icon(Icons.close_rounded),
                 ),
               ],
@@ -262,12 +297,13 @@ class _AbsencesPageState extends State<AbsencesPage>
         ],
       ),
       if (rows.entries.isEmpty)
-        const FadeInSlivers(
+        const SliverNote(
+          'Нет пропусков с таким фильтром',
           key: ValueKey('absence-filter-empty'),
-          slivers: [SliverNote('Нет пропусков с таким фильтром')],
         ),
       if (rows.entries.isNotEmpty)
         RecordSliver<Absence>(
+          rowsOwnSurface: true,
           top: 16,
           rows: rows,
           itemBuilder: (context, i, absence, key) => _absenceTile(
@@ -277,7 +313,7 @@ class _AbsencesPageState extends State<AbsencesPage>
             i,
             rows.entries.length,
             key,
-            _fresh.isFresh(absence.id),
+            _allowInsertion && _fresh.isFresh(absence.id),
           ),
         ),
     ];
@@ -289,6 +325,7 @@ class _AbsencesPageState extends State<AbsencesPage>
     final maxV = rows.entries.isEmpty ? 1 : rows.entries.first.value;
     return [
       RecordSliver<MapEntry<String, int>>(
+        rowsOwnSurface: true,
         top: 8,
         rows: rows,
         header: SectionHeader(
@@ -306,7 +343,7 @@ class _AbsencesPageState extends State<AbsencesPage>
           index: i,
           count: rows.entries.length,
           key: key,
-          fresh: _freshSubjects.isFresh(entry.key),
+          fresh: _allowInsertion && _freshSubjects.isFresh(entry.key),
         ),
       ),
     ];
@@ -373,60 +410,62 @@ Widget _subjectCard(
   appear: false,
   child: Reveal(
     animate: fresh,
-    child: Padding(
-      padding: const JournalInsets.fromLTRB(16, 12, 12, 12),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-          final info = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                style: context.tt.titleMedium?.copyWith(
-                  fontWeight: JournalType.emphasis,
+    child: RecordModeRow(
+      child: Padding(
+        padding: const JournalInsets.fromLTRB(16, 12, 12, 12),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            final info = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: context.tt.titleMedium?.copyWith(
+                    fontWeight: JournalType.emphasis,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                last == null
-                    ? absencesText(records)
-                    : '${absencesText(records)} · последний ${shortDate(last)}',
-                style: context.tt.bodySmall?.copyWith(
-                  color: context.cs.onSurfaceVariant,
+                const SizedBox(height: 3),
+                Text(
+                  last == null
+                      ? absencesText(records)
+                      : '${absencesText(records)} · последний ${shortDate(last)}',
+                  style: context.tt.bodySmall?.copyWith(
+                    color: context.cs.onSurfaceVariant,
+                  ),
                 ),
+                const SizedBox(height: 9),
+                _AnimatedBar(value: share, color: context.cs.primary),
+              ],
+            );
+            final total = ValuePill(
+              key: ValueKey('absence-subject-total-$name'),
+              tone: neutralTone(context),
+              child: AnimatedNumber(
+                value: hours.toDouble(),
+                format: (v) => '${v.round()} ч',
               ),
-              const SizedBox(height: 9),
-              _AnimatedBar(value: share, color: context.cs.primary),
-            ],
-          );
-          final total = ValuePill(
-            key: ValueKey('absence-subject-total-$name'),
-            tone: neutralTone(context),
-            child: AnimatedNumber(
-              value: hours.toDouble(),
-              format: (v) => '${v.round()} ч',
-            ),
-          );
-          // Use the same typography-aware breakpoint as the grades subject
-          // card. At 200% a value must not squeeze a subject into letters.
-          return box.maxWidth / scale < 250
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    info,
-                    const SizedBox(height: JournalLayout.itemGap),
-                    total,
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(child: info),
-                    const SizedBox(width: JournalLayout.titleGap),
-                    total,
-                  ],
-                );
-        },
+            );
+            // Use the same typography-aware breakpoint as the grades subject
+            // card. At 200% a value must not squeeze a subject into letters.
+            return box.maxWidth / scale < 250
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      info,
+                      const SizedBox(height: JournalLayout.itemGap),
+                      total,
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: info),
+                      const SizedBox(width: JournalLayout.titleGap),
+                      total,
+                    ],
+                  );
+          },
+        ),
       ),
     ),
   ),
@@ -434,7 +473,12 @@ Widget _subjectCard(
 
 /// Итоговая карточка пропусков: всего часов и доля уважительных. Цвета — из палитры Material Design.
 class AbsencesHero extends StatelessWidget {
-  const AbsencesHero({super.key, required this.stats});
+  const AbsencesHero({
+    super.key,
+    required this.stats,
+    this.animateEntrance = true,
+  });
+  final bool animateEntrance;
   final AbsenceStats stats;
 
   @override
@@ -448,6 +492,7 @@ class AbsencesHero extends StatelessWidget {
     final unexColor = absenceAccent(context, excused: false);
     final exColor = absenceAccent(context, excused: true);
     return SegmentCard(
+      appear: animateEntrance,
       index: 0,
       count: 1,
       color: tone.bg,
@@ -545,10 +590,9 @@ class _SplitBar extends StatelessWidget {
         height: 10,
         child: LayoutBuilder(
           builder: (context, box) {
-            return TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: share),
-              duration: context.motion(Motion.long),
-              curve: Motion.standard,
+            return MotionValue(
+              target: share,
+              domain: MotionDomain.effects,
               builder: (context, v, _) {
                 final filled = total == 0 ? 0.0 : box.maxWidth * v.clamp(0, 1);
                 final gap = math.min(
@@ -603,10 +647,9 @@ class _AnimatedBar extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween<double>(end: value.clamp(0.0, 1.0).toDouble()),
-    duration: context.motion(Motion.long),
-    curve: Motion.effects,
+  Widget build(BuildContext context) => MotionValue(
+    target: value.clamp(0.0, 1.0).toDouble(),
+    domain: MotionDomain.effects,
     builder: (context, v, _) => Bar(value: v, color: color),
   );
 }
@@ -703,58 +746,60 @@ Widget _absenceTile(
     onTap: () => showAbsenceSheet(context, edit: a),
     child: Reveal(
       animate: fresh,
-      child: Padding(
-        padding: const JournalInsets.symmetric(vertical: 12, horizontal: 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            CookieIcon(
-              size: 48,
-              bg: tone.bg,
-              glyph: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '${a.hours} ч',
-                  style: context.tt.labelLarge?.copyWith(color: tone.fg),
+      child: RecordModeRow(
+        child: Padding(
+          padding: const JournalInsets.symmetric(vertical: 12, horizontal: 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              CookieIcon(
+                size: 48,
+                bg: tone.bg,
+                glyph: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${a.hours} ч',
+                    style: context.tt.labelLarge?.copyWith(color: tone.fg),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    longDate(a.date),
-                    style: context.tt.labelMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    a.subject.isEmpty ? 'Без предмета' : a.subject,
-                    style: context.tt.titleMedium?.copyWith(
-                      fontWeight: JournalType.heading,
-                    ),
-                  ),
-                  if (details.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      details,
-                      style: context.tt.bodyMedium?.copyWith(
+                      longDate(a.date),
+                      style: context.tt.labelMedium?.copyWith(
                         color: cs.onSurfaceVariant,
                       ),
                     ),
+                    const SizedBox(height: 3),
+                    Text(
+                      a.subject.isEmpty ? 'Без предмета' : a.subject,
+                      style: context.tt.titleMedium?.copyWith(
+                        fontWeight: JournalType.heading,
+                      ),
+                    ),
+                    if (details.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        details,
+                        style: context.tt.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      status,
+                      style: context.tt.labelMedium?.copyWith(color: statusInk),
+                    ),
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                    status,
-                    style: context.tt.labelMedium?.copyWith(color: statusInk),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

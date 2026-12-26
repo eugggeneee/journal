@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/haptics.dart';
+import '../kit/animation/reveal.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'settings_home.dart';
 
@@ -12,22 +13,28 @@ class SettingsButton extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Настройки',
-    style: IconButton.styleFrom(
-      backgroundColor: color == null
-          ? context.cs.surfaceContainerHigh
-          : color!.withValues(alpha: .10),
-      foregroundColor: color ?? context.cs.onSurfaceVariant,
-      minimumSize: const Size.square(JournalLayout.touchTarget),
-      shape: MaterialShapeBorder(shape: MaterialShapes.cookie12Sided),
+  Widget build(BuildContext context) => PressScale(
+    scale: .96,
+    child: IconButton(
+      tooltip: 'Настройки',
+      style: IconButton.styleFrom(
+        backgroundColor: color == null
+            ? context.cs.surfaceContainerHigh
+            : color!.withValues(alpha: .10),
+        foregroundColor: color ?? context.cs.onSurfaceVariant,
+        minimumSize: const Size.square(JournalLayout.touchTarget),
+        shape: MaterialShapeBorder(shape: MaterialShapes.cookie12Sided),
+      ),
+      icon: const Icon(Icons.settings_rounded),
+      onPressed: () {
+        // A repeated callback before the next frame still belongs to the old
+        // route. Suppress only that stale callback, not subsequent valid taps.
+        if (ModalRoute.of(context)?.isCurrent == false) return;
+        Haptics.selection();
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SettingsHomePage()),
+        );
+      },
     ),
-    icon: const Icon(Icons.settings_rounded),
-    onPressed: () {
-      Haptics.selection();
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const SettingsHomePage()));
-    },
   );
 }

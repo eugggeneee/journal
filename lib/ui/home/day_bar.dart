@@ -62,7 +62,12 @@ class DayBar extends StatelessWidget {
       _ when minute >= end => 'День завершён',
       _ => '${fmtMin(parts.first.start)}–${fmtMin(end)}',
     };
-    final duration = context.motion(Motion.ms(320));
+    final motion = context.motion(Motion.short);
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        TabWorkMode.activeOf(context) &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    final duration = visible ? motion : Duration.zero;
     final pauseTone = tertiaryTone(context.cs);
     final fillTone = _safeFill(bg, fg);
     return Semantics(
@@ -291,14 +296,14 @@ List<double> _focusedWidths(
   final floors = [
     for (var i = 0; i < w.length; i++) _minimumWidth(parts[i], w[i]),
   ];
-  void expand(int index, double request, {int protected = -1}) {
+  void expand(int index, double request) {
     if (index < 0 || w.length < 2) return;
     var need = request;
-    // Water-fill by proximity, skipping exhausted and protected donors.
+    // Ближайшие соседи уступают место первыми, пока читается номер.
     for (var round = 0; round < w.length && need > .001; round++) {
       final weights = [
         for (var i = 0; i < w.length; i++)
-          i == index || i == protected || w[i] - floors[i] < .001
+          i == index || w[i] - floors[i] < .001
               ? 0.0
               : 1 / math.pow((i - index).abs(), 1.45).toDouble(),
       ];
@@ -324,8 +329,9 @@ List<double> _focusedWidths(
     );
   }
   final touch = parts.indexWhere((p) => p.widgetKey == pressed);
-  if (touch >= 0)
-    expand(touch, math.min(10.0, boxes[touch].$2 * .10), protected: active);
+  if (touch >= 0 && touch == active) {
+    expand(touch, math.min(10.0, boxes[touch].$2 * .10));
+  }
   return w;
 }
 
@@ -353,6 +359,38 @@ List<double> _readableWidths(List<double> raw, List<double> minimum) {
   return [
     for (var i = 0; i < raw.length; i++)
       minimum[i] + math.max(0.0, raw[i] - minimum[i]) * keep,
+  ];
+}
+
+// При повторной смене фокуса пружина стартует с нарисованной позиции и
+// скорости. Донор на нижней границе не должен сначала «возвращать долг»
+// невидимой пружины, прежде чем снова начнёт расширяться.
+List<double> _visibleVelocity(
+  List<double> widths,
+  List<double> floors,
+  List<double> velocity,
+) {
+  double deficit = 0, slack = 0, slackRate = 0;
+  for (var i = 0; i < widths.length; i++) {
+    final extra = widths[i] - floors[i];
+    if (extra < 0) {
+      deficit -= extra;
+    } else {
+      slack += extra;
+      if (extra > 0 || velocity[i] > 0) slackRate += velocity[i];
+    }
+  }
+  if (deficit <= 1e-8) return velocity;
+  if (slack <= deficit) return List.filled(widths.length, 0);
+  // Суммарная ширина и её скорость постоянны. Дифференцируем то же
+  // распределение доступного места, что используется при отрисовке.
+  final keep = 1 - deficit / slack;
+  return [
+    for (var i = 0; i < widths.length; i++)
+      if (widths[i] > floors[i] || (widths[i] == floors[i] && velocity[i] > 0))
+        keep * (velocity[i] - (widths[i] - floors[i]) * slackRate / slack)
+      else
+        0,
   ];
 }
 
@@ -453,11 +491,12 @@ class _SpringRowState extends State<_SpringRow>
       _snap();
       return;
     }
-    final spring = Motion.level == 1 ? _calm : _jelly;
-    final velocities = [
+    final spring = MotionPolicy.levelOf(context) == 1 ? _calm : _jelly;
+    final velocities = _visibleVelocity(_widths, _minimum, [
       for (var i = 0; i < _widths.length; i++)
         _springs.isEmpty ? 0.0 : _springs[i].dx(_t),
-    ];
+    ]);
+    _widths = _readableWidths(_widths, _minimum);
     if (_ticker.isActive) _ticker.stop();
     _springs = [
       for (var i = 0; i < _widths.length; i++)
@@ -682,6 +721,46 @@ class _DaySegment extends StatelessWidget {
         ? '${part.pause}, ${fmtMin(part.start)}–${fmtMin(part.end)}, ${part.duration} мин'
         : '${slot.number}-я пара, ${slot.subjects.join(' / ')}, ${fmtMin(part.start)}'
               '${insetPause == null ? '' : ', ${insetPause.label.toLowerCase()} внутри пары, ${fmtMin(insetPause.start)}–${fmtMin(insetPause.end)}'}';
+    final number = SizedBox.expand(
+      child: pause
+          ? null
+          : Center(
+              child: SizedBox(
+                height: 20,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${slot.number}',
+                    maxLines: 1,
+                    style: context.tt.labelLarge?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+    );
+    Widget drawFrame(_Frame frame, Widget? child) => CustomPaint(
+      painter: _SegmentPainter(
+        frame: frame,
+        pause: pause,
+        first: first,
+        last: last,
+        expansion: expansion,
+        bg: bg,
+        fg: fg,
+        pauseTone: pauseTone,
+        fillTone: fillTone,
+        inset: insetPause == null
+            ? null
+            : (
+                (insetPause.start - part.start) / part.duration,
+                (insetPause.end - part.start) / part.duration,
+              ),
+      ),
+      child: child,
+    );
     return Semantics(
       label:
           '$label${insetActive
@@ -700,53 +779,19 @@ class _DaySegment extends StatelessWidget {
         children: [
           Positioned.fill(
             key: ValueKey('home-day-visual-${part.widgetKey.value}'),
-            child: TweenAnimationBuilder<_Frame>(
-              tween: _FrameTween(end: target),
-              duration: duration,
-              curve: Curves.easeInOutCubic,
-              builder: (context, frame, child) {
-                return CustomPaint(
-                  painter: _SegmentPainter(
-                    frame: frame,
-                    pause: pause,
-                    first: first,
-                    last: last,
-                    expansion: expansion,
-                    bg: bg,
-                    fg: fg,
-                    pauseTone: pauseTone,
-                    fillTone: fillTone,
-                    inset: insetPause == null
-                        ? null
-                        : (
-                            (insetPause.start - part.start) / part.duration,
-                            (insetPause.end - part.start) / part.duration,
-                          ),
+            // The visual subtree alone stops and settles when the policy
+            // changes. The positioned hit target, InkWell and semantics below
+            // stay mounted. Merely changing an implicit duration to zero
+            // would leave its existing same-target tween in flight.
+            child: duration == Duration.zero
+                ? drawFrame(target, number)
+                : TweenAnimationBuilder<_Frame>(
+                    tween: _FrameTween(end: target),
+                    duration: duration,
+                    curve: Motion.effects,
+                    builder: (_, frame, child) => drawFrame(frame, child),
+                    child: number,
                   ),
-                  child: child,
-                );
-              },
-              child: SizedBox.expand(
-                child: pause
-                    ? null
-                    : Center(
-                        child: SizedBox(
-                          height: 20,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              '${slot.number}',
-                              maxLines: 1,
-                              style: context.tt.labelLarge?.copyWith(
-                                color: fg,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-              ),
-            ),
           ),
           if (!pause)
             Positioned.fill(

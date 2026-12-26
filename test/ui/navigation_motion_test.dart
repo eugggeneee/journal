@@ -71,50 +71,57 @@ Finder _shownTab(int i) => find.ancestor(
 void main() {
   tearDown(() => Motion.level = 0);
 
-  testWidgets('Ошибка App Group, повторная синхронизация, отзыв доступа в Journal', (
-    tester,
-  ) async {
-    final sent = <Map<String, dynamic>>[];
-    final messenger = tester.binding.defaultBinaryMessenger;
-    var ready = false;
-    messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
-      if (call.method != 'sync') return null;
-      sent.add(jsonDecode((call.arguments as Map)['home'] as String));
-      if (!ready) throw PlatformException(code: 'group');
-      return true;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
-    );
-    final store = await _mountApp(tester, mode: 2);
-    Future<void> flush() async {
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 220));
-      await tester.pumpAndSettle();
-    }
+  testWidgets(
+    'Ошибка App Group, повторная синхронизация, отзыв доступа в Journal',
+    (tester) async {
+      final sent = <Map<String, dynamic>>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var ready = false;
+      messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+        if (call.method != 'sync') return null;
+        sent.add(jsonDecode((call.arguments as Map)['home'] as String));
+        if (!ready) throw PlatformException(code: 'group');
+        return true;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+      );
+      final store = await _mountApp(tester, mode: 2);
+      Future<void> flush() async {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 220));
+        await tester.pumpAndSettle();
+      }
 
-    await flush();
-    expect(WidgetSync.failure, 'group');
-    expect(WidgetSync.available.value, false);
-    ready = true;
-    StoreScope.retryWidgetsOf(tester.element(find.byType(TabSwitcher)))!();
-    await flush();
-    expect(WidgetSync.available.value, true);
-    expect(WidgetSync.failure, isNull);
-    final count=sent.length;
-    store.setThemeColor('red');store.setThemeMode(2);
-    await flush();
-    // Per-instance native appearance is independent from the Journal theme.
-    expect(sent.length,count);
-    store.setWidgetDisclosure(personal:false);
-    await flush();
-    expect(sent.last['personalAllowed'],false);
-    expect(sent.last.containsKey('personal'),false);
-    store.settings.group = '';
-    store.setWidgetDisclosure(rooms:false);
-    await flush();
-    expect((sent.last['days'] as Map).values.every((d)=>d['status']=='noGroup'),true);
-  });
+      await flush();
+      expect(WidgetSync.failure, 'group');
+      expect(WidgetSync.available.value, false);
+      ready = true;
+      StoreScope.retryWidgetsOf(tester.element(find.byType(TabSwitcher)))!();
+      await flush();
+      expect(WidgetSync.available.value, true);
+      expect(WidgetSync.failure, isNull);
+      final count = sent.length;
+      store.setThemeColor('red');
+      store.setThemeMode(2);
+      await flush();
+      // Per-instance native appearance is independent from the Journal theme.
+      expect(sent.length, count);
+      store.setWidgetDisclosure(personal: false);
+      await flush();
+      expect(sent.last['personalAllowed'], false);
+      expect(sent.last.containsKey('personal'), false);
+      store.settings.group = '';
+      store.setWidgetDisclosure(rooms: false);
+      await flush();
+      expect(
+        (sent.last['days'] as Map).values.every(
+          (d) => d['status'] == 'noGroup',
+        ),
+        true,
+      );
+    },
+  );
 
   test('Кривые движения без скачков на экранах 60 и 120 Гц', () {
     for (final hz in [60, 120]) {
@@ -194,7 +201,9 @@ void main() {
       update(() => index = 2);
       await tester.pump();
       await tester.pump(Motion.dayPage * .1);
-      final distance = 120 * Motion.dayPageCurve.transform(.1);
+      // Full-width surfaces take an analytic, monotone spatial handoff;
+      // by the first tenth they reveal one edge without cross-fading.
+      const distance = 120 * (1 - .9 * .9 * .9 * .9 * 1.4);
       final amberX = tester.getTopLeft(amber).dx;
       expect(amberX - frameX, closeTo(120 - distance, .5));
       expect(blue, findsNothing);
@@ -445,6 +454,61 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     },
   );
+
+  testWidgets('native button policy changes without an idle palette tween', (
+    tester,
+  ) async {
+    final store = await _mountApp(tester);
+    BuildContext activeContext() => tester.element(find.byType(TabSwitcher));
+    final original = Theme.of(activeContext());
+    void check(Duration duration) {
+      final c = activeContext();
+      expect(FilledButtonTheme.of(c).style!.animationDuration, duration);
+      expect(OutlinedButtonTheme.of(c).style!.animationDuration, duration);
+      expect(TextButtonTheme.of(c).style!.animationDuration, duration);
+      expect(IconButtonTheme.of(c).style!.animationDuration, duration);
+      expect(Theme.of(c).colorScheme, original.colorScheme);
+    }
+
+    check(const Duration(milliseconds: 180));
+    store.setMotion(1);
+    await tester.pump();
+    await tester.pump();
+    check(const Duration(milliseconds: 125));
+    expect(tester.hasRunningAnimations, isFalse);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    check(Duration.zero);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    await tester.pump();
+    check(const Duration(milliseconds: 125));
+    expect(tester.hasRunningAnimations, isFalse);
+    store.setMotion(0);
+    await tester.pump();
+    await tester.pump();
+    check(const Duration(milliseconds: 180));
+    expect(tester.hasRunningAnimations, isFalse);
+
+    // A real palette change still animates; the new local policy inherits each
+    // sampled color frame rather than pinning a previous or final palette.
+    store.setThemeMode(original.brightness == Brightness.light ? 2 : 1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final during = Theme.of(activeContext()).colorScheme.surface;
+    await tester.pumpAndSettle();
+    final settled = Theme.of(activeContext()).colorScheme.surface;
+    expect(during, isNot(original.colorScheme.surface));
+    expect(during, isNot(settled));
+    expect(settled, isNot(original.colorScheme.surface));
+    expect(
+      FilledButtonTheme.of(activeContext()).style!.animationDuration,
+      const Duration(milliseconds: 180),
+    );
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 
   testWidgets(
     'системное iOS Reduce Motion отключает движение независимо от disableAnimations',

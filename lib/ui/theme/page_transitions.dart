@@ -9,28 +9,54 @@ class JournalPageTransitionsBuilder extends PageTransitionsBuilder {
 
   final PageTransitionsBuilder platformMotion;
 
+  // Snapping just the paint still leaves a timed route barrier on screen.
+  // With assistive navigation the route itself must also finish immediately.
+  Duration _duration(Duration native, {double scale = 1}) =>
+      WidgetsBinding
+          .instance
+          .platformDispatcher
+          .accessibilityFeatures
+          .accessibleNavigation
+      ? Duration.zero
+      : Motion.ms((native.inMilliseconds * scale).round());
+
   @override
   Duration get transitionDuration =>
-      Motion.ms(platformMotion.transitionDuration.inMilliseconds);
+      _duration(platformMotion.transitionDuration);
 
   @override
   Duration get reverseTransitionDuration =>
-      Motion.ms(platformMotion.reverseTransitionDuration.inMilliseconds);
+      _duration(platformMotion.reverseTransitionDuration, scale: .78);
 
+  // Keep the delegate identity stable for route hosts that compare it.
+  // A delegate from a different route follows the same reduction latch as
+  // a local transition; restoring motion never replays half of the slide.
   @override
-  DelegatedTransitionBuilder? get delegatedTransition {
-    final transition = platformMotion.delegatedTransition;
-    if (transition == null) return null;
-    return (context, animation, secondaryAnimation, allowSnapshotting, child) {
-      final reduce = context.reduceMotion;
-      return transition(
-        context,
-        reduce ? kAlwaysCompleteAnimation : animation,
-        reduce ? kAlwaysDismissedAnimation : secondaryAnimation,
-        allowSnapshotting,
-        child,
-      );
-    };
+  DelegatedTransitionBuilder? get delegatedTransition =>
+      platformMotion.delegatedTransition == null ? null : _buildDelegated;
+
+  Widget? _buildDelegated(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondary,
+    bool allowSnapshotting,
+    Widget? child,
+  ) {
+    if (child == null) return null;
+    return _RouteMotionPreference(
+      animation: animation,
+      secondary: secondary,
+      child: child,
+      builder: (context, primary, next, original) =>
+          platformMotion.delegatedTransition!(
+            context,
+            primary,
+            next,
+            allowSnapshotting,
+            original,
+          ) ??
+          original,
+    );
   }
 
   @override
@@ -120,7 +146,8 @@ class _RouteMotionPreferenceState extends State<_RouteMotionPreference> {
 
   @override
   Widget build(BuildContext context) {
-    final reduce = context.reduceMotion;
+    final reduce =
+        context.reduceMotion || MediaQuery.accessibleNavigationOf(context);
     if (reduce && _moving) _settledVisually = true;
     final still = reduce || _settledVisually;
     return widget.builder(

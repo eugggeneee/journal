@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsRole;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -201,10 +202,17 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
               right: 0,
               top: widget.topChromeInset,
               child: IgnorePointer(
-                child: LinearProgressIndicator(
-                  semanticsLabel: 'Проверяем расписание',
-                  minHeight: 2,
-                  value: context.reduceMotion ? .5 : null,
+                child: Semantics(
+                  // The static midpoint in Reduce Motion is a visual
+                  // placeholder for an unknown duration, not 50% complete.
+                  container: true,
+                  excludeSemantics: true,
+                  label: 'Проверяем расписание',
+                  role: SemanticsRole.loadingSpinner,
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    value: context.reduceMotion || !widget.visible ? .5 : null,
+                  ),
                 ),
               ),
             ),

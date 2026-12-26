@@ -6,6 +6,7 @@ import '../../data/store.dart';
 import '../../logic/forecast.dart';
 import '../../logic/grade_balance.dart';
 import '../kit/components/expressive.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/select_sheet.dart';
@@ -75,10 +76,28 @@ class GoalCard extends StatelessWidget {
               Row(
                 children: [
                   ExcludeSemantics(
-                    child: Icon(
-                      f.reached ? Icons.flag_rounded : Icons.flag_outlined,
-                      color: accent,
-                      size: 23,
+                    child: MotionValue.sampled(
+                      target: f.reached ? 1 : 0,
+                      speed: MotionSpeed.fast,
+                      builder: (_, _, velocity, flag) => Transform.rotate(
+                        // Наклон флага вокруг основания, без движения строки.
+                        alignment: AlignmentDirectional.bottomStart.resolve(
+                          Directionality.of(context),
+                        ),
+                        angle:
+                            (Directionality.of(context) == TextDirection.ltr
+                                ? -1
+                                : 1) *
+                            .095 *
+                            velocity /
+                            (4 + velocity.abs()),
+                        child: flag,
+                      ),
+                      child: Icon(
+                        f.reached ? Icons.flag_rounded : Icons.flag_outlined,
+                        color: accent,
+                        size: 23,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),

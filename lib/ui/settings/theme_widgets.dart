@@ -4,7 +4,7 @@ import '../../core/app_icons.dart';
 import '../../core/haptics.dart';
 import '../../core/palette.dart';
 import '../app/scope.dart';
-import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -25,26 +25,67 @@ class PaletteSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = scheme.primary;
-    final shape = MaterialShapeBorder(shape: MaterialShapes.cookie9Sided);
-    return AnimatedContainer(
-      duration: context.motion(Motion.short),
-      curve: Motion.standard,
-      decoration: ShapeDecoration(
-        color: color,
-        shape: selected
-            ? MaterialShapeBorder(
-                shape: MaterialShapes.cookie9Sided,
-                side: BorderSide(color: scheme.onSurface, width: 2),
-              )
-            : shape,
-      ),
-      alignment: Alignment.center,
-      child: selected
-          ? Icon(Icons.check_rounded, color: scheme.onPrimary, size: 22)
-          : null,
+    return _ChoiceFlight(
+      selected: selected,
+      child: Icon(Icons.check_rounded, color: scheme.onPrimary, size: 22),
+      builder: (context, amount, velocity, check) {
+        final ink = amount.clamp(0.0, 1.0);
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            color: scheme.primary,
+            shape: MaterialShapeBorder(
+              shape: MaterialShapes.cookie9Sided,
+              side: ink == 0
+                  ? BorderSide.none
+                  : BorderSide(
+                      color: scheme.onSurface.withValues(alpha: ink),
+                      width: 2 * ink,
+                    ),
+            ),
+          ),
+          child: Center(child: _choiceMark(amount, velocity, check!)),
+        );
+      },
     );
   }
+}
+
+/// Одна физическая координата у ободка и галочки; надпись и область
+/// нажатия не меняют места. Объявление выбранного состояния не ждёт анимацию.
+class _ChoiceFlight extends StatelessWidget {
+  const _ChoiceFlight({
+    required this.selected,
+    required this.builder,
+    this.child,
+  });
+  final bool selected;
+  final MotionSampleBuilder builder;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => MotionValue.sampled(
+    target: selected ? 1 : 0,
+    speed: MotionSpeed.fast,
+    builder: builder,
+    child: child,
+  );
+}
+
+Widget _choiceMark(double value, double velocity, Widget mark) {
+  final ink = value.clamp(0.0, 1.0);
+  if (ink == 0) return const SizedBox.shrink();
+  if (value == 1 && velocity == 0) return mark;
+  final strain = (velocity * .004).clamp(-.035, .035);
+  final scale = .72 + .28 * value.clamp(0.0, 1.10);
+  return Opacity(
+    opacity: ink,
+    child: Transform.scale(
+      scaleX: scale * (1 - strain),
+      scaleY: scale * (1 + strain),
+      transformHitTests: false,
+      child: mark,
+    ),
+  );
 }
 
 class _ChoiceItem {
@@ -118,38 +159,59 @@ class _ChoiceTile extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: 56),
                 child: AspectRatio(
                   aspectRatio: 1,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    clipBehavior: Clip.none,
-                    fit: StackFit.expand,
-                    children: [
-                      item.visual,
-                      if (!round && sel)
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: cs.primary, width: 2),
-                          ),
+                  child: round
+                      ? item.visual
+                      : _ChoiceFlight(
+                          selected: sel,
+                          child: item.visual,
+                          builder: (context, amount, velocity, visual) {
+                            final ink = amount.clamp(0.0, 1.0);
+                            return Stack(
+                              alignment: Alignment.center,
+                              clipBehavior: Clip.none,
+                              fit: StackFit.expand,
+                              children: [
+                                visual!,
+                                if (ink > 0) ...[
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: cs.primary.withValues(
+                                          alpha: ink,
+                                        ),
+                                        width: 2 * ink,
+                                      ),
+                                    ),
+                                  ),
+                                  PositionedDirectional(
+                                    end: -2,
+                                    bottom: -2,
+                                    child: _choiceMark(
+                                      amount,
+                                      velocity,
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: cs.primary,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: cs.surface,
+                                            width: 2,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.check_rounded,
+                                          color: cs.onPrimary,
+                                          size: 16,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            );
+                          },
                         ),
-                      if (!round && sel)
-                        Positioned(
-                          right: -2,
-                          bottom: -2,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: cs.primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: cs.surface, width: 2),
-                            ),
-                            child: Icon(
-                              Icons.check_rounded,
-                              color: cs.onPrimary,
-                              size: 16,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
                 ),
               ),
               const SizedBox(height: 8),

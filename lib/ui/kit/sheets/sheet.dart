@@ -36,6 +36,119 @@ class _SheetPresentation extends InheritedWidget {
       oldWidget.dialog != dialog;
 }
 
+bool _quietOverlay(BuildContext context) =>
+    context.reduceMotion ||
+    MediaQuery.accessibleNavigationOf(context) ||
+    !TickerMode.valuesOf(context).enabled;
+
+/// Та же фаза, что у барьера и фокуса штатного DialogRoute. Содержимое
+/// остаётся одним целым при открытии, возврате и прерывании.
+class _DialogArrival extends StatefulWidget {
+  const _DialogArrival({required this.child});
+  final Widget child;
+
+  @override
+  State<_DialogArrival> createState() => _DialogArrivalState();
+}
+
+class _DialogArrivalState extends State<_DialogArrival> {
+  Animation<double>? _route;
+  bool _requestedCalm = false;
+  bool _flightCalm = false;
+  bool _quiet = false;
+  bool _interrupted = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context)?.animation;
+    final changed = !identical(route, _route);
+    if (changed) {
+      _route?.removeStatusListener(_onStatus);
+      _route = route;
+      route?.addStatusListener(_onStatus);
+    }
+    _requestedCalm = MotionPolicy.levelOf(context) == 1;
+    _quiet = _quietOverlay(context);
+    if (changed || !(route?.isAnimating ?? false)) {
+      _flightCalm = _requestedCalm;
+      _interrupted = false;
+    }
+    if (_quiet && (route?.isAnimating ?? false)) _interrupted = true;
+  }
+
+  // Форма на одном пути остаётся непрерывной, в том числе при развороте.
+  // Новое движение может начаться только после достижения границы маршрута.
+  void _onStatus(AnimationStatus status) {
+    if (status.isAnimating) {
+      // Закрытие могло начаться, пока Reduced Motion уже включён.
+      if (_quiet) _interrupted = true;
+      return;
+    }
+    if (_interrupted || _flightCalm != _requestedCalm) {
+      setState(() {
+        _interrupted = false;
+        _flightCalm = _requestedCalm;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _route?.removeStatusListener(_onStatus);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final animation = _quiet || _interrupted
+        ? kAlwaysCompleteAnimation
+        : _route ?? kAlwaysCompleteAnimation;
+    final calm = _flightCalm;
+    return AnimatedBuilder(
+      animation: animation,
+      child: widget.child,
+      builder: (context, surface) {
+        final t = animation.value.clamp(0.0, 1.0);
+        // Даже на последнем кадре дерево остаётся тем же: поля не теряют
+        // фокус, контроллер и черновик при завершении или отключении эффекта.
+        final q = 1 - t;
+        // Короткое сжатие мягко расправляется вокруг центра, без второго
+        // смещения макета или повторной анимации вложенных полей.
+        final displacement = calm
+            ? q * q * q * (1 + 3 * t)
+            : math.exp(-4.4 * t) *
+                  q *
+                  q *
+                  (math.cos(7.5 * t) + (6.4 / 7.5) * math.sin(7.5 * t));
+        return Transform.translate(
+          offset: Offset(0, (calm ? 2 : 5) * displacement),
+          child: Transform.scale(
+            scaleX: 1 - (calm ? .01 : .032) * displacement,
+            scaleY: 1 - (calm ? .015 : .048) * displacement,
+            child: surface,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Bounded, damped travel for the route, not a second animated panel.
+/// Dragging remains 1:1: ModalBottomSheet owns pointer tracking and blends
+/// the release curve from its current drag position.
+class _SheetTravel extends Curve {
+  const _SheetTravel({this.exiting = false});
+  final bool exiting;
+  @override
+  double transformInternal(double t) {
+    final x = exiting ? 1 - t : t;
+    final q = 1 - x;
+    final remaining = math.exp(-3.5 * x) * q * q * (1 + 5.5 * x);
+    return exiting ? remaining : 1 - remaining;
+  }
+}
+
 /// Only screen chrome can have translucent material. Form controls in a
 /// modal route use a solid tonal fill, while retaining focus/error indicators.
 Widget _opaqueOverlayInputs(BuildContext context, Widget child) {
@@ -50,17 +163,42 @@ Widget _opaqueOverlayInputs(BuildContext context, Widget child) {
   );
 }
 
+// Read the live Route, not ModalRoute.isCurrentOf's frame-delivered flag:
+// a first synchronous Navigator.push already makes its source non-current.
+// A *current child sheet* and a Navigator's own route-less context remain valid.
+bool _coveredSheetSource(BuildContext context) =>
+    !context.mounted || (ModalRoute.of(context)?.isCurrent == false);
+
+// A route stays mounted during its dismissal. A rapid second callback must
+// not pop the route underneath or replay an action which already committed.
+bool popCurrentJournalOverlay<T extends Object?>(
+  BuildContext context, [
+  T? value,
+]) {
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true)
+    return false;
+  Navigator.of(context).pop<T>(value);
+  return true;
+}
+
 /// На телефоне — модальная шторка снизу, на планшете и ПК — диалог по центру.
 Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
+  if (_coveredSheetSource(context)) return Future<T?>.value();
   final size = MediaQuery.sizeOf(context);
   final dialog = _usesDialog(size);
-  final timing = context.reduceMotion
+  final timing = _quietOverlay(context)
       ? AnimationStyle.noAnimation
       : AnimationStyle(
           duration: Motion.page,
           reverseDuration: Motion.medium,
-          curve: dialog ? Motion.decelerate : Motion.sheet,
-          reverseCurve: dialog ? Motion.standard : Motion.sheet,
+          curve: dialog
+              ? Motion.decelerate
+              : Motion.level == 1
+              ? Motion.standard
+              : const _SheetTravel(),
+          reverseCurve: dialog || Motion.level == 1
+              ? Motion.standard
+              : const _SheetTravel(exiting: true),
         );
   if (dialog) {
     return showDialog<T>(
@@ -70,20 +208,22 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
       builder: (ctx) {
         final current = MediaQuery.sizeOf(ctx);
         final compact = isShortLandscape(current);
-        return Dialog(
-          backgroundColor: ctx.cs.surfaceContainerLow,
-          clipBehavior: Clip.antiAlias,
-          insetPadding: compact
-              ? const JournalInsets.symmetric(horizontal: 20, vertical: 8)
-              : const JournalInsets.all(24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 560,
-              maxHeight: current.height * (compact ? .96 : .9),
-            ),
-            child: _SheetPresentation(
-              dialog: true,
-              child: _opaqueOverlayInputs(ctx, Builder(builder: builder)),
+        return _DialogArrival(
+          child: Dialog(
+            backgroundColor: ctx.cs.surfaceContainerLow,
+            clipBehavior: Clip.antiAlias,
+            insetPadding: compact
+                ? const JournalInsets.symmetric(horizontal: 20, vertical: 8)
+                : const JournalInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 560,
+                maxHeight: current.height * (compact ? .96 : .9),
+              ),
+              child: _SheetPresentation(
+                dialog: true,
+                child: _opaqueOverlayInputs(ctx, Builder(builder: builder)),
+              ),
             ),
           ),
         );
@@ -95,7 +235,6 @@ Future<T?> showAdaptiveSheet<T>(BuildContext context, WidgetBuilder builder) {
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 640),
-    backgroundColor: context.cs.surfaceContainerLow,
     barrierColor: context.cs.scrim.withValues(alpha: .32),
     sheetAnimationStyle: timing,
     builder: (context) => _SheetPresentation(
@@ -442,7 +581,7 @@ class FieldLabel extends StatelessWidget {
       SectionHeader(text, trailing: trailing, top: top);
 }
 
-AnimationStyle _alertMotion(BuildContext context) => context.reduceMotion
+AnimationStyle _alertMotion(BuildContext context) => _quietOverlay(context)
     ? AnimationStyle.noAnimation
     : AnimationStyle(
         duration: Motion.medium,
@@ -452,13 +591,17 @@ AnimationStyle _alertMotion(BuildContext context) => context.reduceMotion
       );
 
 /// Solid route for form controls and alerts, with the established dialog timing.
-Future<T?> showJournalDialog<T>(BuildContext context, WidgetBuilder builder) =>
-    showDialog<T>(
-      context: context,
-      animationStyle: _alertMotion(context),
-      barrierColor: context.cs.scrim.withValues(alpha: .32),
-      builder: (ctx) => _opaqueOverlayInputs(ctx, Builder(builder: builder)),
-    );
+Future<T?> showJournalDialog<T>(BuildContext context, WidgetBuilder builder) {
+  if (_coveredSheetSource(context)) return Future<T?>.value();
+  return showDialog<T>(
+    context: context,
+    animationStyle: _alertMotion(context),
+    barrierColor: context.cs.scrim.withValues(alpha: .32),
+    builder: (ctx) => _DialogArrival(
+      child: _opaqueOverlayInputs(ctx, Builder(builder: builder)),
+    ),
+  );
+}
 
 Widget _alertGlyph(
   BuildContext context,
@@ -511,7 +654,7 @@ Future<bool> confirmDialog(
       actionsOverflowButtonSpacing: 4,
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
+          onPressed: () => popCurrentJournalOverlay<bool>(ctx, false),
           child: const Text('Отмена'),
         ),
         FilledButton(
@@ -520,7 +663,7 @@ Future<bool> confirmDialog(
             backgroundColor: destructive ? ctx.cs.error : null,
             foregroundColor: destructive ? ctx.cs.onError : null,
           ),
-          onPressed: () => Navigator.of(ctx).pop(true),
+          onPressed: () => popCurrentJournalOverlay<bool>(ctx, true),
           child: Text(confirmLabel),
         ),
       ],
@@ -547,7 +690,7 @@ Future<void> infoDialog(
     content: Text(message),
     actions: [
       FilledButton.tonal(
-        onPressed: () => Navigator.of(ctx).pop(),
+        onPressed: () => popCurrentJournalOverlay<void>(ctx),
         child: const Text('Понятно'),
       ),
     ],
@@ -587,7 +730,7 @@ class _PromptDialogState extends State<_PromptDialog> {
   void _submit() {
     final v = _c.text.trim();
     if (v.isEmpty) return;
-    Navigator.of(context).pop(v);
+    popCurrentJournalOverlay<String>(context, v);
   }
 
   @override
@@ -606,7 +749,7 @@ class _PromptDialogState extends State<_PromptDialog> {
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: () => popCurrentJournalOverlay<void>(context),
         child: const Text('Отмена'),
       ),
       FilledButton(

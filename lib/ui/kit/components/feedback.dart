@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/haptics.dart';
 import '../animation/motion.dart';
+import '../animation/physical_motion.dart';
+import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 
 // Only screens with bottom-aligned controls subscribe. Measure the actual
@@ -109,14 +111,24 @@ void _showFeedback(
             children: [
               if (effectiveWidth >= 148) ...[
                 ExcludeSemantics(
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: colors.ink.withValues(alpha: .10),
-                      shape: BoxShape.circle,
+                  child: MotionValue(
+                    target: 1.0,
+                    initialValue: .82,
+                    speed: MotionSpeed.fast,
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: colors.ink.withValues(alpha: .10),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(colors.icon, color: colors.ink, size: 18),
                     ),
-                    child: Icon(colors.icon, color: colors.ink, size: 18),
+                    builder: (context, amount, child) => Transform.scale(
+                      scale: amount.clamp(.82, 1.035).toDouble(),
+                      transformHitTests: false,
+                      child: child,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -133,21 +145,23 @@ void _showFeedback(
             ],
           );
           if (actionLabel == null || onAction == null) return content;
-          final button = TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: colors.ink,
-              backgroundColor: colors.ink.withValues(alpha: .12),
-              padding: const JournalInsets.symmetric(horizontal: 12),
-              minimumSize: const Size(48, 40),
-              shape: const StadiumBorder(),
+          final button = PressScale(
+            child: TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: colors.ink,
+                backgroundColor: colors.ink.withValues(alpha: .12),
+                padding: const JournalInsets.symmetric(horizontal: 12),
+                minimumSize: const Size(48, 40),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () {
+                messenger.hideCurrentSnackBar(
+                  reason: SnackBarClosedReason.action,
+                );
+                onAction();
+              },
+              child: Text(actionLabel, textAlign: TextAlign.center),
             ),
-            onPressed: () {
-              messenger.hideCurrentSnackBar(
-                reason: SnackBarClosedReason.action,
-              );
-              onAction();
-            },
-            child: Text(actionLabel, textAlign: TextAlign.center),
           );
           if (effectiveWidth < 310) {
             return Column(

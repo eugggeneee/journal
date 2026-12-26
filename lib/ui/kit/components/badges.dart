@@ -24,8 +24,10 @@ class CookieIcon extends StatelessWidget {
     final tone = iconTone(context.cs);
     final iconColor = fg ?? tone.fg;
     return AnimatedContainer(
-      key: ValueKey(context.reduceMotion),
-      duration: context.motion(Motion.short),
+      key: ValueKey(
+        context.reduceMotion || PalettePaintScope.directOf(context),
+      ),
+      duration: context.paletteMotion(Motion.short),
       curve: Motion.standard,
       width: size,
       height: size,
@@ -38,10 +40,12 @@ class CookieIcon extends StatelessWidget {
           glyph ??
           TweenAnimationBuilder<Color?>(
             tween: ColorTween(end: iconColor),
-            duration: context.motion(Motion.short),
+            duration: context.paletteMotion(Motion.short),
             curve: Motion.standard,
-            builder: (context, color, _) =>
-                Icon(icon, size: size * 0.42, color: color ?? iconColor),
+            builder: (context, color, _) => MotionChange(
+              value: icon,
+              child: Icon(icon, size: size * 0.42, color: color ?? iconColor),
+            ),
           ),
     );
   }
@@ -87,8 +91,8 @@ class NumberBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
-    key: ValueKey(context.reduceMotion),
-    duration: context.motion(Motion.short),
+    key: ValueKey(context.reduceMotion || PalettePaintScope.directOf(context)),
+    duration: context.paletteMotion(Motion.short),
     curve: Motion.standard,
     width: size,
     height: size,
@@ -98,7 +102,7 @@ class NumberBadge extends StatelessWidget {
       borderRadius: BorderRadius.circular(round ? size / 2 : size * 0.34),
     ),
     child: AnimatedDefaultTextStyle(
-      duration: context.motion(Motion.short),
+      duration: context.paletteMotion(Motion.short),
       curve: Motion.standard,
       style: TextStyle(
         fontFamily: 'RobotoFlex',

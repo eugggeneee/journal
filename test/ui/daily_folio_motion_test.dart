@@ -197,6 +197,9 @@ void main() {
       'Сгиб: исходящий и входящий размеры, реверс посреди анимации, нет idle тиков · $width ×$scale',
       (t) async {
         await mount(t, width: width, scale: scale);
+        // Initial auto-focus is a fully expanded layout. This is the exact
+        // geometry oracle, independent of how fast the spring arrives there.
+        final expandedHeight = t.getSize(item(2)).height;
         await t.tap(row(2));
         await t.pumpAndSettle();
         expect(act(2), findsNothing);
@@ -209,9 +212,16 @@ void main() {
           await t.pump(const Duration(milliseconds: 16));
           heights.add(t.getSize(item(2)).height);
         }
-        final end = heights.last;
-        expect(end, greaterThan(before + 20));
-        final span = end - before;
+        final checkpoint = heights.last;
+        expect(checkpoint, greaterThan(before + 20));
+        final span = checkpoint - before;
+        final completeSpan = expandedHeight - before;
+        // A 288ms sample may still carry sub-pixel travel. It must already be
+        // within 1% of its independent resting height, not redefine it.
+        expect(
+          checkpoint,
+          inInclusiveRange(expandedHeight - .01 * completeSpan, expandedHeight),
+        );
         final biggest = List.generate(
           heights.length - 1,
           (i) => (heights[i + 1] - heights[i]).abs() / span,
@@ -222,7 +232,25 @@ void main() {
         expect(heights.toSet().length, greaterThan(6));
         expect(start, closeTo(before, .01));
         expect(biggest, lessThan(.25));
-        await t.pumpAndSettle();
+        // Continue checking every 16ms sample up to an explicit 400ms
+        // ceiling: the aperture must reach its independent exact geometry.
+        for (var i = 18; i < 25; i++) {
+          final previous = t.getSize(item(2)).height;
+          await t.pump(const Duration(milliseconds: 16));
+          final current = t.getSize(item(2)).height;
+          expect(current, greaterThanOrEqualTo(previous - .1));
+          expect((current - previous).abs() / span, lessThan(.25));
+          expect(current, lessThanOrEqualTo(expandedHeight));
+        }
+        expect(t.getSize(item(2)).height, expandedHeight);
+        // The native Material InkSparkle has a finite 617ms lifetime. It
+        // isn't layout motion; allow only that bounded paint tail to finish.
+        final openingTail = await t.pumpAndSettle(
+          const Duration(milliseconds: 16),
+        );
+        expect(openingTail, lessThanOrEqualTo(15));
+        expect(t.getSize(item(2)).height, expandedHeight);
+        expect(t.binding.transientCallbackCount, 0);
         await t.tap(row(2));
         await t.pump();
         await t.pump(const Duration(milliseconds: 96));
@@ -231,9 +259,23 @@ void main() {
         await t.pump();
         final interrupted = t.getSize(item(2)).height;
         expect(interrupted, closeTo(moving, .01));
-        await t.pumpAndSettle();
-        expect(t.getSize(item(2)).height, closeTo(end, .01));
+        for (var i = 0; i < 25; i++) {
+          await t.pump(const Duration(milliseconds: 16));
+          expect(
+            t.getSize(item(2)).height,
+            inInclusiveRange(before, expandedHeight),
+          );
+        }
+        expect(t.getSize(item(2)).height, expandedHeight);
+        final reversalTail = await t.pumpAndSettle(
+          const Duration(milliseconds: 16),
+        );
+        expect(reversalTail, lessThanOrEqualTo(15));
+        expect(t.getSize(item(2)).height, expandedHeight);
         expect(t.binding.transientCallbackCount, 0);
+        debugPrint(
+          'Folio $width ×$scale: 288ms=$checkpoint, exact=$expandedHeight at ≤400ms, reversal=${t.getSize(item(2)).height}; ink tails $openingTail/$reversalTail frames, idle=0',
+        );
       },
     );
   }
@@ -260,6 +302,73 @@ void main() {
           )
           .color;
       expect(fill, Theme.of(t.element(row(2))).colorScheme.primary);
+    },
+  );
+
+  testWidgets(
+    'the paper fold follows the actual aperture, without an early flat frame',
+    (t) async {
+      await mount(t);
+      Decoration? seam() => t
+          .widget<Ink>(
+            find.ancestor(of: row(2), matching: find.byType(Ink)).first,
+          )
+          .decoration;
+      final restingSeam = seam();
+      await t.tap(row(2));
+      await t.pumpAndSettle();
+      final compact = t.getSize(item(2)).height;
+      await t.tap(row(2));
+      await t.pumpAndSettle();
+      final full = t.getSize(item(2)).height;
+      expect(seam(), restingSeam);
+
+      await t.tap(row(2));
+      await t.pump();
+      for (var i = 0; i < 50; i++) {
+        await t.pump(const Duration(milliseconds: 8));
+        final height = t.getSize(item(2)).height;
+        // Judge the visible desk: while several dp are still unfolding, its
+        // paper cannot already be exactly at rest under a separate clock.
+        if (height > compact + 2 && height < full - 2) {
+          expect(
+            seam(),
+            isNot(restingSeam),
+            reason: 'phase at ${8 * (i + 1)}ms',
+          );
+        }
+      }
+      expect(t.getSize(item(2)).height, compact);
+      expect(seam(), restingSeam);
+    },
+  );
+
+  testWidgets(
+    'the live lesson keeps its keyboard target across contrast and the bell',
+    (t) async {
+      final h = await mount(t);
+      final target = rowFocus(2);
+      target.requestFocus();
+      await t.pump();
+      expect(FocusManager.instance.primaryFocus, same(target));
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      for (final highContrast in [true, false]) {
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(highContrast: highContrast);
+        await t.pumpAndSettle();
+        expect(rowFocus(2), same(target), reason: 'contrast=$highContrast');
+        expect(FocusManager.instance.primaryFocus, same(target));
+      }
+      h.now = DateTime(2026, 12, 22, 11, 30);
+      h.update();
+      await t.pumpAndSettle();
+      expect(act(3), findsOneWidget);
+      expect(rowFocus(2), same(target), reason: 'the next lesson has started');
+      expect(FocusManager.instance.primaryFocus, same(target));
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(act(2), findsOneWidget);
+      expect(t.takeException(), isNull);
     },
   );
 

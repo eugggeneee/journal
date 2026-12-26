@@ -10,6 +10,19 @@ import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../tasks/tasks_page.dart';
 
+/// During a fold only the skin reads this value. Academic aggregates and
+/// callbacks stay outside the per-frame builder.
+class DayMetricDensity extends InheritedWidget {
+  const DayMetricDensity({
+    super.key,
+    required this.amount,
+    required super.child,
+  });
+  final double amount;
+  @override
+  bool updateShouldNotify(DayMetricDensity old) => amount != old.amount;
+}
+
 class DayMetrics extends StatelessWidget {
   const DayMetrics({
     super.key,
@@ -22,6 +35,13 @@ class DayMetrics extends StatelessWidget {
   final bool compact;
   final AppStore store;
   final ValueChanged<int> onTab;
+
+  static double rowHeight(BuildContext context, double density) {
+    final scale = MediaQuery.textScalerOf(context);
+    final regular = scale.scale(86).clamp(86.0, 172.0),
+        small = scale.scale(32).clamp(52.0, 76.0);
+    return regular + (small - regular) * density;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +69,22 @@ class DayMetrics extends StatelessWidget {
         },
       ),
     ];
+    return _MetricSkin(items: items, compact: compact);
+  }
+}
+
+class _MetricSkin extends StatelessWidget {
+  const _MetricSkin({required this.items, required this.compact});
+  final List<(String, String, String, VoidCallback)> items;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final density =
+        context
+            .dependOnInheritedWidgetOfExactType<DayMetricDensity>()
+            ?.amount ??
+        (compact ? 1.0 : 0.0);
     final cs = context.cs;
     final valueColor = Color.lerp(cs.onSurface, cs.onPrimaryContainer, .54)!;
     final weights = cs.brightness == Brightness.dark
@@ -57,7 +93,7 @@ class DayMetrics extends StatelessWidget {
     // Offset the parent curve by the horizontal and bottom insets.
     final corner = Radius.elliptical(
       JournalLayout.heroRadius - JournalLayout.inset,
-      JournalLayout.heroRadius - (compact ? 8 : 16),
+      JournalLayout.heroRadius - (16 - 8 * density),
     );
 
     final scaler = MediaQuery.textScalerOf(context);
@@ -98,79 +134,105 @@ class DayMetrics extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: items[i].$4,
-                  child: Semantics(
-                    label: '${items[i].$1}, ${items[i].$2}, ${items[i].$3}',
-                    excludeSemantics: true,
-                    child: Stack(
-                      alignment: AlignmentDirectional.centerStart,
-                      children: [
-                        if (!compact)
-                          PositionedDirectional(
-                            bottom: -13,
-                            end: -11,
-                            child: IgnorePointer(
-                              child: SizedBox(
-                                width: 61,
-                                height: 52,
-                                child: CustomPaint(
-                                  painter: HomeMetricDetail(
-                                    i,
-                                    cs.primary.withValues(alpha: .13),
+                  child: PressScale(
+                    child: Semantics(
+                      label: '${items[i].$1}, ${items[i].$2}, ${items[i].$3}',
+                      excludeSemantics: true,
+                      child: Stack(
+                        alignment: AlignmentDirectional.centerStart,
+                        children: [
+                          if (density < 1)
+                            PositionedDirectional(
+                              bottom: -13,
+                              end: -11,
+                              child: IgnorePointer(
+                                child: SizedBox(
+                                  width: 61,
+                                  height: 52,
+                                  child: CustomPaint(
+                                    painter: HomeMetricDetail(
+                                      i,
+                                      cs.primary.withValues(
+                                        alpha: .13 * (1 - density),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        Padding(
-                          padding: JournalInsets.symmetric(
-                            horizontal: 11,
-                            vertical: compact ? 4 : 9,
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Flexible(
-                                child: line(
-                                  compact && i == 0 ? 'Балл' : items[i].$1,
-                                  context.tt.labelMedium?.copyWith(
-                                    color: cs.onSurface,
-                                  ),
-                                ),
-                              ),
-                              Flexible(
-                                flex: 2,
-                                child: Swap(
-                                  alignment: AlignmentDirectional.centerStart,
-                                  child: line(
-                                    items[i].$2,
-                                    (compact
-                                            ? context.tt.titleLarge
-                                            : context.tt.headlineSmall)
-                                        ?.copyWith(
-                                          color: valueColor,
-                                          fontWeight: FontWeight.w800,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                    key: ValueKey(items[i].$2),
-                                  ),
-                                ),
-                              ),
-                              if (!compact)
+                          Padding(
+                            padding: JournalInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 9 - 5 * density,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Flexible(
                                   child: line(
-                                    items[i].$3,
-                                    context.tt.bodySmall?.copyWith(
-                                      color: cs.onSurfaceVariant,
+                                    density >= .5 && i == 0
+                                        ? 'Балл'
+                                        : items[i].$1,
+                                    context.tt.labelMedium?.copyWith(
+                                      color: cs.onSurface,
                                     ),
                                   ),
                                 ),
-                            ],
+                                Flexible(
+                                  flex: 2,
+                                  child: Swap(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: line(
+                                      items[i].$2,
+                                      TextStyle.lerp(
+                                        context.tt.headlineSmall,
+                                        context.tt.titleLarge,
+                                        density,
+                                      )?.copyWith(
+                                        color: valueColor,
+                                        fontWeight: FontWeight.w800,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                      key: ValueKey(items[i].$2),
+                                    ),
+                                  ),
+                                ),
+                                if (density == 0)
+                                  Flexible(
+                                    child: line(
+                                      items[i].$3,
+                                      context.tt.bodySmall?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  )
+                                else if (density < 1)
+                                  Flexible(
+                                    child: ClipRect(
+                                      child: Align(
+                                        alignment:
+                                            AlignmentDirectional.topStart,
+                                        heightFactor: 1 - density,
+                                        child: Opacity(
+                                          opacity: 1 - density,
+                                          child: line(
+                                            items[i].$3,
+                                            context.tt.bodySmall?.copyWith(
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -180,12 +242,7 @@ class DayMetrics extends StatelessWidget {
         ],
       ],
     );
-    return SizedBox(
-      height: compact
-          ? MediaQuery.textScalerOf(context).scale(32).clamp(52.0, 76.0)
-          : MediaQuery.textScalerOf(context).scale(86).clamp(86.0, 172.0),
-      child: row,
-    );
+    return SizedBox(height: DayMetrics.rowHeight(context, density), child: row);
   }
 }
 

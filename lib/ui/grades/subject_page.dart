@@ -103,6 +103,7 @@ class _SubjectPageState extends State<SubjectPage> {
                 ],
               ),
               RecordSliver<Grade>(
+                rowsOwnSurface: true,
                 top: 12,
                 rows: records.rows,
                 header: SectionHeader(

@@ -13,6 +13,7 @@ import 'logic/schedule/schedule_service.dart';
 import 'ui/app/scope.dart';
 import 'ui/app/shell.dart';
 import 'ui/kit/animation/motion.dart';
+import 'ui/kit/animation/palette_motion.dart';
 import 'ui/kit/foundation/journal_theme.dart';
 import 'ui/onboarding/onboarding.dart';
 import 'ui/theme/app_theme.dart';
@@ -102,60 +103,83 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
 
   static const _modes = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
 
-  Widget _scope(BuildContext context, Widget? child) {
+  Widget _scope(BuildContext context, Widget? child) => PaletteMotion(
+    target: Theme.of(context),
+    duration: _foreground ? context.motion(Motion.long) : Duration.zero,
+    // The local native button theme, chrome and existing navigator must all
+    // see the sampled palette, not MaterialApp's destination theme.
+    child: Builder(builder: (sampled) => _sampledScope(sampled, child)),
+  );
+
+  Widget _sampledScope(BuildContext context, Widget? child) {
     final media = MediaQuery.of(context);
-    return MediaQuery(
-      data: media.copyWith(
-        disableAnimations:
-            media.disableAnimations || Motion.off || !_foreground,
-      ),
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: overlayForSurface(context.cs.surface),
-        child: IconSync(
-          desired: store.settings.followThemeIcon
-              ? AppPalette.launcherFor(
-                  store.settings.themeColor,
-                  AppTheme.dynamicFor(Brightness.light)?.primary,
-                )
-              : null,
-          child: StoreScope(
-            store: store,
-            repo: widget.repo,
-            alerts: _alerts,
-            retryWidgets: () => _widgets.retry(store),
-            child: Column(
-              children: [
-                Expanded(child: child ?? const SizedBox.shrink()),
-                if (store.saveFailed)
-                  Material(
-                    color: context.cs.errorContainer,
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  'Изменения не сохранены. Повторите запись.',
-                                  style: TextStyle(
-                                    color: context.cs.onErrorContainer,
+    return MotionPolicy(
+      level: Motion.level,
+      child: AppTheme.nativeButtonMotion(
+        context,
+        // Native ButtonStyleButton contains another AnimatedTheme for icon
+        // style. It must paint the active palette sample, not add a late hue
+        // transition. The app's independent spatial/press motions stay live.
+        level:
+            context.reduceMotion ||
+                !_foreground ||
+                PalettePaintScope.directOf(context)
+            ? 2
+            : Motion.level,
+        child: MediaQuery(
+          data: media.copyWith(
+            disableAnimations:
+                media.disableAnimations || Motion.off || !_foreground,
+          ),
+          child: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: overlayForSurface(context.cs.surface),
+            child: IconSync(
+              desired: store.settings.followThemeIcon
+                  ? AppPalette.launcherFor(
+                      store.settings.themeColor,
+                      AppTheme.dynamicFor(Brightness.light)?.primary,
+                    )
+                  : null,
+              child: StoreScope(
+                store: store,
+                repo: widget.repo,
+                alerts: _alerts,
+                retryWidgets: () => _widgets.retry(store),
+                child: Column(
+                  children: [
+                    Expanded(child: child ?? const SizedBox.shrink()),
+                    if (store.saveFailed)
+                      Material(
+                        color: context.cs.errorContainer,
+                        child: SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      'Изменения не сохранены. Повторите запись.',
+                                      style: TextStyle(
+                                        color: context.cs.onErrorContainer,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                                TextButton(
+                                  onPressed: store.flushData,
+                                  child: const Text('Повторить'),
+                                ),
+                              ],
                             ),
-                            TextButton(
-                              onPressed: store.flushData,
-                              child: const Text('Повторить'),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -222,11 +246,10 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
                 Brightness.dark,
                 oled: store.settings.oled,
               ),
-              // Смена темы — плавное перетекание всех цветов, а не мгновенная перекраска.
-              themeAnimationDuration: _foreground
-                  ? context.motion(Motion.long)
-                  : Duration.zero,
-              themeAnimationCurve: Motion.standard,
+              // PaletteMotion owns the single stable, interruptible palette
+              // flight below this fixed Theme wrapper; never swap wrapper
+              // types or start MaterialApp's implicit controller too.
+              themeAnimationStyle: AnimationStyle.noAnimation,
               builder: _scope,
               home: _home(),
             );

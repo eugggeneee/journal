@@ -6,6 +6,7 @@ import '../../logic/widget_catalog_v2.dart';
 import '../app/scope.dart';
 import '../app/widget_sync.dart';
 import '../app/widget_tracking.dart' show WidgetTrackingStatus;
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/inputs/settings_tiles.dart';
@@ -86,36 +87,95 @@ class WidgetSettingsPage extends StatelessWidget {
         ),
         ValueListenableBuilder<bool?>(
           valueListenable: WidgetSync.available,
-          builder: (_, ok, _) {
-            if (ok != false) return const SizedBox.shrink();
-            return SettingsGroup(
-              'Синхронизация',
-              children: [
-                SegmentCard(
-                  index: 0,
-                  count: 1,
-                  child: SettingsTile(
-                    icon: Icons.sync_problem_rounded,
-                    title: 'Нет связи с виджетами',
-                    subtitle: switch (WidgetSync.failure) {
-                      'extension' => 'При установке через AltStore сохраните расширение JournalWidgets.',
-                      'group' => 'Приложению и расширению нужен доступ к одной группе данных. Проверьте права при установке через AltStore.',
-                      _ =>
-                        'Не удалось передать свежие данные на экран телефона.',
-                    },
-                  ),
-                ),
-                if (retry != null)
-                  TextButton.icon(
-                    onPressed: retry,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Повторить синхронизацию'),
-                  ),
-              ],
-            );
-          },
+          builder: (_, ok, _) => _WidgetSyncNotice(
+            visible: ok == false,
+            reason: WidgetSync.failure,
+            retry: retry,
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// Восстановление связи сразу выключает устаревшие действия, даже
+/// пока строка визуально сворачивается. Повторный сбой продолжает её ход.
+class _WidgetSyncNotice extends StatefulWidget {
+  const _WidgetSyncNotice({
+    required this.visible,
+    required this.reason,
+    this.retry,
+  });
+  final bool visible;
+  final String? reason;
+  final VoidCallback? retry;
+  @override
+  State<_WidgetSyncNotice> createState() => _WidgetSyncNoticeState();
+}
+
+class _WidgetSyncNoticeState extends State<_WidgetSyncNotice> {
+  late String? _lastReason = widget.reason;
+
+  @override
+  void didUpdateWidget(_WidgetSyncNotice oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible) _lastReason = widget.reason;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = widget.visible;
+    return MotionValue(
+      target: visible ? 1 : 0,
+      domain: MotionDomain.effects,
+      speed: MotionSpeed.fast,
+      builder: (context, amount, child) {
+        if (amount <= 0 && !visible) return const SizedBox.shrink();
+        return IgnorePointer(
+          ignoring: !visible,
+          child: ExcludeFocus(
+            excluding: !visible,
+            child: ExcludeSemantics(
+              excluding: !visible,
+              child: ClipRect(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: amount,
+                  child: Opacity(
+                    opacity: amount,
+                    alwaysIncludeSemantics: visible,
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      child: SettingsGroup(
+        'Синхронизация',
+        children: [
+          SegmentCard(
+            index: 0,
+            count: 1,
+            child: SettingsTile(
+              icon: Icons.sync_problem_rounded,
+              title: 'Нет связи с виджетами',
+              subtitle: switch (_lastReason) {
+                'extension' => 'При установке через AltStore сохраните расширение JournalWidgets.',
+                'group' => 'Приложению и расширению нужен доступ к одной группе данных. Проверьте права при установке через AltStore.',
+                _ => 'Не удалось передать свежие данные на экран телефона.',
+              },
+            ),
+          ),
+          if (widget.retry != null)
+            TextButton.icon(
+              onPressed: widget.visible ? widget.retry : null,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Повторить синхронизацию'),
+            ),
+        ],
+      ),
     );
   }
 }

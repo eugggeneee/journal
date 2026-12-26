@@ -208,6 +208,55 @@ void main() {
       expect(t.hasRunningAnimations, isFalse);
     },
   );
+  for (final hz in [60, 120]) {
+    testWidgets(
+      'a retarget on the rebound never blanks the only digit at ${hz}Hz',
+      (t) async {
+        final dt = Duration(microseconds: (1000000 / hz).round());
+        final semantics = t.ensureSemantics();
+        try {
+          for (final (a, b, c) in [('8', '7', '6'), ('6', '7', '8')]) {
+            await mount(t, a, int.parse(a), stableSlot: true);
+            await t.pumpAndSettle();
+            await mount(t, b, int.parse(b), stableSlot: true);
+            // At 200 ms the expressive spring has passed the intended glyph
+            // and is turning back. There is no glyph in the next unused cell.
+            await t.pump(const Duration(milliseconds: 200));
+            final before = await image(t);
+            await mount(t, c, int.parse(c), stableSlot: true);
+            expect((await image(t)).px, before.px, reason: 'time-zero handoff');
+            final rect = t.getRect(find.byKey(frame));
+            var minimum = 255;
+            for (var i = 0; i < hz; i++) {
+              await t.pump(dt);
+              final shot = await image(t);
+              var peak = 0;
+              for (var j = 3; j < shot.px.length; j += 4) {
+                if (shot.px[j] > peak) peak = shot.px[j];
+              }
+              if (peak < minimum) minimum = peak;
+              expect(t.getRect(find.byKey(frame)), rect);
+            }
+            // No ghost/black frame between the available glyph and its
+            // successor. We inspect actual glyph coverage, not tween values.
+            expect(
+              minimum,
+              greaterThanOrEqualTo(32),
+              reason: '$a→$b→$c at ${hz}Hz',
+            );
+            expect(find.bySemanticsLabel(c), findsOneWidget);
+            expect(t.hasRunningAnimations, isFalse);
+            final end = await image(t);
+            await mount(t, c, int.parse(c), stableSlot: true, plain: true);
+            expect((await image(t)).px, end.px);
+          }
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+  }
+
   testWidgets(
     '61↔60, 10↔9: финальная ширина сразу, без сдвига окружения по кадрам и без лишних значений',
     (t) async {

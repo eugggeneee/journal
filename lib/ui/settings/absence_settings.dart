@@ -178,18 +178,13 @@ class AbsenceSettingsPage extends StatelessWidget {
                           },
                         ),
                         const SizedBox(height: 14),
-                        TweenAnimationBuilder<double>(
-                          tween: Tween<double>(end: hours / kSemesterLimit),
-                          duration: context.motion(Motion.long),
-                          curve: Motion.standard,
-                          builder: (context, v, _) => ExpressiveProgress(
-                            value: v,
-                            color: hours >= kSemesterLimit
-                                ? absenceAccent(context, excused: false)
-                                : cs.primary,
-                            trackColor: cs.surface,
-                            semanticLabel: 'Пропуски за семестр',
-                          ),
+                        ExpressiveProgress(
+                          value: hours / kSemesterLimit,
+                          color: hours >= kSemesterLimit
+                              ? absenceAccent(context, excused: false)
+                              : cs.primary,
+                          trackColor: cs.surface,
+                          semanticLabel: 'Пропуски за семестр',
                         ),
                         const SizedBox(height: 12),
                         Text(

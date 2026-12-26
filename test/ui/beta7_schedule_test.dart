@@ -88,6 +88,7 @@ void main() {
     Size size = const Size(390, 844),
     Brightness brightness = Brightness.light,
     double scale = 1,
+    bool reduceMotion = true,
     Widget? bottomNavigationBar,
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -99,7 +100,7 @@ void main() {
         builder: (context, navigator) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(scale),
-            disableAnimations: true,
+            disableAnimations: reduceMotion,
           ),
           child: StoreScope(store: store, repo: repo, child: navigator!),
         ),
@@ -490,6 +491,97 @@ void main() {
     controller.dispose();
   });
 
+  for (final reduce in [false, true]) {
+    testWidgets('проверяем расписание без ложного процента; reduce=$reduce', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final refresh = ValueNotifier<int>(0);
+        addTearDown(refresh.dispose);
+        await screen(
+          tester,
+          ValueListenableBuilder<int>(
+            valueListenable: refresh,
+            builder: (_, value, _) =>
+                DayView(date: date, refresh: value, onJump: (_) {}),
+          ),
+          reduceMotion: reduce,
+        );
+        final gate = repo.wait = Completer<void>();
+        refresh.value++;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final checking = find.semantics.byLabel('Проверяем расписание');
+        expect(checking, findsOneWidget);
+        final data = checking.evaluate().single.getSemanticsData();
+        expect(data.label, 'Проверяем расписание');
+        expect(data.value, isEmpty);
+        expect(data.minValue, isNull);
+        expect(data.maxValue, isNull);
+        expect(data.role, SemanticsRole.loadingSpinner);
+        final progress = find.byType(LinearProgressIndicator);
+        expect(progress, findsOneWidget);
+        expect(
+          tester.widget<LinearProgressIndicator>(progress).value,
+          reduce ? .5 : null,
+        );
+        expect(tester.hasRunningAnimations, !reduce);
+        expect(find.byType(DayTimeline), findsOneWidget);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(checking, findsNothing);
+        expect(progress, findsNothing);
+        expect(tester.hasRunningAnimations, isFalse);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+  }
+
+  testWidgets('старый запрос и скрытый день не оставляют ложный прогресс', (
+    tester,
+  ) async {
+    final mode = ValueNotifier<(int, bool)>((0, true));
+    addTearDown(mode.dispose);
+    await screen(
+      tester,
+      ValueListenableBuilder<(int, bool)>(
+        valueListenable: mode,
+        builder: (_, state, _) => DayView(
+          date: date,
+          refresh: state.$1,
+          visible: state.$2,
+          onJump: (_) {},
+        ),
+      ),
+      reduceMotion: false,
+    );
+    final first = repo.wait = Completer<void>();
+    mode.value = (1, true);
+    await tester.pump();
+    final second = repo.wait = Completer<void>();
+    mode.value = (2, true);
+    await tester.pump();
+    first.complete();
+    await tester.pump(const Duration(milliseconds: 100));
+    final progress = find.byType(LinearProgressIndicator);
+    expect(progress, findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(progress).value, isNull);
+    mode.value = (2, false);
+    await tester.pump();
+    expect(tester.widget<LinearProgressIndicator>(progress).value, .5);
+    expect(tester.hasRunningAnimations, isFalse);
+    second.complete();
+    await tester.pump();
+    mode.value = (2, true);
+    await tester.pumpAndSettle();
+    expect(progress, findsNothing);
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(find.byType(DayTimeline), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('загрузка не выдаёт ожидание за отсутствие пар', (tester) async {
     final gate = repo.wait = Completer<void>();
     await screen(
@@ -505,8 +597,8 @@ void main() {
     gate.complete();
     await tester.pumpAndSettle();
     expect(find.text('Загружаем расписание дня…'), findsNothing);
-    expect(find.byKey(const ValueKey('pult-row-1')),findsOneWidget);
-    expect(find.byKey(const ValueKey('pult-row-2')),findsOneWidget);
+    expect(find.byKey(const ValueKey('pult-row-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pult-row-2')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -523,9 +615,12 @@ void main() {
       await tester.pumpAndSettle();
       final details = find.byType(LessonDetails);
       expect(details, findsNothing);
-      final second=find.byKey(const ValueKey('pult-row-2'));
-      final action=find.byKey(const ValueKey('pult-action-2'));
-      if(action.evaluate().isEmpty){await tester.tap(second);await tester.pumpAndSettle();}
+      final second = find.byKey(const ValueKey('pult-row-2'));
+      final action = find.byKey(const ValueKey('pult-action-2'));
+      if (action.evaluate().isEmpty) {
+        await tester.tap(second);
+        await tester.pumpAndSettle();
+      }
       await tester.tap(action);
       await tester.pumpAndSettle();
       expect(tester.widget<LessonDetails>(details).slot.number, 2);

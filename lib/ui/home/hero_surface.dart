@@ -17,24 +17,24 @@ class HeroSurface extends StatelessWidget {
     required this.child,
     this.header,
     this.footer,
-    this.compact = false,
+    this.lessonLayout = false,
     this.tight = false,
     this.expansion,
     this.revision,
   });
   final Object? revision;
   final Widget? footer;
-  final bool compact, tight;
+  final bool lessonLayout, tight;
   final double? expansion;
   final Tone tone;
   final Widget child;
 
-  /// Шапка на поверхности; получает цвет текста, подходящий к фону.
-  final Widget Function(Color fg)? header;
+  /// Построена владельцем один раз для текущего состояния, не на каждом кадре.
+  final Widget? header;
 
   @override
   Widget build(BuildContext context) {
-    final open = expansion ?? (compact ? 0.0 : 1.0);
+    final open = expansion ?? 1.0;
     double between(double min, double max) => lerpDouble(min, max, open)!;
 
     final radius = BorderRadius.vertical(
@@ -92,16 +92,16 @@ class HeroSurface extends StatelessWidget {
                       JournalLayout.inset,
                       MediaQuery.paddingOf(context).top + 4,
                       JournalLayout.inset,
-                      tight ? 8 : between(expansion == null ? 8 : 12, 16),
+                      tight ? 8 : between(lessonLayout ? 12 : 8, 16),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (header != null) ...[
-                          MotionPart(child: header!(tone.fg)),
+                          MotionPart(child: header!),
                           SizedBox(
-                            height: expansion == null
+                            height: !lessonLayout
                                 ? JournalLayout.space2
                                 : tight
                                 ? JournalLayout.space3
@@ -113,14 +113,12 @@ class HeroSurface extends StatelessWidget {
                           role: MotionRole.title,
                           child: child,
                         ),
-                        if (footer != null) ...[
-                          const SizedBox(height: 8),
+                        if (footer != null)
                           MotionPart(
                             stage: 3,
                             role: MotionRole.row,
                             child: footer!,
                           ),
-                        ],
                       ],
                     ),
                   ),

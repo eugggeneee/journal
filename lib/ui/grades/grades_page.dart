@@ -7,6 +7,7 @@ import '../../data/store.dart';
 import '../../logic/stats.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/empty_records.dart';
 import '../kit/components/expressive.dart';
@@ -36,6 +37,23 @@ class _GradesPageState extends State<GradesPage> {
   final FreshTracker _freshSubjects = FreshTracker();
   final _projection = RecordProjection<Grade, _GradeRecords>();
   _GradeRecords? _tracked;
+  bool _allowInsertion = false;
+
+  void _selectMode(int next) {
+    if (next == _mode) return;
+    setState(() {
+      _mode = next;
+      _allowInsertion = false;
+    });
+  }
+
+  void _selectFilter(String? next) {
+    if (next == _filter) return;
+    setState(() {
+      _filter = next;
+      _allowInsertion = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +62,7 @@ class _GradesPageState extends State<GradesPage> {
     final stats = records.stats;
     final empty = records.source.isEmpty;
     if (!identical(_tracked, records)) {
+      _allowInsertion = _tracked != null;
       _tracked = records;
       _freshGrades.sync(records.source.map((g) => g.id));
       _freshSubjects.sync(stats.subjects.map((s) => s.subject));
@@ -106,12 +125,12 @@ class _GradesPageState extends State<GradesPage> {
                 ),
               ],
               value: _mode,
-              onChanged: (m) => setState(() => _mode = m),
+              onChanged: _selectMode,
             ),
           ],
         ),
-        FadeInSlivers(
-          key: ValueKey('grades-mode-$_mode'),
+        RecordModeSlivers(
+          mode: _mode,
           slivers: _mode == 0
               ? _subjects(records)
               : _journal(context, store, records),
@@ -124,6 +143,7 @@ class _GradesPageState extends State<GradesPage> {
     final rows = records.subjects;
     return [
       RecordSliver<SubjectStat>(
+        rowsOwnSurface: true,
         top: 8,
         rows: rows,
         header: _GradeSectionHeading(
@@ -132,7 +152,7 @@ class _GradesPageState extends State<GradesPage> {
         ),
         itemBuilder: (_, i, subject, key) => Reveal(
           key: key,
-          animate: _freshSubjects.isFresh(subject.subject),
+          animate: _allowInsertion && _freshSubjects.isFresh(subject.subject),
           child: _SubjectCard(
             stat: subject,
             index: i,
@@ -155,7 +175,7 @@ class _GradesPageState extends State<GradesPage> {
       _GradeFilterRow(
         label: filter == null ? 'Все предметы' : filter,
         active: filter != null,
-        onClear: () => setState(() => _filter = null),
+        onClear: () => _selectFilter(null),
         onTap: () => showSelectSheet<String>(
           context,
           title: 'Предмет',
@@ -166,10 +186,11 @@ class _GradesPageState extends State<GradesPage> {
             for (final s in subjects)
               MenuOption(s, s, icon: Icons.menu_book_outlined),
           ],
-          onSelected: (v) => setState(() => _filter = v.isEmpty ? null : v),
+          onSelected: (v) => _selectFilter(v.isEmpty ? null : v),
         ),
       ),
       RecordSliver<_GradeJournalEntry>(
+        rowsOwnSurface: true,
         rows: rows,
         groupOf: (entry) => entry.month,
         isGroupHeader: (entry) => entry is _GradeMonth,
@@ -181,7 +202,7 @@ class _GradesPageState extends State<GradesPage> {
           ),
           _GradeRow(:final grade, :final index, :final count) => Reveal(
             key: key,
-            animate: _freshGrades.isFresh(grade.id),
+            animate: _allowInsertion && _freshGrades.isFresh(grade.id),
             child: GradeTile(
               grade: grade,
               store: store,
@@ -700,16 +721,20 @@ class _DistributionBar extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 3),
-          AnimatedContainer(
-            duration: context.motion(Motion.medium),
-            curve: Motion.standard,
-            width: double.infinity,
-            height: count == 0 ? 4 : 8 + 30 * count / highest,
-            decoration: BoxDecoration(
-              color: count == 0
-                  ? color.withValues(alpha: .24)
-                  : gradeChartFill(context, grade, background: background),
-              borderRadius: BorderRadius.circular(8),
+          MotionValue(
+            target: count == 0 ? 4 : 8 + 30 * count / highest,
+            domain: MotionDomain.effects,
+            builder: (context, extent, child) =>
+                SizedBox(width: double.infinity, height: extent, child: child),
+            child: AnimatedContainer(
+              duration: context.paletteMotion(Motion.short),
+              curve: Motion.effects,
+              decoration: BoxDecoration(
+                color: count == 0
+                    ? color.withValues(alpha: .24)
+                    : gradeChartFill(context, grade, background: background),
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
           ),
           const SizedBox(height: 4),
@@ -813,36 +838,45 @@ class _SubjectCard extends StatelessWidget {
       index: index,
       count: count,
       appear: false,
-      child: Padding(
-        padding: const JournalInsets.fromLTRB(16, 12, 12, 12),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-            return box.maxWidth / scale < 250
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [info, const SizedBox(height: 10), average],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: info),
-                      const SizedBox(width: 12),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: box.maxWidth * .4,
+      child: RecordModeRow(
+        child: Padding(
+          padding: const JournalInsets.fromLTRB(16, 12, 12, 12),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+              return box.maxWidth / scale < 250
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [info, const SizedBox(height: 10), average],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: info),
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: box.maxWidth * .4,
+                          ),
+                          child: SizedBox(width: 116 * scale, child: average),
                         ),
-                        child: SizedBox(width: 116 * scale, child: average),
-                      ),
-                    ],
-                  );
-          },
+                      ],
+                    );
+            },
+          ),
         ),
       ),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => SubjectPage(subject: stat.subject),
-        ),
-      ),
+      onTap: () {
+        // A second pointer packet may arrive before the first route repaints.
+        // The source route's live state changes synchronously at push time.
+        if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) {
+          return;
+        }
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SubjectPage(subject: stat.subject),
+          ),
+        );
+      },
     );
   }
 }
@@ -888,20 +922,33 @@ class Spark extends StatelessWidget {
             spread &&
             window.length <= 8 &&
             slot >= MediaQuery.textScalerOf(context).scale(18) + 4;
-        Widget bar(Grade g) => AnimatedContainer(
+        Widget bar(Grade g) => MotionValue(
           key: ValueKey(g.id),
-          duration: context.motion(Motion.medium),
-          curve: Motion.effects,
-          width: width,
-          height: 4 + (height - 4) * g.value / 10,
-          margin: spread ? null : JournalInsets.only(right: gap),
-          decoration: BoxDecoration(
-            color: gradeChartFill(
-              context,
-              g.value,
-              background: journalGroupRow(context.cs),
+          // Анимируем отметку, не ширину колонки: поворот экрана и смена
+          // масштаба шрифта сразу дают графику новое место.
+          target: g.value.toDouble(),
+          domain: MotionDomain.effects,
+          builder: (_, value, child) => Padding(
+            padding: spread
+                ? JournalInsets.zero
+                : JournalInsets.only(right: gap),
+            child: SizedBox(
+              width: width,
+              height: 4 + (height - 4) * value / 10,
+              child: child,
             ),
-            borderRadius: BorderRadius.circular(spread ? 100 : 4),
+          ),
+          child: AnimatedContainer(
+            duration: context.paletteMotion(Motion.short),
+            curve: Motion.effects,
+            decoration: BoxDecoration(
+              color: gradeChartFill(
+                context,
+                g.value,
+                background: journalGroupRow(context.cs),
+              ),
+              borderRadius: BorderRadius.circular(spread ? 100 : 4),
+            ),
           ),
         );
         return Semantics(
@@ -981,7 +1028,10 @@ class GradeTile extends StatelessWidget {
         ? grade.subject
         : (grade.kind.isEmpty ? 'Без пометки' : grade.kind);
     final subtitle = showSubject ? sub : grade.note;
+    // Истинные вставки анимирует Reveal по id. Переключение фильтра или
+    // повторное появление при прокрутке не должно скрывать запись.
     return EntryTile(
+      appear: false,
       index: index,
       count: count,
       dismissKey: ValueKey('g-${grade.id}'),

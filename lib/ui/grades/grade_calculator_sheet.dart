@@ -11,6 +11,7 @@ import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/sheets/select_sheet.dart';
 import '../kit/sheets/sheet.dart';
+import 'grade_wash.dart';
 
 const gradeCalculatorActionLabel = 'Калькулятор среднего балла';
 
@@ -587,30 +588,29 @@ class _PlanRow extends StatelessWidget {
             Builder(
               builder: (context) {
                 final tone = gradeTone(context, mark.grade);
-                final a = tone.bg.computeLuminance() + .05;
-                final b = tone.fg.computeLuminance() + .05;
-                final ink = (a > b ? a / b : b / a) >= 4.5
-                    ? tone.fg
-                    : onColorFor(tone.bg);
-                return DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: tone.bg,
-                    borderRadius: BorderRadius.circular(
-                      okr ? JournalLayout.shapeXs : JournalLayout.shapeXl,
+                return GradeWash(
+                  background: tone.bg,
+                  foreground: tone.fg,
+                  builder: (_, fill, ink) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: fill,
+                      borderRadius: BorderRadius.circular(
+                        okr ? JournalLayout.shapeXs : JournalLayout.shapeXl,
+                      ),
                     ),
-                  ),
-                  child: Padding(
-                    padding: const JournalInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    child: Text(
-                      mark.count == 1
-                          ? '${mark.grade}'
-                          : '${mark.grade} × ${mark.count}',
-                      style: tt.labelLarge?.copyWith(
-                        color: ink,
-                        fontWeight: JournalType.heading,
+                    child: Padding(
+                      padding: const JournalInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        mark.count == 1
+                            ? '${mark.grade}'
+                            : '${mark.grade} × ${mark.count}',
+                        style: tt.labelLarge?.copyWith(
+                          color: ink,
+                          fontWeight: JournalType.heading,
+                        ),
                       ),
                     ),
                   ),

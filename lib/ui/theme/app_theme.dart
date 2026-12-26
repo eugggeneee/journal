@@ -87,8 +87,55 @@ class AppTheme {
             : const StadiumBorder(),
       );
 
+  static Duration _buttonDuration(int level) => switch (level) {
+    >= 2 => Duration.zero,
+    1 => const Duration(milliseconds: 125),
+    _ => const Duration(milliseconds: 180),
+  };
+
+  /// Native button physics is an inherited local policy, not a new palette.
+  /// Keeping it below MaterialApp's AnimatedTheme avoids starting a color tween
+  /// when Reduce Motion is released or only motion intensity changes. The
+  /// sampled outer palette still flows through every native button style.
+  static Widget nativeButtonMotion(
+    BuildContext context, {
+    required int level,
+    required Widget child,
+  }) {
+    final theme = Theme.of(context);
+    final duration = _buttonDuration(level);
+    ButtonStyle? withDuration(ButtonStyle? style) =>
+        style?.animationDuration == duration
+        ? style
+        : (style ?? const ButtonStyle()).copyWith(animationDuration: duration);
+    return FilledButtonTheme(
+      data: FilledButtonThemeData(
+        style: withDuration(theme.filledButtonTheme.style),
+      ),
+      child: OutlinedButtonTheme(
+        data: OutlinedButtonThemeData(
+          style: withDuration(theme.outlinedButtonTheme.style),
+        ),
+        child: TextButtonTheme(
+          data: TextButtonThemeData(
+            style: withDuration(theme.textButtonTheme.style),
+          ),
+          child: IconButtonTheme(
+            data: IconButtonThemeData(
+              style: withDuration(theme.iconButtonTheme.style),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
   static ThemeData build(ColorScheme source) {
     final s = source;
+    // Native Material buttons retain focus, ripple and semantics. Their built-in
+    // shape transition complements physical press feedback; it never delays actions.
+    final buttonDuration = _buttonDuration(0);
     final accents = JournalAccents.fromScheme(s);
     final navigation = navigationTone(s);
     final shape24 = RoundedRectangleBorder(
@@ -222,7 +269,7 @@ class AppTheme {
           minimumSize: const Size(64, 56),
           padding: const JournalInsets.symmetric(horizontal: 24),
           textStyle: type.titleMedium,
-        ).copyWith(shape: _morph),
+        ).copyWith(shape: _morph, animationDuration: buttonDuration),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
@@ -230,16 +277,18 @@ class AppTheme {
           padding: const JournalInsets.symmetric(horizontal: 24),
           side: BorderSide(color: s.outlineVariant),
           textStyle: type.titleMedium,
-        ).copyWith(shape: _morph),
+        ).copyWith(shape: _morph, animationDuration: buttonDuration),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(64, 48),
           padding: const JournalInsets.symmetric(horizontal: 16),
           textStyle: type.titleMedium,
-        ).copyWith(shape: _morph),
+        ).copyWith(shape: _morph, animationDuration: buttonDuration),
       ),
-      iconButtonTheme: IconButtonThemeData(style: ButtonStyle(shape: _morph)),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(shape: _morph, animationDuration: buttonDuration),
+      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: s.primaryContainer,
         foregroundColor: s.onPrimaryContainer,

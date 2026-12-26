@@ -180,5 +180,97 @@ void main() {
     },
   );
 
+  testWidgets(
+    'непрозрачный маршрут останавливает скрытые часы, шторка и диалог — нет',
+    (tester) async {
+      final log = _ClockLog();
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navigator, home: _ClockProbe(log)),
+      );
+      final state = tester.state<_ClockProbeState>(find.byType(_ClockProbe));
+      expect(state.visibleClockActive, isTrue);
+      expect(log.wakes, [(log.now, false)]);
+      final nav = navigator.currentState!;
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Настройки')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(state.visibleClockActive, isFalse);
+      final asleep = log.wakes.length;
+      log.now = DateTime(2026, 12, 12, 0, 7);
+      await tester.pump(const Duration(minutes: 2));
+      expect(log.wakes, hasLength(asleep));
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(state.visibleClockActive, isTrue);
+      expect(log.wakes, hasLength(asleep + 1));
+      expect(log.wakes.last, (log.now, false));
+      await tester.pump(const Duration(seconds: 1));
+      expect(log.wakes, hasLength(asleep + 2));
+
+      // A transparent route leaves the study screen visible underneath its
+      // scrim. Its real-world clock, unlike decoration, must keep advancing.
+      final context = state.context;
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (_) => const SizedBox(height: 100, child: Text('Шторка')),
+      );
+      await tester.pumpAndSettle();
+      expect(state.visibleClockActive, isTrue);
+      var before = log.wakes.length;
+      await tester.pump(const Duration(seconds: 1));
+      expect(log.wakes, hasLength(before + 1));
+      nav.pop();
+      await tester.pumpAndSettle();
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(content: Text('Диалог')),
+      );
+      await tester.pumpAndSettle();
+      expect(state.visibleClockActive, isTrue);
+      before = log.wakes.length;
+      await tester.pump(const Duration(seconds: 1));
+      expect(log.wakes, hasLength(before + 1));
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(state.visibleClockActive, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('disabled TickerMode plus app resume does not create clocks', (
+    tester,
+  ) async {
+    final log = _ClockLog();
+    final clock = _ClockProbe(log);
+    Widget host(bool enabled) => MaterialApp(
+      home: TickerMode(enabled: enabled, child: clock),
+    );
+    await tester.pumpWidget(host(false));
+    final state = tester.state<_ClockProbeState>(find.byType(_ClockProbe));
+    expect(state.visibleClockActive, isFalse);
+    expect(log.wakes, isEmpty);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(minutes: 1));
+    expect(log.wakes, isEmpty);
+    log.now = DateTime(2026, 12, 13, 1, 0);
+    await tester.pumpWidget(host(true));
+    expect(log.wakes, [(log.now, true)]);
+    await tester.pump(const Duration(seconds: 1));
+    expect(log.wakes, [(log.now, true), (log.now, false)]);
+    await tester.pumpWidget(host(false));
+    await tester.pump(const Duration(minutes: 2));
+    expect(log.wakes, hasLength(2));
+    expect(state.visibleClockActive, isFalse);
+  });
+
   tearDown(() => Motion.level = 0);
 }

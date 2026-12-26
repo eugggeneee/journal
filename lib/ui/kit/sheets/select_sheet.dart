@@ -214,12 +214,10 @@ Future<void> showSelectSheet<T>(
     leading: leading,
     adaptiveChrome: adaptiveChrome,
     onSelected: (v) {
-      Navigator.of(ctx).pop();
-      onSelected(v);
+      if (popCurrentJournalOverlay<void>(ctx)) onSelected(v);
     },
     onAction: (a) {
-      Navigator.of(ctx).pop();
-      a.onTap();
+      if (popCurrentJournalOverlay<void>(ctx)) a.onTap();
     },
   ),
 );

@@ -44,7 +44,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final immediate =
-        context.reduceMotion || !TickerMode.valuesOf(context).enabled;
+        context.reduceMotion ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
     if (_initialized) {
       final destination = _destination;
       if (immediate && destination != null && _controller.hasClients) {
@@ -82,7 +84,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     final trip = ++_trip;
     FocusManager.instance.primaryFocus?.unfocus();
     final duration = context.motion(Motion.page);
-    if (duration == Duration.zero || !TickerMode.valuesOf(context).enabled) {
+    if (duration == Duration.zero ||
+        MediaQuery.accessibleNavigationOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
       _destination = null;
       _controller.jumpToPage(index);
     } else {
@@ -104,17 +108,24 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
 
   void _selectGroup(AppStore store) {
     Haptics.selection();
-    showGroupSheet(context, selected: store.settings.group, onSelected: store.setGroup);
+    showGroupSheet(
+      context,
+      selected: store.settings.group,
+      onSelected: store.setGroup,
+    );
   }
 
   void _selectBells(AppStore store) {
     Haptics.selection();
     final next = kBellKeys.firstWhere(
-      (key) => !store.settings.confirmedBells.contains(key), orElse: () => kBellWeek,
+      (key) => !store.settings.confirmedBells.contains(key),
+      orElse: () => kBellWeek,
     );
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => BellsPage(setup: !store.onboarded, initialKey: next),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BellsPage(setup: !store.onboarded, initialKey: next),
+      ),
+    );
   }
 
   void _next() {
@@ -226,16 +237,24 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                           child: FilledButton(
                             style: footerButton,
                             key: const ValueKey('onboarding-primary'),
-                            onPressed: canNext ? _next : !store.hasGroup
-                                ? () => _selectGroup(store) : () => _selectBells(store),
-                            child: FittedBox(fit: BoxFit.scaleDown, child: Text(
-                              !canNext
-                                  ? (store.hasGroup ? 'Настроить звонки' : 'Выбрать группу')
-                                  : _page == _lookPage
-                                  ? 'Открыть Journal'
-                                  : 'Продолжить',
-                              textAlign: TextAlign.center,
-                            )),
+                            onPressed: canNext
+                                ? _next
+                                : !store.hasGroup
+                                ? () => _selectGroup(store)
+                                : () => _selectBells(store),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                !canNext
+                                    ? (store.hasGroup
+                                          ? 'Настроить звонки'
+                                          : 'Выбрать группу')
+                                    : _page == _lookPage
+                                    ? 'Открыть Journal'
+                                    : 'Продолжить',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
                           ),
                         ),
                       ],

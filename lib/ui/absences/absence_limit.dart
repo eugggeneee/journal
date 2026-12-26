@@ -8,6 +8,7 @@ import '../../data/store.dart';
 import '../../logic/limits.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/shapes.dart';
@@ -54,7 +55,7 @@ class LimitBanners extends StatelessWidget {
         store.dismissedLevel(monthKeyStr) < LimitLevel.reached.index) {
       items.add(
         _Banner(
-          key: ValueKey('m-reached-$monthHours'),
+          key: ValueKey('m-reached-$monthKeyStr'),
           kind: _BannerKind.reached,
           title: 'Лимит месяца',
           text: monthHours == kMonthLimit
@@ -72,7 +73,7 @@ class LimitBanners extends StatelessWidget {
       final reached = semLevel == LimitLevel.reached;
       items.add(
         _Banner(
-          key: ValueKey('s-${semLevel.name}-$semesterHours'),
+          key: ValueKey('s-${semLevel.name}-$semKeyStr'),
           kind: reached ? _BannerKind.reached : _BannerKind.near,
           title: reached ? 'Лимит семестра' : 'Лимит семестра близко',
           text: reached
@@ -143,11 +144,12 @@ class _Banner extends StatelessWidget {
     final bg = tone.bg;
     final fg = tone.fg;
     final symbol = ExcludeSemantics(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: .5, end: 1),
-        duration: context.motion(Motion.ms(650)),
-        curve: Motion.spring,
-        builder: (context, v, child) => Transform.scale(scale: v, child: child),
+      child: MotionValue(
+        initialValue: .94,
+        target: 1,
+        speed: MotionSpeed.fast,
+        builder: (_, scale, child) =>
+            Transform.scale(scale: scale, child: child),
         child: CookieIcon(
           icon: reached
               ? Icons.warning_amber_rounded
@@ -239,7 +241,9 @@ class LimitCounters extends StatelessWidget {
     required this.semesterHours,
     required this.semester,
     required this.onSemesterTap,
+    this.animateEntrance = true,
   });
+  final bool animateEntrance;
   final int monthHours, semesterHours;
   final Semester semester;
   final VoidCallback onSemesterTap;
@@ -253,6 +257,7 @@ class LimitCounters extends StatelessWidget {
           titleHeight: titleHeight,
           subtitleHeight: subtitleHeight,
           id: 'month',
+          animateEntrance: animateEntrance,
           title: 'За месяц',
           subtitle: monthYear(journalNow()).split(' ').first.toLowerCase(),
           hours: monthHours,
@@ -265,6 +270,7 @@ class LimitCounters extends StatelessWidget {
           titleHeight: titleHeight,
           subtitleHeight: subtitleHeight,
           id: 'semester',
+          animateEntrance: animateEntrance,
           title: 'За семестр',
           subtitle: semester.upcoming
               ? 'Каникулы'
@@ -277,6 +283,7 @@ class LimitCounters extends StatelessWidget {
         );
     return SegmentCard(
       key: const ValueKey('reserve-hero'),
+      appear: animateEntrance,
       index: 0,
       count: 1,
       color: tone.bg,
@@ -423,6 +430,7 @@ class LimitCounters extends StatelessWidget {
 class _LimitDial extends StatelessWidget {
   const _LimitDial({
     required this.id,
+    required this.animateEntrance,
     required this.title,
     required this.subtitle,
     required this.hours,
@@ -434,6 +442,7 @@ class _LimitDial extends StatelessWidget {
     required this.subtitleHeight,
   });
   final double titleHeight, subtitleHeight;
+  final bool animateEntrance;
   final String id, title, subtitle;
   final int hours, limit, warnFrom;
   final Tone tone;
@@ -537,6 +546,7 @@ class _LimitDial extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   _ReserveFill(
+                    animateEntrance: animateEntrance,
                     id: id,
                     fraction: remaining / limit,
                     color: fill,
@@ -596,31 +606,45 @@ class _LimitDial extends StatelessWidget {
   }
 }
 
-class _ReserveFill extends StatelessWidget {
+class _ReserveFill extends StatefulWidget {
   const _ReserveFill({
     required this.id,
+    required this.animateEntrance,
     required this.fraction,
     required this.color,
     required this.trackColor,
   });
+  final bool animateEntrance;
   final String id;
   final double fraction;
   final Color color, trackColor;
+
+  @override
+  State<_ReserveFill> createState() => _ReserveFillState();
+}
+
+class _ReserveFillState extends State<_ReserveFill> {
+  bool _shownWithoutMotion = false;
+
   @override
   Widget build(BuildContext context) {
     Widget gauge(double value) => ReserveGauge(
-      key: ValueKey('reserve-fill-$id'),
+      key: ValueKey('reserve-fill-${widget.id}'),
       fraction: value.clamp(0, 1).toDouble(),
-      color: color,
-      trackColor: trackColor,
+      color: widget.color,
+      trackColor: widget.trackColor,
     );
-    final duration = context.motion(Motion.medium);
-    if (duration == Duration.zero) return gauge(fraction);
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('reserve-fraction-transition-$id'),
-      tween: Tween(begin: 0, end: fraction),
-      duration: duration,
-      curve: Motion.standard,
+    if (context.reduceMotion || !TickerMode.valuesOf(context).enabled) {
+      // Не создаём контроллер. Если движение включат позже, не рисуем
+      // фиктивный нулевой остаток перед уже показанным значением.
+      _shownWithoutMotion = true;
+      return gauge(widget.fraction);
+    }
+    return MotionValue(
+      key: ValueKey('reserve-fraction-transition-${widget.id}'),
+      initialValue: widget.animateEntrance && !_shownWithoutMotion ? 0 : null,
+      target: widget.fraction,
+      domain: MotionDomain.effects,
       builder: (context, value, _) => gauge(value),
     );
   }

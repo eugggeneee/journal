@@ -14,6 +14,7 @@ import '../grades/grade_sheet.dart';
 import '../grades/grades_page.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/tab_switcher.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/fab_scope.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/foundation/platform_transparency.dart';
@@ -239,14 +240,14 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     switch (_tab) {
       case 2:
         if (StoreScope.of(context).grades.isEmpty)
-          return const SizedBox.shrink();
+          return const SizedBox.shrink(key: ValueKey('fab-none'));
         id = 'fab-grade';
         label = 'Отметка';
         action = 'Добавить отметку';
         open = () => showGradeSheet(context);
       case 3:
         if (StoreScope.of(context).absences.isEmpty)
-          return const SizedBox.shrink();
+          return const SizedBox.shrink(key: ValueKey('fab-none'));
         id = 'fab-absence';
         label = 'Пропуск';
         action = 'Добавить пропуск';
@@ -324,7 +325,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       PlatformTransparency(child: Builder(builder: _buildShell));
 
   Widget _buildShell(BuildContext context) {
-    final reduced = !_appActive || context.reduceMotion;
+    final reduced =
+        !_appActive ||
+        context.reduceMotion ||
+        MediaQuery.accessibleNavigationOf(context);
     final sideRail = usesLandscapeLayout(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final settings = StoreScope.of(context).settings;
@@ -347,12 +351,20 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final bottomInset = underlap
         ? navHeight + MediaQuery.paddingOf(context).bottom + 1
         : 0.0;
-    final page = FabScope(
-      hasFab:
-          !sideRail &&
-          ((_tab == 2 && StoreScope.of(context).grades.isNotEmpty) ||
-              (_tab == 3 && StoreScope.of(context).absences.isNotEmpty)),
-      child: TabSwitcher(index: _tab, enabled: _appActive, children: _pages),
+    final store = StoreScope.of(context);
+    final page = TabSwitcher(
+      index: _tab,
+      enabled: _appActive,
+      children: [
+        for (var i = 0; i < _pages.length; i++)
+          FabScope(
+            hasFab:
+                !sideRail &&
+                ((i == 2 && store.grades.isNotEmpty) ||
+                    (i == 3 && store.absences.isNotEmpty)),
+            child: _pages[i],
+          ),
+      ],
     );
     final body = CoreChromeScope(
       topMode: topMode,
@@ -432,11 +444,15 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                             selectedIndex: _tab,
                             onDestinationSelected: _select,
                             destinations: [
-                              for (final (idle, selected, label) in _items)
+                              for (var i = 0; i < _items.length; i++)
                                 NavigationDestination(
-                                  icon: Icon(idle),
-                                  selectedIcon: Icon(selected),
-                                  label: label,
+                                  icon: _DestinationGlyph(
+                                    selected: i == _tab,
+                                    idle: _items[i].$1,
+                                    active: _items[i].$2,
+                                    quiet: reduced,
+                                  ),
+                                  label: _items[i].$3,
                                 ),
                             ],
                           ),
@@ -455,13 +471,49 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
                 child: reduced
                     ? _fab(context)
                     : AnimatedSwitcher(
-                        duration: Motion.short,
-                        switchInCurve: Motion.effects,
+                        // Give the destination time to read as the owner of the
+                        // action. The button must not first appear on Home.
+                        duration: Motion.ms(280),
+                        reverseDuration: Motion.ms(145),
+                        switchInCurve: const Interval(
+                          .4,
+                          1,
+                          curve: Motion.effects,
+                        ),
                         switchOutCurve: Motion.accelerate,
-                        transitionBuilder: (child, animation) =>
-                            FadeTransition(opacity: animation, child: child),
+                        transitionBuilder: (child, animation) {
+                          final scale = Tween<double>(
+                            begin: .965,
+                            end: 1,
+                          ).animate(animation);
+                          return AnimatedBuilder(
+                            animation: animation,
+                            child: FadeTransition(
+                              opacity: animation,
+                              child: ScaleTransition(
+                                alignment: AlignmentDirectional.bottomEnd
+                                    .resolve(Directionality.of(context)),
+                                scale: scale,
+                                child: child,
+                              ),
+                            ),
+                            builder: (context, painted) {
+                              final hidden = animation.value < .1;
+                              return ExcludeFocus(
+                                excluding: hidden,
+                                child: ExcludeSemantics(
+                                  excluding: hidden,
+                                  child: IgnorePointer(
+                                    ignoring: hidden,
+                                    child: painted,
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
                         layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.bottomRight,
+                          alignment: AlignmentDirectional.bottomEnd,
                           children: [
                             for (final old in previous)
                               ExcludeSemantics(
@@ -540,7 +592,13 @@ class _LandscapeRail extends StatelessWidget {
     final cs = context.cs;
     final tones = navigationTone(cs);
     final ink = current ? tones.fg : cs.onSurfaceVariant;
-    final glyph = Icon(current ? active : idle, size: 24, color: ink);
+    final glyph = _DestinationGlyph(
+      selected: current,
+      idle: idle,
+      active: active,
+      size: 24,
+      quiet: duration == Duration.zero,
+    );
     return Semantics(
       key: ValueKey('compact-phone-rail-$index'),
       button: true,
@@ -559,15 +617,25 @@ class _LandscapeRail extends StatelessWidget {
               onTap: () => onSelected(index),
               borderRadius: BorderRadius.circular(24),
               child: Center(
-                child: AnimatedContainer(
-                  duration: duration,
-                  curve: Motion.effects,
-                  alignment: Alignment.center,
-                  width: wide ? 152 : 44,
-                  height: wide ? 40 : 32,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(wide ? 20 : 16),
-                    color: current ? tones.bg : null,
+                // Only selection has its own clock. Every color sample comes
+                // directly from the current palette, so a theme transition can
+                // never restart or trail the indicator's local movement.
+                child: MotionValue(
+                  target: current ? 1 : 0,
+                  enabled: duration != Duration.zero,
+                  speed: MotionSpeed.fast,
+                  domain: MotionDomain.effects,
+                  builder: (context, amount, child) => Container(
+                    alignment: Alignment.center,
+                    width: wide ? 152 : 44,
+                    height: wide ? 40 : 32,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(wide ? 20 : 16),
+                      color: tones.bg.withValues(
+                        alpha: amount.clamp(0.0, 1.0).toDouble(),
+                      ),
+                    ),
+                    child: child,
                   ),
                   // Единая направляющая: метки не сдвигают значок
                   // при смене вкладки или разной длине названий.
@@ -604,4 +672,87 @@ class _LandscapeRail extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Сначала контур собирается в залитый символ, затем чуть вытянутая форма
+/// отпускается. Ячейка, подпись, капсула и область нажатия не сдвигаются.
+class _DestinationGlyph extends StatelessWidget {
+  const _DestinationGlyph({
+    required this.selected,
+    required this.idle,
+    required this.active,
+    required this.quiet,
+    this.size,
+  });
+
+  final bool selected;
+  final IconData idle;
+  final IconData active;
+  final bool quiet;
+  final double? size;
+
+  @override
+  Widget build(BuildContext context) {
+    final tones = navigationTone(context.cs);
+    final from = context.cs.onSurfaceVariant;
+    final to = tones.fg;
+    Widget glyph(IconData data, Color color) =>
+        Icon(data, size: size, color: color);
+    if (quiet) return glyph(selected ? active : idle, selected ? to : from);
+    return MotionValue(
+      target: selected ? 1 : 0,
+      speed: MotionSpeed.fast,
+      builder: (context, value, _) {
+        final t = value.clamp(0.0, 1.0).toDouble();
+        final color = Color.lerp(from, to, t)!;
+        final arc = (4 * value * (1 - value)).clamp(-.25, 1.0).toDouble();
+        final image = t == 0 || t == 1
+            ? glyph(t == 1 ? active : idle, color)
+            : Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Two complementary hard clips keep the common strokes at
+                  // full contrast; a pair of opacity layers would dip at 50%.
+                  ClipRect(
+                    clipper: _GlyphCut(t, false),
+                    child: glyph(idle, color),
+                  ),
+                  ClipRect(
+                    clipper: _GlyphCut(t, true),
+                    child: glyph(active, color),
+                  ),
+                ],
+              );
+        if (arc == 0) return image;
+        return Transform.translate(
+          offset: Offset(0, -1.15 * arc),
+          transformHitTests: false,
+          child: Transform.scale(
+            scaleX: 1 - .035 * arc,
+            scaleY: 1 + .055 * arc,
+            transformHitTests: false,
+            child: image,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _GlyphCut extends CustomClipper<Rect> {
+  const _GlyphCut(this.progress, this.filled);
+  final double progress;
+  final bool filled;
+
+  @override
+  Rect getClip(Size size) {
+    final edge = size.height * (1 - progress);
+    return filled
+        ? Rect.fromLTRB(0, edge, size.width, size.height)
+        : Rect.fromLTRB(0, 0, size.width, edge);
+  }
+
+  @override
+  bool shouldReclip(_GlyphCut old) =>
+      old.progress != progress || old.filled != filled;
 }

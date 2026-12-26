@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 
@@ -148,13 +150,25 @@ class Accent {
 @immutable
 class JournalAccents extends ThemeExtension<JournalAccents> {
   const JournalAccents({
+    required this.darkWeight,
     required this.primary,
     required this.secondary,
     required this.tertiary,
     required this.rose,
     required this.mint,
     required this.sun,
-  });
+  }) : assert(darkWeight >= 0 && darkWeight <= 1);
+
+  /// Fraction of the dark endpoint, including interrupted theme transitions.
+  final double darkWeight;
+
+  Accent gradeFamily(num grade) {
+    final i = grade.round().clamp(1, 10) - 1;
+    return _semanticAccent(_gradeLight[i], _gradeDark[i], darkWeight);
+  }
+
+  Tone get absenceArt =>
+      _semanticAccent(_absenceArtLight, _absenceArtDark, darkWeight).tone;
 
   final Accent primary;
   final Accent secondary;
@@ -176,6 +190,7 @@ class JournalAccents extends ThemeExtension<JournalAccents> {
 
     final dark = scheme.brightness == Brightness.dark;
     return JournalAccents(
+      darkWeight: dark ? 1 : 0,
       primary: from(
         scheme.primaryContainer,
         scheme.onPrimaryContainer,
@@ -229,6 +244,7 @@ class JournalAccents extends ThemeExtension<JournalAccents> {
 
   @override
   JournalAccents copyWith({
+    double? darkWeight,
     Accent? primary,
     Accent? secondary,
     Accent? tertiary,
@@ -236,6 +252,7 @@ class JournalAccents extends ThemeExtension<JournalAccents> {
     Accent? mint,
     Accent? sun,
   }) => JournalAccents(
+    darkWeight: darkWeight ?? this.darkWeight,
     primary: primary ?? this.primary,
     secondary: secondary ?? this.secondary,
     tertiary: tertiary ?? this.tertiary,
@@ -253,6 +270,10 @@ class JournalAccents extends ThemeExtension<JournalAccents> {
       Color.lerp(a.strong, b.strong, t),
     );
     return JournalAccents(
+      darkWeight: (darkWeight + (other.darkWeight - darkWeight) * t).clamp(
+        0.0,
+        1.0,
+      ),
       primary: mix(primary, other.primary),
       secondary: mix(secondary, other.secondary),
       tertiary: mix(tertiary, other.tertiary),
@@ -345,8 +366,52 @@ Accent _gradePastel(double hue, bool dark) {
       : Accent(at(.65, .90), at(.56, .24), at(.38, .36));
 }
 
+final _absenceArtLight = _gradePastel(203, false);
+final _absenceArtDark = _gradePastel(203, true);
+
+Accent _semanticAccent(Accent light, Accent dark, double t) {
+  if (t <= 0) return light;
+  if (t >= 1) return dark;
+  final bg = Color.lerp(light.bg, dark.bg, t)!;
+  final level = bg.computeLuminance();
+  final rasterLevel = Color(bg.toARGB32()).computeLuminance();
+  final darkInk = rasterLevel > .179;
+  // The colored surface travels continuously. Its readable foreground has to
+  // cross polarity once; retain as much tint as this actual surface permits.
+  final worst = darkInk
+      ? math.min(level, rasterLevel)
+      : math.max(level, rasterLevel);
+  Color readable(Color preferred, double ratio) {
+    final limit = darkInk
+        ? (worst + .05) / ratio - .05
+        : ratio * (worst + .05) - .05;
+    bool legible(Color ink) => darkInk
+        ? ink.computeLuminance() <= limit
+        : ink.computeLuminance() >= limit;
+    final rasterInk = Color(preferred.toARGB32());
+    if (legible(preferred) && legible(rasterInk)) return preferred;
+    var safe = darkInk ? Colors.black : Colors.white;
+    var unsafe = preferred;
+    for (var i = 0; i < 7; i++) {
+      final middle = Color.lerp(safe, unsafe, .5)!;
+      if (legible(middle) && legible(Color(middle.toARGB32()))) {
+        safe = middle;
+      } else {
+        unsafe = middle;
+      }
+    }
+    return safe;
+  }
+
+  return Accent(
+    bg,
+    readable(darkInk ? light.fg : dark.fg, 4.5),
+    readable(Color.lerp(light.strong, dark.strong, t)!, 3),
+  );
+}
+
 Accent _gradeFamily(BuildContext context, num grade) =>
-    (context.isDark ? _gradeDark : _gradeLight)[grade.round().clamp(1, 10) - 1];
+    context.accents.gradeFamily(grade);
 
 Accent _hueFamily(BuildContext context, double hue) => switch (hue % 360) {
   < 10 || >= 350 => context.accents.rose,
@@ -384,8 +449,7 @@ Color absenceAccent(BuildContext context, {required bool excused}) =>
     gradeAccent(context, excused ? 10 : 1);
 
 // Голубая форма в иллюстрации пустого экрана — не значение шкалы отметок.
-Tone absenceEmptyArtTone(BuildContext context) =>
-    _gradePastel(203, context.isDark).tone;
+Tone absenceEmptyArtTone(BuildContext context) => context.accents.absenceArt;
 
 Tone warnTone(BuildContext context) => context.accents.sun.tone;
 

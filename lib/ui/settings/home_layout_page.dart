@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../app/scope.dart';
-import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -186,16 +186,23 @@ class HomeLayoutPage extends StatelessWidget {
 
                                 final details = Row(
                                   children: [
-                                    AnimatedOpacity(
-                                      opacity: visible ? 1 : .5,
-                                      duration: context.motion(Motion.short),
-                                      curve: Motion.effects,
-                                      child: AnimatedScale(
-                                        scale: visible ? 1 : .92,
-                                        duration: context.motion(Motion.short),
-                                        curve: Motion.effects,
-                                        child: SettingsBadge(icon: info.$1),
-                                      ),
+                                    MotionValue(
+                                      target: visible ? 1 : 0,
+                                      speed: MotionSpeed.fast,
+                                      child: SettingsBadge(icon: info.$1),
+                                      builder: (context, amount, badge) {
+                                        final ink = amount.clamp(0.0, 1.0);
+                                        return Opacity(
+                                          opacity: .5 + .5 * ink,
+                                          child: Transform.scale(
+                                            scale:
+                                                .92 +
+                                                .08 * amount.clamp(-.08, 1.08),
+                                            transformHitTests: false,
+                                            child: badge,
+                                          ),
+                                        );
+                                      },
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(

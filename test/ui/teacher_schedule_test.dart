@@ -134,6 +134,55 @@ void main() {
     if (settle) await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'два быстрых запроса преподавателя открывают только один список',
+    (tester) async {
+      await pumpPage(tester);
+      final picker = find.byKey(const ValueKey('teacher-picker'));
+      final press = tester.widget<FilledButton>(picker).onPressed!;
+      press();
+      press(); // Same frame, before the modal barrier can intercept input.
+      await tester.pumpAndSettle();
+      expect(find.text('Чьи занятия показывать'), findsOneWidget);
+      await tester.tap(find.text('Бета Б. Б.').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Чьи занятия показывать'), findsNothing);
+      expect(
+        find.widgetWithText(FilledButton, 'Бета Б. Б.').hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      expect(find.text('Чьи занятия показывать'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('два быстрых запроса периода не оставляют второй список', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    final picker = find.ancestor(
+      of: find.byIcon(Icons.calendar_today_outlined),
+      matching: find.byWidgetPredicate((w) => w is FilledButton),
+    );
+    final press = tester.widget<FilledButton>(picker).onPressed!;
+    press();
+    press();
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Какие дни показывать', skipOffstage: false),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Этот день'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Какие дни показывать', skipOffstage: false),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('переключение преподавателя A → B → A сохраняет пары', (
     tester,
   ) async {

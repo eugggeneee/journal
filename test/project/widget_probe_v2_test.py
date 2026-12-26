@@ -281,6 +281,22 @@ class WidgetProbeV2Tests(unittest.TestCase):
             self.assertEqual(acts,['eugggeneee.journal.PinBeforeV2'])
             self.assertEqual([p.name for p in debug.rglob('*.java')],['PinBeforeV2.java'])
             self.assertFalse((debug/'assets/journal-widget-probe.json').exists())
+    def test_predecessor_receipt_requires_two_distinct_real_old_ids(self):
+        from configure_check import require_baseline_receipt
+        first={'id':17,'provider':'eugggeneee.journal.JournalCountdown'}
+        second={'id':18,'provider':'eugggeneee.journal.JournalDay'}
+        with tempfile.TemporaryDirectory() as temp:
+            f=Path(temp)/'pins.json'
+            f.write_text(json.dumps([first,second]))
+            self.assertEqual(require_baseline_receipt(f),[first,second])
+            for broken in ([first], [first,dict(second,id=17)], [first,dict(second,id=0)],
+                           [first,dict(second,id=True)], [first,dict(second,provider='eugggeneee.journal.JournalV2Day')],
+                           [first,dict(second,extra=1)], [first,second,second], {'pins':[first,second]}):
+                f.write_text(json.dumps(broken))
+                with self.assertRaises(ValueError):require_baseline_receipt(f)
+            f.write_text('{')
+            with self.assertRaises(ValueError):require_baseline_receipt(f)
+
     def test_os_screenshot_proof_rejects_stale_or_other_configure_activity(self):
         from configure_check import require_editor
         nodes='<hierarchy><node package="eugggeneee.journal" text="Виджеты Journal"/><node package="eugggeneee.journal" text="Расписание"/><node package="eugggeneee.journal" content-desc="Предпросмотр виджета"/></hierarchy>'

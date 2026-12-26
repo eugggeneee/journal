@@ -52,6 +52,7 @@ class RecordSliver<T> extends StatelessWidget {
     this.top = 0,
     this.groupOf,
     this.isGroupHeader,
+    this.rowsOwnSurface = false,
   });
   final RecordRows<T> rows;
   final Widget Function(BuildContext, int, T, Key) itemBuilder;
@@ -61,6 +62,10 @@ class RecordSliver<T> extends StatelessWidget {
   /// Соседние строки одного ID соединены; смена ID добавляет внешний интервал.
   final Object? Function(T)? groupOf;
   final bool Function(T)? isGroupHeader;
+
+  /// True when each data row renders its own SegmentCard, even behind a
+  /// Reveal or another record widget. There must be only one surface/clip.
+  final bool rowsOwnSurface;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +99,7 @@ class RecordSliver<T> extends StatelessWidget {
             row = JournalGroupHeading(child: child);
           } else {
             row = JournalGroupRow(
+              ownsSurface: rowsOwnSurface,
               first:
                   groupFirst ||
                   (i > 0 && (isGroupHeader?.call(entries[i - 1]) ?? false)),

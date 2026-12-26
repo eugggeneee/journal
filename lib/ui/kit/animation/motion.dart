@@ -108,16 +108,64 @@ class Motion {
   static const Curve fadeOut = Interval(.64, 1, curve: Curves.easeIn);
 }
 
+/// Publishes changes to the app-wide [Motion.level] to stable descendants.
+/// Merely reading a static setting is not sufficient: an unchanged child may
+/// mount with motion disabled, or hold a spring while the profile changes.
+class MotionPolicy extends InheritedWidget {
+  const MotionPolicy({super.key, required this.level, required super.child});
+  final int level;
+
+  static int levelOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MotionPolicy>()?.level ??
+      Motion.level;
+
+  @override
+  bool updateShouldNotify(MotionPolicy oldWidget) => oldWidget.level != level;
+}
+
+/// While the global palette is already moving, local tint-only transitions
+/// paint its sample directly instead of starting one more color tween per frame.
+class PalettePaintScope extends InheritedWidget {
+  const PalettePaintScope({
+    super.key,
+    required this.direct,
+    required super.child,
+  });
+  final bool direct;
+
+  static bool directOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PalettePaintScope>()?.direct ??
+      false;
+
+  @override
+  bool updateShouldNotify(PalettePaintScope oldWidget) =>
+      oldWidget.direct != direct;
+}
+
 extension MotionContext on BuildContext {
   /// Анимации отключены: настройкой приложения или системной настройкой «Убрать анимации».
-  bool get reduceMotion => Motion.off || MediaQuery.disableAnimationsOf(this);
+  bool get reduceMotion {
+    // Subscribe to every inherited source before combining it. Short-circuiting
+    // when the app is Off would leave a cached control asleep on re-enable.
+    final level = MotionPolicy.levelOf(this);
+    final disabled = MediaQuery.maybeDisableAnimationsOf(this) ?? false;
+    final accessible = MediaQuery.maybeAccessibleNavigationOf(this) ?? false;
+    return level >= 2 || Motion.platformReducesMotion || disabled || accessible;
+  }
 
   /// Длительность с учётом отключённых анимаций: тогда смена происходит сразу.
   Duration motion(Duration d) => reduceMotion ? Duration.zero : d;
+
+  /// Use for color-only effects, not geometry/press/scroll motion.
+  Duration paletteMotion(Duration d) {
+    final local = motion(d);
+    final direct = PalettePaintScope.directOf(this);
+    return direct ? Duration.zero : local;
+  }
 }
 
 /// В выключенном режиме размеры меняются сразу, без анимации layout.
-class MotionSize extends StatelessWidget {
+class MotionSize extends StatefulWidget {
   const MotionSize({
     super.key,
     required this.duration,
@@ -131,13 +179,25 @@ class MotionSize extends StatelessWidget {
   final AlignmentGeometry alignment;
 
   @override
-  Widget build(BuildContext context) =>
-      context.reduceMotion || duration == Duration.zero
-      ? child
-      : AnimatedSize(
-          duration: duration,
-          curve: curve,
-          alignment: alignment,
-          child: child,
-        );
+  State<MotionSize> createState() => _MotionSizeState();
+}
+
+class _MotionSizeState extends State<MotionSize> {
+  // AnimatedSize cannot settle an existing controller just by changing its
+  // duration. When the wrapper goes away, carry the *live* subtree with it.
+  final _anchor = GlobalKey();
+  @override
+  Widget build(BuildContext context) {
+    final live = KeyedSubtree(key: _anchor, child: widget.child);
+    if (context.reduceMotion ||
+        !TickerMode.valuesOf(context).enabled ||
+        widget.duration == Duration.zero)
+      return live;
+    return AnimatedSize(
+      duration: widget.duration,
+      curve: widget.curve,
+      alignment: widget.alignment,
+      child: live,
+    );
+  }
 }

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import '../support/schedule_motion_recording.dart';
+
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 
@@ -144,9 +146,19 @@ class _FixtureRepo extends ScheduleRepo {
 
 void main() {
   final dir = Platform.environment['JOURNAL_SCHEDULE_CAPTURES'];
+  final motionDir = Platform.environment['JOURNAL_SCHEDULE_MOTION_DIR'];
+  final platform = switch (Platform.environment['JOURNAL_SCHEDULE_PLATFORM']) {
+    'android' => TargetPlatform.android,
+    null || 'ios' => TargetPlatform.iOS,
+    final unsupported => throw ArgumentError.value(
+      unsupported,
+      'JOURNAL_SCHEDULE_PLATFORM',
+      'expected ios or android',
+    ),
+  };
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    if (dir == null) return;
+    if (dir == null && motionDir == null) return;
     for (final (family, path) in [
       ('RobotoFlex', 'assets/fonts/RobotoFlex.ttf'),
       ('JournalTimerDigits', 'assets/fonts/JournalTimerDigits-Regular.ttf'),
@@ -162,7 +174,7 @@ void main() {
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(402, 874);
-        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        debugDefaultTargetPlatformOverride = platform;
         addTearDown(tester.view.reset);
         addTearDown(() => debugDefaultTargetPlatformOverride = null);
         SharedPreferences.setMockInitialValues({});
@@ -191,6 +203,33 @@ void main() {
         );
         controller.jumpTo(DateTime(2026, 12, 22));
         await tester.pumpAndSettle();
+        if (motionDir != null) {
+          expect(
+            Theme.of(tester.element(find.byType(SchedulePage))).platform,
+            platform,
+          );
+          await recordScheduleMotion(
+            tester,
+            key,
+            motionDir,
+            brightness,
+            holdTeacher: () {
+              final source = repo.service as _TeacherFixture;
+              final gate = source.hold = Completer<void>();
+              return () {
+                source.hold = null;
+                gate.complete();
+              };
+            },
+          );
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpAndSettle();
+          controller.dispose();
+          await store.flushData();
+          store.dispose();
+          return;
+        }
+
         Future<void> capture(String state) async {
           expect(tester.takeException(), isNull);
           if (dir == null) return;
