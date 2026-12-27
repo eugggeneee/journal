@@ -135,6 +135,44 @@ void main() {
     }
   }
 
+  for (final (width, scale) in [(320.0, 1.0), (320.0, 2.0), (402.0, 1.0)]) {
+    testWidgets('Home показывает конец первого предмета $width/$scale', (
+      t,
+    ) async {
+      addTearDown(t.view.reset);
+      await loadFonts(t);
+      await mount(
+        t,
+        width: width,
+        height: 800,
+        scale: scale,
+        brightness: Brightness.light,
+        reduce: false,
+      );
+      final title = _slots.first.subject;
+      final heading = find.descendant(
+        of: find.byKey(const ValueKey('home-lesson-summary')),
+        matching: find.text(title),
+      );
+      final p = t.renderObject<RenderParagraph>(heading);
+      final suffix = p.getBoxesForSelection(
+        TextSelection(
+          baseOffset: title.indexOf('оборудования'),
+          extentOffset: title.length,
+        ),
+      );
+      expect(suffix, hasLength(1));
+      expect(p.didExceedMaxLines, isFalse);
+      final original = t.getRect(heading);
+      await t.tap(find.byTooltip('Свернуть карточку'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 48));
+      expect(t.getRect(heading), original);
+      await t.pumpAndSettle();
+      expect(t.hasRunningAnimations, isFalse);
+    });
+  }
+
   testWidgets('до перерыва: ни одного разорванного или обрезанного слова', (
     tester,
   ) async {

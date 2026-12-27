@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/scene.dart';
+import '../kit/animation/motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/connected_band.dart';
 import '../../core/dates.dart';
@@ -992,50 +993,85 @@ class _LessonHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget label(TextStyle face) => Text(
-      title,
+    Widget label(TextStyle face, int lines, {String? preview}) => Text(
+      preview ?? title,
+      semanticsLabel: preview == null ? null : title,
       style: face,
-      maxLines: maxLines,
+      maxLines: lines,
       overflow: TextOverflow.ellipsis,
     );
-    if (maxLines != 1) return label(style);
-    // Roboto Flex can recover a few missing letters without reducing type
-    // size, overriding the system scaler or borrowing a second line.
-    return LayoutBuilder(
-      builder: (context, box) {
-        final painter = TextPainter(
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          locale: Localizations.maybeLocaleOf(context),
-          maxLines: 1,
-        );
-        try {
-          final separator = title.indexOf(' / ');
-          final requiredText = separator < 0
-              ? title
-              : '${title.substring(0, separator)}…';
-          bool fits(TextStyle face) {
-            painter
-              ..text = TextSpan(
-                text: requiredText,
-                style: DefaultTextStyle.of(context).style.merge(face),
-              )
-              ..layout(maxWidth: box.maxWidth);
-            return !painter.didExceedMaxLines;
-          }
+    if (maxLines != 1) return label(style, maxLines);
+    return MotionSize(
+      duration: Motion.medium,
+      curve: Motion.standard,
+      alignment: AlignmentDirectional.topStart,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final painter = TextPainter(
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.maybeLocaleOf(context),
+            maxLines: 1,
+          );
+          try {
+            final first = title.split(' / ').first;
+            final requiredText = first == title ? first : '$first…';
+            final inherited = DefaultTextStyle.of(context).style;
+            bool fits(String content, TextStyle face, int lines) {
+              painter
+                ..maxLines = lines
+                ..text = TextSpan(text: content, style: inherited.merge(face))
+                ..layout(maxWidth: box.maxWidth);
+              return !painter.didExceedMaxLines;
+            }
 
-          if (!fits(style)) {
+            if (fits(requiredText, style, 1)) return label(style, 1);
             final compact = style.copyWith(
               fontVariations: const [FontVariation('wdth', 68)],
               letterSpacing: -.4,
             );
-            if (fits(compact)) return label(compact);
+            if (fits(requiredText, compact, 1)) return label(compact, 1);
+            // Keep the first subject whole, reserving room for the continuation
+            // of a subgroup list. Neither fold progress nor time affects wrapping.
+            for (final lines in [2, 3, 4]) {
+              for (final face in [style, compact]) {
+                if (!fits(requiredText, face, lines)) continue;
+                final words = RegExp(r'\S+').allMatches(first);
+                if (words.every(
+                  (word) =>
+                      painter
+                          .getBoxesForSelection(
+                            TextSelection(
+                              baseOffset: word.start,
+                              extentOffset: word.end,
+                            ),
+                          )
+                          .length ==
+                      1,
+                )) {
+                  return label(face, lines);
+                }
+              }
+            }
+            // Extremely long subject: keep the identifying end as well as the
+            // beginning. The full name remains available to assistive technology.
+            final chars = first.characters;
+            var low = 1, high = math.min(96, chars.length ~/ 2);
+            String preview(int n) => '${chars.take(n)}…${chars.takeLast(n)}';
+            while (low < high) {
+              final n = (low + high + 1) ~/ 2;
+              if (fits(preview(n), compact, 3)) {
+                low = n;
+              } else {
+                high = n - 1;
+              }
+            }
+            return label(compact, 3, preview: preview(low));
+          } finally {
+            painter.dispose();
           }
-          return label(style);
-        } finally {
-          painter.dispose();
-        }
-      },
+        },
+      ),
     );
   }
 }
