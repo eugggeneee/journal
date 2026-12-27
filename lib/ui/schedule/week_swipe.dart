@@ -60,16 +60,24 @@ class _WeekSwipeState extends State<WeekSwipe> {
     super.dispose();
   }
 
-  // At the touch origin the derivative is 1. Past that, smoothly approach a
-  // 14dp paper edge, not a second fake page. No easing runs under the finger.
-  double _tether(double dx) => dx.sign * 14 * (1 - math.exp(-dx.abs() / 14));
+  // At the touch origin the derivative is 1. The lifted 22dp edge follows
+  // the finger continuously; no second fake page or catch-up animation.
+  static const _elasticExtent = 22.0;
+  double _tether(double dx) =>
+      dx.sign * _elasticExtent * (1 - math.exp(-dx.abs() / _elasticExtent));
 
   void _down(DragStartDetails _) {
     _cancelled = false;
     _gesture++;
     _distance = 0;
-    final previous = _drawn.clamp(-13.99999, 13.99999);
-    _origin = -previous.sign * 14 * math.log(1 - previous.abs() / 14);
+    final previous = _drawn.clamp(
+      -_elasticExtent + .00001,
+      _elasticExtent - .00001,
+    );
+    _origin =
+        -previous.sign *
+        _elasticExtent *
+        math.log(1 - previous.abs() / _elasticExtent);
     _liftVelocity = 0;
     _follow.value = (true, _drawn);
   }
@@ -94,8 +102,9 @@ class _WeekSwipeState extends State<WeekSwipe> {
     final velocity = event.primaryVelocity ?? 0;
     // The fingerprint's dp/s must be projected into the much smaller
     // rubber-band displacement. Limit only the release, never direct input.
-    _liftVelocity = (velocity * math.exp(-(_origin + _distance).abs() / 14))
-        .clamp(-130.0, 130.0);
+    _liftVelocity =
+        (velocity * math.exp(-(_origin + _distance).abs() / _elasticExtent))
+            .clamp(-155.0, 155.0);
     _release();
     if (_distance.abs() < 54 && velocity.abs() < 420) return;
     final forward = (_distance.abs() >= 54 ? _distance : velocity) < 0;
@@ -133,7 +142,7 @@ class _WeekSwipeState extends State<WeekSwipe> {
                 builder: (context, pose, agenda) => MotionValue(
                   target: _enabled ? pose.$2 : 0,
                   enabled: _enabled && !pose.$1,
-                  speed: MotionSpeed.fast,
+                  speed: MotionSpeed.standard,
                   initialVelocity: _liftVelocity,
                   child: agenda,
                   builder: (context, offset, child) {
@@ -145,7 +154,9 @@ class _WeekSwipeState extends State<WeekSwipe> {
                       offset: Offset(offset, 0),
                       child: SchedulePageEdge(
                         key: const ValueKey('week-page-lift'),
-                        radius: offset.clamp(-14.0, 14.0) * 1.3,
+                        radius:
+                            offset.clamp(-_elasticExtent, _elasticExtent) *
+                            1.25,
                         child: child!,
                       ),
                     );
@@ -182,6 +193,94 @@ class SchedulePageEdge extends StatelessWidget {
       ),
       clipBehavior: radius == 0 ? Clip.none : Clip.antiAlias,
       child: child,
+    );
+  }
+}
+
+/// The date strip follows the finger using native page scrolling, with a
+/// slightly underdamped spring on release. The native ballistic page target,
+/// accessibility and overscroll conventions are retained.
+class WeekStripPhysics extends PageScrollPhysics {
+  const WeekStripPhysics({super.parent});
+
+  @override
+  WeekStripPhysics applyTo(ScrollPhysics? ancestor) =>
+      WeekStripPhysics(parent: buildParent(ancestor));
+
+  @override
+  SpringDescription get spring =>
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 205, ratio: .66);
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    // At very high fling velocity a loose spring could cross another week's
+    // midpoint. Cap release momentum, not the user's direct finger motion.
+    final limit = position.viewportDimension * 5.5;
+    return super.createBallisticSimulation(
+      position,
+      velocity.clamp(-limit, limit),
+    );
+  }
+}
+
+/// A short wave of displacement through the seven date cells follows the
+/// actual PageView sample. Text and touch targets move together and retain
+/// their original dimensions. At either endpoint the offset is exactly zero.
+class WeekStripCells extends StatelessWidget {
+  const WeekStripCells({
+    super.key,
+    required this.controller,
+    required this.week,
+    required this.compact,
+    required this.cells,
+  });
+
+  final PageController controller;
+  final int week;
+  final bool compact;
+  final List<Widget> cells;
+
+  @override
+  Widget build(BuildContext context) {
+    final expressive =
+        MotionPolicy.levelOf(context) == 0 &&
+        !context.reduceMotion &&
+        TickerMode.valuesOf(context).enabled;
+    final sign = Directionality.of(context) == TextDirection.ltr ? 1.0 : -1.0;
+    Widget layout(double distance) {
+      final progress = distance.abs().clamp(0.0, 1.0);
+      final wave = 4 * progress * (1 - progress);
+      final direction = distance.sign * sign;
+      return Row(
+        children: [
+          for (var i = 0; i < cells.length; i++)
+            Expanded(
+              child: Transform.translate(
+                offset: Offset(
+                  direction * wave * ((i - 3) / 3) * 5.5,
+                  compact ? 0 : -wave * wave * (1 - ((i - 3) / 3).abs()) * 1.8,
+                ),
+                child: cells[i],
+              ),
+            ),
+        ],
+      );
+    }
+
+    if (!expressive) return layout(0);
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final page =
+            controller.positions.length == 1 &&
+                controller.position.hasContentDimensions
+            ? controller.page
+            : null;
+        return layout(page == null ? 0 : (week - page).clamp(-1.0, 1.0));
+      },
     );
   }
 }

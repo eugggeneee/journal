@@ -307,56 +307,67 @@ void main() {
     }
   });
 
-  testWidgets('Home сохраняет размер 40 в 1:40 и неподвижную подпись', (
-    t,
-  ) async {
-    addTearDown(t.view.reset);
-    await loadFonts(t);
-    for (final width in [360.0, 375.0, 390.0, 402.0, 432.0]) {
-      time.value = DateTime(2026, 11, 18, 9, 20);
-      await mount(
-        t,
-        width: width,
-        height: 874,
-        scale: 1,
-        brightness: Brightness.light,
-        reduce: false,
-      );
-      final digits = find.byKey(_clockKey);
-      final note = find.byKey(_captionKey);
-      final reference = t.getRect(digits);
-      final caption = t.getRect(note);
-      expect(t.widget<Text>(digits).data, '40');
-      expect(reference.height, closeTo(134, .1));
-      for (final minutes in [100, 61, 60, 59, 61, 100, 40]) {
-        time.value = DateTime(
-          2026,
-          11,
-          18,
-          10,
-        ).subtract(Duration(minutes: minutes));
-        await t.pump();
-        final reading = t.getRect(digits);
-        if (minutes == 100) expect(t.widget<Text>(digits).data, '1:40');
-        expect(
-          reading.height,
-          closeTo(reference.height, .1),
-          reason: '$width dp, $minutes minutes',
+  testWidgets(
+    'Home сохраняет исходные 40, а час освобождает место морфингом подписи',
+    (t) async {
+      addTearDown(t.view.reset);
+      await loadFonts(t);
+      for (final width in [360.0, 375.0, 390.0, 402.0, 432.0]) {
+        time.value = DateTime(2026, 11, 18, 9, 20);
+        await mount(
+          t,
+          width: width,
+          height: 874,
+          scale: 1,
+          brightness: Brightness.light,
+          reduce: false,
         );
-        expect(reading.bottom, closeTo(reference.bottom, .1));
-        final label = t.getRect(note);
-        expect(reading.overlaps(label), isFalse);
-        expect(reading.overlaps(t.getRect(find.byKey(_endKey))), isFalse);
-        if (width >= 390) expect(reading.right, lessThan(label.left));
-        expect(t.getRect(note).bottomLeft, caption.bottomLeft);
-        await t.pump(const Duration(milliseconds: 75));
-        expect(t.getRect(digits), reading);
+        final digits = find.byKey(_clockKey);
+        final note = find.byKey(_captionKey);
+        final reference = t.getRect(digits);
+        final timeline = find.byKey(const ValueKey('home-timeline-track'));
+        final railY = t.getTopLeft(timeline).dy;
+        final caption = t.getRect(note);
+        expect(t.widget<Text>(digits).data, '40');
+        expect(reference.height, closeTo(134, .1));
+        for (final minutes in [100, 61, 60, 59, 61, 100, 40]) {
+          time.value = DateTime(
+            2026,
+            11,
+            18,
+            10,
+          ).subtract(Duration(minutes: minutes));
+          await t.pump();
+          for (var frame = 0; frame < 45; frame++) {
+            await t.pump(const Duration(microseconds: 16667));
+            expect(t.getTopLeft(timeline).dy, closeTo(railY, .01));
+            expect(t.takeException(), isNull);
+          }
+          await t.pumpAndSettle();
+          final reading = t.getRect(digits);
+          if (minutes == 100) expect(t.widget<Text>(digits).data, '1:40');
+          expect(
+            reading.height,
+            closeTo(reference.height, .1),
+            reason: '$width dp, $minutes minutes',
+          );
+          expect(reading.left, closeTo(reference.left, .1));
+          expect(reading.bottom, closeTo(reference.bottom, .1));
+          final label = t.getRect(note);
+          expect(reading.overlaps(label), isFalse);
+          expect(reading.overlaps(t.getRect(find.byKey(_endKey))), isFalse);
+          if (minutes > 60) {
+            expect(label, isNot(caption));
+          } else {
+            expect(label, caption);
+          }
+        }
+        await t.pumpAndSettle();
+        expect(t.hasRunningAnimations, isFalse);
+        expect(t.takeException(), isNull);
       }
-      await t.pumpAndSettle();
-      expect(t.hasRunningAnimations, isFalse);
-      expect(t.takeException(), isNull);
-    }
-  });
+    },
+  );
 
   const capture = ValueKey('countdown-capture');
   Future<Uint8List> pixels(WidgetTester t, Rect area) async =>
@@ -454,11 +465,8 @@ void main() {
             reduce: false,
           );
           expect(Directionality.of(t.element(digits)), direction);
-          final slot = find
-              .ancestor(of: digits, matching: find.byType(FittedBox))
-              .first;
+          final slot = find.byKey(const ValueKey('home-timer-visual-offset'));
           final bounds = t.getRect(slot);
-          final label = t.getRect(find.byKey(_captionKey));
           for (final (n, frames) in [
             (60, 6),
             (61, 4),
@@ -468,13 +476,14 @@ void main() {
             (10, 7),
             (100, 12),
           ]) {
+            final oldCaption = t.getRect(find.byKey(_captionKey));
             final before = await pixels(t, bounds);
             time.value = end.subtract(Duration(minutes: n));
             await t.pump();
             expect(t.getRect(slot), bounds);
             expect(
               t.getRect(find.byKey(_captionKey)).bottomLeft,
-              label.bottomLeft,
+              oldCaption.bottomLeft,
             );
             final after = await pixels(t, bounds);
             expect(
@@ -535,7 +544,7 @@ void main() {
     }
   });
 
-  testWidgets('область подписи таймера не перескакивает при 10→9 и 61→60', (
+  testWidgets('подпись мягко уступает место часам и неподвижна на 10→9', (
     tester,
   ) async {
     addTearDown(tester.view.reset);
@@ -558,12 +567,21 @@ void main() {
         time.value = time.value.add(const Duration(minutes: 1));
         await tester.pump();
         expect(tester.widget<Text>(find.byKey(_clockKey)).data, '60');
+        expect(tester.getRect(caption).bottomLeft, initial.bottomLeft);
+        var moved = false;
         for (var i = 0; i < (hz * .20).round(); i++) {
           await tester.pump(dt);
-          expect(tester.getRect(caption).left, closeTo(initial.left, .01));
-          expect(tester.getRect(caption).bottom, closeTo(initial.bottom, .01));
+          moved |= tester.getRect(caption).bottomLeft != initial.bottomLeft;
+          expect(tester.takeException(), isNull);
         }
         await tester.pumpAndSettle();
+        if (scale == 1) expect(moved, isTrue);
+        expect(
+          tester
+              .getRect(find.byKey(_clockKey))
+              .overlaps(tester.getRect(caption)),
+          isFalse,
+        );
         time.value = _atElevenMinutes.add(const Duration(minutes: 1));
         await tester.pumpAndSettle();
         final ten = tester.getRect(caption);

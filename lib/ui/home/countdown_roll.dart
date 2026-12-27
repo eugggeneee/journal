@@ -24,6 +24,7 @@ class CountdownRoll extends StatefulWidget {
     this.textScaler,
     this.opticalWidth,
     this.face,
+    this.keepFaceHeight = false,
     this.baselineShift = 0,
   });
   final String value;
@@ -41,6 +42,10 @@ class CountdownRoll extends StatefulWidget {
   /// A fixed expanded face keeps the repaint boundary and its transform
   /// independent of the current number, even when changing format twice.
   final ({Size size, Alignment alignment})? face;
+
+  /// Use the available side-by-side lane without reducing the numeral height.
+  /// Only unusually wide readings receive a horizontal fit.
+  final bool keepFaceHeight;
 
   /// Parent translation inside the fitted slot, in unscaled text units.
   /// Its effective screen distance varies when hours enter or leave.
@@ -325,26 +330,51 @@ class _CountdownRollState extends State<CountdownRoll>
       textScaler: widget.textScaler,
     );
     final face = widget.face;
+    Widget fittedFace() {
+      if (!widget.keepFaceHeight) {
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: face!.alignment,
+          child: text,
+        );
+      }
+      final measure = TextPainter(
+        text: TextSpan(
+          text: widget.value + widget.unit + widget.suffix,
+          style: DefaultTextStyle.of(context).style.merge(widget.style),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: widget.textScaler ?? MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+      )..layout();
+      final fitted = Size(
+        math.min(measure.width, face!.size.width),
+        math.min(measure.height, face.size.height),
+      );
+      measure.dispose();
+      return Align(
+        alignment: face.alignment,
+        child: SizedBox.fromSize(
+          size: fitted,
+          child: FittedBox(fit: BoxFit.fill, child: text),
+        ),
+      );
+    }
+
     return _RollingInk(
       clock: _clock,
       wheels: _wheels,
       format: _format,
       opticalWidth: face?.size.width ?? widget.opticalWidth,
       alignment: face?.alignment,
+      keepFaceHeight: widget.keepFaceHeight,
       baselineShift: widget.baselineShift,
       direction: Directionality.of(context),
       numericLength: widget.value.length,
       caption: widget.suffix,
       child: face == null
           ? text
-          : SizedBox.fromSize(
-              size: face.size,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: face.alignment,
-                child: text,
-              ),
-            ),
+          : SizedBox.fromSize(size: face.size, child: fittedFace()),
     );
   }
 }
@@ -356,6 +386,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
     required this.format,
     required this.opticalWidth,
     required this.alignment,
+    required this.keepFaceHeight,
     required this.baselineShift,
     required this.direction,
     required this.numericLength,
@@ -367,6 +398,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
   final _Wheel<_NumberPose>? format;
   final double? opticalWidth;
   final Alignment? alignment;
+  final bool keepFaceHeight;
   final double baselineShift;
   final TextDirection direction;
   final int numericLength;
@@ -844,7 +876,8 @@ class _RollBox extends RenderProxyBox {
       }
       final ratio = fit(oldBounds.width) / currentFit;
       final width = oldBounds.width * ratio;
-      final height = oldBounds.height * ratio;
+      final verticalRatio = _config.keepFaceHeight ? 1.0 : ratio;
+      final height = oldBounds.height * verticalRatio;
       // Preserve the fitted horizontal anchor through format reversals.
       final dx = inline
           ? oldBounds.left
@@ -855,7 +888,9 @@ class _RollBox extends RenderProxyBox {
                     ? currentWidth - width
                     : 0.0);
       final dy =
-          currentBounds.height - height + _config.baselineShift * (ratio - 1);
+          currentBounds.height -
+          height +
+          _config.baselineShift * (verticalRatio - 1);
       final optical = Rect.fromLTWH(
         offset.dx + dx,
         offset.dy + dy,
@@ -870,7 +905,7 @@ class _RollBox extends RenderProxyBox {
         () {
           canvas.save();
           canvas.translate(optical.left, optical.top);
-          canvas.scale(ratio, ratio);
+          canvas.scale(ratio, verticalRatio);
           _paintNumericPose(
             canvas,
             paragraph,
@@ -885,7 +920,7 @@ class _RollBox extends RenderProxyBox {
         lift:
             currentBounds.height / currentFit -
             height +
-            _config.baselineShift * (ratio - 1 / currentFit),
+            _config.baselineShift * (verticalRatio - 1 / currentFit),
       );
       if (inline) canvas.restore();
     }

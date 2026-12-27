@@ -97,7 +97,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   }
 
   @override
-  Duration nextClockTick(DateTime now) => Motion.refreshTick;
+  Duration nextClockTick(DateTime now) => nextDeviceMinuteTick(now);
 
   @override
   void onVisibleClock(DateTime now, {required bool resumed}) {

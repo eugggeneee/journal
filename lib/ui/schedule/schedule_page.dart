@@ -498,11 +498,20 @@ class _SchedulePageState extends State<SchedulePage>
       ),
     );
 
+    final expressiveStrip =
+        !context.reduceMotion && MotionPolicy.levelOf(context) == 0;
     Widget strip({required bool inline}) => SizedBox(
       key: const ValueKey('schedule-week-strip'),
       height: landscapeChrome ? 48 : (compact ? 60 : 76),
       child: PageView.builder(
         key: _stripKey,
+        pageSnapping: !expressiveStrip,
+        physics: expressiveStrip
+            ? WeekStripPhysics(
+                parent: ScrollConfiguration.of(context)
+                    .getScrollPhysics(context),
+              )
+            : null,
         controller: _strip,
         itemCount: _weekIndex(_total - 1) + 1,
         onPageChanged: (w) {
@@ -512,26 +521,26 @@ class _SchedulePageState extends State<SchedulePage>
         },
         itemBuilder: (context, w) => Padding(
           padding: JournalInsets.symmetric(horizontal: inline ? 0 : 16),
-          child: Row(
-            children: [
+          child: WeekStripCells(
+            controller: _strip,
+            week: w,
+            compact: landscapeChrome,
+            cells: [
               for (var i = 0; i < 7; i++)
-                Expanded(
-                  child: Builder(
-                    builder: (context) {
-                      final index = w * 7 + i - (_first.weekday - 1);
-                      if (index < 0 || index >= _total)
-                        return const SizedBox.shrink();
-                      final d = _dateAt(index);
-                      return CalendarDate(
-                        date: d,
-                        compact: landscapeChrome,
-                        selected: sameDay(d, _selected),
-                        marked:
-                            marked.contains(ymd(d)) || noted.contains(ymd(d)),
-                        onTap: () => _jumpTo(d),
-                      );
-                    },
-                  ),
+                Builder(
+                  builder: (context) {
+                    final index = w * 7 + i - (_first.weekday - 1);
+                    if (index < 0 || index >= _total)
+                      return const SizedBox.shrink();
+                    final d = _dateAt(index);
+                    return CalendarDate(
+                      date: d,
+                      compact: landscapeChrome,
+                      selected: sameDay(d, _selected),
+                      marked: marked.contains(ymd(d)) || noted.contains(ymd(d)),
+                      onTap: () => _jumpTo(d),
+                    );
+                  },
                 ),
             ],
           ),

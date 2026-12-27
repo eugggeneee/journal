@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/scheduler.dart';
@@ -6,6 +7,7 @@ import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
+import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,6 +32,40 @@ class _Probe extends ScheduleRepo {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('первый кадр без белой вспышки • $brightness', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
+      tester.binding.platformDispatcher.platformBrightnessTestValue =
+          brightness;
+      addTearDown(
+        tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+      );
+      SharedPreferences.setMockInitialValues({});
+      final store = await AppStore.load();
+      final pending = Completer<AppStore>();
+      await tester.pumpWidget(
+        JournalBootstrap(load: () => pending.future, repoFor: _Probe.new),
+      );
+      final surface = find.byKey(const ValueKey('journal-startup-surface'));
+      expect(
+        tester.widget<ColoredBox>(surface).color,
+        AppTheme.schemeFor('default', brightness).surface,
+      );
+      expect(find.byType(JournalApp), findsNothing);
+      pending.complete(store);
+      await tester.idle();
+      await tester.pump();
+      expect(find.byType(JournalApp), findsOneWidget);
+      expect(surface, findsNothing);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      store.dispose();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final count in [0, 10000]) {
     testWidgets('предзагрузка после первого кадра • $count', (tester) async {
       tester.view.devicePixelRatio = 1;

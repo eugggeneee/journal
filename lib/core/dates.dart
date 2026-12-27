@@ -48,6 +48,26 @@ DateTime journalNow() =>
     _galleryClock.isEmpty ? DateTime.now() : DateTime.parse(_galleryClock);
 DateTime today() => dateOnly(journalNow());
 
+/// Sample the device wall clock at the upcoming minute boundary (including
+/// its sub-second remainder), not a timer interval based on app launch.
+/// A short ceiling also detects a manual system-clock adjustment while the
+/// app is visible. The actual displayed frame is subject to OS scheduling.
+Duration nextDeviceMinuteTick(
+  DateTime instant, {
+  Duration ceiling = const Duration(seconds: 5),
+}) {
+  final remainder =
+      instant.microsecondsSinceEpoch % Duration.microsecondsPerMinute;
+  final boundary = Duration(
+    microseconds: Duration.microsecondsPerMinute - remainder,
+  );
+  return boundary < ceiling ? boundary : ceiling;
+}
+
+bool sameInstantMinute(DateTime a, DateTime b) =>
+    a.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute ==
+    b.millisecondsSinceEpoch ~/ Duration.millisecondsPerMinute;
+
 /// Календарная дата расписания. Личные сроки продолжают использовать today().
 DateTime studyDay([DateTime? instant]) =>
     dateOnly(minskClock(instant ?? journalNow()));

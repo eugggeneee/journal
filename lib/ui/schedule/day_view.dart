@@ -103,7 +103,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
   @override
   Duration? nextClockTick(DateTime now) =>
       dayDiff(widget.date, minskClock(now)).abs() <= 1
-      ? Motion.refreshTick
+      ? nextDeviceMinuteTick(now)
       : null;
 
   @override
@@ -117,9 +117,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
         unawaited(_load());
       }
     }
-    if (!sameDay(_sampled, now) ||
-        _sampled.hour != now.hour ||
-        _sampled.minute != now.minute) {
+    if (!sameInstantMinute(_sampled, now)) {
       setState(() => _sampled = now);
     }
   }

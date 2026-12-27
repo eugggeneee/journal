@@ -75,6 +75,11 @@ mixin VisibleClock<T extends StatefulWidget> on State<T> {
       onVisibleClock(now, resumed: _clockResumed);
       _clockResumed = false;
     }
+    if (resample) {
+      // A settings/model update must not keep an old, launch-relative deadline.
+      _clockTimer?.cancel();
+      _clockTimer = null;
+    }
     final interval = nextClockTick(now);
     if (interval == null) {
       _clockTimer?.cancel();

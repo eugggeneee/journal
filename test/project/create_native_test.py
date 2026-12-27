@@ -69,6 +69,40 @@ class NativeScaffoldingTest(unittest.TestCase):
                 'public.mime-type': 'application/vnd.eugggeneee.journal',
             })
 
+    def test_launch_surface_matches_both_native_appearances(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res = root / 'android/app/src/main/res'
+            for name in ('values', 'values-night'):
+                folder = res / name
+                folder.mkdir(parents=True)
+                (folder / 'styles.xml').write_text(
+                    '<resources><style name="LaunchTheme"><item name="android:windowBackground">old</item></style>'
+                    '<style name="NormalTheme"/></resources>')
+            storyboard = root / 'ios/Runner/Base.lproj/LaunchScreen.storyboard'
+            storyboard.parent.mkdir(parents=True)
+            storyboard.write_text('<document><dependencies/><scenes><scene><objects><viewController>'
+                                  '<view><subviews><imageView image="LaunchImage" id="old"/></subviews>'
+                                  '<color key="backgroundColor" red="1"/><constraints><constraint firstItem="old"/>'
+                                  '</constraints></view></viewController></objects></scene></scenes>'
+                                  '<resources><image name="LaunchImage"/></resources></document>')
+            MODULE.launch_appearance(root, 'android,ios')
+            first = {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+            MODULE.launch_appearance(root, 'android,ios')
+            self.assertEqual(first, {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()})
+            for name, expected in (('values', '#FBF8FF'), ('values-night', '#121318')):
+                self.assertEqual(ElementTree.parse(res / name / 'journal_launch_colors.xml').find('color').text, expected)
+                styles = ElementTree.parse(res / name / 'styles.xml')
+                for style in styles.findall('style'):
+                    self.assertEqual(style.find("item[@name='android:windowBackground']").text, '@color/journal_launch_surface')
+                v31 = ElementTree.parse(res / (name + '-v31') / 'styles.xml')
+                self.assertEqual(v31.find("style[@name='LaunchTheme']/item[@name='android:windowSplashScreenBackground']").text, '@color/journal_launch_surface')
+            xml = ElementTree.parse(storyboard)
+            self.assertEqual(xml.find('.//view/color').get('name'), 'JournalLaunchSurface')
+            self.assertIsNone(xml.find('.//imageView'))
+            self.assertIsNone(xml.find('.//constraint'))
+            self.assertEqual(len(xml.findall('.//namedColor')), 1)
+
     def test_keep_project_lock_on_success_and_failure(self):
         for fail in (False, True):
             with self.subTest(fail=fail), TemporaryDirectory() as tmp:

@@ -237,7 +237,7 @@ void main() {
         final surface = tester.widget<DecoratedBox>(face);
         expect(
           (surface.decoration as BoxDecoration).color,
-          selected ? cs.primary : cs.surfaceContainerLow,
+          selected ? cs.primary : null,
         );
         expect(
           (tester.widget<DecoratedBox>(mark).decoration as BoxDecoration).color,
@@ -611,8 +611,8 @@ void main() {
           findsOneWidget,
         );
         expect(
-          tester.getRect(digits).right,
-          lessThan(tester.getRect(minBadge).left),
+          tester.getRect(digits).overlaps(tester.getRect(minBadge)),
+          isFalse,
         );
         expect(tester.getRect(caption).right, lessThanOrEqualTo(width));
         expect(tester.widget<Text>(endTime).data, 'в 11:20');

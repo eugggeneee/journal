@@ -5,6 +5,24 @@ import 'package:journal/core/dates.dart';
 import 'package:journal/logic/widget_refresh.dart';
 
 void main() {
+  test('граница минуты устройства учитывает миллисекунды и микросекунды', () {
+    final before = DateTime.utc(2026, 12, 27, 20, 59, 59, 999, 999);
+    expect(nextDeviceMinuteTick(before), const Duration(microseconds: 1));
+    final millis = DateTime.utc(2026, 12, 27, 20, 59, 59, 999);
+    expect(
+      nextDeviceMinuteTick(millis.toLocal()),
+      const Duration(milliseconds: 1),
+    );
+    final after = before.add(const Duration(microseconds: 1));
+    expect(nextDeviceMinuteTick(after), const Duration(seconds: 5));
+    expect(sameInstantMinute(before, millis.toLocal()), isTrue);
+    expect(sameInstantMinute(before, after), isFalse);
+    final college = minskClock(before);
+    expect(college.millisecond, 999);
+    expect(college.microsecond, 999);
+    expect(ymd(studyDay(after)), '2026-12-28');
+  });
+
   test('общие с Kotlin и Swift границы времени колледжа', () {
     final cases = File('test/fixtures/study_clock.csv').readAsLinesSync();
     expect(cases, hasLength(48));

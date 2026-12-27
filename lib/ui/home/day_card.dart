@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../kit/animation/scene.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/animation/connected_band.dart';
 import '../../core/dates.dart';
@@ -25,6 +26,7 @@ import 'day_bar.dart';
 import 'day_metrics.dart';
 import 'home_metric_track.dart';
 import 'countdown_roll.dart';
+import 'countdown_lane.dart';
 import 'hero_surface.dart';
 import 'home_fold.dart';
 import 'home_timer_handoff.dart';
@@ -586,6 +588,239 @@ class DayCard extends StatelessWidget {
           measure.width.ceilToDouble() + 2 * endPadding,
         );
         measure.dispose();
+
+        // The ordinary reading keeps the exact previous two-digit slot.
+        // On regular screens only, the caption yields its lane to hours.
+        if (!dense &&
+            !constrainedVertically &&
+            scale.scale(1) <= 1.3 &&
+            bounds.maxWidth >= 270) {
+          const gap = 9.0;
+          final available = math.max(0.0, bounds.maxWidth - gap);
+          final minuteWidth = math.min(plain.width, available * .625);
+          final factor = minuteWidth / plain.width;
+          final height = plain.height * factor;
+          // A readable trailing lane stays reserved for unit, condition and
+          // finish time. Only the long numeral's horizontal fit changes;
+          // its established 134dp height and leading edge are unchanged.
+          final side = (minNote + 8).clamp(
+            78.0,
+            math.max(
+              78.0,
+              math.min(120.0, bounds.maxWidth - minuteWidth - gap),
+            ),
+          );
+          final reservedHour = math.max(
+            minuteWidth,
+            math.min(longHourWidth * factor, bounds.maxWidth - side - gap),
+          );
+          final alignment = AlignmentDirectional.bottomStart.resolve(
+            Directionality.of(context),
+          );
+          // Match the source minute geometry: original insets and no
+          // artificially reserved "ч:мин" slot when only minutes are shown.
+          Widget regularUnit(double p) {
+            final unitStyle = labelStyle?.copyWith(
+              color: Theme.of(context).brightness == Brightness.light
+                  ? fg
+                  : journalWhiteInk,
+            );
+            final unitPainter = TextPainter(
+              text: TextSpan(text: 'мин', style: style),
+              textDirection: Directionality.of(context),
+              textScaler: scale,
+              locale: Localizations.maybeLocaleOf(context),
+            )..layout();
+            final minuteInk = unitPainter.width;
+            final inkHeight = unitPainter.height;
+            unitPainter
+              ..text = TextSpan(text: 'ч:мин', style: style)
+              ..layout();
+            final hourInk = unitPainter.width;
+            unitPainter.dispose();
+            final width = minuteInk + (hourInk - minuteInk) * p;
+            Widget ink(String value, double opacity) => Opacity(
+              opacity: opacity,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(value, style: unitStyle),
+              ),
+            );
+            return DecoratedBox(
+              key: const ValueKey('home-timer-minute-unit'),
+              decoration: unit.decoration,
+              child: Padding(
+                padding: const JournalInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                child: SizedBox(
+                  width: width,
+                  height: inkHeight,
+                  child: Stack(
+                    alignment: AlignmentDirectional.centerStart,
+                    fit: StackFit.expand,
+                    children: [
+                      if (p < 1 || !showHours)
+                        ExcludeSemantics(
+                          excluding: showHours,
+                          child: ink('мин', 1 - p),
+                        ),
+                      if (p > 0 || showHours)
+                        ExcludeSemantics(
+                          excluding: !showHours,
+                          child: ink('ч:мин', p),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }
+
+          Widget regularCaption(double p) => LayoutBuilder(
+            builder: (context, box) {
+              final word = TextPainter(
+                text: TextSpan(text: reason, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: scale,
+              )..layout();
+              final wordWidth = word.minIntrinsicWidth.ceilToDouble();
+              word
+                ..text = TextSpan(text: 'мин', style: style)
+                ..layout();
+              final minuteInk = word.width;
+              word
+                ..text = TextSpan(text: 'ч:мин', style: style)
+                ..layout();
+              final actualUnit =
+                  (minuteInk + (word.width - minuteInk) * p).ceilToDouble() +
+                  16;
+              word.dispose();
+              const padding = JournalInsets.fromLTRB(3, 3, 9, 3);
+              final inner = box.maxWidth - padding.horizontal;
+              final stacked =
+                  box.maxWidth < scale.scale(112) ||
+                  inner < actualUnit + unitGap + wordWidth;
+              final reasonLine = inner - 5 >= wordWidth
+                  ? reasonText
+                  : FittedBox(
+                      alignment: AlignmentDirectional.centerStart,
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(width: wordWidth, child: reasonText),
+                    );
+              return DecoratedBox(
+                key: const ValueKey('home-timer-caption'),
+                decoration: BoxDecoration(
+                  color: noteFill,
+                  borderRadius: BorderRadiusDirectional.only(
+                    topStart: Radius.circular(20 - 3 * p),
+                    topEnd: Radius.circular(20 - 8 * p),
+                    bottomStart: Radius.circular(7 + 4 * p),
+                    bottomEnd: Radius.circular(14 + 2 * p),
+                  ),
+                ),
+                child: Padding(
+                  padding: padding,
+                  child: stacked
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            regularUnit(p),
+                            const SizedBox(height: 3),
+                            Padding(
+                              padding: const JournalInsets.fromLTRB(5, 0, 0, 2),
+                              child: reasonLine,
+                            ),
+                          ],
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            regularUnit(p),
+                            const SizedBox(width: unitGap),
+                            Flexible(child: reasonText),
+                          ],
+                        ),
+                ),
+              );
+            },
+          );
+          final regularDeadline = DecoratedBox(
+            decoration: BoxDecoration(
+              color: fg,
+              borderRadius: const BorderRadiusDirectional.only(
+                topStart: Radius.circular(7),
+                topEnd: Radius.circular(18),
+                bottomStart: Radius.circular(16),
+                bottomEnd: Radius.circular(18),
+              ),
+            ),
+            child: Padding(
+              padding: const JournalInsets.symmetric(
+                horizontal: 9,
+                vertical: 5,
+              ),
+              child: Text(
+                'в $endTime',
+                key: const ValueKey('home-timer-end-time'),
+                style: labelStyle?.copyWith(color: readableInk(fg, tone.bg)),
+              ),
+            ),
+          );
+          final face = FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: alignment,
+            child: Transform.translate(
+              key: const ValueKey('home-timer-visual-offset'),
+              offset: const Offset(0, timerShift),
+              child: CountdownRoll(
+                value: clockDigits,
+                minutes: left,
+                style: digits,
+                textKey: const ValueKey('home-timer-clock'),
+                face: (
+                  size: Size(reservedHour / factor, plain.height),
+                  alignment: alignment,
+                ),
+                keepFaceHeight: true,
+                textScaler: scaler,
+              ),
+            ),
+          );
+          return MotionValue.sampled(
+            target: showHours ? 1 : 0,
+            speed: MotionSpeed.standard,
+            builder: (context, progress, velocity, _) {
+              final p = progress.clamp(0.0, 1.0);
+              // The note's elastic rim carries the rendered spring velocity.
+              // Stretch vertically and compress horizontally without changing
+              // its layout, so the hero and day rail never follow the bounce.
+              final expressive = MotionPolicy.levelOf(context) == 0;
+              final strain = expressive
+                  ? velocity.abs() / (12 + velocity.abs())
+                  : 0.0;
+              Widget stretch(Widget child, double strength) => Transform.scale(
+                alignment: AlignmentDirectional.bottomEnd,
+                scaleX: 1 - .13 * strain * strength,
+                scaleY: 1 + .095 * strain * strength,
+                child: child,
+              );
+              return CountdownLane(
+                progress: progress,
+                clockHeight: height,
+                minuteWidth: minuteWidth,
+                hourWidth: reservedHour,
+                direction: Directionality.of(context),
+                face: face,
+                caption: stretch(regularCaption(p), 1),
+                deadline: stretch(regularDeadline, .55),
+              );
+            },
+          );
+        }
 
         // Preserve the deployed two-digit height. Expand the horizontal
         // footprint independently so an hour needn't fit inside two digits.

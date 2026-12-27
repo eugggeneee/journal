@@ -44,13 +44,13 @@ void main() {
       await g.moveBy(const Offset(-11, 0));
       await t.pump();
       final dx = t.getRect(body).left - still.left;
-      expect(dx, inExclusiveRange(-14, 0));
+      expect(dx, inExclusiveRange(-22, 0));
       // Holding at an arbitrary point schedules no catch-up under the finger.
       await t.pump(const Duration(milliseconds: 100));
       expect(t.getRect(body).left - still.left, closeTo(dx, .001));
       await g.moveBy(const Offset(-250, 0));
       await t.pump();
-      expect(t.getRect(body).left - still.left, inInclusiveRange(-14, dx));
+      expect(t.getRect(body).left - still.left, inInclusiveRange(-22, dx));
       expect(t.getRect(find.byKey(header)), top);
       expect(shifts, isEmpty);
       await g.cancel();

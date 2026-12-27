@@ -42,7 +42,7 @@ Color lessonSurface(BuildContext context, bool darker) {
   return context.isDark ? cs.surfaceContainer : cs.surfaceContainerHighest;
 }
 
-/// Дата в ленте дней: вертикальная «пилюля» Material 3 Expressive. Выбранный день залит цветом primary,
+/// Дата в ленте дней: вертикальная «пилюля» Material 3 Expressive. Только выбранный день залит цветом primary,
 /// выходные выделены цветом названия дня, а сегодня и дни с записями — точкой под числом.
 class CalendarDate extends StatelessWidget {
   const CalendarDate({
@@ -76,7 +76,7 @@ class CalendarDate extends StatelessWidget {
       return DecoratedBox(
         key: ValueKey(active ? 'date-active-face' : 'date-rest-face'),
         decoration: BoxDecoration(
-          color: active ? cs.primary : cs.surfaceContainerLow,
+          color: active ? cs.primary : null,
           borderRadius: shape,
         ),
         child: Center(

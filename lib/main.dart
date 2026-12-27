@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,11 +23,96 @@ import 'ui/settings/settings_pages.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final (store, _) = await (
-    AppStore.load(),
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
-  ).wait;
-  runApp(JournalApp(store: store, repo: ScheduleRepo(store)));
+  // Never hold the first Flutter frame for a system-UI platform round trip.
+  unawaited(
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge)
+        .catchError((Object error) => debugPrint('System UI: $error')),
+  );
+  final initialized = Completer<void>();
+  runApp(
+    JournalBootstrap(
+      load: () async {
+        try {
+          return await AppStore.load();
+        } finally {
+          // Native diagnostic entry points may await main; the engine does not.
+          if (!initialized.isCompleted) initialized.complete();
+        }
+      },
+    ),
+  );
+  await initialized.future;
+}
+
+/// The first frame always has a Journal surface while persistent state loads.
+/// It is not a timed splash: the real app replaces it as soon as the store is
+/// ready, including on already-cached launches.
+class JournalBootstrap extends StatefulWidget {
+  const JournalBootstrap({super.key, required this.load, this.repoFor});
+
+  final Future<AppStore> Function() load;
+  final ScheduleRepo Function(AppStore)? repoFor;
+
+  @override
+  State<JournalBootstrap> createState() => _JournalBootstrapState();
+}
+
+class _JournalBootstrapState extends State<JournalBootstrap> {
+  late Future<AppStore> _ready = widget.load();
+  JournalApp? _app;
+
+  void _retry() => setState(() => _ready = widget.load());
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<AppStore>(
+    future: _ready,
+    builder: (context, snapshot) {
+      if (snapshot.hasData) {
+        final store = snapshot.requireData;
+        return _app ??= JournalApp(
+          store: store,
+          repo: widget.repoFor?.call(store) ?? ScheduleRepo(store),
+        );
+      }
+      final brightness = MediaQuery.platformBrightnessOf(context);
+      final scheme = AppTheme.schemeFor('default', brightness);
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayForSurface(scheme.surface),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: ColoredBox(
+            key: const ValueKey('journal-startup-surface'),
+            color: scheme.surface,
+            child: Center(
+              child: snapshot.hasError
+                  ? GestureDetector(
+                      onTap: _retry,
+                      child: Semantics(
+                        button: true,
+                        label: 'Повторить запуск',
+                        child: Icon(
+                          Icons.refresh_rounded,
+                          color: scheme.primary,
+                          size: 44,
+                        ),
+                      ),
+                    )
+                  : Semantics(
+                      label: 'Загрузка Journal',
+                      child: Image.asset(
+                        'assets/icons/preview/default.png',
+                        width: 64,
+                        height: 64,
+                        cacheWidth: 192,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class JournalApp extends StatefulWidget {

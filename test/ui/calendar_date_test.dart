@@ -12,7 +12,7 @@ void main() {
       final cs = theme.colorScheme;
       final contrast =
           (cs.error.computeLuminance() + .05) /
-          (cs.surfaceContainerLow.computeLuminance() + .05);
+          (cs.surface.computeLuminance() + .05);
       expect(contrast < 1 ? 1 / contrast : contrast, greaterThanOrEqualTo(4.5));
       final dates = [
         (DateTime(2026, 11, 21), 'Сб', 'Суббота, 21 ноября', true),
@@ -60,6 +60,23 @@ void main() {
                 ? cs.error
                 : cs.onSurfaceVariant,
           );
+          final cell = find.byWidgetPredicate(
+            (widget) => widget is CalendarDate && widget.date == date,
+          );
+          final surface = find.descendant(
+            of: cell,
+            matching: find.byKey(
+              ValueKey(
+                date == selected ? 'date-active-face' : 'date-rest-face',
+              ),
+            ),
+          );
+          final box =
+              tester.widget<DecoratedBox>(surface).decoration as BoxDecoration;
+          expect(box.color, date == selected ? cs.primary : null);
+          if (date == selected) {
+            expect(box.borderRadius, BorderRadius.circular(48));
+          }
           expect(
             colorOf('${date.day}'),
             date == selected ? cs.onPrimary : cs.onSurface,

@@ -10,7 +10,6 @@ import '../../logic/schedule/day_rules.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../app/scope.dart';
 import '../kit/animation/visible_clock.dart';
-import '../kit/animation/motion.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/components/widgets.dart' show segmentRadius;
@@ -97,7 +96,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   @override
   Duration? nextClockTick(DateTime now) {
     final day = dayDiff(minskClock(now), monday);
-    return day >= -1 && day < 7 ? Motion.weekTick : null;
+    return day >= -1 && day < 7 ? nextDeviceMinuteTick(now) : null;
   }
 
   @override
