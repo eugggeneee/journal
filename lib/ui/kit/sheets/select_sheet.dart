@@ -86,7 +86,7 @@ class OptionTile extends StatelessWidget {
                   double.infinity,
                 );
             return PressScale.contour(
-              builder: (_, pressure, body) => Material(
+              builder: (context, pressure, body) => Material(
                 animationDuration: Duration.zero,
                 color: card
                     ? Color.lerp(
@@ -99,7 +99,8 @@ class OptionTile extends StatelessWidget {
                     : cs.primaryContainer.withValues(
                         alpha: cs.primaryContainer.a * t,
                       ),
-                borderRadius: contactCorners(
+                borderRadius: ContactInk.corners(
+                  context,
                   BorderRadius.vertical(
                     top: Radius.circular(corner(top, amount + split)),
                     bottom: Radius.circular(corner(bottom, amount - split)),

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import "package:flutter/rendering.dart" show RenderStack, PaintingContext;
 import 'package:material_ui/material_ui.dart';
 
@@ -90,33 +92,25 @@ class _FoldStack extends RenderStack {
       super.paintStack(context, offset);
       return;
     }
-    // A convex crease rolls in from the action edge. The two sides of the
-    // fold never print on top of each other, even at a mid-flight reversal.
-    final u = ((_phase - .19) / .62).clamp(0.0, 1.0);
-    final t = u * u * (3 - 2 * u);
-    final w = size.width, h = size.height;
-    final rtl = textDirection == TextDirection.rtl;
-    final seam = w * (rtl ? t : 1 - t);
-    final bow = (rtl ? 1 : -1) * t * (1 - t) * w * .45;
-    final bounds = Offset.zero & size;
-    void side(RenderBox face, bool front) {
-      final edge = front != rtl ? w : 0.0;
-      final page = Path()
-        ..moveTo(edge, 0)
-        ..lineTo(seam, 0)
-        ..cubicTo(seam + bow, h * .23, seam + bow, h * .65, seam, h)
-        ..lineTo(edge, h)
-        ..close();
-      final drift = (rtl ? -1 : 1) * (front ? 1 - t : -t);
-      context.pushClipPath(needsCompositing, offset, bounds, page, (
-        ctx,
-        origin,
-      ) {
-        ctx.paintChild(face, origin + Offset(12 * drift, 3 * drift));
-      });
-    }
-
-    if (t < 1) side(firstChild!, false);
-    if (t > 0) side(lastChild!, true);
+    // Turn the whole printed face around a horizontal hinge. At the
+    // edge-on instant there is no ink; cut words and ghost clocks cannot
+    // appear. The fit keeps long titles inside the moving sheet at 200%.
+    final progress = ((_phase - .20) / .60).clamp(0.0, 1.0);
+    final front = progress > .5;
+    final page = front ? lastChild! : firstChild!;
+    final turn = front ? progress - 1 : progress;
+    final angle = math.pi * turn;
+    final fit = math.min(1.0, size.height / page.size.height);
+    final perspective = .12 / page.size.height;
+    final center = size.center(Offset.zero);
+    final rotation = Matrix4.identity()
+      ..translateByDouble(center.dx, center.dy, 0, 1)
+      ..multiply(Matrix4.identity()..setEntry(3, 2, perspective))
+      ..scaleByDouble(1, fit, 1, 1)
+      ..rotateX(angle)
+      ..translateByDouble(-center.dx, -page.size.height / 2, 0, 1);
+    context.pushTransform(needsCompositing, offset, rotation, (ctx, origin) {
+      ctx.paintChild(page, origin);
+    });
   }
 }

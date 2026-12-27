@@ -52,7 +52,8 @@ class ChoiceTag extends StatelessWidget {
       materialTapTargetSize: MaterialTapTargetSize.padded,
       selectedColor: context.cs.primaryContainer,
       shape: RoundedRectangleBorder(
-        borderRadius: contactCorners(
+        borderRadius: ContactInk.corners(
+          context,
           BorderRadius.circular(JournalLayout.shapeXs),
           pressure,
         ),
@@ -307,7 +308,8 @@ class FilterButton extends StatelessWidget {
         animationDuration: Duration.zero,
         color: active ? cs.primaryContainer : const Color(0x00000000),
         shape: RoundedRectangleBorder(
-          borderRadius: contactCorners(
+          borderRadius: ContactInk.corners(
+            context,
             BorderRadius.circular(JournalLayout.shapeXs),
             pressure,
           ),
@@ -886,7 +888,8 @@ class ExcuseTile extends StatelessWidget {
           builder: (context, pressure, child) => Material(
             animationDuration: Duration.zero,
             color: tone.bg,
-            borderRadius: contactCorners(
+            borderRadius: ContactInk.corners(
+              context,
               BorderRadius.circular(JournalLayout.cardRadius),
               pressure,
             ),

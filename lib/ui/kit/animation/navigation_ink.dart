@@ -39,7 +39,7 @@ class _NavigationInkState extends State<NavigationInk> {
     return MotionValue(
       target: target,
       enabled: active,
-      speed: MotionSpeed.fast,
+      speed: MotionSpeed.standard,
       bounds: (0, count - 1.0),
       child: widget.bar(_first, _last, true),
       builder: (context, tip, bar) => MotionValue(
@@ -136,7 +136,7 @@ class _Ribbon extends CustomPainter {
     // rises into the empty strip above an unrelated glyph, then inflates
     // at its destination. No clipping mask or dependence on tap distance.
     final spanToIdle = (pitch.abs() - 43).clamp(8.0, 30.0);
-    final lift = math.min(17.0, y - 3);
+    final lift = math.min(17.0, y - 4);
     final path = Path();
     final lower = <Offset>[];
     final samples = (2 * half).ceil();
@@ -156,7 +156,7 @@ class _Ribbon extends CustomPainter {
         bypass = math.max(bypass, near * (1 - smooth(owners[j] * 2.15)));
       }
       final spine = y - lift * bypass;
-      final radius = height * (1 - .84 * bypass);
+      final radius = height * (1 - .78 * bypass);
       if (i == 0) {
         path.moveTo(px, spine - radius);
       } else {

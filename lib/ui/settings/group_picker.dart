@@ -270,9 +270,9 @@ class _GroupTile extends StatelessWidget {
       onTap: tap,
       excludeSemantics: true,
       child: PressScale.contour(
-        builder: (_, pressure, number) {
+        builder: (context, pressure, number) {
           final shape = RoundedRectangleBorder(
-            borderRadius: contactCorners(rest, pressure),
+            borderRadius: ContactInk.corners(context, rest, pressure),
           );
           // One outline owns the surface and its ink; text, focus and hit
           // target stay fixed while the shoulders take the contact.

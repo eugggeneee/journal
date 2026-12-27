@@ -364,7 +364,8 @@ class _SegmentCardState extends State<SegmentCard> {
     Widget clip(BorderRadius rest, Widget? content) => PressScale.contour(
       enabled: widget.onTap != null || widget.onLongPress != null,
       builder: (context, pressure, child) => ClipRRect(
-        borderRadius: contactCorners(
+        borderRadius: ContactInk.corners(
+          context,
           JointTension.shape(context, rest),
           pressure,
         ),
@@ -502,7 +503,7 @@ class GroupTile extends StatelessWidget {
         context,
         index,
         color,
-        contactCorners(rest, pressure),
+        ContactInk.corners(context, rest, pressure),
         InkWell(
           onTap: onTap,
           // A rectangular splash would lag behind the yielding seam.
@@ -512,7 +513,7 @@ class GroupTile extends StatelessWidget {
           highlightColor: ConnectedBand.respondsToTouch(context)
               ? const Color(0x00000000)
               : null,
-          borderRadius: contactCorners(rest, pressure),
+          borderRadius: ContactInk.corners(context, rest, pressure),
           child: content,
         ),
       ),

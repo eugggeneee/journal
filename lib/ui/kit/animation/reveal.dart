@@ -514,7 +514,8 @@ class ContactSurface extends StatelessWidget {
       animationDuration: Duration.zero,
       clipBehavior: Clip.antiAlias,
       color: color,
-      borderRadius: contactCorners(
+      borderRadius: ContactInk.corners(
+        context,
         JointTension.shape(context, radius),
         pressure,
       ),
@@ -525,7 +526,49 @@ class ContactSurface extends StatelessWidget {
 }
 
 class ContactInk extends InheritedWidget {
-  const ContactInk({super.key, required this.pressure, required super.child});
+  const ContactInk({
+    super.key,
+    required this.pressure,
+    this.shear = 0,
+    this.bias = 0,
+    required super.child,
+  });
+  final double shear, bias;
+
+  /// Roll the corner nearest the finger first. The opposite diagonal takes
+  /// up the displaced contour. Nothing here changes the child's coordinates.
+  static BorderRadius corners(
+    BuildContext context,
+    BorderRadius rest,
+    double pressure,
+  ) {
+    final load = context.dependOnInheritedWidgetOfExactType<ContactInk>();
+    if (load == null) return contactCorners(rest, pressure);
+    final shear = load.shear;
+    final bias = load.bias;
+    if (pressure == 0 && shear == 0 && bias == 0) return rest;
+    final base = contactCorners(rest, pressure);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    Radius roll(Radius r, double side, double vertical) {
+      final corner = -side * vertical * (rtl ? -1 : 1);
+      final wave = corner * (.55 * pressure + 1.6 * shear) - .68 * side * bias;
+      final bend = wave / (1 + wave.abs());
+      final shoulder = (r.x - 10).clamp(0.0, 12.0) / 12;
+      final dx = (shoulder * 9 + 20) * bend;
+      final dy = (shoulder * 3 + 12) * bend;
+      double relax(double radius, double change) =>
+          change >= 0 ? radius + change : radius * radius / (radius - change);
+      return Radius.elliptical(relax(r.x, dx), relax(r.y, dy));
+    }
+
+    return BorderRadius.only(
+      topLeft: roll(base.topLeft, -1, -1),
+      topRight: roll(base.topRight, 1, -1),
+      bottomLeft: roll(base.bottomLeft, -1, 1),
+      bottomRight: roll(base.bottomRight, 1, 1),
+    );
+  }
+
   final double pressure;
 
   static ShapeBorder shapeOf(BuildContext context, ShapeBorder rest) {
@@ -541,7 +584,9 @@ class ContactInk extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ContactInk oldWidget) =>
-      oldWidget.pressure != pressure;
+      oldWidget.pressure != pressure ||
+      oldWidget.shear != shear ||
+      oldWidget.bias != bias;
 }
 
 /// Лёгкое «вдавливание» при нажатии: элемент чуть уменьшается и пружинит обратно.
@@ -633,7 +678,10 @@ class _PressScaleState extends State<PressScale>
               _start = e.position;
               if (contour != null) {
                 _pointer = e.pointer;
-                _drive!.press();
+                final width = context.size?.width ?? 0;
+                _drive!.press(
+                  strike: width > 0 ? 2 * e.localPosition.dx / width - 1 : 0,
+                );
               } else {
                 setState(() => _pointer = e.pointer);
               }
@@ -651,10 +699,13 @@ class _PressScaleState extends State<PressScale>
               child: widget.child,
               builder: (context, child) {
                 final p = _drive!.value;
-                return contour(
-                  context,
-                  p,
-                  ContactInk(pressure: p, child: child!),
+                return ContactInk(
+                  pressure: p,
+                  shear: _drive!.shear,
+                  bias: _drive!.bias,
+                  child: Builder(
+                    builder: (context) => contour(context, p, child),
+                  ),
                 );
               },
             )

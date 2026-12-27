@@ -67,7 +67,7 @@ class WeekAgendaReveal extends StatelessWidget {
         child: Transform.translate(
           offset: Offset(0, -3 * rest * rest - 12 * rest * t * (1 + 2 * t)),
           child: Opacity(
-            opacity: 1 - rest * rest,
+            opacity: header == null ? 1 - rest * rest : t * t * (3 - 2 * t),
             child: ExcludeSemantics(
               excluding: !accessible,
               child: ExcludeFocus(
@@ -90,9 +90,9 @@ class WeekAgendaReveal extends StatelessWidget {
         : Material(
             type: MaterialType.transparency,
             // The parent already supplies this same surface while open.
-            // Paint only against a closing header: a double opaque fill
-            // changes antialiasing at the joined card's resting corners.
-            child: Ink(color: expanded ? null : surface, child: aperture),
+            // Both directions use the same backing sheet, including the
+            // exact reversal frame. Avoid a double fill at the resting edge.
+            child: Ink(color: t == 1 ? null : surface, child: aperture),
           );
   }
 }

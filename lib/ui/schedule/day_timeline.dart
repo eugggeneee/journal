@@ -634,7 +634,7 @@ class _DayTimelineState extends State<DayTimeline> {
                           ignoring: !open || phase < .7,
                           child: Opacity(
                             opacity: Curves.easeInOut.transform(
-                              ((phase - .35) / .48).clamp(0.0, 1.0),
+                              ((phase - .50) / .32).clamp(0.0, 1.0),
                             ),
                             child: header,
                           ),

@@ -130,7 +130,8 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                             final flex = active
                                 ? 4 * amount * (1 - amount)
                                 : 0.0;
-                            final contour = contactCorners(
+                            final contour = ContactInk.corners(
+                              context,
                               BorderRadius.lerp(
                                 shape,
                                 BorderRadiusDirectional.only(
@@ -155,9 +156,11 @@ class ExpressiveSwitch<T> extends StatelessWidget {
                                   bottom: active ? 2 * pressure * pressure : 0,
                                   child: IgnorePointer(
                                     child: Container(
-                                      decoration: BoxDecoration(
-                                        color: bg,
-                                        borderRadius: contour,
+                                      decoration: ConnectedBand.fill(
+                                        context,
+                                        i,
+                                        bg,
+                                        contour,
                                       ),
                                     ),
                                   ),

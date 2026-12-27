@@ -96,6 +96,36 @@ void main() {
 
   for (final hz in [60, 120]) {
     final step = Duration(microseconds: (1000000 / hz).round());
+    testWidgets(
+      'Плечо разгружается позже касания и меняет направление без скачка · $hz Гц',
+      (t) async {
+        final drive = ContactDrive(t);
+        addTearDown(drive.dispose);
+        drive.press(strike: -.9);
+        await t.pump();
+        await t.pump(step * (hz ~/ 20));
+        expect(drive.shear, greaterThan(.16));
+        expect(drive.bias, lessThan(-.4));
+        (double, double, double) sample() =>
+            (drive.value, drive.core, drive.bias);
+        final down = sample();
+        drive.release(cancelled: false);
+        expect(sample(), down);
+        await t.pump();
+        await t.pump(step * (hz ~/ 12));
+        expect(drive.shear, lessThan(-.10));
+        final regrab = sample();
+        drive.press(strike: .9);
+        expect(sample(), regrab);
+        await t.pump();
+        await t.pump(step * (hz ~/ 10));
+        expect(drive.bias, greaterThan(.5));
+        drive.release(cancelled: true);
+        await t.pumpAndSettle(step);
+        expect(sample(), (0.0, 0.0, 0.0));
+        expect(t.binding.transientCallbackCount, 0);
+      },
+    );
     testWidgets('Импульс между кадрами и повторный захват · $hz Гц', (t) async {
       final drive = ContactDrive(t);
       addTearDown(drive.dispose);
