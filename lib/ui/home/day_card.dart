@@ -681,7 +681,7 @@ class DayCard extends StatelessWidget {
             SizedBox(width: gap),
             Expanded(
               child: Padding(
-                padding: EdgeInsets.only(bottom: inset),
+                padding: JournalInsets.only(bottom: inset),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: clockHeight - inset),
                   child: FittedBox(
