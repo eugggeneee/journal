@@ -641,7 +641,8 @@ class DayCard extends StatelessWidget {
             child: CountdownRoll(
               value: clockDigits,
               minutes: left,
-              suffix: ' $unitLabel $reason',
+              unit: ' $unitLabel',
+              suffix: ' $reason',
               textKey: const ValueKey('home-compact-timer-text'),
               style: tt.labelMedium!.copyWith(color: tone.bg),
             ),

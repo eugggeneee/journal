@@ -19,12 +19,19 @@ class CountdownRoll extends StatefulWidget {
     required this.minutes,
     required this.style,
     this.suffix = '',
+    this.unit = '',
     this.textKey,
     this.textScaler,
     this.opticalWidth,
     this.baselineShift = 0,
   });
-  final String value, suffix;
+  final String value;
+
+  /// Inline unit including its leading space, e.g. ' мин' or ' ч:мин'.
+  final String unit;
+
+  /// Stable inline reason, e.g. ' до конца пары'.
+  final String suffix;
 
   /// Optional stable natural width of the full timer's two-digit optical slot.
   /// Format changes can retain the complete old ink inside this real slot.
@@ -153,14 +160,15 @@ class _Wheel<T> {
 /// Returning to that number must reuse its ink, even mid-turn. Both the
 /// outer and inner springs are rebased onto the same clock before a restart.
 class _NumberPose {
-  const _NumberPose(this.value, {this.wheels = const {}});
-  final String value;
+  const _NumberPose(this.value, this.unit, {this.wheels = const {}});
+  final String value, unit;
   final Map<int, _Wheel<String>> wheels;
 
   _NumberPose continueAt(double t, double duration) => wheels.isEmpty
       ? this
       : _NumberPose(
           value,
+          unit,
           wheels: {
             for (final entry in wheels.entries)
               entry.key: entry.value.continueAt(t, duration),
@@ -232,7 +240,12 @@ class _CountdownRollState extends State<CountdownRoll>
   void didUpdateWidget(CountdownRoll old) {
     super.didUpdateWidget(old);
     _syncEnabled();
-    if (old.value == widget.value) return;
+    if (old.value == widget.value) {
+      if ((old.suffix != widget.suffix || old.unit != widget.unit) &&
+          _clock.isAnimating)
+        _snap();
+      return;
+    }
     final dir = widget.minutes <= old.minutes ? 1 : -1;
     final station = dir.toDouble();
     final now = _clock.value;
@@ -244,7 +257,7 @@ class _CountdownRollState extends State<CountdownRoll>
     final runningFormat = _clock.isAnimating ? _format : null;
     _Wheel<_NumberPose>? nextFormat;
     if (_enabled && _inView) {
-      final number = _NumberPose(widget.value);
+      final number = _NumberPose(widget.value, widget.unit);
       final differentFormat =
           old.value.length != widget.value.length ||
           old.value.indexOf(':') != widget.value.indexOf(':');
@@ -260,6 +273,7 @@ class _CountdownRollState extends State<CountdownRoll>
         nextFormat = _Wheel<_NumberPose>(0, station, {
           0: _NumberPose(
             old.value,
+            old.unit,
             wheels: _clock.isAnimating ? _wheels : const {},
           ).continueAt(now, seconds),
           station: number,
@@ -307,8 +321,9 @@ class _CountdownRollState extends State<CountdownRoll>
       baselineShift: widget.baselineShift,
       direction: Directionality.of(context),
       numericLength: widget.value.length,
+      caption: widget.suffix,
       child: Text(
-        widget.value + widget.suffix,
+        widget.value + widget.unit + widget.suffix,
         style: widget.style,
         key: widget.textKey,
         textScaler: widget.textScaler,
@@ -326,6 +341,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
     required this.baselineShift,
     required this.direction,
     required this.numericLength,
+    required this.caption,
     required super.child,
   });
   final Animation<double> clock;
@@ -335,6 +351,8 @@ class _RollingInk extends SingleChildRenderObjectWidget {
   final double baselineShift;
   final TextDirection direction;
   final int numericLength;
+  final String caption;
+  bool get inline => caption.isNotEmpty;
   @override
   _RollBox createRenderObject(BuildContext context) => _RollBox(this);
   @override
@@ -377,25 +395,89 @@ class _RollBox extends RenderProxyBox {
     _glyphs.clear();
   }
 
+  void _prepare(RenderParagraph paragraph) {
+    final layoutKey = (
+      paragraph.text,
+      paragraph.constraints,
+      paragraph.textScaler,
+      paragraph.textDirection,
+      paragraph.locale,
+      paragraph.textAlign,
+      paragraph.textHeightBehavior,
+      paragraph.textWidthBasis,
+      paragraph.strutStyle,
+      paragraph.hyphens,
+    );
+    if (_layoutKey != layoutKey) {
+      _clear();
+      _layoutKey = layoutKey;
+    }
+  }
+
+  void _tick() {
+    if (_config.inline && _config.format != null) markNeedsLayout();
+    markNeedsPaint();
+  }
+
+  // The compact pill has intrinsic width. Its outside edge and the
+  // fitted caption must follow the same position as the changing digits.
+  // Never run layout for ordinary ticks or the larger Home numeral.
+  @override
+  void performLayout() {
+    super.performLayout();
+    final wheel = _config.format;
+    if (!_config.inline ||
+        wheel == null ||
+        _config.clock.value >= 1 ||
+        child == null) {
+      return;
+    }
+    final p = _paragraph(child!);
+    if (p == null) return;
+    _prepare(p);
+    final (x, _) = wheel.sample(_config.clock.value);
+    var total = 0.0, width = 0.0;
+    for (final e in wheel.glyphs.entries) {
+      final d = (e.key - x).abs();
+      if (d >= 1) continue;
+      final v = e.value;
+      final weight = 1 - d * d * (3 - 2 * d);
+      final ink = _ink(
+        p,
+        v.value + v.unit + _config.caption,
+        0,
+        numericLength: v.value.length,
+        freeWidth: true,
+      );
+      width += weight * ink.width;
+      total += weight;
+    }
+    if (total > 0) {
+      size = constraints.constrain(Size(width / total, size.height));
+    }
+  }
+
   set config(_RollingInk c) {
     final old = _config;
     if (attached && c.clock != old.clock) {
-      old.clock.removeListener(markNeedsPaint);
-      c.clock.addListener(markNeedsPaint);
+      old.clock.removeListener(_tick);
+      c.clock.addListener(_tick);
     }
     _config = c;
+    if ((old.inline && old.format != null) || (c.inline && c.format != null))
+      markNeedsLayout();
     markNeedsPaint();
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _config.clock.addListener(markNeedsPaint);
+    _config.clock.addListener(_tick);
   }
 
   @override
   void detach() {
-    _config.clock.removeListener(markNeedsPaint);
+    _config.clock.removeListener(_tick);
     super.detach();
   }
 
@@ -647,10 +729,21 @@ class _RollBox extends RenderProxyBox {
     double time,
   ) {
     final length = _config.numericLength;
-    final suffix = original.substring(length);
-    final all = (1 << length) - 1;
-    // Units/remaining caption are the current real paragraph only.
-    _ink(paragraph, original, all).paint(canvas, offset);
+    final inline = _config.inline;
+    final (x, lag) = wheel.sample(time);
+
+    // A unit is separate from the phrase it precedes. Keep the phrase
+    // aligned at the trailing edge while the number gives up width.
+    // Only the two currently visible stations can own a unit. Adding an
+    // invisible third destination must not regroup the text being painted.
+    final units = inline
+        ? {
+            for (final g in wheel.glyphs.entries)
+              if ((g.key - x).abs() < 1) g.value.unit,
+          }
+        : const <String>{};
+    final turningUnit = units.length > 1;
+    var painted = false;
     final currentInk = _ink(paragraph, original, 0, numericLength: length);
     final currentBounds = _numericBounds(currentInk, length);
     final currentWidth = currentBounds.width;
@@ -658,16 +751,19 @@ class _RollBox extends RenderProxyBox {
     // The expanded slot has invariant width and height in DayCard. Its
     // FittedBox uses the same scale for 1/2-digit values and a smaller scale
     // for the hour format. Reconstruct the outgoing relative fit exactly.
-    double fit(double width) => reserve == null
+    double fit(double width) => inline
+        ? 1
+        : reserve == null
         ? math.min(1, currentWidth / math.max(width, .001))
         : math.min(1, reserve / math.max(width, .001));
     final currentFit = fit(currentWidth);
-    final (x, lag) = wheel.sample(time);
     for (final g in wheel.glyphs.entries) {
       final pos = g.key - x;
       if (pos.abs() >= 1) continue;
       final pose = g.value;
       final poseLength = pose.value.length;
+      final suffix = pose.unit + _config.caption;
+
       final oldInk = _ink(
         paragraph,
         pose.value + suffix,
@@ -676,14 +772,65 @@ class _RollBox extends RenderProxyBox {
         freeWidth: true,
       );
       final oldBounds = _numericBounds(oldInk, poseLength);
+      if (inline) {
+        final body = pose.value + suffix;
+        final end = poseLength + pose.unit.length;
+        final tail = offset + Offset(size.width - oldInk.width, 0);
+        if (!painted) {
+          final keep = turningUnit ? end : poseLength;
+          _ink(
+            paragraph,
+            body,
+            (1 << keep) - 1,
+            numericLength: keep,
+            freeWidth: true,
+          ).paint(canvas, tail);
+          painted = true;
+        }
+
+        // The departing time and unit share only the space remaining
+        // before the anchored phrase. Compress both around the same edge
+        // instead of letting the unit run into the last digit.
+        final right = turningUnit
+            ? _numericBounds(oldInk, end).right
+            : oldBounds.right;
+        final scaleX = right > 0
+            ? ((right + size.width - oldInk.width) / right).clamp(.01, 1.0)
+            : 1.0;
+        canvas.save();
+        canvas.translate(offset.dx, 0);
+        canvas.scale(scaleX, 1);
+        canvas.translate(-offset.dx, 0);
+        if (turningUnit && pose.unit.isNotEmpty) {
+          final unit = _ink(
+            paragraph,
+            body,
+            ~((1 << end) - (1 << poseLength)),
+            numericLength: end,
+            freeWidth: true,
+          );
+          final at = scaleX < 1 ? offset : tail;
+          final lane = Rect.fromLTRB(
+            at.dx + oldBounds.right,
+            at.dy,
+            at.dx + right,
+            at.dy + oldInk.height,
+          );
+          // Keep the unit upright as the digit's own rim rebounds.
+          _feather(canvas, lane, pos, 0, () => unit.paint(canvas, at));
+        }
+      }
       final ratio = fit(oldBounds.width) / currentFit;
       final width = oldBounds.width * ratio;
       final height = oldBounds.height * ratio;
       // Preserve the expanded timer's bottom-start optical alignment (RTL
       // mirrors the start, but the numeric glyph sequence is unchanged).
-      final dx =
-          currentBounds.left +
-          (_config.direction == TextDirection.rtl ? currentWidth - width : 0.0);
+      final dx = inline
+          ? oldBounds.left
+          : currentBounds.left +
+                (_config.direction == TextDirection.rtl
+                    ? currentWidth - width
+                    : 0.0);
       final dy =
           currentBounds.height - height + _config.baselineShift * (ratio - 1);
       final optical = Rect.fromLTWH(
@@ -707,6 +854,7 @@ class _RollBox extends RenderProxyBox {
             pose,
             suffix,
             Offset(-oldBounds.left, 0),
+
             freeWidth: true,
           );
           canvas.restore();
@@ -716,6 +864,7 @@ class _RollBox extends RenderProxyBox {
             height +
             _config.baselineShift * (ratio - 1 / currentFit),
       );
+      if (inline) canvas.restore();
     }
   }
 
@@ -733,22 +882,7 @@ class _RollBox extends RenderProxyBox {
       super.paint(context, offset);
       return;
     }
-    final layoutKey = (
-      paragraph.text,
-      paragraph.constraints,
-      paragraph.textScaler,
-      paragraph.textDirection,
-      paragraph.locale,
-      paragraph.textAlign,
-      paragraph.textHeightBehavior,
-      paragraph.textWidthBasis,
-      paragraph.strutStyle,
-      paragraph.hyphens,
-    );
-    if (_layoutKey != layoutKey) {
-      _clear();
-      _layoutKey = layoutKey;
-    }
+    _prepare(paragraph);
     final original = paragraph.text.toPlainText();
     final canvas = context.canvas;
     final t = c.clock.value;

@@ -29,6 +29,7 @@ void main() {
     int minutes, {
     bool reduced = false,
     String suffix = '',
+    String unit = '',
     bool plain = false,
     double scale = 1,
     bool stableSlot = false,
@@ -43,11 +44,12 @@ void main() {
     final width = measure.width, height = measure.height;
     measure.dispose();
     final clock = plain
-        ? Text(value + suffix, key: txt, style: face)
+        ? Text(value + unit + suffix, key: txt, style: face)
         : CountdownRoll(
             value: value,
             minutes: minutes,
             suffix: suffix,
+            unit: unit,
             textKey: txt,
             style: face,
             opticalWidth: stableSlot ? width : null,
@@ -111,6 +113,56 @@ void main() {
     for (var y = 0; y < shot.h; y++)
       ...shot.px.sublist(4 * (y * shot.w + l), 4 * (y * shot.w + r)),
   ];
+  testWidgets('Капсула получает ширину от того же положения, что и цифры', (
+    t,
+  ) async {
+    Future<void> read(int n, {bool plain = false}) => mount(
+      t,
+      n > 60 ? '1:01' : '$n',
+      n,
+      unit: n > 60 ? ' ч:мин' : ' мин',
+      suffix: ' до',
+      plain: plain,
+    );
+    await read(61);
+    await t.pumpAndSettle();
+    for (final n in [60, 9, 10, 9, 61]) {
+      final before = t.getSize(find.byKey(frame));
+      final old = await image(t);
+      await read(n);
+      expect(t.getSize(find.byKey(frame)), before);
+      expect((await image(t)).px, old.px);
+      await t.pump(const Duration(milliseconds: 72));
+      final mid = t.getSize(find.byKey(frame));
+      await t.pumpAndSettle();
+      final end = t.getSize(find.byKey(frame));
+      expect((mid.width - before.width) * (mid.width - end.width), lessThan(0));
+      final settled = await image(t);
+      await read(n, plain: true);
+      expect((await image(t)).px, settled.px);
+      await read(n);
+    }
+    await read(60);
+    await t.pump(const Duration(milliseconds: 63));
+    final reversing = await image(t);
+    await read(61);
+    expect((await image(t)).px, reversing.px);
+    await t.pumpAndSettle();
+    await read(10);
+    await t.pumpAndSettle();
+    for (final n in [9, 61, 60, 9, 10, 61]) {
+      final last = await image(t);
+      await read(n);
+      expect(
+        listEquals(last.px, (await image(t)).px),
+        true,
+        reason: 'в плашке при переходе к $n',
+      );
+      await t.pump(const Duration(milliseconds: 57));
+    }
+    await t.pumpAndSettle();
+    expect(t.hasRunningAnimations, isFalse);
+  });
   for (final hz in [60, 120]) {
     testWidgets('Позиция часа с оптической поправкой Home при $hz Гц', (
       t,
