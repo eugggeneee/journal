@@ -23,6 +23,7 @@ class CountdownRoll extends StatefulWidget {
     this.textKey,
     this.textScaler,
     this.opticalWidth,
+    this.centered = false,
     this.baselineShift = 0,
   });
   final String value;
@@ -33,9 +34,10 @@ class CountdownRoll extends StatefulWidget {
   /// Stable inline reason, e.g. ' до конца пары'.
   final String suffix;
 
-  /// Optional stable natural width of the full timer's two-digit optical slot.
-  /// Format changes can retain the complete old ink inside this real slot.
+  /// Slot width in the unscaled coordinates of the reference numeral.
+  /// Shared with the parent fit so both faces use the same height cap.
   final double? opticalWidth;
+  final bool centered;
 
   /// Parent translation inside the fitted slot, in unscaled text units.
   /// Its effective screen distance varies when hours enter or leave.
@@ -318,6 +320,7 @@ class _CountdownRollState extends State<CountdownRoll>
       wheels: _wheels,
       format: _format,
       opticalWidth: widget.opticalWidth,
+      centered: widget.centered,
       baselineShift: widget.baselineShift,
       direction: Directionality.of(context),
       numericLength: widget.value.length,
@@ -338,6 +341,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
     required this.wheels,
     required this.format,
     required this.opticalWidth,
+    required this.centered,
     required this.baselineShift,
     required this.direction,
     required this.numericLength,
@@ -348,6 +352,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
   final Map<int, _Wheel<String>> wheels;
   final _Wheel<_NumberPose>? format;
   final double? opticalWidth;
+  final bool centered;
   final double baselineShift;
   final TextDirection direction;
   final int numericLength;
@@ -377,7 +382,11 @@ class _RollBox extends RenderProxyBox {
       0.0,
       (_config.opticalWidth ?? size.width) - size.width,
     );
-    final left = _config.direction == TextDirection.rtl ? -extra : 0.0;
+    final left = _config.centered
+        ? -extra / 2
+        : _config.direction == TextDirection.rtl
+        ? -extra
+        : 0.0;
     // When 60 becomes 1:01 the old, taller digits temporarily extend above
     // the new paragraph. Tell the compositor about their entire footprint.
     final slot = _config.opticalWidth;
@@ -748,9 +757,9 @@ class _RollBox extends RenderProxyBox {
     final currentBounds = _numericBounds(currentInk, length);
     final currentWidth = currentBounds.width;
     final reserve = _config.opticalWidth;
-    // The expanded slot has invariant width and height in DayCard. Its
-    // FittedBox uses the same scale for 1/2-digit values and a smaller scale
-    // for the hour format. Reconstruct the outgoing relative fit exactly.
+    // Width is relative to the reference height, not the current text.
+    // 40 and 1:40 use the same fit wherever the full hour slot fits.
+    // For longer values reconstruct the old fit about the same anchor.
     double fit(double width) => inline
         ? 1
         : reserve == null
@@ -823,12 +832,13 @@ class _RollBox extends RenderProxyBox {
       final ratio = fit(oldBounds.width) / currentFit;
       final width = oldBounds.width * ratio;
       final height = oldBounds.height * ratio;
-      // Preserve the expanded timer's bottom-start optical alignment (RTL
-      // mirrors the start, but the numeric glyph sequence is unchanged).
+      // Preserve the fitted horizontal anchor through format reversals.
       final dx = inline
           ? oldBounds.left
           : currentBounds.left +
-                (_config.direction == TextDirection.rtl
+                (_config.centered
+                    ? (currentWidth - width) / 2
+                    : _config.direction == TextDirection.rtl
                     ? currentWidth - width
                     : 0.0);
       final dy =

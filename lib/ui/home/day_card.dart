@@ -396,10 +396,11 @@ class DayCard extends StatelessWidget {
       fontWeight: JournalType.emphasis,
       height: 1.12,
     );
-    const unitPadding = 8.0;
-    const captionInsets = JournalInsets.fromLTRB(3, 3, 9, 3);
-    const reasonIndent = 5.0;
+    const unitPadding = 6.0;
+    const captionInsets = JournalInsets.fromLTRB(3, 3, 6, 3);
+    const reasonIndent = 3.0;
     const unitGap = 6.0;
+    const endPadding = 6.0;
     final unit = DecoratedBox(
       key: const ValueKey('home-timer-minute-unit'),
       decoration: BoxDecoration(
@@ -431,7 +432,7 @@ class DayCard extends StatelessWidget {
       key: const ValueKey('home-timer-reason'),
       style: labelStyle?.copyWith(color: readableInk(noteFill, fg)),
     );
-    final note = LayoutBuilder(
+    Widget note(double unitWidth, {double? footerWidth}) => LayoutBuilder(
       builder: (context, box) {
         final scaler = MediaQuery.textScalerOf(context);
         // Flutter wraps oversized words by letters. Measure the actual type
@@ -444,15 +445,12 @@ class DayCard extends StatelessWidget {
           locale: Localizations.maybeLocaleOf(context),
         )..layout();
         final wordWidth = measure.minIntrinsicWidth.ceilToDouble();
-        measure
-          ..text = TextSpan(text: unitLabel, style: style)
-          ..layout();
-        final unitWidth = measure.width.ceilToDouble() + 2 * unitPadding;
         measure.dispose();
 
-        final innerWidth = box.maxWidth - captionInsets.horizontal;
+        final width = footerWidth ?? box.maxWidth;
+        final innerWidth = width - captionInsets.horizontal;
         final stack =
-            box.maxWidth < scaler.scale(112) ||
+            width < scaler.scale(112) ||
             innerWidth < unitWidth + unitGap + wordWidth;
         final stackedReason = innerWidth - reasonIndent >= wordWidth
             ? reasonText
@@ -461,80 +459,91 @@ class DayCard extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: SizedBox(width: wordWidth, child: reasonText),
               );
+        final unitSlot = SizedBox(
+          width: unitWidth,
+          child: Center(child: unit),
+        );
+        final caption = DecoratedBox(
+          key: const ValueKey('home-timer-caption'),
+          decoration: BoxDecoration(
+            color: noteFill,
+            borderRadius: const BorderRadiusDirectional.only(
+              topStart: Radius.circular(20),
+              topEnd: Radius.circular(20),
+              bottomStart: Radius.circular(7),
+              bottomEnd: Radius.circular(14),
+            ),
+          ),
+          child: Padding(
+            padding: captionInsets,
+            child: stack
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      unitSlot,
+                      const SizedBox(height: 3),
+                      Padding(
+                        padding: const JournalInsets.fromLTRB(
+                          reasonIndent,
+                          0,
+                          0,
+                          2,
+                        ),
+                        child: stackedReason,
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      unitSlot,
+                      const SizedBox(width: unitGap),
+                      Flexible(child: reasonText),
+                    ],
+                  ),
+          ),
+        );
+        final deadline = DecoratedBox(
+          decoration: BoxDecoration(
+            color: fg,
+            borderRadius: const BorderRadiusDirectional.only(
+              topStart: Radius.circular(7),
+              topEnd: Radius.circular(18),
+              bottomStart: Radius.circular(16),
+              bottomEnd: Radius.circular(18),
+            ),
+          ),
+          child: Padding(
+            padding: const JournalInsets.symmetric(
+              horizontal: endPadding,
+              vertical: 5,
+            ),
+            child: Text(
+              'в $endTime',
+              key: const ValueKey('home-timer-end-time'),
+              style: labelStyle?.copyWith(color: readableInk(fg, tone.bg)),
+            ),
+          ),
+        );
+        const noteKey = ValueKey('home-timer-note');
+        if (footerWidth != null) {
+          return Row(
+            key: noteKey,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              deadline,
+              SizedBox(width: footerWidth, child: caption),
+            ],
+          );
+        }
         return Align(
-          key: const ValueKey('home-timer-note'),
+          key: noteKey,
           alignment: AlignmentDirectional.centerStart,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DecoratedBox(
-                key: const ValueKey('home-timer-caption'),
-                decoration: BoxDecoration(
-                  color: noteFill,
-                  borderRadius: const BorderRadiusDirectional.only(
-                    topStart: Radius.circular(20),
-                    topEnd: Radius.circular(20),
-                    bottomStart: Radius.circular(7),
-                    bottomEnd: Radius.circular(14),
-                  ),
-                ),
-                child: Padding(
-                  padding: captionInsets,
-                  child: stack
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            unit,
-                            const SizedBox(height: 3),
-                            Padding(
-                              padding: const JournalInsets.fromLTRB(
-                                reasonIndent,
-                                0,
-                                0,
-                                2,
-                              ),
-                              child: stackedReason,
-                            ),
-                          ],
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            unit,
-                            const SizedBox(width: unitGap),
-                            Flexible(child: reasonText),
-                          ],
-                        ),
-                ),
-              ),
-              const SizedBox(height: 5),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: fg,
-                  borderRadius: const BorderRadiusDirectional.only(
-                    topStart: Radius.circular(7),
-                    topEnd: Radius.circular(18),
-                    bottomStart: Radius.circular(16),
-                    bottomEnd: Radius.circular(18),
-                  ),
-                ),
-                child: Padding(
-                  padding: const JournalInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  child: Text(
-                    'в $endTime',
-                    key: const ValueKey('home-timer-end-time'),
-                    style: labelStyle?.copyWith(
-                      color: readableInk(fg, tone.bg),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            children: [caption, const SizedBox(height: 5), deadline],
           ),
         );
       },
@@ -550,79 +559,130 @@ class DayCard extends StatelessWidget {
         shortPane || (availableHeight < 520 && scale.scale(1) >= 1.5);
     final timerHeight = shortPane && scale.scale(1) < 1.5 ? 102.0 : 80.0;
     const timerShift = -8.0;
-    final timerRow = LayoutBuilder(
+    final timer = LayoutBuilder(
       builder: (context, bounds) {
-        // Keep the original maximum width of the clock, but offer its unused
-        // width to the caption rather than partitioning the whole row by flex.
-        const gap = 9.0;
-        final available = (bounds.maxWidth - gap).clamp(0.0, double.infinity);
-        // Keep the two-digit optical slot through 10→9 and 61→60. The note
-        // is not allowed to shift with the number of characters. Full hours
-        // fit in that exact allocated width with their existing digit face.
+        final scaler = dense ? TextScaler.noScaling : scale;
         final measure = TextPainter(
           text: TextSpan(text: '88', style: digits),
           textDirection: Directionality.of(context),
-          textScaler: dense
-              ? TextScaler.noScaling
-              : MediaQuery.textScalerOf(context),
+          textScaler: scaler,
           locale: Localizations.maybeLocaleOf(context),
         )..layout();
-        final opticalWidth = measure.width;
-        final clockWidth = math.min(
-          opticalWidth,
-          available * (constrainedVertically ? .5 : .625),
+        final plain = measure.size;
+        measure
+          ..text = TextSpan(text: '8:88', style: digits)
+          ..layout();
+        final hourWidth = measure.width;
+        final style = DefaultTextStyle.of(context).style.merge(labelStyle);
+        measure
+          ..textScaler = scale
+          ..text = TextSpan(text: 'ч:мин', style: style)
+          ..layout();
+        final unitWidth = measure.width.ceilToDouble() + 2 * unitPadding;
+        measure
+          ..text = TextSpan(text: 'в 88:88', style: style)
+          ..layout();
+        final lineHeight = measure.height;
+        final minNote = math.max(
+          unitWidth + captionInsets.horizontal,
+          measure.width.ceilToDouble() + 2 * endPadding,
         );
-        final clockHeight =
-            measure.height *
-            (measure.width > 0 ? clockWidth / measure.width : 1);
         measure.dispose();
+
+        // Preserve the deployed two-digit height. Expand the horizontal
+        // footprint independently so an hour needn't fit inside two digits.
+        final available = math.max(0.0, bounds.maxWidth - 9);
+        final plainFit = math.min(
+          1.0,
+          available * (constrainedVertically ? .5 : .625) / plain.width,
+        );
+        final clockHeight = math.min(
+          plain.height * plainFit,
+          constrainedVertically ? timerHeight : double.infinity,
+        );
+        final factor = clockHeight / plain.height;
+        final preferred = hourWidth * factor;
+        final inset = math.min(9.0, clockHeight * .06);
+        // If a stacked caption must be fitted vertically, give it the
+        // corresponding extra line width before breaking it into words.
+        final labelFit = ((clockHeight - inset) / (4 * lineHeight + 34)).clamp(
+          .5,
+          1.0,
+        );
+        final column = minNote * labelFit;
+        final gap = (bounds.maxWidth - preferred - column).clamp(4.0, 9.0);
+        final remaining = bounds.maxWidth - gap - column;
+        final footer = bounds.maxWidth - plain.width * factor - gap;
+        // A single, stable choice for this viewport. Switching units cannot
+        // move the day rail or force either line through a different layout.
+        final below =
+            !dense &&
+            !sideBySide &&
+            preferred <= bounds.maxWidth &&
+            remaining < preferred &&
+            footer >= unitWidth + scale.scale(84);
+        final clockWidth = below
+            ? bounds.maxWidth
+            : math.max(plain.width * factor, math.min(preferred, remaining));
+        final noteWidth = math.max(
+          minNote,
+          (bounds.maxWidth - clockWidth - gap) / labelFit,
+        );
+        final face = SizedBox(
+          width: clockWidth,
+          height: clockHeight,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: below
+                ? AlignmentDirectional.bottomStart
+                : Alignment.bottomCenter,
+            child: Transform.translate(
+              key: const ValueKey('home-timer-visual-offset'),
+              offset: const Offset(0, timerShift),
+              child: CountdownRoll(
+                value: clockDigits,
+                minutes: left,
+                style: digits,
+                textKey: const ValueKey('home-timer-clock'),
+                opticalWidth: factor > 0 ? clockWidth / factor : plain.width,
+                centered: !below,
+                baselineShift: timerShift,
+                textScaler: scaler,
+              ),
+            ),
+          ),
+        );
+        if (below) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              face,
+              note(unitWidth, footerWidth: footer),
+            ],
+          );
+        }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            SizedBox(
-              width: clockWidth,
-              height: clockHeight,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.bottomStart,
-                child: Transform.translate(
-                  key: const ValueKey('home-timer-visual-offset'),
-                  offset: const Offset(0, timerShift),
-                  child: CountdownRoll(
-                    value: clockDigits,
-                    minutes: left,
-                    style: digits,
-                    textKey: const ValueKey('home-timer-clock'),
-                    opticalWidth: opticalWidth,
-                    baselineShift: timerShift,
-                    textScaler: dense ? TextScaler.noScaling : null,
+            face,
+            SizedBox(width: gap),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: inset),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: clockHeight - inset),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.bottomStart,
+                    child: SizedBox(width: noteWidth, child: note(unitWidth)),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(width: gap),
-            Flexible(
-              child: Padding(
-                padding: const JournalInsets.only(bottom: 9),
-                child: note,
               ),
             ),
           ],
         );
       },
     );
-    final timer = constrainedVertically
-        ? LayoutBuilder(
-            builder: (context, box) => ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: timerHeight),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: SizedBox(width: box.maxWidth, child: timerRow),
-              ),
-            ),
-          )
-        : timerRow;
     final compactTimer = Align(
       alignment: AlignmentDirectional.centerStart,
       child: DecoratedBox(

@@ -292,6 +292,54 @@ void main() {
     }
   });
 
+  testWidgets('Home сохраняет размер 40 в 1:40 и неподвижную подпись', (
+    t,
+  ) async {
+    addTearDown(t.view.reset);
+    await loadFonts(t);
+    for (final width in [390.0, 402.0, 432.0]) {
+      time.value = DateTime(2026, 11, 18, 9, 20);
+      await mount(
+        t,
+        width: width,
+        height: 874,
+        scale: 1,
+        brightness: Brightness.light,
+        reduce: false,
+      );
+      final digits = find.byKey(_clockKey);
+      final note = find.byKey(_captionKey);
+      final reference = t.getRect(digits);
+      final caption = t.getRect(note);
+      expect(t.widget<Text>(digits).data, '40');
+      expect(reference.height, closeTo(134, .1));
+      for (final minutes in [100, 61, 60, 59, 61, 100, 40]) {
+        time.value = DateTime(
+          2026,
+          11,
+          18,
+          10,
+        ).subtract(Duration(minutes: minutes));
+        await t.pump();
+        final reading = t.getRect(digits);
+        if (minutes == 100) expect(t.widget<Text>(digits).data, '1:40');
+        expect(
+          reading.height,
+          closeTo(reference.height, .1),
+          reason: '$width dp, $minutes minutes',
+        );
+        expect(reading.bottom, closeTo(reference.bottom, .1));
+        expect(reading.right, lessThan(t.getRect(note).left));
+        expect(t.getRect(note).bottomLeft, caption.bottomLeft);
+        await t.pump(const Duration(milliseconds: 75));
+        expect(t.getRect(digits), reading);
+      }
+      await t.pumpAndSettle();
+      expect(t.hasRunningAnimations, isFalse);
+      expect(t.takeException(), isNull);
+    }
+  });
+
   testWidgets('область подписи таймера не перескакивает при 10→9 и 61→60', (
     tester,
   ) async {
