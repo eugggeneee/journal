@@ -281,6 +281,11 @@ class _TaskFormState extends State<_TaskForm> {
           children: [
             ChoiceTag(
               label: 'Домашнее задание',
+              // ChoiceChip измеряет высоту до вычета места для значка.
+              // На узком экране заранее даём подписи две строки.
+              labelMaxWidth: media.size.width / scale < 180
+                  ? media.textScaler.scale(80)
+                  : null,
               icon: Icons.menu_book_rounded,
               selected: homework,
               onTap: () => _setKind(true),

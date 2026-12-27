@@ -21,11 +21,13 @@ class ChoiceTag extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.icon,
+    this.labelMaxWidth,
   });
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final IconData? icon;
+  final double? labelMaxWidth;
 
   @override
   Widget build(BuildContext context) => PressScale.contour(
@@ -63,7 +65,12 @@ class ChoiceTag extends StatelessWidget {
         onTap();
       },
     ),
-    child: Text(label),
+    child: labelMaxWidth == null
+        ? Text(label)
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: labelMaxWidth!),
+            child: Text(label, softWrap: true, maxLines: 2),
+          ),
   );
 }
 
