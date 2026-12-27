@@ -1033,7 +1033,7 @@ class _LessonHeading extends StatelessWidget {
             if (fits(requiredText, compact, 1)) return label(compact, 1);
             // Keep the first subject whole, reserving room for the continuation
             // of a subgroup list. Neither fold progress nor time affects wrapping.
-            for (final lines in [2, 3, 4]) {
+            for (final lines in [2, 3, 4, if (first != title) 5]) {
               for (final face in [style, compact]) {
                 if (!fits(requiredText, face, lines)) continue;
                 final words = RegExp(r'\S+').allMatches(first);
