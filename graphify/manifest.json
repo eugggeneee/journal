@@ -1,6 +1,6 @@
 {
-  "commit": "077e5f8f1bb243d64870d65fcfe8690b4f5e8983",
-  "date": "2026-12-27T09:28:45+01:00",
+  "commit": "e0ae47c9941f5675a370732f30f6840428f0eb68",
+  "date": "2026-12-27T14:23:39+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -104,7 +104,7 @@
     ".github/workflows/widgetkit.yml": "69f6c71ae6eab35327da3f203f0ab6993942c9ce",
     ".gitignore": "f4888751d1b971c077ce65a9f989ce33d2dad96d",
     "AGENTS.md": "268bf3150c3185458a9859f94165a2813d8262fe",
-    "CHANGELOG.md": "9a19164dfe0ba9165fec876d50d77808becb12fe",
+    "CHANGELOG.md": "4e2e3fb7804a7dff5d358243ef694b1676d59f75",
     "CONTRIBUTING.md": "8b074b56c7175c129d38e10fe4dff160323a2792",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "README.md": "7ea58e82eef5d71bac5bf4be190b504f0bcc34ba",
@@ -500,12 +500,12 @@
     "docs/ARCHITECTURE.md": "64c83383335c0dbb6edb34af886b3d9445ec807e",
     "docs/COMMITS.md": "c611686bee1b3e163cc224da4de1140c5fe584f7",
     "docs/GRAPHIFY-AI.md": "b1d6b4940cf2d764c1f6c03ffdb7c20b182ab75f",
-    "docs/MOTION.md": "be39910ad67b96f5119c3e0947ccbc3d45a247f0",
+    "docs/MOTION.md": "ee6df62dd9e2d587ab0ed227027f52549d30a080",
     "docs/PRERELEASES.md": "0bb80101a2fb0f30da3adcbc46c3b4ed9ff87633",
     "docs/README.md": "4d7e75dad91cb09f6e781043891cac4d0f275870",
     "docs/RELEASING.md": "83ed7511d0741e482ec96c1fde37fb14f90cc3ce",
     "docs/STYLE.md": "8f1d2443658dec4c032317197a2be328601c22b2",
-    "docs/TESTING.md": "b6da42281a549233ca3486d23c206435dcb8abf2",
+    "docs/TESTING.md": "5fa9109fcdf36c2f41c108c05d3d97b407144759",
     "docs/THREAT-MODEL.md": "a585745eff72579fb98df5e7ca3f04a3ddecb932",
     "docs/VERSIONING.md": "5bb5054d92a04eccb25baa709616b5c4044ee27f",
     "docs/altstore-icon.png": "9d4f3eb1fcd66fdbe8dae46b00b9d5af580aadb7",
@@ -791,9 +791,9 @@
     "lib/ui/grades/grade_wash.dart": "c7e4c6f1de3a838933a9226757017794b0ded9eb",
     "lib/ui/grades/grades_page.dart": "63862b4cced4614c62f424326119ae3fb829ddce",
     "lib/ui/grades/subject_page.dart": "8e5201fc602c3689cc462cb653414b8294a0c0e5",
-    "lib/ui/home/countdown_roll.dart": "ec6d79b9c8729ca7cdb87c4e268aed455387f113",
+    "lib/ui/home/countdown_roll.dart": "c412c73f2fa14316b7413dbdd64b9aa69b1fecf5",
     "lib/ui/home/day_bar.dart": "c7ef8c2d20bf7db56a16df24a6462872302994a0",
-    "lib/ui/home/day_card.dart": "b3920bbe9cc3ca12fe151b371cdfa9165935f8af",
+    "lib/ui/home/day_card.dart": "422f28294b28960f2a42379d906ea4a66b1000ca",
     "lib/ui/home/day_metrics.dart": "4fa4cd60ea9a93158e4c90c98cd4454350237e8b",
     "lib/ui/home/hero_reading.dart": "611c72f7f215af98c8300f23955a5e6ec78898c8",
     "lib/ui/home/hero_surface.dart": "f56b91f9dadb6610137ecb232bcf3d21c944dbdb",
@@ -1172,7 +1172,7 @@
     "test/ui/colors_test.dart": "c152eb51c87a8278337afd9f5e7e739cb1006593",
     "test/ui/connected_band_test.dart": "1ba0cb47afbeca23fd3ff5b7b7d016440524c23a",
     "test/ui/countdown_art_capture_test.dart": "33116725e826419d01a6101347bcdb00cad6d35b",
-    "test/ui/countdown_roll_test.dart": "a985de7e8fad6df16ff9beb613eb3c100f97c4bb",
+    "test/ui/countdown_roll_test.dart": "94cb35a9fc39c553727b5629666a53ad269496a8",
     "test/ui/current_lesson_quick_entry_test.dart": "05337d2bd3a7073b8655f1870ebeeeb4335ae66f",
     "test/ui/daily_folio_actions_test.dart": "f2af21ba4c931e0a12e68643940f29575addedb2",
     "test/ui/daily_folio_capture_test.dart": "356ad803d638eadcec92d7d23b5a1d4920ad8c63",
@@ -1274,6 +1274,6 @@
     "test/ui/widget_v2_routes_test.dart": "dde7e98036ef6b3d623fc5e6f1986c5e06315616",
     "test/ui/widget_v2_tracking_test.dart": "af7655953091b8bd1d2fc57ccd408488e0742191"
   },
-  "treeSHA256": "1c30402c947dcf57a8e6d31f463a2e33168aaf15fc0aa4ecce5428ffaad1b7e5",
-  "graphSHA256": "faa96e857bcc8b18658a53b75df437333aed80288db0827d7cd517f9f91ee030"
+  "treeSHA256": "4c071ed86dc357f02b04019b21f8072dbfda8988d82f4645d195cfb08e129190",
+  "graphSHA256": "8060be76f5c0a7e508966e52aac2a4bad8947b8a38b92d30a0716ec52ebf2ff6"
 }
