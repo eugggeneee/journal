@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'motion.dart';
@@ -49,13 +50,37 @@ class _NavigationInkState extends State<NavigationInk> {
         child: bar,
         builder: (_, tail, bar) {
           final moving = active && (tip != target || tail != target);
-          return CustomPaint(
-            key: _surface,
-            painter: moving
-                ? _Ribbon(_first, _last, _surface, count, tip, tail, paint)
-                : null,
-            child: moving ? bar : restingBar,
-          );
+          // Ownership is continuous too. A new destination cannot punch a
+          // hole in the ribbon where a previous tap is still settling.
+          Widget gate(int i, List<double> owners) {
+            if (i < count - 1) {
+              return MotionValue(
+                target: i == widget.index ? 1 : 0,
+                enabled: active,
+                bounds: (0, 1),
+                speed: MotionSpeed.standard,
+                builder: (_, value, _) => gate(i + 1, [...owners, value]),
+              );
+            }
+            return CustomPaint(
+              key: _surface,
+              painter: moving
+                  ? _Ribbon(
+                      _first,
+                      _last,
+                      _surface,
+                      count,
+                      tip,
+                      tail,
+                      paint,
+                      owners,
+                    )
+                  : null,
+              child: moving ? bar : restingBar,
+            );
+          }
+
+          return gate(1, const []);
         },
       ),
     );
@@ -71,11 +96,13 @@ class _Ribbon extends CustomPainter {
     this.tip,
     this.tail,
     this.color,
+    this.owners,
   );
   final GlobalKey first, last, surface;
   final int count;
   final double tip, tail;
   final Color color;
+  final List<double> owners;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -100,45 +127,47 @@ class _Ribbon extends CustomPainter {
     final waist = h - 16 * stretch;
     final l = x - half + h, r = x + half - h;
     final c = x - 5 * pull / (50 + span);
-    // Opposite shoulders are tangent to the circular ends. The narrow
-    // neck opens on departure and disappears as the trailing edge arrives.
-    final path = Path()
-      ..moveTo(l, y - h)
-      ..cubicTo(
-        l + (c - l) * .44,
-        y - h,
-        c - (c - l) * .52,
-        y - waist,
-        c,
-        y - waist,
-      )
-      ..cubicTo(
-        c + (r - c) * .52,
-        y - waist,
-        r - (r - c) * .44,
-        y - h,
-        r,
-        y - h,
-      )
-      ..arcToPoint(Offset(r, y + h), radius: Radius.circular(h))
-      ..cubicTo(
-        r - (r - c) * .44,
-        y + h,
-        c + (r - c) * .52,
-        y + waist,
-        c,
-        y + waist,
-      )
-      ..cubicTo(
-        c - (c - l) * .52,
-        y + waist,
-        l + (c - l) * .44,
-        y + h,
-        l,
-        y + h,
-      )
-      ..arcToPoint(Offset(l, y - h), radius: Radius.circular(h))
-      ..close();
+    double smooth(double v) {
+      final t = v.clamp(0.0, 1.0);
+      return t * t * (3 - 2 * t);
+    }
+
+    // Treat the ribbon as a section of varying thickness. The spine
+    // rises into the empty strip above an unrelated glyph, then inflates
+    // at its destination. No clipping mask or dependence on tap distance.
+    final spanToIdle = (pitch.abs() - 43).clamp(8.0, 30.0);
+    final lift = math.min(17.0, y - 3);
+    final path = Path();
+    final lower = <Offset>[];
+    final samples = (2 * half).ceil();
+    for (var i = 0; i <= samples; i++) {
+      // Cosine spacing keeps the round ends smooth at low speed.
+      final dx = -half * math.cos(math.pi * i / samples);
+      final px = x + dx;
+      final cap = math.max(0.0, dx.abs() - (half - h));
+      final fullness = smooth((px - c) / (px < c ? l - c : r - c));
+      final height =
+          math.sqrt(math.max(0, h * h - cap * cap)) *
+          (fullness + (1 - fullness) * waist / h);
+      var bypass = 0.0;
+      for (var j = 0; j < owners.length; j++) {
+        final d = (px - start.dx - pitch * (j + 1)).abs();
+        final near = 1 - smooth((d - 13) / spanToIdle);
+        bypass = math.max(bypass, near * (1 - smooth(owners[j] * 2.15)));
+      }
+      final spine = y - lift * bypass;
+      final radius = height * (1 - .84 * bypass);
+      if (i == 0) {
+        path.moveTo(px, spine - radius);
+      } else {
+        path.lineTo(px, spine - radius);
+      }
+      lower.add(Offset(px, spine + radius));
+    }
+    for (final pt in lower.reversed) {
+      path.lineTo(pt.dx, pt.dy);
+    }
+    path.close();
     canvas.drawPath(path, Paint()..color = color);
   }
 
@@ -147,5 +176,6 @@ class _Ribbon extends CustomPainter {
       tip != old.tip ||
       tail != old.tail ||
       count != old.count ||
+      !listEquals(owners, old.owners) ||
       color != old.color;
 }
