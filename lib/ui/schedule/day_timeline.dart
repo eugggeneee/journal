@@ -535,6 +535,15 @@ class _DayTimelineState extends State<DayTimeline> {
       if (on(s)) 'Ещё ${remaining(s)}',
       ..._notes(s),
     ].join('. ');
+    Widget face(Widget child) => ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: child,
+    );
+    final compact = face(_compact(s, fg));
+    final wide = Padding(
+      padding: const EdgeInsetsDirectional.only(end: 51),
+      child: face(_header(s, hdInk)),
+    );
     return Padding(
       key: ValueKey('pult-item-${s.number}'),
       padding: const JournalInsets.only(bottom: 2),
@@ -567,10 +576,23 @@ class _DayTimelineState extends State<DayTimeline> {
         surface: c.surfaceContainer,
         // The header, its focus node and its ripple keep their identity.
         // Only the paper bows, on the aperture's own bounded spring.
-        header: Row(
-          children: [
-            Expanded(
-              child: Semantics(
+        header: IconButton(
+          key: ValueKey('pult-action-${s.number}'),
+          onPressed: () => showLessonSheet(context, widget.date, s),
+          icon: const Icon(Icons.more_vert_rounded, size: 22),
+          color: hdInk,
+          tooltip: 'Действия пары',
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+        ),
+        headerBuilder: (context, phase, header) => _LessonHeaderInk(
+          base: Color.lerp(closedFill, hd, phase)!,
+          ink: hdInk,
+          foldedPaper: live && !MediaQuery.highContrastOf(context),
+          phase: phase,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Semantics(
                 label: labels,
                 button: true,
                 expanded: open,
@@ -591,39 +613,38 @@ class _DayTimelineState extends State<DayTimeline> {
                     s,
                   ),
                   onTap: () => toggle(s),
-                  child: DayHeaderSize(
-                    expanded: open,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 52),
-                      child: open ? _header(s, hdInk) : _compact(s, fg),
+                  child: DayHeaderFold(
+                    phase: phase,
+                    compact: compact,
+                    wide: wide,
+                  ),
+                ),
+              ),
+              if (phase > 0)
+                PositionedDirectional(
+                  top: 0,
+                  bottom: 0,
+                  end: 3,
+                  child: Center(
+                    child: ExcludeSemantics(
+                      excluding: !open || phase < .7,
+                      child: ExcludeFocus(
+                        excluding: !open || phase < .7,
+                        child: IgnorePointer(
+                          ignoring: !open || phase < .7,
+                          child: Opacity(
+                            opacity: Curves.easeInOut.transform(
+                              ((phase - .35) / .48).clamp(0.0, 1.0),
+                            ),
+                            child: header,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            if (open)
-              Padding(
-                padding: const JournalInsets.only(right: 3),
-                child: IconButton(
-                  key: ValueKey('pult-action-${s.number}'),
-                  onPressed: () => showLessonSheet(context, widget.date, s),
-                  icon: const Icon(Icons.more_vert_rounded, size: 22),
-                  color: hdInk,
-                  tooltip: 'Действия пары',
-                  constraints: const BoxConstraints(
-                    minHeight: 48,
-                    minWidth: 48,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        headerBuilder: (context, phase, header) => _LessonHeaderInk(
-          base: Color.lerp(closedFill, hd, phase)!,
-          ink: hdInk,
-          foldedPaper: live && !MediaQuery.highContrastOf(context),
-          phase: phase,
-          child: header!,
+            ],
+          ),
         ),
         child: Builder(builder: (_) => _body(s)),
       ),

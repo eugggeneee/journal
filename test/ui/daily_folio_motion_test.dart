@@ -164,6 +164,37 @@ void main() {
     });
   }
 
+  for (final hz in [60, 120]) {
+    testWidgets(
+      'Пара сохраняет часы и геометрию в момент нажатия и разворота, $hz Гц',
+      (t) async {
+        await mount(t);
+        final clock = find.descendant(
+          of: row(2),
+          matching: find.textContaining('09:50–11:10'),
+        );
+        expect(clock, findsOneWidget);
+        final original = t.getRect(clock);
+        await t.tap(row(2));
+        await t.pump();
+        expect(clock, findsOneWidget);
+        expect(t.getRect(clock), original);
+        final step = Duration(microseconds: (1000000 / hz).round());
+        await t.pump(step);
+        expect(clock, findsOneWidget);
+        await t.pump(step * (hz ~/ 15 - 1));
+        final body = t.getRect(item(2));
+        final header = t.getRect(row(2));
+        await t.tap(row(2));
+        await t.pump();
+        expect(t.getRect(row(2)), header);
+        expect(t.getRect(item(2)), body);
+        await t.pumpAndSettle();
+        expect(t.getRect(clock), original);
+        expect(t.binding.transientCallbackCount, 0);
+      },
+    );
+  }
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     for (final (f, p) in [
