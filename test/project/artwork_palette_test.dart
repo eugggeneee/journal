@@ -14,21 +14,31 @@ void main() {
       for (final mode in Brightness.values) {
         final scheme = AppTheme.themeFor(choice.id, mode).colorScheme;
         final colors = {
-          'surface': scheme.surface, 'surfaceContainer': scheme.surfaceContainer,
+          'surface': scheme.surface,
+          'surfaceContainer': scheme.surfaceContainer,
           'surfaceContainerHighest': scheme.surfaceContainerHighest,
-          'onSurface': scheme.onSurface, 'onSurfaceVariant': scheme.onSurfaceVariant,
-          'primary': scheme.primary, 'onPrimary': scheme.onPrimary,
-          'primaryContainer': scheme.primaryContainer, 'onPrimaryContainer': scheme.onPrimaryContainer,
-          'secondaryContainer': scheme.secondaryContainer, 'outline': scheme.outline,
+          'onSurface': scheme.onSurface,
+          'onSurfaceVariant': scheme.onSurfaceVariant,
+          'primary': scheme.primary,
+          'onPrimary': scheme.onPrimary,
+          'primaryContainer': scheme.primaryContainer,
+          'onPrimaryContainer': scheme.onPrimaryContainer,
+          'secondaryContainer': scheme.secondaryContainer,
+          'outline': scheme.outline,
         };
-        modes[mode.name] = colors.map((role, color) =>
-          MapEntry(role, '#${color.toARGB32().toRadixString(16).substring(2)}'));
+        modes[mode.name] = colors.map(
+          (role, color) => MapEntry(
+            role,
+            '#${color.toARGB32().toRadixString(16).substring(2)}',
+          ),
+        );
       }
       palettes[choice.id] = modes;
     }
     final file = File('scripts/icons/artwork_palettes.json');
     final json = '${const JsonEncoder.withIndent('  ').convert(palettes)}\n';
-    if (const bool.fromEnvironment('EXPORT_ARTWORK_PALETTES')) file.writeAsStringSync(json);
+    if (const bool.fromEnvironment('EXPORT_ARTWORK_PALETTES'))
+      file.writeAsStringSync(json);
     expect(jsonDecode(file.readAsStringSync()), palettes);
   });
 }

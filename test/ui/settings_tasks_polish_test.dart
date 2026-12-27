@@ -208,30 +208,31 @@ void main() {
       expect(tester.takeException(), isNull);
       await _release(tester, store);
     });
-    testWidgets('Каталог виджетов на планшете сохраняет поля и открывает диалог · $brightness', (
-      tester,
-    ) async {
-      final store = await _store();
-      await _mount(
-        tester,
-        store,
-        const WidgetSettingsPage(),
-        brightness,
-        size: const Size(1024, 768),
-      );
-      final first = find.byKey(const ValueKey('widget-kind-now'));
-      final width = tester.getSize(first).width;
-      expect(width, greaterThan(320));
-      expect(width, lessThan(1024));
-      expect(tester.getCenter(first).dx, closeTo(512, 1));
-      await _frame(tester, 'widget-tablet-${brightness.name}');
-      await tester.tap(first);
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
-      expect(find.text('Настройка этого виджета'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await _release(tester, store);
-    });
+    testWidgets(
+      'Каталог виджетов на планшете сохраняет поля и открывает диалог · $brightness',
+      (tester) async {
+        final store = await _store();
+        await _mount(
+          tester,
+          store,
+          const WidgetSettingsPage(),
+          brightness,
+          size: const Size(1024, 768),
+        );
+        final first = find.byKey(const ValueKey('widget-kind-now'));
+        final width = tester.getSize(first).width;
+        expect(width, greaterThan(320));
+        expect(width, lessThan(1024));
+        expect(tester.getCenter(first).dx, closeTo(512, 1));
+        await _frame(tester, 'widget-tablet-${brightness.name}');
+        await tester.tap(first);
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsOneWidget);
+        expect(find.text('Настройка этого виджета'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await _release(tester, store);
+      },
+    );
     testWidgets(
       'При крупном шрифте образцы палитры получают две широкие колонки · $brightness',
       (tester) async {

@@ -35,37 +35,47 @@ void main() {
     expect(store.taskIndex.count(day, 2), 1);
   });
 
-  Absence abs(int lesson, {int hours = 2}) =>
-      Absence(id: newId(), date: day, lesson: lesson, subject: 'S$lesson', hours: hours);
+  Absence abs(int lesson, {int hours = 2}) => Absence(
+    id: newId(),
+    date: day,
+    lesson: lesson,
+    subject: 'S$lesson',
+    hours: hours,
+  );
 
-  test('первый запуск сохраняет подтверждения и требует все три расписания', () async {
-    expect(store.settings.followThemeIcon, isTrue);
-    store.setGroup('6312');
-    expect(store.confirmBells(kBellWeek), isFalse);
-    store.setBellProfile(kBellWeek, kShortDayProfile);
-    expect(store.confirmBells(kBellWeek), isTrue);
-    store.finishOnboarding();
-    expect(store.onboarded, isFalse);
-    store = await AppStore.load();
-    expect(store.settings.confirmedBells, {kBellWeek});
-    store.setBellProfile(kBellSat, kShortDayProfile);
-    store.confirmBells(kBellSat);
-    expect(store.bellsReady, isFalse);
-    store.confirmBells(kBellShort);
-    expect(store.bellsReady, isTrue);
-    store.setBellProfile(kBellWeek, const BellProfile());
-    expect(store.bellsReady, isFalse);
-    store.setBellProfile(kBellWeek, kShortDayProfile);
-    store.confirmBells(kBellWeek);
-    store.finishOnboarding();
-    expect((await AppStore.load()).onboarded, isTrue);
-  });
+  test(
+    'первый запуск сохраняет подтверждения и требует все три расписания',
+    () async {
+      expect(store.settings.followThemeIcon, isTrue);
+      store.setGroup('6312');
+      expect(store.confirmBells(kBellWeek), isFalse);
+      store.setBellProfile(kBellWeek, kShortDayProfile);
+      expect(store.confirmBells(kBellWeek), isTrue);
+      store.finishOnboarding();
+      expect(store.onboarded, isFalse);
+      store = await AppStore.load();
+      expect(store.settings.confirmedBells, {kBellWeek});
+      store.setBellProfile(kBellSat, kShortDayProfile);
+      store.confirmBells(kBellSat);
+      expect(store.bellsReady, isFalse);
+      store.confirmBells(kBellShort);
+      expect(store.bellsReady, isTrue);
+      store.setBellProfile(kBellWeek, const BellProfile());
+      expect(store.bellsReady, isFalse);
+      store.setBellProfile(kBellWeek, kShortDayProfile);
+      store.confirmBells(kBellWeek);
+      store.finishOnboarding();
+      expect((await AppStore.load()).onboarded, isTrue);
+    },
+  );
 
   test('старые настройки сохраняют ручной значок и пройденное приветствие', () {
     final legacy = Settings.fromJson({'group': '6312'});
     expect(legacy.onboarded, isTrue);
     expect(legacy.followThemeIcon, isFalse);
-    final partial = Settings.fromJson({'confirmedBells': [...kBellKeys, 'invalid']});
+    final partial = Settings.fromJson({
+      'confirmedBells': [...kBellKeys, 'invalid'],
+    });
     expect(partial.confirmedBells, {kBellShort});
   });
 
@@ -91,8 +101,12 @@ void main() {
   });
 
   test('отметки: сохранение, статистика и влияние последней', () {
-    store.saveGrade(Grade(id: 'a', subject: 'M', value: 6, date: DateTime(2026, 10, 1)));
-    store.saveGrade(Grade(id: 'b', subject: 'M', value: 10, date: DateTime(2026, 10, 2)));
+    store.saveGrade(
+      Grade(id: 'a', subject: 'M', value: 6, date: DateTime(2026, 10, 1)),
+    );
+    store.saveGrade(
+      Grade(id: 'b', subject: 'M', value: 10, date: DateTime(2026, 10, 2)),
+    );
     final st = GradeStats.of(store.grades);
     expect(st.average, 8);
     expect(st.distribution[9], 1);
@@ -102,9 +116,28 @@ void main() {
 
   test('пропуски: часы, число записей и последняя дата по предметам', () {
     store.saveAbsences([
-      Absence(id: 'x1', date: DateTime(2026, 10, 28), lesson: 1, subject: 'M', hours: 2),
-      Absence(id: 'x2', date: DateTime(2026, 10, 30), lesson: 2, subject: 'M', hours: 1, excused: true),
-      Absence(id: 'x3', date: DateTime(2026, 10, 29), lesson: 3, subject: 'P', hours: 2),
+      Absence(
+        id: 'x1',
+        date: DateTime(2026, 10, 28),
+        lesson: 1,
+        subject: 'M',
+        hours: 2,
+      ),
+      Absence(
+        id: 'x2',
+        date: DateTime(2026, 10, 30),
+        lesson: 2,
+        subject: 'M',
+        hours: 1,
+        excused: true,
+      ),
+      Absence(
+        id: 'x3',
+        date: DateTime(2026, 10, 29),
+        lesson: 3,
+        subject: 'P',
+        hours: 2,
+      ),
     ]);
     final st = AbsenceStats.of(store.absences);
     expect(st.totalHours, 5);
@@ -117,23 +150,39 @@ void main() {
     expect(st.lastBySubject['P'], DateTime(2026, 10, 29));
   });
 
-  test('копия beta.12 с назначенными цветами сохраняет записи при восстановлении', () {
-    store.saveGrade(Grade(id: 'grade', date: day, subject: 'Физика', value: 9));
-    final copy = store.exportMap()..['lessonColors'] = {'["физика"]': 4};
-    store.deleteGrade('grade');
-    expect(store.importJson(jsonEncode(copy)), isNull);
-    expect(store.grades.single.value, 9);
-  });
+  test(
+    'копия beta.12 с назначенными цветами сохраняет записи при восстановлении',
+    () {
+      store.saveGrade(
+        Grade(id: 'grade', date: day, subject: 'Физика', value: 9),
+      );
+      final copy = store.exportMap()..['lessonColors'] = {'["физика"]': 4};
+      store.deleteGrade('grade');
+      expect(store.importJson(jsonEncode(copy)), isNull);
+      expect(store.grades.single.value, 9);
+    },
+  );
 
   test('неполная или неподдерживаемая копия сохраняет прежние данные', () {
     store.setGroup('43');
-    store.saveGrade(Grade(id: 'before', subject: 'Физика', value: 9, date: day));
+    store.saveGrade(
+      Grade(id: 'before', subject: 'Физика', value: 9, date: day),
+    );
     final before = store.exportJson();
     for (final broken in [
       {'app': 'journal'},
       {...store.exportMap(), 'version': 99},
-      {...store.exportMap(), 'settings': {'group': '12'}, 'tasks': 'ошибка'},
-      {...store.exportMap(), 'grades': [{'v': 100}]},
+      {
+        ...store.exportMap(),
+        'settings': {'group': '12'},
+        'tasks': 'ошибка',
+      },
+      {
+        ...store.exportMap(),
+        'grades': [
+          {'v': 100},
+        ],
+      },
     ]) {
       expect(store.importJson(jsonEncode(broken)), isNotNull);
       expect(store.exportJson(), before);
@@ -158,8 +207,20 @@ void main() {
   });
 
   test('задания: сохранение, отметка, привязка к паре и порядок по сроку', () {
-    final late = Task(id: 'b', text: 'Сдать реферат', due: DateTime(2026, 11, 5), homework: false);
-    final soon = Task(id: 'a', text: 'Параграф 5', due: DateTime(2026, 11, 2), subject: 'Физика', date: day, lesson: 3);
+    final late = Task(
+      id: 'b',
+      text: 'Сдать реферат',
+      due: DateTime(2026, 11, 5),
+      homework: false,
+    );
+    final soon = Task(
+      id: 'a',
+      text: 'Параграф 5',
+      due: DateTime(2026, 11, 2),
+      subject: 'Физика',
+      date: day,
+      lesson: 3,
+    );
     store.saveTask(late);
     store.saveTask(soon);
     expect(store.openTasks.map((t) => t.id), ['a', 'b']);
@@ -171,7 +232,10 @@ void main() {
     expect(store.tasks.firstWhere((t) => t.id == 'a').done, isFalse);
     store.saveTask(late.copyWith(text: 'Сдать реферат по физике'));
     expect(store.tasks.length, 2);
-    expect(store.tasks.firstWhere((t) => t.id == 'b').text, 'Сдать реферат по физике');
+    expect(
+      store.tasks.firstWhere((t) => t.id == 'b').text,
+      'Сдать реферат по физике',
+    );
     store.deleteTask('b');
     expect(store.tasks.length, 1);
   });
@@ -188,14 +252,19 @@ void main() {
   });
 
   test('порядок блоков главной: перестановка и скрытие нормализуются', () {
-    store.setHomeLayout([kBlockRecent, 'мусор', kBlockRecent], [kBlockWeek, 'мусор']);
+    store.setHomeLayout(
+      [kBlockRecent, 'мусор', kBlockRecent],
+      [kBlockWeek, 'мусор'],
+    );
     expect(store.settings.homeOrder.first, kBlockRecent);
     expect(store.settings.homeOrder.toSet().length, kHomeBlocks.length);
     expect(store.settings.homeHidden, [kBlockWeek]);
   });
 
   test('копия содержит задания, цели и порядок блоков', () {
-    store.saveTask(Task(id: 't', text: 'Принести тетрадь', due: DateTime(2026, 11, 3)));
+    store.saveTask(
+      Task(id: 't', text: 'Принести тетрадь', due: DateTime(2026, 11, 3)),
+    );
     store.setGoal('Физика', 8);
     store.setHomeLayout([kBlockRecent], [kBlockWeek]);
     final json = store.exportJson();

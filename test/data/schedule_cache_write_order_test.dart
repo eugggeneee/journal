@@ -29,31 +29,34 @@ class _ControlledPreferences extends InMemorySharedPreferencesStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('записи журнала завершаются по порядку, отказ допускает повтор', () async {
-    final writes = _ControlledPreferences('flutter.data_v1');
-    SharedPreferencesStorePlatform.instance = writes;
-    SharedPreferences.resetStatic();
-    addTearDown(() => SharedPreferences.setMockInitialValues({}));
-    final store = await AppStore.load();
-    addTearDown(store.dispose);
-    store.setGroup('6312');
-    store.setGroup('6313');
-    expect(writes.snapshots, hasLength(1));
-    writes.pending.single.complete(false);
-    await Future<void>.delayed(Duration.zero);
-    expect(writes.snapshots, hasLength(2));
-    writes.pending.last.completeError(StateError('disk'));
-    await Future<void>.delayed(Duration.zero);
-    expect(store.saveFailed, isTrue);
-    final retry = store.flushData();
-    writes.pending.last.complete(true);
-    expect(await retry, isTrue);
-    expect(store.saveFailed, isFalse);
-    SharedPreferences.resetStatic();
-    final reopened = await AppStore.load();
-    addTearDown(reopened.dispose);
-    expect(reopened.settings.group, '6313');
-  });
+  test(
+    'записи журнала завершаются по порядку, отказ допускает повтор',
+    () async {
+      final writes = _ControlledPreferences('flutter.data_v1');
+      SharedPreferencesStorePlatform.instance = writes;
+      SharedPreferences.resetStatic();
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final store = await AppStore.load();
+      addTearDown(store.dispose);
+      store.setGroup('6312');
+      store.setGroup('6313');
+      expect(writes.snapshots, hasLength(1));
+      writes.pending.single.complete(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(writes.snapshots, hasLength(2));
+      writes.pending.last.completeError(StateError('disk'));
+      await Future<void>.delayed(Duration.zero);
+      expect(store.saveFailed, isTrue);
+      final retry = store.flushData();
+      writes.pending.last.complete(true);
+      expect(await retry, isTrue);
+      expect(store.saveFailed, isFalse);
+      SharedPreferences.resetStatic();
+      final reopened = await AppStore.load();
+      addTearDown(reopened.dispose);
+      expect(reopened.settings.group, '6313');
+    },
+  );
 
   DaySchedule schedule(int day) => DaySchedule(
     date: DateTime(2026, 11, day),

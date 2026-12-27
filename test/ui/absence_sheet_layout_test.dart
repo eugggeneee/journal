@@ -106,29 +106,65 @@ void main() {
   }
 
   for (final manual in [true, false]) {
-    testWidgets('предмет после смены даты пропуска, ручной выбор $manual', (tester) async {
-      final other = addDays(date,-1);
-      store.putSchedule(DaySchedule(date:other,group:'ИС-31',fetchedAt:date,slots:const [
-        LessonSlot(number:1,entries:[LessonEntry(subject:'Химия',room:'',teacher:'')]),
-      ]));
-      final original=Absence(id:'id', date:date, lesson:1, subject:manual?'Биология':'История',hours:2);
+    testWidgets('предмет после смены даты пропуска, ручной выбор $manual', (
+      tester,
+    ) async {
+      final other = addDays(date, -1);
+      store.putSchedule(
+        DaySchedule(
+          date: other,
+          group: 'ИС-31',
+          fetchedAt: date,
+          slots: const [
+            LessonSlot(
+              number: 1,
+              entries: [LessonEntry(subject: 'Химия', room: '', teacher: '')],
+            ),
+          ],
+        ),
+      );
+      final original = Absence(
+        id: 'id',
+        date: date,
+        lesson: 1,
+        subject: manual ? 'Биология' : 'История',
+        hours: 2,
+      );
       store.saveAbsence(original);
-      await open(tester,(context)=>showAbsenceForm(context,edit:original));
-      await reveal(tester,find.text('Вчера'));
+      await open(tester, (context) => showAbsenceForm(context, edit: original));
+      await reveal(tester, find.text('Вчера'));
       await tester.tap(find.text('Вчера'));
       await tester.pumpAndSettle();
-      expect(tester.widget<SubjectPicker>(find.byType(SubjectPicker)).selected,manual?'Биология':'Химия');
-      expect(find.textContaining('Предмет отличается'),manual?findsOneWidget:findsNothing);
+      expect(
+        tester.widget<SubjectPicker>(find.byType(SubjectPicker)).selected,
+        manual ? 'Биология' : 'Химия',
+      );
+      expect(
+        find.textContaining('Предмет отличается'),
+        manual ? findsOneWidget : findsNothing,
+      );
     });
   }
 
-  testWidgets('перенос на занятую пару: отказ, подтверждение и отмена', (tester) async {
+  testWidgets('перенос на занятую пару: отказ, подтверждение и отмена', (
+    tester,
+  ) async {
     final yesterday = addDays(date, -1);
     final original = Absence(
-      id: 'one', date: date, lesson: 1, subject: 'А', hours: 2, note: 'Исходная',
+      id: 'one',
+      date: date,
+      lesson: 1,
+      subject: 'А',
+      hours: 2,
+      note: 'Исходная',
     );
     final occupied = Absence(
-      id: 'two', date: yesterday, lesson: 1, subject: 'Б', hours: 1, note: 'Существующая',
+      id: 'two',
+      date: yesterday,
+      lesson: 1,
+      subject: 'Б',
+      hours: 1,
+      note: 'Существующая',
     );
     store.saveAbsences([original, occupied]);
     await open(tester, (context) => showAbsenceForm(context, edit: original));
@@ -138,6 +174,7 @@ void main() {
       await tester.tap(item);
       await tester.pumpAndSettle();
     }
+
     await tap('Вчера');
     await tap('Готово');
     await tap('Отмена');

@@ -50,8 +50,8 @@ class MonthAbsenceCache {
 
   MonthAbsences read(Iterable<Absence> records, DateTime date) {
     final key = (date.year, date.month);
-    final value = _months.remove(key) ??
-        MonthAbsences.of(records, date.year, date.month);
+    final value =
+        _months.remove(key) ?? MonthAbsences.of(records, date.year, date.month);
     _months[key] = value;
     if (_months.length > 12) _months.remove(_months.keys.first);
     return value;

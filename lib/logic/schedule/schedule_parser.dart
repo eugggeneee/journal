@@ -8,7 +8,11 @@ class ParsedRow {
 }
 
 class ParsedPage {
-  const ParsedPage({required this.rows, required this.headerDates, required this.hasText});
+  const ParsedPage({
+    required this.rows,
+    required this.headerDates,
+    required this.hasText,
+  });
   final List<ParsedRow> rows;
 
   /// Даты из заголовков страницы в формате dd.MM.yy (напр. «30.10.26»).
@@ -20,8 +24,11 @@ class ParsedPage {
 /// каждая строка таблицы — отдельный <p> с псевдографикой «│»).
 class ScheduleParser {
   static final _comments = RegExp(r'<!--.*?-->', dotAll: true);
-  static final _styleScript =
-      RegExp(r'<(style|script)\b.*?</\1>', dotAll: true, caseSensitive: false);
+  static final _styleScript = RegExp(
+    r'<(style|script)\b.*?</\1>',
+    dotAll: true,
+    caseSensitive: false,
+  );
   static final _bodyTag = RegExp(r'<body', caseSensitive: false);
   static final _pOpen = RegExp(r'<p\b[^>]*>', caseSensitive: false);
   static final _tags = RegExp(r'<[^>]*>');
@@ -70,7 +77,9 @@ class ScheduleParser {
     final paragraphs = <String>[];
     for (final chunk in s.split(_pOpen)) {
       var t = chunk.replaceAll(_tags, '');
-      t = _decodeEntities(t.replaceAll(_spaces, ' ')).replaceAll('\u00a0', ' ').trim();
+      t = _decodeEntities(t.replaceAll(_spaces, ' '))
+          .replaceAll('\u00a0', ' ')
+          .trim();
       if (t.isNotEmpty) paragraphs.add(t);
     }
 
@@ -89,7 +98,11 @@ class ScheduleParser {
       if (parts.isNotEmpty && parts.last.isEmpty) parts.removeLast();
       if (parts.length != 5) continue;
 
-      final g = parts[0], n = parts[1], subj = parts[2], room = parts[3].replaceAll(_spaces, ' '), teacher = parts[4].replaceAll(_spaces, ' ');
+      final g = parts[0],
+          n = parts[1],
+          subj = parts[2],
+          room = parts[3].replaceAll(_spaces, ' '),
+          teacher = parts[4].replaceAll(_spaces, ' ');
       if (g.isNotEmpty && !_groupCell.hasMatch(g)) continue; // шапка таблицы
       if (n.isNotEmpty && !_numCell.hasMatch(n)) continue;
 
@@ -99,15 +112,27 @@ class ScheduleParser {
       }
       if (n.isNotEmpty) lesson = int.parse(n);
       if (group.isEmpty || lesson == null) continue;
-      if (subj.isEmpty || subj == '√') continue; // «√» — служебная отметка без предмета
+      if (subj.isEmpty || subj == '√')
+        continue; // «√» — служебная отметка без предмета
 
-      rows.add(ParsedRow(group, lesson, LessonEntry(subject: subj, room: room, teacher: teacher)));
+      rows.add(
+        ParsedRow(
+          group,
+          lesson,
+          LessonEntry(subject: subj, room: room, teacher: teacher),
+        ),
+      );
     }
 
     final dates = <String>{
-      for (final m in _date.allMatches(headerText.toString())) '${m[1]}.${m[2]}.${m[3]}',
+      for (final m in _date.allMatches(headerText.toString()))
+        '${m[1]}.${m[2]}.${m[3]}',
     };
-    return ParsedPage(rows: rows, headerDates: dates, hasText: paragraphs.isNotEmpty);
+    return ParsedPage(
+      rows: rows,
+      headerDates: dates,
+      hasText: paragraphs.isNotEmpty,
+    );
   }
 
   /// Собирает пары одной группы: подгруппы с одним номером — в один слот.
@@ -119,6 +144,8 @@ class ScheduleParser {
       if (!list.contains(r.entry)) list.add(r.entry);
     }
     final numbers = byNumber.keys.toList()..sort();
-    return [for (final n in numbers) LessonSlot(number: n, entries: byNumber[n]!)];
+    return [
+      for (final n in numbers) LessonSlot(number: n, entries: byNumber[n]!),
+    ];
   }
 }

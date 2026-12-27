@@ -76,10 +76,13 @@ void main() {
         matching: find.text('302 → 214'),
       );
       expect(roomDelta, findsOneWidget);
-      expect(find.descendant(
-        of: find.byKey(const ValueKey('schedule-change-list')),
-        matching: find.text('1-я пара · кабинет'),
-      ), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('schedule-change-list')),
+          matching: find.text('1-я пара · кабинет'),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: summary, matching: find.byType(LessonCard)),
         findsNothing,

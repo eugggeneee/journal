@@ -4,7 +4,14 @@ import 'package:journal/logic/limits.dart';
 
 void main() {
   Absence a(DateTime d, int hours, {bool excused = false, int lesson = 1}) =>
-      Absence(id: newId(), date: d, lesson: lesson, subject: 'S', hours: hours, excused: excused);
+      Absence(
+        id: newId(),
+        date: d,
+        lesson: lesson,
+        subject: 'S',
+        hours: hours,
+        excused: excused,
+      );
 
   group('месячный счётчик', () {
     final list = [
@@ -26,7 +33,8 @@ void main() {
     });
 
     test('уровни: 7 — близко, 10 — лимит', () {
-      LimitLevel l(int h) => limitLevel(h, warnFrom: kMonthWarnFrom, limit: kMonthLimit);
+      LimitLevel l(int h) =>
+          limitLevel(h, warnFrom: kMonthWarnFrom, limit: kMonthLimit);
       expect(l(6), LimitLevel.ok);
       expect(l(7), LimitLevel.near);
       expect(l(9), LimitLevel.near);
@@ -48,7 +56,10 @@ void main() {
     test('после нажатия сразу идёт 2-й семестр до 1 августа', () {
       final splits = {'2026': '2027-01-24'};
       expect(semesterFor(DateTime(2027, 1, 23), splits).number, 1);
-      expect(semesterFor(DateTime(2027, 1, 23), splits).end, DateTime(2027, 1, 23));
+      expect(
+        semesterFor(DateTime(2027, 1, 23), splits).end,
+        DateTime(2027, 1, 23),
+      );
       final s2 = semesterFor(DateTime(2027, 1, 24), splits);
       expect(s2.number, 2);
       expect(s2.start, DateTime(2027, 1, 24));
@@ -65,15 +76,21 @@ void main() {
       expect(semesterFor(DateTime(2027, 9, 1), {}).upcoming, isFalse);
     });
 
-    test('январь–июль относятся к учебному году, начавшемуся в прошлом сентябре', () {
-      expect(academicYearOf(DateTime(2027, 3, 3)), 2026);
-      expect(academicYearOf(DateTime(2027, 8, 1)), 2026);
-      expect(academicYearOf(DateTime(2027, 9, 1)), 2027);
-    });
+    test(
+      'январь–июль относятся к учебному году, начавшемуся в прошлом сентябре',
+      () {
+        expect(academicYearOf(DateTime(2027, 3, 3)), 2026);
+        expect(academicYearOf(DateTime(2027, 8, 1)), 2026);
+        expect(academicYearOf(DateTime(2027, 9, 1)), 2027);
+      },
+    );
 
     test('завершить можно только 1-й семестр', () {
       expect(canEndSemester(DateTime(2026, 11, 4), {}), isTrue);
-      expect(canEndSemester(DateTime(2027, 2, 1), {'2026': '2027-01-24'}), isFalse);
+      expect(
+        canEndSemester(DateTime(2027, 2, 1), {'2026': '2027-01-24'}),
+        isFalse,
+      );
     });
 
     test('часы семестра считаются по его границам', () {
@@ -93,7 +110,8 @@ void main() {
     });
 
     test('предупреждение семестра с 62 часов, лимит 72', () {
-      LimitLevel l(int h) => limitLevel(h, warnFrom: kSemesterWarnFrom, limit: kSemesterLimit);
+      LimitLevel l(int h) =>
+          limitLevel(h, warnFrom: kSemesterWarnFrom, limit: kSemesterLimit);
       expect(l(61), LimitLevel.ok);
       expect(l(62), LimitLevel.near);
       expect(l(71), LimitLevel.near);

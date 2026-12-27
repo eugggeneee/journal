@@ -11,13 +11,17 @@ import 'palette.dart';
 class AppIcons {
   AppIcons._();
 
-  static const MethodChannel _channel = MethodChannel('eugggeneee.journal/app_icon');
+  static const MethodChannel _channel = MethodChannel(
+    'eugggeneee.journal/app_icon',
+  );
 
   /// Значок есть под каждую тему; id совпадают с id тем.
   static List<String> get ids => [for (final c in AppPalette.choices) c.id];
 
   static bool get platformOk =>
-      !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   /// Id значка, который сейчас установлен. null — смена значка недоступна.
   static Future<String?> current() async {
@@ -61,10 +65,13 @@ class AppIcons {
       try {
         return (await _channel.invokeMethod<bool>('set', {'id': id})) ?? false;
       } on PlatformException catch (e) {
-        if (kDebugMode) debugPrint('App icon: ${e.code} ${e.message} (${e.details})');
+        if (kDebugMode)
+          debugPrint('App icon: ${e.code} ${e.message} (${e.details})');
         // SpringBoard может применить значок до того, как UIKit вернёт ошибку.
-        if (e.code == 'NSPOSIXErrorDomain' && await current() == id) return true;
-        if (attempt != 0 || e.code != 'NSPOSIXErrorDomain' || e.details != 35) return false;
+        if (e.code == 'NSPOSIXErrorDomain' && await current() == id)
+          return true;
+        if (attempt != 0 || e.code != 'NSPOSIXErrorDomain' || e.details != 35)
+          return false;
         await Future<void>.delayed(const Duration(seconds: 1));
       } catch (_) {
         return false;

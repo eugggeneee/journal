@@ -111,7 +111,11 @@ void main() {
         // A 200% text scale can legitimately fill the initial viewport with
         // the widget catalogue intro; its lazily built groups follow below.
         if (name != 'widgets') {
-          expect(find.byType(JournalGroup), findsWidgets, reason: '$id · $name');
+          expect(
+            find.byType(JournalGroup),
+            findsWidgets,
+            reason: '$id · $name',
+          );
         }
         expect(tester.takeException(), isNull, reason: '$id · $name');
         if (name == 'theme' || name == 'behavior' || name == 'absence') {
@@ -124,7 +128,8 @@ void main() {
           expect(
             find.ancestor(of: picker, matching: find.byType(JournalGroupRow)),
             findsNothing,
-            reason: '$name: вокруг самостоятельного контрола нет ещё одной карточки',
+            reason:
+                '$name: вокруг самостоятельного контрола нет ещё одной карточки',
           );
         }
         if (captureDir != null) {

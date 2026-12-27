@@ -25,12 +25,19 @@ Future<void> showMarkSheet(
   bool customEntry = false,
 }) => showAdaptiveSheet<void>(
   context,
-  (_) => _MarkSheet(date: date, lesson: lesson, edit: edit, customEntry: customEntry),
+  (_) => _MarkSheet(
+    date: date,
+    lesson: lesson,
+    edit: edit,
+    customEntry: customEntry,
+  ),
 );
 
-IconData markIcon(String label) => label == kShortDayMark ? Icons.timelapse_rounded : Icons.bookmark_rounded;
+IconData markIcon(String label) =>
+    label == kShortDayMark ? Icons.timelapse_rounded : Icons.bookmark_rounded;
 
-Tone markTone(BuildContext context) => Tone(context.cs.surfaceContainerHigh, context.cs.onSurfaceVariant);
+Tone markTone(BuildContext context) =>
+    Tone(context.cs.surfaceContainerHigh, context.cs.onSurfaceVariant);
 
 /// Компактный сценарий для выходного/пустого дня: сначала показываем нижнее
 /// меню с частыми вариантами, а произвольный текст открываем в полном редакторе.
@@ -63,12 +70,25 @@ Future<void> showRestDayMarkMenu(BuildContext context, DateTime date) {
       }
       final label = kMarkPresets[index];
       final before = store.snapshotMarks(date);
-      store.saveMark(DayMark(id: existing?.id ?? newId(), date: date, lesson: 0, label: label));
+      store.saveMark(
+        DayMark(
+          id: existing?.id ?? newId(),
+          date: date,
+          lesson: 0,
+          label: label,
+        ),
+      );
       Haptics.medium();
       final messenger = ScaffoldMessenger.of(context);
-      showUndo(messenger, existing == null ? 'Пометка добавлена · $label' : 'Пометка заменена · $label', () {
-        store.restoreMarks(date, before);
-      });
+      showUndo(
+        messenger,
+        existing == null
+            ? 'Пометка добавлена · $label'
+            : 'Пометка заменена · $label',
+        () {
+          store.restoreMarks(date, before);
+        },
+      );
     },
   );
 }
@@ -77,11 +97,17 @@ class MarkPill extends StatelessWidget {
   const MarkPill(this.mark, {super.key});
   final DayMark mark;
   @override
-  Widget build(BuildContext context) => Pill(mark.label, tone: markTone(context), icon: markIcon(mark.label));
+  Widget build(BuildContext context) =>
+      Pill(mark.label, tone: markTone(context), icon: markIcon(mark.label));
 }
 
 class _MarkSheet extends StatefulWidget {
-  const _MarkSheet({required this.date, this.lesson, this.edit, required this.customEntry});
+  const _MarkSheet({
+    required this.date,
+    this.lesson,
+    this.edit,
+    required this.customEntry,
+  });
   final DateTime date;
   final int? lesson;
   final bool customEntry;
@@ -91,13 +117,19 @@ class _MarkSheet extends StatefulWidget {
 }
 
 class _MarkSheetState extends State<_MarkSheet> {
-  bool _editedReminder=false;
+  bool _editedReminder = false;
   int? _rule;
   late DateTime date = widget.edit?.date ?? widget.date;
   late int lesson = widget.edit?.lesson ?? widget.lesson ?? 0;
-  late bool custom = widget.customEntry || (widget.edit != null && !kMarkPresets.contains(widget.edit!.label));
-  late String preset = (widget.edit != null && !custom) ? widget.edit!.label : kMarkPresets.first;
-  late final TextEditingController _c = TextEditingController(text: custom ? widget.edit?.label ?? '' : '');
+  late bool custom =
+      widget.customEntry ||
+      (widget.edit != null && !kMarkPresets.contains(widget.edit!.label));
+  late String preset = (widget.edit != null && !custom)
+      ? widget.edit!.label
+      : kMarkPresets.first;
+  late final TextEditingController _c = TextEditingController(
+    text: custom ? widget.edit?.label ?? '' : '',
+  );
 
   @override
   void dispose() {
@@ -117,19 +149,32 @@ class _MarkSheetState extends State<_MarkSheet> {
     final messenger = ScaffoldMessenger.of(context);
     final edit = widget.edit;
     final beforeNew = store.snapshotMarks(date);
-    final beforeOld = (edit != null && !sameDay(edit.date, date)) ? store.snapshotMarks(edit.date) : null;
-    final id=edit?.id??newId();
-    final key='mark/$id';
-    final oldRule=store.personal[key];
-    store.saveMark(DayMark(id:id,date:date,lesson:_isShortDay?0:lesson,label:text));
-    if(_editedReminder) store.setPersonal(key,_rule);
+    final beforeOld = (edit != null && !sameDay(edit.date, date))
+        ? store.snapshotMarks(edit.date)
+        : null;
+    final id = edit?.id ?? newId();
+    final key = 'mark/$id';
+    final oldRule = store.personal[key];
+    store.saveMark(
+      DayMark(
+        id: id,
+        date: date,
+        lesson: _isShortDay ? 0 : lesson,
+        label: text,
+      ),
+    );
+    if (_editedReminder) store.setPersonal(key, _rule);
     Haptics.medium();
     Navigator.of(context).pop();
-    showUndo(messenger, edit == null ? 'Пометка добавлена · $text' : 'Пометка изменена', () {
-      if(_editedReminder) store.setPersonal(key,oldRule);
-      store.restoreMarks(date, beforeNew);
-      if (beforeOld != null) store.restoreMarks(edit!.date, beforeOld);
-    });
+    showUndo(
+      messenger,
+      edit == null ? 'Пометка добавлена · $text' : 'Пометка изменена',
+      () {
+        if (_editedReminder) store.setPersonal(key, oldRule);
+        store.restoreMarks(date, beforeNew);
+        if (beforeOld != null) store.restoreMarks(edit!.date, beforeOld);
+      },
+    );
   }
 
   void _delete() {
@@ -140,7 +185,11 @@ class _MarkSheetState extends State<_MarkSheet> {
     store.deleteMark(m.id);
     Haptics.medium();
     Navigator.of(context).pop();
-    showUndo(messenger, 'Пометка удалена', () => store.restoreMarks(m.date, before));
+    showUndo(
+      messenger,
+      'Пометка удалена',
+      () => store.restoreMarks(m.date, before),
+    );
   }
 
   @override
@@ -161,12 +210,17 @@ class _MarkSheetState extends State<_MarkSheet> {
 
     return SheetScaffold(
       title: editing ? 'Изменить пометку' : 'Новая пометка',
-      subtitle: widget.customEntry ? '${widget.lesson}-я пара · ${dayCaption(date)}' : dayCaption(date),
+      subtitle: widget.customEntry
+          ? '${widget.lesson}-я пара · ${dayCaption(date)}'
+          : dayCaption(date),
       leading: IconBox(icon: Icons.bookmark_rounded, size: 52),
       trailing: editing
           ? IconButton(
               tooltip: 'Удалить пометку',
-              icon: Icon(Icons.delete_outline_rounded, color: iconTone(context.cs).fg),
+              icon: Icon(
+                Icons.delete_outline_rounded,
+                color: iconTone(context.cs).fg,
+              ),
               onPressed: _delete,
             )
           : null,
@@ -192,7 +246,9 @@ class _MarkSheetState extends State<_MarkSheet> {
               for (final p in kMarkPresets)
                 ChoiceTag(
                   label: p,
-                  icon: p == kShortDayMark ? Icons.timelapse_rounded : Icons.bookmark_outline_rounded,
+                  icon: p == kShortDayMark
+                      ? Icons.timelapse_rounded
+                      : Icons.bookmark_outline_rounded,
                   selected: !custom && preset == p,
                   onTap: () => setState(() {
                     custom = false;
@@ -217,7 +273,10 @@ class _MarkSheetState extends State<_MarkSheet> {
                   padding: const JournalInsets.only(top: 12),
                   child: TextField(
                     controller: _c,
-                    autofocus: widget.customEntry || widget.edit == null || !kMarkPresets.contains(widget.edit!.label),
+                    autofocus:
+                        widget.customEntry ||
+                        widget.edit == null ||
+                        !kMarkPresets.contains(widget.edit!.label),
                     textCapitalization: TextCapitalization.sentences,
                     textInputAction: TextInputAction.done,
                     inputFormatters: [LengthLimitingTextInputFormatter(24)],
@@ -260,9 +319,16 @@ class _MarkSheetState extends State<_MarkSheet> {
           ),
         ],
         ReminderField(
-          day: date, mark: true, lesson: _isShortDay ? 0 : lesson,
-          rule:_editedReminder?_rule:StoreScope.of(context).personal['mark/${widget.edit?.id}'],
-          onChanged:(v)=>setState((){_editedReminder=true;_rule=v;}),
+          day: date,
+          mark: true,
+          lesson: _isShortDay ? 0 : lesson,
+          rule: _editedReminder
+              ? _rule
+              : StoreScope.of(context).personal['mark/${widget.edit?.id}'],
+          onChanged: (v) => setState(() {
+            _editedReminder = true;
+            _rule = v;
+          }),
         ),
         Smooth(
           child: (lessonName != null || replaces || shortHint)
@@ -271,11 +337,16 @@ class _MarkSheetState extends State<_MarkSheet> {
                   padding: const JournalInsets.fromLTRB(4, 10, 4, 0),
                   child: Text(
                     [
-                      if (shortHint) 'Звонки этого дня станут сокращёнными: пары по часу.',
-                      if (lessonName != null && !shortHint) '$lesson-я пара: $lessonName',
-                      if (replaces) 'Прежняя пометка «${existing.label}» заменится.',
+                      if (shortHint)
+                        'Звонки этого дня станут сокращёнными: пары по часу.',
+                      if (lessonName != null && !shortHint)
+                        '$lesson-я пара: $lessonName',
+                      if (replaces)
+                        'Прежняя пометка «${existing.label}» заменится.',
                     ].join('\n'),
-                    style: context.tt.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                    style: context.tt.bodyMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 )
               : const SizedBox.shrink(key: ValueKey('hint-none')),
@@ -289,7 +360,12 @@ class _MarkSheetState extends State<_MarkSheet> {
 /// Пометки дня: на весь день и на пары, которых нет в расписании (или расписания нет совсем).
 /// Пометки на пары из расписания видны плашкой на самой карточке пары.
 class MarksSection extends StatelessWidget {
-  const MarksSection({super.key, required this.date, required this.store, required this.slots});
+  const MarksSection({
+    super.key,
+    required this.date,
+    required this.store,
+    required this.slots,
+  });
   final DateTime date;
   final AppStore store;
   final List<LessonSlot> slots;
@@ -311,7 +387,12 @@ class MarksSection extends StatelessWidget {
                 header: const SectionHeader('Пометки дня', top: 0),
                 children: [
                   for (var i = 0; i < list.length; i++)
-                    _MarkTile(mark: list[i], store: store, index: i, count: list.length),
+                    _MarkTile(
+                      mark: list[i],
+                      store: store,
+                      index: i,
+                      count: list.length,
+                    ),
                 ],
               ),
             ),
@@ -320,7 +401,12 @@ class MarksSection extends StatelessWidget {
 }
 
 class _MarkTile extends StatelessWidget {
-  const _MarkTile({required this.mark, required this.store, required this.index, required this.count});
+  const _MarkTile({
+    required this.mark,
+    required this.store,
+    required this.index,
+    required this.count,
+  });
   final DayMark mark;
   final AppStore store;
   final int index;
@@ -341,12 +427,23 @@ class _MarkTile extends StatelessWidget {
         final before = store.snapshotMarks(m.date);
         store.deleteMark(m.id);
         Haptics.medium();
-        showUndo(messenger, 'Пометка удалена', () => store.restoreMarks(m.date, before));
+        showUndo(
+          messenger,
+          'Пометка удалена',
+          () => store.restoreMarks(m.date, before),
+        );
       },
       onTap: () => showMarkSheet(context, m.date, edit: m),
-      child: JournalRow(leading: IconBox(icon: markIcon(m.label)), title: m.label,
+      child: JournalRow(
+        leading: IconBox(icon: markIcon(m.label)),
+        title: m.label,
         subtitle: m.wholeDay ? 'Весь день' : '${m.lesson}-я пара',
-        trailing: Icon(Icons.edit_outlined, size: 20, color: cs.onSurfaceVariant)),
+        trailing: Icon(
+          Icons.edit_outlined,
+          size: 20,
+          color: cs.onSurfaceVariant,
+        ),
+      ),
     );
   }
 }

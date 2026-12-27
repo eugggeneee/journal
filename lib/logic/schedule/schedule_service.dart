@@ -226,7 +226,10 @@ class ScheduleService {
         message: 'Не удалось прочитать расписание',
       );
     if (page.rows.any((row) => row.lesson < 1 || row.lesson > 7)) {
-      return const FetchResult(FetchStatus.error, message: 'Недопустимый номер пары');
+      return const FetchResult(
+        FetchStatus.error,
+        message: 'Недопустимый номер пары',
+      );
     }
     if (!pageMatchesDate(page, date))
       return const FetchResult(FetchStatus.notPublished, dateVerified: false);
@@ -263,14 +266,19 @@ class ScheduleService {
       final FetchResult r;
       final date = addDays(t, o);
       try {
-        r = await download(date).timeout(left < const Duration(seconds: 4) ? left : const Duration(seconds: 4));
+        r = await download(date).timeout(
+          left < const Duration(seconds: 4) ? left : const Duration(seconds: 4),
+        );
       } catch (_) {
         offline = true;
         continue;
       }
       if (r.status == FetchStatus.offline) offline = true;
-      if (r.status == FetchStatus.ok && r.dateVerified && r.page != null &&
-          pageMatchesDate(r.page!, date) && r.page!.rows.isNotEmpty) {
+      if (r.status == FetchStatus.ok &&
+          r.dateVerified &&
+          r.page != null &&
+          pageMatchesDate(r.page!, date) &&
+          r.page!.rows.isNotEmpty) {
         final set = {for (final row in r.page!.rows) row.group};
         final list = set.toList()
           ..sort((a, b) {
@@ -339,9 +347,11 @@ class ScheduleRepo {
   final ScheduleService service;
   final DateTime Function() clock;
   Future<DayState> Function(DateTime)? manualCheck;
+
   /// Ephemeral views must distinguish a failed or in-flight request from an
   /// empty timetable. This callback neither persists nor triggers I/O.
-  void Function(String group, int epoch, DateTime day, DayState? result)? onObservedDay;
+  void Function(String group, int epoch, DateTime day, DayState? result)?
+  onObservedDay;
   final Map<String, Future<DayState>> _inflight = {};
 
   static const _freshFor = Duration(minutes: 20);
@@ -367,21 +377,25 @@ class ScheduleRepo {
 
     // A cached result cannot absorb a simultaneous force refresh.
     final now = clock();
-    if (!force && cached != null && !cached.fetchedAt.isAfter(now) &&
-        (day.isBefore(studyDay(now)) || now.difference(cached.fetchedAt) < _freshFor)) {
+    if (!force &&
+        cached != null &&
+        !cached.fetchedAt.isAfter(now) &&
+        (day.isBefore(studyDay(now)) ||
+            now.difference(cached.fetchedAt) < _freshFor)) {
       final result = DayState(DayStatus.ok, schedule: cached, fromCache: true);
-      onObservedDay?.call(group,epoch,day,result);
+      onObservedDay?.call(group, epoch, day, result);
       return Future.value(result);
     }
     return _inflight.putIfAbsent(key, () async {
       try {
-        onObservedDay?.call(group,epoch,day,null);
-        final result = manualCheck != null && (force || store.checkSchedule) ?
-            await manualCheck!(day) : await _load(day,group,force,cached,background);
-        onObservedDay?.call(group,epoch,day,result);
+        onObservedDay?.call(group, epoch, day, null);
+        final result = manualCheck != null && (force || store.checkSchedule)
+            ? await manualCheck!(day)
+            : await _load(day, group, force, cached, background);
+        onObservedDay?.call(group, epoch, day, result);
         return result;
       } catch (_) {
-        onObservedDay?.call(group,epoch,day,const DayState(DayStatus.error));
+        onObservedDay?.call(group, epoch, day, const DayState(DayStatus.error));
         rethrow;
       } finally {
         _inflight.remove(key);
@@ -502,8 +516,12 @@ class ScheduleRepo {
       case FetchStatus.ok:
         final slots = res.slots;
         if (slots == null || slots.any((s) => s.number < 1 || s.number > 7)) {
-          return DayState(cached == null ? DayStatus.error : DayStatus.ok,
-            schedule: cached, fromCache: cached != null, note: 'Проверьте номера пар в расписании');
+          return DayState(
+            cached == null ? DayStatus.error : DayStatus.ok,
+            schedule: cached,
+            fromCache: cached != null,
+            note: 'Проверьте номера пар в расписании',
+          );
         }
         final loaded = DaySchedule(
           date: date,

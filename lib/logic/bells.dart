@@ -2,9 +2,12 @@ import '../core/dates.dart';
 import '../data/models.dart';
 
 /// Какое расписание звонков действует в день [date].
-String bellKeyFor(DateTime date) => date.weekday == DateTime.saturday ? kBellSat : kBellWeek;
+String bellKeyFor(DateTime date) =>
+    date.weekday == DateTime.saturday ? kBellSat : kBellWeek;
 
-String bellTitle(String key) => key == kBellSat ? 'Суббота' : (key == kBellShort ? 'Сокращённый день' : 'Будни');
+String bellTitle(String key) => key == kBellSat
+    ? 'Суббота'
+    : (key == kBellShort ? 'Сокращённый день' : 'Будни');
 
 /// Параметры быстрого заполнения звонков.
 class BellPlan {
@@ -44,7 +47,9 @@ BellProfile generateBells(BellPlan p) {
     slots[n] = BellSlot(start: t, end: end, breakStart: bs, breakEnd: be);
     t = end + (n == p.lunchAfter ? p.lunchMinutes : p.breakMinutes);
   }
-  final lunch = (p.lunchAfter >= 1 && p.lunchAfter < slots.length) ? p.lunchAfter : 0;
+  final lunch = (p.lunchAfter >= 1 && p.lunchAfter < slots.length)
+      ? p.lunchAfter
+      : 0;
   return BellProfile(slots: slots, lunchAfter: lunch);
 }
 
@@ -59,7 +64,8 @@ String? gapLabel(BellProfile p, int n) {
 String innerBreakWord(BellSlot s) => s.lunchInside ? 'обед' : 'перерыв';
 
 /// «45 + 45 мин» или «90 мин» — из чего состоит пара.
-String halvesText(BellSlot s) => s.hasBreak ? '${s.firstHalf} + ${s.secondHalf} мин' : minText(s.minutes);
+String halvesText(BellSlot s) =>
+    s.hasBreak ? '${s.firstHalf} + ${s.secondHalf} мин' : minText(s.minutes);
 
 /// «08:30 – 10:00».
 String slotRange(BellSlot s) => '${fmtMin(s.start)} – ${fmtMin(s.end)}';
@@ -67,10 +73,15 @@ String slotRange(BellSlot s) => '${fmtMin(s.start)} – ${fmtMin(s.end)}';
 /// «09:05–09:15» — короткая запись промежутка времени (минуты от полуночи).
 String shortRange(int from, int to) => '${fmtMin(from)}–${fmtMin(to)}';
 
-
 /// Готовое расписание звонков колледжа. [key] — для какого вида дней оно подходит (будни или суббота).
 class BellPreset {
-  const BellPreset({required this.id, required this.key, required this.title, required this.subtitle, required this.profile});
+  const BellPreset({
+    required this.id,
+    required this.key,
+    required this.title,
+    required this.subtitle,
+    required this.profile,
+  });
   final String id;
   final String key;
   final String title;
@@ -81,8 +92,21 @@ class BellPreset {
 int _m(int h, int m) => h * 60 + m;
 
 /// Пара из двух уроков и перерыва между ними: (h1:m1–h2:m2), перерыв, (h3:m3–h4:m4).
-BellSlot _pair(int h1, int m1, int h2, int m2, int h3, int m3, int h4, int m4) =>
-    BellSlot(start: _m(h1, m1), end: _m(h4, m4), breakStart: _m(h2, m2), breakEnd: _m(h3, m3));
+BellSlot _pair(
+  int h1,
+  int m1,
+  int h2,
+  int m2,
+  int h3,
+  int m3,
+  int h4,
+  int m4,
+) => BellSlot(
+  start: _m(h1, m1),
+  end: _m(h4, m4),
+  breakStart: _m(h2, m2),
+  breakEnd: _m(h3, m3),
+);
 
 /// Расписания звонков МГТЭК: два варианта для пн–пт, один для субботы и сокращённый день.
 /// Названия говорят о главном отличии: когда обед.
@@ -171,7 +195,13 @@ enum DayPhase {
 
 /// Состояние дня: фаза, нужная пара, сколько минут осталось и какая доля уже прошла (0…1).
 class DayClock {
-  const DayClock(this.phase, {this.pair, this.next, this.left = 0, this.progress = 0});
+  const DayClock(
+    this.phase, {
+    this.pair,
+    this.next,
+    this.left = 0,
+    this.progress = 0,
+  });
   final DayPhase phase;
 
   /// Текущая пара (для перерыва между парами — пара, после которой он идёт).
@@ -187,25 +217,49 @@ class DayClock {
 
 /// Состояние дня в минуту [minute]; [lessons] — номера пар, которые есть в расписании этого дня.
 DayClock dayClock(BellProfile profile, List<int> lessons, int minute) {
-  final nums = [for (final n in lessons) if (profile[n] != null) n]..sort();
+  final nums = [
+    for (final n in lessons)
+      if (profile[n] != null) n,
+  ]..sort();
   if (nums.isEmpty) return const DayClock(DayPhase.none);
   final first = profile[nums.first]!;
   final last = profile[nums.last]!;
-  if (minute < first.start) return DayClock(DayPhase.before, next: nums.first, left: first.start - minute);
+  if (minute < first.start)
+    return DayClock(
+      DayPhase.before,
+      next: nums.first,
+      left: first.start - minute,
+    );
   if (minute >= last.end) return DayClock(DayPhase.after, pair: nums.last);
   for (var i = 0; i < nums.length; i++) {
     final n = nums[i];
     final s = profile[n]!;
     if (minute >= s.start && minute < s.end) {
       if (s.hasBreak && minute >= s.breakStart! && minute < s.breakEnd!) {
-        return DayClock(DayPhase.innerBreak, pair: n, left: s.breakEnd! - minute, progress: (minute - s.breakStart!) / s.breakMinutes);
+        return DayClock(
+          DayPhase.innerBreak,
+          pair: n,
+          left: s.breakEnd! - minute,
+          progress: (minute - s.breakStart!) / s.breakMinutes,
+        );
       }
-      return DayClock(DayPhase.lesson, pair: n, left: s.end - minute, progress: (minute - s.start) / s.minutes);
+      return DayClock(
+        DayPhase.lesson,
+        pair: n,
+        left: s.end - minute,
+        progress: (minute - s.start) / s.minutes,
+      );
     }
     if (i + 1 < nums.length) {
       final next = profile[nums[i + 1]]!;
       if (minute >= s.end && minute < next.start) {
-        return DayClock(DayPhase.gap, pair: n, next: nums[i + 1], left: next.start - minute, progress: (minute - s.end) / (next.start - s.end));
+        return DayClock(
+          DayPhase.gap,
+          pair: n,
+          next: nums[i + 1],
+          left: next.start - minute,
+          progress: (minute - s.end) / (next.start - s.end),
+        );
       }
     }
   }

@@ -141,12 +141,16 @@ class ReleaseUpdates extends ChangeNotifier {
     bool recent(DateTime then, Duration interval) =>
         !then.isAfter(now) && now.difference(then) < interval;
     if (recent(checked, const Duration(hours: 12)) ||
-        recent(DateTime.fromMillisecondsSinceEpoch(_prefs.getInt(_attempt) ?? 0),
-            const Duration(minutes: 5)))
+        recent(
+          DateTime.fromMillisecondsSinceEpoch(_prefs.getInt(_attempt) ?? 0),
+          const Duration(minutes: 5),
+        ))
       return;
     final validator = _prefs.getString(_etag);
-    final conditional = _prefs.getString(_latest) != null &&
-        validator != null && validator.length <= 512 &&
+    final conditional =
+        _prefs.getString(_latest) != null &&
+        validator != null &&
+        validator.length <= 512 &&
         RegExp(r'^(W/)?"[!#-~]*"$').hasMatch(validator);
     String? received;
     final client = _client ?? http.Client();

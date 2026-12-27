@@ -100,9 +100,14 @@ void main() {
     calls.clear();
     store.setThemeMode(2);
     await t.pump();
-    store.saveGrade(Grade(id: '1', subject: 'Алгебра', value: 9, date: today()));
+    store.saveGrade(
+      Grade(id: '1', subject: 'Алгебра', value: 9, date: today()),
+    );
     await t.pump();
-    expect(calls.where((c) => c.method == 'pendingNotificationRequests'), isEmpty);
+    expect(
+      calls.where((c) => c.method == 'pendingNotificationRequests'),
+      isEmpty,
+    );
     granted = false;
     sync.refresh();
     await t.pump();

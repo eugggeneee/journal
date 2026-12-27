@@ -7,7 +7,8 @@ class FabScope extends InheritedWidget {
 
   final bool hasFab;
 
-  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<FabScope>()?.hasFab ?? false;
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FabScope>()?.hasFab ?? false;
 
   @override
   bool updateShouldNotify(FabScope oldWidget) => hasFab != oldWidget.hasFab;

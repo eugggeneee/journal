@@ -2,27 +2,55 @@
 library;
 
 const _weekdays = [
-  'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье',
+  'Понедельник',
+  'Вторник',
+  'Среда',
+  'Четверг',
+  'Пятница',
+  'Суббота',
+  'Воскресенье',
 ];
 const _weekdaysShort = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const _monthsGen = [
-  'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
-  'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
+  'января',
+  'февраля',
+  'марта',
+  'апреля',
+  'мая',
+  'июня',
+  'июля',
+  'августа',
+  'сентября',
+  'октября',
+  'ноября',
+  'декабря',
 ];
 const _monthsNom = [
-  'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
-  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
 ];
 
 String two(int n) => n.toString().padLeft(2, '0');
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 const _galleryClock = String.fromEnvironment('JOURNAL_CLOCK');
-DateTime journalNow() => _galleryClock.isEmpty ? DateTime.now() : DateTime.parse(_galleryClock);
+DateTime journalNow() =>
+    _galleryClock.isEmpty ? DateTime.now() : DateTime.parse(_galleryClock);
 DateTime today() => dateOnly(journalNow());
 
 /// Календарная дата расписания. Личные сроки продолжают использовать today().
-DateTime studyDay([DateTime? instant]) => dateOnly(minskClock(instant ?? journalNow()));
+DateTime studyDay([DateTime? instant]) =>
+    dateOnly(minskClock(instant ?? journalNow()));
 Duration untilStudyMidnight(DateTime instant) =>
     minskInstant(studyDay(instant), 1440).difference(instant);
 
@@ -39,7 +67,8 @@ int dayDiff(DateTime a, DateTime b) {
 bool sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 
-String ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-${two(d.day)}';
+String ymd(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-${two(d.day)}';
 
 DateTime? parseYmd(String s) {
   final p = s.split('-');
@@ -47,8 +76,15 @@ DateTime? parseYmd(String s) {
   final y = int.tryParse(p[0]);
   final m = int.tryParse(p[1]);
   final d = int.tryParse(p[2]);
-  if (y == null || m == null || d == null ||
-      y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) {
+  if (y == null ||
+      m == null ||
+      d == null ||
+      y < 1 ||
+      y > 9999 ||
+      m < 1 ||
+      m > 12 ||
+      d < 1 ||
+      d > 31) {
     return null;
   }
   // DateTime нормализует 29 февраля невисокосного года и 31 апреля.
@@ -65,7 +101,8 @@ String weekdayShort(DateTime d) => _weekdaysShort[d.weekday - 1];
 /// Суббота и воскресенье.
 bool isWeekend(DateTime d) => d.weekday >= DateTime.saturday;
 
-String longDate(DateTime d) => '${_weekdays[d.weekday - 1]}, ${d.day} ${_monthsGen[d.month - 1]}';
+String longDate(DateTime d) =>
+    '${_weekdays[d.weekday - 1]}, ${d.day} ${_monthsGen[d.month - 1]}';
 String shortDate(DateTime d) => '${d.day} ${_monthsGen[d.month - 1]}';
 String fullDate(DateTime d) => '${d.day} ${_monthsGen[d.month - 1]} ${d.year}';
 String monthYear(DateTime d) => '${_monthsNom[d.month - 1]} ${d.year}';
@@ -87,14 +124,16 @@ String spanText(int m) {
 }
 
 /// Ключ месяца: «2026-11».
-String monthKey(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${two(d.month)}';
+String monthKey(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${two(d.month)}';
 
 /// Последний день месяца.
 DateTime monthEnd(DateTime d) => DateTime(d.year, d.month + 1, 0);
 
 /// Склонение: plural(2, 'час', 'часа', 'часов') → 'часа'.
 String plural(num n, String one, String few, String many) {
-  if (!n.isFinite) throw ArgumentError.value(n, 'n', 'Число должно быть конечным');
+  if (!n.isFinite)
+    throw ArgumentError.value(n, 'n', 'Число должно быть конечным');
   // A true fraction takes the genitive singular: 0,5 пары, 2,1 часа.
   // Never apply last-digit rules to the visible fractional digits.
   if (n is double && n != n.truncateToDouble()) return few;
@@ -128,9 +167,11 @@ String fmtAvg(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
 
 String gradesText(int n) => '$n ${plural(n, 'отметка', 'отметки', 'отметок')}';
 String tasksText(int n) => '$n ${plural(n, 'задание', 'задания', 'заданий')}';
-String subjectsText(int n) => '$n ${plural(n, 'предмет', 'предмета', 'предметов')}';
+String subjectsText(int n) =>
+    '$n ${plural(n, 'предмет', 'предмета', 'предметов')}';
 String daysText(int n) => '$n ${plural(n, 'день', 'дня', 'дней')}';
-String absencesText(int n) => '$n ${plural(n, 'пропуск', 'пропуска', 'пропусков')}';
+String absencesText(int n) =>
+    '$n ${plural(n, 'пропуск', 'пропуска', 'пропусков')}';
 
 /// «Сегодня» / «Завтра» / «Вчера» / день недели.
 String relativeDay(DateTime d) {

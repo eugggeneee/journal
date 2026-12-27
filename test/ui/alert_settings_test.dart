@@ -160,7 +160,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(checks.queried.map(ymd), ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-21']);
+    expect(checks.queried.map(ymd), [
+      '2026-12-17',
+      '2026-12-18',
+      '2026-12-19',
+      '2026-12-21',
+    ]);
     expect(find.text('Ещё не проверяли'), findsNWidgets(4));
     final reads = checks.reads;
     sync.open('tasks');
@@ -190,36 +195,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('В субботу проверяются суббота и понедельник; сбой чтения и повтор видны', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(412, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    SharedPreferences.setMockInitialValues({});
-    final store = await AppStore.load();
-    store.settings.group = '0000';
-    store.settings.onboarded = true;
-    final checks = _CheckStub(store, () => DateTime.utc(2026, 12, 19, 8));
-    checks.failRead = true;
-    final sync = _SyncStub(store, checks);
-    addTearDown(store.dispose);
-    addTearDown(sync.dispose);
-    await tester.pumpWidget(
-      StoreScope(
-        store: store,
-        repo: ScheduleRepo(store),
-        alerts: sync,
-        child: const MaterialApp(home: AlertSettingsPage()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Не удалось прочитать статус'), findsOneWidget);
-    expect(checks.queried.map(ymd), ['2026-12-19', '2026-12-21']);
-    await tester.tap(find.text('Проверить расписание'));
-    await tester.pumpAndSettle();
-    expect(checks.manualRuns, 1);
-    expect(find.text('Ещё не проверяли'), findsNWidgets(2));
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'В субботу проверяются суббота и понедельник; сбой чтения и повтор видны',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final store = await AppStore.load();
+      store.settings.group = '0000';
+      store.settings.onboarded = true;
+      final checks = _CheckStub(store, () => DateTime.utc(2026, 12, 19, 8));
+      checks.failRead = true;
+      final sync = _SyncStub(store, checks);
+      addTearDown(store.dispose);
+      addTearDown(sync.dispose);
+      await tester.pumpWidget(
+        StoreScope(
+          store: store,
+          repo: ScheduleRepo(store),
+          alerts: sync,
+          child: const MaterialApp(home: AlertSettingsPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Не удалось прочитать статус'), findsOneWidget);
+      expect(checks.queried.map(ymd), ['2026-12-19', '2026-12-21']);
+      await tester.tap(find.text('Проверить расписание'));
+      await tester.pumpAndSettle();
+      expect(checks.manualRuns, 1);
+      expect(find.text('Ещё не проверяли'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

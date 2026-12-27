@@ -191,8 +191,11 @@ class NotificationSync extends ChangeNotifier {
     if (_clean && !store.hasAlerts) return;
     // Только изменения данных. Возврат из фона, таймер, запрос разрешений
     // и повтор после сбоя всегда проходят полную сверку с системой.
-    if (!_running && !_dirty && status == AlertStatus.ready &&
-        store.hasAlerts && _confirmedPlan != null &&
+    if (!_running &&
+        !_dirty &&
+        status == AlertStatus.ready &&
+        store.hasAlerts &&
+        _confirmedPlan != null &&
         listEquals(_confirmedPlan, _plan(_clock()))) {
       return;
     }

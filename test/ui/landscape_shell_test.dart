@@ -191,42 +191,46 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('крупный шрифт: компактное добавление не перекрывает пол-экрана', (
-    tester,
-  ) async {
-    await _mount(
-      tester,
-      platform: TargetPlatform.android,
-      dark: true,
-      scale: 2,
-      padding: const FakeViewPadding(),
-    );
-    tester.view.physicalSize = const Size(320, 568);
-    await tester.pumpAndSettle();
-    for (final (tab, id, label, action) in [
-      (2, 'fab-grade', 'Отметка', 'Добавить отметку'),
-      (3, 'fab-absence', 'Пропуск', 'Добавить пропуск'),
-    ]) {
-      await tester.tap(find.byType(NavigationDestination).at(tab));
+  testWidgets(
+    'крупный шрифт: компактное добавление не перекрывает пол-экрана',
+    (tester) async {
+      await _mount(
+        tester,
+        platform: TargetPlatform.android,
+        dark: true,
+        scale: 2,
+        padding: const FakeViewPadding(),
+      );
+      tester.view.physicalSize = const Size(320, 568);
       await tester.pumpAndSettle();
-      final fab = _key(id);
-      expect(tester.getSize(fab), const Size(56, 56));
-      expect(find.byTooltip(action), findsOneWidget);
-      expect(fab.hitTestable(), findsOneWidget);
-      await tester.tap(fab);
-      await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsOneWidget);
-      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-      await tester.pumpAndSettle();
-      tester.platformDispatcher.textScaleFactorTestValue = 1;
-      await tester.pumpAndSettle();
-      expect(find.descendant(of: fab, matching: find.text(label)), findsOneWidget);
-      expect(tester.getSize(fab).width, greaterThan(56));
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      await tester.pumpAndSettle();
-    }
-    expect(tester.takeException(), isNull);
-  });
+      for (final (tab, id, label, action) in [
+        (2, 'fab-grade', 'Отметка', 'Добавить отметку'),
+        (3, 'fab-absence', 'Пропуск', 'Добавить пропуск'),
+      ]) {
+        await tester.tap(find.byType(NavigationDestination).at(tab));
+        await tester.pumpAndSettle();
+        final fab = _key(id);
+        expect(tester.getSize(fab), const Size(56, 56));
+        expect(find.byTooltip(action), findsOneWidget);
+        expect(fab.hitTestable(), findsOneWidget);
+        await tester.tap(fab);
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsOneWidget);
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await tester.pumpAndSettle();
+        tester.platformDispatcher.textScaleFactorTestValue = 1;
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: fab, matching: find.text(label)),
+          findsOneWidget,
+        );
+        expect(tester.getSize(fab).width, greaterThan(56));
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final (platform, dark) in [
     (TargetPlatform.iOS, false),
@@ -252,8 +256,7 @@ void main() {
         tester.view.padding = const FakeViewPadding(top: 24, bottom: 20);
         tester.view.viewPadding = tester.view.padding;
         await tester.pumpAndSettle();
-        final landscape =
-            size.width > size.height;
+        final landscape = size.width > size.height;
         Finder destination(int index) => landscape
             ? _key('compact-phone-rail-$index')
             : find.byType(NavigationDestination).at(index);
@@ -261,18 +264,32 @@ void main() {
         if (landscape) {
           expect(find.byType(NavigationBar), findsNothing);
           expect(tester.getSize(_key('compact-phone-rail')).width, 168);
-          expect(find.descendant(of: _key('compact-phone-rail'), matching: find.text('Расписание')), findsOneWidget);
+          expect(
+            find.descendant(
+              of: _key('compact-phone-rail'),
+              matching: find.text('Расписание'),
+            ),
+            findsOneWidget,
+          );
           final iconStarts = <double>{};
           final labelStarts = <double>{};
           for (var index = 0; index < 4; index++) {
             final row = destination(index);
             expect(row.hitTestable(), findsOneWidget);
-            iconStarts.add(tester.getTopLeft(find.descendant(
-              of: row, matching: find.byType(Icon),
-            )).dx);
-            labelStarts.add(tester.getTopLeft(find.descendant(
-              of: row, matching: find.byType(Text),
-            )).dx);
+            iconStarts.add(
+              tester
+                  .getTopLeft(
+                    find.descendant(of: row, matching: find.byType(Icon)),
+                  )
+                  .dx,
+            );
+            labelStarts.add(
+              tester
+                  .getTopLeft(
+                    find.descendant(of: row, matching: find.byType(Text)),
+                  )
+                  .dx,
+            );
           }
           expect(iconStarts, hasLength(1));
           expect(labelStarts, hasLength(1));
@@ -283,7 +300,10 @@ void main() {
           expect(primary.right + 1, closeTo(secondary.left, .01));
           expect(primary.top, secondary.top);
           expect(primary.left, greaterThanOrEqualTo(168));
-          expect(secondary.right - primary.left, closeTo(size.width - 168, .01));
+          expect(
+            secondary.right - primary.left,
+            closeTo(size.width - 168, .01),
+          );
         } else {
           expect(find.byType(NavigationDestination), findsNWidgets(4));
           expect(_key('compact-phone-rail'), findsNothing);
@@ -307,9 +327,15 @@ void main() {
         expect(modal(), findsNothing, reason: 'no preopened lesson at $size');
         final actions = find.byTooltip('Действия пары').hitTestable();
         if (actions.evaluate().isEmpty) {
-          final row = find.byWidgetPredicate((w) =>
-            w is InkWell && w.key is ValueKey<String> &&
-            (w.key! as ValueKey<String>).value.startsWith('pult-row-')).hitTestable().first;
+          final row = find
+              .byWidgetPredicate(
+                (w) =>
+                    w is InkWell &&
+                    w.key is ValueKey<String> &&
+                    (w.key! as ValueKey<String>).value.startsWith('pult-row-'),
+              )
+              .hitTestable()
+              .first;
           await tester.tap(row);
           await tester.pumpAndSettle();
         }

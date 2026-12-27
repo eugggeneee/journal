@@ -18,7 +18,9 @@ void main() {
     final store = await AppStore.load();
     final day = DateTime(2026, 11, 6); // пятница
     expect(store.bellKeyOn(day), kBellWeek);
-    store.saveMark(DayMark(id: 'm1', date: day, lesson: 0, label: kShortDayMark));
+    store.saveMark(
+      DayMark(id: 'm1', date: day, lesson: 0, label: kShortDayMark),
+    );
     expect(store.bellKeyOn(day), kBellShort);
     expect(store.bellProfileFor(day).slots.length, 6);
     expect(store.bellFor(day, 4)!.start, 11 * 60 + 50);
@@ -37,7 +39,12 @@ void main() {
   });
 
   test('две половины пары по 45 минут и перерыв между ними', () {
-    const s = BellSlot(start: 8 * 60 + 30, end: 10 * 60 + 5, breakStart: 9 * 60 + 15, breakEnd: 9 * 60 + 20);
+    const s = BellSlot(
+      start: 8 * 60 + 30,
+      end: 10 * 60 + 5,
+      breakStart: 9 * 60 + 15,
+      breakEnd: 9 * 60 + 20,
+    );
     expect(s.valid, isTrue);
     expect(s.firstHalf, 45);
     expect(s.secondHalf, 45);
@@ -47,7 +54,15 @@ void main() {
   });
 
   test('автозаполнение: пары подряд, обед после выбранной', () {
-    final p = generateBells(const BellPlan(firstStart: 8 * 60 + 30, pairMinutes: 90, breakMinutes: 10, lunchAfter: 2, lunchMinutes: 40));
+    final p = generateBells(
+      const BellPlan(
+        firstStart: 8 * 60 + 30,
+        pairMinutes: 90,
+        breakMinutes: 10,
+        lunchAfter: 2,
+        lunchMinutes: 40,
+      ),
+    );
     expect(p.slots.length, 7);
     expect(p[1]!.start, 8 * 60 + 30);
     expect(p[1]!.end, 10 * 60);
@@ -62,7 +77,9 @@ void main() {
   });
 
   test('перерыв внутри пары ставится посередине и проходит проверку', () {
-    final p = generateBells(const BellPlan(pairMinutes: 90, innerBreak: 10, count: 1));
+    final p = generateBells(
+      const BellPlan(pairMinutes: 90, innerBreak: 10, count: 1),
+    );
     final s = p[1]!;
     expect(s.hasBreak, isTrue);
     expect(s.breakMinutes, 10);
@@ -153,7 +170,9 @@ void main() {
   });
 
   test('проверка: наложение пар и перерыв вне пары', () {
-    final overlap = const BellProfile().withSlot(1, const BellSlot(start: 500, end: 600)).withSlot(2, const BellSlot(start: 590, end: 680));
+    final overlap = const BellProfile()
+        .withSlot(1, const BellSlot(start: 500, end: 600))
+        .withSlot(2, const BellSlot(start: 590, end: 680));
     expect(overlap.problem, contains('2-я пара'));
     const bad = BellSlot(start: 500, end: 590, breakStart: 480, breakEnd: 520);
     expect(bad.valid, isFalse);
@@ -175,7 +194,16 @@ void main() {
     expect(back.lunchAfter, 3);
     expect(back[2], p[2]);
     expect(BellProfile.fromJson('мусор').isEmpty, isTrue);
-    expect(BellProfile.fromJson({'s': {'9': [1, 2], 'x': 5, '1': [100, 50]}}).isEmpty, isTrue);
+    expect(
+      BellProfile.fromJson({
+        's': {
+          '9': [1, 2],
+          'x': 5,
+          '1': [100, 50],
+        },
+      }).isEmpty,
+      isTrue,
+    );
   });
 
   group('хранилище', () {
@@ -188,8 +216,14 @@ void main() {
     });
 
     test('звонки: будни и суббота не смешиваются', () {
-      store.setBellProfile(kBellWeek, generateBells(const BellPlan(firstStart: 8 * 60 + 30)));
-      store.setBellProfile(kBellSat, generateBells(const BellPlan(firstStart: 9 * 60)));
+      store.setBellProfile(
+        kBellWeek,
+        generateBells(const BellPlan(firstStart: 8 * 60 + 30)),
+      );
+      store.setBellProfile(
+        kBellSat,
+        generateBells(const BellPlan(firstStart: 9 * 60)),
+      );
       expect(store.bellFor(day, 1)!.start, 8 * 60 + 30);
       expect(store.bellFor(DateTime(2026, 11, 7), 1)!.start, 9 * 60);
       expect(store.bellFor(day, 1)!.start, 8 * 60 + 30);
@@ -214,22 +248,29 @@ void main() {
       expect(settings.bell(kBellWeek).isEmpty, isTrue);
     });
 
-    test('пометки: на пару и на весь день, даже без расписания, одна на пару', () {
-      store.saveMark(DayMark(id: 'a', date: day, lesson: 0, label: 'ОКР'));
-      store.saveMark(DayMark(id: 'b', date: day, lesson: 3, label: 'Зачёт'));
-      store.saveMark(DayMark(id: 'c', date: day, lesson: 3, label: 'Практика'));
-      expect(store.marksOn(day).map((m) => m.label), ['ОКР', 'Практика']);
-      expect(store.markFor(day, 3)!.id, 'c');
-      final before = store.snapshotMarks(day);
-      store.deleteMark('a');
-      expect(store.marksOn(day).length, 1);
-      store.restoreMarks(day, before);
-      expect(store.marksOn(day).length, 2);
-    });
+    test(
+      'пометки: на пару и на весь день, даже без расписания, одна на пару',
+      () {
+        store.saveMark(DayMark(id: 'a', date: day, lesson: 0, label: 'ОКР'));
+        store.saveMark(DayMark(id: 'b', date: day, lesson: 3, label: 'Зачёт'));
+        store.saveMark(
+          DayMark(id: 'c', date: day, lesson: 3, label: 'Практика'),
+        );
+        expect(store.marksOn(day).map((m) => m.label), ['ОКР', 'Практика']);
+        expect(store.markFor(day, 3)!.id, 'c');
+        final before = store.snapshotMarks(day);
+        store.deleteMark('a');
+        expect(store.marksOn(day).length, 1);
+        store.restoreMarks(day, before);
+        expect(store.marksOn(day).length, 2);
+      },
+    );
 
     test('пометка «Сокращённый день» — обычная пометка на весь день', () {
       expect(kMarkPresets, contains(kShortDayMark));
-      store.saveMark(DayMark(id: 's', date: day, lesson: 0, label: kShortDayMark));
+      store.saveMark(
+        DayMark(id: 's', date: day, lesson: 0, label: kShortDayMark),
+      );
       final m = store.markFor(day, 0)!;
       expect(m.wholeDay, isTrue);
       expect(m.label, 'Сокращённый день');
@@ -238,8 +279,13 @@ void main() {
     });
 
     test('пометки и звонки переживают резервную копию', () {
-      store.saveMark(DayMark(id: 'a', date: day, lesson: 0, label: 'Консультация'));
-      store.setBellProfile(kBellWeek, generateBells(const BellPlan(lunchAfter: 2)));
+      store.saveMark(
+        DayMark(id: 'a', date: day, lesson: 0, label: 'Консультация'),
+      );
+      store.setBellProfile(
+        kBellWeek,
+        generateBells(const BellPlan(lunchAfter: 2)),
+      );
       final json = store.exportJson();
       store.deleteMark('a');
       store.setBellProfile(kBellWeek, const BellProfile());
@@ -260,7 +306,10 @@ void main() {
 
       store.dismissLimit('m:2026-11', 2);
       expect(store.dismissedLevel('m:2026-11'), 2);
-      store.dismissLimit('m:2026-12', 2); // новый месяц — прежняя запись стирается
+      store.dismissLimit(
+        'm:2026-12',
+        2,
+      ); // новый месяц — прежняя запись стирается
       expect(store.dismissedLevel('m:2026-11'), 0);
       store.dismissLimit('s:2026-1', 1);
       expect(store.dismissedLevel('m:2026-12'), 2);
@@ -271,29 +320,40 @@ void main() {
 }
 
 void dayClockTests() {
-  const profile = BellProfile(slots: {
-    1: BellSlot(start: 8 * 60 + 20, end: 9 * 60 + 55, breakStart: 9 * 60 + 5, breakEnd: 9 * 60 + 10),
-    2: BellSlot(start: 10 * 60 + 5, end: 11 * 60 + 40),
-    4: BellSlot(start: 13 * 60 + 35, end: 15 * 60 + 10),
-  }, lunchAfter: 2);
+  const profile = BellProfile(
+    slots: {
+      1: BellSlot(
+        start: 8 * 60 + 20,
+        end: 9 * 60 + 55,
+        breakStart: 9 * 60 + 5,
+        breakEnd: 9 * 60 + 10,
+      ),
+      2: BellSlot(start: 10 * 60 + 5, end: 11 * 60 + 40),
+      4: BellSlot(start: 13 * 60 + 35, end: 15 * 60 + 10),
+    },
+    lunchAfter: 2,
+  );
   const lessons = [1, 2, 4];
 
-  test('часы дня: до начала, пара, перерыв внутри пары, между парами и после', () {
-    expect(dayClock(profile, lessons, 8 * 60).phase, DayPhase.before);
-    expect(dayClock(profile, lessons, 8 * 60).left, 20);
-    final lesson = dayClock(profile, lessons, 8 * 60 + 50);
-    expect(lesson.phase, DayPhase.lesson);
-    expect(lesson.pair, 1);
-    expect(lesson.left, 65);
-    expect(dayClock(profile, lessons, 9 * 60 + 7).phase, DayPhase.innerBreak);
-    final gap = dayClock(profile, lessons, 10 * 60);
-    expect(gap.phase, DayPhase.gap);
-    expect(gap.next, 2);
-    expect(gap.left, 5);
-    expect(dayClock(profile, lessons, 12 * 60).phase, DayPhase.gap);
-    expect(dayClock(profile, lessons, 15 * 60 + 10).phase, DayPhase.after);
-    expect(dayClock(profile, const [], 600).phase, DayPhase.none);
-  });
+  test(
+    'часы дня: до начала, пара, перерыв внутри пары, между парами и после',
+    () {
+      expect(dayClock(profile, lessons, 8 * 60).phase, DayPhase.before);
+      expect(dayClock(profile, lessons, 8 * 60).left, 20);
+      final lesson = dayClock(profile, lessons, 8 * 60 + 50);
+      expect(lesson.phase, DayPhase.lesson);
+      expect(lesson.pair, 1);
+      expect(lesson.left, 65);
+      expect(dayClock(profile, lessons, 9 * 60 + 7).phase, DayPhase.innerBreak);
+      final gap = dayClock(profile, lessons, 10 * 60);
+      expect(gap.phase, DayPhase.gap);
+      expect(gap.next, 2);
+      expect(gap.left, 5);
+      expect(dayClock(profile, lessons, 12 * 60).phase, DayPhase.gap);
+      expect(dayClock(profile, lessons, 15 * 60 + 10).phase, DayPhase.after);
+      expect(dayClock(profile, const [], 600).phase, DayPhase.none);
+    },
+  );
 
   test('время за пределами суток не попадает в профиль из копии', () {
     expect(BellSlot.tryFromJson([1430, 1600]), isNull);
@@ -308,10 +368,13 @@ void dayClockTests() {
   test('подпись промежутка: перерыв, обед и окно', () {
     expect(gapBetween(profile, 1, 2), 'Перерыв 10 мин');
     expect(gapBetween(profile, 2, 4), 'Окно 1 ч 55 мин');
-    const lunch = BellProfile(slots: {
-      1: BellSlot(start: 480, end: 570),
-      2: BellSlot(start: 610, end: 700),
-    }, lunchAfter: 1);
+    const lunch = BellProfile(
+      slots: {
+        1: BellSlot(start: 480, end: 570),
+        2: BellSlot(start: 610, end: 700),
+      },
+      lunchAfter: 1,
+    );
     expect(gapBetween(lunch, 1, 2), 'Обед 40 мин');
     expect(gapBetween(const BellProfile(), 1, 3), 'Окно');
     expect(gapBetween(const BellProfile(), 1, 2), isNull);

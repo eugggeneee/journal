@@ -34,12 +34,22 @@ int unexcusedHoursBetween(Iterable<Absence> list, DateTime from, DateTime to) {
 /// Часы без уважительной причины в календарном месяце даты [now]: с 1-го по последнее число.
 /// С первого числа нового месяца счётчик начинается с нуля сам.
 int monthUnexcusedHours(Iterable<Absence> list, DateTime now) =>
-    unexcusedHoursBetween(list, DateTime(now.year, now.month, 1), monthEnd(now));
+    unexcusedHoursBetween(
+      list,
+      DateTime(now.year, now.month, 1),
+      monthEnd(now),
+    );
 
 /// Семестр учебного года. Учебный год: с 1 сентября по 1 августа.
 /// 1-й семестр заканчивается по кнопке в настройках — со дня нажатия сразу идёт 2-й, он длится до 1 августа.
 class Semester {
-  const Semester({required this.year, required this.number, required this.start, required this.end, this.upcoming = false});
+  const Semester({
+    required this.year,
+    required this.number,
+    required this.start,
+    required this.end,
+    this.upcoming = false,
+  });
 
   /// Год начала учебного года (для 2026/27 это 2026).
   final int year;
@@ -56,7 +66,8 @@ class Semester {
 
   String get key => '$year-$number';
   String get title => '$number-й семестр';
-  String get years => '$year/${(year + 1) % 100 < 10 ? '0' : ''}${(year + 1) % 100}';
+  String get years =>
+      '$year/${(year + 1) % 100 < 10 ? '0' : ''}${(year + 1) % 100}';
 }
 
 /// Учебный год (по году начала) для даты. Со 2 по 31 августа — следующий, ещё не начавшийся.
@@ -84,10 +95,21 @@ Semester semesterFor(DateTime now, Map<String, String> splits) {
   final yEnd = DateTime(y + 1, 8, 1);
   final split = semesterSplit(y, splits);
   if (t.isBefore(yStart)) {
-    return Semester(year: y, number: 1, start: yStart, end: yEnd, upcoming: true);
+    return Semester(
+      year: y,
+      number: 1,
+      start: yStart,
+      end: yEnd,
+      upcoming: true,
+    );
   }
   if (split == null || t.isBefore(split)) {
-    return Semester(year: y, number: 1, start: yStart, end: split == null ? yEnd : addDays(split, -1));
+    return Semester(
+      year: y,
+      number: 1,
+      start: yStart,
+      end: split == null ? yEnd : addDays(split, -1),
+    );
   }
   return Semester(year: y, number: 2, start: split, end: yEnd);
 }
@@ -98,7 +120,8 @@ bool canEndSemester(DateTime now, Map<String, String> splits) {
   return s.number == 1 && !s.upcoming;
 }
 
-int semesterUnexcusedHours(Iterable<Absence> list, Semester s) => unexcusedHoursBetween(list, s.start, s.end);
+int semesterUnexcusedHours(Iterable<Absence> list, Semester s) =>
+    unexcusedHoursBetween(list, s.start, s.end);
 
 /// Ключи для запоминания скрытых предупреждений.
 String monthDismissKey(DateTime now) => 'm:${monthKey(now)}';

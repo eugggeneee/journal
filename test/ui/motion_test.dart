@@ -10,12 +10,25 @@ void main() {
   testWidgets('быстрый возврат между вкладками сохраняет ввод', (tester) async {
     var index = 0;
     late StateSetter change;
-    await tester.pumpWidget(MaterialApp(home: StatefulBuilder(builder: (context, set) {
-      change = set;
-      return Scaffold(body: TabSwitcher(index: index, children: const [
-        TextField(key: ValueKey('input')), Text('Вторая'), Text('Третья'),
-      ]));
-    })));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, set) {
+            change = set;
+            return Scaffold(
+              body: TabSwitcher(
+                index: index,
+                children: const [
+                  TextField(key: ValueKey('input')),
+                  Text('Вторая'),
+                  Text('Третья'),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
     await tester.enterText(find.byType(TextField), 'Сохранённый ввод');
     change(() => index = 1);
     await tester.pump();
@@ -29,20 +42,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('системное уменьшение движения сразу показывает вкладку и каскад', (tester) async {
-    var index = 0;
-    late StateSetter change;
-    await tester.pumpWidget(MaterialApp(home: StatefulBuilder(builder: (context, set) {
-      change = set;
-      return MediaQuery(data: const MediaQueryData(disableAnimations: true),
-        child: Scaffold(body: TabSwitcher(index: index, children: const [
-          Text('Первая'), Appear(index: 4, child: Text('Вторая')),
-        ])));
-    })));
-    change(() => index = 1);
-    await tester.pump();
-    expect(find.text('Вторая').hitTestable(), findsOneWidget);
-    expect(tester.hasRunningAnimations, isFalse);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'системное уменьшение движения сразу показывает вкладку и каскад',
+    (tester) async {
+      var index = 0;
+      late StateSetter change;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, set) {
+              change = set;
+              return MediaQuery(
+                data: const MediaQueryData(disableAnimations: true),
+                child: Scaffold(
+                  body: TabSwitcher(
+                    index: index,
+                    children: const [
+                      Text('Первая'),
+                      Appear(index: 4, child: Text('Вторая')),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      change(() => index = 1);
+      await tester.pump();
+      expect(find.text('Вторая').hitTestable(), findsOneWidget);
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

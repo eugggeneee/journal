@@ -31,7 +31,8 @@ class GradeStats {
   static GradeStats of(List<Grade> grades) {
     final dist = List<int>.filled(10, 0);
     if (grades.isEmpty) return GradeStats._(0, null, const [], dist);
-    final sorted = [...grades]..sort((a, b) {
+    final sorted = [...grades]
+      ..sort((a, b) {
         final c = a.date.compareTo(b.date);
         return c != 0 ? c : compareGradeIds(a.id, b.id);
       });
@@ -41,12 +42,23 @@ class GradeStats {
       dist[(g.value - 1).clamp(0, 9).toInt()]++;
     }
     final subjects = [for (final e in by.entries) SubjectStat(e.key, e.value)];
-    return GradeStats._(sorted.length, GradeBalance.of(grades).average, subjects, dist);
+    return GradeStats._(
+      sorted.length,
+      GradeBalance.of(grades).average,
+      subjects,
+      dist,
+    );
   }
 }
 
 class AbsenceStats {
-  AbsenceStats._(this.totalHours, this.excusedHours, this.bySubjectHours, this.bySubjectCount, this.lastBySubject);
+  AbsenceStats._(
+    this.totalHours,
+    this.excusedHours,
+    this.bySubjectHours,
+    this.bySubjectCount,
+    this.lastBySubject,
+  );
   final int totalHours;
   final int excusedHours;
   int get unexcusedHours => totalHours - excusedHours;

@@ -71,7 +71,9 @@ class LessonCard extends StatelessWidget {
         : null;
 
     final badge = Semantics(
-      label: past ? '${slot.number}-я пара, закончилась' : '${slot.number}-я пара',
+      label: past
+          ? '${slot.number}-я пара, закончилась'
+          : '${slot.number}-я пара',
       excludeSemantics: true,
       child: Container(
         width: 40,

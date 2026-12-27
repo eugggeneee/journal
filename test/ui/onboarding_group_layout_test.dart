@@ -185,7 +185,10 @@ void main() {
         await tester.pumpAndSettle();
       }
       _visibleActions(tester, size: size, safe: safe);
-      expect(find.widgetWithText(FilledButton, 'Выбрать группу').hitTestable(), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Выбрать группу').hitTestable(),
+        findsOneWidget,
+      );
     });
     testWidgets('оба действия без прокрутки, 200%: $size', (tester) async {
       await _mount(tester, size: size, safe: safe, group: '101');
@@ -232,6 +235,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.settings.group, '999');
     _visibleActions(tester, size: size, safe: safe);
-    expect(find.widgetWithText(FilledButton, 'Настроить звонки').hitTestable(), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, 'Настроить звонки').hitTestable(),
+      findsOneWidget,
+    );
   });
 }

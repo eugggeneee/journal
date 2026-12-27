@@ -87,10 +87,22 @@ void main() {
       )?.status,
       DayStatus.error,
     );
-    const valid = LessonSlot(number: 2, entries: [LessonEntry(subject: 'Физика', room: '', teacher: '')]);
-    const blank = LessonSlot(number: 2, entries: [LessonEntry(subject: '  ', room: '103', teacher: '')]);
-    for (final invalid in [[valid, valid], [blank]]) {
-      expect(facts(DayState(DayStatus.ok, schedule: schedule(invalid)))?.status, DayStatus.error);
+    const valid = LessonSlot(
+      number: 2,
+      entries: [LessonEntry(subject: 'Физика', room: '', teacher: '')],
+    );
+    const blank = LessonSlot(
+      number: 2,
+      entries: [LessonEntry(subject: '  ', room: '103', teacher: '')],
+    );
+    for (final invalid in [
+      [valid, valid],
+      [blank],
+    ]) {
+      expect(
+        facts(DayState(DayStatus.ok, schedule: schedule(invalid)))?.status,
+        DayStatus.error,
+      );
     }
     for (final status in [
       DayStatus.offline,

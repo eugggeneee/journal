@@ -49,7 +49,8 @@ void main() {
     store.setGroup('1234');
     final source = Source();
     final repo = ScheduleRepo(store, service: source, clock: () => day);
-    DateTime date(int i) => day.subtract(Duration(days: AppStore.maxCached - i));
+    DateTime date(int i) =>
+        day.subtract(Duration(days: AppStore.maxCached - i));
     void add(int i) => store.putSchedule(
       DaySchedule(date: date(i), group: '1234', slots: [], fetchedAt: day),
       deferCacheWrite: true,

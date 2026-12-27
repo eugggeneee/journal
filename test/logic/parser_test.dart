@@ -11,8 +11,10 @@ void main() {
   final page = ScheduleParser.parse(decodeHtmlBytes(bytes));
 
   test('url matches shortcut', () {
-    expect(ScheduleService.urlFor(DateTime(2026, 10, 30)).toString(),
-        'https://bseumtc.by/schedule/public/rasp/PODNAM%2030_10.htm');
+    expect(
+      ScheduleService.urlFor(DateTime(2026, 10, 30)).toString(),
+      'https://bseumtc.by/schedule/public/rasp/PODNAM%2030_10.htm',
+    );
   });
 
   test('group 6312 has 4 lessons with rooms', () {
@@ -39,12 +41,21 @@ void main() {
   });
 
   test('header date is validated', () {
-    expect(ScheduleService.pageMatchesDate(page, DateTime(2026, 10, 30)), isTrue);
-    expect(ScheduleService.pageMatchesDate(page, DateTime(2026, 10, 29)), isFalse);
+    expect(
+      ScheduleService.pageMatchesDate(page, DateTime(2026, 10, 30)),
+      isTrue,
+    );
+    expect(
+      ScheduleService.pageMatchesDate(page, DateTime(2026, 10, 29)),
+      isFalse,
+    );
   });
 
   test('страница хранит преподавателей всех групп, а не только выбранной', () {
-    final teachers = page.rows.map((r) => r.entry.teacher).where((t) => t.isNotEmpty).toSet();
+    final teachers = page.rows
+        .map((r) => r.entry.teacher)
+        .where((t) => t.isNotEmpty)
+        .toSet();
     expect(teachers.length, greaterThan(1));
     expect(page.rows.map((r) => r.group).toSet().length, greaterThan(1));
   });

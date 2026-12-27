@@ -7,8 +7,13 @@ import 'package:journal/logic/release_updates.dart';
 /// пред-релизы -beta.N и -rc.N, номер сборки после «+».
 void main() {
   final text = File('pubspec.yaml').readAsStringSync();
-  final raw = RegExp(r'^version:\s*(\S+)\s*$', multiLine: true).firstMatch(text)!.group(1)!;
-  final match = RegExp(r'^(\d+)\.(\d+)\.(\d+)(?:-(?:beta|rc)\.(\d+))?(?:\+(\d+))?$').firstMatch(raw);
+  final raw = RegExp(
+    r'^version:\s*(\S+)\s*$',
+    multiLine: true,
+  ).firstMatch(text)!.group(1)!;
+  final match = RegExp(
+    r'^(\d+)\.(\d+)\.(\d+)(?:-(?:beta|rc)\.(\d+))?(?:\+(\d+))?$',
+  ).firstMatch(raw);
 
   test('версия в pubspec.yaml соответствует схеме', () {
     expect(match, isNotNull, reason: raw);
