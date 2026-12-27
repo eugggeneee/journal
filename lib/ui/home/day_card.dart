@@ -549,6 +549,7 @@ class DayCard extends StatelessWidget {
     final constrainedVertically =
         shortPane || (availableHeight < 520 && scale.scale(1) >= 1.5);
     final timerHeight = shortPane && scale.scale(1) < 1.5 ? 102.0 : 80.0;
+    const timerShift = -8.0;
     final timerRow = LayoutBuilder(
       builder: (context, bounds) {
         // Keep the original maximum width of the clock, but offer its unused
@@ -586,13 +587,14 @@ class DayCard extends StatelessWidget {
                 alignment: AlignmentDirectional.bottomStart,
                 child: Transform.translate(
                   key: const ValueKey('home-timer-visual-offset'),
-                  offset: const Offset(0, -8),
+                  offset: const Offset(0, timerShift),
                   child: CountdownRoll(
                     value: clockDigits,
                     minutes: left,
                     style: digits,
                     textKey: const ValueKey('home-timer-clock'),
                     opticalWidth: opticalWidth,
+                    baselineShift: timerShift,
                     textScaler: dense ? TextScaler.noScaling : null,
                   ),
                 ),

@@ -32,6 +32,7 @@ void main() {
     bool plain = false,
     double scale = 1,
     bool stableSlot = false,
+    double shift = 0,
     TextDirection direction = TextDirection.ltr,
   }) {
     final measure = TextPainter(
@@ -50,6 +51,7 @@ void main() {
             textKey: txt,
             style: face,
             opticalWidth: stableSlot ? width : null,
+            baselineShift: shift,
           );
     return t.pumpWidget(
       MaterialApp(
@@ -72,7 +74,12 @@ void main() {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: AlignmentDirectional.bottomStart,
-                            child: clock,
+                            child: shift == 0
+                                ? clock
+                                : Transform.translate(
+                                    offset: Offset(0, shift),
+                                    child: clock,
+                                  ),
                           ),
                         )
                       : clock,
@@ -104,6 +111,113 @@ void main() {
     for (var y = 0; y < shot.h; y++)
       ...shot.px.sublist(4 * (y * shot.w + l), 4 * (y * shot.w + r)),
   ];
+  for (final hz in [60, 120]) {
+    testWidgets('Позиция часа с оптической поправкой Home при $hz Гц', (
+      t,
+    ) async {
+      for (final dir in TextDirection.values) {
+        Future<void> read(int n, {bool plain = false}) => mount(
+          t,
+          n > 60 ? '${n ~/ 60}:${(n % 60).toString().padLeft(2, '0')}' : '$n',
+          n,
+          stableSlot: true,
+          direction: dir,
+          plain: plain,
+          shift: -8,
+          scale: 2,
+        );
+        await read(61);
+        await t.pumpAndSettle();
+        final rect = t.getRect(find.byKey(frame));
+        for (final n in [60, 61, 60]) {
+          final old = await image(t);
+          await read(n);
+          expect(
+            listEquals((await image(t)).px, old.px),
+            isTrue,
+            reason: 'Смена формата при неизменном времени, $dir, $n',
+          );
+          expect(t.getRect(find.byKey(frame)), rect);
+          await t.pumpAndSettle();
+        }
+        await read(59);
+        await t.pump(Duration(microseconds: (5000000 / hz).round()));
+        final pose = await image(t);
+        await read(60);
+        expect((await image(t)).px, pose.px);
+        await t.pumpAndSettle();
+        final end = await image(t);
+        await read(60, plain: true);
+        expect((await image(t)).px, end.px);
+        expect(t.hasRunningAnimations, isFalse);
+      }
+    });
+    testWidgets('Смена нескольких разрядов и быстрый перехват при $hz Гц', (
+      t,
+    ) async {
+      final dt = Duration(microseconds: (1000000 / hz).round());
+      for (final dir in TextDirection.values) {
+        Future<void> show(int n, {bool plain = false}) =>
+            mount(t, '$n', n, stableSlot: true, direction: dir, plain: plain);
+        await show(40);
+        await t.pumpAndSettle();
+        final rect = t.getRect(find.byKey(frame));
+        for (final n in [39, 40, 39, 11, 10, 9, 10, 9, 8, 7, 0, 1, 0]) {
+          final old = await image(t);
+          await show(n);
+          expect((await image(t)).px, old.px, reason: 'передача в $n · $dir');
+          expect(find.bySemanticsLabel('$n'), findsOneWidget);
+          for (var i = 0; i < hz ~/ 12; i++) {
+            await t.pump(dt);
+            final shot = await image(t);
+            expect(t.getRect(find.byKey(frame)), rect);
+            var peak = 0;
+            for (var k = 3; k < shot.px.length; k += 4) {
+              if (shot.px[k] > peak) peak = shot.px[k];
+            }
+            expect(peak, greaterThan(32), reason: '$dir · $n · $i');
+          }
+        }
+        await t.pumpAndSettle();
+        final end = await image(t);
+        await show(0, plain: true);
+        expect((await image(t)).px, end.px);
+        expect(t.hasRunningAnimations, isFalse);
+      }
+    });
+  }
+
+  testWidgets(
+    'Пауза, возврат, изменение данных и выключение без старого импульса',
+    (t) async {
+      addTearDown(() => Motion.level = 0);
+      Future<void> show(int n, {bool plain = false}) =>
+          mount(t, '$n', n, stableSlot: true, plain: plain);
+      await show(40);
+      await show(39);
+      await t.pump(const Duration(milliseconds: 90));
+      expect(t.hasRunningAnimations, isTrue);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await show(37);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      expect(t.hasRunningAnimations, isFalse);
+      final afterPause = await image(t);
+      await show(37, plain: true);
+      expect((await image(t)).px, afterPause.px);
+      await show(37);
+      await show(36);
+      await t.pump(const Duration(milliseconds: 48));
+      Motion.level = 2;
+      await show(36);
+      expect(t.hasRunningAnimations, isFalse);
+      await show(35);
+      final off = await image(t);
+      await show(35, plain: true);
+      expect((await image(t)).px, off.px);
+      expect(t.binding.transientCallbackCount, 0);
+    },
+  );
   for (final hz in [60, 120]) {
     testWidgets('11 → 10 → 9 → 10: одна посадка числа при $hz Гц', (t) async {
       for (final direction in TextDirection.values) {

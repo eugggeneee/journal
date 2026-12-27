@@ -22,12 +22,17 @@ class CountdownRoll extends StatefulWidget {
     this.textKey,
     this.textScaler,
     this.opticalWidth,
+    this.baselineShift = 0,
   });
   final String value, suffix;
 
   /// Optional stable natural width of the full timer's two-digit optical slot.
   /// Format changes can retain the complete old ink inside this real slot.
   final double? opticalWidth;
+
+  /// Parent translation inside the fitted slot, in unscaled text units.
+  /// Its effective screen distance varies when hours enter or leave.
+  final double baselineShift;
   final int minutes;
   final TextStyle style;
   final Key? textKey;
@@ -39,37 +44,23 @@ class CountdownRoll extends StatefulWidget {
 String _at(String s, int column) =>
     column < s.length ? s[s.length - 1 - column] : '';
 
-class _Wheel<T> {
-  _Wheel(
-    this.from,
-    this.to,
-    this.glyphs, {
-    required this.duration,
-    double velocity = 0,
-  }) : _spring = SpringSimulation(
-         Motion.level == 1
-             ? SpringDescription.withDampingRatio(
-                 mass: 1,
-                 stiffness: 3800,
-                 ratio: 1,
-               )
-             : SpringDescription.withDampingRatio(
-                 mass: 1,
-                 stiffness: 300,
-                 ratio: .48,
-               ),
-         from,
-         to,
-         velocity,
-       );
-  final double from;
-  final double to;
-  final Map<double, T> glyphs;
-  final double duration;
+/// One physical coordinate, sampled in seconds. Only the residual tail
+/// receives a Hermite correction so x and dx land exactly at rest.
+class _Axis {
+  _Axis(this.from, this.to, this.duration, double velocity, {bool edge = false})
+    : _spring = SpringSimulation(
+        SpringDescription.withDampingRatio(
+          mass: 1,
+          stiffness: Motion.level == 1 ? 3800 : (edge ? 126 : 322),
+          ratio: Motion.level == 1 ? 1 : (edge ? .56 : .58),
+        ),
+        from,
+        to,
+        velocity,
+      );
+  final double from, to, duration;
   final SpringSimulation _spring;
-  // The actual spring is preserved for almost the entire movement. Correct
-  // only its subpixel tail with a C¹ Hermite term so the final frame lands
-  // exactly on the tabular baseline at zero velocity (no timer-cutoff snap).
+
   static const _tail = .79;
   (double, double) _sample(double t) {
     if (t <= 0) return (from, _spring.dx(0));
@@ -86,11 +77,44 @@ class _Wheel<T> {
         ((6 * u - 6 * u2) * error + (3 * u2 - 2 * u) * tangent) / span;
     return (x + correction, v + slope);
   }
+}
 
-  double at(double t) => _sample(t).$1;
+/// The body and the rim share a clock and destination, but have different
+/// inertia. Both positions and velocities survive every interruption.
+class _Wheel<T> {
+  _Wheel(
+    double from,
+    this.to,
+    this.glyphs, {
+    required double duration,
+    double velocity = 0,
+    (double, double)? edge,
+  }) : _axis = _Axis(from, to, duration, velocity),
+       _edge = _Axis(
+         edge?.$1 ?? from,
+         to,
+         duration,
+         edge?.$2 ?? velocity,
+         edge: true,
+       );
+  final _Axis _axis, _edge;
+  final double to;
+  final Map<double, T> glyphs;
+  (double, double) sample(double t) {
+    final x = _axis._sample(t).$1;
+    return (x, x - _edge._sample(t).$1);
+  }
+
   _Wheel<T> continueAt(double t, double nextDuration) {
-    final (x, v) = _sample(t);
-    return _Wheel<T>(x, to, glyphs, duration: nextDuration, velocity: v);
+    final (x, v) = _axis._sample(t);
+    return _Wheel<T>(
+      x,
+      to,
+      glyphs,
+      duration: nextDuration,
+      velocity: v,
+      edge: _edge._sample(t),
+    );
   }
 
   _Wheel<T> retarget(
@@ -100,7 +124,7 @@ class _Wheel<T> {
     double nextDuration, {
     T Function(T)? carry,
   }) {
-    final (x, v) = _sample(t);
+    final (x, v) = _axis._sample(t);
     final near = {
       for (final e in glyphs.entries)
         if ((e.key - x).abs() < 1 || (e.key == to && e.value == target))
@@ -120,6 +144,7 @@ class _Wheel<T> {
       {...near, if (existing == null) dest: target},
       duration: nextDuration,
       velocity: v,
+      edge: _edge._sample(t),
     );
   }
 }
@@ -279,6 +304,7 @@ class _CountdownRollState extends State<CountdownRoll>
       wheels: _wheels,
       format: _format,
       opticalWidth: widget.opticalWidth,
+      baselineShift: widget.baselineShift,
       direction: Directionality.of(context),
       numericLength: widget.value.length,
       child: Text(
@@ -297,6 +323,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
     required this.wheels,
     required this.format,
     required this.opticalWidth,
+    required this.baselineShift,
     required this.direction,
     required this.numericLength,
     required super.child,
@@ -305,6 +332,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
   final Map<int, _Wheel<String>> wheels;
   final _Wheel<_NumberPose>? format;
   final double? opticalWidth;
+  final double baselineShift;
   final TextDirection direction;
   final int numericLength;
   @override
@@ -332,7 +360,14 @@ class _RollBox extends RenderProxyBox {
       (_config.opticalWidth ?? size.width) - size.width,
     );
     final left = _config.direction == TextDirection.rtl ? -extra : 0.0;
-    return Rect.fromLTWH(left, 0, size.width + extra, size.height);
+    // When 60 becomes 1:01 the old, taller digits temporarily extend above
+    // the new paragraph. Tell the compositor about their entire footprint.
+    final slot = _config.opticalWidth;
+    final rise = slot != null && slot > 0 && _config.format != null
+        ? math.max(0.0, size.width / slot - 1) *
+              (size.height + _config.baselineShift.abs())
+        : 0.0;
+    return Rect.fromLTWH(left, -rise, size.width + extra, size.height + rise);
   }
 
   void _clear() {
@@ -436,60 +471,85 @@ class _RollBox extends RenderProxyBox {
     return found;
   }
 
-  /// Elastic optical turnover. The entire digit is progressively compressed
-  /// toward its incoming/outgoing edge. Its opacity and very soft vertical
-  /// feather come from that same physical position, so it never travels
-  /// behind a hard aperture. A tiny blur is applied only to transparent
-  /// isolated moving ink, never to the surface or stationary text.
+  // Adjacent stations divide the same height: smoothstep(d) and
+  // smoothstep(1-d) sum to one. Each face turns about the shared edge.
+  // Change the projection of the native shaped text, never rasterise it
+  // into a temporary texture or disturb the stationary tabular columns.
   void _feather(
     Canvas canvas,
     Rect optical,
     double position,
-    VoidCallback paint,
-  ) {
+    double lag,
+    VoidCallback paint, {
+    double? lift,
+    int column = 0,
+  }) {
     final d = position.abs();
     if (d >= 1) return;
-    if (d < .00001) {
+    if (d < .00001 && lag.abs() < .00001) {
       paint();
       return;
     }
-    final visible = 1 - d;
-    final alpha = (255 * visible * visible * (3 - 2 * visible)).round();
-    if (alpha == 0) return;
-    // A spring crosses zero with nonzero velocity. Ease the absolute
-    // distance at neutral so the silhouette does not pinch twice with a
-    // sharp corner as the digit lands and rebounds.
-    final strain = d * d * (3 - 2 * d);
-    final squeeze = math.sin(math.pi * strain / 2);
-    final scaleY = 1 - .90 * squeeze;
-    // A compact old/new turnover, not a crop: both half-poses are separated
-    // at crossover, with full opacity existing only at the actual baseline.
-    final travel = position.sign * (1 - scaleY) * optical.height * .48;
-    // Retain more of the glyph's volume during the turnover. The
-    // horizontal envelope never expands past its own optical column.
-    // Shoulders gather first, then spread as the flattened ink lands.
-    // Optical columns (including the colon) never change width.
-    final scaleX =
-        1 - .20 * squeeze * squeeze + .045 * math.sin(math.pi * strain);
-    final blur = (optical.height * .014 * squeeze).clamp(0.0, 2.4);
-    // The inflated layer bounds are merely an allocation hint. They contain
-    // the complete compressed glyph and its feather; never clip its edges.
-    final margin = 4 * blur + 4;
-    final paintLayer = Paint()
-      ..color = Color.fromARGB(alpha, 255, 255, 255)
-      ..imageFilter = ui.ImageFilter.blur(
-        sigmaX: 0,
-        sigmaY: blur,
-        tileMode: TileMode.decal,
-      );
-    canvas.saveLayer(optical.inflate(margin), paintLayer);
+
+    final w = optical.width, h = optical.height;
+    if (w <= 0 || h <= 0) return;
     final center = optical.center;
+    final side = position.sign;
+    final t = d * d * (3 - 2 * d);
+    final alpha = (255 * (1 - t * t * (2 - t))).round();
+    if (alpha == 0) return;
+    final wave = math.sin(math.pi * t);
+    final response = Motion.level == 1
+        ? .23
+        : (_config.opticalWidth == null ? .47 : 1.0);
+    final lean = (column.isEven ? 1.0 : -.68) * response;
+    // Bounded, differentiable even on rapid reversal. The delayed rim
+    // keeps unfolding as the centre brakes and passes through its target.
+    final flex = lag / math.sqrt(1 + 8 * lag * lag);
+    final bend = flex * (1 - .75 * wave);
+    final q = (side * wave * .6 + 1.15 * bend) * response;
+    final shift = side * .48 * h * t - (position < 0 ? (lift ?? 0) * t : 0.0);
+    final k = math.sqrt(q * q + .0004) - .02;
+    final sy = (1 - t) * (1 - .09 * wave - .21 * bend * response);
+    final sx = 1 - .48 * k - .13 * t - .04 * wave;
+    final arc = (side * .085 * wave - .28 * bend) * lean * math.min(w, h);
+    // Homogeneous division by 1 + q*y/h gives the two shoulders different
+    // widths. The q*h/4 term pins the top and bottom at y = ±h/2 before
+    // tilt. Adjacent changing digits lean into one another on the carry.
+    final m = Matrix4.identity()
+      ..setEntry(0, 0, sx)
+      ..setEntry(0, 1, arc / h)
+      ..setEntry(
+        1,
+        0,
+        (.094 * wave * side + .155 * bend) * lean * h / w * (1 - t),
+      )
+      ..setEntry(1, 1, sy)
+      ..setEntry(1, 3, sy * q * h * .25)
+      ..setEntry(3, 1, q / h);
     canvas.save();
-    canvas.translate(center.dx, center.dy + travel);
-    canvas.scale(scaleX, scaleY);
+    canvas.translate(center.dx, center.dy + shift);
+    if (alpha < 255) {
+      final blur = math.min(2.2, h * .016 * t * t);
+      final layer = Paint()..color = Color.fromARGB(alpha, 255, 255, 255);
+      if (blur > .24) {
+        layer.imageFilter = ui.ImageFilter.blur(
+          sigmaX: 0,
+          sigmaY: blur,
+          tileMode: TileMode.decal,
+        );
+      }
+      // Follow the moving baseline, including the much shorter hour face.
+      // No aperture or stationary frame cuts through the old ink.
+      canvas.saveLayer(
+        Rect.fromCenter(center: Offset.zero, width: w + 20, height: h + 20),
+        layer,
+      );
+    }
+    canvas.transform(m.storage);
     canvas.translate(-center.dx, -center.dy);
     paint();
-    canvas.restore();
+    if (alpha < 255) canvas.restore();
     canvas.restore();
   }
 
@@ -554,7 +614,7 @@ class _RollBox extends RenderProxyBox {
     stationary.paint(canvas, offset);
     for (final e in pose.wheels.entries) {
       final k = length - 1 - e.key, wheel = e.value;
-      final x = wheel.at(_config.clock.value);
+      final (x, lag) = wheel.sample(_config.clock.value);
       for (final g in wheel.glyphs.entries) {
         final pos = g.key - x;
         if (pos.abs() >= 1 || g.value.isEmpty) continue;
@@ -566,7 +626,14 @@ class _RollBox extends RenderProxyBox {
           freeWidth: freeWidth,
         );
         final optical = _glyphBounds(ink, k, offset, stationary.height);
-        _feather(canvas, optical, pos, () => ink.paint(canvas, offset));
+        _feather(
+          canvas,
+          optical,
+          pos,
+          lag,
+          () => ink.paint(canvas, offset),
+          column: e.key,
+        );
       }
     }
   }
@@ -595,7 +662,7 @@ class _RollBox extends RenderProxyBox {
         ? math.min(1, currentWidth / math.max(width, .001))
         : math.min(1, reserve / math.max(width, .001));
     final currentFit = fit(currentWidth);
-    final x = wheel.at(time);
+    final (x, lag) = wheel.sample(time);
     for (final g in wheel.glyphs.entries) {
       final pos = g.key - x;
       if (pos.abs() >= 1) continue;
@@ -617,27 +684,38 @@ class _RollBox extends RenderProxyBox {
       final dx =
           currentBounds.left +
           (_config.direction == TextDirection.rtl ? currentWidth - width : 0.0);
-      final dy = currentBounds.height - height;
+      final dy =
+          currentBounds.height - height + _config.baselineShift * (ratio - 1);
       final optical = Rect.fromLTWH(
         offset.dx + dx,
         offset.dy + dy,
         width,
         height,
       );
-      _feather(canvas, optical, pos, () {
-        canvas.save();
-        canvas.translate(optical.left, optical.top);
-        canvas.scale(ratio, ratio);
-        _paintNumericPose(
-          canvas,
-          paragraph,
-          pose,
-          suffix,
-          Offset(-oldBounds.left, 0),
-          freeWidth: true,
-        );
-        canvas.restore();
-      });
+      _feather(
+        canvas,
+        optical,
+        pos,
+        lag,
+        () {
+          canvas.save();
+          canvas.translate(optical.left, optical.top);
+          canvas.scale(ratio, ratio);
+          _paintNumericPose(
+            canvas,
+            paragraph,
+            pose,
+            suffix,
+            Offset(-oldBounds.left, 0),
+            freeWidth: true,
+          );
+          canvas.restore();
+        },
+        lift:
+            currentBounds.height / currentFit -
+            height +
+            _config.baselineShift * (ratio - 1 / currentFit),
+      );
     }
   }
 
@@ -683,14 +761,21 @@ class _RollBox extends RenderProxyBox {
     _ink(paragraph, original, movingMask).paint(canvas, offset);
     for (final e in c.wheels.entries) {
       final k = c.numericLength - 1 - e.key, wheel = e.value;
-      final x = wheel.at(t);
+      final (x, lag) = wheel.sample(t);
       for (final g in wheel.glyphs.entries) {
         final pos = g.key - x;
         if (pos.abs() >= 1 || g.value.isEmpty) continue;
         final body = original.replaceRange(k, k + 1, g.value);
         final ink = _ink(paragraph, body, ~(1 << k));
         final optical = _glyphBounds(ink, k, offset, size.height);
-        _feather(canvas, optical, pos, () => ink.paint(canvas, offset));
+        _feather(
+          canvas,
+          optical,
+          pos,
+          lag,
+          () => ink.paint(canvas, offset),
+          column: e.key,
+        );
       }
     }
   }
