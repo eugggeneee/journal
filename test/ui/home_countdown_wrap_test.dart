@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,6 +81,9 @@ void main() {
     required Brightness brightness,
     bool reduce = true,
     bool withMetrics = false,
+    TextDirection direction = TextDirection.ltr,
+    Key? capture,
+    BellProfile profile = _bells,
   }) async {
     tester.view
       ..devicePixelRatio = 1
@@ -92,7 +96,15 @@ void main() {
             textScaler: TextScaler.linear(scale),
             disableAnimations: reduce,
           ),
-          child: navigator!,
+          child: capture == null
+              ? navigator!
+              : RepaintBoundary(
+                  key: capture,
+                  child: Directionality(
+                    textDirection: direction,
+                    child: navigator!,
+                  ),
+                ),
         ),
         home: Scaffold(
           body: SingleChildScrollView(
@@ -100,8 +112,11 @@ void main() {
               listenable: Listenable.merge([time, store]),
               builder: (_, _) => DayCard(
                 now: time.value,
-                slots: _slots,
-                profile: _bells,
+                slots: [
+                  for (final slot in _slots)
+                    if (profile[slot.number] != null) slot,
+                ],
+                profile: profile,
                 store: store,
                 header: (_, _) => const Text('Среда, 18 ноября'),
                 onOpenDay: () {},
@@ -297,7 +312,7 @@ void main() {
   ) async {
     addTearDown(t.view.reset);
     await loadFonts(t);
-    for (final width in [390.0, 402.0, 432.0]) {
+    for (final width in [360.0, 375.0, 390.0, 402.0, 432.0]) {
       time.value = DateTime(2026, 11, 18, 9, 20);
       await mount(
         t,
@@ -329,7 +344,10 @@ void main() {
           reason: '$width dp, $minutes minutes',
         );
         expect(reading.bottom, closeTo(reference.bottom, .1));
-        expect(reading.right, lessThan(t.getRect(note).left));
+        final label = t.getRect(note);
+        expect(reading.overlaps(label), isFalse);
+        expect(reading.overlaps(t.getRect(find.byKey(_endKey))), isFalse);
+        if (width >= 390) expect(reading.right, lessThan(label.left));
         expect(t.getRect(note).bottomLeft, caption.bottomLeft);
         await t.pump(const Duration(milliseconds: 75));
         expect(t.getRect(digits), reading);
@@ -337,6 +355,183 @@ void main() {
       await t.pumpAndSettle();
       expect(t.hasRunningAnimations, isFalse);
       expect(t.takeException(), isNull);
+    }
+  });
+
+  const capture = ValueKey('countdown-capture');
+  Future<Uint8List> pixels(WidgetTester t, Rect area) async =>
+      (await t.runAsync(() async {
+        final root = t.renderObject<RenderRepaintBoundary>(find.byKey(capture));
+        final picture = await (root.debugLayer! as OffsetLayer).toImage(area);
+        try {
+          return (await picture.toByteData())!.buffer.asUint8List();
+        } finally {
+          picture.dispose();
+        }
+      }))!;
+
+  testWidgets('Высота отрисованных 4 и 0 в 1:40 совпадает с исходным 40', (
+    t,
+  ) async {
+    addTearDown(t.view.reset);
+    await loadFonts(t);
+    final digits = find.byKey(_clockKey);
+    for (final tone in Brightness.values) {
+      time.value = DateTime(2026, 11, 18, 9, 20);
+      await mount(
+        t,
+        width: 402,
+        height: 874,
+        scale: 1,
+        brightness: tone,
+        capture: capture,
+      );
+      Future<List<int>> heights() async {
+        final text = t.renderObject<RenderParagraph>(digits);
+        final length = t.widget<Text>(digits).data!.length;
+        final box = t.getRect(digits);
+        final result = <int>[];
+        for (var i = length - 2; i < length; i++) {
+          final span = text
+              .getBoxesForSelection(
+                TextSelection(baseOffset: i, extentOffset: i + 1),
+              )
+              .single;
+          final left = text.localToGlobal(span.toRect().topLeft).dx;
+          final right = text.localToGlobal(span.toRect().topRight).dx;
+          final sample = Rect.fromLTRB(
+            left.ceilToDouble() + 1,
+            box.top - 2,
+            right.floorToDouble() - 1,
+            box.bottom + 2,
+          );
+          final rgba = await pixels(t, sample);
+          final stride = sample.width.toInt() * 4;
+          final rows = <int>{};
+          for (var j = 0; j < rgba.length; j += 4) {
+            if (tone == Brightness.light ? rgba[j] < 140 : rgba[j] > 140)
+              rows.add(j ~/ stride);
+          }
+          result.add(rows.last - rows.first + 1);
+        }
+        return result;
+      }
+
+      final plain = await heights();
+      expect(plain.first, closeTo(110, 2));
+      expect(plain.last, closeTo(115, 2));
+      time.value = DateTime(2026, 11, 18, 8, 20);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(digits).data, '1:40');
+      final hour = await heights();
+      for (int i = 0; i < 2; i++) expect(hour[i], closeTo(plain[i], 1));
+    }
+  });
+
+  for (final hz in [60, 120]) {
+    testWidgets('Непрерывный часовой переход Home при $hz Гц, включая RTL', (
+      t,
+    ) async {
+      addTearDown(t.view.reset);
+      await loadFonts(t);
+      final digits = find.byKey(_clockKey);
+      for (final direction in TextDirection.values) {
+        for (final (w, h, scale) in [
+          (402.0, 874.0, 1.0),
+          (320.0, 568.0, 2.0),
+          (812.0, 375.0, 1.5),
+        ]) {
+          final end = DateTime(2026, 11, 18, 10);
+          time.value = end.subtract(const Duration(minutes: 61));
+          await mount(
+            t,
+            width: w,
+            height: h,
+            scale: scale,
+            brightness: Brightness.dark,
+            capture: capture,
+            direction: direction,
+            reduce: false,
+          );
+          expect(Directionality.of(t.element(digits)), direction);
+          final slot = find
+              .ancestor(of: digits, matching: find.byType(FittedBox))
+              .first;
+          final bounds = t.getRect(slot);
+          final label = t.getRect(find.byKey(_captionKey));
+          for (final (n, frames) in [
+            (60, 6),
+            (61, 4),
+            (60, 10),
+            (59, 12),
+            (9, 6),
+            (10, 7),
+            (100, 12),
+          ]) {
+            final before = await pixels(t, bounds);
+            time.value = end.subtract(Duration(minutes: n));
+            await t.pump();
+            expect(t.getRect(slot), bounds);
+            expect(
+              t.getRect(find.byKey(_captionKey)).bottomLeft,
+              label.bottomLeft,
+            );
+            final after = await pixels(t, bounds);
+            expect(
+              listEquals(before, after),
+              isTrue,
+              reason: '$w $scale $direction $n',
+            );
+            for (int i = 0; i < frames * hz ~/ 60; i++) {
+              await t.pump(Duration(microseconds: (1e6 / hz).round()));
+            }
+          }
+          await t.pumpAndSettle();
+          expect(t.hasRunningAnimations, isFalse);
+          expect(t.takeException(), isNull);
+        }
+      }
+    });
+  }
+
+  testWidgets('Максимальный интервал и часы с двумя разрядами', (t) async {
+    addTearDown(t.view.reset);
+    await loadFonts(t);
+    for (final (start, width) in [
+      (0, 320.0),
+      (1439, 320.0),
+      (0, 820.0),
+      (1439, 820.0),
+    ]) {
+      time.value = DateTime(2026, 11, 18);
+      await mount(
+        t,
+        width: width,
+        height: 800,
+        scale: 2,
+        brightness: Brightness.light,
+        capture: capture,
+        direction: TextDirection.rtl,
+        reduce: false,
+        profile: BellProfile(slots: {1: BellSlot(start: start, end: 1440)}),
+      );
+      final digits = find.byKey(_clockKey);
+      for (final minute in [0, 1, 840, 841, 1380]) {
+        time.value = DateTime(2026, 11, 18, 0, minute);
+        await t.pumpAndSettle();
+        final left = (start == 0 ? 1440 : start) - minute;
+        final expected = left > 60
+            ? '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}'
+            : '$left';
+        expect(t.widget<Text>(digits).data, expected);
+        final rect = t.getRect(digits);
+        if (width == 820) expect(rect.height, closeTo(134, .1));
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(width));
+        expect(rect.overlaps(t.getRect(find.byKey(_captionKey))), isFalse);
+        expect(t.hasRunningAnimations, isFalse);
+        expect(t.takeException(), isNull);
+      }
     }
   });
 

@@ -23,7 +23,7 @@ class CountdownRoll extends StatefulWidget {
     this.textKey,
     this.textScaler,
     this.opticalWidth,
-    this.centered = false,
+    this.face,
     this.baselineShift = 0,
   });
   final String value;
@@ -37,7 +37,10 @@ class CountdownRoll extends StatefulWidget {
   /// Slot width in the unscaled coordinates of the reference numeral.
   /// Shared with the parent fit so both faces use the same height cap.
   final double? opticalWidth;
-  final bool centered;
+
+  /// A fixed expanded face keeps the repaint boundary and its transform
+  /// independent of the current number, even when changing format twice.
+  final ({Size size, Alignment alignment})? face;
 
   /// Parent translation inside the fitted slot, in unscaled text units.
   /// Its effective screen distance varies when hours enter or leave.
@@ -315,22 +318,33 @@ class _CountdownRollState extends State<CountdownRoll>
 
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      widget.value + widget.unit + widget.suffix,
+      style: widget.style,
+      key: widget.textKey,
+      textScaler: widget.textScaler,
+    );
+    final face = widget.face;
     return _RollingInk(
       clock: _clock,
       wheels: _wheels,
       format: _format,
-      opticalWidth: widget.opticalWidth,
-      centered: widget.centered,
+      opticalWidth: face?.size.width ?? widget.opticalWidth,
+      alignment: face?.alignment,
       baselineShift: widget.baselineShift,
       direction: Directionality.of(context),
       numericLength: widget.value.length,
       caption: widget.suffix,
-      child: Text(
-        widget.value + widget.unit + widget.suffix,
-        style: widget.style,
-        key: widget.textKey,
-        textScaler: widget.textScaler,
-      ),
+      child: face == null
+          ? text
+          : SizedBox.fromSize(
+              size: face.size,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: face.alignment,
+                child: text,
+              ),
+            ),
     );
   }
 }
@@ -341,7 +355,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
     required this.wheels,
     required this.format,
     required this.opticalWidth,
-    required this.centered,
+    required this.alignment,
     required this.baselineShift,
     required this.direction,
     required this.numericLength,
@@ -352,7 +366,7 @@ class _RollingInk extends SingleChildRenderObjectWidget {
   final Map<int, _Wheel<String>> wheels;
   final _Wheel<_NumberPose>? format;
   final double? opticalWidth;
-  final bool centered;
+  final Alignment? alignment;
   final double baselineShift;
   final TextDirection direction;
   final int numericLength;
@@ -382,11 +396,7 @@ class _RollBox extends RenderProxyBox {
       0.0,
       (_config.opticalWidth ?? size.width) - size.width,
     );
-    final left = _config.centered
-        ? -extra / 2
-        : _config.direction == TextDirection.rtl
-        ? -extra
-        : 0.0;
+    final left = _config.direction == TextDirection.rtl ? -extra : 0.0;
     // When 60 becomes 1:01 the old, taller digits temporarily extend above
     // the new paragraph. Tell the compositor about their entire footprint.
     final slot = _config.opticalWidth;
@@ -765,7 +775,10 @@ class _RollBox extends RenderProxyBox {
         : reserve == null
         ? math.min(1, currentWidth / math.max(width, .001))
         : math.min(1, reserve / math.max(width, .001));
-    final currentFit = fit(currentWidth);
+    final anchor = _config.alignment;
+    // In a fixed face the canvas already uses reference coordinates.
+    // Other callers are fitted by their parent around the *new* reading.
+    final currentFit = anchor == null ? fit(currentWidth) : 1.0;
     for (final g in wheel.glyphs.entries) {
       final pos = g.key - x;
       if (pos.abs() >= 1) continue;
@@ -835,10 +848,10 @@ class _RollBox extends RenderProxyBox {
       // Preserve the fitted horizontal anchor through format reversals.
       final dx = inline
           ? oldBounds.left
+          : anchor != null
+          ? anchor.alongSize(Size(size.width - width, 0)).dx
           : currentBounds.left +
-                (_config.centered
-                    ? (currentWidth - width) / 2
-                    : _config.direction == TextDirection.rtl
+                (_config.direction == TextDirection.rtl
                     ? currentWidth - width
                     : 0.0);
       final dy =
@@ -900,6 +913,14 @@ class _RollBox extends RenderProxyBox {
       _paintFormat(canvas, paragraph, offset, original, format, t);
       return;
     }
+    if (c.alignment != null) {
+      // A regular tick stays in the same format. Use exactly the matrix
+      // used to paint the settled Text (including RTL and a tight fit).
+      canvas.save();
+      canvas.translate(offset.dx, offset.dy);
+      canvas.transform(paragraph.getTransformTo(this).storage);
+      offset = Offset.zero;
+    }
     final movingMask = _maskFor(c.wheels, c.numericLength);
     // Stationary glyphs, colon and suffix are precisely the original Text.
     _ink(paragraph, original, movingMask).paint(canvas, offset);
@@ -922,5 +943,6 @@ class _RollBox extends RenderProxyBox {
         );
       }
     }
+    if (c.alignment != null) canvas.restore();
   }
 }

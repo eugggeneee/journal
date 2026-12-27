@@ -432,122 +432,110 @@ class DayCard extends StatelessWidget {
       key: const ValueKey('home-timer-reason'),
       style: labelStyle?.copyWith(color: readableInk(noteFill, fg)),
     );
-    Widget note(double unitWidth, {double? footerWidth}) => LayoutBuilder(
-      builder: (context, box) {
-        final scaler = MediaQuery.textScalerOf(context);
-        // Flutter wraps oversized words by letters. Measure the actual type
-        // (including the system text scale) before choosing a compact row.
-        final style = DefaultTextStyle.of(context).style.merge(labelStyle);
-        final measure = TextPainter(
-          text: TextSpan(text: reason, style: style),
-          textDirection: Directionality.of(context),
-          textScaler: scaler,
-          locale: Localizations.maybeLocaleOf(context),
-        )..layout();
-        final wordWidth = measure.minIntrinsicWidth.ceilToDouble();
-        measure.dispose();
-
-        final width = footerWidth ?? box.maxWidth;
-        final innerWidth = width - captionInsets.horizontal;
-        final stack =
-            width < scaler.scale(112) ||
-            innerWidth < unitWidth + unitGap + wordWidth;
-        final stackedReason = innerWidth - reasonIndent >= wordWidth
-            ? reasonText
-            : FittedBox(
-                alignment: AlignmentDirectional.centerStart,
-                fit: BoxFit.scaleDown,
-                child: SizedBox(width: wordWidth, child: reasonText),
-              );
-        final unitSlot = SizedBox(
-          width: unitWidth,
-          child: Center(child: unit),
-        );
-        final caption = DecoratedBox(
-          key: const ValueKey('home-timer-caption'),
-          decoration: BoxDecoration(
-            color: noteFill,
-            borderRadius: const BorderRadiusDirectional.only(
-              topStart: Radius.circular(20),
-              topEnd: Radius.circular(20),
-              bottomStart: Radius.circular(7),
-              bottomEnd: Radius.circular(14),
-            ),
-          ),
-          child: Padding(
-            padding: captionInsets,
-            child: stack
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      unitSlot,
-                      const SizedBox(height: 3),
-                      Padding(
-                        padding: const JournalInsets.fromLTRB(
-                          reasonIndent,
-                          0,
-                          0,
-                          2,
-                        ),
-                        child: stackedReason,
+    Widget note(double unitWidth, double wordWidth, {double? footerWidth}) =>
+        LayoutBuilder(
+          builder: (context, box) {
+            final width = footerWidth ?? box.maxWidth;
+            final innerWidth = width - captionInsets.horizontal;
+            final stack =
+                width < scale.scale(112) ||
+                innerWidth < unitWidth + unitGap + wordWidth;
+            final stackedReason = innerWidth - reasonIndent >= wordWidth
+                ? reasonText
+                : FittedBox(
+                    alignment: AlignmentDirectional.centerStart,
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(width: wordWidth, child: reasonText),
+                  );
+            final unitSlot = SizedBox(
+              width: unitWidth,
+              child: Center(child: unit),
+            );
+            final caption = DecoratedBox(
+              key: const ValueKey('home-timer-caption'),
+              decoration: BoxDecoration(
+                color: noteFill,
+                borderRadius: const BorderRadiusDirectional.only(
+                  topStart: Radius.circular(20),
+                  topEnd: Radius.circular(20),
+                  bottomStart: Radius.circular(7),
+                  bottomEnd: Radius.circular(14),
+                ),
+              ),
+              child: Padding(
+                padding: captionInsets,
+                child: stack
+                    ? Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          unitSlot,
+                          const SizedBox(height: 3),
+                          Padding(
+                            padding: const JournalInsets.fromLTRB(
+                              reasonIndent,
+                              0,
+                              0,
+                              2,
+                            ),
+                            child: stackedReason,
+                          ),
+                        ],
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          unitSlot,
+                          const SizedBox(width: unitGap),
+                          Flexible(child: reasonText),
+                        ],
                       ),
-                    ],
-                  )
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      unitSlot,
-                      const SizedBox(width: unitGap),
-                      Flexible(child: reasonText),
-                    ],
-                  ),
-          ),
+              ),
+            );
+            final deadline = DecoratedBox(
+              decoration: BoxDecoration(
+                color: fg,
+                borderRadius: const BorderRadiusDirectional.only(
+                  topStart: Radius.circular(7),
+                  topEnd: Radius.circular(18),
+                  bottomStart: Radius.circular(16),
+                  bottomEnd: Radius.circular(18),
+                ),
+              ),
+              child: Padding(
+                padding: const JournalInsets.symmetric(
+                  horizontal: endPadding,
+                  vertical: 5,
+                ),
+                child: Text(
+                  'в $endTime',
+                  key: const ValueKey('home-timer-end-time'),
+                  style: labelStyle?.copyWith(color: readableInk(fg, tone.bg)),
+                ),
+              ),
+            );
+            const noteKey = ValueKey('home-timer-note');
+            if (footerWidth != null) {
+              return Row(
+                key: noteKey,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  deadline,
+                  SizedBox(width: footerWidth, child: caption),
+                ],
+              );
+            }
+            return Align(
+              key: noteKey,
+              alignment: AlignmentDirectional.centerStart,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [caption, const SizedBox(height: 5), deadline],
+              ),
+            );
+          },
         );
-        final deadline = DecoratedBox(
-          decoration: BoxDecoration(
-            color: fg,
-            borderRadius: const BorderRadiusDirectional.only(
-              topStart: Radius.circular(7),
-              topEnd: Radius.circular(18),
-              bottomStart: Radius.circular(16),
-              bottomEnd: Radius.circular(18),
-            ),
-          ),
-          child: Padding(
-            padding: const JournalInsets.symmetric(
-              horizontal: endPadding,
-              vertical: 5,
-            ),
-            child: Text(
-              'в $endTime',
-              key: const ValueKey('home-timer-end-time'),
-              style: labelStyle?.copyWith(color: readableInk(fg, tone.bg)),
-            ),
-          ),
-        );
-        const noteKey = ValueKey('home-timer-note');
-        if (footerWidth != null) {
-          return Row(
-            key: noteKey,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              deadline,
-              SizedBox(width: footerWidth, child: caption),
-            ],
-          );
-        }
-        return Align(
-          key: noteKey,
-          alignment: AlignmentDirectional.centerStart,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [caption, const SizedBox(height: 5), deadline],
-          ),
-        );
-      },
-    );
 
     // Keep the summary, countdown, timeline and metrics on the same surface
     // above navigation on short phones without changing the user’s type scale.
@@ -573,9 +561,18 @@ class DayCard extends StatelessWidget {
           ..text = TextSpan(text: '8:88', style: digits)
           ..layout();
         final hourWidth = measure.width;
+        measure
+          ..text = TextSpan(text: '88:88', style: digits)
+          ..layout();
+        final longHourWidth = measure.width;
         final style = DefaultTextStyle.of(context).style.merge(labelStyle);
         measure
           ..textScaler = scale
+          ..text = TextSpan(text: reason, style: style)
+          ..layout();
+        // Keep the longest word intact even in the stacked caption.
+        final wordWidth = measure.minIntrinsicWidth.ceilToDouble();
+        measure
           ..text = TextSpan(text: 'ч:мин', style: style)
           ..layout();
         final unitWidth = measure.width.ceilToDouble() + 2 * unitPadding;
@@ -584,7 +581,8 @@ class DayCard extends StatelessWidget {
           ..layout();
         final lineHeight = measure.height;
         final minNote = math.max(
-          unitWidth + captionInsets.horizontal,
+          math.max(unitWidth, wordWidth + reasonIndent) +
+              captionInsets.horizontal,
           measure.width.ceilToDouble() + 2 * endPadding,
         );
         measure.dispose();
@@ -621,21 +619,32 @@ class DayCard extends StatelessWidget {
             preferred <= bounds.maxWidth &&
             remaining < preferred &&
             footer >= unitWidth + scale.scale(84);
+        // Tablets can also show the second hour digit at full height.
+        // Leave the caption a line of breathing room before widening.
+        final wide = constrainedVertically
+            ? preferred
+            : math.min(longHourWidth * factor, remaining - lineHeight);
         final clockWidth = below
             ? bounds.maxWidth
-            : math.max(plain.width * factor, math.min(preferred, remaining));
+            : math.max(
+                plain.width * factor,
+                math.min(math.max(preferred, wide), remaining),
+              );
         final noteWidth = math.max(
           minNote,
           (bounds.maxWidth - clockWidth - gap) / labelFit,
         );
+        final alignment = below
+            ? AlignmentDirectional.bottomStart.resolve(
+                Directionality.of(context),
+              )
+            : Alignment.bottomCenter;
         final face = SizedBox(
           width: clockWidth,
           height: clockHeight,
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: below
-                ? AlignmentDirectional.bottomStart
-                : Alignment.bottomCenter,
+            alignment: alignment,
             child: Transform.translate(
               key: const ValueKey('home-timer-visual-offset'),
               offset: const Offset(0, timerShift),
@@ -644,9 +653,13 @@ class DayCard extends StatelessWidget {
                 minutes: left,
                 style: digits,
                 textKey: const ValueKey('home-timer-clock'),
-                opticalWidth: factor > 0 ? clockWidth / factor : plain.width,
-                centered: !below,
-                baselineShift: timerShift,
+                face: (
+                  size: Size(
+                    factor > 0 ? clockWidth / factor : plain.width,
+                    plain.height,
+                  ),
+                  alignment: alignment,
+                ),
                 textScaler: scaler,
               ),
             ),
@@ -657,7 +670,7 @@ class DayCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               face,
-              note(unitWidth, footerWidth: footer),
+              note(unitWidth, wordWidth, footerWidth: footer),
             ],
           );
         }
@@ -674,7 +687,10 @@ class DayCard extends StatelessWidget {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: AlignmentDirectional.bottomStart,
-                    child: SizedBox(width: noteWidth, child: note(unitWidth)),
+                    child: SizedBox(
+                      width: noteWidth,
+                      child: note(unitWidth, wordWidth),
+                    ),
                   ),
                 ),
               ),
