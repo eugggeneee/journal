@@ -204,6 +204,13 @@ class DayCard extends StatelessWidget {
         _LessonHeading(
           title,
           maxLines: focus == null ? 3 : 1,
+          // In a short portrait viewport, reserve the original line for
+          // the title. Even after folding the clock and the metrics must
+          // not push the last row behind navigation.
+          singleLine:
+              metrics != null &&
+              !sideBySide &&
+              availableHeight < scale.scale(300),
           style: stackedSummary
               ? tt.titleLarge!.copyWith(
                   color: fg,
@@ -258,11 +265,17 @@ class DayCard extends StatelessWidget {
           _ => JournalShape.squircle,
         },
         child: focus != null
-            ? Text(
-                '${focus.number}',
-                style: tt.headlineSmall?.copyWith(
-                  color: tone.bg,
-                  fontWeight: FontWeight.w900,
+            ? SizedBox.square(
+                dimension: 36,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${focus.number}',
+                    style: tt.headlineSmall?.copyWith(
+                      color: tone.bg,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
               )
             : Icon(
@@ -986,7 +999,9 @@ class _LessonHeading extends StatelessWidget {
     this.title, {
     required this.style,
     required this.maxLines,
+    required this.singleLine,
   });
+  final bool singleLine;
   final String title;
   final TextStyle style;
   final int maxLines;
@@ -1033,7 +1048,12 @@ class _LessonHeading extends StatelessWidget {
             if (fits(requiredText, compact, 1)) return label(compact, 1);
             // Keep the first subject whole, reserving room for the continuation
             // of a subgroup list. Neither fold progress nor time affects wrapping.
-            for (final lines in [2, 3, 4, if (first != title) 5]) {
+            final limit = singleLine
+                ? 1
+                : first == title
+                ? 4
+                : 5;
+            for (var lines = 2; lines <= limit; lines++) {
               for (final face in [style, compact]) {
                 if (!fits(requiredText, face, lines)) continue;
                 final words = RegExp(r'\S+').allMatches(first);
@@ -1055,18 +1075,53 @@ class _LessonHeading extends StatelessWidget {
             }
             // Extremely long subject: keep the identifying end as well as the
             // beginning. The full name remains available to assistive technology.
+            final lines = math.min(3, limit);
+            final words = first.split(RegExp(r'\s+'));
+            if (words.length > 1) {
+              // Prefer the whole distinguishing noun over a broken word.
+              // Keep the longest prefix that fits beside the last word.
+              final end = words.last;
+              for (var n = math.min(8, words.length - 2); n > 0; n--) {
+                final name = '${words.take(n).join(' ')}… $end';
+                if (fits(name, compact, lines))
+                  return label(compact, lines, preview: name);
+              }
+              final prefix = words.first.characters;
+              for (final face in [
+                compact,
+                if (lines == 1)
+                  compact.copyWith(
+                    fontSize: style.fontSize! * .90,
+                    fontVariations: const [FontVariation('wdth', 52)],
+                  ),
+              ]) {
+                String short(int n) =>
+                    n == 0 ? '…$end' : '${prefix.take(n)}… $end';
+                if (!fits(short(0), face, lines)) continue;
+                var start = 0, stop = math.min(32, prefix.length - 1);
+                while (start < stop) {
+                  final n = (start + stop + 1) ~/ 2;
+                  if (fits(short(n), face, lines)) {
+                    start = n;
+                  } else {
+                    stop = n - 1;
+                  }
+                }
+                return label(face, lines, preview: short(start));
+              }
+            }
             final chars = first.characters;
             var low = 1, high = math.min(96, chars.length ~/ 2);
             String preview(int n) => '${chars.take(n)}…${chars.takeLast(n)}';
             while (low < high) {
               final n = (low + high + 1) ~/ 2;
-              if (fits(preview(n), compact, 3)) {
+              if (fits(preview(n), compact, lines)) {
                 low = n;
               } else {
                 high = n - 1;
               }
             }
-            return label(compact, 3, preview: preview(low));
+            return label(compact, lines, preview: preview(low));
           } finally {
             painter.dispose();
           }

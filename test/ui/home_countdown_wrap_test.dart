@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/ui/home/day_card.dart';
+import 'package:journal/ui/home/day_metrics.dart';
+import 'package:journal/ui/home/hero_reading.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,6 +79,7 @@ void main() {
     required double scale,
     required Brightness brightness,
     bool reduce = true,
+    bool withMetrics = false,
   }) async {
     tester.view
       ..devicePixelRatio = 1
@@ -102,7 +105,15 @@ void main() {
                 store: store,
                 header: (_, _) => const Text('Среда, 18 ноября'),
                 onOpenDay: () {},
-                viewportHeight: height,
+                viewportHeight: withMetrics ? height - 80 : height,
+                metrics: withMetrics
+                    ? (tone, compact) => DayMetrics(
+                        store: store,
+                        onTab: (_) {},
+                        tone: tone,
+                        compact: compact,
+                      )
+                    : null,
               ),
             ),
           ),
@@ -172,6 +183,44 @@ void main() {
       expect(t.hasRunningAnimations, isFalse);
     });
   }
+
+  testWidgets(
+    'Короткий экран оставляет различимое слово и полную озвучку над навигацией',
+    (tester) async {
+      addTearDown(tester.view.reset);
+      await loadFonts(tester);
+      await mount(
+        tester,
+        width: 320,
+        height: 568,
+        scale: 2,
+        brightness: Brightness.dark,
+        withMetrics: true,
+      );
+      final badge = find.byType(HomePhaseBadge);
+      final digit = find.descendant(of: badge, matching: find.text('1'));
+      final safe = tester.getRect(badge).deflate(5);
+      expect(safe.contains(tester.getTopLeft(digit)), isTrue);
+      expect(safe.contains(tester.getBottomRight(digit)), isTrue);
+      final summary = find.byKey(const ValueKey('home-lesson-summary'));
+      final text = find.descendant(
+        of: summary,
+        matching: find.textContaining('оборудования'),
+      );
+      expect(text, findsOneWidget);
+      final p = tester.renderObject<RenderParagraph>(
+        find.descendant(of: text, matching: find.byType(RichText)).first,
+      );
+      expect(p.didExceedMaxLines, isFalse);
+      expect(p.size.height, lessThanOrEqualTo(45));
+      expect(tester.getSemantics(text).label, contains(_slots.first.subject));
+      expect(
+        tester.getBottomLeft(find.byType(DayMetrics)).dy,
+        lessThanOrEqualTo(488),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('до перерыва: ни одного разорванного или обрезанного слова', (
     tester,
