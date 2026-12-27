@@ -1,6 +1,6 @@
 {
-  "commit": "ae4ab7fe65113ee772f43a0422d61fd2f02c71c7",
-  "date": "2026-12-26T23:25:12+01:00",
+  "commit": "05cf35642d8f7f45d8743a9ba9b8902665582a02",
+  "date": "2026-12-27T04:13:13+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "fc44ccfd01e9b95b14b2deccf7b63ae8f55cc74e",
@@ -104,7 +104,7 @@
     ".github/workflows/widgetkit.yml": "69f6c71ae6eab35327da3f203f0ab6993942c9ce",
     ".gitignore": "f4888751d1b971c077ce65a9f989ce33d2dad96d",
     "AGENTS.md": "268bf3150c3185458a9859f94165a2813d8262fe",
-    "CHANGELOG.md": "1b00da658e058c32a0ec44627610196de8646aa0",
+    "CHANGELOG.md": "78652bb808d4b5dd809abc3e9a0050424ff330c2",
     "CONTRIBUTING.md": "8b074b56c7175c129d38e10fe4dff160323a2792",
     "LICENSE": "e6949ff2328e342cedab93eda17b9d4db5bc633e",
     "README.md": "7ea58e82eef5d71bac5bf4be190b504f0bcc34ba",
@@ -834,7 +834,7 @@
     "lib/ui/kit/foundation/platform_transparency.dart": "6404fbb96fee6ee7593740238a2d80a58596da90",
     "lib/ui/kit/foundation/window_layout.dart": "5af1bea182df9deb3b9d22df77be52a22847190b",
     "lib/ui/kit/inputs/calendar_picker.dart": "815ab5264796be3614965926ac7fe3268e42c2f6",
-    "lib/ui/kit/inputs/pickers.dart": "e64fbaa0496ecda9c65de5bb799109a8411bd917",
+    "lib/ui/kit/inputs/pickers.dart": "bed9787d407412eb0e36695fccbc56c5426ef1a3",
     "lib/ui/kit/inputs/selectors.dart": "9fc5257fbd5098ef64edaab0322f8e8538d13299",
     "lib/ui/kit/inputs/settings_tiles.dart": "f7bee663a2b46601071b42267a71c031ad0d1413",
     "lib/ui/kit/sheets/scroll_edges.dart": "7147b592c68bff89482a5e68b878e579745be9e6",
@@ -881,7 +881,7 @@
     "lib/ui/settings/theme_widgets.dart": "0cb0b6ed35c299db58873ba752878c8c0247eeb2",
     "lib/ui/settings/transparency_page.dart": "be49e226a729084096415fd13bb04ec677c3a5d0",
     "lib/ui/settings/widget_settings.dart": "3109e02cf58448d69117b765b1d6281fc986fa23",
-    "lib/ui/tasks/task_sheet.dart": "8df0065e33370de1f67e7aa642bd0657a0a67ce2",
+    "lib/ui/tasks/task_sheet.dart": "f8ee986d19b5d5a3ab451db8be36b7cbb308f9a9",
     "lib/ui/tasks/task_tile.dart": "fa7e6d2863dad06ab7319e61b1703c3ff32c6abc",
     "lib/ui/tasks/tasks_page.dart": "e66ffaedd00fa3f6fe363a02ac8003d1b44d4326",
     "lib/ui/theme/app_theme.dart": "9a13cf8e771f923e4dc41b3310994eb580121683",
@@ -1256,6 +1256,7 @@
     "test/ui/startup_probe_test.dart": "97b57ece6bc91bfab1dbbc52f8a18a6cc0adbb7e",
     "test/ui/swap_profile_flight_test.dart": "ed200509cff78c2c7d3438e31ce585d40197a4aa",
     "test/ui/task_form_visual_test.dart": "5680dfaf36169a5255377de76fbdac3a00e64f3b",
+    "test/ui/task_kind_label_test.dart": "985d35a7fefb25a2424bc1dc039b320f5b6fe98c",
     "test/ui/teacher_period_pill_test.dart": "14aa228a64d21f7bd79903e80dbf8a76390c97ba",
     "test/ui/teacher_schedule_landscape_test.dart": "8d9876d0ffc3ceac276f555a2f60b15d6861b796",
     "test/ui/teacher_schedule_test.dart": "7f3bc580ccff3345075659b2c21843abc505b5f8",
@@ -1272,6 +1273,6 @@
     "test/ui/widget_v2_routes_test.dart": "dde7e98036ef6b3d623fc5e6f1986c5e06315616",
     "test/ui/widget_v2_tracking_test.dart": "af7655953091b8bd1d2fc57ccd408488e0742191"
   },
-  "treeSHA256": "37db45f9d935c180237bc4d74438a7c985dbce71c3a79bfa8f515379c135d6fa",
-  "graphSHA256": "0048e67b220b1909af3d4e01b8866c09cc6234badecd57a708245c506148aa95"
+  "treeSHA256": "703a5ef54b79b3e6f167acdf7ffcaa6750eadfae124176ec97f0221fe4632f94",
+  "graphSHA256": "09046679324ad6ae970ed2dce7145c7009d5159ce241413b123a9ced7e1cefc8"
 }
