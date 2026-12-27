@@ -104,6 +104,55 @@ void main() {
     for (var y = 0; y < shot.h; y++)
       ...shot.px.sublist(4 * (y * shot.w + l), 4 * (y * shot.w + r)),
   ];
+  for (final hz in [60, 120]) {
+    testWidgets('11 → 10 → 9 → 10: одна посадка числа при $hz Гц', (t) async {
+      for (final direction in TextDirection.values) {
+        Future<void> show(int n) =>
+            mount(t, '$n', n, stableSlot: true, direction: direction);
+        await show(11);
+        await t.pumpAndSettle();
+        await show(10);
+        await t.pump(const Duration(microseconds: 116662));
+        final leaving = await image(t);
+        await show(9);
+        expect((await image(t)).px, leaving.px);
+        await t.pump(const Duration(microseconds: 99996));
+        final returning = await image(t);
+        await show(10);
+        expect((await image(t)).px, returning.px);
+        final slot = t.getRect(find.byKey(frame));
+        for (var i = 1; i <= hz ~/ 4; i++) {
+          await t.pump(Duration(microseconds: (1000000 / hz).round()));
+          if (i * 1000 / hz < 98) continue;
+          final s = await image(t);
+          // After the returning ten reaches the centre it may rebound, but
+          // two compressed copies must never open a hole across both glyphs.
+          var peak = 0;
+          for (var y = (s.h * .45).floor(); y < (s.h * .55).ceil(); y++) {
+            for (var x = 0; x < s.w; x++) {
+              final a = s.px[4 * (y * s.w + x) + 3];
+              if (a > peak) peak = a;
+            }
+          }
+          expect(peak, greaterThan(80), reason: 'centre ink $i/$hz $direction');
+          expect(t.getRect(find.byKey(frame)), slot);
+        }
+        expect(find.bySemanticsLabel('10'), findsOneWidget);
+        await t.pumpAndSettle();
+        expect(t.hasRunningAnimations, isFalse);
+        final end = await image(t);
+        await mount(
+          t,
+          '10',
+          10,
+          stableSlot: true,
+          plain: true,
+          direction: direction,
+        );
+        expect((await image(t)).px, end.px);
+      }
+    });
+  }
   testWidgets(
     'все десять цифр прокручиваются отдельно; двоеточие, часы, десятки и подпись попиксельно неподвижны',
     (t) async {

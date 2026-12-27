@@ -88,13 +88,23 @@ class _Wheel<T> {
   }
 
   double at(double t) => _sample(t).$1;
-  _Wheel<T> retarget(double t, T target, int direction, double nextDuration) {
+  _Wheel<T> continueAt(double t, double nextDuration) {
     final (x, v) = _sample(t);
-    if (glyphs[to] == target)
-      return _Wheel<T>(x, to, glyphs, duration: nextDuration, velocity: v);
+    return _Wheel<T>(x, to, glyphs, duration: nextDuration, velocity: v);
+  }
+
+  _Wheel<T> retarget(
+    double t,
+    T target,
+    int direction,
+    double nextDuration, {
+    T Function(T)? carry,
+  }) {
+    final (x, v) = _sample(t);
     final near = {
       for (final e in glyphs.entries)
-        if ((e.key - x).abs() < 1) e.key: e.value,
+        if ((e.key - x).abs() < 1 || (e.key == to && e.value == target))
+          e.key: carry == null ? e.value : carry(e.value),
     };
     final existing = near.entries.where((e) => e.value == target).firstOrNull;
     // Give the newcomer one full optical pitch beyond the visible edge.
@@ -107,30 +117,36 @@ class _Wheel<T> {
     return _Wheel<T>(
       x,
       dest,
-      {...near, dest: target},
+      {...near, if (existing == null) dest: target},
       duration: nextDuration,
       velocity: v,
     );
   }
 }
 
-/// A complete number or a frozen in-flight wheel pose. On a change of
-/// number format (10→9 / 61→60), a current wheel can become the departing
-/// pose without dropping its visible extra glyphs or resetting its position.
+/// A station owns a number, including any wheels still moving inside it.
+/// Returning to that number must reuse its ink, even mid-turn. Both the
+/// outer and inner springs are rebased onto the same clock before a restart.
 class _NumberPose {
-  const _NumberPose(this.value, {this.wheels = const {}, this.time = 1});
+  const _NumberPose(this.value, {this.wheels = const {}});
   final String value;
   final Map<int, _Wheel<String>> wheels;
-  final double time;
+
+  _NumberPose continueAt(double t, double duration) => wheels.isEmpty
+      ? this
+      : _NumberPose(
+          value,
+          wheels: {
+            for (final entry in wheels.entries)
+              entry.key: entry.value.continueAt(t, duration),
+          },
+        );
+
   @override
   bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is _NumberPose &&
-          wheels.isEmpty &&
-          other.wheels.isEmpty &&
-          value == other.value;
+      other is _NumberPose && value == other.value;
   @override
-  int get hashCode => wheels.isEmpty ? value.hashCode : identityHashCode(this);
+  int get hashCode => value.hashCode;
 }
 
 class _CountdownRollState extends State<CountdownRoll>
@@ -208,14 +224,19 @@ class _CountdownRollState extends State<CountdownRoll>
           old.value.length != widget.value.length ||
           old.value.indexOf(':') != widget.value.indexOf(':');
       if (runningFormat != null) {
-        nextFormat = runningFormat.retarget(now, number, dir, seconds);
+        nextFormat = runningFormat.retarget(
+          now,
+          number,
+          dir,
+          seconds,
+          carry: (pose) => pose.continueAt(now, seconds),
+        );
       } else if (differentFormat) {
         nextFormat = _Wheel<_NumberPose>(0, station, {
           0: _NumberPose(
             old.value,
             wheels: _clock.isAnimating ? _wheels : const {},
-            time: now,
-          ),
+          ).continueAt(now, seconds),
           station: number,
         }, duration: seconds);
       } else {
@@ -508,7 +529,7 @@ class _RollBox extends RenderProxyBox {
     return mask;
   }
 
-  /// Paint one complete numeric pose. When it contains a frozen wheel (rapid
+  /// Paint one complete numeric pose. When it contains a moving wheel (rapid
   /// 11→10→9, for example), reproduce the exact visible old glyphs instead
   /// of resetting to the previous final numeric string.
   void _paintNumericPose(
@@ -533,7 +554,7 @@ class _RollBox extends RenderProxyBox {
     stationary.paint(canvas, offset);
     for (final e in pose.wheels.entries) {
       final k = length - 1 - e.key, wheel = e.value;
-      final x = wheel.at(pose.time);
+      final x = wheel.at(_config.clock.value);
       for (final g in wheel.glyphs.entries) {
         final pos = g.key - x;
         if (pos.abs() >= 1 || g.value.isEmpty) continue;
