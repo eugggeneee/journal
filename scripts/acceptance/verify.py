@@ -17,6 +17,36 @@ def has_visible_content(image):
             return True
     return False
 
+def tinted_badge_proof(image,case):
+    """Exercise Apple's worst case: both opaque color groups become white.
+
+    We do not recreate or claim to capture SpringBoard's material. The actual
+    production SwiftUI image supplies an alpha plane; the independent verifier
+    checks that the outlined badge has transparent interior around an opaque
+    icon/number and a distinct contour. A two-layer opaque badge fails this
+    regardless of the RGB values in the source PNG.
+    """
+    compact=case['family'] in ('small','standby')
+    pad,size=(12,27) if compact else (15,32)
+    x=y=pad*2;diameter=size*2
+    alpha=image.convert('RGBA').getchannel('A')
+    if alpha.width<x+diameter or alpha.height<y+diameter:
+        raise ValueError('missing native tint badge extent '+case['id'])
+    center=(diameter-1)/2
+    middle=[];contour=[]
+    for j in range(diameter):
+        for i in range(diameter):
+            radius=((i-center)**2+(j-center)**2)**.5/diameter
+            value=alpha.getpixel((x+i,y+j))
+            if radius<=.35:middle.append(value)
+            elif .40<=radius<=.50:contour.append(value)
+    clear=sum(v<=20 for v in middle)/len(middle)
+    glyph=sum(v>=170 for v in middle)/len(middle)
+    rim=sum(v>=80 for v in contour)/len(contour)
+    if clear<.40 or glyph<.015 or rim<.045:
+        raise ValueError(f'flattened or empty native tint badge {case["id"]}: transparent={clear:.3f}, glyph={glyph:.3f}, contour={rim:.3f}')
+    return dict(transparentInterior=round(clear,5),opaqueGlyph=round(glyph,5),visibleContour=round(rim,5))
+
 def require_ui_budget(folder,count):
     d=json.loads((folder/'ui-budget.json').read_text())
     if (type(d.get('maxUiMs')) is not int or not 0<=d['maxUiMs']<4000 or d.get('deadlineMs')!=4000
@@ -178,12 +208,16 @@ def verify(folder,revision):
             hash_by[case['id']]=digest
             evidence.append(dict(id=case['id'],kind=case['kind'],family=case['family'],fixture=case['case'],settings=case['options'],renderMode=case['mode'],textScale=case['textScale'],pixels=image.size,sha256=digest,renderer=required))
             evidence[-1].update(boundary_proof(case,row))
-            if is_apple:evidence[-1].update(native_layout_proof(case,row))
+            if is_apple:
+                evidence[-1].update(native_layout_proof(case,row))
+                if 'showsBackground' in case:evidence[-1]['showsBackground']=case['showsBackground']
+                if 'snapshotAvailable' in case:evidence[-1]['snapshotAvailable']=case['snapshotAvailable']
+                if case.get('requiresTintBadge'):evidence[-1]['tintBadgeAlpha']=tinted_badge_proof(image,case)
             if row.get('fallback'):fallback[case['kind']]+=1
     # Positive-and-negative controls: a non-empty timeline and no-data variant
     # must differ; two public kinds or all palettes cannot be a single fallback.
     for c in plans.values():
-        if c['case']=='privateTwin' and hash_by[c['id']]!=hash_by[f"{c['kind']}-{c['family']}-dark"]:
+        if c['case']=='privateTwin' and hash_by[c['id']]!=hash_by[c.get('privacyBaseline',f"{c['kind']}-{c['family']}-dark")]:
             raise ValueError("changing private home data altered a protected surface: "+c['id'])
     for k in KINDS:
         if hash_by[f'{k}-palette-light']==hash_by[f'{k}-palette-amoled']:

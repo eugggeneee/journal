@@ -16,6 +16,7 @@ import 'expressive.dart';
 import 'fab_scope.dart';
 import 'matte_chrome.dart';
 import 'shapes.dart';
+import '../sheets/scroll_edges.dart';
 
 part 'page_layout.dart';
 part 'badges.dart';

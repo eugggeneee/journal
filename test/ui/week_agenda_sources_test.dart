@@ -182,6 +182,42 @@ void main() {
       await stop(t, point);
     },
   );
+  testWidgets('неделя: неподтверждённый кэш не выдаётся за текущую пару', (
+    t,
+  ) async {
+    await prepare();
+    final point = ValueNotifier((_mon, 0));
+    store.setBellProfile(
+      kBellWeek,
+      const BellProfile(slots: {3: BellSlot(start: 500, end: 600)}),
+    );
+    final snapshot = repo.snapshot(_mon);
+    repo.overrideMonday = snapshot;
+    await start(t, point);
+    final clock = t.state(find.byType(WeekView)) as VisibleClock;
+    clock.onVisibleClock(minskInstant(_mon, 530), resumed: true);
+    await t.pumpAndSettle();
+    final row = find.byKey(ValueKey('week-lesson-${ymd(_mon)}-3'));
+    Finder live() => find.descendant(of: row, matching: find.text('Сейчас'));
+    expect(live(), findsOneWidget);
+    repo.overrideMonday = DayState(
+      DayStatus.ok,
+      schedule: snapshot.schedule!,
+      fromCache: true,
+      note: 'Нет сети — сохранённое расписание',
+    );
+    point.value = (_mon, 1);
+    await t.pumpAndSettle();
+    // didUpdateWidget resamples the wall clock, so replay the fixed study day.
+    clock.onVisibleClock(minskInstant(_mon, 530), resumed: true);
+    await t.pumpAndSettle();
+    expect(row, findsOneWidget);
+    expect(live(), findsNothing);
+    expect(find.text('Нет сети — сохранённое расписание'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await stop(t, point);
+  });
+
   testWidgets(
     'год, полночь, принудительная проверка и устаревшие ответы: одна загрузка на дату',
     (t) async {

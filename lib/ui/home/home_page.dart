@@ -75,6 +75,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   String? _loadedGroup;
   int _gen = 0;
   final _scroll = ScrollController();
+  final _overviewScroll = ScrollController();
   final _tomorrow = GlobalKey<_HomeScheduleState>();
   final _focus = ValueNotifier(_HomeFocus.tasks);
   late final _clock = ValueNotifier(minskClock(journalNow()));
@@ -128,6 +129,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   void dispose() {
     _clock.dispose();
     _scroll.dispose();
+    _overviewScroll.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -434,30 +436,29 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
           }
 
           final topInset = MediaQuery.paddingOf(context).top;
-          Widget withStatusBarScrim(Widget child) {
+          // Главная действительно полноэкранная: никакой панели, маски,
+          // размытия или заливки поверх прокрутки. Цвет системных значков
+          // задают аннотации самого героя и фон страницы за ним.
+          Widget withStatusBarHitGuard(Widget child) {
             return Stack(
               fit: StackFit.expand,
               children: [
                 child,
+                // Перехватываем только касания скрытых под системными
+                // значками кнопок. Вертикальный жест выигрывает сам список,
+                // в том числе обновление от физической верхней границы.
                 if (topInset > 0)
                   Positioned(
                     left: 0,
                     right: 0,
                     top: 0,
                     height: topInset,
-                    child: IgnorePointer(
-                      child: AnimatedBuilder(
-                        animation: _scroll,
-                        child: MatteChrome(
-                          mode: CoreChromeScope.topModeOf(context),
-                          color: bodyColor,
-                          child: const SizedBox.expand(),
-                        ),
-                        builder: (_, scrim) =>
-                            _scroll.hasClients && _scroll.offset > 0
-                            ? scrim!
-                            : const SizedBox.shrink(),
-                      ),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      excludeFromSemantics: true,
+                      onTap: () {},
+                      onLongPress: () {},
+                      child: const SizedBox.expand(),
                     ),
                   ),
               ],
@@ -475,7 +476,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                 if (preview != null) preview.load(force: true),
               ]);
             },
-            child: withStatusBarScrim(
+            child: withStatusBarHitGuard(
               CustomScrollView(
                 // A single primary scroll state survives rotation. The
                 // secondary pane never adopts this controller.
@@ -539,14 +540,20 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                     Expanded(
                       key: const ValueKey('home-overview-pane'),
                       flex: 9,
-                      child: withStatusBarScrim(
-                        ColoredBox(
-                          color: bodyColor,
-                          child: CustomScrollView(
-                            key: const PageStorageKey('home-secondary-scroll'),
-                            primary: false,
-                            physics: physics,
-                            slivers: [sectionsSliver()],
+                      child: withStatusBarHitGuard(
+                        AnnotatedRegion<SystemUiOverlayStyle>(
+                          value: overlayForSurface(bodyColor),
+                          child: ColoredBox(
+                            color: bodyColor,
+                            child: CustomScrollView(
+                              key: const PageStorageKey(
+                                'home-secondary-scroll',
+                              ),
+                              controller: _overviewScroll,
+                              primary: false,
+                              physics: physics,
+                              slivers: [sectionsSliver()],
+                            ),
                           ),
                         ),
                       ),

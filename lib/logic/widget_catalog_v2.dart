@@ -143,6 +143,9 @@ class JournalWidgetSnapshot {
     DateTime now, {
     required WidgetDataPolicy policy,
     DateTime? deviceDay,
+    // Optional comparable Android VM monotonic timestamp; the model's study
+    // dates remain wall-clock facts. Fixture/iOS callers need not supply it.
+    int? publicationTickUs,
     Map<String, DayState> states = const {},
     Set<String> loading = const {},
   }) {
@@ -168,6 +171,7 @@ class JournalWidgetSnapshot {
     final base = <String, Object>{
       'schema': schema,
       'epoch': store.widgetEpoch,
+      if (publicationTickUs != null) 'publicationTickUs': publicationTickUs,
       'studyDate': ymd(study),
       'weekStart': ymd(monday),
       'validUntilMs': minskInstant(

@@ -251,51 +251,73 @@ class TaskSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
-    return Padding(
-      padding: const JournalInsets.fromLTRB(8, 8, 16, 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+    final check = TaskCheck(task: task, store: store, highlighted: highlighted);
+    final content = Padding(
+      padding: const JournalInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TaskCheck(task: task, store: store, highlighted: highlighted),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Padding(
-              padding: const JournalInsets.symmetric(vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    task.text,
-                    style: context.tt.titleMedium?.copyWith(
-                      color: task.done ? cs.onSurfaceVariant : cs.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      _DueTag(task: task, highlighted: highlighted),
-                      if (showKind)
-                        Text(
-                          task.homework ? 'Домашнее задание' : 'Заметка',
-                          style: context.tt.labelMedium,
-                        ),
-                      if (task.subject.isNotEmpty)
-                        Text(
-                          task.subject,
-                          style: context.tt.bodySmall?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
+          Text(
+            task.text,
+            style: context.tt.titleMedium?.copyWith(
+              color: task.done ? cs.onSurfaceVariant : cs.onSurface,
             ),
           ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _DueTag(task: task, highlighted: highlighted),
+              if (showKind)
+                Text(
+                  task.homework ? 'Домашнее задание' : 'Заметка',
+                  style: context.tt.labelMedium,
+                ),
+              if (task.subject.isNotEmpty)
+                Text(
+                  task.subject,
+                  style: context.tt.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
         ],
+      ),
+    );
+    return Padding(
+      padding: const JournalInsets.fromLTRB(8, 8, 16, 8),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          // Как и у JournalRow, в узкой карточке при доступном размере
+          // текста действие уступает полную ширину длинному содержимому.
+          if (scale >= 1.6 && box.maxWidth / scale < 180) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: check,
+                ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8),
+                  child: content,
+                ),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              check,
+              const SizedBox(width: 8),
+              Expanded(child: content),
+            ],
+          );
+        },
       ),
     );
   }

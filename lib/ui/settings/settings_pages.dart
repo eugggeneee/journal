@@ -47,16 +47,16 @@ class SettingsScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: context.cs.surface,
-    body: ContentFrame(
-      child: CustomScrollView(
-        slivers: [
-          SubHeader(title),
-          Inset(children: children),
-          SliverToBoxAdapter(
-            child: SizedBox(height: 32 + MediaQuery.paddingOf(context).bottom),
+    body: SubPageScroll(
+      title: title,
+      slivers: [
+        Inset(top: JournalLayout.space2, children: children),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: JournalLayout.space3 + MediaQuery.paddingOf(context).bottom,
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }

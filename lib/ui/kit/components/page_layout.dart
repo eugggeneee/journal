@@ -42,7 +42,7 @@ class PageTitle extends StatelessWidget {
   /// Однострочный текст шапки при нехватке места уменьшается, а не обрезается.
   static Widget _shrink(Widget text) => FittedBox(
     fit: BoxFit.scaleDown,
-    alignment: Alignment.centerLeft,
+    alignment: AlignmentDirectional.centerStart,
     child: text,
   );
 
@@ -55,35 +55,101 @@ class PageTitle extends StatelessWidget {
       fontWeight: JournalType.heading,
       height: maxLines > 1 ? 1.1 : null,
     );
+    Widget labels([TextStyle? multilineStyle]) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        maxLines > 1
+            ? Text(
+                title,
+                maxLines: maxLines,
+                overflow: TextOverflow.ellipsis,
+                style: multilineStyle ?? style,
+              )
+            : _shrink(Text(title, maxLines: 1, softWrap: false, style: style)),
+        if (subtitle != null)
+          _shrink(
+            Text(
+              subtitle!,
+              maxLines: 1,
+              softWrap: false,
+              style: tt.bodyMedium?.copyWith(
+                color: context.cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
     return NavigationTitleHandoff(
       child: Semantics(
         header: true,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            maxLines > 1
-                ? Text(
-                    title,
-                    maxLines: maxLines,
-                    overflow: TextOverflow.ellipsis,
-                    style: style,
-                  )
-                : _shrink(
-                    Text(title, maxLines: 1, softWrap: false, style: style),
-                  ),
-            if (subtitle != null)
-              _shrink(
-                Text(
-                  subtitle!,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: tt.bodyMedium?.copyWith(
-                    color: context.cs.onSurfaceVariant,
-                  ),
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Без переноса шапки под заголовок или соседнее действие:
+            // крупный шрифт и две строки должны влезть и в короткую
+            // панель при повороте устройства.
+            if (!constraints.hasBoundedHeight || !constraints.hasBoundedWidth) {
+              return labels();
+            }
+            var fittedStyle = style;
+            if (maxLines > 1 &&
+                style != null &&
+                style.fontSize != null &&
+                constraints.maxWidth > 0) {
+              final painter = TextPainter(
+                maxLines: maxLines,
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              );
+              bool fits(double factor) {
+                painter.text = TextSpan(
+                  text: title,
+                  style: style.copyWith(fontSize: style.fontSize! * factor),
+                );
+                painter.layout(maxWidth: constraints.maxWidth);
+                return !painter.didExceedMaxLines;
+              }
+
+              try {
+                if (!fits(1)) {
+                  // Две строки сохраняем читаемыми. Полное название
+                  // остаётся доступно при удержании и для VoiceOver.
+                  var lower = 14 / style.fontSize!;
+                  var upper = 1.0;
+                  if (fits(lower)) {
+                    for (var i = 0; i < 8; i++) {
+                      final middle = (lower + upper) / 2;
+                      if (fits(middle)) {
+                        lower = middle;
+                      } else {
+                        upper = middle;
+                      }
+                    }
+                  }
+                  fittedStyle = style.copyWith(
+                    fontSize: style.fontSize! * lower,
+                  );
+                }
+              } finally {
+                painter.dispose();
+              }
+            }
+            final fitted = FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                child: labels(fittedStyle),
               ),
-          ],
+            );
+            return maxLines > 1
+                ? Tooltip(
+                    message: title,
+                    excludeFromSemantics: true,
+                    child: fitted,
+                  )
+                : fitted;
+          },
         ),
       ),
     );
@@ -111,9 +177,68 @@ class SubHeader extends StatelessWidget {
     toolbarHeight: pageToolbarHeight(context),
     titleSpacing: 0,
     backgroundColor: context.cs.surface,
-    title: PageTitle(title, subtitle: subtitle, maxLines: maxLines),
+    title: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: pageToolbarHeight(context) - 4),
+      child: PageTitle(title, subtitle: subtitle, maxLines: maxLines),
+    ),
     actions: actions,
   );
+}
+
+/// Непрозрачная шапка вложенного экрана отдельно от прокручиваемого
+/// содержимого. Граница прокрутки мягко затухает, только когда за ней есть
+/// строки. Поэтому при скролле заголовок не накрывает их жёстким слоем.
+class SubPageScroll extends StatelessWidget {
+  const SubPageScroll({
+    super.key,
+    required this.title,
+    required this.slivers,
+    this.subtitle,
+    this.maxLines = 1,
+    this.actions,
+    this.contentMaxWidth,
+  });
+
+  final String title;
+  final String? subtitle;
+  final int maxLines;
+  final List<Widget>? actions;
+  final List<Widget> slivers;
+  final double? contentMaxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final toolbar = pageToolbarHeight(context);
+    return ContentFrame(
+      maxWidth: contentMaxWidth,
+      child: Column(
+        children: [
+          SizedBox(
+            height: toolbar + MediaQuery.paddingOf(context).top,
+            child: AppBar(
+              toolbarHeight: toolbar,
+              titleSpacing: 0,
+              backgroundColor: context.cs.surface,
+              surfaceTintColor: const Color(0x00000000),
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              title: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: toolbar - 4),
+                child: PageTitle(title, subtitle: subtitle, maxLines: maxLines),
+              ),
+              actions: actions,
+            ),
+          ),
+          Expanded(
+            child: EdgeFade(
+              extent: JournalLayout.space3,
+              child: CustomScrollView(slivers: slivers),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Страница с закреплённой шапкой: название всегда в самом верху, при прокрутке шапка остаётся на месте.
@@ -197,7 +322,12 @@ class LargePage extends StatelessWidget {
           color: cs.surface,
           child: const SizedBox.expand(),
         ),
-        title: PageTitle(title, subtitle: subtitle),
+        title: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: pageToolbarHeight(context) - 4,
+          ),
+          child: PageTitle(title, subtitle: subtitle),
+        ),
         actions: actions,
       ),
       slivers: slivers,

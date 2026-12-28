@@ -23,3 +23,11 @@ for bundle in "$extension" "$app"; do
   codesign --verify --strict "$bundle"
   python3 scripts/release/verify_group.py "$bundle"
 done
+# The production Swift reader is used by both targets, so verify its discovery
+# against the actual signed Mach-O executables, not only synthetic fixtures.
+(
+  temp=$(mktemp -d)
+  trap 'rm -rf "$temp"' EXIT
+  cat scripts/widgets/WidgetStore.swift test/project/widget_store.swift > "$temp/WidgetStoreTest.swift"
+  xcrun swift "$temp/WidgetStoreTest.swift" "$app/Runner" "$extension/JournalWidgets"
+)

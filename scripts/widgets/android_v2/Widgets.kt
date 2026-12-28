@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -15,8 +16,10 @@ import io.flutter.plugin.common.MethodChannel
 
 class JournalApplication : Application() {
     private lateinit var listener: SharedPreferences.OnSharedPreferenceChangeListener
+    private var widgetConfiguration: Configuration? = null
     override fun onCreate() {
         super.onCreate()
+        widgetConfiguration=Configuration(resources.configuration)
         val p=JournalWidgetStoreV2.bridge(this)
         listener=SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
             when {
@@ -39,8 +42,20 @@ class JournalApplication : Application() {
         JournalWidgetV2Provider.EXEC.execute {
             retireWidgetCaches()
             JournalWidgetStoreV2.purgeStale(this)
-            p.getString(JournalWidgetStoreV2.BG,null)?.let { JournalWidgetStoreV2.acceptBackground(this,it) }
+            p.getString(JournalWidgetStoreV2.BG,null)?.let { JournalWidgetStoreV2.restoreBackground(this,it) }
             JournalWidgetV2Provider.all(this)
+        }
+    }
+
+    // Existing RemoteViews have concrete native text sizes/ink and rail
+    // art. Rebuild them when the system's relevant display roles change.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val old=widgetConfiguration
+        widgetConfiguration=Configuration(newConfig)
+        if(old==null||old.uiMode!=newConfig.uiMode||old.fontScale!=newConfig.fontScale||
+            old.densityDpi!=newConfig.densityDpi||old.layoutDirection!=newConfig.layoutDirection){
+            JournalWidgetV2Provider.EXEC.execute { JournalWidgetV2Provider.all(this) }
         }
     }
 

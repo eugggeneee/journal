@@ -41,9 +41,9 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
         for(SizeF s:picked)indexed.put(s,JournalWidgetRenderV2.bounded(c,id,k,s.getWidth(),s.getHeight(),lock,at,perSize));
         return indexed.isEmpty()?null:indexed.size()==1?indexed.values().iterator().next():new RemoteViews(indexed);
     }
-    static void renderOne(Context c,int id,String k,long at){
-        AppWidgetManager mgr=AppWidgetManager.getInstance(c);if(!k.equals(kind(c,id)))return;
-        Bundle b=mgr.getAppWidgetOptions(id);boolean lock=locked(b);RemoteViews view=null;
+    static boolean renderOne(Context c,int id,String k,long at){
+        AppWidgetManager mgr=AppWidgetManager.getInstance(c);if(!k.equals(kind(c,id)))return false;
+        Gate privacy=gate(c);Bundle b=mgr.getAppWidgetOptions(id);boolean lock=locked(b);RemoteViews view=null;
         if(Build.VERSION.SDK_INT>=31){
             ArrayList<SizeF> sizes=b.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if(sizes!=null&&!sizes.isEmpty()){
@@ -54,11 +54,40 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
             float minW=b.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,250),minH=b.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,110),maxW=b.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH,(int)minW),maxH=b.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,(int)minH);
             RemoteViews portrait=JournalWidgetRenderV2.render(c,id,k,minW,maxH,lock,at);
             view=minW==maxW&&minH==maxH?portrait:new RemoteViews(JournalWidgetRenderV2.render(c,id,k,maxW,minH,lock,at),portrait);
-        }mgr.updateAppWidget(id,view);
+        }
+        // A privacy change during a responsive (multi-size) render must not
+        // submit the old home frame after the newer revocation. The gate
+        // listener and host options callback already queue the new frame.
+        if(!privacy.same(gate(c))||!k.equals(kind(c,id))||lock!=locked(mgr.getAppWidgetOptions(id)))return false;
+        mgr.updateAppWidget(id,view);return true;
+    }
+    private static void warn(String k,RuntimeException ex){
+        android.util.Log.w("JournalWidget","Host did not accept "+k+" update: "+ex.getClass().getSimpleName());
+    }
+    private static void renderSafely(Context c,int id,String k,long at){
+        try{renderOne(c,id,k,at);}catch(RuntimeException ex){warn(k,ex);}
+    }
+    /** Save one instance on the renderer's serial queue. A rejected host
+     * update can't silently close the editor or mutate other instances. */
+    static boolean saveConfiguration(Context c,int id,String k,JSONObject draft,long at){
+        if(!k.equals(kind(c,id)))return false;
+        SharedPreferences store=prefs(c);String key=prefKey(id),previous=store.getString(key,null);
+        String selected=validateConfig(draft).toString();boolean saved=false;
+        try{
+            if(store.edit().putString(key,selected).commit())saved=renderOne(c,id,k,at);
+        }catch(RuntimeException failure){warn(k,failure);}
+        if(!saved){
+            SharedPreferences.Editor undo=store.edit();
+            if(previous==null||!k.equals(kind(c,id)))undo.remove(key);else undo.putString(key,previous);
+            undo.commit(); // restore previous options even on a failed disk write
+            renderSafely(c,id,k,at);
+        }
+        try{plan(c,at);}catch(RuntimeException failure){warn(k,failure);}
+        return saved;
     }
     private void run(Context c,int[] ids){
         Context app=c.getApplicationContext();BroadcastReceiver.PendingResult token=goAsync();
-        EXEC.execute(()->{try{long n=System.currentTimeMillis();for(int id:ids){String k=kind(app,id);if(k!=null)renderOne(app,id,k,n);}plan(app,n);}finally{token.finish();}});
+        EXEC.execute(()->{try{long n=System.currentTimeMillis();for(int id:ids){String k=kind(app,id);if(k!=null)renderSafely(app,id,k,n);}try{plan(app,n);}catch(RuntimeException failure){warn("clock",failure);}}finally{token.finish();}});
     }
     @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){run(c,ids);}
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle o){run(c,new int[]{id});}
@@ -72,8 +101,9 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
     }
     static void all(Context c){
         long n=System.currentTimeMillis();AppWidgetManager m=AppWidgetManager.getInstance(c);
-        for(String k:KEYS)for(int id:m.getAppWidgetIds(component(c,k)))try{renderOne(c,id,k,n);}catch(RuntimeException ex){android.util.Log.w("JournalWidget","Host did not accept "+k+" update: "+ex.getClass().getSimpleName());}
-        JournalWidgetLiveV2.reconcile(c);plan(c,n);
+        for(String k:KEYS)for(int id:m.getAppWidgetIds(component(c,k)))renderSafely(c,id,k,n);
+        try{JournalWidgetLiveV2.reconcile(c);}catch(RuntimeException failure){warn("tracking",failure);}
+        try{plan(c,n);}catch(RuntimeException failure){warn("clock",failure);}
     }
     static void plan(Context c,long now){
         AppWidgetManager m=AppWidgetManager.getInstance(c);AlarmManager am=c.getSystemService(AlarmManager.class);

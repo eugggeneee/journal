@@ -210,16 +210,18 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     ];
     List<Widget> actionRows(List<_DataAction> items) => [
       for (final (i, action) in items.indexed)
-        Builder(
-          builder: (rowContext) => SegmentCard(
-            index: i,
-            count: items.length,
-            onTap: _busy ? null : () => _run(rowContext, action.$4),
-            child: SettingsTile(
-              icon: action.$1,
-              title: action.$2,
-              subtitle: action.$3,
-              showChevron: true,
+        JournalGroupSurface(
+          child: Builder(
+            builder: (rowContext) => SegmentCard(
+              index: i,
+              count: items.length,
+              onTap: _busy ? null : () => _run(rowContext, action.$4),
+              child: SettingsTile(
+                icon: action.$1,
+                title: action.$2,
+                subtitle: action.$3,
+                showChevron: true,
+              ),
             ),
           ),
         ),

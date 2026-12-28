@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:material_ui/material_ui.dart';
@@ -219,6 +220,14 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
     );
   }
 
+  // A route without lower chrome (or the landscape rail) still exposes
+  // the device home gesture area. With translucent navigation the supplied
+  // inset already includes it; never reserve the same inset twice.
+  double get _bottomClearance => math.max(
+    MediaQuery.paddingOf(context).bottom,
+    CoreChromeScope.bottomInsetOf(context),
+  );
+
   Widget _emptyDay(AppStore store, DayState? st) {
     return RefreshIndicator(
       onRefresh: _refreshFromPull,
@@ -236,9 +245,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
               KeyedSubtree(
                 key: ValueKey('day-${st?.status.name ?? 'loading'}'),
                 child: Padding(
-                  padding: JournalInsets.only(
-                    bottom: CoreChromeScope.bottomInsetOf(context),
-                  ),
+                  padding: JournalInsets.only(bottom: _bottomClearance),
                   child: _statusPanel(context, store, st),
                 ),
               ),
@@ -267,7 +274,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           16,
           8 + widget.topChromeInset,
           16,
-          24 + CoreChromeScope.bottomInsetOf(context),
+          24 + _bottomClearance,
         ),
         children: [
           MotionPart(

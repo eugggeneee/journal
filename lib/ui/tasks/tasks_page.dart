@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../app/scope.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/expressive.dart';
+import '../kit/components/overview.dart';
 import '../kit/components/record_list.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
@@ -98,127 +99,126 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
       backgroundColor: cs.surface,
       floatingActionButton: empty
           ? null
-          : FloatingActionButton.extended(
+          : RecordAddFab(
+              label: 'Задание',
+              action: 'Добавить задание',
               onPressed: () {
                 Haptics.selection();
                 showTaskSheet(context);
               },
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Задание'),
             ),
-      body: ContentFrame(
-        child: CustomScrollView(
-          slivers: [
-            SubHeader(
-              'Задания',
-              subtitle: empty
-                  ? 'Заданий пока нет'
-                  : source.isEmpty
-                  ? 'Нет совпадений'
-                  : open.isEmpty
-                  ? 'Всё сделано'
-                  : 'К выполнению: ${tasksText(open.length)}',
-            ),
-            if (!empty && hasFilters)
-              Inset(
-                children: [
-                  JournalGroup(
-                    key: const ValueKey('task-filters-group'),
-                    children: [
-                      Padding(
-                        padding: const JournalInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            if (subjects.isNotEmpty)
-                              PopupMenuButton<String>(
-                                tooltip: 'Фильтр по предмету',
-                                initialValue: _subject ?? '',
-                                onSelected: (subject) => setState(() {
-                                  _subject = subject.isEmpty ? null : subject;
-                                  _allowInsertion = false;
-                                }),
-                                itemBuilder: (_) => [
-                                  for (final subject in ['', ...subjects])
-                                    PopupMenuItem<String>(
-                                      value: subject,
-                                      height: 52,
-                                      padding: const JournalInsets.symmetric(
-                                        vertical: 2,
-                                      ),
-                                      child: JournalMenuRow(
-                                        label: subject.isEmpty
-                                            ? 'Все предметы'
-                                            : subject,
-                                        selected: subject == (_subject ?? ''),
-                                        reserveCheck: true,
-                                      ),
-                                    ),
-                                ],
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 48,
-                                  ),
-                                  child: Padding(
-                                    padding: const JournalInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 8,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            _subject ?? 'Все предметы',
-                                          ),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        const Icon(
-                                          Icons.expand_more_rounded,
-                                          size: 20,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            if (_hideDone || hasDone)
-                              FilterChip(
-                                label: Text(
-                                  'Только невыполненные',
-                                  style: context.tt.labelLarge?.copyWith(
-                                    color: _hideDone
-                                        ? cs.onSecondaryContainer
-                                        : cs.onSurface,
-                                  ),
-                                ),
-                                selectedColor: cs.secondaryContainer,
-                                selected: _hideDone,
-                                onSelected: (value) => setState(() {
-                                  _hideDone = value;
-                                  _allowInsertion = false;
-                                }),
-                              ),
-                            if (filtered && source.isNotEmpty)
-                              TextButton(
-                                onPressed: resetFilter,
-                                child: const Text('Сбросить фильтр'),
-                              ),
-                          ],
-                        ),
+      body: SubPageScroll(
+        title: 'Задания',
+        subtitle: empty
+            ? 'Заданий пока нет'
+            : source.isEmpty
+            ? 'Нет совпадений'
+            : open.isEmpty
+            ? 'Всё сделано'
+            : 'К выполнению: ${tasksText(open.length)}',
+        slivers: [
+          if (!empty && hasFilters)
+            Inset(
+              children: [
+                JournalGroup(
+                  key: const ValueKey('task-filters-group'),
+                  children: [
+                    Padding(
+                      padding: const JournalInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
                       ),
-                    ],
-                  ),
-                ],
-              ),
-            if (empty)
-              SliverFillRemaining(
-                hasScrollBody: false,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (subjects.isNotEmpty)
+                            PopupMenuButton<String>(
+                              tooltip: 'Фильтр по предмету',
+                              initialValue: _subject ?? '',
+                              onSelected: (subject) => setState(() {
+                                _subject = subject.isEmpty ? null : subject;
+                                _allowInsertion = false;
+                              }),
+                              itemBuilder: (_) => [
+                                for (final subject in ['', ...subjects])
+                                  PopupMenuItem<String>(
+                                    value: subject,
+                                    height: 52,
+                                    padding: const JournalInsets.symmetric(
+                                      vertical: 2,
+                                    ),
+                                    child: JournalMenuRow(
+                                      label: subject.isEmpty
+                                          ? 'Все предметы'
+                                          : subject,
+                                      selected: subject == (_subject ?? ''),
+                                      reserveCheck: true,
+                                    ),
+                                  ),
+                              ],
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Padding(
+                                  padding: const JournalInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(_subject ?? 'Все предметы'),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.expand_more_rounded,
+                                        size: 20,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_hideDone || hasDone)
+                            FilterChip(
+                              label: Text(
+                                'Только невыполненные',
+                                style: context.tt.labelLarge?.copyWith(
+                                  color: _hideDone
+                                      ? cs.onSecondaryContainer
+                                      : cs.onSurface,
+                                ),
+                              ),
+                              selectedColor: cs.secondaryContainer,
+                              selected: _hideDone,
+                              onSelected: (value) => setState(() {
+                                _hideDone = value;
+                                _allowInsertion = false;
+                              }),
+                            ),
+                          if (filtered && source.isNotEmpty)
+                            TextButton(
+                              onPressed: resetFilter,
+                              child: const Text('Сбросить фильтр'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          if (empty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: JournalInsets.only(
+                  bottom: MediaQuery.paddingOf(context).bottom,
+                ),
                 child: ExpressiveState(
                   startAligned: true,
                   highlighted: true,
@@ -233,61 +233,65 @@ class _TasksPageState extends State<TasksPage> with WidgetsBindingObserver {
                     onPressed: () => showTaskSheet(context),
                   ),
                 ),
-              )
-            else if (source.isEmpty)
-              Inset(
-                top: JournalLayout.itemGap,
-                children: [
-                  SegmentCard(
-                    index: 0,
-                    count: 1,
-                    appear: false,
-                    onTap: resetFilter,
-                    child: JournalRow(
-                      leading: Icon(
-                        Icons.filter_alt_off_outlined,
-                        color: cs.onSurfaceVariant,
-                      ),
-                      title: 'Сбросить фильтр',
-                      subtitle: 'По выбранным условиям заданий нет. Показать все задания.',
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                    ),
-                  ),
-                ],
-              )
-            else
-              RecordSliver<_TaskEntry>(
-                rowsOwnSurface: true,
-                rows: sections.rows,
-                top: 8,
-                groupOf: (entry) => entry.group,
-                isGroupHeader: (entry) => entry is _TaskHeading,
-                itemBuilder: (_, __, entry, key) => switch (entry) {
-                  _TaskHeading(:final title, :final count) => Reveal(
-                    key: key,
-                    // Retain the approved centered heading geometry, without
-                    // replaying an entrance when a task changes its section.
-                    animate: false,
-                    child: SectionHeader(title, trailing: '$count', top: 4),
-                  ),
-                  _TaskRow(:final value, :final index, :final count) => Reveal(
-                    key: key,
-                    animate: _allowInsertion && _arrivals.isFresh(value.id),
-                    child: TaskTile(
-                      key: ValueKey('t-${value.id}'),
-                      task: value,
-                      store: store,
-                      index: index,
-                      count: count,
-                      highlighted: open.isNotEmpty && value.id == open.first.id,
-                    ),
-                  ),
-                },
               ),
-            if (!empty)
-              const SliverToBoxAdapter(child: SizedBox(height: kFabClearance)),
-          ],
-        ),
+            )
+          else if (source.isEmpty)
+            Inset(
+              top: JournalLayout.itemGap,
+              children: [
+                SegmentCard(
+                  index: 0,
+                  count: 1,
+                  appear: false,
+                  onTap: resetFilter,
+                  child: JournalRow(
+                    leading: Icon(
+                      Icons.filter_alt_off_outlined,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    title: 'Сбросить фильтр',
+                    subtitle: 'По выбранным условиям заданий нет. Показать все задания.',
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ),
+              ],
+            )
+          else
+            RecordSliver<_TaskEntry>(
+              rowsOwnSurface: true,
+              rows: sections.rows,
+              top: 8,
+              groupOf: (entry) => entry.group,
+              isGroupHeader: (entry) => entry is _TaskHeading,
+              itemBuilder: (_, __, entry, key) => switch (entry) {
+                _TaskHeading(:final title, :final count) => Reveal(
+                  key: key,
+                  // Retain the approved centered heading geometry, without
+                  // replaying an entrance when a task changes its section.
+                  animate: false,
+                  child: SectionHeader(title, trailing: '$count', top: 4),
+                ),
+                _TaskRow(:final value, :final index, :final count) => Reveal(
+                  key: key,
+                  animate: _allowInsertion && _arrivals.isFresh(value.id),
+                  child: TaskTile(
+                    key: ValueKey('t-${value.id}'),
+                    task: value,
+                    store: store,
+                    index: index,
+                    count: count,
+                    highlighted: open.isNotEmpty && value.id == open.first.id,
+                  ),
+                ),
+              },
+            ),
+          if (!empty)
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: kFabClearance + MediaQuery.paddingOf(context).bottom,
+              ),
+            ),
+        ],
       ),
     );
   }

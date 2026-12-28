@@ -512,7 +512,9 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
                     date: date,
                     slot: slot,
                     store: store,
-                    minute: isToday ? _minuteOf(today) : null,
+                    // An unconfirmed cached day is not a live schedule;
+                    // match the daily timeline's neutral presentation.
+                    minute: isToday && cached == null ? _minuteOf(today) : null,
                     index: j,
                     count: count,
                   ),

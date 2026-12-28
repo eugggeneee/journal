@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' show Timeline;
 
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, visibleForTesting, listEquals, mapEquals;
@@ -12,6 +13,18 @@ import '../../data/store.dart';
 import '../../logic/widget_refresh.dart';
 import '../../logic/widget_catalog_v2.dart';
 import '../../logic/schedule/schedule_service.dart';
+
+class _WidgetAvailability extends ValueNotifier<bool?> {
+  _WidgetAvailability() : super(null);
+
+  void report(bool ok, {required bool reasonChanged}) {
+    if (value == ok && reasonChanged) {
+      notifyListeners();
+    } else {
+      value = ok;
+    }
+  }
+}
 
 class WidgetSync {
   static const channel = MethodChannel('eugggeneee.journal/widgets');
@@ -38,8 +51,16 @@ class WidgetSync {
     }
   }
 
-  static final available = ValueNotifier<bool?>(null);
+  static final _availability = _WidgetAvailability();
+  static ValueNotifier<bool?> get available => _availability;
   static String? failure;
+
+  static void _report(String? issue) {
+    final reasonChanged = failure != issue;
+    failure = issue;
+    _availability.report(issue == null, reasonChanged: reasonChanged);
+  }
+
   Map<String, String>? _last;
   @visibleForTesting
   int encodedSnapshots = 0;
@@ -116,7 +137,7 @@ class WidgetSync {
     _last = null;
     available.value = null;
     if (store.widgetV2Ready) {
-      schedule(store, immediate: true);
+      schedule(store, immediate: true, forceReload: true);
       return;
     }
     final token = ++_revision;
@@ -124,10 +145,9 @@ class WidgetSync {
       final ready = await store.retryWidgetMigration();
       if (_revision != token) return;
       if (ready) {
-        schedule(store, immediate: true);
+        schedule(store, immediate: true, forceReload: true);
       } else {
-        failure = 'migration';
-        available.value = false;
+        _report('migration');
       }
     }());
   }
@@ -135,9 +155,15 @@ class WidgetSync {
   static Future<void> writeBackground(
     AppStore store, {
     Map<String, DayState> states = const {},
+    int? publicationTickUs,
   }) async {
     if (!store.widgetV2Ready || !store.currentWidgetEpoch) return;
-    final envelope = _envelope(store, journalNow(), states: states);
+    final envelope = _envelope(
+      store,
+      journalNow(),
+      states: states,
+      publicationTickUs: publicationTickUs,
+    );
     if (defaultTargetPlatform == TargetPlatform.android) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
@@ -162,6 +188,7 @@ class WidgetSync {
     DateTime now, {
     Map<String, DayState> states = const {},
     Set<String> loading = const {},
+    int? publicationTickUs,
   }) {
     final projection = JournalWidgetSnapshot.build(
       store,
@@ -169,6 +196,9 @@ class WidgetSync {
       policy: (personal: store.widgetV2Personal, rooms: store.widgetV2Rooms),
       states: states,
       loading: loading,
+      publicationTickUs: defaultTargetPlatform == TargetPlatform.android
+          ? publicationTickUs ?? Timeline.now
+          : null,
     );
     return {
       'home': jsonEncode(projection.home),
@@ -176,6 +206,8 @@ class WidgetSync {
       'config': defaultTargetPlatform == TargetPlatform.iOS
           ? jsonEncode(iosWidgetRefreshConfig(store, now))
           : '{}',
+      if (defaultTargetPlatform == TargetPlatform.iOS)
+        'publicationTickUs': (publicationTickUs ?? Timeline.now).toString(),
     };
   }
 
@@ -228,7 +260,15 @@ class WidgetSync {
     return dates.firstWhere((d) => d.isAfter(now)).difference(now);
   }
 
-  void schedule(AppStore store, {bool immediate = false}) {
+  /// Resume revalidates the native pointer even if the Dart projection did
+  /// not change (the OS may have recreated the extension/container). Only
+  /// explicit retry requests an unconditional launcher timeline reload.
+  void schedule(
+    AppStore store, {
+    bool immediate = false,
+    bool revalidate = false,
+    bool forceReload = false,
+  }) {
     _timer?.cancel();
     final revoke =
         _scheduledEpoch != null && _scheduledEpoch != store.widgetEpoch;
@@ -243,8 +283,11 @@ class WidgetSync {
     }
     Future<void> sync() async {
       if (!store.widgetV2Ready) {
-        failure = 'migration';
-        available.value = false;
+        _revision++;
+        _inputs = null;
+        _last = null;
+        _rollover?.cancel();
+        _report('migration');
         return;
       }
       final now = journalNow();
@@ -257,7 +300,12 @@ class WidgetSync {
         );
       }
       final inputs = _snapshotInputs(store, now);
-      if (_last != null && listEquals(_inputs, inputs)) return;
+      if (!revalidate &&
+          !forceReload &&
+          _last != null &&
+          listEquals(_inputs, inputs)) {
+        return;
+      }
       _inputs = inputs;
       encodedSnapshots++;
       final envelope = _envelope(
@@ -266,12 +314,15 @@ class WidgetSync {
         states: _observed,
         loading: _loading,
       );
-      if (mapEquals(envelope, _last)) return;
+      if (!revalidate && !forceReload && mapEquals(envelope, _last)) return;
       final revision = ++_revision;
       _last = envelope;
       String? issue;
       try {
-        if (!await _publish(envelope)) issue = 'sync';
+        final payload = forceReload
+            ? {...envelope, 'forceReload': 'true'}
+            : envelope;
+        if (!await _publish(payload)) issue = 'sync';
       } on MissingPluginException {
         issue = 'plugin';
       } on PlatformException catch (error) {
@@ -279,11 +330,10 @@ class WidgetSync {
       }
       if (_revision != revision) return;
       if (issue != null) _last = null;
-      failure = issue;
-      available.value = issue == null;
+      _report(issue);
     }
 
-    if (immediate || revoke) {
+    if (immediate || revoke || revalidate || forceReload) {
       unawaited(sync());
     } else {
       _timer = Timer(const Duration(milliseconds: 150), sync);

@@ -105,6 +105,7 @@ class _ScheduleSettingsPageState extends State<ScheduleSettingsPage> {
                 store.setAutoRefresh(!s.autoRefresh);
               },
               child: SettingsTile(
+                plain: true,
                 icon: Icons.sync_rounded,
                 title: 'Автообновление',
                 subtitle: 'Подгружать расписание при запуске',
