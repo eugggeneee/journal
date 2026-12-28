@@ -2,13 +2,15 @@
 
 This never re-labels candidate/mock captures, never substitutes official release
 artifacts and never mutates the immutable 95-page base Penpot archive. It uses
-one separately pinned successful native supplement recipe and two readable
+one separately pinned native supplement recipe (with an explicit, narrowly
+verified Android-only recovery if necessary) and two readable
 companion Penpot exports with explicit base references.
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
+from datetime import datetime
 import hashlib
 import io
 import json
@@ -27,6 +29,7 @@ from PIL import Image
 import penpot_beta25_artifacts as zipgate
 import penpot_beta25_gate as gate
 import penpot_beta27 as baseline_gate
+import penpot_motif_android_recovery as android_recovery
 from append_beta23 import digest, git_head, safe_base
 from app_release import identify, api
 
@@ -68,11 +71,64 @@ def normalized_release():
                 assets=sorted([dict(name=a['name'],digest=a['digest'],size=a['size']) for a in release['assets']],key=lambda a:a['name']))
 
 
-def capture_receipts(rid):
+def _exact_failed_original(run,rid,recipe):
+    # This exception is deliberately limited to the actually observed run. All
+    # other runs still require an unmodified successful exact_run receipt.
+    repos=[run.get(k) or {} for k in ('repository','head_repository')]
+    require(rid==android_recovery.ORIGINAL_RUN and recipe==android_recovery.ORIGINAL_RECIPE
+            and run.get('id')==rid and run.get('head_sha')==recipe and run.get('path')==CAPTURE_WORKFLOW
+            and run.get('head_branch')=='main' and run.get('event')=='workflow_dispatch'
+            and run.get('status')=='completed' and run.get('conclusion')=='failure'
+            and type(run.get('run_attempt')) is int and run['run_attempt']>0
+            and all(r.get('full_name','').lower()==REPO for r in repos)
+            and repos[0].get('id')==repos[1].get('id') and type(repos[0].get('id')) is int,
+            'Not the exact completed original failed supplement run')
+
+
+def _artifact_listing(rid):
+    listed=api(f'actions/runs/{rid}/artifacts?per_page=100')
+    found=listed.get('artifacts',[])
+    require(listed.get('total_count')==len(found),'Incomplete supplement artifact listing')
+    return found
+
+
+def _upload_attribution(jobs,name,upload,created):
+    # Link the immutable artifact to the successful *latest* upload step, not
+    # simply a similarly named archive from an earlier failed/replaced attempt.
+    job=next(j for j in jobs if j['name']==name)
+    step=next(i for i in job['steps'] if i['name']==upload)
+    def stamp(value):
+        require(isinstance(value,str) and re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z',value),
+                'Missing exact UTC artifact/job attribution')
+        return datetime.fromisoformat(value.replace('Z','+00:00'))
+    require(stamp(job.get('started_at'))<=stamp(step.get('started_at'))<=stamp(created)
+            <=stamp(step.get('completed_at'))<=stamp(job.get('completed_at')),
+            'Artifact was not created by the successful latest upload step')
+    return dict(createdAt=created,uploadStartedAt=step['started_at'],uploadCompletedAt=step['completed_at'])
+
+
+def capture_receipts(rid,recovery_rid=None):
     run=api(f'actions/runs/{rid}')
     recipe=run.get('head_sha','')
     require(gate.SHA40.fullmatch(recipe) is not None, 'Invalid supplement recipe revision')
-    run=baseline_gate.exact_run(rid,recipe,{CAPTURE_WORKFLOW})
+    recovery=None
+    if recovery_rid is None:
+        run=baseline_gate.exact_run(rid,recipe,{CAPTURE_WORKFLOW})
+    else:
+        require(type(recovery_rid) is int and recovery_rid>0 and recovery_rid!=rid,'Invalid explicit Android recovery run ID')
+        _exact_failed_original(run,rid,recipe)
+        repair=api(f'actions/runs/{recovery_rid}')
+        revision=repair.get('head_sha','')
+        require(gate.SHA40.fullmatch(revision) is not None,'Invalid recovery workflow revision')
+        repair=baseline_gate.exact_run(recovery_rid,revision,{android_recovery.RECOVERY_WORKFLOW})
+        require(repair['repository']['id']==run['repository']['id'],'Different recovery repository')
+        workflow_digest=android_recovery.verified_workflow(revision)
+        repair_jobs=baseline_gate.latest_jobs(recovery_rid)
+        require(len(repair_jobs)==3 and {j['name'] for j in repair_jobs}=={'plan',*(f'Android motifs ({d})' for d in android_recovery.ANDROID_WIDGETS)},
+                'Recovery may only run its plan and two Android widget jobs')
+        gate.successful_job(repair_jobs,'plan',('Подтвердить точный опубликованный релиз и отдельный рецепт',))
+        recovery=dict(id=recovery_rid,attempt=repair['run_attempt'],workflowRevision=revision,
+                      workflowSha256=workflow_digest,recipe=recipe,url=repair['html_url'])
     jobs=baseline_gate.latest_jobs(rid)
     gate.successful_job(jobs,'plan',('Подтвердить точный опубликованный релиз и отдельный рецепт',))
     details=[]
@@ -80,45 +136,79 @@ def capture_receipts(rid):
         apple=device in ('iPhone','iPad')
         name=(f'Exact released Apple motif supplement ({device})' if apple else f'Android motifs ({device})')
         step=('Verify entire exact released matrix plus all distinct native choices','Preserve complete verified exact supplemental native evidence') if apple else ('Verify native appearance, meaning, host proof and every motif choice','Preserve verified native motif supplement')
-        artifact=f'widget-motif-supplement-{"ios" if apple else "android"}-{device}-{rid}'
+        artifact=f'widget-motif-supplement-{"ios" if apple else "android"}-{device}'
         details.append((device,name,step,artifact,'widget'))
     for profile in APP_PROFILES:
         ios=profile=='portrait'
         for shard in SHARDS:
             name=f'{"iOS" if ios else "Android"} app motifs shard {shard}'
             step=('Снять реальные состояния Journal на iPhone и независимо запечатать шард','Сохранить только полный верифицированный iOS шард') if ios else ('Снять реальные состояния Journal на Pixel 10','Проверить точный состав, содержание и ключ шардов','Сохранить только полный верифицированный Android шард')
-            artifact=f'app-motif-supplement-{"ios" if ios else "android"}-shard-{shard}-{rid}'
+            artifact=f'app-motif-supplement-{"ios" if ios else "android"}-shard-{shard}'
             details.append((f'{profile}-{shard}',name,step,artifact,'app'))
-    listed=api(f'actions/runs/{rid}/artifacts?per_page=100')
-    found=listed.get('artifacts',[])
-    require(listed.get('total_count')==len(found),'Incomplete supplement artifact listing')
+    found=_artifact_listing(rid)
+    if recovery:
+        require(len(jobs)==15 and {j['name'] for j in jobs}=={'plan',*(d[1] for d in details)},
+                'Original run must have exactly plan + 14 native capture jobs')
+        failed_jobs={}
+        for d in android_recovery.ANDROID_WIDGETS:
+            name=f'Android motifs ({d})';job=next(j for j in jobs if j['name']==name)
+            def result(name):
+                matches=[s.get('conclusion') for s in job.get('steps',[]) if s['name']==name]
+                require(len(matches)==1,'Missing or duplicate original failed step')
+                return matches[0]
+            require(job.get('status')=='completed' and job.get('conclusion')=='failure'
+                    and type(job.get('id')) is int and job['id']>0
+                    and result(android_recovery.PREPARE_STEP)=='failure'
+                    and result(android_recovery.VERIFY_STEP)=='skipped'
+                    and result(android_recovery.UPLOAD_STEP)=='skipped'
+                    and not any(a.get('name')==f'widget-motif-supplement-android-{d}-{rid}' for a in found),
+                    'Original exception is limited to the two observed pre-build failures')
+            failed_jobs[d]=dict(jobId=job['id'],step=android_recovery.PREPARE_STEP,conclusion='failure')
+        recovery['originalFailedJobs']=failed_jobs
+        repair_found=_artifact_listing(recovery_rid)
     results={};seen=set()
-    for label,job,steps,name,kind in details:
-        jid=gate.successful_job(jobs,job,steps)
-        candidates=[a for a in found if a.get('name')==name]
+    for label,job,steps,prefix,kind in details:
+        recovered=recovery is not None and label in android_recovery.ANDROID_WIDGETS
+        actual_run=repair if recovered else run
+        actual_rid=recovery_rid if recovered else rid
+        actual_recipe=revision if recovered else recipe
+        actual_jobs=repair_jobs if recovered else jobs
+        actual_found=repair_found if recovered else found
+        if recovered:steps=android_recovery.RECOVERED_STEPS
+        name=f'{prefix}-{actual_rid}'
+        jid=gate.successful_job(actual_jobs,job,steps)
+        candidates=[a for a in actual_found if a.get('name')==name]
         require(candidates and all(type(a.get('id')) is int and a['id']>0 and isinstance(a.get('created_at'),str) for a in candidates),'Missing exact successful artifact: '+label)
         require(len({a['id'] for a in candidates})==len(candidates),'Duplicate artifact ID')
+        if recovery:require(len(candidates)==1,'Ambiguous same-name capture artifact: '+label)
         item=max(candidates,key=lambda a:(a['created_at'],a['id']))
         aid=item['id'];require(aid not in seen,'Duplicate capture artifact');seen.add(aid)
         actual=api(f'actions/artifacts/{aid}'); wr=actual.get('workflow_run') or {}
         size=actual.get('size_in_bytes');sha=actual.get('digest')
         require(all(actual.get(k)==item.get(k) for k in ('id','name','digest','size_in_bytes','created_at','expired'))
-            and wr.get('id')==rid and wr.get('head_sha')==recipe and wr.get('head_branch')=='main'
-            and wr.get('repository_id')==run['repository']['id']==wr.get('head_repository_id')
+            and wr.get('id')==actual_rid and wr.get('head_sha')==actual_recipe and wr.get('head_branch')=='main'
+            and wr.get('repository_id')==actual_run['repository']['id']==wr.get('head_repository_id')
             and actual.get('expired') is False and type(size) is int and 0<size<=zipgate.MAX_BYTES
             and isinstance(sha,str) and zipgate.SHA.fullmatch(sha),'Wrong recipe/artifact source: '+label)
-        results[label]=dict(id=aid,name=name,digest=sha,size=size,run=rid,jobId=jid,kind=kind)
+        results[label]=dict(id=aid,name=name,digest=sha,size=size,run=actual_rid,jobId=jid,kind=kind)
+        if recovery:
+            results[label].update(_upload_attribution(actual_jobs,job,steps[-1],actual['created_at']))
+            results[label]['workflowRevision']=actual_recipe
     require(len(results)==14,'Incomplete four native and ten app shard artifacts')
-    return dict(id=rid,attempt=run['run_attempt'],recipe=recipe,url=run['html_url']),results
+    origin=dict(id=rid,attempt=run['run_attempt'],recipe=recipe,url=run['html_url'])
+    if recovery:origin.update(conclusion='failure',androidRecovery=recovery)
+    return origin,results
 
 
-def plan(rid,base_revision):
+def plan(rid,base_revision,recovery_rid=None):
     require(os.environ.get('GITHUB_REPOSITORY')==REPO and gate.SHA40.fullmatch(base_revision),'Wrong repository/base revision')
     release=normalized_release()
-    run,artifacts=capture_receipts(rid)
-    # The current machine workflow must descend from both the captured recipe
-    # and the verified baseline atlas, not an arbitrary untrusted checkout.
-    for sha in (run['recipe'],base_revision,SOURCE):
+    run,artifacts=capture_receipts(rid,recovery_rid)
+    # The current machine workflow must descend from the captured recipe,
+    # allowlisted recovery workflow (if used), and the verified baseline atlas.
+    revisions=[run['recipe'],base_revision,SOURCE]
+    if 'androidRecovery' in run:revisions.append(run['androidRecovery']['workflowRevision'])
+    for sha in revisions:
         subprocess.run(['git','merge-base','--is-ancestor',sha,'HEAD'],check=True)
     return dict(schema='journal-penpot-beta27-supplement-plan-v1',sourceRevision=SOURCE,publication=release,
                 captureRun=run,artifacts=artifacts,baseRevision=base_revision)
@@ -126,7 +216,7 @@ def plan(rid,base_revision):
 
 def live_plan(path):
     saved=strict_json(path)
-    current=plan(saved['captureRun']['id'],saved['baseRevision'])
+    current=plan(saved['captureRun']['id'],saved['baseRevision'],saved['captureRun'].get('androidRecovery',{}).get('id'))
     require(saved==current,'Supplement release/artifact receipts changed')
     return current
 
@@ -195,6 +285,14 @@ def base_reference(base_rows,profile,path):
     return {k:row[k] for k in ('profile','path','sha256','width','height','pageId','imageId','objectId')}
 
 
+def _check_native_binding(data,device,receipt):
+    recovery=data['captureRun'].get('androidRecovery')
+    if recovery and device in android_recovery.ANDROID_WIDGETS:
+        require(receipt.get('recovery')==android_recovery.expected_native_binding(recovery),
+                'Native APK receipt does not bind the exact recovery run/workflow')
+    else:require('recovery' not in receipt,'Unexpected recovery binding in original native receipt')
+
+
 def load_widgets(data,raw,app,recipe,base_rows):
     all_rows=[];refs={};receipts={}
     for device in DEVICES:
@@ -202,6 +300,7 @@ def load_widgets(data,raw,app,recipe,base_rows):
         subprocess.run([sys.executable,str(recipe/'scripts/acceptance/motif_supplement.py'),'replay','--app',str(app), '--root',str(raw/'widgets'),'--device',device,'--recipe',data['captureRun']['recipe']],cwd=recipe,check=True)
         manifest=strict_json(folder/'supplement-manifest.json')
         require(manifest['sourceRevision']==SOURCE and manifest['recipeRevision']==data['captureRun']['recipe'] and manifest['newCaseCount']==MISSING[device],'Wrong missing-only widget proof')
+        _check_native_binding(data,device,manifest['buildProof'])
         missing={r['id']:r for r in manifest['newCaptures']}
         require(len(missing)==len(manifest['newCaptures'])==MISSING[device],'Incomplete supplementary widget inventory')
         for group in manifest['comparisonGroups']:
@@ -281,7 +380,7 @@ def build(data,raw,app,recipe,base_root,out,*,verify_only=False):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);cmd=p.add_subparsers(dest='operation',required=True)
-    a=cmd.add_parser('plan');a.add_argument('out',type=Path);a.add_argument('--run',type=str,required=True);a.add_argument('--base',required=True)
+    a=cmd.add_parser('plan');a.add_argument('out',type=Path);a.add_argument('--run',type=str,required=True);a.add_argument('--base',required=True);a.add_argument('--recovery-run',type=str)
     for op in ('recheck','extract','build','verify'):
         a=cmd.add_parser(op);a.add_argument('plan',type=Path)
         if op=='extract':a.add_argument('out',type=Path)
@@ -289,7 +388,7 @@ def main():
             for k in ('raw','app','recipe','base-root','out'):a.add_argument('--'+k,type=Path,required=True)
     a=p.parse_args()
     if a.operation=='plan':
-        gate.dump(a.out,plan(baseline_gate.run_id(a.run),a.base));return
+        gate.dump(a.out,plan(baseline_gate.run_id(a.run),a.base,baseline_gate.run_id(a.recovery_run) if a.recovery_run is not None else None));return
     data=live_plan(a.plan)
     if a.operation=='extract':extract(data,a.out)
     elif a.operation in ('build','verify'):build(data,a.raw.resolve(),a.app.resolve(),a.recipe.resolve(),a.base_root.resolve(),a.out.resolve(),verify_only=a.operation=='verify')
