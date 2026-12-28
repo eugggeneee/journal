@@ -46,6 +46,9 @@ FAMILY_LABELS = {
 }
 SCALES = {"normal": "Обычный текст", "large": "Крупный текст", "maximum": "Макс. текст"}
 THEMES = {"light": "Светлая", "dark": "Тёмная"}
+EDITOR_INTERACTIONS = ("7 visible Cancel actions, real palette draft + native system Back, and explicit "
+                       "Save preserve all other widget instances. Native maximum-size dark editor "
+                       "passed fixed-control bounds.\n")
 
 # Both pages share one type sequence and the same two-column visual grammar.
 DEVICE_WIDTH = 1920
@@ -232,6 +235,61 @@ def _device_rows(folder: Path, source: str, proof: dict, cases: list[dict], rege
     return rows, receipt
 
 
+
+def _maximum_editor_row(folder: Path, source: str, app: Path, initial: dict):
+    """The release Android probe also captured its actual dark 200% Now editor.
+
+    This is outside the seven supplemental one-per-kind captures enumerated in
+    verify.py; authenticate it via the pinned successful artifact, the exact
+    release's native UIAutomator/interaction verifier, and immutable PNG bytes.
+    """
+    require(folder.name in PLATFORMS["Android"], "Maximum text editor is Android evidence only")
+    interaction = _safe_relative(folder, "editor-interactions.txt")
+    require(interaction.read_bytes() == EDITOR_INTERACTIONS.encode("utf-8"),
+            f"Missing successful native editor interactions: {folder.name}")
+    xml = _safe_relative(folder, "editor-maximum-dark.xml")
+    checker = "scripts/acceptance/configure_check.py"
+    # Its two-argument CLI calls require_polished_editor on the actual native
+    # UI dump; this verifies provider identity, preview and fixed-control bounds.
+    _python(app, [checker, str(xml), "now"])
+    ids_file = _safe_relative(folder, "configure-ids.tsv")
+    ids = {}
+    for line in ids_file.read_text(encoding="utf-8").splitlines():
+        parts = line.split("\t")
+        require(len(parts) == 2 and parts[0] in KINDS and parts[0] not in ids
+                and parts[1].isascii() and parts[1].isdigit() and int(parts[1]) > 0,
+                "Invalid bound editor instance IDs")
+        ids[parts[0]] = parts[1]
+    require(set(ids) == set(KINDS) and len({int(value) for value in ids.values()}) == len(KINDS),
+            "Incomplete bound editor instance IDs")
+    before = _safe_relative(folder, "editor-instances-before.xml")
+    after_cancel = _safe_relative(folder, "editor-instances-after-cancel.xml")
+    after_back = _safe_relative(folder, "editor-instances-after-back.xml")
+    after_save = _safe_relative(folder, "editor-instances-after-save.xml")
+    for after in (after_cancel, after_back):
+        _python(app, [checker, "instances", str(before), str(after)])
+    _python(app, [checker, "instances", str(before), str(after_save), ids["tasks"]])
+    name = "editor-maximum-dark.png"
+    file = _safe_relative(folder, name)
+    sha = digest(file)
+    # Actual editor screenshot must cover the same complete emulator viewport as
+    # its original Now Activity, and must not be just a duplicate of that image.
+    dims = [initial["width"], initial["height"]]
+    require(sha != initial["sha256"], f"Maximum text editor repeated its initial image: {folder.name}")
+    file, width, height, sha = _png_proof(folder, name, {"pixels": dims, "sha256": sha})
+    row = dict(profile=folder.name, path=name, file=file, sha256=sha, width=width,
+               height=height, id="now-config-maximum-dark", kind="now", family="configure",
+               fixture="showcase-system-clock-maximum-dark", renderer="AVD-Production-Configure-Activity",
+               settings=None, renderMode=None, textScale="maximum", theme="dark", minute=None,
+               locked=False, supplemental=True, sourceRevision=source)
+    receipt = {"pngSHA256": sha, "xmlSHA256": digest(xml),
+               "interactionReceiptSHA256": digest(interaction), "configureIdsSHA256": digest(ids_file),
+               "instanceSnapshotsSHA256": {snap.name: digest(snap) for snap in
+                                            (before, after_cancel, after_back, after_save)},
+               "pixels": dims, "fontScale": 2.0, "theme": "dark"}
+    return row, receipt
+
+
 def load_widgets(root: Path, source: str, *, app: Path | None = None):
     """Return exact native widget rows (incl. local file Path) and JSON receipts.
 
@@ -262,6 +320,12 @@ def load_widgets(root: Path, source: str, *, app: Path | None = None):
     for device in DEVICES:
         output, receipt = _device_rows(root / device, source, originals[device], plans[device],
                                        independently_verified[device])
+        if device in PLATFORMS["Android"]:
+            initial = next(row for row in output if row["id"] == "now-config-activity")
+            maximum, maximum_receipt = _maximum_editor_row(root / device, source, app, initial)
+            output.append(maximum)
+            receipt["supplementalCount"] += 1
+            receipt["maximumDarkEditor"] = maximum_receipt
         rows.extend(output)
         receipts[device] = receipt
     git_head(app, source)
@@ -323,6 +387,8 @@ def _card_look(row):
 
 def _caption(row):
     if row["supplemental"]:
+        if row["id"] == "now-config-maximum-dark":
+            return f'Редактор · тёмная · 200% · {row["width"]} × {row["height"]} px'
         return f'Системный редактор · {row["width"]} × {row["height"]} px'
     theme = THEMES[row["theme"]]
     scale = SCALES[row["textScale"]]

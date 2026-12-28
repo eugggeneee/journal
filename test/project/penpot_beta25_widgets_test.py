@@ -121,6 +121,53 @@ class WidgetReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Configuration Activity metadata mismatch"):
             self.receipt()
 
+    def _maximum_editor_fixture(self):
+        folder = self.root / "pixel_6"
+        folder.mkdir()
+        (folder / "editor-interactions.txt").write_text(w.EDITOR_INTERACTIONS)
+        (folder / "editor-maximum-dark.xml").write_text("<hierarchy/>")
+        (folder / "configure-ids.tsv").write_text("\n".join(f"{kind}\t{i}" for i, kind in enumerate(w.KINDS, 1)) + "\n")
+        for suffix in ("before", "after-cancel", "after-back", "after-save"):
+            (folder / f"editor-instances-{suffix}.xml").write_text("<map/>")
+        initial = specimen(folder / "configure/now.png", (90, 60))
+        maximum = folder / "editor-maximum-dark.png"
+        Image.new("RGB", (90, 60), "#253550").save(maximum)
+        info = {"width": 90, "height": 60, "sha256": w.digest(initial)}
+        return folder, maximum, info
+
+    def test_maximum_editor_binds_released_checker_receipt_and_pixels(self):
+        folder, maximum, info = self._maximum_editor_fixture()
+        with patch.object(w, "_python") as check:
+            row, receipt = w._maximum_editor_row(folder, SOURCE, self.root, info)
+        self.assertEqual(check.call_count, 4)
+        self.assertEqual(check.call_args_list[0].args[1], ["scripts/acceptance/configure_check.py", str(folder / "editor-maximum-dark.xml"), "now"])
+        self.assertEqual(check.call_args_list[-1].args[1][-1], "3")
+        self.assertEqual(row["id"], "now-config-maximum-dark")
+        self.assertEqual(row["sha256"], w.digest(maximum))
+        self.assertEqual(row["textScale"], "maximum")
+        self.assertEqual(row["theme"], "dark")
+        self.assertIn("200%", w._caption(row))
+        self.assertEqual(receipt["fontScale"], 2.0)
+        self.assertEqual(receipt["interactionReceiptSHA256"], w.digest(folder / "editor-interactions.txt"))
+        self.assertEqual(receipt["xmlSHA256"], w.digest(folder / "editor-maximum-dark.xml"))
+
+    def test_maximum_editor_rejects_bad_interactions_and_duplicate_or_wrong_extent(self):
+        folder, maximum, info = self._maximum_editor_fixture()
+        interactions = folder / "editor-interactions.txt"
+        interactions.write_text("partial")
+        with patch.object(w, "_python") as check:
+            with self.assertRaisesRegex(ValueError, "successful native editor interactions"):
+                w._maximum_editor_row(folder, SOURCE, self.root, info)
+            check.assert_not_called()
+        interactions.write_text(w.EDITOR_INTERACTIONS)
+        with patch.object(w, "_python"):
+            wrong_extent = info | {"height": 61}
+            with self.assertRaisesRegex(ValueError, "PNG size"):
+                w._maximum_editor_row(folder, SOURCE, self.root, wrong_extent)
+            duplicate = info | {"sha256": w.digest(maximum)}
+            with self.assertRaisesRegex(ValueError, "repeated its initial image"):
+                w._maximum_editor_row(folder, SOURCE, self.root, duplicate)
+
     def test_unsafe_relative_symlink_and_duplicate_json_rejected(self):
         for relative in ("../escape.png", "/etc/passwd", "x//y.png", "x\\y.png", "./x.png"):
             with self.subTest(relative=relative), self.assertRaises(ValueError):

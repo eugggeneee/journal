@@ -267,5 +267,34 @@ class NativePlanTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Wrong native evidence"):
             gate.widget_receipts("a"*40)
 
+
+class ReleaseReceiptTest(unittest.TestCase):
+    def setUp(self):
+        self.meta = {"sha":gate.SOURCE,"tag":gate.TAG,"channel":"beta","release_id":1234,
+                     "assets":dict(gate.RELEASE_ASSETS)}
+        self.release = {"id":1234,"tag_name":gate.TAG,"draft":False,"prerelease":True,
+                        "published_at":"2026-12-28T01:58:22Z","html_url":"https://github.com/example/release",
+                        "assets":[{"name":name,"digest":digest,"size":100,"state":"uploaded"}
+                                  for name,digest in gate.RELEASE_ASSETS.items()]}
+
+    def receipt(self):
+        with patch.object(gate,"api",return_value=self.release):
+            return gate.release_receipt(gate.SOURCE,self.meta)
+
+    def test_exact_published_prerelease(self):
+        result=self.receipt()
+        self.assertEqual(len(result["assets"]),2)
+        self.assertEqual(result["sourceRevision"],gate.SOURCE)
+
+    def test_stale_extra_asset_rejected(self):
+        self.release["assets"].append({"name":"stale.penpot","size":100,"digest":"sha256:"+"a"*64,"state":"uploaded"})
+        with self.assertRaisesRegex(ValueError,"exactly the original APK and IPA"):
+            self.receipt()
+
+    def test_wrong_release_channel_rejected(self):
+        self.release["prerelease"]=False
+        with self.assertRaisesRegex(ValueError,"Not the exact published beta"):
+            self.receipt()
+
 if __name__ == "__main__":
     unittest.main()
