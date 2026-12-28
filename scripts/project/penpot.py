@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import zipfile
 
-DESIGN = Path(__file__).resolve().parents[2] / "docs/designs/penpot"
+DESIGN = Path(__file__).resolve().parents[2] / "design/penpot"
 CURRENT = DESIGN / "Journal-1.1.1-beta.12.penpot"
 HISTORY = DESIGN / "Journal-beta.14-atlas.penpot"
 CURRENT_SHA = "668ca12acee32e1a050e86b66820b7b15e7041f88bc68f75f2089ec9b27d9795"

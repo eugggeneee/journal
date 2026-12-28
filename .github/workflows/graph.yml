@@ -2,7 +2,7 @@ name: Граф проекта
 on:
   push:
     branches: [main]
-    paths-ignore: ['graphify/graph.json.gz','graphify/manifest.json','graphify/REPORT.md']
+    paths-ignore: ['graphify/graph.json.gz','graphify/manifest.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +31,6 @@ jobs:
           path: |
             graphify/graph.json.gz
             graphify/manifest.json
-            graphify/REPORT.md
           if-no-files-found: error
           retention-days: 1
 
@@ -58,14 +57,14 @@ jobs:
             echo 'В main уже есть более свежие изменения.'
             exit 0
           fi
-          for file in graph.json.gz manifest.json REPORT.md; do
+          for file in graph.json.gz manifest.json; do
             [[ -f "$GRAPH_IN/$file" && ! -L "$GRAPH_IN/$file" ]]
             cp -- "$GRAPH_IN/$file" "graphify/$file"
           done
           python3 scripts/project/graph.py --check
-          git add -- graphify/graph.json.gz graphify/manifest.json graphify/REPORT.md
+          git add -- graphify/graph.json.gz graphify/manifest.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'docs: обновить граф проекта'
+          git commit -m 'chore: обновить машинный граф проекта'
           git push origin HEAD:main

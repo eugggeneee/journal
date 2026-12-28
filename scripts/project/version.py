@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Версия проекта: проверка и повышение по правилам docs/VERSIONING.md.
+"""Версия проекта: проверка и повышение по правилам схемы MAJOR.MINOR.PATCH.
 
   python3 scripts/project/version.py show             текущая версия
   python3 scripts/project/version.py check            проверить pubspec.yaml, CHANGELOG и заметки релиза
@@ -174,7 +174,7 @@ def main(argv: list[str]) -> int:
         PUBSPEC.write_text(text, encoding='utf-8')
         sync_app_version(f'{new}+{build}')
         print(f'{current} -> {new}+{build}')
-        print('Дальше: раздел в CHANGELOG.md и файл .github/releases/v' + new + '.md (docs/RELEASING.md).')
+        print('Дальше: раздел в CHANGELOG.md и файл .github/releases/v' + new + '.md (раздел «Выпуск» CONTRIBUTING.md).')
         return 0
     print(__doc__)
     return 1

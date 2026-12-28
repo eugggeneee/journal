@@ -4,9 +4,9 @@
 *.jpg binary
 *.jpeg binary
 *.jks binary
-docs/designs/penpot/*.penpot binary
-docs/designs/penpot/Journal-1.1.1-beta.18.penpot filter=lfs diff=lfs merge=lfs -text
-docs/designs/penpot/Journal-1.1.1-beta.19.penpot filter=lfs diff=lfs merge=lfs -text
-docs/designs/penpot/Journal-1.1.1-beta.20.penpot filter=lfs diff=lfs merge=lfs -text
-docs/designs/penpot/Journal-1.1.1-beta.22.penpot filter=lfs diff=lfs merge=lfs -text
-docs/designs/penpot/Journal-1.1.1-beta.25.penpot filter=lfs diff=lfs merge=lfs -text
+design/penpot/*.penpot binary
+design/penpot/Journal-1.1.1-beta.18.penpot filter=lfs diff=lfs merge=lfs -text
+design/penpot/Journal-1.1.1-beta.19.penpot filter=lfs diff=lfs merge=lfs -text
+design/penpot/Journal-1.1.1-beta.20.penpot filter=lfs diff=lfs merge=lfs -text
+design/penpot/Journal-1.1.1-beta.22.penpot filter=lfs diff=lfs merge=lfs -text
+design/penpot/Journal-1.1.1-beta.25.penpot filter=lfs diff=lfs merge=lfs -text

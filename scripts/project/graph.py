@@ -13,7 +13,14 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT/'graphify'
-GENERATED = {'graphify/graph.json.gz','graphify/manifest.json','graphify/REPORT.md'}
+# The report was generated in older tags. Excluding that historical output
+# keeps --check --ref compatible with their graph manifests; the current
+# generator publishes only the two machine-readable files.
+GENERATED = {
+    'graphify/graph.json.gz',
+    'graphify/manifest.json',
+    'graphify/REPORT.md',
+}
 
 
 def git(*args):
@@ -119,11 +126,6 @@ def main():
     info = dict(commit=commit,date=date,tool='graphifyy 0.9.122',files=files,treeSHA256=digest,
                 graphSHA256=hashlib.sha256(packed.read_bytes()).hexdigest())
     manifest.write_text(json.dumps(info,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-    (DEST/'REPORT.md').write_text(f'# Граф Journal\n\nСнимок исходников `{commit}` от {date}.\n\n'
-        f'Файлов в дереве — {len(files)}. Узлов — {len(result["nodes"])}. Связей — {len(result["links"])}. '
-        'У каждого файла есть узел. Для поддерживаемых языков добавлены сущности и связи из статического анализа Graphify. '
-        'Двоичные ресурсы и документы без извлечённых сущностей представлены путями.\n\n'
-        '[Просмотр и проверка](README.md)\n',encoding='utf-8')
 
 
 if __name__ == '__main__':

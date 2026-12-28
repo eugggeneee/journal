@@ -1,10 +1,9 @@
-"""Plan, independently verify, and stage the beta.23 Penpot review branch."""
+"""Plan and independently verify historical beta.23 Penpot evidence."""
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import zipfile
@@ -14,7 +13,7 @@ from app_release import identify, recipe_digest, release_key, api
 from app_capture import DIRS
 
 TAG = "v1.1.1-beta.23"
-BASE = Path("docs/designs/penpot/Journal-1.1.1-beta.22.penpot")
+BASE = Path("design/penpot/Journal-1.1.1-beta.22.penpot")
 BASE_SHA = "3fc10d4d19bdc01651044dd630d438d23636a8dbcaa98f1bd28627814041e48a"
 BASE_SIZE = 557579949
 NEW = "Journal-1.1.1-beta.23"
@@ -162,43 +161,6 @@ def verify(plan_file, out, originals):
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 
-def replace(path, before, after):
-    text = path.read_text()
-    require(before in text, f"Expected documented section missing: {path}")
-    path.write_text(text.replace(before, after, 1))
-
-
-def stage(plan_file, out):
-    data = json.loads(plan_file.read_text())
-    receipt = json.loads((out / (NEW + "-release.json")).read_text())
-    require(receipt["gallery"] == data, "Verification receipt mismatch")
-    require(hash_file(out / (NEW + ".penpot")) == receipt["archiveSha256"], "Output changed after verification")
-    folder = BASE.parent
-    for suffix in (".penpot", "-captures.json", "-release.json"):
-        src = out / (NEW + suffix)
-        dest = folder / src.name
-        require(not dest.exists(), "Never overwrite an existing version")
-        shutil.copyfile(src, dest)
-    title = f"## Текущий экспорт · 1.1.1-beta.23"
-    source = data["publication"]["sourceRevision"]
-    section = (f"{title}\n\n"
-               f"[Скачать атлас]({NEW}.penpot) · [Кадры и источники]({NEW}-captures.json) · "
-               f"[Публикация и проверка]({NEW}-release.json) · [Исходники](https://github.com/{os.environ['GITHUB_REPOSITORY']}/commit/{source})\n\n"
-               f"Страницы 01–17 (01 — индекс): {receipt['originalFrames']} оригинальных кадров приложения на iOS Simulator и Android Emulator, "
-               "светлая/тёмная темы, портретные и альбомные профили телефона и планшета. "
-               "Прежние 57 страниц перенесены в 18–74; изменены только индексы страниц, все имена, идентификаторы, слои и медиа сохранены. Страницы 18–19 — доказательства виджетов beta.22, "
-               "не новая съёмка beta.23. Живой импорт в Penpot и физические устройства не проверены.\n\n"
-               f"SHA-256: `{receipt['archiveSha256']}`. Размер: {receipt['archiveBytes']} байт.\n\n")
-    replace(folder / "README.md", "## Текущий экспорт · 1.1.1-beta.22", section + "## Исторический экспорт · 1.1.1-beta.22")
-    replace(Path("docs/designs/README.md"),
-            "Актуальный атлас: [Journal 1.1.1-beta.22](penpot/Journal-1.1.1-beta.22.penpot) · [кадры и источники](penpot/Journal-1.1.1-beta.22-captures.json).",
-            f"Актуальный атлас: [Journal 1.1.1-beta.23](penpot/{NEW}.penpot) · [кадры и источники](penpot/{NEW}-captures.json).")
-    replace(folder / "STATES.md", "# Состояния Journal · 1.1.1-beta.22",
-            f"# Состояния Journal · 1.1.1-beta.23\n\n[Все новые кадры]({NEW}-captures.json) на страницах 01–17; страницы 18–19 — нативные доказательства beta.22. Исторический каталог ниже.")
-    replace(Path("docs/handbook/design/penpot.md"), "В **1.1.1-beta.22**",
-            f"В **1.1.1-beta.23** страницы 01–17 показывают текущие оригиналы приложения; [реестр]({ '../../designs/penpot/' + NEW + '-captures.json'}) указывает профиль и SHA. Виджеты сохранены с beta.22.\n\nВ **1.1.1-beta.22**")
-
-
 def main():
     verb, *args = sys.argv[1:]
     paths = list(map(Path, args))
@@ -206,10 +168,8 @@ def main():
         dump(paths[0], plan())
     elif verb == "verify":
         verify(*paths)
-    elif verb == "stage":
-        stage(*paths)
     elif verb == "recheck":
-        require(plan() == json.loads(paths[0].read_text()), "Release/gallery proof changed before push")
+        require(plan() == json.loads(paths[0].read_text()), "Release/gallery proof changed during verification")
     else:
         raise ValueError("Invalid command")
 

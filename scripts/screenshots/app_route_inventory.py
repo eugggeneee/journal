@@ -24,6 +24,25 @@ def current(app):
             entries[symbol]=where
     return entries
 
+def verify_historical_archive(app, record):
+    """Use a historical checkout's own catalog only if the archive has moved."""
+    root = app.resolve()
+    path = root / record["path"]
+    if not path.exists():
+        historical_catalog = root / "scripts/screenshots/app_route_catalog.json"
+        if historical_catalog.is_file():
+            historical = json.loads(historical_catalog.read_text())["archive"]
+            if historical["sha256"] != record["sha256"]:
+                raise ValueError("Historical archive catalog digest differs from the current baseline")
+            path = root / historical["path"]
+    # A repository-relative file must remain inside this exact source checkout.
+    if not path.resolve().is_relative_to(root):
+        raise ValueError("Historical Penpot archive path escapes the source checkout")
+    with path.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != record["sha256"]:
+            raise ValueError("Historical Penpot bytes changed; inspect layer changes before accepting a new baseline")
+
+
 def audit(app, catalog=None, *, verify_archive=False):
     catalog=catalog or json.loads(REGISTRY.read_text())
     actual=current(app)
@@ -53,10 +72,7 @@ def audit(app, catalog=None, *, verify_archive=False):
             if set(baseline["additionalScenes"])!=extras:
                 raise ValueError(f"Additional native matrices changed for build {app_build}; review and update ledger")
     if verify_archive:
-        record=catalog["archive"]
-        with (app/record["path"]).open("rb") as f:
-            if hashlib.file_digest(f,"sha256").hexdigest()!=record["sha256"]:
-                raise ValueError("Historical Penpot bytes changed; inspect layer changes before accepting a new baseline")
+        verify_historical_archive(app,catalog["archive"])
     return {"build":app_build,"publicRouteSymbols":actual,"additionalScenes":sorted(extras),
             "freshCaptureProfiles":["ios/portrait","android"],"themes":["light","dark"],
             "archiveChecked":bool(verify_archive), "notCountedAsNative":catalog["archivePolicy"]}

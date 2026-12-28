@@ -2,7 +2,7 @@ name: Release
 
 # Релиз запускается тегом vMAJOR.MINOR.PATCH или vMAJOR.MINOR.PATCH.aN
 # (пред-релиз: v1.1.0-beta.1, v1.1.0-rc.1).
-# Тег обязан совпадать с версией в pubspec.yaml и подчиняться docs/VERSIONING.md.
+# Тег обязан совпадать с версией в pubspec.yaml и пройти проверку scripts/project/version.py.
 # Либо вручную: существующий тег или новый выпуск с main после успешных сборок.
 # Итог: Journal-<тег>-android.apk и Journal-<тег>-ios.ipa во вкладке Releases
 # без других вложений. SHA-256 входят в описание, аттестация хранится на GitHub.
@@ -497,7 +497,7 @@ jobs:
         run: |
           PREV="$(git tag --merged HEAD --sort=-v:refname | grep -vx "$TAG" | head -1 || true)"
           if [ -f ".github/releases/$TAG.md" ]; then
-            # заранее написанный список изменений (docs/RELEASING.md)
+            # заранее написанный список изменений из файла заметок релиза
             cp ".github/releases/$TAG.md" changes.txt
           elif [ -n "$PREV" ]; then
             git log --no-merges --pretty='- %s' "$PREV..HEAD" > changes.txt

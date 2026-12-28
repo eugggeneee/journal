@@ -422,7 +422,7 @@
   ],
   "archivePolicy": "Historical Penpot layers, design/prototype pages, OS widget examples, retired tour steps and wide reference boards remain in the canonical file unchanged. They are NOT new native images of this release.",
   "archive": {
-    "path": "docs/designs/penpot/Journal-beta.14-atlas.penpot",
+    "path": "design/penpot/Journal-beta.14-atlas.penpot",
     "sha256": "29a6b2a4401f3916851a576dc77c1d155035d64ee35e04c88799e4b31ffd0da3",
     "pages": [
       {

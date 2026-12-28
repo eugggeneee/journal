@@ -1,4 +1,6 @@
+import hashlib
 import json
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -40,6 +42,36 @@ class AppSceneInventoryTest(unittest.TestCase):
         self.assertFalse(any(x.startswith(("home-widget","lock-widget","launcher")) for x in new))
         self.assertEqual(len(self.catalog["archive"]["pages"]),24)
         self.assertEqual(len({p["id"] for p in self.catalog["archive"]["pages"]}),24)
+
+    def test_relocated_archive_bytes(self):
+        report=inv.audit(ROOT,self.catalog,verify_archive=True)
+        self.assertTrue(report["archiveChecked"])
+
+    def test_historical_checkout_archive_uses_its_own_catalog(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            record={"path":"design/penpot/history.penpot",
+                    "sha256":hashlib.sha256(b"historical bytes").hexdigest()}
+            local=root/"original-position/history.penpot"
+            local.parent.mkdir()
+            local.write_bytes(b"historical bytes")
+            historical=root/"scripts/screenshots/app_route_catalog.json"
+            historical.parent.mkdir(parents=True)
+            saved={"archive":{"path":local.relative_to(root).as_posix(),
+                              "sha256":record["sha256"]}}
+            historical.write_text(json.dumps(saved))
+            inv.verify_historical_archive(root,record)
+            local.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError,"bytes changed"):
+                inv.verify_historical_archive(root,record)
+            saved["archive"]["sha256"]="0"*64
+            historical.write_text(json.dumps(saved))
+            with self.assertRaisesRegex(ValueError,"catalog digest differs"):
+                inv.verify_historical_archive(root,record)
+            saved["archive"]={"path":"../outside.penpot","sha256":record["sha256"]}
+            historical.write_text(json.dumps(saved))
+            with self.assertRaisesRegex(ValueError,"escapes the source checkout"):
+                inv.verify_historical_archive(root,record)
 
     def test_fixture_injection_is_source_gated_not_replacement_widgets(self):
         from app_prepare import inject

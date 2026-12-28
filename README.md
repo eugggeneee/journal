@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/logo.png" width="112" alt="Значок Journal для iOS">
+<img src="assets/brand/logo.png" width="112" alt="Значок Journal для iOS">
 
 # Journal
 
@@ -9,9 +9,8 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 <!-- release-badges:start -->
 <p>
-  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.0"><img src="docs/readme/stable.svg" alt="Стабильная версия 1.1.0"></a>
-  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.26"><img src="docs/readme/beta.svg" alt="Бета-версия 1.1.1-beta.26"></a>
-  <a href="https://eugggeneee.github.io/journal/docs/"><img src="docs/readme/documentation.svg" alt="Документация"></a>
+  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.0"><img src="assets/readme/stable.svg" alt="Стабильная версия 1.1.0"></a>
+  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.26"><img src="assets/readme/beta.svg" alt="Бета-версия 1.1.1-beta.26"></a>
 </p>
 <!-- release-badges:end -->
 
@@ -19,8 +18,6 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 > [!NOTE]
 > Неофициальное приложение. Расписание берётся с общедоступной страницы сайта колледжа и может отличаться от актуального.
-
-[Исходники документации](docs/handbook/README.md)
 
 ## Возможности
 
@@ -81,8 +78,6 @@ Journal запросит разрешение при включении. В на
 
 Удерживайте виджет на экране телефона, чтобы изменить его оформление. В **Настройки → Виджеты** находятся каталог, инструкции и общие разрешения на личные данные и кабинеты. На блокировке подробности скрыты независимо от этих разрешений. Если старый виджет стал недоступен, удалите только его и добавьте из галереи новый: переустанавливать Journal не нужно.
 
-[Настройка и ограничения виджетов](docs/handbook/user/notifications-widgets.md) · [Нативная реализация](docs/handbook/engineering/native-widgets.md) · [Атлас Penpot](docs/designs/penpot/README.md)
-
 ## Скриншоты интерфейса
 
 <p align="center">
@@ -93,7 +88,7 @@ Journal запросит разрешение при включении. В на
 
 [Версия и номер сборки на снимках](https://raw.githubusercontent.com/eugggeneee/journal/screenshots/pack/stable/build.json)
 
-[Стабильная галерея](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable) и [галерея последней снятой беты](https://github.com/eugggeneee/journal/tree/screenshots/pack/beta) показывают соответствующие версии Journal на iPhone в двух режимах оформления и главную во всех 20 цветовых темах. Для каждого кадра доступны светлый и тёмный корпус на прозрачном фоне. [Фирменные макеты Journal](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable/mockups) и [рамки PNG](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable/frames) можно скачать отдельно. Макеты доступны в светлой и тёмной теме, включая отдельную композицию первого запуска в новых выпусках. На бета-макетах рядом с Journal стоит плашка «бета». На каждом снимке вымышленные данные группы 0000. [Скачать ZIP с исходниками и рамками](https://github.com/eugggeneee/journal/archive/refs/heads/screenshots.zip). [Как собрать новый пак](docs/screenshots/README.md)
+[Стабильная галерея](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable) и [галерея последней снятой беты](https://github.com/eugggeneee/journal/tree/screenshots/pack/beta) показывают соответствующие версии Journal на iPhone в двух режимах оформления и главную во всех 20 цветовых темах. Для каждого кадра доступны светлый и тёмный корпус на прозрачном фоне. [Фирменные макеты Journal](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable/mockups) и [рамки PNG](https://github.com/eugggeneee/journal/tree/screenshots/pack/stable/frames) можно скачать отдельно. Макеты доступны в светлой и тёмной теме, включая отдельную композицию первого запуска в новых выпусках. На бета-макетах рядом с Journal стоит плашка «бета». На каждом снимке вымышленные данные группы 0000. [Скачать ZIP с исходниками и рамками](https://github.com/eugggeneee/journal/archive/refs/heads/screenshots.zip).
 
 ## Конфиденциальность
 
@@ -133,8 +128,6 @@ Journal запросит разрешение при включении. В на
 
 ## Разработка
 
-[Карта репозитория](docs/README.md) · [Съёмка и макеты](docs/screenshots/README.md)
-
 Для работы с исходниками на [Dart](https://dart.dev) нужны [Flutter](https://flutter.dev) из [`.fvmrc`](.fvmrc) и Python 3.10 или новее. [Результаты проверок CI](https://github.com/eugggeneee/journal/actions/workflows/ci.yml).
 
 ```bash
@@ -153,21 +146,6 @@ flutter run
 
 Папки `android/` и `ios/` создаются локально. Скрипт подготовки сохраняет корневой `pubspec.lock`, который обычный `flutter create` перезаписывает. Идентификатор приложения: `eugggeneee.journal`. Перед коммитом выполните `python3 scripts/project/check.py`.
 
-| Документ | Содержание |
-|---|---|
-| [AGENTS.md](AGENTS.md) | Вход для агентов: карта проекта, настройка и выбор скилла |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Порядок работы и проверки перед коммитом |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Структура проекта, слои, данные |
-| [docs/STYLE.md](docs/STYLE.md) | Правила кода и интерфейса |
-| [docs/COMMITS.md](docs/COMMITS.md) | Формат коммитов |
-| [docs/VERSIONING.md](docs/VERSIONING.md) | Нумерация версий |
-| [docs/RELEASING.md](docs/RELEASING.md) | Выпуск релиза и ключ подписи |
-| [docs/PRERELEASES.md](docs/PRERELEASES.md) | Тестовые версии |
-| [docs/TESTING.md](docs/TESTING.md) | Автоматические и ручные проверки |
-| [SECURITY.md](SECURITY.md) | Сообщения об уязвимостях |
-| [CHANGELOG.md](CHANGELOG.md) | История изменений |
-| [docs/GRAPHIFY-AI.md](docs/GRAPHIFY-AI.md) | Обязательный гайд по графу проекта для ИИ |
+[Макеты Penpot](design/penpot/) · [Сообщить об ошибке](https://github.com/eugggeneee/journal/issues/new/choose) · [Сообщить об уязвимости](https://github.com/eugggeneee/journal/security/advisories/new)
 
 <div align="center"><sub>Лицензия <a href="LICENSE">MIT</a></sub></div>
-
-[Граф файлов и связей проекта](graphify/README.md)
