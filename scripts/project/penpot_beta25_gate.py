@@ -26,7 +26,7 @@ from app_capture import DIRS
 
 TAG = "v1.1.1-beta.25"
 SOURCE = "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126"
-BASE = Path("docs/designs/penpot/Journal-1.1.1-beta.22.penpot")
+BASE = Path("design/penpot/Journal-1.1.1-beta.22.penpot")
 BASE_SHA = "3fc10d4d19bdc01651044dd630d438d23636a8dbcaa98f1bd28627814041e48a"
 BASE_SIZE = 557579949
 BASE_PAGES = 57
@@ -489,12 +489,11 @@ def verify(plan_file, out, originals, widgets, app, recipe_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     verbs = parser.add_subparsers(dest="verb", required=True)
-    for verb in ("plan", "recheck", "verify", "stage"):
+    for verb in ("plan", "recheck", "verify"):
         command = verbs.add_parser(verb)
         command.add_argument("plan", type=Path)
-        if verb in ("verify", "stage"):
-            command.add_argument("out", type=Path)
         if verb == "verify":
+            command.add_argument("out", type=Path)
             command.add_argument("originals", type=Path)
             command.add_argument("widgets", type=Path)
             command.add_argument("--app", type=Path, required=True)
@@ -505,11 +504,8 @@ def main():
     elif args.verb == "verify":
         verify(args.plan, args.out, args.originals.resolve(), args.widgets.resolve(),
                args.app.resolve(), args.recipe_root.resolve())
-    elif args.verb == "stage":
-        from penpot_beta25_stage import stage
-        stage(args.plan, args.out)
     else:
-        require(plan() == json.loads(args.plan.read_text()), "Release/gallery/native proof changed before push")
+        require(plan() == json.loads(args.plan.read_text()), "Release/gallery/native proof changed during verification")
 
 
 if __name__ == "__main__":

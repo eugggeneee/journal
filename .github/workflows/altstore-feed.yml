@@ -1,23 +1,131 @@
 name: Источник AltStore
 # URL и имя workflow сохраняются: release.yml вызывает его после stable-релиза.
-# Push и PR уже обрабатывает docs.yml; два независимых деплоя перетёрли бы друг друга.
 on:
   release:
     types: [published]
   schedule:
     - cron: '24 */6 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/altstore-feed.yml'
+      - 'scripts/release/altstore_feed.py'
+      - 'scripts/release/feed_publish_guard.py'
+      - 'assets/brand/altstore-icon.png'
+      - 'test/project/altstore_feed_test.py'
+      - 'test/project/feed_publish_guard_test.py'
 
 permissions:
   contents: read
 
+# Pages заменяет артефакт целиком. Сериализация нужна даже при ручном запуске.
+concurrency:
+  group: journal-pages-production
+  cancel-in-progress: false
+
+env:
+  GIT_LFS_SKIP_SMUDGE: '1'
+
 jobs:
-  publish:
+  verify:
+    name: Проверка источника AltStore
     if: >-
-      (github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft) ||
-      (github.event_name != 'release' && github.ref == 'refs/heads/main')
+      github.repository == 'eugggeneee/journal' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft) ||
+      (github.event_name != 'release' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      revision: ${{ steps.revision.outputs.revision }}
+      release_fingerprint: ${{ steps.feed.outputs.release_fingerprint }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # Всегда перечитываем main и последний стабильный релиз, в том числе при повторном запуске.
+          ref: main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/altstore-feed.yml
+            /scripts/release/altstore_feed.py
+            /scripts/release/feed_publish_guard.py
+            /assets/brand/altstore-icon.png
+            /test/project/altstore_feed_test.py
+            /test/project/feed_publish_guard_test.py
+      - id: revision
+        name: Зафиксировать исходники
+        run: printf 'revision=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - name: Проверить генератор и защиту от устаревшей публикации
+        run: |
+          python3 -m unittest discover -s test/project -p altstore_feed_test.py
+          python3 -m unittest discover -s test/project -p feed_publish_guard_test.py
+      - id: feed
+        name: Собрать единственный проверенный источник
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts/release python3 -c 'from pathlib import Path; from altstore_feed import verify_icon; verify_icon(Path("assets/brand/altstore-icon.png"))'
+          python3 scripts/release/altstore_feed.py "$RUNNER_TEMP/public"
+          test "$(find "$RUNNER_TEMP/public" -mindepth 1 -maxdepth 1 -printf '%f\n')" = altstore.json
+          test -f "$RUNNER_TEMP/public/altstore.json"
+          test ! -L "$RUNNER_TEMP/public/altstore.json"
+          python3 -m json.tool "$RUNNER_TEMP/public/altstore.json" > /dev/null
+      - name: Упаковать только источник AltStore
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/public
+
+  deploy:
+    name: Публикация источника AltStore
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pages: write
       id-token: write
-    uses: ./.github/workflows/docs.yml
+    environment:
+      name: github-pages
+      url: https://eugggeneee.github.io/journal/altstore.json
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.verify.outputs.revision }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/release/altstore_feed.py
+            /scripts/release/feed_publish_guard.py
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - id: freshness
+        name: Не заменять источник устаревшей сборкой или релизом
+        env:
+          SOURCE_REVISION: ${{ needs.verify.outputs.revision }}
+          RELEASE_FINGERPRINT: ${{ needs.verify.outputs.release_fingerprint }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REVISION" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$SOURCE_REVISION" ]]
+          [[ "$RELEASE_FINGERPRINT" =~ ^[0-9a-f]{64}$ ]]
+          # Нужна история для проверки достижимости, но не тяжёлые двоичные объекты.
+          checkout="$RUNNER_TEMP/feed-main"
+          git clone --quiet --filter=blob:none --no-checkout --single-branch --branch main \
+            "https://github.com/$GITHUB_REPOSITORY.git" "$checkout"
+          latest="$(git -C "$checkout" rev-parse HEAD)"
+          allowed="$(python3 scripts/release/feed_publish_guard.py --repo-dir "$checkout" \
+            --source "$SOURCE_REVISION" --main "$latest" --release-fingerprint "$RELEASE_FINGERPRINT")"
+          [[ "$allowed" == true || "$allowed" == false ]]
+          printf 'allowed=%s\n' "$allowed" >> "$GITHUB_OUTPUT"
+          if [[ "$allowed" == false ]]; then
+            echo 'Источник не заменён: изменились исходники генератора или последний стабильный релиз.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Опубликовать проверенный источник
+        if: steps.freshness.outputs.allowed == 'true'
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

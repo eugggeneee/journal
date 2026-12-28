@@ -1,6 +1,6 @@
 # История изменений
 
-Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/). Нумерация версий: [docs/VERSIONING.md](docs/VERSIONING.md).
+Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/). Нумерация версий: [CONTRIBUTING.md](CONTRIBUTING.md#версии).
 
 ## [Не выпущено]
 

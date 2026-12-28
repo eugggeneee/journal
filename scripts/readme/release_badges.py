@@ -11,7 +11,6 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[2]
 START = '<!-- release-badges:start -->'
 END = '<!-- release-badges:end -->'
-DOCUMENTATION_URL = 'https://eugggeneee.github.io/journal/docs/'
 STABLE = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+(?:\.a[1-9][0-9]*)?')
 BETA = re.compile(r'v([0-9]+)\.([0-9]+)\.([0-9]+)-beta\.([1-9][0-9]*)')
 MAX_BADGE_WIDTH = 250
@@ -186,10 +185,7 @@ def readme_block(repository: str, tags: dict[str, str]) -> str:
             lines.append('  <br>')
         version = versions[channel]
         name = 'Стабильная версия' if channel == 'stable' else 'Бета-версия'
-        lines.append(f'  <a href="https://github.com/{repository}/releases/tag/{tag}"><img src="docs/readme/{channel}.svg" alt="{name} {version}"></a>')
-    if stack:
-        lines.append('  <br>')
-    lines.append(f'  <a href="{DOCUMENTATION_URL}"><img src="docs/readme/documentation.svg" alt="Документация"></a>')
+        lines.append(f'  <a href="https://github.com/{repository}/releases/tag/{tag}"><img src="assets/readme/{channel}.svg" alt="{name} {version}"></a>')
     return '\n'.join([*lines, '</p>', END])
 
 
@@ -201,8 +197,10 @@ def render(root: Path, repository: str, stable: str, beta: str) -> None:
         raise ValueError('Не найдены однозначные границы плашек README')
     block = readme_block(repository, tags)
     new = body[:body.index(START)] + block + body[body.index(END) + len(END):]
+    directory = root / 'assets/readme'
+    directory.mkdir(parents=True, exist_ok=True)
     for channel, tag in tags.items():
-        (root / f'docs/readme/{channel}.svg').write_text(svg(channel, tag), encoding='utf-8')
+        (directory / f'{channel}.svg').write_text(svg(channel, tag), encoding='utf-8')
     readme.write_text(new, encoding='utf-8')
 
 

@@ -19,6 +19,7 @@ from landscape import framed as wide_frame, ipad_layers, iphone_layers, poster
 from landscape_spec import PROFILES, SCENES as LANDSCAPE_SCENES, device
 from mockups import frame_layers, framed, posters
 from pack import names
+from source_brand import source_logo
 
 IPHONE = ('black','white','mist-blue','sage','lavender')
 IPAD = ('silver','blue','pink','yellow')
@@ -139,7 +140,7 @@ def pack_palette(source, output, app, palette, tag, commit, channel, has_landsca
     with tempfile.TemporaryDirectory() as temp:
         dest = Path(temp)
         result = render(source / palette, dest, palette, scenes, has_landscape,
-                        app / 'docs/logo.png', tag, commit, channel)
+                        source_logo(app), tag, commit, channel)
         rendered = time.monotonic()
         # WebP is already compressed; ZipInfo has deterministic metadata.
         with zipfile.ZipFile(path, 'w') as archive:

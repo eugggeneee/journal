@@ -36,7 +36,6 @@ class ReleaseBadgesTest(unittest.TestCase):
         for selected in ('v1.0.4-beta.12', 'v1.20.20-beta.123'):
             with tempfile.TemporaryDirectory() as d:
                 p = Path(d)
-                (p / 'docs/readme').mkdir(parents=True)
                 readme = p / 'README.md'
                 readme.write_text(f'BEFORE\n{badges.START}\nold\n{badges.END}\nAFTER\n', encoding='utf-8')
                 badges.render(p, 'owner/repo', 'v1.0.3', selected)
@@ -48,24 +47,21 @@ class ReleaseBadgesTest(unittest.TestCase):
                 self.assertTrue(text.endswith('\nAFTER\n'))
                 for channel, tag in (('stable', 'v1.0.3'), ('beta', selected)):
                     self.assertIn(f'/releases/tag/{tag}', text)
-                    node = ElementTree.parse(p / f'docs/readme/{channel}.svg').getroot()
+                    node = ElementTree.parse(p / f'assets/readme/{channel}.svg').getroot()
                     self.assertEqual(node.attrib['height'], '34')
                     self.assertEqual(node.findall('{*}text')[-1].text, tag[1:])
 
-    def test_refresh_keeps_guide_after_the_two_release_badges(self):
+    def test_refresh_keeps_only_the_two_release_badges(self):
         tags = {'stable': 'v1.0.3', 'beta': 'v1.0.4-beta.18'}
         official = badges.readme_block('eugggeneee/journal', tags)
-        self.assertEqual(official.count('<a href='), 3)
-        self.assertEqual(official.count('<img src='), 3)
+        self.assertEqual(official.count('<a href='), 2)
+        self.assertEqual(official.count('<img src='), 2)
         self.assertIn('/releases/tag/v1.0.3', official)
         self.assertIn('/releases/tag/v1.0.4-beta.18', official)
-        guide = '<a href="https://eugggeneee.github.io/journal/docs/"><img src="docs/readme/documentation.svg" alt="Документация"></a>'
-        self.assertIn(guide, official)
-        self.assertGreater(official.index(guide), official.index('/releases/tag/v1.0.4-beta.18'))
-        asset = ElementTree.parse(ROOT / 'docs/readme/documentation.svg').getroot()
-        self.assertEqual(asset.get('height'), '34')
-        self.assertEqual(asset.find('{*}text').text, 'Документация')
-        self.assertIn('prefers-color-scheme: dark', asset.find('{*}style').text)
+        self.assertIn('src="assets/readme/stable.svg"', official)
+        self.assertIn('src="assets/readme/beta.svg"', official)
+        self.assertNotIn('  <br>', official)
+        self.assertEqual({p.name for p in (ROOT / 'assets/readme').iterdir()}, {'stable.svg', 'beta.svg'})
 
     def test_long_tags_keep_every_character_and_fit(self):
         for channel, base, tail in [
@@ -86,7 +82,8 @@ class ReleaseBadgesTest(unittest.TestCase):
             block = badges.readme_block('owner/repo', tags)
             self.assertIn(tag[1:], block)
             self.assertIn(f'/releases/tag/{tag}', block)
-            self.assertIn('<br>', block)
+            self.assertEqual(block.count('<br>'), 1)
+            self.assertEqual(block.count('<a href='), 2)
 
     def test_compact_threshold_and_unbounded_numeric_order(self):
         for channel in ('stable', 'beta'):

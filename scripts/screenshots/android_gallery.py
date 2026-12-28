@@ -9,6 +9,7 @@ from app_capture import DIRS, SIZES, digest, walk, directories
 from gallery_spec import MODES, POSTERS, poster_path
 from landscape_spec import COMPACT_POSTER, COMPACT_MODE
 from pack import names, render_scenes
+from source_brand import source_logo
 
 PHONE = ('obsidian', 'frost', 'lemongrass', 'indigo')
 TABLET = ('porcelain', 'hazel', 'rose')
@@ -65,7 +66,7 @@ def build(originals, output, app):
     tag,source,channel = (os.environ[k] for k in ('TAG','SOURCE_SHA','GALLERY_CHANNEL'))
     wide = os.environ['LANDSCAPE']=='true'
     meta = metadata(app,tag,source,channel,wide,originals)
-    logo = app/'docs/logo.png'
+    logo = source_logo(app)
     pixel_mask()
     # Restrict the public pack to the same 65 scenes as iOS. The full catalog stays sealed.
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:

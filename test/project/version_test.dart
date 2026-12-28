@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/logic/release_updates.dart';
 
-/// Схема версий из docs/VERSIONING.md: MAJOR.MINOR.PATCH, PATCH от 0 до 20,
+/// Схема версий Journal: MAJOR.MINOR.PATCH, PATCH от 0 до 20,
 /// пред-релизы -beta.N и -rc.N, номер сборки после «+».
 void main() {
   final text = File('pubspec.yaml').readAsStringSync();

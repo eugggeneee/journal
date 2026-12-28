@@ -10,6 +10,7 @@ import stat
 import sys
 from pathlib import Path
 
+from source_brand import source_logo
 from gallery_spec import FINISHES, FRAMES, MODES, POSTERS, poster_path
 
 SCENES = ('home-details date-picker schedule-menu teacher-schedule teacher-schedule-range teacher-schedule-picker rest-day-mark grade-journal absence-calendar absence-journal home-compact schedule lesson mark absence-quick whole-day grades subject grade-form '
@@ -51,7 +52,7 @@ def digest(path):
 def recipe_hashes(scenes):
     tool = Path(__file__).resolve().parent
     spec = hashlib.sha256()
-    for file in [tool / 'pack.py', tool / 'gallery_spec.py', tool / 'requirements.txt', tool / 'startup-layout.txt', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
+    for file in [tool / 'pack.py', tool / 'source_brand.py', tool / 'gallery_spec.py', tool / 'requirements.txt', tool / 'startup-layout.txt', tool / 'mockups.py', tool / 'journeys.py', tool / 'personalization.py', tool / 'frame_finishes.py', tool / 'record.py', tool / 'prepare.py', tool.parent / 'icons/artwork_palettes.json',
                  *(FRAMES / f'iphone-{finish}.png' for finish in MODES)]:
         data = file.read_bytes()
         if file.suffix == '.py':
@@ -292,11 +293,12 @@ def make(source, output, app, tag, commit):
         with Image.open(output / 'frames' / f'iphone-{finish}.png') as frame:
             if frame.mode != 'RGBA' or frame.getpixel((0, 0))[3] or frame.getchannel('A').getextrema() != (0, 255):
                 raise ValueError(f'Рамка {finish} должна иметь прозрачные поля')
-    posters(output, app / 'docs/logo.png', os.environ['CHANNEL'])
+    logo = source_logo(app)
+    posters(output, logo, os.environ['CHANNEL'])
     additions = {}
     if LANDSCAPE:
         from landscape import build_compact
-        additions['landscapePoster'] = build_compact(source, output, app / 'docs/logo.png', os.environ['CHANNEL'])
+        additions['landscapePoster'] = build_compact(source, output, logo, os.environ['CHANNEL'])
     files = {key: digest(output / key) for key in sorted(media_names(scenes))}
     manifest = {**additions, **recipe_hashes(scenes), 'buildSHA256': record_build(output, tag, commit), 'spec': SCHEMA, 'fixture': FIXTURE, 'channel': os.environ['CHANNEL'], 'tag': tag, 'commit': commit, 'group': '0000', 'scenes': scenes,
                 'devices': {**all_devices(), 'ios': device}, 'files': files}
