@@ -154,7 +154,7 @@ class AppleProbeProgress(unittest.TestCase):
                                      ['bounded','210','xcrun',*commands[1]]])
             calls=[json.loads(line) for line in (root/'watcher.jsonl').read_text().splitlines()]
             self.assertEqual([x[0] for x in calls],['watch','preview','watch'])
-            self.assertEqual([calls[0][-2:],calls[2][-2:]],[['135','70'],['600','100']])
+            self.assertEqual([calls[0][-2:],calls[2][-2:]],[['150','70'],['615','100']])
             self.assertEqual([calls[0][1],calls[2][1]],[str(data/'Documents/showcase'),str(data/'Documents/full')])
             self.assertEqual([calls[0][2],calls[2][2]],[str(root/'quick/iPad'),str(root/'evidence/iPad')])
             # Existing phase files must not be interpreted as a fresh capture.

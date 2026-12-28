@@ -137,7 +137,12 @@ struct JournalProbeApp: App {
                 // Only rendering and proof validation failures are recoverable
                 // per case. Cancellation, malformed plans and I/O must still
                 // abort the phase, not silently lose evidence.
-                let rejected=try autoreleasepool { () -> RejectedCase? in
+                var rejected:RejectedCase?=nil
+                attempts: for attempt in 1...2 {
+                try Task.checkCancellation()
+                // Release the previous renderer and any lazy image resources
+                // before waiting for a cold simulator's Metal pipeline.
+                let outcome=try autoreleasepool { () -> NativeCaseOutcome in
                 guard let set=data.sets[c.caseName],let day=set.home.days[data.studyDate],
                       let board=JournalBoard(rawValue:c.kind) else {throw Failure(why:"invalid fixture "+c.id)}
                 let date=Date(timeIntervalSince1970:Double(day.startMs+Int64(c.minute)*60000)/1000)
@@ -201,7 +206,7 @@ struct JournalProbeApp: App {
                 let measured=JournalRegionAudit.shared.snapshot()
                 let actualWidth=image.map{Int($0.size.width.rounded())}
                 let actualHeight=image.map{Int($0.size.height.rounded())}
-                if png == nil || actualWidth != c.width || actualHeight != c.height {
+                if actualWidth != c.width || actualHeight != c.height {
                     errors.append("invalid native render "+c.id+": \(actualWidth ?? 0)×\(actualHeight ?? 0); expected \(c.width)×\(c.height)")
                 }
                 var layoutProof:NativeLayoutProof?=nil
@@ -229,6 +234,18 @@ struct JournalProbeApp: App {
                     (c.expectedRail.map{$0 != actualRail} ?? false) {
                     errors.append("incorrect native compact rail "+c.id)
                 }
+                // Only an encoding failure with a valid measured UIImage and
+                // ALL other native checks satisfied is retryable. Never retry
+                // a rendered image with a real placement/meaning/size defect.
+                // The exact cold iPad RenderBox pipeline completed ~14s after
+                // ImageIO returned nil, so one bounded fresh attempt can wait.
+                if png == nil, attempt==1, actualWidth==c.width, actualHeight==c.height,
+                   layoutProof != nil, errors.isEmpty {
+                    return .retryPNG
+                }
+                if png == nil {
+                    errors.append("native PNG serialization failed "+c.id+" (attempt \(attempt)/2, \(actualWidth ?? 0)×\(actualHeight ?? 0))")
+                }
                 if errors.isEmpty,let png,let layoutProof {
                     try png.write(to:docs.appendingPathComponent(name),options:.atomic)
                     results.append(ResultLine(id:c.id,kind:c.kind,png:name,
@@ -237,8 +254,8 @@ struct JournalProbeApp: App {
                         actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша"),
                         actualMeaning:actualMeaning,actualDeviceDate:actualDeviceDate,
                         actualMotif:actualMotif,actualLessonRows:actualLessonRows,actualRail:actualRail,
-                        layoutProof:layoutProof,inlineProof:inlineProof))
-                    return nil
+                        layoutProof:layoutProof,inlineProof:inlineProof,renderAttempts:attempt))
+                    return .accepted
                 }
                 // Failed images never share the successful evidence namespace
                 // or appear in rows.json. Save actual raster (if available) and
@@ -250,9 +267,21 @@ struct JournalProbeApp: App {
                     textScale:c.textScale,mode:c.mode,renderer:"SwiftUI-ImageRenderer",
                     errors:errors.isEmpty ? ["missing native case proof"]:errors,png:png == nil ? nil:name,
                     expectedWidth:c.width,expectedHeight:c.height,actualWidth:actualWidth,actualHeight:actualHeight,
-                    placementCount:measured.count,roles:measured.roles,violations:measured.violations)
+                    placementCount:measured.count,roles:measured.roles,violations:measured.violations,renderAttempts:attempt)
                 try JSONEncoder().encode(rejected).write(to:failureDir.appendingPathComponent(c.id+".json"),options:.atomic)
-                return rejected
+                return .rejected(rejected)
+                }
+                switch outcome {
+                case .accepted:break attempts
+                case .rejected(let failure):rejected=failure;break attempts
+                case .retryPNG:
+                    // Still no success row or PNG exists. The repeated render
+                    // gets a fresh ImageRenderer and reset placement ledger.
+                    // Update real progress so the host can report the retry.
+                    try Data("\(ix+1)/\(plan.count) \(c.id) · native PNG encoding unavailable · fresh attempt 2/2 after 15s".utf8)
+                        .write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
+                    try await Task.sleep(nanoseconds:15_000_000_000)
+                }
                 }
                 if let rejected {
                     rejectedIDs.append(rejected.id)
@@ -382,12 +411,16 @@ private func validateLayout(_ c:Suite.Case,card:JournalCardModel,count:Int,roles
                              modelHasReading:hasReading,modelHasHint:hasHint,modelHasRail:hasRail,modelHasRows:hasRows)
 }
 // Diagnostic-only records; the strict verifier never accepts them as ResultLine.
+private enum NativeCaseOutcome {
+    case accepted,retryPNG,rejected(RejectedCase)
+}
 private struct RejectedCase:Codable {
     let id,kind,family,fixture,textScale,mode,renderer:String
     let errors:[String],png:String?
     let expectedWidth,expectedHeight:Int
     let actualWidth,actualHeight:Int?
     let placementCount:Int,roles:[String],violations:[String]
+    let renderAttempts:Int
 }
 private struct ResultLine:Codable {
     let id,kind,png:String;let width,height:Int;let renderer,family:String;let locked:Bool
@@ -395,6 +428,7 @@ private struct ResultLine:Codable {
     let actualMeaning:[String:String]?, actualDeviceDate:String?
     let actualMotif:String,actualLessonRows:Int,actualRail:Bool
     let layoutProof:NativeLayoutProof, inlineProof:NativeInlineProof?
+    let renderAttempts:Int
 }
 private struct Suite:Decodable {
     let studyDate:String, sets:[String:Pair],plans:[String:[Case]]

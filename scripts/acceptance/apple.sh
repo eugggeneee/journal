@@ -75,14 +75,15 @@ PY
     # A hosted simulator delivered the first process more than 120s after
     # the launch request. Keep one bounded launch, then require actual proofs.
     limit 210 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined"
-    python3 "$watcher" watch "$container/Documents/showcase" "$out" 135 70
+    # One nil-PNG recovery may wait 15s for a cold native render pipeline.
+    python3 "$watcher" watch "$container/Documents/showcase" "$out" 150 70
     python3 "$watcher" preview "$out" "$(git rev-parse HEAD)"
   else
     documents=$(cat "$tmp/documents")
     [[ -n "$documents" ]] || { echo "Missing native probe Documents path";exit 1; }
     # The same process is still writing (or has finished) this separate folder.
     # No simctl command is needed to read the actual, atomic outputs.
-    python3 "$watcher" watch "$documents/full" "$out" 600 100
+    python3 "$watcher" watch "$documents/full" "$out" 615 100
   fi
   ;;
  diagnose)

@@ -99,6 +99,44 @@ class CandidateQA(unittest.TestCase):
         self.assertIn('app_capture.py complete --platform ios', source)
         self.assertIn('app_capture.py complete --platform android', source)
 
+    def test_gallery_png_dependencies_precede_every_capture_restore_and_verification(self):
+        # Full candidate artwork proof decodes PNG pixels even when no
+        # legacy public pack is built. The earlier conditional late install
+        # failed on the actual 7eca02a Android gallery merge job.
+        requirements = (ROOT / 'scripts/screenshots/requirements.txt').read_text().splitlines()
+        self.assertIn('Pillow==13.0.0', requirements)
+        installer = 'name: Подготовить зависимости точной проверки PNG'
+        recipes = {
+            'screenshots.yml': {
+                'capture': ['app_restore.py --run', 'app_ios_run.py --app'],
+                'assemble': ['app_capture.py complete --platform ios', 'app_capture.py legacy --platform ios', 'pack.py build', 'pack.py verify-publication'],
+                'android_gallery': ['app_capture.py complete --platform android', 'android_gallery.py originals'],
+                'publish': ['app_archive.py publish originals'],
+            },
+            'app-android-screens.yml': {
+                'capture': ['app_restore.py --run', 'android_app_stock.py download', 'android_app_entry.sh', 'app_capture.py seal'],
+            },
+        }
+        for recipe, wanted in recipes.items():
+            source = (ROOT / '.github/workflows' / recipe).read_text()
+            parts = re.split(r'^  ([a-z_]+):\n', source.split('\njobs:\n', 1)[1], flags=re.M)
+            jobs = dict(zip(parts[1::2], parts[2::2]))
+            for name, commands in wanted.items():
+                with self.subTest(recipe=recipe, job=name):
+                    job = jobs[name]
+                    self.assertEqual(job.count(installer), 1)
+                    steps = re.split(r'^      - ', job, flags=re.M)
+                    step = next(s for s in steps if s.startswith(installer))
+                    self.assertIn('python3 -m venv "$RUNNER_TEMP/gallery-venv"', step)
+                    self.assertIn('"$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt', step)
+                    self.assertIn("-c 'from PIL import Image, ImageStat'", step)
+                    self.assertIn('echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"', step)
+                    self.assertNotIn('\n        if:', step)
+                    self.assertNotIn('continue-on-error', step)
+                    self.assertEqual(job.count('pip install'), 1)
+                    for command in commands:
+                        self.assertLess(job.index(installer), job.index(command), command)
+
 
 if __name__ == '__main__':
     unittest.main()

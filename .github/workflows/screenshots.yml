@@ -214,6 +214,13 @@ jobs:
             /assets/brand/
             !/design/
             !/graphify/
+      - name: Подготовить зависимости точной проверки PNG
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
       - id: resume
         env:
           GH_TOKEN: ${{ github.token }}
@@ -233,9 +240,6 @@ jobs:
           set -euo pipefail
           started=$(date +%s)
           bash scripts/icons/select_xcode.sh
-          python3 -m venv "$RUNNER_TEMP/gallery-venv"
-          export PATH="$RUNNER_TEMP/gallery-venv/bin:$PATH"
-          python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
           [[ "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
           [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" ]]
           (
@@ -340,6 +344,13 @@ jobs:
           pattern: app-ios-*
           merge-multiple: true
           path: originals
+      - name: Подготовить зависимости точной проверки PNG
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
       - name: Проверить точный набор и его происхождение
         if: needs.plan.outputs.smoke == 'true' || needs.plan.outputs.candidate == 'true'
         run: |
@@ -354,7 +365,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
           set --; if [[ "$LANDSCAPE" == true ]]; then set -- "$@" --wide; fi
           python3 scripts/screenshots/app_capture.py legacy --platform ios --root originals --app capture-app --out frames "$@"
           CHANNEL="$GALLERY_CHANNEL" JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
@@ -407,6 +417,13 @@ jobs:
           pattern: app-android-*
           merge-multiple: true
           path: originals
+      - name: Подготовить зависимости точной проверки PNG
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
       - name: Проверить оригиналы и собрать макеты Pixel
         run: |
           set -euo pipefail
@@ -415,7 +432,6 @@ jobs:
           if [[ "$SMOKE" == true ]]; then set -- --smoke; fi
           python3 scripts/screenshots/app_capture.py complete --platform android --root originals --app capture-app "$@" | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ "$SMOKE" != true && "$CANDIDATE" == false ]]; then
-            python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
             JOURNAL_FONT_DIR=originals/android/portrait/fonts python3 scripts/screenshots/android_gallery.py originals "$RUNNER_TEMP/new-pack" capture-app
           fi
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
@@ -475,6 +491,13 @@ jobs:
         with:
           name: normalized-android
           path: ${{ runner.temp }}/android-pack
+      - name: Подготовить зависимости точной проверки PNG
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
       - name: Атомарно сохранить, не трогая галерею при частичном результате
         env:
           GH_TOKEN: ${{ github.token }}

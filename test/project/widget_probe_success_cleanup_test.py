@@ -53,7 +53,7 @@ class AppleNativeSuccessCleanupTest(unittest.TestCase):
         container = int(re.search(r"limit (\d+) xcrun simctl get_app_container", script).group(1))
         launch = int(re.search(r"limit (\d+) xcrun simctl launch", script).group(1))
         watch = int(re.search(r'watch "\$container/Documents/showcase" "\$out" (\d+) \d+', script).group(1))
-        self.assertEqual((container, launch, watch), (40, 210, 135))
+        self.assertEqual((container, launch, watch), (40, 210, 150))
         # Bounded container/launch may each take five extra termination seconds.
         # Leave time for the real PNG verifier even on a slow hosted runner.
         self.assertGreaterEqual(minutes * 60 - (container + launch + watch + 10), 60)

@@ -32,6 +32,34 @@ class NativeProbeSessionTests(unittest.TestCase):
         self.assertIn('catch{try?Data(String(describing:error).utf8).write(to:docs.appendingPathComponent("failed.txt"),options:.atomic)returnfalse}',self.compact)
         self.assertGreaterEqual(self.source.count('try Task.checkCancellation()'),2)
 
+    def test_only_nil_png_with_all_other_proofs_can_use_one_fresh_attempt(self):
+        loop=self.compact.index('attempts:forattemptin1...2{')
+        pool=self.compact.index('autoreleasepool{()->NativeCaseOutcomein',loop)
+        renderer=self.compact.index('let renderer=ImageRenderer(content:picture)'.replace(' ',''),pool)
+        reset=self.compact.index('JournalRegionAudit.shared.reset()',renderer)
+        raster=self.compact.index('letpng=image?.pngData()',reset)
+        layout=self.compact.index('layoutProof=tryvalidateLayout(',raster)
+        rail=self.compact.index('incorrectnativecompactrail',layout)
+        retry=self.compact.index('ifpng==nil,attempt==1,actualWidth==c.width,actualHeight==c.height,layoutProof!=nil,errors.isEmpty{return.retryPNG}',rail)
+        fail=self.compact.index('ifpng==nil{errors.append("nativePNGserializationfailed',retry)
+        accept=self.compact.index('iferrors.isEmpty,letpng,letlayoutProof{',fail)
+        decision=self.compact.index('switchoutcome{',accept)
+        self.assertLess(loop,pool)
+        self.assertLess(pool,renderer)
+        self.assertLess(renderer,reset)
+        self.assertLess(reset,raster)
+        self.assertLess(layout,rail)
+        self.assertLess(rail,retry)
+        self.assertLess(retry,fail)
+        self.assertLess(fail,accept)
+        self.assertIn('ifactualWidth!=c.width||actualHeight!=c.height{errors.append',self.compact[raster:layout])
+        self.assertIn('case.accepted:breakattempts',self.compact[decision:])
+        self.assertIn('case.rejected(letfailure):rejected=failure;breakattempts',self.compact[decision:])
+        self.assertIn('tryawaitTask.sleep(nanoseconds:15_000_000_000)',self.compact[decision:])
+        self.assertIn('renderAttempts:attempt',self.compact[accept:decision])
+        self.assertEqual(self.source.count('return .retryPNG'),1)
+        self.assertEqual(self.source.count('ImageRenderer(content:picture)'),1)
+
     def test_only_successful_cases_receive_rows_and_full_failure_is_terminal(self):
         # Actual checks execute on-device; this structural assertion prevents
         # moving a rejected case into the successful receipt or making the
