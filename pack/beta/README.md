@@ -1,4 +1,4 @@
-# Journal v1.1.1-beta.25 · iOS
+# Journal v1.1.1-beta.27 · iOS
 
 iPhone 17 · iOS Simulator · iOS 26.2 · 1206 × 2622 px.
 Группа 0000. Все записи и имена вымышлены.

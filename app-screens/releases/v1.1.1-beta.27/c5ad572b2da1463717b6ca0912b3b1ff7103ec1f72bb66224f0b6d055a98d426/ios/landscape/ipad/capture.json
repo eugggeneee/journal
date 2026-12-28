@@ -1,0 +1,32 @@
+{
+  "device": {
+    "environment": "iOS Simulator",
+    "height": 1640,
+    "model": "iPad (A16)",
+    "orientation": "landscapeRight",
+    "os": "26.2",
+    "width": 2360
+  },
+  "files": {
+    "dark/absences.png": "7c0e874cf031e0490f876030ffd83c385160b7a943ffe2a44c458cb6ee1d5cc8",
+    "dark/grades.png": "1ff0ab19634d0f663dd94cbe60f45c6fd016e2ac6268b61702e4aebd56035beb",
+    "dark/home.png": "687eb7c18cdfacc8f348b8abd0bca17c847a98b9ad4f9a4cd330438acb8e584b",
+    "dark/schedule.png": "18b5b1cc75b80213e9e24c1048a5e0dd44101cf68d4ea0b7c0c36aab868c58e3",
+    "dark/teacher-schedule.png": "a45bee9398ad72ac604d0e765d242548eda3fc1b02802c3d2e461a74ed9a216d",
+    "device.json": "981db5722559f7b41653eac33289a454235038a753b8d9106dd96952d2b15f1c",
+    "light/absences.png": "1c84e9d35a59676f4000f41c9725638f8832dc2a62766ea8d871dc91008eb167",
+    "light/grades.png": "0a16c42e59be29956b6cb2f3465a73cfcec75ac6e0732154eac266c8a31fb59e",
+    "light/home.png": "78dd59e2020d7ffd3eb950dc14bbf41701b4e9f940f8bc68a01cc83f12864412",
+    "light/schedule.png": "d2d10c5b0153edd56bf69dbec7231ec468480601e6c4cf1241b09321e2fe89b3",
+    "light/teacher-schedule.png": "4232a5e16728a240620f20039cf66c00e6018309f31f29f1696651c8061de7b9",
+    "proof.json": "3bea7ee8ddb7038dbe911032f7fd9acbab90f9c6d33438d88f3c5c6486599e65"
+  },
+  "profile": "ipad",
+  "recipe": "05f18c8614fdd36c6970da1cb296444557f235ea",
+  "releaseKey": "c5ad572b2da1463717b6ca0912b3b1ff7103ec1f72bb66224f0b6d055a98d426",
+  "sceneCount": 10,
+  "schema": "journal-app-originals-v1",
+  "scope": "full",
+  "source": "074e57efe4dab65a1079990cedcba87e7d3ebc8b",
+  "tag": "v1.1.1-beta.27"
+}

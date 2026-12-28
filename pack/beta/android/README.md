@@ -1,4 +1,4 @@
-# Journal v1.1.1-beta.25 · Android
+# Journal v1.1.1-beta.27 · Android
 
 [Светлая тема](light/) · [Тёмная тема](dark/) · [Макеты](mockups/)
 

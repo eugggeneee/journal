@@ -1,0 +1,21 @@
+{
+  "artworkVariant": 0,
+  "bundleID": "eugggeneee.journal",
+  "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-17",
+  "fixtureSHA256": "bfe0e38347724012f253484f99931b30535eb7624f521ec0c2e220acd256d33a",
+  "installedSHA256": {
+    "Frameworks/App.framework/App": "dbd3b882d6dfbb1f696b1c3fb29e222dea93185593622edf7c173b1a70281451",
+    "Frameworks/App.framework/flutter_assets/kernel_blob.bin": "9c493d4c52344b80dfcd849d4d7081c3534a5a86e9440d9eea230b33170c1092",
+    "Info.plist": "41aa642138faf0acab677241e63db914a7a9565114d5febfdd683c62f0978515",
+    "Runner": "455730ef00560fadbd4b8e8abcb3db04c83d544e75f9a7611eed5d342b146c9c"
+  },
+  "method": "simctl io after settled app test callback",
+  "model": "iPhone 17",
+  "nativeVersion": "103",
+  "recipeSHA": "05f18c8614fdd36c6970da1cb296444557f235ea",
+  "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-2",
+  "sourceLockSHA256": "6a589f23a63fffa164f976c7c5a3b62de561bc2498d0028eaa283d1b9c021a89",
+  "sourceSHA": "074e57efe4dab65a1079990cedcba87e7d3ebc8b",
+  "tag": "v1.1.1-beta.27",
+  "udid": "EE43D9B5-F297-4C7D-B7DC-368D05B12A37"
+}
