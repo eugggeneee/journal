@@ -3,9 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       capture_run:
-        description: ID успешного отдельного нативного прогона вариативности
+        description: ID отдельного нативного прогона вариативности
         type: string
         required: true
+      android_recovery_run:
+        description: ID отдельного восстановления двух Android-виджетов (только для исходного прогона 52365410311)
+        type: string
+        required: false
       base_revision:
         description: Точная ревизия main с уже проверенным 95-страничным атласом beta.27
         type: string
@@ -33,6 +37,7 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
       SOURCE_SHA: 074e57efe4dab65a1079990cedcba87e7d3ebc8b
       CAPTURE_RUN: ${{ inputs.capture_run }}
+      ANDROID_RECOVERY_RUN: ${{ inputs.android_recovery_run }}
       BASE_REVISION: ${{ inputs.base_revision }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -52,7 +57,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$CAPTURE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$BASE_REVISION" =~ ^[0-9a-f]{40}$ ]]
-          python3 scripts/project/penpot_motif_supplement.py plan "$RUNNER_TEMP/plan.json" --run "$CAPTURE_RUN" --base "$BASE_REVISION"
+          args=()
+          if [[ -n "$ANDROID_RECOVERY_RUN" ]]; then
+            [[ "$ANDROID_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ ]]
+            args=(--recovery-run "$ANDROID_RECOVERY_RUN")
+          fi
+          python3 scripts/project/penpot_motif_supplement.py plan "$RUNNER_TEMP/plan.json" --run "$CAPTURE_RUN" --base "$BASE_REVISION" "${args[@]}"
           recipe=$(jq -er .captureRun.recipe "$RUNNER_TEMP/plan.json")
           [[ "$recipe" =~ ^[0-9a-f]{40}$ ]]
           git worktree add --detach "$RUNNER_TEMP/release-app" "$SOURCE_SHA"
