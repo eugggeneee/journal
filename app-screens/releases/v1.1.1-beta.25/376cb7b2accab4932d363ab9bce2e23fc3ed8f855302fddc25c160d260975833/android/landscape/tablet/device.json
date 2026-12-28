@@ -1,0 +1,26 @@
+{
+  "api": "36",
+  "avd": "Journal_PixelTablet_AppScreens",
+  "configSHA256": "a0e6dfbc7b51421b2cf1b62dc52846c07d1df3eb8e1a1c606eeefecb8ad22de6",
+  "environment": "Android Emulator",
+  "fingerprint": "google/sdk_gphone64_x86_64/emu64xa:16/BE4B.251210.005/14574095:user/release-keys",
+  "flutterView": {
+    "devicePixelRatio": 2.0,
+    "heightPixels": 1600,
+    "logicalHeightDp": 800,
+    "logicalWidthDp": 1280,
+    "widthPixels": 2560
+  },
+  "height": 1600,
+  "model": "Pixel Tablet",
+  "orientation": "landscape",
+  "os": "16",
+  "profile": "pixel_tablet",
+  "reportedModel": "sdk_gphone64_x86_64",
+  "screenSettings": {
+    "effectiveDensityDpi": 320,
+    "physicalDensityDpi": 320,
+    "setting": "android-window-manager-display-size"
+  },
+  "width": 2560
+}

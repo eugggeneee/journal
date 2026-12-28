@@ -1,24 +1,24 @@
 {
-  "galleryTree": "1a4c676fa412551b673343e6ecc494774383fe3d",
-  "path": "app-screens/releases/v1.1.1-beta.24/25bf7a0b60e23524ef13b72c8a20bc6b0357013ff4be6959ad6fb50140aa7fb6",
+  "galleryTree": "0535ca119e5f1e9a66f15c1b7e3d6ec5f884c11a",
+  "path": "app-screens/releases/v1.1.1-beta.25/376cb7b2accab4932d363ab9bce2e23fc3ed8f855302fddc25c160d260975833",
   "published": {
     "assets": {
-      "Journal-v1.1.1-beta.24-android.apk": "sha256:5b663e7a5efb4f9bf3fe2e03d752841fe35c5e9429aa229c268c559b6e0f8452",
-      "Journal-v1.1.1-beta.24-ios.ipa": "sha256:3645a095a6ceb4e13348ef9b921bb502783ef20c7b3dd7bb21b857f1a184c426"
+      "Journal-v1.1.1-beta.25-android.apk": "sha256:f3d58c1838e897d1910df23ab285172300d34ef40b3c2a49131a948aa1c7d182",
+      "Journal-v1.1.1-beta.25-ios.ipa": "sha256:24007df3fcf514b570016725228021037c9ff0220f4d01c30b9bb3d53590565a"
     },
     "channel": "beta",
-    "release_id": 498482118,
-    "sha": "3bfee58de33489567ec01407820008125585d172",
-    "tag": "v1.1.1-beta.24"
+    "release_id": 500234242,
+    "sha": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+    "tag": "v1.1.1-beta.25"
   },
   "release": {
     "channel": "beta",
-    "digest": "922187d863e8430a0e5d3ad12ec064d72a21452812c5664bb929e166c5ad2232",
-    "key": "25bf7a0b60e23524ef13b72c8a20bc6b0357013ff4be6959ad6fb50140aa7fb6",
-    "recipe": "057d79826b90345f11500cc4ef3296db3afdb905",
+    "digest": "0d7d89306f6d70266ce3e4f00f69a97e6316c6e085f4bab8f5571f052d9f00e4",
+    "key": "376cb7b2accab4932d363ab9bce2e23fc3ed8f855302fddc25c160d260975833",
+    "recipe": "5bbb088631f514601f2851ec28a82b329e8a3200",
     "runner": "macos-15",
-    "source": "3bfee58de33489567ec01407820008125585d172",
-    "tag": "v1.1.1-beta.24"
+    "source": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+    "tag": "v1.1.1-beta.25"
   },
-  "tree": "5929083b5060a5a209bd1d50f429bb6b774aeea6"
+  "tree": "671af011fa297128065d4b473f0192cc072280e1"
 }

@@ -1,0 +1,22 @@
+{
+  "published": {
+    "assets": {
+      "Journal-v1.1.1-beta.25-android.apk": "sha256:f3d58c1838e897d1910df23ab285172300d34ef40b3c2a49131a948aa1c7d182",
+      "Journal-v1.1.1-beta.25-ios.ipa": "sha256:24007df3fcf514b570016725228021037c9ff0220f4d01c30b9bb3d53590565a"
+    },
+    "channel": "beta",
+    "release_id": 500234242,
+    "sha": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+    "tag": "v1.1.1-beta.25"
+  },
+  "release": {
+    "channel": "beta",
+    "digest": "0d7d89306f6d70266ce3e4f00f69a97e6316c6e085f4bab8f5571f052d9f00e4",
+    "key": "376cb7b2accab4932d363ab9bce2e23fc3ed8f855302fddc25c160d260975833",
+    "recipe": "5bbb088631f514601f2851ec28a82b329e8a3200",
+    "runner": "macos-15",
+    "source": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+    "tag": "v1.1.1-beta.25"
+  },
+  "tree": "671af011fa297128065d4b473f0192cc072280e1"
+}
