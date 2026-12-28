@@ -1,10 +1,10 @@
 # Макеты Journal
 
-Актуальный атлас: [Journal 1.1.1-beta.22](penpot/Journal-1.1.1-beta.22.penpot) · [кадры и источники](penpot/Journal-1.1.1-beta.22-captures.json).
+Актуальный атлас: [Journal 1.1.1-beta.25](penpot/Journal-1.1.1-beta.25.penpot) · [кадры и источники](penpot/Journal-1.1.1-beta.25-captures.json) · [проверка](penpot/Journal-1.1.1-beta.25-release.json).
 
 [Значки и логотипы](icon-variants/README.md) · [Снимки приложения](../screenshots/README.md)
 
-[Предыдущий атлас Journal 1.1.1-beta.20](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/Journal-1.1.1-beta.20.penpot) · [Каталог сцен](penpot/STATES.md) · [Импорт и архивы](penpot/README.md)
+[Предыдущий атлас Journal 1.1.1-beta.22](penpot/Journal-1.1.1-beta.22.penpot) · [Архив Journal 1.1.1-beta.20](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/Journal-1.1.1-beta.20.penpot) · [Каталог сцен](penpot/STATES.md) · [Импорт и архивы](penpot/README.md)
 
 В архиве beta.20 было 43 страницы. Страницы 40–42 содержат 144 кадра главной, расчёта отметок, завершения семестра, настроек, файлового переноса, расписания и записей из запущенного кода 1.1.1-beta.20 (Flutter QA). Для сравнения сохранены 528 нативных снимков приложения из beta.18, четыре вида виджетов для iOS и Android, проверка настроек и редактируемые компоненты. [Архив beta.16](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.16/Journal-1.1.1-beta.16.penpot), [beta.14](https://github.com/eugggeneee/journal/releases/download/v1.1.1-beta.14/Journal-1.1.1-beta.14.penpot) и [beta.12](penpot/Journal-1.1.1-beta.12.penpot) сохранены.
 

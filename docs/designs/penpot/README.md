@@ -1,6 +1,18 @@
 # Journal · Penpot
 
-## Текущий экспорт · 1.1.1-beta.22
+## Текущий экспорт · 1.1.1-beta.25
+
+[Скачать файл](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/Journal-1.1.1-beta.25.penpot) · [Перечень фреймов и источников](Journal-1.1.1-beta.25-captures.json) · [Спецификация проверенного выпуска](Journal-1.1.1-beta.25-release.json) · [Релиз](https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.25) · [Исходники](https://github.com/eugggeneee/journal/commit/4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126)
+
+01 — индекс; 02–03 — iOS и Android, семь видов виджетов; 04–09 — шесть разделов приложения iOS; 10–15 — те же разделы Android; 16–19 — альбомные профили телефонов и планшетов. 20–76 — прежние 57 страниц как исторический архив. Изменены только индексы прежних страниц и название документа; старые имена страниц, идентификаторы, слои и медиа сохранены.
+
+Всего новых кадров: 2525. Оригиналы экранов приложения из iOS Simulator и Android Emulator: 544. Кадры контрольной матрицы системных виджетов: 1981 (SwiftUI ImageRenderer; RemoteViews, применённые на Android Emulator, и отдельные снимки производственного Android Configure Activity). Сценарии, размеры, конфигурации, темы, профили и происхождение указаны в реестре. Это не фотографии физических устройств, не доказательство показа в каждом системном лаунчере и не покадровая съёмка анимаций. Живой импорт и клики в Penpot не проверялись.
+
+[Неизменяемый архив экранов](https://github.com/eugggeneee/journal/tree/ab3cb7328dfb8ede12651ef5f844e5a150023744/app-screens/releases/v1.1.1-beta.25/376cb7b2accab4932d363ab9bce2e23fc3ed8f855302fddc25c160d260975833) · [Нативные проверки виджетов](https://github.com/eugggeneee/journal/actions/runs/52191178118); сборка матрицы — попытка 5.
+
+SHA-256: `9e5130f3be8f7c55e1bd367d953f4614e534515f020b59f57eabd5cdfc9d8021`. Размер: 738337543 байт. Откройте скачанный `.penpot` через **Import files** без распаковки.
+
+## Исторический экспорт · 1.1.1-beta.22
 
 [Скачать файл](https://github.com/eugggeneee/journal/raw/refs/heads/main/docs/designs/penpot/Journal-1.1.1-beta.22.penpot) · [Перечень фреймов и источников](Journal-1.1.1-beta.22-captures.json) · [Спецификация опубликованного выпуска](Journal-1.1.1-beta.22-release.json) · [Ревизия приложения](https://github.com/eugggeneee/journal/commit/990d282de5a16786de9e20b4276f3d43665156b7)
 
