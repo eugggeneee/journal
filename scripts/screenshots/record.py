@@ -11,6 +11,7 @@ from threading import Thread
 
 from landscape_spec import COMPACT_SCENES, PROFILES, device as landscape_device
 from frame_orientation import NativeFrame
+from ios_capture_supervisor import guarded_capture
 from rotate_device import prepare_rotation, rotate_device
 
 
@@ -80,13 +81,25 @@ def capture(app, output, profile=None, *, compact=False):
     orientation = (NativeFrame((info['width'], info['height']), verify_display_edges=profile == 'ipad')
                    if profile else None)
 
+    callbacks = 0
+    initial_pngs = frozenset(output.rglob('*.png'))
+
+    def pristine():
+        return callbacks == 0 and frozenset(output.rglob('*.png')) == initial_pngs
+
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
+            nonlocal callbacks
+            callbacks += 1
             if (not re.fullmatch(r'/(light|dark)/[A-Za-z0-9-]+', self.path)
                     or self.path.split('/')[-1] not in allowed):
                 self.send_error(400)
                 return
             dest = output / (self.path[1:] + '.png')
+            from app_supplement_identity import shard
+            if shard() is not None and dest.exists():
+                self.send_error(409, 'Repeated isolated native supplement callback')
+                return
             probe = orientation is not None and dest.stem == 'orientation-probe'
             try:
                 if os.environ.get("JOURNAL_APP_DEVICE_RECEIPT"):
@@ -122,10 +135,11 @@ def capture(app, output, profile=None, *, compact=False):
         # Intel runners need time for a cold Xcode build before the screenshot test starts.
         only = ([f'--dart-define=JOURNAL_LANDSCAPE_POSTER_SCENE={COMPACT_SCENES[profile]}']
                 if compact and profile else [])
-        subprocess.run(['flutter','test','--no-pub','-d',device,'--reporter','expanded',version,
+        guarded_capture(['flutter','test','--no-pub','-d',device,'--reporter','expanded',version,
                         '--dart-define=JOURNAL_CLOCK=' + capture_clock(app),
                         *capture_artwork_args(app),*only,target],
-                       cwd=app,check=True,timeout=3600)
+                       app, output.parent / f'capture-{profile or "portrait"}.log', device,
+                       pristine=pristine, total_timeout=3600)
     finally:
         server.shutdown()
         server.server_close()

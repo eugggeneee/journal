@@ -204,6 +204,8 @@ def prepare_wide(target):
 def run(app, out):
     from app_prepare import capture_clock, capture_artwork_args, capture_artwork_variant
     from app_capture import required, SIZES, ANDROID_WIDE
+    from app_supplement_identity import shard, proof_fields
+    supplement=shard()
     model = os.environ.get("ANDROID_PROFILE", "android")
     tablet = model == "tablet"
     wide = model in ANDROID_WIDE
@@ -312,9 +314,10 @@ def run(app, out):
     require(density == shell('wm', 'density'), 'display size changed during capture')
     device['flutterView'] = viewport
     if profile == 'full' and not wide:
-        for mode in ('light', 'dark'):
-            checks = [captured[f'{mode}/{k}'] for k in ('schedule', 'weekend-strip', 'weekend-strip-selected')]
-            require(len(set(checks)) == 3, 'weekend frame alias')
+        if supplement is None:
+            for mode in ('light', 'dark'):
+                checks = [captured[f'{mode}/{k}'] for k in ('schedule', 'weekend-strip', 'weekend-strip-selected')]
+                require(len(set(checks)) == 3, 'weekend frame alias')
         for key in expected:
             if key.startswith('light/'):
                 require(captured[key] != captured['dark/' + key.split('/', 1)[1]], 'theme alias: '+key)
@@ -324,6 +327,7 @@ def run(app, out):
     put_json(out / 'device.json', device)
     variant = capture_artwork_variant(app)
     artwork_proof = {"artworkVariant": variant} if variant is not None else {}
+    artwork_proof.update(proof_fields(app))
     put_json(out / 'proof.json', dict(tag=tag, sourceSHA=source, recipeSHA=recipe, **artwork_proof,
              profile=profile, method=METHOD, run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'],
              fixtureSHA256=sha((app/target).read_bytes()),

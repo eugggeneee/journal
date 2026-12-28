@@ -1,0 +1,306 @@
+// A normal JournalApp on the native integration runner. Only data and the
+// reviewed test selector are controlled; no alternate hero or layout exists.
+class _SupplementRepo extends DemoRepo {
+  _SupplementRepo(super.store);
+  final Map<DateTime, Future<DayState>> answers = {};
+  @override
+  Future<DayState> load(DateTime date, {bool force = false}) =>
+      answers[dateOnly(date)] ?? super.load(date, force: force);
+  @override
+  Future<void> prefetch({int days = 4, bool force = false, bool respectSetting = true}) async {}
+}
+
+const _variants = <int>@VARIANTS@;
+const _expected = <String>@EXPECTED@;
+const _negative = <(String,String,HomeHeroEmblemKind,int)>[
+  ('loading','Загружаем расписание',HomeHeroEmblemKind.loading,0),
+  ('waiting','Расписание пока отсутствует',HomeHeroEmblemKind.waiting,0),
+  ('no-group','Расписание не найдено',HomeHeroEmblemKind.group,0),
+  ('offline','Нет интернета',HomeHeroEmblemKind.offline,0),
+  ('error','Не удалось загрузить',HomeHeroEmblemKind.error,0),
+  ('archive','Архив недоступен',HomeHeroEmblemKind.archive,0),
+  ('confirmed-rest','Выходной',HomeHeroEmblemKind.confirmedRest,0),
+  ('published-empty','Выходной',HomeHeroEmblemKind.confirmedRest,0),
+  ('possible-rest','Возможно, выходной',HomeHeroEmblemKind.possibleRest,0),
+  ('deadline-rest','Возможно, выходной',HomeHeroEmblemKind.possibleRest,0),
+  ('saturday-rest','Возможно, выходной',HomeHeroEmblemKind.possibleRest,3),
+  ('sunday-rest','Возможно, выходной',HomeHeroEmblemKind.possibleRest,4),
+  ('wrong-group','Не удалось загрузить',HomeHeroEmblemKind.error,0),
+  ('wrong-date','Не удалось загрузить',HomeHeroEmblemKind.error,0),
+  ('duplicate-slots','Не удалось загрузить',HomeHeroEmblemKind.error,0),
+  ('choose-group','Выберите группу',HomeHeroEmblemKind.chooseGroup,0),
+];
+
+String _id(String name, bool folded, int variant) =>
+    'home-supplement-$name-${folded ? 'collapsed' : 'expanded'}-${(variant+1).toString().padLeft(2,'0')}';
+String _scheduleId(int variant) => 'schedule-supplement-collapsed-${(variant+1).toString().padLeft(2,'0')}';
+
+void main() {
+  @BINDING@
+  testWidgets('Полный каталог вариантов главной Journal · отдельное нативное дополнение', (tester) async {
+    @PREFLIGHT_SETUP@
+    expect(JournalArtwork.variants,10);
+    expect(minskClock(journalNow()).hour*60+minskClock(journalNow()).minute,670);
+    expect(studyDay(journalNow()),day);
+    final store=await fixture();
+    final client=HttpClient();
+    final seen=<String>{};
+    final originalWeek=store.settings.bell(kBellWeek);
+    final originalSat=store.settings.bell(kBellSat);
+    final originalGroup=store.settings.group;
+    final originalFold=store.settings.dayCardFolded;
+    final originalWeekView=store.settings.weekView;
+    final originalSlots=store.cachedSchedule('0000',day)!.slots;
+    final hero=find.byType(HeroSurface);
+    final home=find.byType(HomePage);
+    final emblem=find.descendant(of:hero,matching:find.byType(HomeHeroEmblem));
+    final metric0=find.byKey(const ValueKey('metric-tile-0'));
+    final art=find.byKey(const ValueKey('home-hero-artwork'));
+    final rail=find.descendant(of:hero,matching:find.byType(DayBar));
+    final clock=find.byKey(const ValueKey('home-timer-clock'));
+    final compactClock=find.byKey(const ValueKey('home-compact-timer-text'));
+    final nav=find.byType(NavigationBar);
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pumpAndSettle(const Duration(milliseconds:100));
+    }
+    Future<void> shot(String theme,String id,void Function() verify) async {
+      if (!_expected.contains(id)) return; // authenticated baseline alias
+      await settle();
+      verify();
+      final name='$theme/$id';
+      expect(seen.add(name),isTrue,reason:'Duplicate native callback $name');
+      expect(tester.takeException(),isNull,reason:name);
+      @TRANSPORT@
+      verify(); // The real route/state was unchanged during native capture.
+      expect(tester.takeException(),isNull,reason:name);
+    }
+    Future<void> unmount() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle();
+    }
+    Future<void> mount(int variant,String group,DemoRepo repo,{BellProfile? profile}) async {
+      await unmount();
+      JournalArtwork.debugVariantOverride=variant;
+      expect(JournalArtwork.variant('home.hero'),variant);
+      expect(JournalArtwork.variant('home.metrics'),variant);
+      store.settings.group=group;
+      store.setDayCardFolded(false);
+      store.setWeekView(false);
+      store.setBellProfile(kBellWeek,profile ?? originalWeek);
+      store.setBellProfile(kBellSat,originalSat);
+      await tester.pumpWidget(JournalApp(store:store,repo:repo));
+      await settle();
+      // Even the defensive whitespace input uses the real production Shell,
+      // not an artificial HomePage scaffold that bypasses onboarding.
+      expect(nav,findsOneWidget);
+      expect(tester.widget<NavigationBar>(nav).selectedIndex,0);
+      expect(home,findsOneWidget);
+    }
+    void checkDate(DateTime date) {
+      final header=find.byKey(const ValueKey('home-header-date'));
+      expect(header,findsOneWidget);
+      expect(tester.widget<Text>(header).data,contains(longDate(date)));
+    }
+    Future<void> setDate(DateTime date) async {
+      if (date!=day) {
+        final visible=tester.state(home) as VisibleClock<HomePage>;
+        visible.onVisibleClock(minskInstant(date,670),resumed:true);
+        await settle();
+      }
+      checkDate(date);
+    }
+    void common(int variant,bool folded,DateTime date) {
+      expect(hero,findsOneWidget);
+      expect(tester.widget<NavigationBar>(nav).selectedIndex,0);
+      expect(store.settings.dayCardFolded,folded);
+      expect(JournalArtwork.variant('home.hero'),variant);
+      expect(JournalArtwork.variant('home.metrics'),variant);
+      expect(art,variant==0?findsNothing:findsOneWidget);
+      expect(metric0,findsOneWidget);
+      expect(find.descendant(of:hero,matching:metric0),folded?findsNothing:findsOneWidget);
+      // Normal-phone endpoints retain all three real metric ornaments, inside
+      // the hero when expanded and in the connected group below when folded.
+      // Only a genuinely short/accessibility viewport can request dense skin.
+      final paints=find.byWidgetPredicate((w)=>w is CustomPaint && w.painter is HomeMetricDetail);
+      expect(paints,findsNWidgets(3));
+      for(final node in paints.evaluate()) {
+        expect(((node.widget as CustomPaint).painter! as HomeMetricDetail).variant,variant);
+      }
+      expect(find.descendant(of:hero,matching:paints),folded?findsNothing:findsNWidgets(3));
+      checkDate(date);
+    }
+    Future<void> fold(DateTime date) async {
+      final button=find.byWidgetPredicate((w)=>w is IconButton && w.tooltip=='Свернуть карточку');
+      expect(button.hitTestable(),findsOneWidget);
+      expect(tester.getSize(button).height,greaterThanOrEqualTo(48));
+      await tester.tap(button); await settle();
+      expect(store.settings.dayCardFolded,isTrue);
+      // A settings rebuild may resample the fixed launch clock. The real
+      // VisibleClock entry point supplies the correct civil weekend test date.
+      await setDate(date);
+    }
+    DayState publication(String group,DateTime date,List<LessonSlot> slots) => DayState(
+      DayStatus.ok,schedule:DaySchedule(date:date,group:group,slots:slots,fetchedAt:journalNow()));
+    try {
+    for (final theme in ['light','dark']) {
+      store.setThemeMode(theme=='light'?1:2);
+      store.setThemeColor('default');
+      for(final variant in _variants) {
+        for(final (name,heading,kind,offset) in _negative) {
+          final expandedId=_id(name,false,variant), foldedId=_id(name,true,variant);
+          if (!_expected.contains(expandedId) && !_expected.contains(foldedId)) continue;
+          final actualDate=addDays(day,offset);
+          final group=name=='choose-group'?' ':'0001';
+          expect(store.cachedSchedule(group,actualDate),isNull,reason:name);
+          final pending=Completer<DayState>();
+          final repo=_SupplementRepo(store);
+          final response=switch(name) {
+            'loading' => pending.future,
+            'waiting' => Future.value(const DayState(DayStatus.notPublished)),
+            'no-group' || 'choose-group' => Future.value(const DayState(DayStatus.noGroup)),
+            'offline' => Future.value(const DayState(DayStatus.offline)),
+            'error' => Future.value(const DayState(DayStatus.error)),
+            'archive' => Future.value(const DayState(DayStatus.archiveUnavailable)),
+            'confirmed-rest' => Future.value(const DayState(DayStatus.dayOff)),
+            'published-empty' => Future.value(publication(group,actualDate,const [])),
+            'possible-rest' => Future.value(const DayState(DayStatus.dayOff,reason:RestReason.possible)),
+            'deadline-rest' => Future.value(const DayState(DayStatus.dayOff,reason:RestReason.deadline)),
+            'saturday-rest' => Future.value(const DayState(DayStatus.dayOff,reason:RestReason.saturdayNoLessons)),
+            'sunday-rest' => Future.value(const DayState(DayStatus.dayOff,reason:RestReason.sunday)),
+            'wrong-group' => Future.value(publication('0002',actualDate,originalSlots)),
+            'wrong-date' => Future.value(publication(group,addDays(actualDate,1),originalSlots)),
+            'duplicate-slots' => Future.value(publication(group,actualDate,[originalSlots.first,originalSlots.first])),
+            _ => throw StateError('Unknown defensive fixture $name'),
+          };
+          repo.answers[dateOnly(day)]=response;
+          repo.answers[dateOnly(actualDate)]=response;
+          if(name=='saturday-rest') expect(actualDate.weekday,DateTime.saturday);
+          if(name=='sunday-rest') expect(actualDate.weekday,DateTime.sunday);
+          await mount(variant,group,repo);
+          try {
+            await setDate(actualDate);
+            if(name=='choose-group') {
+              expect(store.hasGroup,isTrue,reason:'The actual route must be JournalApp/Shell');
+              expect(store.settings.group.trim(),isEmpty,reason:'Defensive non-normal group fixture');
+            }
+            void verify(bool folded) {
+              common(variant,folded,actualDate);
+              expect(Theme.of(tester.element(hero)).brightness.name,theme);
+              expect(find.descendant(of:hero,matching:find.text(heading)),findsOneWidget,reason:name);
+              expect(rail,findsNothing,reason:'Never fabricate a day rail');
+              expect(clock,findsNothing);
+              expect(compactClock,findsNothing);
+              expect(find.descendant(of:hero,matching:find.text('0 пар')),findsNothing);
+              if(folded) {expect(emblem,findsNothing);}
+              else {
+                expect(emblem,findsOneWidget);
+                expect(tester.widget<HomeHeroEmblem>(emblem).kind,kind);
+              }
+            }
+            await shot(theme,expandedId,()=>verify(false));
+            verify(false);
+            await fold(actualDate);
+            await shot(theme,foldedId,()=>verify(true));
+            verify(true);
+          } finally {
+            await unmount();
+            if(name=='loading' && !pending.isCompleted) {
+              pending.complete(const DayState(DayStatus.notPublished));
+              await settle();
+            }
+          }
+        }
+        // These six bell plans match the original published beta.27 timing samples.
+        // We vary the real user bell data at one fixed Minsk clock (11:10),
+        // not an artificial timer or a replacement for the production hero.
+        final timed=<(String,BellProfile,String,HomeHeroEmblemKind?,bool,bool)>[
+          ('before',generateBells(const BellPlan(firstStart:720,count:4)),'Первая пара',null,true,true),
+          ('between',generateBells(const BellPlan(firstStart:570,count:4,breakMinutes:20)),'Перерыв 20 мин',null,true,true),
+          ('lunch-between',generateBells(const BellPlan(firstStart:560,count:4,lunchAfter:1,lunchMinutes:40)),'Обед 40 мин',null,true,true),
+          ('inner-break',generateBells(const BellPlan(firstStart:620,count:4,innerBreak:15,pairMinutes:100)),'Перерыв внутри пары',null,true,true),
+          ('inner-lunch',generateBells(const BellPlan(firstStart:620,count:4,innerBreak:30,pairMinutes:100)),'Обед внутри пары',null,true,true),
+          ('finished',generateBells(const BellPlan(firstStart:410,count:4,pairMinutes:60,breakMinutes:5)),'Пары закончились',HomeHeroEmblemKind.finished,false,true),
+          ('partial-bells',const BellProfile(slots:{1:BellSlot(start:650,end:710)}),'Идёт сейчас',null,true,false),
+          ('no-bells',const BellProfile(slots:{1:BellSlot(start:500,end:600)}),'Без времени звонков',HomeHeroEmblemKind.noBells,false,false),
+        ];
+        for (final (name,bells,heading,kind,hasTimer,hasRail) in timed) {
+          final expandedId=_id(name,false,variant), foldedId=_id(name,true,variant);
+          if (!_expected.contains(expandedId) && !_expected.contains(foldedId)) continue;
+          await mount(variant,'0000',DemoRepo(store),profile:bells);
+          try {
+            void verify(bool folded) {
+              common(variant,folded,day);
+              expect(Theme.of(tester.element(hero)).brightness.name,theme);
+              expect(find.descendant(of:hero,matching:find.text(heading)),findsOneWidget,reason:name);
+              expect(rail,hasRail?findsOneWidget:findsNothing,reason:name);
+              expect(clock,hasTimer&&!folded?findsOneWidget:findsNothing,reason:name);
+              expect(compactClock,hasTimer&&folded?findsOneWidget:findsNothing,reason:name);
+              if(kind!=null && !folded) {
+                expect(emblem,findsOneWidget);
+                expect(tester.widget<HomeHeroEmblem>(emblem).kind,kind);
+              } else {expect(emblem,findsNothing);}
+              if(name=='partial-bells'||name=='no-bells') {
+                expect(find.text('Выбрать звонки'),findsOneWidget);
+                expect(find.textContaining('Время указано не для всех пар'),findsWidgets);
+              }
+            }
+            await shot(theme,expandedId,()=>verify(false));
+            verify(false);
+            await fold(day);
+            await shot(theme,foldedId,()=>verify(true));
+            verify(true);
+          } finally {await unmount();}
+        }
+        // The unfolded 01..10 current lesson is already authenticated in
+        // the published beta.27 gallery. Use the same fixture and actual row toggle.
+        await mount(variant,'0000',DemoRepo(store));
+        final target=find.byType(NavigationDestination).at(1);
+        expect(target.hitTestable(),findsOneWidget);
+        await tester.tap(target); await settle();
+        expect(tester.widget<NavigationBar>(nav).selectedIndex,1);
+        final schedule=find.byType(SchedulePage);
+        final controller=tester.widget<SchedulePage>(schedule).controller;
+        controller.jumpTo(day); await settle();
+        final minute=minskClock(journalNow()).hour*60+minskClock(journalNow()).minute;
+        final current=originalSlots.firstWhere((slot) {
+          final bell=store.bellFor(day,slot.number);
+          return bell!=null && minute>=bell.start && minute<bell.end;
+        });
+        final row=find.byKey(ValueKey('pult-row-${current.number}'));
+        final openBody=find.byKey(ValueKey('pult-subgroup-${current.number}-0'));
+        expect(openBody,findsOneWidget,reason:'Real current expanded row, like the published beta.27 gallery');
+        await Scrollable.ensureVisible(tester.element(row),alignment:.45); await settle();
+        expect(row.hitTestable(),findsOneWidget);
+        await tester.tap(row); await settle();
+        void verifySchedule() {
+          expect(tester.widget<NavigationBar>(nav).selectedIndex,1);
+          expect(controller.selected,day);
+          expect(row,findsOneWidget);
+          expect(openBody,findsNothing,reason:'Current row is truly collapsed');
+          expect(Theme.of(tester.element(row)).brightness.name,theme);
+          expect(find.ancestor(of:row,matching:find.byWidgetPredicate((w)=>
+            w is Semantics && w.properties.expanded==false &&
+            (w.properties.label??'').contains('Сейчас'))),findsOneWidget,
+            reason:'The actual selected live row retains its semantics while folded');
+          expect(JournalArtwork.variant('schedule.active'),variant);
+        }
+        await shot(theme,_scheduleId(variant),verifySchedule);
+        await unmount();
+      }
+    }
+    expect(seen,{for(final theme in ['light','dark']) for(final id in _expected) '$theme/$id'});
+    } finally {
+      await unmount();
+      JournalArtwork.debugVariantOverride=null;
+      store.settings.group=originalGroup;
+      store.setBellProfile(kBellWeek,originalWeek);
+      store.setBellProfile(kBellSat,originalSat);
+      store.setDayCardFolded(originalFold);
+      store.setWeekView(originalWeekView);
+      await store.flushData();
+      store.dispose();
+      client.close(force:true);
+    }
+  }, timeout:const Timeout(Duration(minutes:40)));
+}

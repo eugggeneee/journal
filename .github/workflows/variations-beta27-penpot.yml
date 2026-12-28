@@ -1,0 +1,131 @@
+name: Вариативность beta.27 · проверенное дополнение Penpot
+on:
+  workflow_dispatch:
+    inputs:
+      capture_run:
+        description: ID успешного отдельного нативного прогона вариативности
+        type: string
+        required: true
+      base_revision:
+        description: Точная ревизия main с уже проверенным 95-страничным атласом beta.27
+        type: string
+        required: true
+      publish_branch:
+        description: Создать отдельную ветку с обоими проверенными дополнениями
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: journal-beta27-variation-penpot
+  cancel-in-progress: false
+jobs:
+  companions:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      SOURCE_SHA: 074e57efe4dab65a1079990cedcba87e7d3ebc8b
+      CAPTURE_RUN: ${{ inputs.capture_run }}
+      BASE_REVISION: ${{ inputs.base_revision }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Установить фиксированные зависимости до первого запуска верификатора
+        run: python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
+      - name: Подтвердить точные исходники, базовый атлас и 14 успешных артефактов
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$CAPTURE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$BASE_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          python3 scripts/project/penpot_motif_supplement.py plan "$RUNNER_TEMP/plan.json" --run "$CAPTURE_RUN" --base "$BASE_REVISION"
+          recipe=$(jq -er .captureRun.recipe "$RUNNER_TEMP/plan.json")
+          [[ "$recipe" =~ ^[0-9a-f]{40}$ ]]
+          git worktree add --detach "$RUNNER_TEMP/release-app" "$SOURCE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/recipe" "$recipe"
+          git worktree add --detach "$RUNNER_TEMP/base-atlas" "$BASE_REVISION"
+          python3 -m pip install --quiet -r "$RUNNER_TEMP/recipe/scripts/screenshots/requirements.txt"
+          git lfs install --local
+          git -C "$RUNNER_TEMP/base-atlas" lfs pull --include='design/penpot/Journal-1.1.1-beta.27.penpot' --exclude='' origin
+      - name: Получить только точные успешные нативные оригиналы
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/project/penpot_motif_supplement.py extract "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/raw"
+      - name: Собрать отдельные читаемые дополнения и повторить независимую проверку всех оригиналов
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/companions"
+          for verb in build verify; do
+            python3 scripts/project/penpot_motif_supplement.py "$verb" "$RUNNER_TEMP/plan.json" \
+              --raw "$RUNNER_TEMP/raw" --app "$RUNNER_TEMP/release-app" --recipe "$RUNNER_TEMP/recipe" \
+              --base-root "$RUNNER_TEMP/base-atlas" --out "$out"
+          done
+          jq -e '.totalNewNativeImages==4908 and .totalBaseReferences==674 and .base.pages==95 and (.companions|length)==2' "$out/Journal-1.1.1-beta.27-variations-release.json"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: Journal-beta27-Penpot-variations-verified
+          path: ${{ runner.temp }}/companions/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Подготовить отдельную ветку с дополнениями, не изменяя исходные 95 страниц
+        if: inputs.publish_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/companions"
+          base=design/penpot/Journal-1.1.1-beta.27.penpot
+          summary=Journal-1.1.1-beta.27-variations-release.json
+          expected_base=$(jq -er .base.archiveSha256 "$out/$summary")
+          [[ "$expected_base" =~ ^[0-9a-f]{64}$ ]]
+          git show "HEAD:$base" | grep -Fx "oid sha256:$expected_base"
+          for name in Journal-1.1.1-beta.27-variations-{app,widgets}.penpot Journal-1.1.1-beta.27-variations-{app,widgets}-captures.json "$summary"; do
+            [[ ! -e "design/penpot/$name" ]]
+            cp "$out/$name" "design/penpot/$name"
+          done
+          for kind in app widgets; do
+            file="design/penpot/Journal-1.1.1-beta.27-variations-$kind.penpot"
+            git lfs track "$file"
+            git add -- "$file" "design/penpot/Journal-1.1.1-beta.27-variations-$kind-captures.json"
+            git show ":$file" > "$RUNNER_TEMP/companion-pointer-$kind"
+            git lfs pointer --check --strict --file="$RUNNER_TEMP/companion-pointer-$kind"
+            digest=$(sha256sum "$out/$(basename "$file")" | awk '{print $1}')
+            grep -Fx "oid sha256:$digest" "$RUNNER_TEMP/companion-pointer-$kind"
+            grep -Fx "size $(stat -c %s "$out/$(basename "$file")")" "$RUNNER_TEMP/companion-pointer-$kind"
+          done
+          git add -- .gitattributes "design/penpot/$summary"
+          [[ -z "$(git diff --name-only)" && -z "$(git ls-files --others --exclude-standard)" ]]
+          git diff --cached --exit-code -- "$base" design/penpot/Journal-1.1.1-beta.27-captures.json design/penpot/Journal-1.1.1-beta.27-release.json
+          python3 scripts/project/penpot_motif_supplement.py recheck "$RUNNER_TEMP/plan.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'design(penpot): все вариации Journal beta.27'
+          branch="penpot/beta27-variations-${SOURCE_SHA:0:12}"
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
+          [[ -z "$(git ls-remote origin "refs/heads/$branch")" ]]
+          gh auth setup-git
+          git lfs push origin HEAD
+          git push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
+          git clone --depth=1 --filter=blob:none --single-branch --branch "$branch" --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/durable"
+          git -C "$RUNNER_TEMP/durable" lfs install --local
+          git -C "$RUNNER_TEMP/durable" sparse-checkout init --no-cone
+          git -C "$RUNNER_TEMP/durable" sparse-checkout set '/.gitattributes' '/design/penpot/Journal-1.1.1-beta.27-variations-*'
+          git -C "$RUNNER_TEMP/durable" checkout "$branch"
+          git -C "$RUNNER_TEMP/durable" lfs pull --include='design/penpot/Journal-1.1.1-beta.27-variations-*.penpot' --exclude='' origin
+          for file in "$out"/*; do cmp "$file" "$RUNNER_TEMP/durable/design/penpot/$(basename "$file")"; done
+          printf '%s\n' "Проверенная отдельная ветка: $branch. Базовый атлас не изменён." >> "$GITHUB_STEP_SUMMARY"

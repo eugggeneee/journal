@@ -52,6 +52,8 @@ def observe(udid,app):
     variant = capture_artwork_variant(app)
     if variant is not None:
         data["artworkVariant"] = variant
+    from app_supplement_identity import proof_fields
+    data.update(proof_fields(app))
     from hashlib import sha256
     data["sourceLockSHA256"]=sha256(data["sourceLockSHA256"]).hexdigest()
     receipt.write_text(json.dumps(data,sort_keys=True,indent=2)+"\n")

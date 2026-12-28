@@ -15,6 +15,7 @@ from app_prepare import capture_clock, capture_artwork_args
 from landscape_spec import PROFILES, device as landscape_device
 from record import allowed_scenes, create_device
 from frame_orientation import NativeFrame
+from ios_capture_supervisor import LaunchTimeout, run_capture, guarded_capture
 from rotate_device import prepare_rotation, rotate_device
 
 
@@ -80,63 +81,6 @@ def native_size(path):
     return struct.unpack('>II', header[16:])
 
 
-class LaunchTimeout(TimeoutError):
-    """Only a successful Xcode build with no Dart activity is retryable."""
-
-
-def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000):
-    import signal
-    from queue import Empty, Queue
-
-    messages = Queue()
-    with log.open('w', encoding='utf-8') as trace, subprocess.Popen(
-            command, cwd=app, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors='replace', start_new_session=True) as process:
-        def read():
-            for line in process.stdout:
-                messages.put(line)
-            messages.put(None)
-
-        reader = Thread(target=read, daemon=True)
-        reader.start()
-        deadline = time.monotonic() + total_timeout
-        launch = None
-        started = False
-        try:
-            while True:
-                now = time.monotonic()
-                if now >= deadline:
-                    raise subprocess.TimeoutExpired(command, total_timeout)
-                if launch is not None and now >= launch and process.poll() is None:
-                    raise LaunchTimeout(f'No Dart event after Xcode. See {log}')
-                try:
-                    line = messages.get(timeout=.1)
-                except Empty:
-                    continue
-                if line is None:
-                    break
-                print(line, end='', flush=True)
-                trace.write(line)
-                trace.flush()
-                if any(marker in line for marker in (
-                        'JOURNAL_DART_STARTED', 'Каталог экранов Journal',
-                        'Пак Journal · landscape', '[E]', 'Error:', 'Test failed')):
-                    started = True
-                    launch = None
-                if not started and launch is None and 'Xcode build done' in line:
-                    launch = time.monotonic() + launch_timeout
-            code = process.wait(timeout=max(0, deadline-time.monotonic()))
-            if code:
-                raise subprocess.CalledProcessError(code, command)
-        finally:
-            if process.poll() is None:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            reader.join(timeout=3)
-
-
 def capture(app, output, palettes, model, landscape):
     for attempt in (1, 2):
         try:
@@ -165,11 +109,18 @@ def capture_once(app, output, palettes, model, landscape, attempt):
             folder.mkdir(parents=True, exist_ok=True)
             (folder / 'device.json').write_text(json.dumps(landscape_device(model)), encoding='utf-8')
     durations = []
+    callbacks = 0
+    initial_pngs = frozenset(output.rglob('*.png'))
+
+    def pristine():
+        return callbacks == 0 and frozenset(output.rglob('*.png')) == initial_pngs
     orientation = (NativeFrame((PROFILES[model]['width'], PROFILES[model]['height']),
                                verify_display_edges=model == 'ipad') if landscape else None)
 
     class Capture(BaseHTTPRequestHandler):
         def do_POST(self):
+            nonlocal callbacks
+            callbacks += 1
             route = re.fullmatch(r'/palette/([A-Za-z0-9-]+)/(landscape/)?(light|dark)/([A-Za-z0-9-]+)', self.path)
             if (not route or route[1] not in roots or
                     route[4] not in (wide_allowed if route[2] else allowed) or
@@ -217,9 +168,11 @@ def capture_once(app, output, palettes, model, landscape, attempt):
         # Keep the same Dart entry point and defines for the incremental iPad build.
         only = ['--name', 'Пак Journal · landscape'] if not portrait else []
         version = '--dart-define=JOURNAL_VERSION=' + os.environ['TAG'][1:]
-        run_capture(['flutter', 'test', '--no-pub', '-d', udid, '--reporter', 'expanded', version,
+        guarded_capture(['flutter', 'test', '--no-pub', '-d', udid, '--reporter', 'expanded', version,
                         '--dart-define=JOURNAL_CLOCK=' + capture_clock(app), *capture_artwork_args(app), *only,
-                        'integration_test/journal_screens_test.dart'], app, output.parent / f'capture-{model}-{attempt}.log')
+                        'integration_test/journal_screens_test.dart'], app, output.parent / f'capture-{model}-{attempt}.log',
+                        udid, pristine=pristine, launch_timeout=180,
+                        total_timeout=6000, allow_recovery=attempt == 1)
     finally:
         server.shutdown()
         server.server_close()

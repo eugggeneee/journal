@@ -13,6 +13,9 @@ TOOL=Path(__file__).resolve().parent
 
 def capture(args):
     started=time.monotonic()
+    from app_supplement_identity import shard
+    if shard() is not None and (args.profile != 'portrait' or args.smoke):
+        raise ValueError('Isolated supplement captures portrait only')
     wanted=("portrait","iphone") if args.profile=="phone" else (args.profile,)
     todo=[p for p in wanted if not (args.output/DIRS[p]/"capture.json").is_file()]
     raw={}
