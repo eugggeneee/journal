@@ -10,8 +10,18 @@ def node(tag,id=None,w='wrap_content',h='wrap_content',**k):
     e=E.Element(tag);e.attrib={f'{{{A}}}{key}':str(v) for key,v in p.items()};return e
 def write(p,x):p.parent.mkdir(parents=True,exist_ok=True);E.ElementTree(x).write(p,encoding='utf-8',xml_declaration=True)
 def tx(id,size=14,**kw):
-    d=dict(textSize=f'{size}sp',textColor='#DDE1FF',fontFamily='@font/journal_roboto_flex',includeFontPadding='false',breakStrategy='simple',hyphenationFrequency='none',gravity='center_vertical')
+    d=dict(textSize=f'{size}sp',textColor='#DDE1FF',fontFamily='sans-serif',includeFontPadding='false',breakStrategy='simple',hyphenationFrequency='none',gravity='center_vertical')
     d.update(kw);return node('TextView',id,**d)
+def timer_layout(res,name,root):
+    # Font resource families in a TextView are native on API 26+. Older hosts
+    # keep the very same accessible TextView and native sans-serif fallback.
+    # No bitmap text, launcher-specific font injection or duplicate label.
+    timers=[x for x in root.iter('TextView') if x.get('{'+A+'}id')=='@+id/v2_countdown']
+    assert len(timers)==1
+    write(res/f'layout-v26/{name}.xml',root)
+    timers[0].set('{'+A+'}fontFamily','sans-serif')
+    write(res/f'layout/{name}.xml',root)
+
 def bitmap(id):
     return node('ImageView',id,w='match_parent',h='match_parent',scaleType='fitXY',importantForAccessibility='no')
 def column(id=None,**kw):return node('LinearLayout',id,orientation='vertical',**kw)
@@ -74,7 +84,7 @@ def generated(res,cards):
             labels.append(tx('v2_kicker',12,maxLines='2'));labels.append(tx('v2_title',16,maxLines='2',textStyle='bold'))
             if layout=='wide':left.append(node('TextView',w='1dp',h='0dp',layout_weight='1'))
             metric=node('LinearLayout','v2_metric',w='match_parent',gravity='center_vertical',paddingTop='5dp',paddingBottom='4dp');left.append(metric)
-            metric.append(tx('v2_number',36,maxLines='1',textStyle='bold',fontVariationSettings="'wght' 650"));metric.append(tx('v2_countdown',46,maxLines='1',fontFamily='@font/journal_timer',visibility='gone'))
+            metric.append(tx('v2_number',36,maxLines='1',textStyle='bold'));metric.append(tx('v2_countdown',46,maxLines='1',fontFamily='@font/journal_timer',visibility='gone'))
             info=column('v2_facts',w='0dp',layout_weight='1',paddingStart='6dp');metric.append(info)
             info.append(tx('v2_unit',10,maxLines='1',paddingStart='7dp',paddingEnd='7dp',paddingTop='2dp',paddingBottom='2dp',background='@drawable/v2_dark_row'))
             info.append(tx('v2_detail',12,maxLines='2',layout_marginTop='3dp',paddingStart='7dp',paddingEnd='7dp',paddingTop='3dp',paddingBottom='3dp',background='@drawable/v2_dark_sel'))
@@ -88,7 +98,40 @@ def generated(res,cards):
             for i in range(3):
                 tile=column('v2_tile_'+str(i),w='0dp',layout_weight='1',paddingStart='7dp',paddingEnd='5dp',paddingTop='5dp',paddingBottom='5dp',**({'layout_marginStart':'3dp'} if i else {}));metrics.append(tile)
                 tile.append(tx('v2_tile_label_'+str(i),10,maxLines='2'));tile.append(tx('v2_tile_value_'+str(i),14,maxLines='1',textStyle='bold'))
-        write(res/f'layout/v2_widget_{layout}.xml',outer)
+        if layout=='small':write(res/f'layout/v2_widget_{layout}.xml',outer)
+        else:timer_layout(res,f'v2_widget_{layout}',outer)
+    # A short countdown is not a tiny decorative badge or a sentence. Its
+    # display digits have a dedicated lane; native unit and truthful context
+    # share the other lane. Renderer measures every real line before placement.
+    short=node('FrameLayout','@android:id/background','match_parent','match_parent',background='@drawable/v2_surface',clipToOutline='true')
+    short.append(bitmap('v2_art'))
+    lane=node('LinearLayout','v2_body',w='match_parent',h='match_parent',padding='8dp',gravity='center_vertical')
+    short.append(lane)
+    lane.append(tx('v2_countdown',34,maxLines='1',fontFamily='@font/journal_timer'))
+    facts=column(w='0dp',layout_weight='1',paddingStart='8dp')
+    lane.append(facts)
+    facts.append(tx('v2_unit',13,maxLines='1'))
+    facts.append(tx('v2_kicker',11,maxLines='2',visibility='gone'))
+    facts.append(tx('v2_title',14,maxLines='2',textStyle='bold',visibility='gone'))
+    facts.append(tx('v2_detail',12,maxLines='2',visibility='gone'))
+    timer_layout(res,'v2_widget_short_timer',short)
+    # Square schedule: the date/freshness and genuine lesson rows are the
+    # primary content. A decorative counter and DayBar must not compete with
+    # a usable 2×2 schedule. Text and every row remain native.
+    square=node('FrameLayout','@android:id/background','match_parent','match_parent',background='@drawable/v2_surface',clipToOutline='true')
+    square.append(bitmap('v2_art'))
+    square_content=column('v2_body',w='match_parent',h='match_parent',padding='10dp')
+    square.append(square_content)
+    square_content.append(tx('v2_kicker',12,w='match_parent',maxLines='2'))
+    square_content.append(tx('v2_title',16,w='match_parent',maxLines='2',textStyle='bold',visibility='gone'))
+    square_content.append(column('v2_rows',w='match_parent'))
+    write(res/'layout/v2_widget_square_schedule.xml',square)
+    square_row=node('LinearLayout','v2_row',w='match_parent',h='wrap_content',minHeight='28dp',
+        layout_marginTop='2dp',gravity='center_vertical',paddingStart='6dp',paddingEnd='6dp',
+        paddingTop='2dp',paddingBottom='2dp',background='@drawable/v2_dark_row')
+    square_row.append(tx('v2_lead',11,maxLines='1',paddingEnd='4dp'))
+    square_row.append(tx('v2_row_title',13,w='0dp',layout_weight='1',maxLines='2'))
+    write(res/'layout/v2_widget_square_row.xml',square_row)
     # At maximum font scale, a measured native column reserves the actual value
     # before optional labels and rows instead of compressing competing columns.
     acc=node('FrameLayout','@android:id/background','match_parent','match_parent',background='@drawable/v2_surface',clipToOutline='true')
@@ -106,7 +149,7 @@ def generated(res,cards):
     rail=node('FrameLayout','v2_rail',w='match_parent',h='38dp',visibility='gone');content.append(rail)
     rail.append(bitmap('v2_rail_art'));rail.append(node('LinearLayout','v2_rail_labels',w='match_parent',h='match_parent',gravity='center_vertical'))
     content.append(column('v2_rows',w='match_parent',visibility='gone'))
-    write(res/'layout/v2_widget_accessible.xml',acc)
+    timer_layout(res,'v2_widget_accessible',acc)
     entry=node('LinearLayout','v2_row',w='match_parent',gravity='center_vertical',paddingStart='7dp',paddingEnd='7dp',paddingTop='3dp',paddingBottom='3dp',background='@drawable/v2_dark_row',layout_marginTop='3dp')
     entry.append(tx('v2_row_title',13,w='match_parent',maxLines='2'))
     write(res/'layout/v2_widget_accessible_row.xml',entry)
@@ -128,7 +171,7 @@ def generated(res,cards):
     # standard non-accessibility font sizes and tall/landscape families.
     row.set('{'+A+'}minHeight','48dp')
     write(res/'layout/v2_widget_action_row.xml',row)
-    write(res/'layout/v2_rail_label.xml',tx('v2_rail_label',13,w='wrap_content',h='match_parent',gravity='center',maxLines='1',textStyle='bold',fontVariationSettings="'wght' 800",importantForAccessibility='no'))
+    write(res/'layout/v2_rail_label.xml',tx('v2_rail_label',13,w='wrap_content',h='match_parent',gravity='center',maxLines='1',textStyle='bold',importantForAccessibility='no'))
     for key,title in cards.items():
         # Accessible gallery previews do not depend on the owner's stored data.
         p=column(w='match_parent',h='match_parent',gravity='center_vertical',padding='16dp',background='@drawable/v2_surface')

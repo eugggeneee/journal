@@ -64,7 +64,7 @@ struct JournalDayRail: View {
                             shape.strokeBorder((monochrome ? ink:ring.color).opacity(0.82),lineWidth:1.3)
                         }
                         if let n=p.number {
-                            Text(String(n)).font(.custom("RobotoFlex-Regular",size:compact ? 10:12,relativeTo:.caption2).weight(.bold))
+                            Text(String(n)).journalSystemFont(compact ? 10:12,.caption2,.bold)
                                 .foregroundStyle(monochrome ? ink:palette.fg.color).lineLimit(1).minimumScaleFactor(0.75)
                         } else if w >= 5 { Circle().fill(monochrome ? ink:palette.pauseFG.mix(palette.fg,done ? 0.36:0).color).frame(width:min(3,w*0.4),height:min(3,w*0.4)) }
                         if let x=p.recessStart,let y=p.recessEnd,w>=12 {

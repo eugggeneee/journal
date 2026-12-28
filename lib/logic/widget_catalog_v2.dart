@@ -40,7 +40,8 @@ enum JournalWidgetColor {
 class JournalWidgetOptions {
   const JournalWidgetOptions({
     this.color = JournalWidgetColor.dark,
-    this.illustration = true,
+    bool illustration = true,
+    String? motif,
     this.rooms = true,
     this.showTimes = true,
     this.bottomStats = true,
@@ -48,11 +49,33 @@ class JournalWidgetOptions {
     this.countBreaks = true,
     this.tomorrowAfter = true,
     this.scheduleDay = 'today',
-  });
+  }) : _motif = motif,
+       _legacyIllustration = illustration;
 
   final JournalWidgetColor color;
-  final bool illustration,
-      rooms,
+
+  /// Native editors store this per instance. Original 01 is the default;
+  /// an explicitly selected motif always overrides the old boolean.
+  static const motifs = {
+    '01',
+    '02',
+    '03',
+    '04',
+    '05',
+    '06',
+    '07',
+    '08',
+    '09',
+    '10',
+    'solid',
+  };
+  final String? _motif;
+  final bool _legacyIllustration;
+  String get motif => motifs.contains(_motif)
+      ? _motif!
+      : (_legacyIllustration ? '01' : 'solid');
+  bool get illustration => motif != 'solid';
+  final bool rooms,
       showTimes,
       bottomStats,
       hidePersonal,
@@ -64,6 +87,7 @@ class JournalWidgetOptions {
 
   factory JournalWidgetOptions.fromJson(Map<Object?, Object?> data) {
     final day = data['scheduleDay'];
+    final candidate = data['motif'];
     final valid =
         day is String &&
         (day == 'today' ||
@@ -76,6 +100,9 @@ class JournalWidgetOptions {
               .where((c) => c.name == data['color'])
               .firstOrNull ??
           JournalWidgetColor.dark,
+      motif: candidate is String && motifs.contains(candidate)
+          ? candidate
+          : null,
       illustration: opt('illustration', true),
       rooms: opt('rooms', true),
       showTimes: opt('showTimes', true),
@@ -89,6 +116,7 @@ class JournalWidgetOptions {
   }
   Map<String, Object> toJson() => {
     'color': color.name,
+    'motif': motif,
     'illustration': illustration,
     'rooms': rooms,
     'showTimes': showTimes,
@@ -291,7 +319,8 @@ class JournalWidgetSnapshot {
         'timingValid': valid,
         if (state?.status == DayStatus.offline)
           'warning': 'offline'
-        else if (state?.status == DayStatus.error ||
+        else if (snapshot.fetchedAt.isAfter(now) ||
+            state?.status == DayStatus.error ||
             (state?.fromCache == true && state?.note != null))
           'warning': 'cached',
         if (deltas.isNotEmpty)
@@ -310,16 +339,21 @@ class JournalWidgetSnapshot {
           ],
       };
     }
+    // A provisional rest reason belongs to a verified missing publication,
+    // not to a permanent day-off. Re-evaluate it at the current wall clock
+    // (including midnight, deadline crossing and a manual rewind).
+    final provisional =
+        state?.status == DayStatus.dayOff && state?.reason != null;
     final reason =
-        state?.reason ??
-        ((state == null || state.status == DayStatus.notPublished)
-            ? defaultRestReason(
-                day,
-                hasSlots: false,
-                now: now,
-                unpublished: checked != null,
-              )
-            : null);
+        (provisional || state == null || state.status == DayStatus.notPublished)
+        ? defaultRestReason(
+            day,
+            hasSlots: false,
+            now: now,
+            unpublished: checked != null || provisional,
+          )
+        : null;
+    final past = dayDiff(day, studyDay(now)) < 0;
     final status = switch (state?.status) {
       DayStatus.dayOff when state?.reason == null => WidgetDayFact.empty,
       DayStatus.noGroup => WidgetDayFact.groupMissing,
@@ -327,11 +361,10 @@ class JournalWidgetSnapshot {
       DayStatus.error || DayStatus.ok => WidgetDayFact.error,
       DayStatus.offline => WidgetDayFact.offline,
       _ when reason != null => WidgetDayFact.possibleRest,
-      DayStatus.notPublished => WidgetDayFact.notPublished,
-      _ when checked != null =>
-        dayDiff(day, studyDay(now)) < 0
-            ? WidgetDayFact.archiveUnavailable
-            : WidgetDayFact.notPublished,
+      DayStatus.notPublished =>
+        past ? WidgetDayFact.archiveUnavailable : WidgetDayFact.notPublished,
+      _ when provisional || checked != null =>
+        past ? WidgetDayFact.archiveUnavailable : WidgetDayFact.notPublished,
       _ => WidgetDayFact.unknown,
     };
     return {

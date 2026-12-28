@@ -6,6 +6,11 @@ import re
 import subprocess
 import zipfile
 
+if __package__:
+    from .verify_group import verify_journal_group
+else:
+    from verify_group import verify_journal_group
+
 
 def apk(badging, version, build):
     result = re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'", badging, flags=re.M)
@@ -30,6 +35,14 @@ def ipa(path, version, build):
                 raise ValueError('IPA target identity differs: ' + root)
             if archive.getinfo(root + executable).file_size <= 0:
                 raise ValueError('Empty IPA executable')
+            # The final ZIP bytes are the installer sent to AltStore. The
+            # earlier codesign/Swift checks operate on pre-ZIP bundle files.
+            # Both archived arm64 targets must still request the exact same
+            # group in their XML and DER signature slots.
+            try:
+                verify_journal_group(archive.read(root + executable))
+            except ValueError as error:
+                raise ValueError('IPA App Group differs: ' + root) from error
             if executable == 'Runner':
                 types = info.get('UTExportedTypeDeclarations', [])
                 if not any(t.get('UTTypeIdentifier') == 'eugggeneee.journal.backup' and
@@ -49,6 +62,7 @@ def main():
     args = parser.parse_args()
     if args.file.suffix == '.ipa':
         ipa(args.file, args.version, args.build)
+        print('Packed Runner and JournalWidgets XML + DER App Group verified')
     elif args.file.suffix == '.apk' and args.aapt:
         output = subprocess.check_output([args.aapt, 'dump', 'badging', args.file], text=True)
         apk(output, args.version, args.build)

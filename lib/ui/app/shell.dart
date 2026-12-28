@@ -339,8 +339,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context) ||
         MediaQuery.viewInsetsOf(context).bottom > 0 ||
-        PlatformTransparency.reduceOf(context) ||
-        (context.isDark && context.cs.surface == const Color(0xff000000));
+        PlatformTransparency.reduceOf(context);
     final topMode = settings.transparencyTopBars && !opaque
         ? mode
         : TransparencyMode.off;

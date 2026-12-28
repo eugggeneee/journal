@@ -2,6 +2,8 @@ import Foundation
 import UIKit
 import SwiftUI
 import WidgetKit
+import CryptoKit
+import CoreText
 
 // ImageRenderer renders the actual production WidgetFace in a simulator. It is
 // NOT a SpringBoard widget gallery, Lock Screen, or live ActivityKit session.
@@ -21,6 +23,71 @@ struct JournalProbeApp: App {
             guard !Task.isCancelled,await render(phase) else {return}
         }
     }
+    @MainActor private func validateTypography() throws {
+        guard let url=JournalTimerFont.resourceURL,JournalTimerFont.available else {
+            throw Failure(why:"Home countdown font is not available in the native widget bundle")
+        }
+        let hash=SHA256.hash(data:try Data(contentsOf:url)).map{String(format:"%02x",$0)}.joined()
+        guard hash=="66b32ae955f9b535a1ccf6239fa988e6fa195c7306bf26d753452a50ea1e34e6" else {
+            throw Failure(why:"Native timer is not the exact Journal home font")
+        }
+        let font=CTFontCreateWithName(JournalTimerFont.postScriptName as CFString,32,nil)
+        let chars=Array("0123456789:".utf16)
+        var glyphs=[CGGlyph](repeating:0,count:chars.count)
+        guard (CTFontCopyPostScriptName(font) as String)==JournalTimerFont.postScriptName,
+              CTFontGetGlyphsForCharacters(font,chars,&glyphs,chars.count),
+              glyphs.allSatisfy({$0 != 0}) else {
+            throw Failure(why:"Native countdown font/glyph substitution")
+        }
+
+        for (kind,reading,unit,expected) in [
+            (JournalBoard.now,"59","мин",true),(.now,"1:40","ч:мин",true),
+            (.now,"10:00","ч:мин",true),(.now,"4","пары",false),
+            (.now,"","мин",false),(.now,"≈7,50","мин",false),
+            (.schedule,"3","пары",false),(.grades,"≈7,50","",false),
+            (.tasks,"0","",false),(.absences,"2","часа",false),
+            (.week,"4","пары",false),(.actions,"3","номер пары",false)
+        ] {
+            let model=JournalCardModel(eyebrow:"",title:"",reading:reading,unit:unit,hint:"",link:"")
+            guard JournalTimerFont.isCountdown(model,kind)==expected else {
+                throw Failure(why:"Incorrect font role for "+kind.rawValue+" "+reading+" "+unit)
+            }
+        }
+    }
+    @MainActor private func validateMotifConfiguration() throws {
+        guard JournalMotif.allCases.map(\.rawValue)==["01","02","03","04","05","06","07","08","09","10","solid"],
+              JournalMotif.effective(nil) == .original,
+              JournalMotif.effective(nil,legacy:false) == .solid,
+              JournalMotif.effective(.original,legacy:false) == .original,
+              JournalMotif.effective(.solid,legacy:true) == .solid else {
+            throw Failure(why:"Widget background migration or default changed")
+        }
+        // Verify the exact concrete generated WidgetConfigurationIntent,
+        // not an unrelated settings mock. Unchanged instance identities
+        // remain isolated, and a legacy off choice can explicitly select 01.
+        var now=JournalNowConfiguration()
+        let other=JournalNowConfiguration()
+        now.illustrations=false
+        now.motif=nil
+        guard now.options.motif == .solid,other.options.motif == .original else {
+            throw Failure(why:"Legacy widget background not preserved per instance")
+        }
+        for choice in JournalMotif.allCases {
+            now.motif=choice
+            guard now.options.motif==choice,other.options.motif == .original,
+                  JournalWidgetMotif.layers(choice).isEmpty==(choice == .solid) else {
+                throw Failure(why:"Native motif configuration not isolated: "+choice.rawValue)
+            }
+        }
+        let defaults:[JournalBoardOptions] = [
+            JournalScheduleConfiguration().options,JournalTasksConfiguration().options,
+            JournalGradesConfiguration().options,JournalAbsencesConfiguration().options,
+            JournalWeekConfiguration().options,JournalActionsConfiguration().options
+        ]
+        guard defaults.allSatisfy({$0.motif == .original}) else {
+            throw Failure(why:"Unexpected default on a widget kind")
+        }
+    }
     @MainActor private func render(_ phase:ProbePhase) async -> Bool {
         let showcase=phase == .showcase
         let fm=FileManager.default
@@ -31,6 +98,8 @@ struct JournalProbeApp: App {
             }
             try fm.createDirectory(at:docs,withIntermediateDirectories:true)
             try Data("decoding fixture".utf8).write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
+            try validateTypography()
+            try validateMotifConfiguration()
             let input=try Data(contentsOf:Bundle.main.url(forResource:"journal-widget-probe",withExtension:"json")!)
             let data=try JSONDecoder().decode(Suite.self,from:input)
             let device=UIDevice.current.userInterfaceIdiom == .pad ? "iPad":"iPhone"
@@ -76,8 +145,10 @@ struct JournalProbeApp: App {
                 guard let color=c.options.color=="native" ? JournalAppearance.dark : JournalAppearance(rawValue:c.options.color) else {
                     throw Failure(why:"invalid fixture color "+c.id)
                 }
+                let chosen=c.options.motif.flatMap(JournalMotif.init(rawValue:))
                 let opt=JournalBoardOptions(color:color,
-                    illustrations:c.options.illustration,rooms:c.options.rooms,times:c.options.showTimes,
+                    motif:JournalMotif.effective(chosen,legacy:c.options.illustration ?? true),
+                    rooms:c.options.rooms,times:c.options.showTimes,
                     statistics:c.options.bottomStats,hidePersonal:c.options.hidePersonal,
                     includePauses:c.options.countBreaks,showTomorrow:c.options.tomorrowAfter)
                 // The runtime provider may have a home projection for a
@@ -136,6 +207,28 @@ struct JournalProbeApp: App {
                 var layoutProof:NativeLayoutProof?=nil
                 do {layoutProof=try validateLayout(c,card:shown,count:measured.count,roles:measured.roles,violations:measured.violations)}
                 catch {errors.append(String(describing:error))}
+                // The Canvas emits its own placement role only while it
+                // really draws the selected paths. Model values alone are
+                // not accepted as a rendered motif or lesson-row proof.
+                let motifRoles=measured.roles.filter{$0.hasPrefix("motif-")}
+                let actualMotif=motifRoles.count==1 ? String(motifRoles[0].dropFirst("motif-".count)):"solid"
+                let expectedRole=face.renderedMotif == .solid ? []:["motif-"+face.renderedMotif.rawValue]
+                if motifRoles != expectedRole || (c.expectedMotif.map{$0 != actualMotif} ?? false) {
+                    errors.append("incorrect painted motif "+c.id+": "+motifRoles.joined(separator:","))
+                }
+                let actualLessonRows=([JournalBoard.now,.schedule].contains(board) ? measured.roles.filter{
+                    $0.range(of:"^row-[0-9]+$",options:.regularExpression) != nil
+                }.count:0)
+                let actualRail=measured.roles.contains("rail")
+                if actualLessonRows>4 || (c.expectedLessonRows.map{$0 != actualLessonRows} ?? false) ||
+                    (c.expectedMinLessonRows.map{actualLessonRows < $0} ?? false) ||
+                    (c.expectedMaxLessonRows.map{actualLessonRows > $0} ?? false) {
+                    errors.append("incorrect native lesson rows "+c.id+": "+String(actualLessonRows))
+                }
+                if ((c.family=="small" || c.family=="standby") && actualRail) ||
+                    (c.expectedRail.map{$0 != actualRail} ?? false) {
+                    errors.append("incorrect native compact rail "+c.id)
+                }
                 if errors.isEmpty,let png,let layoutProof {
                     try png.write(to:docs.appendingPathComponent(name),options:.atomic)
                     results.append(ResultLine(id:c.id,kind:c.kind,png:name,
@@ -143,6 +236,7 @@ struct JournalProbeApp: App {
                         actualReading:c.expectedReading == nil ? nil:entry.card.reading,
                         actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша"),
                         actualMeaning:actualMeaning,actualDeviceDate:actualDeviceDate,
+                        actualMotif:actualMotif,actualLessonRows:actualLessonRows,actualRail:actualRail,
                         layoutProof:layoutProof,inlineProof:inlineProof))
                     return nil
                 }
@@ -299,6 +393,7 @@ private struct ResultLine:Codable {
     let id,kind,png:String;let width,height:Int;let renderer,family:String;let locked:Bool
     let actualReading:String?, actualCache:Bool?
     let actualMeaning:[String:String]?, actualDeviceDate:String?
+    let actualMotif:String,actualLessonRows:Int,actualRail:Bool
     let layoutProof:NativeLayoutProof, inlineProof:NativeInlineProof?
 }
 private struct Suite:Decodable {
@@ -316,9 +411,14 @@ private struct Suite:Decodable {
         let expectedReading:String?, expectedCache:Bool?
         let expectedMeaning:[String:String]?, expectedDeviceDate:String?, requiresLayoutAudit:Bool?
         let showsBackground:Bool?, snapshotAvailable:Bool?
-        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache,expectedMeaning,expectedDeviceDate,requiresLayoutAudit,showsBackground,snapshotAvailable;case caseName="case"}
+        let expectedMotif:String?,expectedLessonRows:Int?,expectedMinLessonRows:Int?,expectedMaxLessonRows:Int?,expectedRail:Bool?
+        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache,expectedMeaning,expectedDeviceDate,requiresLayoutAudit,showsBackground,snapshotAvailable,expectedMotif,expectedLessonRows,expectedMinLessonRows,expectedMaxLessonRows,expectedRail;case caseName="case"}
     }
-    struct Options:Decodable {let color:String;let illustration,rooms,showTimes,bottomStats,hidePersonal,countBreaks,tomorrowAfter:Bool}
+    struct Options:Decodable {
+        let color:String,motif:String?
+        let illustration:Bool?
+        let rooms,showTimes,bottomStats,hidePersonal,countBreaks,tomorrowAfter:Bool
+    }
 }
 private func familyFor(_ name:String)->WidgetFamily? {
     switch name {case "small","standby":return .systemSmall;case "medium":return .systemMedium;case "large":return .systemLarge

@@ -200,6 +200,42 @@ void main() {
     const defaults = JournalWidgetOptions();
     expect(defaults.toJson(), JournalWidgetOptions.fromJson({}).toJson());
     expect(defaults.color, JournalWidgetColor.dark);
+    expect(defaults.motif, '01');
+    expect(defaults.illustration, true);
+    expect(const JournalWidgetOptions(motif: 'invalid').motif, '01');
+    expect(
+      const JournalWidgetOptions(motif: 'invalid', illustration: false).motif,
+      'solid',
+    );
+    expect(
+      JournalWidgetOptions.fromJson({'illustration': false}).motif,
+      'solid',
+    );
+    expect(
+      JournalWidgetOptions.fromJson({'motif': 'unknown', 'illustration': false})
+          .motif,
+      'solid',
+    );
+    expect(JournalWidgetOptions.fromJson({'motif': 'unknown'}).motif, '01');
+    expect(
+      JournalWidgetOptions.fromJson({'motif': '01', 'illustration': false})
+          .motif,
+      '01',
+    );
+    expect(
+      JournalWidgetOptions.fromJson({'motif': 'solid', 'illustration': true})
+          .illustration,
+      false,
+    );
+    for (final motif in JournalWidgetOptions.motifs) {
+      final config = JournalWidgetOptions.fromJson({'motif': motif});
+      expect(config.motif, motif);
+      expect(config.illustration, motif != 'solid');
+      expect(
+        JournalWidgetOptions.fromJson(config.toJson()).toJson(),
+        config.toJson(),
+      );
+    }
     expect(defaults.hidePersonal, false);
     expect(
       JournalWidgetOptions.fromJson({'hidePersonal': 3}).hidePersonal,

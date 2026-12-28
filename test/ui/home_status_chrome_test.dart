@@ -22,30 +22,32 @@ const _overview = ValueKey('home-overview-pane');
 const _capture = ValueKey('home-chrome-capture');
 
 class _Repo extends ScheduleRepo {
-  _Repo(super.store);
+  _Repo(super.store, this.response);
+  final DayState? response;
 
   @override
-  Future<DayState> load(DateTime date, {bool force = false}) async => DayState(
-    DayStatus.ok,
-    schedule: DaySchedule(
-      date: date,
-      group: store.settings.group,
-      fetchedAt: journalNow(),
-      slots: const [
-        LessonSlot(
-          number: 1,
-          entries: [
-            LessonEntry(
-              subject:
-                  'Информационные технологии в профессиональной деятельности',
-              room: '201',
-              teacher: 'А. А. Примеров',
+  Future<DayState> load(DateTime date, {bool force = false}) async =>
+      response ??
+      DayState(
+        DayStatus.ok,
+        schedule: DaySchedule(
+          date: date,
+          group: store.settings.group,
+          fetchedAt: journalNow(),
+          slots: const [
+            LessonSlot(
+              number: 1,
+              entries: [
+                LessonEntry(
+                  subject: 'Информационные технологии в профессиональной деятельности',
+                  room: '201',
+                  teacher: 'А. А. Примеров',
+                ),
+              ],
             ),
           ],
         ),
-      ],
-    ),
-  );
+      );
 }
 
 Future<AppStore> _mount(
@@ -57,6 +59,7 @@ Future<AppStore> _mount(
   double textScale = 1,
   TextDirection direction = TextDirection.ltr,
   bool contrastingHero = false,
+  DayState? response,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final store = await AppStore.load();
@@ -113,7 +116,7 @@ Future<AppStore> _mount(
             textDirection: direction,
             child: StoreScope(
               store: store,
-              repo: _Repo(store),
+              repo: _Repo(store, response),
               child: navigator!,
             ),
           ),
@@ -159,38 +162,48 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    for (final mode in TransparencyMode.values) {
+    for (final (mode, response) in [
+      for (final mode in TransparencyMode.values) (mode, null),
+      (TransparencyMode.expressive, const DayState(DayStatus.noGroup)),
+      (TransparencyMode.expressive, const DayState(DayStatus.dayOff)),
+    ]) {
       testWidgets(
-        'true fullscreen: unmasked scrolled pixels at the native status bar: $brightness $mode',
+        'true fullscreen: unmasked scrolled pixels at the native status bar: $brightness $mode ${response?.status.name ?? 'lesson'}',
         (t) async {
-          final store = await _mount(t, brightness: brightness, mode: mode);
+          final store = await _mount(
+            t,
+            brightness: brightness,
+            mode: mode,
+            response: response,
+          );
           final scroll = _controller(t, _primary);
           final surface = find.byType(HeroSurface);
           final height = t.getSize(surface).height;
           expect(find.byType(MatteChrome), findsNothing);
-          Future<Uint8List> capture({String? label}) async => (await t.runAsync(
-            () async {
-              final root = t.renderObject<RenderRepaintBoundary>(
-                find.byKey(_capture),
-              );
-              final picture = await root.toImage();
-              try {
-                final directory =
-                    Platform.environment['JOURNAL_HOME_STATUS_CAPTURE'];
-                if (label != null && directory != null) {
-                  Directory(directory).createSync(recursive: true);
-                  final png = (await picture.toByteData(
-                    format: ui.ImageByteFormat.png,
-                  ))!;
-                  File('$directory/${brightness.name}-${mode.name}-$label.png')
-                      .writeAsBytesSync(png.buffer.asUint8List());
-                }
-                return (await picture.toByteData())!.buffer.asUint8List();
-              } finally {
-                picture.dispose();
+          Future<Uint8List> capture({
+            String? label,
+          }) async => (await t.runAsync(() async {
+            final root = t.renderObject<RenderRepaintBoundary>(
+              find.byKey(_capture),
+            );
+            final picture = await root.toImage();
+            try {
+              final directory =
+                  Platform.environment['JOURNAL_HOME_STATUS_CAPTURE'];
+              if (label != null && directory != null) {
+                Directory(directory).createSync(recursive: true);
+                final png = (await picture.toByteData(
+                  format: ui.ImageByteFormat.png,
+                ))!;
+                File(
+                  '$directory/${brightness.name}-${mode.name}-${response?.status.name ?? 'lesson'}-$label.png',
+                ).writeAsBytesSync(png.buffer.asUint8List());
               }
-            },
-          ))!;
+              return (await picture.toByteData())!.buffer.asUint8List();
+            } finally {
+              picture.dispose();
+            }
+          }))!;
           final before = await capture(label: 'unscrolled');
           const offset = 174;
           expect(height, greaterThan(offset + 100));
@@ -201,20 +214,57 @@ void main() {
           scroll.jumpTo(offset.toDouble());
           await t.pumpAndSettle();
           final after = await capture(label: 'scrolled');
-          const stride = 402 * 4;
+          const width = 402;
+          const stride = width * 4;
           var maximumDelta = 0;
+          var fringePixels = 0;
+          var flatDelta = 0;
           for (var y = 0; y < 100; y++) {
-            for (var x = 0; x < stride; x++) {
-              final delta =
-                  (after[y * stride + x] - before[(y + offset) * stride + x])
-                      .abs();
+            for (var x = 0; x < width; x++) {
+              final srcY = y + offset;
+              final src = srcY * stride + x * 4;
+              final dst = y * stride + x * 4;
+              var delta = 0;
+              for (var c = 0; c < 4; c++) {
+                final difference = (after[dst + c] - before[src + c]).abs();
+                if (difference > delta) delta = difference;
+              }
               if (delta > maximumDelta) maximumDelta = delta;
+              // Cut-paper path antialiasing may round a few edge pixels
+              // differently as the rasterizer clips at the physical top.
+              // The active timer keeps its original exact two-level oracle;
+              // all states require unchanged flat pixels. A mask/tint would
+              // affect the flat interior, not a few genuine source edges.
+              final neighbors = <int>[
+                if (x > 0) src - 4,
+                if (x + 1 < width) src + 4,
+                if (srcY > 0) src - stride,
+                if (src + stride + 3 < before.length) src + stride,
+              ];
+              final edge = neighbors.any(
+                (neighbor) => List<int>.generate(
+                  4,
+                  (c) => c,
+                ).any((c) => before[neighbor + c] != before[src + c]),
+              );
+              if (!edge && delta > flatDelta) flatDelta = delta;
+              if (delta > 2) fringePixels++;
             }
           }
           expect(
-            maximumDelta,
+            flatDelta,
             lessThanOrEqualTo(2),
-            reason: 'top pixels must be actual scrolling content, even with blur enabled',
+            reason: 'flat top pixels must be actual scrolling content',
+          );
+          expect(
+            maximumDelta,
+            lessThanOrEqualTo(response == null ? 2 : 16),
+            reason: 'only genuine antialiased edge rounding is allowed',
+          );
+          expect(
+            fringePixels,
+            lessThanOrEqualTo(response == null ? 0 : 40),
+            reason: 'no more than 0.1% of the 40,200 tested pixels may differ above 2',
           );
           expect(find.byType(MatteChrome), findsNothing);
           scroll.jumpTo(height + 1);

@@ -26,8 +26,8 @@ public final class JournalWidgetConfigureV2 extends Activity {
     static final int[][] SIZES={{180,96},{360,96},{180,180},{360,180},{360,380},{360,560},{720,340}};
     private int id,colorIndex=0,ink,surface,accent,accentInk,variant,outline,outlineVariant,page,high;
     private String kind,exact="",lastPreview="";
-    private Spinner dates;
-    private TextView colorLabel,dateChoice;
+    private Spinner dates,motifs;
+    private TextView colorLabel,dateChoice,motifHint;
     private final Button[] swatches=new Button[COLORS.length];
     private final Switch[] switches=new Switch[SWITCHES.length];
     private FrameLayout preview;
@@ -136,6 +136,22 @@ public final class JournalWidgetConfigureV2 extends Activity {
         drawPalette();
 
         lock=JournalWidgetV2Provider.locked(host);
+        section(body,"Фон виджета");
+        String[] patternLabels=new String[MOTIF_LABELS.length];
+        for(int n=0;n<patternLabels.length;n++)
+            patternLabels[n]=MOTIFS[n].equals("solid")?MOTIF_LABELS[n]:MOTIFS[n]+" · "+MOTIF_LABELS[n];
+        motifs=spin(patternLabels);
+        motifs.setContentDescription("Узор фона");
+        segment(body,motifs,0,1,0);
+        // A protected host suppresses rendering and disables editing, but
+        // does not change the stored choice on an unrelated settings save.
+        motifs.setSelection(configuredMotifSelection(cfg));
+        motifHint=text("",14,400,variant);motifHint.setPadding(dp(INSET),dp(8),dp(INSET),0);
+        motifHint.setVisibility(View.GONE);body.addView(motifHint);
+        motifs.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(AdapterView<?> v){}
+            public void onItemSelected(AdapterView<?> v,View row,int pos,long ix){enqueuePreview();}
+        });
         if(kind.equals("schedule")){
             section(body,"День расписания");
             dates=spin(new String[]{"Сегодня","Завтра","Выбранная дата"});
@@ -174,10 +190,13 @@ public final class JournalWidgetConfigureV2 extends Activity {
                 sw.setChecked(k.equals("hidePersonal"));sw.setEnabled(false);sw.setTextColor(variant);
             }
         }
-        addGroup(body,"Отображение",0,1,2,3);
+        // The motif selector replaces the competing legacy illustration toggle.
+        // Keep the old internal key for migration, not as a second user control.
+        addGroup(body,"Отображение",1,2,3);
         addGroup(body,"Поведение расписания",5,6);
         addGroup(body,"Приватность",4);
-        for(Switch item:switches)item.setOnCheckedChangeListener((view,checked)->enqueuePreview());
+        for(Switch item:switches)item.setOnCheckedChangeListener((view,checked)->{syncMotifAvailability();enqueuePreview();});
+        syncMotifAvailability();
         ready=true;enqueuePreview();
         TextView privacy=text("На экране блокировки личные данные всегда скрыты.",14,400,variant);
         privacy.setPadding(dp(INSET),dp(8),dp(INSET),0);body.addView(privacy);
@@ -372,6 +391,17 @@ public final class JournalWidgetConfigureV2 extends Activity {
             default:return false;
         }
     }
+    static int configuredMotifSelection(JSONObject cfg){
+        return Math.max(0,Arrays.asList(MOTIFS).indexOf(motif(cfg)));
+    }
+    private void syncMotifAvailability(){
+        if(motifs==null||motifHint==null||switches[4]==null)return;
+        boolean protectedSurface=lock||switches[4].isChecked();
+        motifs.setEnabled(!protectedSurface);motifs.setAlpha(protectedSurface?.55f:1f);
+        motifHint.setVisibility(protectedSurface?View.VISIBLE:View.GONE);
+        motifHint.setText(lock?"На экране блокировки узоры не показываются.":
+            "При скрытых личных данных узор не показывается.");
+    }
     private void invalidatePreview(){lastPreview="";enqueuePreview();}
     private void planPreviewTick(){
         if(!resumed||preview==null)return;
@@ -448,6 +478,9 @@ public final class JournalWidgetConfigureV2 extends Activity {
     private JSONObject draft(){
         JSONObject o=new JSONObject();try{
             o.put("color",COLORS[colorIndex]);for(int n=0;n<SWITCHES.length;n++)o.put(SWITCHES[n],switches[n].isChecked());
+            int selected=motifs==null?0:motifs.getSelectedItemPosition();
+            String pattern=MOTIFS[Math.max(0,Math.min(MOTIFS.length-1,selected))];
+            o.put("motif",pattern);o.put("illustration",!pattern.equals("solid"));
             int d=dates==null?0:dates.getSelectedItemPosition();o.put("scheduleDay",d==2?exact:d==1?"tomorrow":"today");
         }catch(JSONException impossible){throw new AssertionError(impossible);}
         return o;

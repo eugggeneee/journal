@@ -13,7 +13,7 @@ import '../kit/components/empty_records.dart';
 import '../kit/components/expressive.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/overview.dart';
-import '../kit/components/shapes.dart';
+import '../kit/components/record_motif.dart';
 import '../kit/components/record_list.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -550,20 +550,9 @@ class GradesHero extends StatelessWidget {
             PositionedDirectional(
               top: -64,
               end: -44,
-              child: IgnorePointer(
-                child: Builder(
-                  builder: (context) => Container(
-                    width: 224,
-                    height: 224,
-                    decoration: ShapeDecoration(
-                      color: tone.fg.withValues(alpha: .075),
-                      shape: RecordPresence.shapeOf(
-                        context,
-                        expressiveShape(JournalShape.softCookie),
-                      ),
-                    ),
-                  ),
-                ),
+              child: RecordMotif(
+                family: RecordMotifFamily.grades,
+                ink: tone.fg,
               ),
             ),
           Padding(

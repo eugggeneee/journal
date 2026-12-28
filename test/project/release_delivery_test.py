@@ -17,6 +17,11 @@ import installer_identity as identity
 import proof_receipts as receipts
 import publish_verified as release
 
+if __package__:
+    from .ipa_signature_fixture import GROUP, GROUP_KEY, signed_binary
+else:
+    from ipa_signature_fixture import GROUP, GROUP_KEY, signed_binary
+
 SHA = 'a' * 40
 OTHER = 'b' * 40
 TAG = 'v1.1.1-beta.22'
@@ -285,7 +290,9 @@ class InstallerMetadata(unittest.TestCase):
                 identity.apk(bad, '1.1.1', '103')
 
     def test_final_ipa_checks_runner_extension_uti_and_numeric_version(self):
-        for defect in ['', 'runner', 'ext', 'uti', 'empty', 'identifier', 'extra', 'point']:
+        for defect in ['', 'runner', 'ext', 'uti', 'empty', 'identifier', 'extra', 'point',
+                       'runner-group', 'ext-group', 'runner-der', 'ext-der',
+                       'missing-der', 'duplicate-slot', 'malformed-der', 'wrong-architecture']:
             with self.subTest(defect=defect), tempfile.TemporaryDirectory() as d:
                 path = Path(d)/'app.ipa'
                 with zipfile.ZipFile(path, 'w') as archive:
@@ -301,7 +308,19 @@ class InstallerMetadata(unittest.TestCase):
                         if (name,defect) in [('JournalWidgets','ext'),('Runner','runner')]:
                             info['CFBundleVersion']='21'
                         archive.writestr(root+'Info.plist', plistlib.dumps(info))
-                        archive.writestr(root+name, b'' if defect=='empty' else b'bin')
+                        wrong = {GROUP_KEY: ['group.other']}
+                        groups = wrong if (name, defect) in [('Runner','runner-group'),
+                            ('JournalWidgets','ext-group')] else {GROUP_KEY: [GROUP]}
+                        der = wrong if (name, defect) in [('Runner','runner-der'),
+                            ('JournalWidgets','ext-der')] else groups
+                        executable = signed_binary(
+                            xml_rights=groups, der_rights=der,
+                            omit_der=defect=='missing-der',
+                            duplicate=defect=='duplicate-slot',
+                            der=b'bad' if defect=='malformed-der' else None)
+                        if defect=='wrong-architecture':
+                            executable = executable[:4] + b'\0'*4 + executable[8:]
+                        archive.writestr(root+name, b'' if defect=='empty' else executable)
                     if defect=='extra':
                         archive.writestr('Payload/Runner.app/PlugIns/Other.appex/Info.plist', b'bad')
                 with (self.assertRaises(ValueError) if defect else contextlib.nullcontext()):

@@ -75,9 +75,11 @@ Future<void> _migrateDesktopWidgets(SharedPreferences prefs) async {
 extension JournalWidgetStore on AppStore {
   bool get widgetV2Ready => _prefs.get('widgetV2Schema') == 2;
   bool get widgetV2Personal =>
-      widgetV2Ready && _prefs.get('widgetV2Personal') == true;
+      widgetV2Ready &&
+      (_widgetPersonalOverride ?? (_prefs.get('widgetV2Personal') == true));
   bool get widgetV2Rooms =>
-      widgetV2Ready && _prefs.get('widgetV2Rooms') == true;
+      widgetV2Ready &&
+      (_widgetRoomsOverride ?? (_prefs.get('widgetV2Rooms') == true));
 
   /// Explicit retry is available only in the foreground when the journal has
   /// recovered. A stale background store must never adopt the new epoch.
@@ -101,9 +103,14 @@ extension JournalWidgetStore on AppStore {
             (rooms == null || rooms == widgetV2Rooms)))
       return;
     _invalidateWidgets();
-    if (personal != null)
-      unawaited(_prefs.setBool('widgetV2Personal', personal));
-    if (rooms != null) unawaited(_prefs.setBool('widgetV2Rooms', rooms));
+    if (personal != null) {
+      _widgetPersonalOverride = personal;
+      _trackWidgetPolicyWrite(_prefs.setBool('widgetV2Personal', personal));
+    }
+    if (rooms != null) {
+      _widgetRoomsOverride = rooms;
+      _trackWidgetPolicyWrite(_prefs.setBool('widgetV2Rooms', rooms));
+    }
     _notifyWidgetPolicy();
   }
 }

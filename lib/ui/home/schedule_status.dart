@@ -4,7 +4,7 @@ import '../../logic/schedule/schedule_service.dart';
 import '../kit/components/shapes.dart';
 import '../kit/foundation/journal_theme.dart';
 import 'hero_reading.dart';
-import 'home_fold.dart';
+import 'hero_emblem.dart';
 
 /// Одна композиция для состояний расписания. Родитель сохраняет собственную
 /// поверхность и скругления; знак и текст не создают вложенную карточку.
@@ -23,11 +23,15 @@ class HomeScheduleStatus extends StatelessWidget {
     this.trailing,
     this.hero = false,
     this.expansion = 1,
+    this.foldedDetail,
+    this.statusLabel,
+    this.emblemKind,
   });
 
   final DayState? state;
   final String title;
-  final String? eyebrow;
+  final String? eyebrow, foldedDetail, statusLabel;
+  final HomeHeroEmblemKind? emblemKind;
   final List<String> details;
   final Color ink, secondaryInk;
   final Tone markTone;
@@ -59,36 +63,97 @@ class HomeScheduleStatus extends StatelessWidget {
     };
     final badge = ExcludeSemantics(
       child: HomeMorphMark(
-        extent: hero ? 52 : 44,
+        extent: hero ? 48 : 44,
         fill: markTone.bg,
         shape: shape,
-        child: glyph ?? Icon(icon, size: hero ? 26 : 22, color: markTone.fg),
+        child: glyph ?? Icon(icon, size: hero ? 24 : 22, color: markTone.fg),
       ),
     );
     final type = context.tt;
     final label = eyebrow == null
         ? null
         : Text(eyebrow!, style: type.labelLarge?.copyWith(color: secondaryInk));
-    final heading = Semantics(
+    TextStyle? headingStyle(TextStyle? base) => base?.copyWith(
+      color: ink,
+      fontWeight: JournalType.heading,
+      height: hero ? 1.1 : 1.15,
+    );
+    final regularHeading = headingStyle(
+      hero ? type.headlineMedium : type.titleLarge,
+    );
+    Widget headingWith(TextStyle? style) => Semantics(
       container: true,
       label: title,
       excludeSemantics: true,
       liveRegion: state == null,
       header: true,
-      child: Text(
-        title,
-        style: (hero ? type.headlineMedium : type.titleLarge)?.copyWith(
-          color: ink,
-          fontWeight: JournalType.heading,
-          height: 1.15,
-        ),
-      ),
+      child: Text(title, style: style),
     );
+    final kind =
+        emblemKind ??
+        switch (state?.status) {
+          null => HomeHeroEmblemKind.loading,
+          DayStatus.notPublished => HomeHeroEmblemKind.waiting,
+          DayStatus.noGroup => HomeHeroEmblemKind.group,
+          DayStatus.offline => HomeHeroEmblemKind.offline,
+          DayStatus.error => HomeHeroEmblemKind.error,
+          DayStatus.archiveUnavailable => HomeHeroEmblemKind.archive,
+          DayStatus.ok => HomeHeroEmblemKind.planner,
+          DayStatus.dayOff when state?.reason == null =>
+            HomeHeroEmblemKind.confirmedRest,
+          DayStatus.dayOff => HomeHeroEmblemKind.possibleRest,
+        };
     return LayoutBuilder(
       builder: (context, box) {
-        // При крупном тексте сохраняем ширину заголовка; не уменьшаем шрифт.
+        final scaler = MediaQuery.textScalerOf(context);
+        // Keep the approved regular header geometry. Only accessibility
+        // layouts need whole-word measurement before choosing a title token.
+        double widestWord(String text, TextStyle? style) {
+          var widest = 0.0;
+          for (final word in text.split(RegExp(r'\s+'))) {
+            if (word.isEmpty) continue;
+            final painter = TextPainter(
+              text: TextSpan(text: word, style: style),
+              textDirection: Directionality.of(context),
+              textScaler: scaler,
+              locale: Localizations.maybeLocaleOf(context),
+            )..layout();
+            if (painter.width > widest) widest = painter.width;
+            painter.dispose();
+          }
+          return widest;
+        }
+
+        final accessibility = scaler.scale(1) > 1.05;
+        // The conventional badge+text+chevron row remains identical on the
+        // reference width. At large type, stack the whole title and eyebrow
+        // under the controls, rather than wrapping Russian words mid-letter.
+        final sideWidth =
+            box.maxWidth -
+            (hero ? 48 : 44) -
+            JournalLayout.space3 -
+            (hero && trailing != null
+                ? JournalLayout.touchTarget + JournalLayout.space2
+                : 0);
         final stacked =
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(240);
+            box.maxWidth < scaler.scale(240) ||
+            (accessibility &&
+                (widestWord(title, regularHeading) > sideWidth ||
+                    (eyebrow != null &&
+                        widestWord(eyebrow!, label?.style) > sideWidth)));
+        var titleStyle = regularHeading;
+        if (accessibility &&
+            stacked &&
+            widestWord(title, titleStyle) > box.maxWidth) {
+          // A genuine smaller Material title role still uses the user's
+          // full TextScaler; no FittedBox or artificial scaling.
+          for (final base in [type.titleLarge, type.titleMedium]) {
+            final candidate = headingStyle(base);
+            titleStyle = candidate;
+            if (widestWord(title, candidate) <= box.maxWidth) break;
+          }
+        }
+        final heading = headingWith(titleStyle);
         if (hero) {
           final titleBlock = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,10 +170,17 @@ class HomeScheduleStatus extends StatelessWidget {
             children: [
               if (!stacked)
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    badge,
-                    const SizedBox(width: JournalLayout.space3),
-                    Expanded(child: titleBlock),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          badge,
+                          const SizedBox(width: JournalLayout.space3),
+                          Expanded(child: titleBlock),
+                        ],
+                      ),
+                    ),
                     if (trailing != null) ...[
                       const SizedBox(width: JournalLayout.space2),
                       trailing!,
@@ -119,42 +191,30 @@ class HomeScheduleStatus extends StatelessWidget {
                 Row(
                   children: [
                     badge,
-                    if (label != null) ...[
-                      const SizedBox(width: JournalLayout.space3),
-                      Expanded(child: label),
-                    ] else
-                      const Spacer(),
+                    const Spacer(),
                     if (trailing != null) trailing!,
                   ],
                 ),
                 const SizedBox(height: JournalLayout.space2),
+                if (label != null) ...[
+                  label,
+                  const SizedBox(height: JournalLayout.space1),
+                ],
                 heading,
               ],
-              if (details.isNotEmpty)
-                HomeFoldReveal(
-                  amount: expansion,
-                  child: Padding(
-                    padding: const JournalInsets.only(
-                      top: JournalLayout.space3,
-                    ),
-                    child: HomeHeroReading(
-                      tone: Tone(markTone.fg, markTone.bg),
-                      caption: details.join('\n'),
-                      motif:
-                          state?.status == DayStatus.offline ||
-                              state?.status == DayStatus.error
-                          ? HomeHeroMotif.disconnected
-                          : HomeHeroMotif.planner,
-                    ),
+              if (details.isNotEmpty || action != null || statusLabel != null)
+                Padding(
+                  padding: const JournalInsets.only(top: JournalLayout.space3),
+                  child: HomeHeroStatusReading(
+                    tone: Tone(markTone.fg, markTone.bg),
+                    kind: kind,
+                    caption: details.join('\n'),
+                    compactCaption: foldedDetail,
+                    statusLabel: statusLabel,
+                    expansion: expansion,
+                    action: action,
                   ),
                 ),
-              if (action != null) ...[
-                const SizedBox(height: JournalLayout.space3),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: action,
-                ),
-              ],
             ],
           );
         }
@@ -185,15 +245,11 @@ class HomeScheduleStatus extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  badge,
-                  if (label != null) ...[
-                    const SizedBox(width: JournalLayout.space3),
-                    Expanded(child: label),
-                  ],
-                ],
-              ),
+              Align(alignment: AlignmentDirectional.centerStart, child: badge),
+              if (label != null) ...[
+                const SizedBox(height: JournalLayout.space2),
+                label,
+              ],
               const SizedBox(height: JournalLayout.space3),
               copy,
             ],

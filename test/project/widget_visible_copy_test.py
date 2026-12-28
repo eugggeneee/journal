@@ -33,7 +33,7 @@ class WidgetVisibleCopyTests(unittest.TestCase):
         self.assertIn('return "Не все дни"',self.text)
         self.assertIn('return "Неуваж. пропуски"',self.text)
         self.assertIn('return rooms[0]+" +',self.text)
-        self.assertIn('Text(alternative).font(journalFont(10,style,.semibold))',self.text)
-        self.assertNotIn('Text("Journal").font(journalFont(10',self.text)
+        self.assertIn('Text(alternative).journalSystemFont(10,style,.semibold)',self.text)
+        self.assertNotIn('Text("Journal").journalSystemFont(10',self.text)
 
 if __name__=='__main__':unittest.main()

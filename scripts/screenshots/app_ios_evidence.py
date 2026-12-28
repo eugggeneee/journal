@@ -10,6 +10,7 @@ import plistlib
 import re
 import subprocess
 from app_capture import digest
+from app_prepare import capture_artwork_variant
 
 
 def observe(udid,app):
@@ -48,6 +49,9 @@ def observe(udid,app):
           "sourceLockSHA256":subprocess.check_output(["git","show","HEAD:pubspec.lock"],cwd=app),
           "fixtureSHA256":digest(app/"integration_test/journal_screens_test.dart"),
           "installedSHA256":{f.relative_to(path).as_posix():digest(f) for f in files}}
+    variant = capture_artwork_variant(app)
+    if variant is not None:
+        data["artworkVariant"] = variant
     from hashlib import sha256
     data["sourceLockSHA256"]=sha256(data["sourceLockSHA256"]).hexdigest()
     receipt.write_text(json.dumps(data,sort_keys=True,indent=2)+"\n")

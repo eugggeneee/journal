@@ -4,9 +4,6 @@ import WidgetKit
 private func inkColor(_ v:UInt32) -> Color {
     Color(red:Double((v>>16)&255)/255,green:Double((v>>8)&255)/255,blue:Double(v&255)/255)
 }
-private func journalFont(_ size:CGFloat,_ style:Font.TextStyle = .body,_ weight:Font.Weight = .regular) -> Font {
-    .custom("RobotoFlex-Regular",size:size,relativeTo:style).weight(weight)
-}
 struct JournalRosette: Shape {
     func path(in r:CGRect) -> Path {
         var p=Path()
@@ -102,6 +99,11 @@ struct JournalWidgetFace: View {
     // Inverse paper is ONLY valid in actual full-color content. WidgetKit can
     // map both opaque foreground groups to the same white in iOS clear/tinted.
     private var paper:Color { inkColor(entry.options.color.rgb.0) }
+    // A selected design never leaks into protected, tinted or clear modes.
+    // The configuration remains unchanged and is restored in eligible Home.
+    var renderedMotif:JournalMotif {
+        !safe && !mono && showsBackground ? entry.options.motif:.solid
+    }
     private var window:Bool { family == .systemSmall || family == .systemMedium }
     private var compact:Bool { family == .systemSmall }
     private var activeRow:Int? {
@@ -128,19 +130,16 @@ struct JournalWidgetFace: View {
                 JournalRosette().fill(ink)
             }
             Group {
-                if let b=card.badge { Text(b).font(journalFont(size*0.49,.caption,.bold)).monospacedDigit() }
+                if let b=card.badge { Text(b).journalSystemFont(size*0.49,.caption,.bold).monospacedDigit() }
                 else { Image(systemName:entry.kind.symbol).font(.system(size:size*0.44,weight:.bold)) }
             }.foregroundStyle(mono ? ink:paper).widgetAccentable(mono)
         }.frame(width:size,height:size).accessibilityHidden(true)
     }
     @ViewBuilder private func reading(_ size:CGFloat) -> some View {
         if !card.reading.isEmpty {
-            let t=card.reading.reduce(Text(verbatim:"")) { partial,c in
-                let digit=("0123456789:").contains(c)
-                return partial + Text(String(c)).font(digit ? .custom("JournalTimerDigits-Regular",size:size,relativeTo:.largeTitle) : journalFont(size*0.55,.title,.bold))
-            }
-            t.lineLimit(1).minimumScaleFactor(0.60).monospacedDigit().widgetAccentable()
-                .contentTransition(reduceMotion ? .identity:.numericText(countsDown:entry.kind == .now))
+            JournalMetricText(value:card.reading,size:size,countdown:JournalTimerFont.isCountdown(card,entry.kind))
+                .lineLimit(1).minimumScaleFactor(0.60).monospacedDigit().widgetAccentable()
+                .contentTransition(reduceMotion ? .identity:.numericText(countsDown:JournalTimerFont.isCountdown(card,entry.kind)))
                 .accessibilityLabel(card.spokenReading ?? [card.reading,card.unit].filter{!$0.isEmpty}.joined(separator:" "))
         }
     }
@@ -151,7 +150,7 @@ struct JournalWidgetFace: View {
         return Array(start..<min(start+capacity,n))
     }
     @ViewBuilder private var rail:some View {
-        if !card.segments.isEmpty && (entry.kind == .now || entry.kind == .schedule) {
+        if showsRail {
             JournalDayRail(parts:card.segments,date:card.nowMs,ink:ink,paper:paper,compact:window,monochrome:mono,appearance:entry.options.color)
         }
     }
@@ -165,13 +164,20 @@ struct JournalWidgetFace: View {
             }.frame(height:4).accessibilityLabel("Средний балл по десятибалльной шкале").accessibilityValue(card.reading)
         }
     }
+    private func statisticCopy(_ row:JournalLine)->some View {
+        VStack(alignment:.leading,spacing:2) {
+            Text(row.label).journalSystemFont(10,.caption2,.medium)
+            Text(row.detail).journalSystemFont(14,.footnote,.bold).monospacedDigit()
+        }.fixedSize()
+    }
     @ViewBuilder private var footer:some View {
         if !safe && entry.options.statistics && !entry.stats.isEmpty && !window && !accessible {
             HStack(spacing:4) {
                 ForEach(Array(entry.stats.enumerated()),id:\.offset) { _,r in
-                    VStack(alignment:.leading,spacing:2) {
-                        Text(r.label).font(journalFont(9,.caption2,.medium));Text(r.detail).font(journalFont(14,.footnote,.bold)).monospacedDigit()
-                    }.padding(7).frame(maxWidth:.infinity,alignment:.leading)
+                    ViewThatFits(in:[.horizontal,.vertical]) {
+                        statisticCopy(r)
+                        statisticCopy(r).dynamicTypeSize(.large)
+                    }.padding(.horizontal,7).padding(.vertical,5).frame(maxWidth:.infinity,alignment:.leading)
                      .background(ink.opacity(mono ? 0.07:0.11),in:RoundedRectangle(cornerRadius:10))
                 }
             }.privacySensitive()
@@ -183,7 +189,7 @@ struct JournalWidgetFace: View {
                 // This opens the change list, not a second refresh. Keep
                 // its real route/count, with a non-cyclic, quieter glyph.
                 Label(String(card.changeCount),systemImage:"list.bullet")
-                    .font(journalFont(11,.caption,.bold)).monospacedDigit()
+                    .journalSystemFont(11,.caption,.bold).monospacedDigit()
                     .fixedSize(horizontal:true,vertical:false).padding(.horizontal,7).padding(.vertical,4)
                     .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
                     .contentShape(Rectangle())
@@ -228,24 +234,30 @@ struct JournalWidgetFace: View {
     private func fittedText(_ value:String,alternative:String,size:CGFloat,style:Font.TextStyle = .body,weight:Font.Weight = .semibold,wrap:Bool=true,lastAlternative:String?=nil)->some View {
         let two=balanced(value),shortTwo=balanced(alternative),small=max(10,size-2)
         return ViewThatFits(in:[.horizontal,.vertical]) {
-            Text(value).font(journalFont(size,style,weight)).fixedSize()
-            if wrap && two != value {Text(two).font(journalFont(size,style,weight)).fixedSize()}
-            Text(value).font(journalFont(size,style,weight)).dynamicTypeSize(.xSmall ... .accessibility1).fixedSize()
-            if wrap && two != value {Text(two).font(journalFont(size,style,weight)).dynamicTypeSize(.xSmall ... .accessibility1).fixedSize()}
-            Text(value).font(journalFont(small,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
-            if wrap && two != value {Text(two).font(journalFont(small,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()}
+            Text(value).journalSystemFont(size,style,weight).fixedSize()
+            if wrap && two != value {Text(two).journalSystemFont(size,style,weight).fixedSize()}
+            Text(value).journalSystemFont(size,style,weight).dynamicTypeSize(.xSmall ... .accessibility1).fixedSize()
+            if wrap && two != value {Text(two).journalSystemFont(size,style,weight).dynamicTypeSize(.xSmall ... .accessibility1).fixedSize()}
+            Text(value).journalSystemFont(small,style,weight).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
+            if wrap && two != value {Text(two).journalSystemFont(small,style,weight).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()}
             // Try the real full label at an ordinary readable size before
             // reducing its meaning. AX layouts have less room, not less data.
-            Text(value).font(journalFont(small,style,weight)).dynamicTypeSize(.large).fixedSize()
-            if wrap && two != value {Text(two).font(journalFont(small,style,weight)).dynamicTypeSize(.large).fixedSize()}
+            Text(value).journalSystemFont(small,style,weight).dynamicTypeSize(.large).fixedSize()
+            if wrap && two != value {Text(two).journalSystemFont(small,style,weight).dynamicTypeSize(.large).fixedSize()}
+            // Square widgets have the tightest text width; one more honest
+            // full-copy step is preferable to a generic subject/status.
+            if compact && small>10 {
+                Text(value).journalSystemFont(small-1,style,weight).dynamicTypeSize(.large).fixedSize()
+                if wrap && two != value {Text(two).journalSystemFont(small-1,style,weight).dynamicTypeSize(.large).fixedSize()}
+            }
             ViewThatFits(in:[.horizontal,.vertical]) {
-                Text(alternative).font(journalFont(size,style,weight)).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
-                if wrap && shortTwo != alternative {Text(shortTwo).font(journalFont(small,style,weight)).dynamicTypeSize(.large).fixedSize()}
-                Text(alternative).font(journalFont(small,style,weight)).dynamicTypeSize(.large).fixedSize()
+                Text(alternative).journalSystemFont(size,style,weight).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
+                if wrap && shortTwo != alternative {Text(shortTwo).journalSystemFont(small,style,weight).dynamicTypeSize(.large).fixedSize()}
+                Text(alternative).journalSystemFont(small,style,weight).dynamicTypeSize(.large).fixedSize()
                 // If even the final truthful label cannot fit, report it.
-                Text(alternative).font(journalFont(10,style,.semibold)).dynamicTypeSize(.large).fixedSize()
+                Text(alternative).journalSystemFont(10,style,.semibold).dynamicTypeSize(.large).fixedSize()
                 if let lastAlternative {
-                    Text(lastAlternative).font(journalFont(10,style,.semibold)).dynamicTypeSize(.large).fixedSize()
+                    Text(lastAlternative).journalSystemFont(10,style,.semibold).dynamicTypeSize(.large).fixedSize()
                 }
             }
         }.multilineTextAlignment(.leading).accessibilityLabel(value)
@@ -317,7 +329,7 @@ struct JournalWidgetFace: View {
     private func boundedHead(width:CGFloat,height:CGFloat,showBadge:Bool)->some View {
         let b:CGFloat=showBadge ? (compact ? 27:32):0
         let textW=max(0,width-b-(showBadge ? 6:0))
-        let eyeH=min(18,max(14,height*0.36)),titleH=max(0,height-eyeH-1)
+        let eyeH=min(18,max(14,height*(compact ? 0.30:0.36))),titleH=max(0,height-eyeH-1)
         return HStack(alignment:.top,spacing:showBadge ? 6:0) {
             if showBadge {badge(b)}
             VStack(alignment:.leading,spacing:1) {
@@ -338,12 +350,12 @@ struct JournalWidgetFace: View {
             if stacked {
                 VStack(alignment:.leading,spacing:0) {
                     reading(size).fixedSize()
-                    if !card.unit.isEmpty {Text(card.unit).font(journalFont(unitSize,.caption,.bold)).fixedSize()}
+                    if !card.unit.isEmpty {Text(card.unit).journalSystemFont(unitSize,.caption,.bold).fixedSize()}
                 }
             } else {
                 HStack(alignment:centered ? .center:.lastTextBaseline,spacing:5) {
                     reading(size).fixedSize()
-                    if !card.unit.isEmpty {Text(card.unit).font(journalFont(unitSize,.caption,.bold)).fixedSize()}
+                    if !card.unit.isEmpty {Text(card.unit).journalSystemFont(unitSize,.caption,.bold).fixedSize()}
                 }
             }
         }.fixedSize()
@@ -370,7 +382,7 @@ struct JournalWidgetFace: View {
     }
     private func fittedHint(_ value:String,alternative:String)->some View {
         fittedText(value,alternative:alternative,size:window ? 11:12,style:.caption,weight:.bold)
-            .foregroundStyle(mono ? ink:paper).padding(.horizontal,8).padding(.vertical,4)
+            .foregroundStyle(mono ? ink:paper).padding(.horizontal,compact ? 6:8).padding(.vertical,compact ? 3:4)
             .background((mono ? ink.opacity(0.08):ink),in:RoundedRectangle(cornerRadius:10,style:.continuous))
             // A quiet contour survives tinting without a competing bright slab.
             .overlay {
@@ -407,7 +419,8 @@ struct JournalWidgetFace: View {
         default:return card.hint
         }
     }
-    private var showsRail:Bool {!card.segments.isEmpty && (entry.kind == .now || entry.kind == .schedule)}
+    private var showsRail:Bool {!compact && !card.segments.isEmpty && (entry.kind == .now || entry.kind == .schedule)}
+    private var scheduleRows:Bool {entry.kind == .now || entry.kind == .schedule}
     private var showsGradeScale:Bool {entry.kind == .grades && card.gradeFraction != nil && !safe}
     private var showsFooter:Bool {!safe && entry.options.statistics && !entry.stats.isEmpty && !window}
     private var showsRefresh:Bool {!safe && card.refreshID != nil}
@@ -494,7 +507,7 @@ struct JournalWidgetFace: View {
                 region("hint",width,contextH){fittedText(contextualHint,alternative:shortHint,size:14,style:.caption,weight:.semibold)}
             }
             if hasActions {region("actions",width,actionH){actionTiles(width:width,height:actionH)}}
-            if additional {measuredRows(width:width,height:rowH,minRow:54,limit:2)}
+            if additional {measuredRows(width:width,height:rowH,minRow:54,limit:scheduleRows ? 4:2)}
         }.frame(width:width,alignment:.topLeading)
     }
     private func wideHeader(width:CGFloat,height:CGFloat)->some View {
@@ -664,14 +677,20 @@ struct JournalWidgetFace: View {
                 let rowsH=max(0,height-((showsRefresh || showsChanges) ? 48:0))
                 if entry.kind == .actions && !safe {
                     region("actions",rightW,rowsH){measuredRows(width:rightW,height:rowsH,minRow:32,limit:3)}
-                } else {measuredRows(width:rightW,height:rowsH,minRow:32,limit:showsRefresh ? 2:3)}
+                } else {
+                    measuredRows(width:rightW,height:rowsH,minRow:32,limit:scheduleRows ? 4:(showsRefresh ? 2:3))
+                }
             }
         }.frame(width:width,alignment:.topLeading)
     }
     private func expandedHome(width:CGFloat,height:CGFloat)->some View {
         let gap:CGFloat=5,headH:CGFloat=min(52,height*0.17)
         let hasMetric = !card.reading.isEmpty || !card.hint.isEmpty
-        let metricH:CGFloat=hasMetric ? min(70,height*0.23):0
+        // The wide iPad family has less vertical space than Large. Its
+        // short non-timer schedule count does not need the full 70pt band:
+        // give four real lesson rows their normal readable height instead.
+        let metricCap:CGFloat=entry.kind == .schedule && width>=400 && card.rows.count>=4 ? 60:70
+        let metricH:CGFloat=hasMetric ? min(metricCap,height*0.23):0
         let railH:CGFloat=showsRail ? 33:0,gradeH:CGFloat=showsGradeScale ? 4:0
         let target=entry.kind == .grades ? card.hintTitle:nil
         let targetH:CGFloat=target == nil ? 0:20
@@ -687,14 +706,32 @@ struct JournalWidgetFace: View {
             if !card.rows.isEmpty && rowsH>=33 {
                 if entry.kind == .actions && !safe {
                     region("actions",width,rowsH){measuredRows(width:width,height:rowsH,minRow:33,limit:3)}
-                } else {measuredRows(width:width,height:rowsH,minRow:33,limit:7)}
+                } else {measuredRows(width:width,height:rowsH,minRow:33,limit:scheduleRows ? 4:7)}
             } else if rowsH>0 && showsFooter {Color.clear.frame(height:rowsH)}
             if showsFooter {region("footer",width,footerH){footer}}
         }.frame(width:width,alignment:.topLeading)
     }
+    private func accessoryDigits(_ size:CGFloat)->some View {
+        ViewThatFits(in:[.horizontal,.vertical]) {
+            reading(size).fixedSize()
+            reading(size-4).dynamicTypeSize(.xSmall ... .xxxLarge).fixedSize()
+            reading(size-8).dynamicTypeSize(.large).fixedSize()
+            reading(14).dynamicTypeSize(.large).fixedSize()
+        }
+    }
+    private func accessoryReadout(_ height:CGFloat)->some View {
+        let bounded=max(14,min(22,floor((height-2)/1.448)))
+        return ViewThatFits(in:[.horizontal,.vertical]) {
+            intrinsicReadout(25,unitSize:11,stacked:false,centered:true)
+            intrinsicReadout(22,unitSize:11,stacked:false,centered:true).dynamicTypeSize(.xSmall ... .xxxLarge)
+            intrinsicReadout(bounded,unitSize:11,stacked:false,centered:true).dynamicTypeSize(.large)
+            intrinsicReadout(max(14,bounded-3),unitSize:10,stacked:false,centered:true).dynamicTypeSize(.large)
+        }
+    }
     @ViewBuilder private var accessoryFace:some View {
         switch family {
         case .accessoryInline:
+            // The system owns the inline accessory's typography and color.
             Text(JournalInlineCopy.make(card,entry.kind)).font(.caption.weight(.semibold))
                 .dynamicTypeSize(.xSmall ... .xxxLarge).lineLimit(1).minimumScaleFactor(0.8)
         case .accessoryCircular:
@@ -703,7 +740,9 @@ struct JournalWidgetFace: View {
                     AccessoryWidgetBackground()
                     let w=max(0,g.size.width-6),h=max(0,g.size.height-6)
                     region("accessoryPrimary",w,h) {
-                        if !card.reading.isEmpty {
+                        if JournalTimerFont.isCountdown(card,entry.kind) {
+                            accessoryDigits(25).frame(maxWidth:.infinity,maxHeight:.infinity)
+                        } else if !card.reading.isEmpty {
                             fittedText(card.reading,alternative:card.reading,size:25,style:.headline,weight:.bold,wrap:false)
                                 .monospacedDigit().widgetAccentable().frame(maxWidth:.infinity,maxHeight:.infinity)
                         } else {Image(systemName:entry.kind.symbol).font(.system(size:20,weight:.semibold))
@@ -721,9 +760,13 @@ struct JournalWidgetFace: View {
                         fittedText(hasReading ? phaseTitle:card.eyebrow,alternative:entry.kind.title,size:12,style:.caption2,weight:.semibold,wrap:false)
                     }
                     region("accessoryPrimary",w,bottomH) {
-                        fittedText(hasReading ? JournalInlineCopy.make(card,entry.kind):card.title,
-                            alternative:hasReading ? card.reading:(card.isPrivate ? "Данные скрыты":entry.kind.title),
-                            size:19,style:.headline,weight:.bold).monospacedDigit().widgetAccentable()
+                        if JournalTimerFont.isCountdown(card,entry.kind) {
+                            accessoryReadout(bottomH)
+                        } else {
+                            fittedText(hasReading ? JournalInlineCopy.make(card,entry.kind):card.title,
+                                alternative:hasReading ? card.reading:(card.isPrivate ? "Данные скрыты":entry.kind.title),
+                                size:19,style:.headline,weight:.bold).monospacedDigit().widgetAccentable()
+                        }
                     }
                 }.frame(width:w,height:h,alignment:.topLeading).padding(2)
             }
@@ -735,9 +778,9 @@ struct JournalWidgetFace: View {
             else {
                 GeometryReader { g in
                     ZStack {
-                        if entry.options.illustrations && !mono && showsBackground {
+                        if renderedMotif != .solid {
                             Canvas { ctx,size in
-                                for (p,a) in JournalWidgetMotif.paths(in:CGRect(origin:.zero,size:size)) {ctx.fill(p,with:.color(ink.opacity(a)))}
+                                JournalWidgetMotif.draw(renderedMotif,in:ctx,size:size,ink:ink)
                             }.accessibilityHidden(true).allowsHitTesting(false)
                         }
                         let pad:CGFloat=compact ? 12:15

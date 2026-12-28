@@ -98,6 +98,21 @@ enum WidgetRefreshCore {
 
         var hasSchedule: Bool { freshAtMs != nil && !slots.isEmpty }
         var successful: Bool { code == .updated || code == .unchanged }
+
+        // Device wall time can move backwards. A future result is neither a
+        // usable schedule nor a reason to suppress a new manual refresh.
+        func valid(at now: Int64) -> Bool {
+            checkedAtMs >= 0 && checkedAtMs <= now &&
+                (freshAtMs.map { $0 >= 0 && $0 <= checkedAtMs } ?? true)
+        }
+
+        func shouldWait(at now: Int64) -> Bool {
+            guard valid(at: now) else { return false }
+            let retry = retryAtMs.map {
+                $0 >= checkedAtMs && $0 - checkedAtMs <= 86_400_000 && now < $0
+            } ?? false
+            return now - checkedAtMs < 20_000 || retry
+        }
     }
 
     struct Card: Equatable {

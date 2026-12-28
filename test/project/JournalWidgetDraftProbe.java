@@ -63,15 +63,29 @@ final class JournalWidgetDraftProbe {
         must(JournalWidgetV2Provider.responsiveSizes(canon).size()==7,"lost canonical host size");
         org.json.JSONObject saved=JournalWidgetStoreV2.options(c,instance);
         Map<String,?> before=JournalWidgetStoreV2.prefs(c).getAll();
-        JSONObject change=new JSONObject(saved.toString()).put("color","teal".equals(saved.optString("color"))?"rose":"teal").put("bottomStats",false).put("rooms",false).put("illustration",false);
-        Bitmap base=null,reference=null,changed=null;
+        JSONObject change=new JSONObject(saved.toString()).put("color","teal".equals(saved.optString("color"))?"rose":"teal").put("bottomStats",false).put("rooms",false).put("motif","solid");
+        // An existing disabled selector must remember its configured option,
+        // even on an unknown/keyguard host. Privacy removes only the paint.
+        JSONObject choice=new JSONObject(saved.toString()).put("motif","10").put("hidePersonal",false);
+        JSONObject plain=new JSONObject(choice.toString()).put("motif","solid");
+        must(JournalWidgetStoreV2.MOTIFS[JournalWidgetConfigureV2.configuredMotifSelection(choice)].equals("10"),
+                "protected editor lost the stored motif choice");
+        must(JournalWidgetStoreV2.MOTIFS[JournalWidgetConfigureV2.configuredMotifSelection(
+                new JSONObject().put("illustration",false))].equals("solid"),"legacy solid editor choice changed");
+
+        Bitmap base=null,reference=null,changed=null,protectedChoice=null,protectedPlain=null;
         try {
             base=draw(c,JournalWidgetRenderV2.preview(c,instance,"now",360,360,false,time,saved),true);
             reference=draw(c,JournalWidgetRenderV2.render(c,instance,"now",360,360,false,time),false);
             changed=draw(c,JournalWidgetRenderV2.preview(c,instance,"now",360,360,false,time,change),true);
             must(base.sameAs(reference),"draft differs from its production widget");must(!changed.sameAs(reference),"new settings do not change preview");
+            // Real protected preview pixels must not carry the selected art.
+            protectedChoice=draw(c,JournalWidgetRenderV2.preview(c,instance,"now",360,360,true,time,choice),true);
+            protectedPlain=draw(c,JournalWidgetRenderV2.preview(c,instance,"now",360,360,true,time,plain),true);
+            must(protectedChoice.sameAs(protectedPlain),"configured motif painted on protected host");
+            must(JournalWidgetStoreV2.motif(choice).equals("10"),"privacy should suppress paint, not overwrite the choice");
             must(before.equals(JournalWidgetStoreV2.prefs(c).getAll()),"draft mutated saved instance/snapshot");
             return "Actual RemoteViews: saved preview equals live widget pixels; draft changes pixels, has no clickable children, does not mutate appWidgetId preferences.";
-        }finally{if(base!=null)base.recycle();if(reference!=null)reference.recycle();if(changed!=null)changed.recycle();}
+        }finally{if(base!=null)base.recycle();if(reference!=null)reference.recycle();if(changed!=null)changed.recycle();if(protectedChoice!=null)protectedChoice.recycle();if(protectedPlain!=null)protectedPlain.recycle();}
     }
 }

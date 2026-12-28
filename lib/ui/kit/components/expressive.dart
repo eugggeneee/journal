@@ -9,6 +9,8 @@ import '../animation/motion.dart';
 import '../animation/reveal.dart';
 import '../foundation/journal_theme.dart';
 import 'shapes.dart';
+import 'artwork_patterns.dart';
+import '../foundation/journal_artwork.dart';
 
 /// Connected options: neutral joined cells; selection detaches as a soft tonal pill.
 class ExpressiveSwitch<T> extends StatelessWidget {
@@ -384,6 +386,8 @@ class ExpressiveState extends StatelessWidget {
     final bodyInk = tonalBackground
         ? cs.onPrimaryContainer
         : cs.onSurfaceVariant;
+    final artwork = JournalArtwork.variant('empty.state');
+    final decorate = startAligned && !MediaQuery.highContrastOf(context);
     return SizedBox(
       width: double.infinity,
       child: ClipRRect(
@@ -392,7 +396,23 @@ class ExpressiveState extends StatelessWidget {
           color: tonalBackground ? cs.primaryContainer : cs.surfaceContainerLow,
           child: Stack(
             children: [
-              if (startAligned)
+              if (decorate && artwork != 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        key: const ValueKey('expressive-state-artwork'),
+                        painter: _EmptyStateArtwork(
+                          artwork,
+                          tonalBackground ? cs.primary : markerInk,
+                          Directionality.of(context) == TextDirection.rtl,
+                          tonalBackground,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (decorate && artwork == 0)
                 PositionedDirectional(
                   top: -50,
                   end: -34,
@@ -471,4 +491,28 @@ class ExpressiveState extends StatelessWidget {
       ),
     );
   }
+}
+
+class _EmptyStateArtwork extends CustomPainter {
+  const _EmptyStateArtwork(this.variant, this.color, this.rtl, this.tonal);
+  final int variant;
+  final Color color;
+  final bool rtl, tonal;
+
+  @override
+  void paint(Canvas canvas, Size size) => JournalArtPatterns.empty(
+    canvas,
+    size,
+    variant: variant,
+    ink: color,
+    rtl: rtl,
+    tonal: tonal,
+  );
+
+  @override
+  bool shouldRepaint(_EmptyStateArtwork old) =>
+      variant != old.variant ||
+      color != old.color ||
+      rtl != old.rtl ||
+      tonal != old.tonal;
 }

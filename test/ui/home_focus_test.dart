@@ -14,7 +14,8 @@ import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/day_card.dart';
 import 'package:journal/ui/home/day_metrics.dart';
 import 'package:journal/ui/home/home_page.dart';
-import 'package:journal/ui/home/hero_reading.dart';
+import 'package:journal/ui/home/hero_emblem.dart';
+import 'package:journal/ui/home/day_bar.dart';
 import 'package:journal/ui/kit/animation/visible_clock.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
 import 'package:journal/ui/kit/components/expressive.dart';
@@ -326,15 +327,16 @@ void main() {
             missing: DayState(DayStatus.dayOff, reason: reason),
           );
           final reading = find.byKey(const ValueKey('home-rest-reading'));
-          final widget = tester.widget<HomeHeroReading>(reading);
-          expect(widget.value, isNull);
-          expect(
-            widget.motif,
-            reason == null ? HomeHeroMotif.sun : HomeHeroMotif.horizon,
+          final emblem = find.descendant(
+            of: reading,
+            matching: find.byType(HomeHeroEmblem),
           );
+          expect(emblem, findsOneWidget);
           expect(
-            find.descendant(of: reading, matching: find.byType(CustomPaint)),
-            findsOneWidget,
+            tester.widget<HomeHeroEmblem>(emblem).kind,
+            reason == null
+                ? HomeHeroEmblemKind.confirmedRest
+                : HomeHeroEmblemKind.possibleRest,
           );
           expect(
             find.descendant(of: reading, matching: find.text('0')),
@@ -393,44 +395,36 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        final style = tester.widget<FilledButton>(action).style!;
-        final colors = Theme.of(tester.element(action)).colorScheme;
-        expect(style.backgroundColor!.resolve({}), colors.onPrimaryContainer);
-        expect(style.foregroundColor!.resolve({}), colors.primaryContainer);
+        final tile = tester.widget<GroupTile>(action);
+        final grade = find.byKey(const ValueKey('home-quick-grade'));
+        final label = find.descendant(
+          of: action,
+          matching: find.text('Пометка'),
+        );
+        expect(tile.index, 1);
+        expect(tile.count, 2);
+        expect(grade, findsOneWidget);
+        expect(find.byKey(const ValueKey('home-quick-absence')), findsNothing);
         expect(
           find.descendant(
             of: action,
-            matching: find.byIcon(Icons.bookmark_add_outlined),
+            matching: find.byIcon(Icons.edit_outlined),
           ),
           findsOneWidget,
         );
-        if (!folded) {
-          final edge = tester.getRect(action);
-          final first = tester.getRect(
-            find.byKey(const ValueKey('metric-tile-0')),
-          );
-          final last = tester.getRect(
-            find.byKey(const ValueKey('metric-tile-2')),
-          );
-          expect(edge.left, closeTo(first.left, .01));
-          expect(edge.right, closeTo(last.right, .01));
-        }
-        final bg = style.backgroundColor!.resolve({})!.computeLuminance();
-        final fg = style.foregroundColor!.resolve({})!.computeLuminance();
+        expect(label, findsOneWidget);
+        final bg = tile.color.computeLuminance();
+        final fg = tester.widget<Text>(label).style!.color!.computeLuminance();
         expect(
           fg > bg ? (fg + .05) / (bg + .05) : (bg + .05) / (fg + .05),
           greaterThanOrEqualTo(4.5),
         );
         expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
-        expect(
-          find.descendant(of: action, matching: find.text('Добавить пометку')),
-          findsOneWidget,
-        );
         await tap(action);
         await tap(find.text('ОКР').last);
         expect(store.markFor(studyDay(), 0)?.label, 'ОКР');
         expect(
-          find.descendant(of: action, matching: find.text('Изменить пометку')),
+          find.descendant(of: action, matching: find.text('Пометка')),
           findsOneWidget,
         );
         await tap(action);
@@ -446,7 +440,7 @@ void main() {
 
   for (final theme in Brightness.values) {
     testWidgets(
-      'декор пометки взят из метрик и не пересекается с подписью · $theme',
+      'группа действий выходного единообразна и не перекрывает метрики · $theme',
       (tester) async {
         final store = await _fixture(seedSchedule: false);
         addTearDown(store.dispose);
@@ -457,23 +451,40 @@ void main() {
           brightness: theme,
           missing: const DayState(DayStatus.dayOff),
         );
-        final paint = find.byKey(const ValueKey('home-note-background-art'));
-        final action = find.byKey(const ValueKey('home-rest-note-action'));
-        final text = find.descendant(
-          of: action,
-          matching: find.text('Добавить пометку'),
+        final grade = find.byKey(const ValueKey('home-quick-grade'));
+        final note = find.byKey(const ValueKey('home-rest-note-action'));
+        final group = tester
+            .getRect(grade)
+            .expandToInclude(tester.getRect(note));
+        final first = tester.getRect(
+          find.byKey(const ValueKey('metric-tile-0')),
         );
-        final painter =
-            tester.widget<CustomPaint>(paint).painter! as HomeMetricDetail;
-        final tone = Theme.of(tester.element(action)).colorScheme;
-        expect(painter.index, 1);
-        expect(painter.color, tone.primaryContainer.withValues(alpha: .13));
-        final clip = find.byKey(const ValueKey('home-note-ornament-clip'));
+        final last = tester.getRect(
+          find.byKey(const ValueKey('metric-tile-2')),
+        );
+        expect(group.left, closeTo(first.left, .01));
+        expect(group.right, closeTo(last.right, .01));
+        expect(group.top, greaterThanOrEqualTo(first.bottom + 8));
         expect(
-          tester.getRect(clip).left,
-          greaterThanOrEqualTo(tester.getRect(text).right + 1),
+          tester.getRect(note).left - tester.getRect(grade).right,
+          closeTo(JournalLayout.groupGap, .01),
         );
-        expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+        for (final (action, text) in [(grade, 'Отметка'), (note, 'Пометка')]) {
+          final icon = find.descendant(of: action, matching: find.byType(Icon));
+          final label = find.descendant(of: action, matching: find.text(text));
+          expect(icon, findsOneWidget);
+          expect(label, findsOneWidget);
+          expect(
+            tester.getRect(icon).bottom,
+            lessThan(tester.getRect(label).top),
+          );
+          expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+          expect(tester.getSize(action).width, greaterThanOrEqualTo(48));
+          expect(
+            tester.getRect(action).contains(tester.getCenter(label)),
+            isTrue,
+          );
+        }
         expect(tester.takeException(), isNull);
       },
     );
@@ -517,13 +528,43 @@ void main() {
         final statusCard = find.byKey(const ValueKey('home-today-status'));
         final fold = find.byKey(const ValueKey('home-status-fold'));
         final expanded = tester.getSize(statusCard).height;
-        // The short strip inside the expanded status hero is unchanged.
+        // At 320dp / 200% this uses the timed-day compact density but an
+        // accessible vertical reflow, not the tiny three-cell label fallback.
         final strip = find.byType(DayMetrics);
+        void expectReadableMetrics() {
+          for (final (i, label) in [
+            'Средний балл',
+            'Пропуски',
+            'Задания',
+          ].indexed) {
+            final tile = find.byKey(ValueKey('metric-tile-$i'));
+            final text = find.descendant(of: tile, matching: find.text(label));
+            expect(text, findsOneWidget);
+            expect(tester.getSize(tile).width, closeTo(288, .01));
+            expect(
+              find.descendant(of: tile, matching: find.byType(FittedBox)),
+              findsNothing,
+            );
+            expect(
+              find.descendant(of: tile, matching: find.byType(Text)),
+              findsNWidgets(3),
+            );
+            final style = tester.widget<Text>(text).style!;
+            final context = tester.element(text);
+            expect(
+              style.fontSize,
+              Theme.of(context).textTheme.labelMedium!.fontSize,
+            );
+            final scaler = MediaQuery.textScalerOf(context);
+            expect(
+              scaler.scale(style.fontSize!),
+              closeTo(style.fontSize! * 2, .01),
+            );
+          }
+        }
+
         expect(tester.widget<DayMetrics>(strip).compact, isTrue);
-        expect(
-          find.descendant(of: strip, matching: find.text('Средний балл')),
-          findsNothing,
-        );
+        expectReadableMetrics();
         await _reveal(tester, fold);
         await tester.tap(fold);
         await tester.pumpAndSettle();
@@ -534,10 +575,7 @@ void main() {
         );
         expect(tester.getSize(statusCard).height, lessThan(expanded));
         expect(tester.widget<DayMetrics>(strip).compact, isFalse);
-        expect(
-          find.descendant(of: strip, matching: find.text('Средний балл')),
-          findsOneWidget,
-        );
+        expectReadableMetrics();
         if (status == DayStatus.offline || status == DayStatus.error) {
           expect(
             find.descendant(of: statusCard, matching: find.text('Повторить')),
@@ -644,22 +682,42 @@ void main() {
           expect(metric, readout == null ? findsNothing : findsOneWidget);
           if (heading == 'Пары закончились') {
             expect(find.text('Итог дня · 2 пары'), findsOneWidget);
-            expect(find.text('Последний звонок'), findsOneWidget);
-            expect(find.text('Начало в 08:20'), findsOneWidget);
+            expect(find.textContaining('Последний звонок'), findsOneWidget);
+            expect(find.textContaining('Начало в 08:20'), findsOneWidget);
             expect(find.text('Ход дня'), findsNothing);
           } else {
             expect(find.text('Последний звонок'), findsNothing);
           }
           if (readout != null) {
-            expect(
-              tester
-                  .widget<Text>(
-                    find.descendant(of: metric, matching: find.text(readout)),
-                  )
-                  .style
-                  ?.fontFamily,
-              'JournalTimerDigits',
+            final emblem = find.descendant(
+              of: metric,
+              matching: find.byType(HomeHeroEmblem),
             );
+            expect(emblem, findsOneWidget);
+            expect(
+              tester.widget<HomeHeroEmblem>(emblem).kind,
+              heading == 'Пары закончились'
+                  ? HomeHeroEmblemKind.finished
+                  : HomeHeroEmblemKind.noBells,
+            );
+            if (heading == 'Пары закончились') {
+              expect(
+                find.descendant(
+                  of: metric,
+                  matching: find.textContaining(readout),
+                ),
+                findsOneWidget,
+              );
+            } else {
+              expect(
+                find.descendant(
+                  of: metric,
+                  matching: find.textContaining('2 пары'),
+                ),
+                findsOneWidget,
+              );
+              expect(find.byType(DayBar), findsNothing);
+            }
             expect(
               find.byKey(const ValueKey('home-timer-clock')),
               findsNothing,
@@ -1036,18 +1094,16 @@ void main() {
       await _reveal(tester, find.text('Последние отметки'));
       final fills = <Color>{};
       for (final value in marks) {
-        final finder = find.descendant(
-          of: find.byKey(_tasksPane),
-          matching: find.byWidgetPredicate(
-            (widget) => widget is NumberBadge && widget.text == '$value',
-          ),
-        );
+        final finder = find.byKey(ValueKey('home-recent-color-palette-$value'));
         expect(finder, findsOneWidget);
-        final actual = tester.widget<NumberBadge>(finder).tone;
+        final actual = tester.widget<Ink>(finder).decoration! as BoxDecoration;
         final expected = gradeTone(tester.element(finder), value);
-        expect(actual.bg, expected.bg);
-        expect(actual.fg, expected.fg);
-        fills.add(actual.bg);
+        expect(actual.color, expected.bg);
+        final number = tester.widget<Text>(
+          find.descendant(of: finder, matching: find.text('$value')),
+        );
+        expect(number.style?.color, expected.fg);
+        fills.add(actual.color!);
       }
       expect(fills, hasLength(marks.length));
     });

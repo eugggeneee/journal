@@ -177,11 +177,104 @@ enum WidgetStore {
         #endif
     }
 
-    // LC_CODE_SIGNATURE's XML entitlement slot is present in the IPA and in
-    // conventional re-signatures. Read bounded records from *our own* bundle
-    // executable; no private iOS Security API, profile parsing or network.
-    // The parser is only a discovery aid: unknown formats return nil and
-    // fall back to metadata / bundle-ID hints. The OS grants the actual access.
+    // The verified Xcode codesign DER plist format uses APPLICATION 16,
+    // INTEGER version 1 and a context-specific constructed dictionary. Some
+    // valid re-signers omit the XML entitlement slot altogether. This bounded
+    // parser reads only recognized group claims from our installed executable;
+    // unrecognized formats still require the OS-authorized hint fallback.
+    private static func derGroups(_ payload: Data) -> [String]? {
+        typealias Record = (tag: UInt8, body: Range<Int>)
+        let bytes = [UInt8](payload)
+        var parsed = 0
+
+        func record(_ cursor: inout Int, end: Int) -> Record? {
+            parsed += 1
+            guard parsed <= 4096, cursor >= 0, end <= bytes.count,
+                  cursor <= end - 2 else { return nil }
+            let tag = bytes[cursor], first = bytes[cursor + 1]
+            cursor += 2
+            guard tag & 0x1f != 0x1f else { return nil }
+            var length = Int(first)
+            if first >= 128 {
+                let width = Int(first & 127)
+                guard (1...4).contains(width), width <= end - cursor,
+                      bytes[cursor] != 0 else { return nil }
+                length = 0
+                for _ in 0..<width {
+                    length = (length << 8) | Int(bytes[cursor])
+                    cursor += 1
+                }
+                guard length >= 128 else { return nil }
+            }
+            guard length <= end - cursor else { return nil }
+            let body = cursor..<(cursor + length)
+            cursor += length
+            return (tag, body)
+        }
+
+        func string(_ r: Record) -> String? {
+            guard r.tag == 0x0c else { return nil }
+            return String(bytes: bytes[r.body], encoding: .utf8)
+        }
+
+        var groups = [String]()
+        func value(_ r: Record, depth: Int, top: Bool = false) -> Bool {
+            guard depth <= 16 else { return false }
+            switch r.tag {
+            case 0x0c: return string(r) != nil
+            case 0x01: return r.body.count == 1 && (bytes[r.body.lowerBound] == 0 || bytes[r.body.lowerBound] == 255)
+            case 0x02:
+                guard (1...8).contains(r.body.count) else { return false }
+                let i = r.body.lowerBound
+                return r.body.count == 1 || !((bytes[i] == 0 && bytes[i+1] < 128) || (bytes[i] == 255 && bytes[i+1] >= 128))
+            case 0x04: return true
+            case 0x30:
+                var cursor = r.body.lowerBound
+                while cursor < r.body.upperBound {
+                    guard let entry = record(&cursor, end: r.body.upperBound),
+                          value(entry, depth: depth+1) else { return false }
+                }
+                return true
+            case 0xb0:
+                var cursor = r.body.lowerBound, seen = Set<String>()
+                while cursor < r.body.upperBound {
+                    guard let entry = record(&cursor, end: r.body.upperBound), entry.tag == 0x30 else { return false }
+                    var field = entry.body.lowerBound
+                    guard let keyRecord = record(&field, end: entry.body.upperBound),
+                          let key = string(keyRecord), !key.isEmpty, seen.insert(key).inserted,
+                          let item = record(&field, end: entry.body.upperBound),
+                          field == entry.body.upperBound else { return false }
+                    if top && key == "com.apple.security.application-groups" {
+                        guard item.tag == 0x30 else { return false }
+                        var member = item.body.lowerBound
+                        while member < item.body.upperBound {
+                            guard let group = record(&member, end: item.body.upperBound),
+                                  let name = string(group), !name.isEmpty else { return false }
+                            groups.append(name)
+                        }
+                    } else if !value(item, depth: depth+1) {
+                        return false
+                    }
+                }
+                return true
+            default: return false
+            }
+        }
+
+        var cursor = 0
+        guard let root = record(&cursor, end: bytes.count), root.tag == 0x70,
+              cursor == bytes.count else { return nil }
+        var body = root.body.lowerBound
+        guard let version = record(&body, end: root.body.upperBound), version.tag == 0x02,
+              version.body.count == 1, bytes[version.body.lowerBound] == 1,
+              let dictionary = record(&body, end: root.body.upperBound), dictionary.tag == 0xb0,
+              body == root.body.upperBound, value(dictionary, depth: 0, top: true) else { return nil }
+        return groups
+    }
+
+    // LC_CODE_SIGNATURE contains XML and/or DER entitlement slots. These are
+    // immutable discovery hints, not proof of sandbox membership. An actual
+    // containerURL must still be granted by iOS for the selected group.
     static func signedGroups(_ executable: URL) -> [String]? {
         guard let handle = try? FileHandle(forReadingFrom: executable) else { return nil }
         defer { try? handle.close() }
@@ -218,19 +311,31 @@ enum WidgetStore {
                 let length = UInt64(word(signature, 4)), count = Int(word(signature, 8))
                 guard (1...128).contains(count), length <= size, length >= UInt64(12 + count * 8),
                       let slots = read(offset + 12, count * 8) else { return nil }
-                var entitlement: UInt64?
-                for index in 0..<count where word(slots, index * 8) == 5 {
-                    guard entitlement == nil else { return nil }
-                    entitlement = UInt64(word(slots, index * 8 + 4))
+                var entitlements = [UInt32: UInt64]()
+                for index in 0..<count {
+                    let slot = word(slots, index * 8)
+                    guard slot == 5 || slot == 7 else { continue }
+                    guard entitlements[slot] == nil else { return nil }
+                    entitlements[slot] = UInt64(word(slots, index * 8 + 4))
                 }
-                guard let entitlement, entitlement >= UInt64(12 + count * 8), entitlement <= length - 8,
-                      let blob = read(offset + entitlement, 8), word(blob, 0) == 0xFADE7171 else { return nil }
-                let blobSize = Int(word(blob, 4))
-                guard (9...262_152).contains(blobSize), UInt64(blobSize) <= length - entitlement,
-                      let xml = read(offset + entitlement + 8, blobSize - 8),
-                      let plist = try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil),
-                      let dictionary = plist as? [String: Any] else { return nil }
-                return dictionary["com.apple.security.application-groups"] as? [String] ?? []
+                func blob(_ slot: UInt32, magic: UInt32) -> Data? {
+                    guard let entitlement = entitlements[slot],
+                          entitlement >= UInt64(12 + count * 8), entitlement <= length - 8,
+                          let header = read(offset + entitlement, 8), word(header, 0) == magic else { return nil }
+                    let blobSize = Int(word(header, 4))
+                    guard (9...262_152).contains(blobSize), UInt64(blobSize) <= length - entitlement else { return nil }
+                    return read(offset + entitlement + 8, blobSize - 8)
+                }
+                let xml: [String]? = blob(5, magic: 0xFADE7171).flatMap { bytes in
+                    guard let plist = try? PropertyListSerialization.propertyList(from: bytes, options: [], format: nil),
+                          let dictionary = plist as? [String: Any] else { return nil }
+                    return dictionary["com.apple.security.application-groups"] as? [String] ?? []
+                }
+                let der = blob(7, magic: 0xFADE7172).flatMap(derGroups)
+                // Never use stale metadata to pick a different group when both
+                // readable signed representations explicitly disagree.
+                if let xml, let der, Set(xml) != Set(der) { return [] }
+                return der ?? xml
             }
             cursor += size
         }

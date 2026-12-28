@@ -6,7 +6,6 @@ import '../kit/animation/scene.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
-import '../kit/animation/connected_band.dart';
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
@@ -24,6 +23,7 @@ import '../schedule/marks.dart';
 import '../settings/bells_page.dart';
 import 'day_bar.dart';
 import 'day_metrics.dart';
+import 'home_actions.dart';
 import 'home_metric_track.dart';
 import 'countdown_roll.dart';
 import 'countdown_lane.dart';
@@ -31,6 +31,7 @@ import 'hero_surface.dart';
 import 'home_fold.dart';
 import 'home_timer_handoff.dart';
 import 'schedule_facts.dart';
+import 'hero_emblem.dart';
 import 'hero_reading.dart';
 
 class DayCard extends StatelessWidget {
@@ -153,20 +154,12 @@ class DayCard extends StatelessWidget {
                 ..sort((a, b) => a.number.compareTo(b.number)))
               .firstOrNull
         : null;
-    final foldedPlace =
-        focus == null &&
-        untimedSubject == null &&
-        clock.phase == DayPhase.after &&
-        completeTimes &&
-        end != null;
     final place = focus != null
         ? _place(focus)
         : untimedSubject != null
         ? _title(untimedSubject)
-        : foldedPlace
-        ? 'Последний звонок в ${fmtMin(end)}'
         : '';
-    final dense = availableHeight < scale.scale(560);
+    final dense = homeCompactMetrics(context, viewportHeight);
     // At large type on a narrow phone, keeping the badge and chevron next
     // to the lesson name cuts the useful text column almost in half.
     final stackedSummary = width < 420 && scale.scale(1) >= 1.5;
@@ -222,26 +215,14 @@ class DayCard extends StatelessWidget {
               : titleStyle.copyWith(color: fg),
         ),
         if (place.isNotEmpty)
-          Builder(
-            builder: (context) {
-              final row = Padding(
-                padding: const JournalInsets.only(top: JournalLayout.space1),
-                child: Text(
-                  place,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tt.bodyMedium?.copyWith(color: fg),
-                ),
-              );
-              return foldedPlace
-                  ? HomeFoldReveal(
-                      amount: 1 - HomeFold.of(context),
-                      fit: true,
-                      alignment: AlignmentDirectional.topStart,
-                      child: row,
-                    )
-                  : row;
-            },
+          Padding(
+            padding: const JournalInsets.only(top: JournalLayout.space1),
+            child: Text(
+              place,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tt.bodyMedium?.copyWith(color: fg),
+            ),
           ),
       ],
     );
@@ -292,7 +273,11 @@ class DayCard extends StatelessWidget {
     final foldButton = IconButton(
       tooltip: folded ? 'Развернуть карточку' : 'Свернуть карточку',
       color: fg,
-      style: IconButton.styleFrom(backgroundColor: fg.withValues(alpha: .09)),
+      style: IconButton.styleFrom(
+        backgroundColor: fg.withValues(alpha: .09),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
       icon: const HomeFoldChevron(useDownGlyph: false),
       onPressed: () {
         Haptics.selection();
@@ -965,19 +950,44 @@ class DayCard extends StatelessWidget {
     final untimedOverview =
         !completeTimes &&
         (clock.phase == DayPhase.none || clock.phase == DayPhase.after);
-    final reading = completed || untimedOverview
-        ? HomeHeroReading(
+    void chooseBells() {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => BellsPage(initialKey: store.bellKeyOn(now)),
+        ),
+      );
+    }
+
+    Widget bellsAction() => HomeHeroReadingAction(
+      tone: tone,
+      icon: Icons.schedule_rounded,
+      label: 'Выбрать звонки',
+      onPressed: chooseBells,
+    );
+    Widget? reading(double open) => completed && end != null && bells.isNotEmpty
+        ? HomeHeroStatusReading(
             key: const ValueKey('home-summary-reading'),
             tone: tone,
-            // A count is known from the timetable even with missing bells;
-            // it is the day's total, never an estimate of remaining lessons.
-            value: completed && end != null ? fmtMin(end) : '${slots.length}',
-            detail: completed && bells.isNotEmpty
-                ? 'Начало в ${fmtMin(bells.map((b) => b.start).reduce(math.min))}'
-                : null,
-            caption: completed
-                ? 'Последний звонок'
-                : '${plural(slots.length, 'пара', 'пары', 'пар')} в расписании',
+            kind: HomeHeroEmblemKind.finished,
+            caption:
+                'Начало в ${fmtMin(bells.map((b) => b.start).reduce(math.min))}\nПоследний звонок',
+            statusLabel: 'в ${fmtMin(end)}',
+            compactCaption: 'Последний звонок в ${fmtMin(end)}',
+            expansion: open,
+          )
+        : untimedOverview
+        ? HomeHeroStatusReading(
+            key: const ValueKey('home-summary-reading'),
+            tone: tone,
+            kind: HomeHeroEmblemKind.noBells,
+            // A total comes from the actual timetable; without bells we
+            // cannot say how many pairs have started or finished.
+            caption:
+                '${pairsText(slots.length)} в расписании. '
+                'Время указано не для всех пар.',
+            compactCaption: 'Время указано не для всех пар',
+            expansion: open,
+            action: bellsAction(),
           )
         : null;
     final timelineHeading = Wrap(
@@ -1003,23 +1013,38 @@ class DayCard extends StatelessWidget {
     );
     final expandedMetrics = metrics?.call(tone, dense);
     final foldedMetrics = metrics?.call(tone, false);
+    // A verified current/next lesson can coexist with unknown bells. This
+    // notice is outside the clock and its folded handoff, so neither the
+    // timer's layout nor the availability of the correction action changes.
+    final partialBellsNotice =
+        !completeTimes && !untimedOverview && slots.isNotEmpty
+        ? Padding(
+            padding: const JournalInsets.only(top: JournalLayout.space3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Время указано не для всех пар',
+                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: cs.onSurface,
+                    minimumSize: const Size.square(JournalLayout.touchTarget),
+                    visualDensity: VisualDensity.standard,
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
+                  icon: const Icon(Icons.schedule_rounded),
+                  onPressed: chooseBells,
+                  label: const Text('Выбрать звонки'),
+                ),
+              ],
+            ),
+          )
+        : null;
     final expandedExtra = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!completeTimes && slots.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(foregroundColor: cs.onSurface),
-              icon: const Icon(Icons.schedule_rounded),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => BellsPage(initialKey: store.bellKeyOn(now)),
-                ),
-              ),
-              label: const Text('Выбрать звонки'),
-            ),
-          ),
         if (inLesson && next != null) ...[
           const SizedBox(height: 16),
           ContactSurface(
@@ -1078,7 +1103,10 @@ class DayCard extends StatelessWidget {
         ],
       ],
     );
-    final dateHeader = header(fg, inLesson && current != null);
+    // Keep the clean header in every phase. Without a current lesson we
+    // deliberately omit a one-button quick-action rail; grades remain on
+    // their own tab, not on a duplicate plus button in the header.
+    final dateHeader = header(fg, true);
     final currentActions = <Widget>[
       if (inLesson && current != null) ...[
         const SizedBox(height: 16),
@@ -1098,6 +1126,7 @@ class DayCard extends StatelessWidget {
       ],
     ];
     Widget layout(double open) {
+      final summaryReading = reading(open);
       // Keep one accessible countdown while its two visual densities hand off
       // without overlapping their painted glyphs.
       Widget countdown() => reason.isEmpty
@@ -1149,15 +1178,12 @@ class DayCard extends StatelessWidget {
                     summary,
                     countdown(),
                   ],
-                  if (reading != null)
-                    HomeFoldReveal(
-                      amount: open,
-                      child: Padding(
-                        padding: const JournalInsets.only(
-                          top: JournalLayout.space3,
-                        ),
-                        child: reading,
+                  if (summaryReading != null)
+                    Padding(
+                      padding: const JournalInsets.only(
+                        top: JournalLayout.space3,
                       ),
+                      child: summaryReading,
                     ),
                   if (end != null && completeTimes) ...[
                     SizedBox(
@@ -1201,6 +1227,7 @@ class DayCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ...currentActions,
+                if (partialBellsNotice != null) partialBellsNotice,
                 HomeFoldReveal(amount: open, child: expandedExtra),
               ],
             ),
@@ -1225,7 +1252,6 @@ class _LessonActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = context.cs;
     final absent = store.absenceFor(date, slot.number) != null;
     final mark = store.markFor(date, slot.number);
     final actions = <(IconData, String, VoidCallback)>[
@@ -1258,53 +1284,7 @@ class _LessonActions extends StatelessWidget {
         ),
       ),
     ];
-    return ConnectedBand.actions(
-      count: actions.length,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < actions.length; i++) ...[
-              if (i != 0) const SizedBox(width: JournalLayout.groupGap),
-              Expanded(
-                child: GroupTile(
-                  index: i,
-                  count: actions.length,
-                  color: i == 0 ? cs.primaryContainer : cs.surfaceContainerHigh,
-                  onTap: actions[i].$3,
-                  child: Padding(
-                    padding: const JournalInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 12,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          actions[i].$1,
-                          color: i == 0 ? cs.onPrimaryContainer : cs.onSurface,
-                          size: 22,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          actions[i].$2,
-                          textAlign: TextAlign.center,
-                          style: context.tt.labelMedium?.copyWith(
-                            color: i == 0
-                                ? cs.onPrimaryContainer
-                                : cs.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    return HomeQuickActions(actions: actions);
   }
 }
 

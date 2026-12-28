@@ -107,28 +107,33 @@ void main() {
                 ),
         ),
         home: Scaffold(
-          body: SingleChildScrollView(
-            child: ListenableBuilder(
-              listenable: Listenable.merge([time, store]),
-              builder: (_, _) => DayCard(
-                now: time.value,
-                slots: [
-                  for (final slot in _slots)
-                    if (profile[slot.number] != null) slot,
-                ],
-                profile: profile,
-                store: store,
-                header: (_, _) => const Text('Среда, 18 ноября'),
-                onOpenDay: () {},
-                viewportHeight: withMetrics ? height - 80 : height,
-                metrics: withMetrics
-                    ? (tone, compact) => DayMetrics(
-                        store: store,
-                        onTab: (_) {},
-                        tone: tone,
-                        compact: compact,
-                      )
-                    : null,
+          body: Padding(
+            // In the small-screen metrics test, reserve the actual navigation
+            // viewport, not merely an expected coordinate in a taller scroll.
+            padding: EdgeInsets.only(bottom: withMetrics ? 80 : 0),
+            child: SingleChildScrollView(
+              child: ListenableBuilder(
+                listenable: Listenable.merge([time, store]),
+                builder: (_, _) => DayCard(
+                  now: time.value,
+                  slots: [
+                    for (final slot in _slots)
+                      if (profile[slot.number] != null) slot,
+                  ],
+                  profile: profile,
+                  store: store,
+                  header: (_, _) => const Text('Среда, 18 ноября'),
+                  onOpenDay: () {},
+                  viewportHeight: withMetrics ? height - 80 : height,
+                  metrics: withMetrics
+                      ? (tone, compact) => DayMetrics(
+                          store: store,
+                          onTab: (_) {},
+                          tone: tone,
+                          compact: compact,
+                        )
+                      : null,
+                ),
               ),
             ),
           ),
@@ -229,10 +234,36 @@ void main() {
       expect(p.didExceedMaxLines, isFalse);
       expect(p.size.height, lessThanOrEqualTo(45));
       expect(tester.getSemantics(text).label, contains(_slots.first.subject));
+      // The title, timer and timeline still fit above the real 488dp
+      // viewport. At 200%, three full-size metric cards deliberately scroll.
       expect(
-        tester.getBottomLeft(find.byType(DayMetrics)).dy,
+        tester.getBottomLeft(find.byKey(_clockKey)).dy,
         lessThanOrEqualTo(488),
       );
+      final track = find.byKey(const ValueKey('home-timeline-track'));
+      expect(track, findsOneWidget);
+      expect(tester.getBottomLeft(track).dy, lessThanOrEqualTo(488));
+      expect(
+        tester.getBottomLeft(find.byType(DayMetrics)).dy,
+        greaterThan(488),
+      );
+      for (var i = 0; i < 3; i++) {
+        final tile = find.byKey(ValueKey('metric-tile-$i'));
+        await Scrollable.ensureVisible(tester.element(tile), alignment: .5);
+        await tester.pumpAndSettle();
+        final rect = tester.getRect(tile);
+        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(rect.bottom, lessThanOrEqualTo(488.01));
+        expect(tile.hitTestable(), findsOneWidget);
+        expect(
+          find.descendant(of: tile, matching: find.byType(FittedBox)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(of: tile, matching: find.byType(Text)),
+          findsNWidgets(3),
+        );
+      }
       expect(tester.takeException(), isNull);
     },
   );

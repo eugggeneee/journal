@@ -6,8 +6,12 @@ import Foundation
 enum JournalNativeRefresh {
     static func replacing(_ previous: JournalBoardData.Day, result:WidgetRefreshCore.Result,
                           baseline:Int64, asOf:Int64, allowRooms:Bool) -> JournalBoardData.Day {
-        guard result.checkedAtMs<=asOf, result.hasSchedule,
-              let verified=result.freshAtMs, verified>=max(baseline,previous.verifiedAtMs ?? 0),
+        // The user may move the phone clock backwards. A future app
+        // baseline is not a newer verification; accept a newly checked,
+        // current-wall-clock result instead, while retaining real ordering.
+        let verificationFloor = [baseline,previous.verifiedAtMs ?? 0].filter { $0 >= 0 && $0 <= asOf }.max() ?? 0
+        guard result.valid(at:asOf), result.hasSchedule,
+              let verified=result.freshAtMs, verified>=verificationFloor,
               result.scope.dayStartMs==previous.startMs, result.scope.dayEndMs==previous.endMs,
               !result.slots.isEmpty,result.slots.count<=7,Set(result.slots.map(\.number)).count==result.slots.count else{return previous}
         let bells=Dictionary(uniqueKeysWithValues:result.scope.bells.map{($0.number,$0)})
@@ -53,12 +57,13 @@ enum JournalNativeRefresh {
                      warning:result.successful ? nil:result.code.rawValue)
     }
 
-    static func merge(_ data:JournalBoardData, config:WidgetRefreshCore.Config?, folder:URL?,at:Int64) -> JournalBoardData {
+    static func merge(_ data:JournalBoardData, config:WidgetRefreshCore.Config?, folder:URL?,at:Int64,
+                      revision:UUID?=nil) -> JournalBoardData {
         guard data.scope=="home",let config,config.epoch==data.epoch,let folder else{return data}
         var days=data.days
         for item in config.days {
             guard let d=days[item.date],let scope=config.scope(item.date),
-                  let result=WidgetRefreshStore.read(scope:scope,folder:folder) else {continue}
+                  let result=WidgetRefreshStore.read(scope:scope,folder:folder,revision:revision,asOf:at) else {continue}
             days[item.date]=replacing(d,result:result,baseline:item.baseFetchMs ?? 0,asOf:at,allowRooms:scope.rooms && data.roomsAllowed == true)
         }
         return .init(schema:data.schema,epoch:data.epoch,scope:data.scope,studyDate:data.studyDate,weekStart:data.weekStart,

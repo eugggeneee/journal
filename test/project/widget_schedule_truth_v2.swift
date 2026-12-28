@@ -48,6 +48,36 @@ struct IndependentWidgetTruth {
             }
         }
         let now=at(460)
+        // A temporary redacted fallback after lock / generation contention
+        // requests recovery within five minutes; normal/private-disabled
+        // timelines keep their established rolling policy and boundary.
+        for k in JournalBoard.allCases {
+            check(JournalTimelineMoments.reloadAt(k,now:now,last:now+28_800_000,awaitingHome:true)==now+300_000,
+                  "Protected home unavailable: bounded recovery")
+            let ordinary=JournalTimelineMoments.reloadAt(k,now:now,last:now+28_800_000,awaitingHome:false)
+            check(ordinary==now+(k == .now ? 5_400_000 : 28_680_000),"Normal rolling policy retained")
+            check(JournalTimelineMoments.reloadAt(k,now:now,last:now,awaitingHome:false)==now+900_000,
+                  "Empty timeline requests existing retry")
+        }
+        // Non-countdown timetable widgets must also change freshness at
+        // twenty minutes, and future stamps cannot stay stale indefinitely.
+        for k in [JournalBoard.now,.schedule,.actions,.week] {
+            let recent = data(day(1,now-300_000))
+            let marks = JournalTimelineMoments.forWidget(k,data:recent,now:now,minuteTicks:false)
+            check(marks.contains(now+900_000),"Real cache threshold anchor")
+            let future = data(day(0,now+180_000))
+            let recovered = JournalTimelineMoments.forWidget(k,data:future,now:now,minuteTicks:false)
+            check(recovered.contains(now+180_000) && recovered.contains(now+1_380_000),"Future and cache threshold for empty day")
+        }
+        // At Minsk 10:30 it is 23:30 on the preceding LA day. The
+        // thirty-minute local rollover is independent of Minsk midnight.
+        let localEdge = at(630)
+        for k in [JournalBoard.tasks,.absences,.now] {
+            check(JournalContent.deviceDate(localEdge) == "2026-12-30","LA pre-midnight")
+            let moments = JournalTimelineMoments.forWidget(k,data:data(day(0,localEdge)),now:localEdge,minuteTicks:false)
+            check(moments.contains(localEdge+1_800_000),"Independent phone midnight")
+            check(JournalContent.deviceDate(localEdge+1_800_000) == "2026-12-31","LA rollover")
+        }
         let inner=at(485), resumed=at(495)
         let inside=JournalContent.make(.schedule,data(day(1,inner)),now:inner,options:stay,safe:false)
         let outside=JournalContent.make(.schedule,data(day(1,resumed)),now:resumed,options:stay,safe:false)

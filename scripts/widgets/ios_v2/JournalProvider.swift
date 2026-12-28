@@ -73,15 +73,18 @@ struct JournalBoardProvider<Configuration: WidgetConfigurationIntent & JournalIn
                   d.schema==2,d.scope==scope else {return nil};return d
         }
         let base=WidgetStore.file
+        let needsConfig = !safeOnly && (kind == .now || kind == .schedule || kind == .week)
         let generation=WidgetRefreshStore.generation(file:base,includeHome:!safeOnly,
-            includeConfig:!safeOnly && (kind == .now || kind == .schedule || kind == .week))
+            includeConfig:needsConfig)
         let safe=decode(generation?.lock,scope:"lock")
         var home=safe != nil ? decode(generation?.home,scope:"home"):nil
         if home?.epoch != safe?.epoch { home=nil }
         let ms=WidgetRefreshCore.ms(now)
         let safeData=safe
-        let config = home != nil ? generation?.config:nil
-        if let h=home { home=JournalNativeRefresh.merge(h,config:config,folder:base?.deletingLastPathComponent(),at:ms) }
+        let config = home != nil && generation?.config?.epoch == home?.epoch ? generation?.config:nil
+        let revision = config != nil ? generation?.refreshID : nil
+        let awaitingHome = !safeOnly && (home == nil || (needsConfig && (config == nil || revision == nil)))
+        if let h=home { home=JournalNativeRefresh.merge(h,config:config,folder:base?.deletingLastPathComponent(),at:ms,revision:revision) }
         let dates = JournalTimelineMoments.forWidget(kind,data:home ?? safe,now:ms,minuteTicks:kind == .now)
         var entries=[Entry]()
         for stamp in dates {
@@ -93,8 +96,7 @@ struct JournalBoardProvider<Configuration: WidgetConfigurationIntent & JournalIn
             entries.append(e)
         }
         let last=entries.last?.date ?? now
-        let rolling = kind == .now ? now.addingTimeInterval(90*60) : now.addingTimeInterval(8*60*60)
-        let refreshAt = last > now.addingTimeInterval(300) ? min(rolling,last.addingTimeInterval(-120)) : now.addingTimeInterval(900)
-        return Timeline(entries:entries,policy:.after(refreshAt))
+        let refreshAt=JournalTimelineMoments.reloadAt(kind,now:ms,last:WidgetRefreshCore.ms(last),awaitingHome:awaitingHome)
+        return Timeline(entries:entries,policy:.after(WidgetRefreshCore.date(refreshAt)))
     }
 }

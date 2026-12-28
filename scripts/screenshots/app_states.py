@@ -15,6 +15,9 @@ CHECKS = {
         "ui/home/home_focus.dart": ("'home-focus-tasks'", "'home-focus-schedule'"),
         "ui/home/home_page.dart": ("'home-focus-tasks-content'", "'home-focus-schedule-content'"),
     },
+    "homehero": {"ui/home/hero_emblem.dart": ("enum HomeHeroEmblemKind", "class HomeHeroEmblem"),
+                 "ui/home/home_page.dart": ("home-today-status", "Выберите группу"),
+                 "ui/home/rest_hero.dart": ("HomeHeroStatusReading",)},
     "schedule": {"ui/schedule/day_view.dart": ("DayStatus.archiveUnavailable", "Сайт недоступен"),
                  "ui/schedule/schedule_page.dart": ("class ScheduleController", "void jumpTo(")},
     "rest": {"ui/schedule/day_view.dart": ("RestReason.possible", "Возможно, выходной"),
@@ -29,8 +32,41 @@ CHECKS = {
     "quickactions": {"ui/schedule/schedule_action_deck.dart": ("schedule-action-deck", "Быстрые действия")},
     "transparency": {"ui/settings/transparency_page.dart": ("class TransparencyPage", "Выразительная", "Нижнее меню", "Верхние панели")},
     "reminders": {"ui/app/reminder_field.dart": ("class ReminderField ", "class PairReminder ", "Выбрать дату и время",)},
+    "extensions": {"ui/settings/widget_settings.dart": ("class WidgetSettingsPage", "widget-kind-", "widget-personal-gate", "Как добавить и настроить", "Что важно", "Цвет и фон"),
+                   "logic/widget_catalog_v2.dart": ("enum JournalWidgetKind",)},
+    "artwork": {"ui/kit/foundation/journal_artwork.dart": ("variants = 10", "debugVariantOverride"),
+                "ui/home/hero_surface.dart": ("JournalArtwork.variant", "'home.hero'"),
+                "ui/home/day_metrics.dart": ("JournalArtwork.variant", "'home.metrics'", "HomeMetricDetail"),
+                "ui/schedule/day_timeline.dart": ("JournalArtwork.variant", "'schedule.active'", "pult-row-"),
+                "ui/kit/components/record_motif.dart": ("'grades.hero'", "'absence.hero'", "RecordMotif"),
+                "ui/grades/grades_page.dart": ("RecordMotifFamily.grades", "grades-summary-hero"),
+                "ui/absences/absence_limit.dart": ("RecordMotifFamily.absence", "reserve-hero"),
+                "ui/kit/inputs/settings_tiles.dart": ("JournalArtwork.variant", "'settings.hero'", "SettingsHeroArtwork"),
+                "ui/kit/components/expressive.dart": ("JournalArtwork.variant", "'empty.state'", "ExpressiveState")},
 }
 NEW = {"empty", "calculator", "diff", "reminders"}
+# Current app-only widget catalog is NOT an OS widget editor. Deliberately
+# use extension labels in raw callback IDs, so the existing capture guard
+# continues rejecting widget/launcher/springboard/lock-screen requests.
+EXTENSION_KINDS = ("now", "schedule", "tasks", "grades", "absences", "week", "actions")
+EXTENSION_SCENES = frozenset({
+    "settings-extensions", "settings-extensions-catalog", "settings-extensions-privacy",
+    "settings-extensions-help", "settings-extensions-help-details",
+    *(f"settings-extension-{kind}" for kind in EXTENSION_KINDS),
+    *(f"settings-extension-{kind}-details" for kind in EXTENSION_KINDS),
+})
+# Each context independently displays all ten selectors in the same theme
+# and fixture. The app snapshot, not an artwork-only render, is sealed.
+ARTWORK_CONTEXTS = (
+    "home-artwork", "home-artwork-folded", "schedule-artwork",
+    "grades-artwork", "subject-artwork", "absences-artwork",
+    "settings-artwork", "appearance-artwork", "absence-settings-artwork",
+    "settings-extensions-artwork", "tasks-artwork-empty", "subject-artwork-empty",
+)
+ARTWORK_SCENES = frozenset(f"{context}-{index:02d}"
+                          for context in ARTWORK_CONTEXTS for index in range(1,11))
+
+
 
 def available(app: Path):
     spec=(app/"pubspec.yaml").read_text()
@@ -43,6 +79,10 @@ def available(app: Path):
             continue
         if group=="homefocus" and int(m[1]) < 90:
             continue  # The two-mode Home was introduced in build 90.
+        if group=="homehero" and int(m[1]) < 103:
+            continue  # The unified Home status hero is introduced in beta.27/build 103.
+        if group in {"extensions", "artwork"} and int(m[1]) < 103:
+            continue  # Do not add new captures to a published historical source.
         if group=="week":
             route=(app/"lib/ui/schedule/schedule_page.dart").read_text()
             if "final week = wide && store.settings.weekView;" in route:
@@ -76,9 +116,16 @@ def _parts():
 
 def extra_scenes(app:Path)->list[str]:
     parts=_parts()
-    ids=[name for group in available(app)
-         for name in re.findall(r"^\s*// requires: ([-a-z0-9 ]+)$",parts[group],re.M)
-         for name in name.split()]
+    groups = available(app)
+    def group_ids(group):
+        return [name for line in re.findall(r"^\s*// requires: ([-a-z0-9 ]+)$",parts[group],re.M)
+                for name in line.split()]
+    for group, expected in (("extensions", EXTENSION_SCENES), ("artwork", ARTWORK_SCENES)):
+        if group in groups:
+            got = group_ids(group)
+            if set(got) != expected or len(got) != len(expected):
+                raise ValueError(f"{group}: required native context/variant inventory changed")
+    ids=[name for group in groups for name in group_ids(group)]
     if not ids or len(ids)!=len(set(ids)):
         raise ValueError("Incomplete or overlapping additional state IDs")
     return sorted(ids)
@@ -96,12 +143,30 @@ def inject(source:str,app:Path)->str:
              "package:journal/ui/kit/inputs/pickers.dart",
              "package:journal/ui/schedule/week_view.dart",
              "package:journal/ui/settings/bells_sheet.dart"]
+    if "homehero" in groups:
+        imports += ["package:journal/ui/home/hero_emblem.dart", "package:journal/ui/home/hero_surface.dart"]
     if "empty" in groups:
         imports+=["package:journal/ui/kit/components/empty_records.dart"]
     if "transparency" in groups:
         imports+=["package:journal/ui/settings/transparency_page.dart"]
     if "reminders" in groups:
         imports+=["package:journal/ui/app/reminder_field.dart"]
+    if "extensions" in groups:
+        imports += ["package:journal/ui/settings/widget_settings.dart",
+                    "package:journal/logic/widget_catalog_v2.dart",
+                    "package:journal/ui/kit/sheets/sheet.dart"]
+    if "artwork" in groups:
+        imports += ["package:journal/ui/kit/foundation/journal_artwork.dart",
+                    "package:journal/ui/home/day_metrics.dart",
+                    "package:journal/ui/kit/components/record_motif.dart",
+                    "package:journal/ui/kit/inputs/settings_tiles.dart"]
+        source = once(source, "    final store = await fixture();", """
+    // Native capture is deterministic; production still samples once per launch.
+    JournalArtwork.debugVariantOverride = 0;
+    addTearDown(() => JournalArtwork.debugVariantOverride = null);
+    final store = await fixture();""")
+        source = once(source, "const Timeout(Duration(minutes: 25))",
+                      "const Timeout(Duration(minutes: 40))")
     if "calculator" in groups:
         imports+=["package:journal/ui/grades/grade_calculator_sheet.dart"]
     imports="".join(f"import '{p}';\n" for p in imports if f"import '{p}';" not in source)

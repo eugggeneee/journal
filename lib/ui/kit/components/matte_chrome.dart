@@ -84,9 +84,7 @@ class MatteChrome extends StatelessWidget {
         MediaQuery.highContrastOf(context) ||
         MediaQuery.accessibleNavigationOf(context) ||
         MediaQuery.viewInsetsOf(context).bottom > 0 ||
-        PlatformTransparency.reduceOf(context) ||
-        (scheme.brightness == Brightness.dark &&
-            scheme.surface == const Color(0xff000000));
+        PlatformTransparency.reduceOf(context);
     final base = tintBase(scheme, color);
     var alpha = opaque ? 1.0 : tintOpacity(mode, scheme.brightness);
     // Enforce legibility even with the most contrasting content behind the bar.

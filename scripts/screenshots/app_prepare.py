@@ -14,6 +14,21 @@ def capture_clock(app):
     return "2026-11-18T11:10:00"
 
 
+def capture_artwork_variant(app):
+    """Use one explicitly recorded motif in native galleries, never release builds."""
+    source = Path(app) / "lib/ui/kit/foundation/journal_artwork.dart"
+    if not source.is_file():
+        return None  # Historical tagged source had fixed artwork already.
+    if "'JOURNAL_ARTWORK_VARIANT'" not in source.read_text():
+        raise ValueError("Artwork source does not expose the reviewed capture-only variant")
+    return 0
+
+
+def capture_artwork_args(app):
+    variant = capture_artwork_variant(app)
+    return [f"--dart-define=JOURNAL_ARTWORK_VARIANT={variant}"] if variant is not None else []
+
+
 def extra_routes(app):
     source = app / "lib/ui/settings/alert_settings.dart"
     if source.is_file() and "class AlertSettingsPage " in source.read_text():

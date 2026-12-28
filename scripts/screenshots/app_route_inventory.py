@@ -56,6 +56,10 @@ def audit(app, catalog=None, *, verify_archive=False):
     for symbol in actual:
         spec=catalog["routes"][symbol]
         if spec["kind"]!='captured': continue
+        since=spec.get("sinceBuild", 0)
+        if type(since) is not int or since < 0:
+            raise ValueError(f"{symbol}: invalid reviewed route introduction build")
+        if app_build < since: continue
         if spec["scene"] in extras: continue
         if symbol=="WeekView" and "final week = wide && store.settings.weekView;" in (
             app/"lib/ui/schedule/schedule_page.dart").read_text():

@@ -22,11 +22,17 @@ case "$phase" in
   ;;
  truth)
   limit 300 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
-   scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_schedule_truth_v2.swift -o "$tmp/content-truth"
+   scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments,JournalTimelineMoments}.swift test/project/widget_schedule_truth_v2.swift -o "$tmp/content-truth"
   TZ=America/Los_Angeles limit 120 "$tmp/content-truth" | tee "$diag/apple-truth.txt"
   limit 240 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
    scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_russian_copy_v2.swift -o "$tmp/russian-copy"
   TZ=America/Los_Angeles limit 90 "$tmp/russian-copy" test/fixtures/widgets/v2/home.json | tee "$diag/russian-copy.txt"
+  # Keep assertions active: this isolated Foundation oracle exercises the
+  # actual shared generation store and recovery, not an instrumented mock.
+  limit 240 xcrun --sdk macosx swiftc -Onone scripts/widgets/{WidgetStore,WidgetRefreshCore,WidgetProjection,WidgetRefreshStore}.swift \
+   scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments,JournalNativeRefresh}.swift \
+   test/project/widget_sync_native_v2.swift -o "$tmp/native-refresh"
+  limit 90 "$tmp/native-refresh" test/fixtures/widgets/v2 | tee "$diag/native-refresh.txt"
   ;;
  boot)
   limit 50 xcrun simctl list devices available -j > "$diag/available.json"
@@ -53,7 +59,7 @@ PY
  showcase|full)
   [[ "$phase" == showcase ]] && out="$PWD/quick/$family" || out="$PWD/evidence/$family"
   mkdir -p "$out";cp "$diag/device.txt" "$out/"
-  if [[ -f "$diag/apple-truth.txt" ]];then cp "$diag/apple-truth.txt" "$diag/russian-copy.txt" "$out/";fi
+  if [[ -f "$diag/apple-truth.txt" ]];then cp "$diag/apple-truth.txt" "$diag/russian-copy.txt" "$diag/native-refresh.txt" "$out/";fi
   if [[ "$phase" == showcase ]];then
     # One native process writes the showcase first, then the complete matrix.
     # Do not terminate/relaunch it: the second simctl launch timed out on CI

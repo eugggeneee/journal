@@ -33,4 +33,6 @@ if __name__ == '__main__':
     batch = groups(files,weights)[args.index]
     print(*batch,sep='\n',flush=True)
     if not args.list:
-        subprocess.run(['flutter','test','--no-pub',*batch],check=True)
+        # Legacy exact-render regression uses the original deterministic art.
+        # The independent CI variant step exercises every motif without a seed.
+        subprocess.run(['flutter','test','--no-pub','--dart-define=JOURNAL_ARTWORK_VARIANT=0',*batch],check=True)

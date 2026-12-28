@@ -86,8 +86,10 @@
       "scope": "Portrait only if the release actually exposes week mode there. Stable v1.1.0 uses wide layout only."
     },
     "WidgetSettingsPage": {
-      "kind": "excluded",
-      "reason": "Widget settings and previews are excluded from all capture profiles."
+      "kind": "captured",
+      "scene": "settings-extensions",
+      "sinceBuild": 103,
+      "scope": "Only Journal’s in-app catalog, help and privacy controls; never launcher, WidgetKit or OS editor."
     },
     "_RangePage": {
       "kind": "captured",

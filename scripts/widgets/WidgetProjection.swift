@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Deliberately separate from the home projection. Encoding these allowlisted
 /// types, rather than copying the input dictionary, keeps new personal fields
@@ -37,6 +38,48 @@ enum JournalWidgetBoundary {
         let schema, epoch: Int
         let scope, studyDate, weekStart: String
         let validUntilMs: Int64
+    }
+
+    // Flutter's shared_preferences_foundation stores these exact keys in
+    // UserDefaults.standard. Use strict booleans; missing/corrupt settings
+    // must not grant disclosure. Scope/epoch alone cannot fence a worker
+    // that happens to read the new epoch between the separate gate writes.
+    struct Disclosure: Decodable {
+        let schema, epoch: Int
+        let scope: String
+        let personalAllowed, roomsAllowed: Bool
+    }
+
+    struct DeviceGate {
+        let epoch: Int
+        let personal, rooms: Bool
+
+        static func current(_ defaults: UserDefaults = .standard) -> DeviceGate? {
+            func epoch() -> Int? {
+                guard let value = defaults.object(forKey:"flutter.widgetEpoch") as? NSNumber,
+                      CFGetTypeID(value) != CFBooleanGetTypeID(),
+                      value.intValue >= 0,
+                      Double(value.intValue) == value.doubleValue else { return nil }
+                return value.intValue
+            }
+            func flag(_ key: String) -> Bool {
+                guard let value = defaults.object(forKey:key) as? NSNumber,
+                      CFGetTypeID(value) == CFBooleanGetTypeID() else { return false }
+                return value.boolValue
+            }
+            guard let before = epoch() else { return nil }
+            let personal = flag("flutter.widgetV2Personal")
+            let rooms = flag("flutter.widgetV2Rooms")
+            guard epoch() == before else { return nil }
+            return DeviceGate(epoch:before,personal:personal,rooms:rooms)
+        }
+
+        func permits(_ home: Disclosure, refreshSharesRooms: Bool) -> Bool {
+            home.schema == 2 && home.scope == "home" && home.epoch == epoch &&
+                (!home.personalAllowed || personal) &&
+                (!home.roomsAllowed || rooms) &&
+                (!refreshSharesRooms || (rooms && home.roomsAllowed))
+        }
     }
 
     /// A typed non-optional boolean for ActivityKit start and reconcile.

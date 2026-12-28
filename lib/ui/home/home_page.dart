@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
@@ -37,9 +38,12 @@ import '../tasks/task_tile.dart';
 import '../tasks/tasks_page.dart';
 import 'day_card.dart';
 import 'day_metrics.dart';
+import 'hero_emblem.dart';
 import 'hero_surface.dart';
+import 'home_actions.dart';
 import 'home_fold.dart';
 import 'home_metric_track.dart';
+import 'recent_grade_card.dart';
 import 'rest_hero.dart';
 import 'schedule_status.dart';
 import 'schedule_facts.dart';
@@ -169,12 +173,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     if (visibleClockActive) setState(() {});
   }
 
-  Widget _header(
-    BuildContext context,
-    Color fg,
-    DateTime now, {
-    bool hasLessonActions = false,
-  }) {
+  Widget _header(BuildContext context, Color fg, DateTime now) {
     final calendarDate = _showZone
         ? '${longDate(now)}\nВремя пар — по Минску'
         : longDate(now);
@@ -182,15 +181,19 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         _latest(StoreScope.of(context))?.schedule?.previousSlots == null
         ? calendarDate
         : '$calendarDate\nРасписание изменилось';
+    final dateStyle = context.tt.titleMedium?.copyWith(
+      color: fg,
+      fontWeight: JournalType.emphasis,
+    );
+    final groupId = StoreScope.of(context).settings.group;
+    final groupLabel = groupId.trim().isEmpty ? '—' : groupId;
+    final groupStyle = context.tt.labelLarge?.copyWith(color: fg);
     final dateText = Semantics(
       header: true,
       child: Text(
         date,
         key: const ValueKey('home-header-date'),
-        style: context.tt.titleMedium?.copyWith(
-          color: fg,
-          fontWeight: JournalType.emphasis,
-        ),
+        style: dateStyle,
       ),
     );
     final group = TextButton(
@@ -213,10 +216,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
             Flexible(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  StoreScope.of(context).settings.group,
-                  style: context.tt.labelLarge?.copyWith(color: fg),
-                ),
+                child: Text(groupLabel, style: groupStyle),
               ),
             ),
           ],
@@ -225,18 +225,6 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     );
     final controls = <Widget>[
       group,
-      if (!hasLessonActions)
-        IconButton(
-          tooltip: 'Добавить отметку',
-          style: IconButton.styleFrom(
-            foregroundColor: fg,
-            minimumSize: const Size.square(JournalLayout.touchTarget),
-            visualDensity: VisualDensity.standard,
-            tapTargetSize: MaterialTapTargetSize.padded,
-          ),
-          icon: const Icon(Icons.add_rounded),
-          onPressed: () => showGradeSheet(context),
-        ),
       const SizedBox(width: 4),
       // SettingsButton already supplies its own tonal surface.
       SettingsButton(color: fg),
@@ -246,9 +234,28 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         // Keep the customary single-row header on normal phones. At large
         // text scales the date must remain at the requested size; don't
         // squeeze it behind the group and settings controls.
-        final minimumDateWidth = MediaQuery.textScalerOf(context).scale(142);
-        final controlWidth = hasLessonActions ? 160.0 : 208.0;
-        if (box.maxWidth < minimumDateWidth + controlWidth) {
+        double textWidth(String value, TextStyle? style) {
+          final painter = TextPainter(
+            text: TextSpan(text: value, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width;
+        }
+
+        final minimumDateWidth = textWidth(longDate(now), dateStyle);
+        // Group content is capped at 84dp; its horizontal button padding
+        // adds 16dp. Reserve that actual width (not an extra plus button),
+        // and the independent settings target and inter-control gap.
+        final groupWidth = math.max(
+          JournalLayout.touchTarget,
+          math.min(84.0, 20 + textWidth(groupLabel, groupStyle)) + 16,
+        );
+        final controlWidth = groupWidth + JournalLayout.touchTarget + 4;
+        if (box.maxWidth <
+            minimumDateWidth + JournalLayout.space2 + controlWidth) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -592,38 +599,103 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       style: IconButton.styleFrom(
         backgroundColor: calm.fg.withValues(alpha: .09),
         foregroundColor: calm.fg,
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.padded,
       ),
       icon: const HomeFoldChevron(),
       onPressed: () => store.setDayCardFolded(!folded),
     );
+    final compact = homeCompactMetrics(context, viewportHeight);
+    void addGrade() => showGradeSheet(context);
+    void addNote() => showRestDayMarkMenu(context, day);
+    void pickGroup() => openGroupPicker(context);
+    void refresh() => _load(force: true);
+
     Widget statusSurface({
       required Widget Function(double open) child,
       Object? revision,
+      bool dayNote = false,
     }) {
-      final inside = showMetrics ? metrics(calm, true) : null;
+      final inside = showMetrics ? metrics(calm, compact) : null;
       final dateHeader = hdr(calm.fg);
       final outside = showMetrics ? metrics(calm, false) : null;
-      return HomeFold(
-        folded: folded,
-        builder: (open) => HomeMetricTrack(
-          open: open,
-          innerGap: 8,
-          bottomInset: 8 + 8 * open,
-          inside: inside,
-          outside: outside,
-          hero: (slot) => HeroSurface(
-            revision: revision,
-            expansion: open,
-            tone: calm,
-            header: dateHeader,
-            footer: slot,
-            child: child(open),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HomeFold(
+            folded: folded,
+            builder: (open) => HomeMetricTrack(
+              open: open,
+              innerGap: compact ? JournalLayout.space2 : JournalLayout.space3,
+              bottomInset: compact ? 8 : 12 + 4 * open,
+              inside: inside,
+              outside: outside,
+              hero: (slot) => HeroSurface(
+                revision: revision,
+                expansion: open,
+                tone: calm,
+                header: dateHeader,
+                footer: slot,
+                lessonLayout: true,
+                tight: compact,
+                child: child(open),
+              ),
+            ),
+          ),
+          if (dayNote)
+            Padding(
+              padding: const JournalInsets.fromLTRB(
+                JournalLayout.inset,
+                JournalLayout.space4,
+                JournalLayout.inset,
+                0,
+              ),
+              child: HomeQuickActions(
+                noteKey: const ValueKey('home-rest-note-action'),
+                actions: [
+                  (Icons.star_outline_rounded, 'Отметка', addGrade),
+                  (Icons.edit_outlined, 'Пометка', addNote),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+
+    Widget heroAction(IconData icon, String title, VoidCallback onPressed) =>
+        HomeHeroReadingAction(
+          tone: calm,
+          icon: icon,
+          label: title,
+          onPressed: onPressed,
+        );
+
+    final st = homeScheduleFacts(_latest(store), day, store.settings.group);
+    if (store.settings.group.trim().isEmpty) {
+      return statusSurface(
+        revision: ('choose-group', day),
+        child: (open) => HomeScheduleStatus(
+          expansion: open,
+          key: const ValueKey('home-today-status'),
+          state: const DayState(DayStatus.noGroup),
+          trailing: foldButton(),
+          details: const ['Укажите свою группу, чтобы загрузить расписание.'],
+          title: 'Выберите группу',
+          foldedDetail: 'Группа не выбрана',
+          ink: calm.fg,
+          secondaryInk: calm.fg,
+          markTone: Tone(calm.fg, calm.bg),
+          hero: true,
+          eyebrow: 'Расписание на сегодня',
+          emblemKind: HomeHeroEmblemKind.chooseGroup,
+          action: heroAction(
+            Icons.groups_outlined,
+            'Выбрать группу',
+            pickGroup,
           ),
         ),
       );
     }
-
-    final st = homeScheduleFacts(_latest(store), day, store.settings.group);
     if (st == null) {
       final animate = _animateScheduleProgress(context);
       return statusSurface(
@@ -635,6 +707,8 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
           trailing: foldButton(),
           details: const ['Получаем расписание на сегодня.'],
           title: 'Загружаем расписание',
+          foldedDetail: 'Получаем данные на сегодня',
+          statusLabel: 'Проверяем данные',
           ink: calm.fg,
           secondaryInk: calm.fg,
           markTone: Tone(calm.fg, calm.bg),
@@ -660,8 +734,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         slots: st.schedule!.slots,
         profile: store.bellProfileFor(day),
         store: store,
-        header: (fg, active) =>
-            _header(context, fg, now, hasLessonActions: active),
+        header: (fg, _) => _header(context, fg, now),
       );
       if (!st.fromCache || st.note == null) return card;
       final checked = st.schedule!.fetchedAt.toLocal();
@@ -693,75 +766,61 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         note: st.note,
         showNote: st.showNote,
         header: hdr,
+        viewportHeight: viewportHeight,
         metrics: showMetrics ? metrics : null,
       );
     }
-    final (title, message, retry) = switch (st.status) {
+    final (title, message, foldedDetail, action) = switch (st.status) {
       DayStatus.noGroup => (
         'Расписание не найдено',
         'Группа ${store.settings.group} не найдена в расписании на сегодня.',
-        false,
+        'Группа ${store.settings.group} не найдена',
+        heroAction(Icons.groups_outlined, 'Сменить группу', pickGroup),
       ),
       DayStatus.notPublished => (
         'Расписание пока отсутствует',
-        st.note ?? 'Колледж ещё не опубликовал пары на сегодня. Потяните вниз, чтобы проверить снова.',
-        false,
+        st.note ?? 'Колледж ещё не опубликовал пары на сегодня.',
+        'Колледж ещё не опубликовал пары',
+        heroAction(Icons.refresh_rounded, 'Обновить', refresh),
       ),
       DayStatus.archiveUnavailable => (
         'Архив недоступен',
         'Старое расписание не сохранено на устройстве, а сайт его больше не публикует.',
-        false,
+        'На устройстве нет копии',
+        null,
       ),
       DayStatus.offline => (
         'Нет интернета',
         st.note ?? 'Проверьте подключение и попробуйте ещё раз.',
-        true,
+        'Проверьте подключение',
+        heroAction(Icons.refresh_rounded, 'Повторить', refresh),
       ),
       _ => (
         'Не удалось загрузить',
         st.note ?? 'Не удалось подтвердить расписание. Попробуйте ещё раз.',
-        true,
+        'Расписание не подтверждено',
+        heroAction(Icons.refresh_rounded, 'Повторить', refresh),
       ),
     };
+    final archive = st.status == DayStatus.archiveUnavailable;
     return statusSurface(
       revision: (day, st.status, st.note, st.reason),
+      dayNote: st.status == DayStatus.noGroup,
       child: (open) => HomeScheduleStatus(
         expansion: open,
         key: const ValueKey('home-today-status'),
         state: st,
         trailing: foldButton(),
         hero: true,
-        eyebrow: 'Расписание на сегодня',
+        eyebrow: archive ? 'Сохранённое расписание' : 'Расписание на сегодня',
         ink: calm.fg,
         secondaryInk: calm.fg,
         markTone: Tone(calm.fg, calm.bg),
         title: title,
         details: [message],
-        action: st.status == DayStatus.noGroup
-            ? FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: calm.fg,
-                  foregroundColor: calm.bg,
-                ),
-                onPressed: () => showRestDayMarkMenu(context, day),
-                icon: const Icon(Icons.bookmark_add_outlined),
-                label: Text(
-                  store.markFor(day, 0) == null
-                      ? 'Добавить пометку'
-                      : 'Изменить пометку',
-                ),
-              )
-            : retry
-            ? FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: calm.fg,
-                  foregroundColor: calm.bg,
-                ),
-                onPressed: () => _load(force: true),
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Повторить'),
-              )
-            : null,
+        foldedDetail: foldedDetail,
+        statusLabel: archive ? 'Нет копии' : null,
+        action: action,
       ),
     );
   }
@@ -882,37 +941,17 @@ class _Recent extends StatelessWidget {
       ),
       children: [
         for (var i = 0; i < shown.length; i++)
-          SegmentCard(
-            index: i,
-            count: shown.length,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SubjectPage(subject: shown[i].subject),
+          JournalGroupSurface(
+            key: ValueKey('home-recent-grade-${shown[i].id}'),
+            child: HomeRecentGradeCard(
+              grade: shown[i],
+              index: i,
+              count: shown.length,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SubjectPage(subject: shown[i].subject),
+                ),
               ),
-            ),
-            child: JournalRow(
-              padding: const JournalInsets.symmetric(
-                horizontal: 12,
-                vertical: 6,
-              ),
-              leading: NumberBadge(
-                '${shown[i].value}',
-                tone: gradeTone(context, shown[i].value),
-                size: 42,
-                round: false,
-              ),
-              title: shown[i].subject,
-              subtitle: shown[i].kind.isEmpty
-                  ? longDate(shown[i].date)
-                  : shown[i].kind,
-              trailing: shown[i].kind.isEmpty
-                  ? null
-                  : Text(
-                      shortDate(shown[i].date),
-                      style: context.tt.labelMedium?.copyWith(
-                        color: context.cs.onSurfaceVariant,
-                      ),
-                    ),
             ),
           ),
       ],

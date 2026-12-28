@@ -388,10 +388,10 @@ List<_Guide> _kindOptions(JournalWidgetKind kind, TargetPlatform platform) {
   return [
     (
       icon: Icons.palette_outlined,
-      title: 'Цвет и иллюстрации',
+      title: 'Цвет и фон',
       detail: android
-          ? 'Семь палитр Journal или Material You. В домашнем виджете можно отключить иллюстрации.'
-          : 'Семь палитр Journal. Тонированное и прозрачное оформление зависят от режима iOS. Иллюстрации можно отключить.',
+          ? 'Семь палитр Journal или Material You. Выберите один из 10 узоров или сплошной фон в настройках экземпляра.'
+          : 'Семь палитр Journal. Выберите один из 10 узоров или сплошной фон. Тонированное и прозрачное оформление зависят от режима iOS.',
     ),
     if (kind != JournalWidgetKind.tasks &&
         kind != JournalWidgetKind.grades &&
@@ -406,7 +406,7 @@ List<_Guide> _kindOptions(JournalWidgetKind kind, TargetPlatform platform) {
       (
         icon: Icons.meeting_room_outlined,
         title: 'Кабинеты и время',
-        detail: 'Можно скрыть кабинеты и выбрать время начала или номера пар. Без звонков точное время не появится.',
+        detail: 'Можно скрыть кабинеты и выбрать время начала или номера пар. До четырёх пар, когда хватает места. Без звонков точное время не появится.',
       ),
       if (kind == JournalWidgetKind.now)
         (

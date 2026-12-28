@@ -25,6 +25,34 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
     private static var firstSync = true
     private static var publicationOrder = WidgetPublicationOrder()
 
+    private enum PublicationAbort: Error { case obsoleteEpoch, obsoletePolicy }
+
+    // Only the serial app writer calls this. The immutable generation may
+    // have been prepared while Flutter committed a new privacy/data epoch.
+    // Invalidate only the old epoch (never a newer pointer), then ask WidgetKit
+    // to replace its timeline. The OS owns actual view refresh timing.
+    private static func rejectObsolete(epoch: Int, file: URL, result: @escaping FlutterResult) {
+        if (try? WidgetRefreshStore.discardV2(expectedEpoch: epoch, file: file)) == true {
+            firstSync = true
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+        DispatchQueue.main.async { result(false) }
+    }
+
+    // Policy changes use the same epoch for the subsequent gate writes.
+    // If this invocation committed a now-forbidden pointer, remove only
+    // those exact bytes. An unauthorized input must not delete an earlier,
+    // already safe generation merely because their epoch is equal.
+    private static func rejectPolicy(epoch: Int, file: URL, exactPointer: Data?, result: @escaping FlutterResult) {
+        if let exactPointer,
+           (try? WidgetRefreshStore.discardV2(expectedEpoch: epoch, file: file, exactPointer: exactPointer)) == true {
+            firstSync = true
+            publicationOrder = WidgetPublicationOrder()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        DispatchQueue.main.async { result(false) }
+    }
+
     static func register(_ registry: FlutterPluginRegistry, foreground: Bool = false) {
         guard let registrar = registry.registrar(forPlugin: "JournalWidgets") else { return }
         let channel = FlutterMethodChannel(name: "eugggeneee.journal/widgets", binaryMessenger: registrar.messenger())
@@ -90,15 +118,34 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             // UIApplication here, never from the serial filesystem queue.
             let backgroundWhileActive = !foreground && UIApplication.shared.applicationState == .active
             writes.async {
+                var publishingEpoch: Int? = nil
+                var committedPointer: Data? = nil
                 do {
                     let homeBytes = Data(home.utf8)
                     let header = try JSONDecoder().decode(JournalWidgetBoundary.Header.self, from:homeBytes)
+                    guard header.schema == 2, header.scope == "home" else { throw CocoaError(.fileReadCorruptFile) }
                     let epoch = header.epoch
+                    publishingEpoch = epoch
                     guard epoch == UserDefaults.standard.integer(forKey:"flutter.widgetEpoch") else {
-                        DispatchQueue.main.async { result(false) }
+                        rejectObsolete(epoch: epoch, file: file, result: result)
                         return
                     }
                     let configBytes = Data(config.utf8)
+                    let disclosure = try JSONDecoder().decode(JournalWidgetBoundary.Disclosure.self, from:homeBytes)
+                    guard let checkedConfig = WidgetRefreshCore.decodeConfig(configBytes), checkedConfig.epoch == epoch else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    let refreshSharesRooms = checkedConfig.group != nil && checkedConfig.rooms
+                    func checkPolicy() throws {
+                        guard epoch == UserDefaults.standard.integer(forKey:"flutter.widgetEpoch") else {
+                            throw PublicationAbort.obsoleteEpoch
+                        }
+                        guard let live = JournalWidgetBoundary.DeviceGate.current(),
+                              live.permits(disclosure,refreshSharesRooms:refreshSharesRooms) else {
+                            throw PublicationAbort.obsoletePolicy
+                        }
+                    }
+                    try checkPolicy()
                     var decision = WidgetPublicationOrder.Decision.publish
                     var exactReplay = false
                     let changed = try WidgetRefreshStore.publishV2(home: homeBytes, lock: Data(lock.utf8),
@@ -111,8 +158,12 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                             }
                             return decision == .publish
                         }) { data in
-                        try WidgetStore.save(data, to: file)
+                        try checkPolicy()
+                        let changed = try WidgetStore.save(data, to: file)
+                        committedPointer = data
+                        return changed
                     }
+                    try checkPolicy()
                     if decision != .publish {
                         let accepted = decision == .superseded || exactReplay
                         // A replay of the exact committed data may still be an
@@ -129,6 +180,18 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                         WidgetCenter.shared.reloadAllTimelines()
                     }
                     Task { @MainActor in if #available(iOS 17.0, *) { await JournalActivityController.reconcile(epoch:epoch) };result(true) }
+                } catch PublicationAbort.obsoleteEpoch {
+                    if let epoch = publishingEpoch {
+                        rejectObsolete(epoch: epoch, file: file, result: result)
+                    } else {
+                        DispatchQueue.main.async { result(false) }
+                    }
+                } catch PublicationAbort.obsoletePolicy {
+                    if let epoch = publishingEpoch {
+                        rejectPolicy(epoch:epoch,file:file,exactPointer:committedPointer,result:result)
+                    } else {
+                        DispatchQueue.main.async { result(false) }
+                    }
                 } catch {
                     DispatchQueue.main.async { result(FlutterError(code: "write", message: nil, details: nil)) }
                 }

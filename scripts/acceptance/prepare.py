@@ -34,12 +34,13 @@ def apple(out):
     with (out/'Extension.swift').open('w',encoding='utf-8') as f:
         subprocess.run(['python3',str(ROOT/'scripts/widgets/install.py'),'swift'],cwd=ROOT,stdout=f,check=True)
     shutil.copyfile(HERE/'Probe.swift',out/'Probe.swift')
-    for fname in ('JournalTimerDigits-Regular.ttf','RobotoFlex.ttf'):
-        shutil.copyfile(ROOT/'assets/fonts'/fname,app/fname)
+    fname='JournalTimerDigits-Regular.ttf'
+    shutil.copyfile(ROOT/'assets/fonts'/fname,app/fname)
+    (app/'RobotoFlex.ttf').unlink(missing_ok=True)
     info=dict(CFBundleExecutable='Probe',CFBundleName='Journal Widgets QA',CFBundlePackageType='APPL',
          CFBundleIdentifier='org.journalqa.widgets.v2',CFBundleShortVersionString='1.0',CFBundleVersion='2',
          MinimumOSVersion='17.0',UIDeviceFamily=[1,2],UILaunchScreen={},
-         UIAppFonts=['JournalTimerDigits-Regular.ttf','RobotoFlex.ttf'])
+         UIAppFonts=['JournalTimerDigits-Regular.ttf'])
     (app/'Info.plist').write_bytes(plistlib.dumps(info))
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('platform',choices=('apple','android','predecessor','data'));p.add_argument('--out',type=Path,default=Path('.'));a=p.parse_args()

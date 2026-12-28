@@ -25,10 +25,47 @@ class HomeMetricTrack extends StatefulWidget {
 
 class _HomeMetricTrackState extends State<HomeMetricTrack> {
   final _skin = GlobalKey();
+  Object? _layoutKey;
+  DayMetricReflow? _measured;
+
   @override
   Widget build(BuildContext context) {
     final inside = widget.inside, outside = widget.outside;
     if (inside == null || outside == null) return widget.hero(null);
+    if (MediaQuery.textScalerOf(context).scale(1) <= 1.05) {
+      return _track(context, inside, outside, null);
+    }
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = box.maxWidth - 2 * JournalLayout.inset;
+        if (!DayMetricReflow.needed(context, width)) {
+          return _track(context, inside, outside, null);
+        }
+        // Measurement is independent of the spring's coordinate. It is
+        // repeated only for new content/type/width, never on every frame.
+        final key = (
+          inside,
+          width,
+          MediaQuery.textScalerOf(context),
+          Theme.of(context).textTheme,
+          Directionality.of(context),
+          Localizations.maybeLocaleOf(context),
+        );
+        if (_layoutKey != key) {
+          _layoutKey = key;
+          _measured = inside.measureReflow(context, width);
+        }
+        return _track(context, inside, outside, _measured);
+      },
+    );
+  }
+
+  Widget _track(
+    BuildContext context,
+    DayMetrics inside,
+    DayMetrics outside,
+    DayMetricReflow? reflow,
+  ) {
     final open = widget.open;
     final moving = open > 0 && open < 1;
     final density =
@@ -37,6 +74,7 @@ class _HomeMetricTrackState extends State<HomeMetricTrack> {
       key: _skin,
       child: DayMetricDensity(
         amount: density,
+        reflow: reflow,
         child: IgnorePointer(
           ignoring: moving,
           child: ExcludeFocus(
@@ -60,12 +98,14 @@ class _HomeMetricTrackState extends State<HomeMetricTrack> {
             height:
                 open *
                 (widget.innerGap +
-                    DayMetrics.rowHeight(context, inside.compact ? 1 : 0)),
+                    (reflow?.height ??
+                        DayMetrics.rowHeight(context, inside.compact ? 1 : 0))),
           );
     final outerSpace =
         (1 - open) *
         (JournalLayout.space3 +
-            DayMetrics.rowHeight(context, outside.compact ? 1 : 0));
+            (reflow?.height ??
+                DayMetrics.rowHeight(context, outside.compact ? 1 : 0)));
     return Stack(
       children: [
         Column(

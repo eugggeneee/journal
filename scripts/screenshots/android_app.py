@@ -202,7 +202,7 @@ def prepare_wide(target):
 
 
 def run(app, out):
-    from app_prepare import capture_clock
+    from app_prepare import capture_clock, capture_artwork_args, capture_artwork_variant
     from app_capture import required, SIZES, ANDROID_WIDE
     model = os.environ.get("ANDROID_PROFILE", "android")
     tablet = model == "tablet"
@@ -297,7 +297,11 @@ def run(app, out):
         result = subprocess.run(['flutter', 'test', '--no-pub', '-d', serial, '--reporter', 'expanded',
                 '--dart-define=JOURNAL_VERSION=' + tag[1:], '--dart-define=JOURNAL_CLOCK=' + capture_clock(app),
                 '--dart-define=JOURNAL_APP_SMOKE=' + str(profile == 'smoke').lower(),
-                target], cwd=app, timeout=2700)
+                *capture_artwork_args(app),
+                # Every motif is a real settled native callback. Keep the
+                # historical/wide/smoke bound and allow the larger current
+                # portrait catalogue one bounded hour, not an endless loop.
+                target], cwd=app, timeout=3600 if profile == 'full' and not wide and capture_artwork_variant(app) is not None else 2700)
         result.check_returncode()
     finally:
         server.shutdown()
@@ -318,7 +322,9 @@ def run(app, out):
     apk = app / 'build/app/outputs/flutter-apk/app-debug.apk'
     require(sha(apk.read_bytes()) == package['installedSHA256'], 'wrong APK/installation')
     put_json(out / 'device.json', device)
-    put_json(out / 'proof.json', dict(tag=tag, sourceSHA=source, recipeSHA=recipe,
+    variant = capture_artwork_variant(app)
+    artwork_proof = {"artworkVariant": variant} if variant is not None else {}
+    put_json(out / 'proof.json', dict(tag=tag, sourceSHA=source, recipeSHA=recipe, **artwork_proof,
              profile=profile, method=METHOD, run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'],
              fixtureSHA256=sha((app/target).read_bytes()),
              sourceLockSHA256=sha((Path(os.environ['RUNNER_TEMP'])/'tag.lock').read_bytes()),

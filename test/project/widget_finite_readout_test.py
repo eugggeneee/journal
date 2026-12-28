@@ -42,13 +42,13 @@ class WidgetFiniteReadoutTest(unittest.TestCase):
         self.assertIn("intrinsicReadout(max(18,bounded-4),unitSize:11,stacked:false,centered:true)", readout)
         self.assertNotIn("unitSize:11,stacked:true", readout)
         self.assertEqual(VIEW.count("height:valueH)}}"), 2)
-        self.assertIn("Text(card.unit).font(", VIEW)
+        self.assertIn("Text(card.unit).journalSystemFont(", VIEW)
 
     def test_real_row_text_precedes_generic_fallback(self):
         text = VIEW.split("private func fittedText(", 1)[1].split("private var phaseTitle", 1)[0]
         self.assertLess(
-            text.index("Text(value).font(journalFont(small,style,weight)).dynamicTypeSize(.large)"),
-            text.index("Text(alternative).font("),
+            text.index("Text(value).journalSystemFont(small,style,weight).dynamicTypeSize(.large)"),
+            text.index("Text(alternative).journalSystemFont("),
         )
         self.assertIn("accessibilityLabel(value)", text)
         row = VIEW.split("private func shortDetail(", 1)[1].split("private func fittedDigits(", 1)[0]

@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 KINDS = ('now','schedule','tasks','grades','absences','week','actions')
+MOTIFS=tuple(f'{n:02d}' for n in range(1,11))+('solid',)
 IOS = {'small':(158,158),'medium':(338,158),'large':(338,354),'xlPortrait':(338,550),'xlPad':(715,338),'standby':(338,338),
        'circle':(76,76),'rect':(172,76),'inline':(260,30)}
 ANDROID = {'2x1':(180,96),'2x2':(180,180),'4x1':(360,96),'4x2':(360,180),
@@ -26,7 +27,7 @@ APPLE_TIMER_BOUNDARIES=(
     ('3',542,'3','showcase'),('9',536,'9','showcase'),
     ('10',535,'10','showcase'),('35',510,'35','showcase'),
     ('59',441,'59','showcase'),('60',440,'60','showcase'),
-    ('1h01',439,'1:01','showcase'),('2h00',380,'2:00','showcase'),
+    ('1h01',439,'1:01','showcase'),('1h40',400,'1:40','showcase'),('2h00',380,'2:00','showcase'),
     ('10h00',120,'10:00','lateClass'))
 def load_variants():
     p=ROOT/'test/fixtures/widgets/v2'
@@ -120,6 +121,14 @@ def load_variants():
                     node['entries']=[{'subject':base['home']['days'][PRIVATE_DAY]['slots'][0]['entries'][0]['subject'] if j==0 else f'Учебный предмет {j+1}', 'room':f'Б-{401+j}'}]
                 d['slots'].append(node)
         sets[f'n{cnt}']=f
+    # Four-row geometry uses a real seven-lesson counterfactual with concise
+    # subject labels; the original >80-character stress fixtures remain in
+    # every old test. No duplicate or placeholder lesson is introduced.
+    seven=copy.deepcopy(sets['n7'])
+    for slot,title in zip(seven['home']['days'][PRIVATE_DAY]['slots'],
+                          ('Информатика','Математика','История','Экономика','Правоведение','Английский','Практика')):
+        slot['entries'][0]['subject']=title
+    sets['showcaseSeven']=seven
     # Same lock document; change only home-private details. The OS-rendered outputs for
     # locked, concealed and StandBy surfaces must remain byte-identical.
     twin=copy.deepcopy(base)
@@ -152,7 +161,7 @@ def manifest(device):
             if fam=='xlPad' and device!='iPad':continue
             if fam=='standby' and device!='iPhone':continue
             for theme in ('light','dark'):
-                allcases.append(row(f'{k}-{fam}-{theme}',k,fam,'showcase',theme=theme))
+                allcases.append(row(f'{k}-{fam}-{theme}',k,fam,'showcase',theme=theme,opts={'color':theme}))
             if fam in ('circle','rect','inline','standby','keyguard'):
                 allcases.append(row(f'{k}-{fam}-privacyTwin',k,fam,'privateTwin'))
         normal='medium' if ios else '4x2'
@@ -171,6 +180,65 @@ def manifest(device):
                 if family=='2x1':continue
                 for scale in ('large','maximum'):
                     allcases.append(row(f'{k}-{family}-text-{scale}',k,family,scale=scale))
+    # All eleven choices are real native Home-widget renders of one
+    # identical data story/size. Legacy/default/strict fallbacks are separate
+    # counterfactuals whose pixel identity is required by the verifier.
+    motif_family='medium' if ios else '4x2'
+    for motif in MOTIFS:
+        allcases.append(row(f'now-motif-{motif}','now',motif_family,'showcase',
+                            opts={'motif':motif})|dict(expectedMotif=motif))
+    for motif in MOTIFS:
+        allcases.append(row(f'now-motif-light-{motif}','now',motif_family,'showcase',
+                            theme='light',opts={'color':'light','motif':motif})|dict(expectedMotif=motif))
+    # Every other native widget type exposes a configurable vector too.
+    # Prove two alternatives plus the already captured default in BOTH themes.
+    for kind in KINDS[1:]:
+        for theme in ('light','dark'):
+            for motif in ('02','solid'):
+                allcases.append(row(f'{kind}-motif-{theme}-{motif}',kind,motif_family,'showcase',
+                            theme=theme,opts={'color':theme,'motif':motif})|dict(expectedMotif=motif))
+    for label,options,expected in (
+        ('legacy-solid',{'illustration':False},'solid'),
+        ('explicit-override',{'motif':'02','illustration':False},'02'),
+        ('invalid-default',{'motif':'unknown'},'01'),
+        ('hidden',{'motif':'10','hidePersonal':True},'solid'),
+        ('hidden-solid',{'motif':'solid','hidePersonal':True},'solid'),
+    ):
+        allcases.append(row(f'now-motif-{label}','now',motif_family,'showcase',
+                            opts=options)|dict(expectedMotif=expected))
+    if ios:
+        for label,motif in (('accented','10'),('accented-solid','solid')):
+            allcases.append(row(f'now-motif-{label}','now',motif_family,'showcase',
+                                opts={'motif':motif},mode='accented')|
+                            dict(expectedMotif='solid',showsBackground=False,requiresTintBadge=True))
+        schedule_families=('large','xlPortrait')+(('xlPad',) if device=='iPad' else ())
+        now_families=('large','xlPortrait')+(('xlPad',) if device=='iPad' else ())
+    else:
+        schedule_families=('2x2','4x2','4x4','4x6','tablet')
+        now_families=('4x4','4x6','tablet')
+    for family in schedule_families:
+        allcases.append(row(f'schedule-four-{family}','schedule',family,'showcaseSeven',minute=480)|
+                        dict(expectedLessonRows=4))
+    for family in now_families:
+        allcases.append(row(f'now-capped-{family}','now',family,'showcaseSeven',minute=480)|
+                        dict(expectedMinLessonRows=1,expectedMaxLessonRows=4))
+    # Small widget families never trade their reading for a day progress rail.
+    small=('small',) if ios else ('2x1','4x1','2x2','keyguard')
+    for family in small:
+        for kind in ('now','schedule'):
+            allcases.append(row(f'{kind}-small-no-rail-{family}',kind,family,'showcaseSeven',minute=480)|
+                            dict(expectedRail=False))
+    if not ios:
+        # Capture the same real hour strings already covered by the native
+        # 54-check resize oracle. Every declared family (including protected
+        # keyguard) has an explicit brand-digit image at normal and 200%.
+        for family in ANDROID:
+            for tag,minute,number,theme in (('1h40',620,'1:40','light'),('10h00',120,'10:00','dark')):
+                for scale in ('normal','maximum'):
+                    suffix='' if scale=='normal' else '-maximum'
+                    allcases.append(row(f'now-{family}-timer-{tag}{suffix}','now',family,'lateClass',
+                                        minute,theme,scale,opts={'color':theme})|
+                                    dict(expectedReading=number,expectedUnit='ч:мин'))
     for cnt in range(8):
         for active in range(cnt+1):
             t=BELLS[active-1][0]+9 if active else 480
@@ -259,10 +327,22 @@ def manifest(device):
                 check=row(f'now-{family}-timer-{tag}','now',family,case,minute)
                 check['expectedReading']=number
                 allcases.append(check)
-                if tag in ('60','1h01','10h00'):
+                if tag in ('60','1h01','1h40','10h00'):
                     large=row(f'now-{family}-timer-{tag}-maximum','now',family,case,minute,scale='maximum')
                     large['expectedReading']=number
                     allcases.append(large)
+        # Use the same exact hour string as the Home countdown on every
+        # remaining supported family, including system-owned inline text.
+        # Compact accessories additionally exercise two-digit hours.
+        for family in IOS:
+            if family not in supported or family in ('small','medium'):continue
+            for tag,minute,number,case in APPLE_TIMER_BOUNDARIES:
+                if tag not in ('1h40','10h00'):continue
+                for scale in ('normal','maximum'):
+                    suffix='' if scale=='normal' else '-maximum'
+                    check=row(f'now-{family}-timer-{tag}{suffix}','now',family,case,minute,scale=scale)
+                    check['expectedReading']=number
+                    allcases.append(check)
         # Freshness threshold of the real fixture, whose verifiedAt is 10:30
         # Minsk (minute 630). Both sides render the same actual date.
         for k in ('now','schedule'):
@@ -317,7 +397,7 @@ def manifest(device):
         # semantics (which can pass while a clipped label omits a real fact).
         for c in allcases:
             if c['case']=='original' and c['family'] in ('2x1','keyguard') and c['textScale'] in ('large','maximum'):
-                if c['kind']=='now':c['rowsContain']=['35 мин','Из кэша']
+                if c['kind']=='now':c['rowsContain']=['35','мин','Из кэша']
                 elif c['kind']=='week':c['rowsContain']=['3 пары','2/7','Из кэша']
         visible_facts={
             'schedule-tomorrow-on':['24 декабря','Из кэша','Занятий нет'],

@@ -112,21 +112,95 @@ select_light(){
   fresh_tasks_dump
   grep -F 'Цвет · Светлая' "$out/editor-draft.xml"
 }
+# Exercise the real Spinner, not just its underlying preferences or native
+# provider API. Every coordinate comes from observed accessibility-node bounds.
+# The editor and dropdown may each need scrolling on a smaller AVD.
+dump_motif_ui(){
+  local target=$1
+  adb shell rm -f /data/local/tmp/journal-v2-motif.xml
+  if ! adb shell uiautomator dump /data/local/tmp/journal-v2-motif.xml >/dev/null 2>&1;then return 1;fi
+  adb exec-out cat /data/local/tmp/journal-v2-motif.xml > "$target"
+  test -s "$target"
+}
+select_motif(){
+  local tag=$1 label=$2 point move reach=false choose=false
+  local control="$out/editor-motif-$tag-control.xml"
+  local choice="$out/editor-motif-$tag-choice.xml"
+  local selected="$out/editor-motif-$tag-selected.xml"
+  for attempt in $(seq 1 12);do
+    if ! dump_motif_ui "$control";then sleep 1;continue;fi
+    if point=$(python3 scripts/acceptance/configure_check.py motif-control "$control" 2>/dev/null);then
+      read -r px py <<< "$point"
+      adb shell input tap "$px" "$py"
+      reach=true;break
+    fi
+    if move=$(python3 scripts/acceptance/configure_check.py editor-scroll "$control" 2>/dev/null);then
+      read -r x1 y1 x2 y2 <<< "$move"
+      adb shell input swipe "$x1" "$y1" "$x2" "$y2" 450
+    else sleep 1;fi
+  done
+  test "$reach" = true
+  for attempt in $(seq 1 12);do
+    if ! dump_motif_ui "$choice";then sleep 1;continue;fi
+    if point=$(python3 scripts/acceptance/configure_check.py motif-choice "$choice" "$label" 2>/dev/null);then
+      read -r px py <<< "$point"
+      adb shell input tap "$px" "$py"
+      choose=true;break
+    fi
+    if move=$(python3 scripts/acceptance/configure_check.py editor-scroll "$choice" popup 2>/dev/null);then
+      read -r x1 y1 x2 y2 <<< "$move"
+      adb shell input swipe "$x1" "$y1" "$x2" "$y2" 450
+    else sleep 1;fi
+  done
+  test "$choose" = true
+  for attempt in $(seq 1 6);do
+    if dump_motif_ui "$selected" && python3 scripts/acceptance/configure_check.py motif-selected "$selected" "$label";then
+      adb exec-out screencap -p > "$out/editor-motif-$tag.png"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+open_tasks_editor
+select_motif cancel 'Сплошной фон'
+read -r cancel_x cancel_y < <(python3 scripts/acceptance/configure_check.py editor-fixed "$out/editor-motif-cancel-selected.xml" Отмена)
+adb shell input tap "$cancel_x" "$cancel_y"
+pref_snapshot "$out/editor-instances-after-motif-cancel.xml"
+python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-motif-cancel.xml"
 open_tasks_editor
 select_light
+select_motif back '02 · Орбита'
 adb shell input keyevent KEYCODE_BACK
 pref_snapshot "$out/editor-instances-after-back.xml"
 python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-back.xml"
 open_tasks_editor
 select_light
-read -r save_x save_y < <(python3 scripts/acceptance/configure_check.py "$out/editor-draft.xml" tasks save)
+select_motif save '02 · Орбита'
+read -r save_x save_y < <(python3 scripts/acceptance/configure_check.py editor-fixed "$out/editor-motif-save-selected.xml" Сохранить)
+# The provider commits preferences before dispatching RemoteViews. Do not
+# accept that transient value: a failed dispatch restores the old preference
+# and leaves the Configure Activity open. Observe the actual Activity finish
+# first, then read the durable preference from disk.
+timeout 5s adb shell dumpsys activity activities > "$out/editor-save-before-activity.txt"
+python3 scripts/acceptance/configure_check.py editor-activity "$out/editor-save-before-activity.txt" opened
 adb shell input tap "$save_x" "$save_y"
-for attempt in $(seq 1 15);do
-  pref_snapshot "$out/editor-instances-after-save.xml"
-  if python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-save.xml" "$tasks_id";then break;fi
+closed=false
+deadline=$((SECONDS+25))
+while (( SECONDS < deadline ));do
+  if timeout 4s adb shell dumpsys activity activities > "$out/editor-save-after-activity.txt" &&
+     python3 scripts/acceptance/configure_check.py editor-activity "$out/editor-save-after-activity.txt" closed 2>/dev/null;then
+    closed=true;break
+  fi
   sleep 1
 done
-python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-save.xml" "$tasks_id"
+test "$closed" = true
+python3 scripts/acceptance/configure_check.py editor-activity "$out/editor-save-after-activity.txt" closed
+# A crash must not be interpreted as a successful editor finish.
+adb logcat -b events -d -s am_crash > "$out/editor-save-crash-events.txt"
+if grep -F "$pkg" "$out/editor-save-crash-events.txt";then exit 1;fi
+pref_snapshot "$out/editor-instances-after-save.xml"
+python3 scripts/acceptance/configure_check.py instances "$out/editor-instances-before.xml" "$out/editor-instances-after-save.xml" "$tasks_id" 02
 reject_anr
 # The most demanding real editor at 200% in dark mode. The AVD is isolated
 # test infrastructure; restore its settings even if the check fails.
