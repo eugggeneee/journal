@@ -1,6 +1,6 @@
 {
-  "commit": "6a4c12d1fff8129b6c7c0aca9cfbf3671b04d559",
-  "date": "2026-12-28T09:16:24+01:00",
+  "commit": "b9edfe4a01e7b7435bdd7ca42206936aa1a4389d",
+  "date": "2026-12-28T09:25:55+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "93495ceb6eda7f0d4cacbb87d6cf9d3f6825282a",
@@ -517,7 +517,6 @@
     "design/penpot/Journal-Update.png": "d4eb98ee48b52023e855b6bcbb19c02f3ce9b38d",
     "design/penpot/Journal-Widgets.png": "275a84e4ee7c77f30ca78eea65637b7e89b45cd2",
     "design/penpot/Journal-beta.14-atlas.penpot": "e3a8b9f4899a26dc54dc942919ef88929e5a2fcb",
-    "docs/altstore-icon.png": "9d4f3eb1fcd66fdbe8dae46b00b9d5af580aadb7",
     "lib/core/app_icons.dart": "745e5deb2f9f6933e0016c553406a0f7a4f7db38",
     "lib/core/app_version.g.dart": "aaab33dd28a9b74128b67608a4350c23c089ad11",
     "lib/core/dates.dart": "a972a10e46efda04858530da6e3fd822b5303b6a",
@@ -1068,6 +1067,6 @@
     "test/ui/widget_v2_routes_test.dart": "dde7e98036ef6b3d623fc5e6f1986c5e06315616",
     "test/ui/widget_v2_tracking_test.dart": "af7655953091b8bd1d2fc57ccd408488e0742191"
   },
-  "treeSHA256": "80fd2d2f687c448b791602351335479c9962f5f64959c0c17296226c44980379",
-  "graphSHA256": "532f3e94f831a0a0c05f0ea638a85c47171868f467a7cf26c825289a1ffa68b6"
+  "treeSHA256": "2747e50e4946589b69d83b277b0e0ab13f403981f9e0a0dc661c6e7d5969fae5",
+  "graphSHA256": "a182ea3ed169a59505b0670dcfba2df32c403308746f5d8ffe4ef2cfaafcb422"
 }
