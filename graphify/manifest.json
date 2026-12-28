@@ -1,6 +1,6 @@
 {
-  "commit": "6a636f97d2305c1b9799ad89fc172f418b569481",
-  "date": "2026-12-28T20:09:54+01:00",
+  "commit": "fc26cf0a76f3d4edcedebc36b1e0c11ff9124fb2",
+  "date": "2026-12-28T21:05:30+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/skills/journal-delivery/SKILL.md": "93495ceb6eda7f0d4cacbb87d6cf9d3f6825282a",
@@ -98,8 +98,9 @@
     ".github/workflows/release.yml": "815acd9c780baaac63ff9a7e0d5cfcd3e7e5b068",
     ".github/workflows/screenshots.yml": "4812a7dc13e5cb47141a8c1de55b288bdc55c3a4",
     ".github/workflows/upgrade.yml": "adf1cb49571ef746a7ed2f86ef018a364e513014",
+    ".github/workflows/variations-beta27-android-recovery.yml": "01a910d0cf99934cc36e9ad46fb271a3e118e93f",
     ".github/workflows/variations-beta27-capture.yml": "ace09e9705ba71a56400f532975ff0371b16e62b",
-    ".github/workflows/variations-beta27-penpot.yml": "a13a212ce8e21bbe261ee7ce19237a84ccfb09ec",
+    ".github/workflows/variations-beta27-penpot.yml": "4f4801ac93a3311343afed103391c8f17b32f7ac",
     ".github/workflows/widget-probes.yml": "c16fe4cde026aefb15676150e7f7b1cb2f4ebca2",
     ".github/workflows/widgetkit.yml": "69f6c71ae6eab35327da3f203f0ab6993942c9ce",
     ".gitignore": "64fa634d2ea30ef8a0e69256b96d28c0fca72217",
@@ -728,8 +729,9 @@
     "scripts/project/penpot_beta25_widgets.py": "618f832d79a01d7cc8b9fc0a1fa8d31faeba80ff",
     "scripts/project/penpot_beta27.py": "6e0017ec30c65d611d65073366a7b8de0dee1519",
     "scripts/project/penpot_beta27_build.py": "6e32e411042d8e90997e753cfe1f4f1d25a1461c",
+    "scripts/project/penpot_motif_android_recovery.py": "b68294c01e628c2decf5eb98e95031019278e169",
     "scripts/project/penpot_motif_companion.py": "75408f00afa2749b070ae2ab0ff0e39ddc05b3b4",
-    "scripts/project/penpot_motif_supplement.py": "df2e28f281a5e3c421619763d1779a91911784ee",
+    "scripts/project/penpot_motif_supplement.py": "d07fab95a1b894e6daeb033b7264a617d417e378",
     "scripts/project/penpot_motif_widget_pages.py": "f31850af9ae4d6c8773a18004d00a08fb4ceaf02",
     "scripts/project/test_groups.py": "27e60db68e78360d5970d99234b2268d10c2db7b",
     "scripts/project/test_weights.json": "e67728bbc9ac749eef615a9c87ee7cc8f5a6c7f0",
@@ -943,6 +945,7 @@
     "test/project/penpot_beta25_integration_test.py": "7ea2fd2c40923817c64987b76a902d511e502367",
     "test/project/penpot_beta25_widgets_test.py": "702f11f6d478d91545141fa2f967bccd72b7958e",
     "test/project/penpot_beta27_test.py": "d02087ee9f5390ec99c86f36846ec5e0e1db33af",
+    "test/project/penpot_motif_android_recovery_test.py": "eb3d11c3189441582cdf33c0f91ce171342097cd",
     "test/project/penpot_motif_companion_test.py": "7cab6108523de4a7e4ab96d793b46043c023a15b",
     "test/project/penpot_motif_supplement_gate_test.py": "3f9355f90ebf88daaa588ab04652d8b8e82fda40",
     "test/project/penpot_motif_widget_pages_test.py": "c4726025e0241c6e6d4fbbf7e37f8575b8311469",
@@ -1121,6 +1124,6 @@
     "test/ui/widget_v2_routes_test.dart": "dde7e98036ef6b3d623fc5e6f1986c5e06315616",
     "test/ui/widget_v2_tracking_test.dart": "0bade1711b83d2c84cfd60480a3619ebcc433885"
   },
-  "treeSHA256": "6f65eff43016362e6fa2e7163ce86c738d92d6093351690ca26a1ed36d1d0fa4",
-  "graphSHA256": "4ae171ab33344892d6ccd6bd10db37615b68eacad9ca605c1db2bda491984ea5"
+  "treeSHA256": "7b2c70389fba7ad7fa294f51d00da63e71084c6650132471cce1584d2190a46c",
+  "graphSHA256": "c98de4ab3925a259319490b03ed74aacccc4b73f634685756a48db9bb2f7bbf0"
 }
