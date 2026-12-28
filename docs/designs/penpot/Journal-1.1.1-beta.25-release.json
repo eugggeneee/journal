@@ -1,0 +1,115 @@
+{
+  "archiveBytes": 738337543,
+  "archiveSha256": "9e5130f3be8f7c55e1bd367d953f4614e534515f020b59f57eabd5cdfc9d8021",
+  "capturesSha256": "1aaf328ead70a10a90388b175a060e3b4c5666f5a47e666d6f04a850aefac0b4",
+  "gallery": {
+    "galleryCommit": "ab3cb7328dfb8ede12651ef5f844e5a150023744",
+    "path": "app-screens/releases/v1.1.1-beta.25/376cb7b2accab4932d363ab9bce2e23fc3ed8f855302fddc25c160d260975833",
+    "publication": {
+      "assets": [
+        {
+          "digest": "sha256:f3d58c1838e897d1910df23ab285172300d34ef40b3c2a49131a948aa1c7d182",
+          "name": "Journal-v1.1.1-beta.25-android.apk",
+          "size": 68122074
+        },
+        {
+          "digest": "sha256:24007df3fcf514b570016725228021037c9ff0220f4d01c30b9bb3d53590565a",
+          "name": "Journal-v1.1.1-beta.25-ios.ipa",
+          "size": 110095513
+        }
+      ],
+      "publishedAt": "2026-12-28T01:58:22Z",
+      "releaseId": 500234242,
+      "releaseURL": "https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.25",
+      "schema": "journal-published-release-v1",
+      "sourceRevision": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+      "tag": "v1.1.1-beta.25"
+    },
+    "published": {
+      "assets": {
+        "Journal-v1.1.1-beta.25-android.apk": "sha256:f3d58c1838e897d1910df23ab285172300d34ef40b3c2a49131a948aa1c7d182",
+        "Journal-v1.1.1-beta.25-ios.ipa": "sha256:24007df3fcf514b570016725228021037c9ff0220f4d01c30b9bb3d53590565a"
+      },
+      "channel": "beta",
+      "release_id": 500234242,
+      "sha": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+      "tag": "v1.1.1-beta.25"
+    },
+    "release": {
+      "channel": "beta",
+      "digest": "0d7d89306f6d70266ce3e4f00f69a97e6316c6e085f4bab8f5571f052d9f00e4",
+      "key": "376cb7b2accab4932d363ab9bce2e23fc3ed8f855302fddc25c160d260975833",
+      "recipe": "5bbb088631f514601f2851ec28a82b329e8a3200",
+      "runner": "macos-15",
+      "source": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+      "tag": "v1.1.1-beta.25"
+    },
+    "tree": "671af011fa297128065d4b473f0192cc072280e1",
+    "widgetArtifacts": {
+      "iPad": {
+        "digest": "sha256:b3eb8b379a49eb1e0ba99108e3462134eb6298b33df420d95a33e4521f92ab88",
+        "id": 18011454274,
+        "jobId": 161434891836,
+        "name": "widget-v2-ios-render-iPad-52191178118",
+        "run": 52191178118,
+        "size": 16431343
+      },
+      "iPhone": {
+        "digest": "sha256:ed27b0aaec3112d7f514eed651733e7fabc5ed8bf0fa0a86f384b94740addbe9",
+        "id": 18014037054,
+        "jobId": 161434890649,
+        "name": "widget-v2-ios-render-iPhone-52191178118",
+        "run": 52191178118,
+        "size": 14829188
+      },
+      "pixel_6": {
+        "digest": "sha256:a1c01395812e073fd8bcde3d30a33c73ad2b67d0383a232e12a4f27f1e2385e6",
+        "id": 18008263187,
+        "jobId": 161434892312,
+        "name": "widget-v2-android-pixel_6-52191178118",
+        "run": 52191178118,
+        "size": 27213836
+      },
+      "pixel_tablet": {
+        "digest": "sha256:3590e58e19cf0b1a0c5db6a6628745b444601df9e01c3238b6e2f2a2e35f891d",
+        "id": 18012350177,
+        "jobId": 161434891701,
+        "name": "widget-v2-android-pixel_tablet-52191178118",
+        "run": 52191178118,
+        "size": 19851086
+      }
+    },
+    "widgetRun": {
+      "headSha": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+      "id": 52191178118,
+      "runAttempt": 5,
+      "url": "https://github.com/eugggeneee/journal/actions/runs/52191178118"
+    },
+    "widgetSourceRevision": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126"
+  },
+  "originalFrames": 544,
+  "pages": 76,
+  "release": {
+    "assets": [
+      {
+        "digest": "sha256:f3d58c1838e897d1910df23ab285172300d34ef40b3c2a49131a948aa1c7d182",
+        "name": "Journal-v1.1.1-beta.25-android.apk",
+        "size": 68122074
+      },
+      {
+        "digest": "sha256:24007df3fcf514b570016725228021037c9ff0220f4d01c30b9bb3d53590565a",
+        "name": "Journal-v1.1.1-beta.25-ios.ipa",
+        "size": 110095513
+      }
+    ],
+    "publishedAt": "2026-12-28T01:58:22Z",
+    "releaseId": 500234242,
+    "releaseURL": "https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.25",
+    "schema": "journal-published-release-v1",
+    "sourceRevision": "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126",
+    "tag": "v1.1.1-beta.25"
+  },
+  "uniqueOriginalPng": 541,
+  "uniqueWidgetPng": 1078,
+  "widgetFrames": 1981
+}
