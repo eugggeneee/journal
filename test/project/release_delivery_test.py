@@ -480,24 +480,22 @@ class Transport(unittest.TestCase):
         self.assertEqual(C.headers['Content-Length'],'3')
 
     def test_once_only_notifications_gated_on_publisher_output(self):
-        # If a stable release is already verified, its retries cannot dispatch gallery/feed again.
+        # If a stable release is already verified, its retries cannot dispatch the gallery again.
         w=(ROOT/'.github/workflows/release.yml').read_text()
-        self.assertIn("steps.followups.outputs.feed == 'true'",w)
         self.assertIn("steps.followups.outputs.gallery == 'true'",w)
         gallery=w.split('      - name: Собрать галерею стабильного релиза',1)[1].split('      - name:',1)[0]
         self.assertNotIn('continue-on-error: true',gallery)
         import stable_dispatch as f
         get=mock.Mock(side_effect=AssertionError('unexpected network'))
-        self.assertEqual(f.pending(get,91,1,'published'),{'feed','gallery'})
+        self.assertEqual(f.pending(get,91,1,'published'),{'gallery'})
         self.assertEqual(f.pending(get,91,1,'existing'),set())
-        self.assertEqual(f.pending(get,91,1,'recovered'),{'feed','gallery'})
+        self.assertEqual(f.pending(get,91,1,'recovered'),{'gallery'})
         batch={'jobs':[{'name':'Публикация релиза','steps':[
-            {'name':f.STEPS['feed'],'conclusion':'success'},
             {'name':f.STEPS['gallery'],'conclusion':'failure'}]}]}
         reads=mock.Mock(return_value=batch)
         self.assertEqual(f.pending(reads,91,2,'recovered'),{'gallery'})
         self.assertEqual(reads.call_args.args[1],'/actions/runs/91/attempts/1/jobs?per_page=100&page=1')
-        batch['jobs'][0]['steps'][1]['conclusion']='success'
+        batch['jobs'][0]['steps'][0]['conclusion']='success'
         self.assertEqual(f.pending(reads,91,2,'recovered'),set())
 
 
