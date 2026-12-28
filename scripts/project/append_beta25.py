@@ -33,9 +33,9 @@ CURRENT_PAGES = 19
 WIDGET_DEVICES = ("iPhone", "iPad", "pixel_6", "pixel_tablet")
 
 
-def verified_inputs(app, recipe_root, root, tag, source, recipe, key):
-    if tag!=TAG or source!=SOURCE_SHA or not SHA40.fullmatch(source) or not SHA40.fullmatch(recipe) or not SHA64.fullmatch(key):
-        raise ValueError("Invalid beta.25 exact identity")
+def verified_inputs(app, recipe_root, root, tag, source, recipe, key, *, expected_tag=None, expected_source=None):
+    if tag!=(expected_tag or TAG) or source!=(expected_source or SOURCE_SHA) or not SHA40.fullmatch(source) or not SHA40.fullmatch(recipe) or not SHA64.fullmatch(key):
+        raise ValueError(f"Invalid {(expected_tag or TAG).rsplit('-',1)[-1]} exact identity")
     git_head(app,source)
     git_head(recipe_root,recipe)
     recipe_path=(recipe_root/"scripts/screenshots").resolve()
@@ -65,13 +65,14 @@ def verified_inputs(app, recipe_root, root, tag, source, recipe, key):
 
 
 def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
-           identity: dict, *, widget_rows, widget_receipts, expected_sha: str=BASE_SHA):
+           identity: dict, *, widget_rows, widget_receipts, expected_sha: str=BASE_SHA,
+           expected_tag=None, expected_source=None, expected_base_pages=None):
     """Build from previously verified complete native capture bundle; no source mutation."""
     if output.exists() or manifest_output.exists() or output.resolve()==manifest_output.resolve():
         raise ValueError("Destinations must be new distinct files")
     if set(captures)!=set(PROFILES) or set(receipts)!=set(PROFILES):
         raise ValueError("All six native profiles required")
-    if (identity.get("tag")!=TAG or identity.get("source")!=SOURCE_SHA
+    if (identity.get("tag")!=(expected_tag or TAG) or identity.get("source")!=(expected_source or SOURCE_SHA)
             or not SHA40.fullmatch(identity.get("recipe",""))
             or not SHA64.fullmatch(identity.get("releaseKey",""))):
         raise ValueError("Invalid app/widget atlas identity")
@@ -80,10 +81,13 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
     if any(receipt.get("sha")!=identity["source"] for receipt in widget_receipts.values()):
         raise ValueError("Widget source receipt does not match exact release")
     meta,document,prefix,pages,filemeta=safe_base(base,expected_sha)
-    if expected_sha==BASE_SHA and len(pages)!=BASE_PAGES:
+    if (expected_base_pages is not None and len(pages)!=expected_base_pages
+            or expected_base_pages is None and expected_sha==BASE_SHA and len(pages)!=BASE_PAGES):
         raise ValueError("Unexpected historical page count")
     old_title=document["name"]
-    title="Journal · 1.1.1-beta.25 · Интерфейс и системные виджеты"
+    version=identity["tag"].removeprefix("v")
+    beta=version.rsplit("-",1)[-1]
+    title=f"Journal · {version} · Интерфейс и системные виджеты"
     meta["files"][0]["name"]=title
     document["name"]=title
     # Current index/widget/app pages are first. Historic page records shift
@@ -96,8 +100,9 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
               "receipts":receipts,"widgetReceipts":widget_receipts,"pages":[],"images":[]}
     created_at=datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z")
     from penpot_beta25_widgets import build_widget_pages
+    widget_args = {} if identity["tag"] == TAG else {"tag": identity["tag"]}
     (new_pages, all_shapes, widget_images, pending_media,
-     pending_objects) = build_widget_pages(widget_rows, key, created_at)
+     pending_objects) = build_widget_pages(widget_rows, key, created_at, **widget_args)
     if len(new_pages)!=2 or [p["index"] for p in new_pages]!=[1,2]:
         raise ValueError("Widget current page indices must be one and two")
     if len({p["id"] for p in new_pages})!=2 or set(all_shapes)!={p["id"] for p in new_pages}:
@@ -136,7 +141,7 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
             raise ValueError(f"Empty required route group: {profile}")
         for section,names in sections:
             label_name=f"{PLATFORM[profile][0]} · {section}"
-            page_name=f"beta.25  {label_name} · Нативные экраны"
+            page_name=f"{beta}  {label_name} · Нативные экраны"
             pg=uid(key,"page",profile,section)
             pgmeta={"id":pg,"name":page_name,"index":1+len(new_pages)}
             new_pages.append(pgmeta)
@@ -175,7 +180,7 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
                     rel=f"{mode}/{scene}.png"; path,sha=files[rel]
                     if not SHA64.fullmatch(sha) or digest(path)!=sha:
                         raise ValueError(f"Capture changed after verification: {profile}/{rel}")
-                    image_name=f"beta25-{profile}-{mode}-{scene}.png"
+                    image_name=f"{beta.replace('.', '')}-{profile}-{mode}-{scene}.png"
                     bx=x+20+j*(iw+32); by=y+105
                     text_in(scene_frame,mode,THEMES[mode],bx,y+65,iw,36,22,500)
                     media_id=uid(key,"media",profile,rel)
@@ -196,7 +201,7 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
             page_content.append((page_name, pg, len(names)*2, pgmeta["index"]))
     # The current index is the first page, then two widget pages then app.
     pg=uid(key,"page","index")
-    idx={"id":pg,"name":"beta.25  00 · Индекс актуальных экранов","index":0}
+    idx={"id":pg,"name":f"{beta}  00 · Индекс актуальных экранов","index":0}
     root=frame(ROOT,pg,ROOT,ROOT,"Root Frame",0,0,.01,.01,color="#FFFFFF")
     shapes={ROOT:root}
     panel=uid(key,pg,"panel")
@@ -206,9 +211,9 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
         sid=uid(key,pg,suffix)
         shapes[sid]=label(sid,pg,panel,copy,x,y,w,h,copy,size=size,weight=weight)
         shapes[panel]["shapes"].append(sid)
-    index_label("title","Journal · 1.1.1-beta.25",84,74,1720,66,44,700)
+    index_label("title",f"Journal · {version}",84,74,1720,66,44,700)
     index_label("identity",f'Проверенные нативные экраны · {identity["source"]}',84,140,1720,45,26)
-    index_label("preservation",f'Все {len(pages)} предыдущих страниц сохранены после новых; снимки приложения и виджетов · beta.25',84,188,1720,42,24)
+    index_label("preservation",f'Все {len(pages)} предыдущих страниц сохранены после новых; снимки приложения и виджетов · {beta}',84,188,1720,42,24)
     for i,(name,_,count,position) in enumerate(page_content):
         y=248+i*72
         index_label(str(i),f'{position:02d} · {name} · {count} кадров',84,y,1720,54,24)

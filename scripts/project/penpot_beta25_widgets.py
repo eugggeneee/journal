@@ -187,6 +187,38 @@ def _png_proof(folder: Path, name: str, record: dict):
     return file, dims[0], dims[1], sha
 
 
+# The released verifier records equality-proven boundaries under expected*
+# names, even though each value came from the native renderer's actual* row.
+# Retain a truthful actual alias only for independently verified fields. Do not
+# turn unchecked raw observations into verified design captions or metadata.
+_NATIVE_BOUNDARIES = (
+    ("expectedReading", "actualReading"), ("expectedUnit", "actualUnit"),
+    ("expectedCache", "actualCache"), ("expectedDeviceDate", "actualDeviceDate"),
+    ("expectedMotif", "actualMotif"), ("expectedLessonRows", "actualLessonRows"),
+    ("expectedRail", "actualRail"),
+)
+
+
+def _verified_native_metadata(verified: dict, raw: dict, context: str):
+    actual = {}
+    def retain(field, target):
+        if field not in verified:
+            return
+        value = verified[field]
+        require(target in raw and type(raw[target]) is type(value) and raw[target] == value,
+                f"Native measurement differs from verified receipt: {context}/{target}")
+        require(target not in actual or (type(actual[target]) is type(value) and actual[target] == value),
+                f"Conflicting native measurement receipts: {context}/{target}")
+        actual[target] = value
+    for expected, observed in _NATIVE_BOUNDARIES:
+        retain(expected, observed)
+        # Preserve direct verified aliases too: bounded lesson counts use this
+        # schema; older independently verified receipts may also use it.
+        retain(observed, observed)
+    retain("nativeTypography", "nativeTypography")
+    return actual
+
+
 def _device_rows(folder: Path, source: str, proof: dict, cases: list[dict], regenerated: dict):
     device = folder.name
     apple = device in PLATFORMS["iOS"]
@@ -198,6 +230,8 @@ def _device_rows(folder: Path, source: str, proof: dict, cases: list[dict], rege
     planned = _unique_rows(cases, f"{device} plan")
     captured = _unique_rows(proof.get("captures"), f"{device} captures")
     require(planned.keys() == captured.keys(), f"Incomplete native widget matrix: {device}")
+    raw = _unique_rows(_read_json(_safe_relative(folder, "rows.json")), f"{device} native ledger")
+    require(raw.keys() == captured.keys(), f"Incomplete native widget ledger: {device}")
     supplementary = _unique_rows(proof.get("supplemental"), f"{device} supplemental")
     expected_supplemental = {} if apple else {kind + "-config-activity": kind for kind in KINDS}
     require(supplementary.keys() == expected_supplemental.keys(), f"Incomplete configuration Activities: {device}")
@@ -213,8 +247,9 @@ def _device_rows(folder: Path, source: str, proof: dict, cases: list[dict], rege
                 f"Widget matrix metadata mismatch: {device}/{case_id}")
         name = case_id + ".png"
         file, w, h, sha = _png_proof(folder, name, got)
+        actual = _verified_native_metadata(got, raw[case_id], f"{device}/{case_id}")
         rows.append(dict(profile=device, path=name, file=file, sha256=sha, width=w, height=h,
-                         id=case_id, **checks, theme=case["theme"], minute=case["minute"],
+                         id=case_id, **checks, **actual, theme=case["theme"], minute=case["minute"],
                          locked=case["locked"], supplemental=False, sourceRevision=source))
     for case_id, kind in expected_supplemental.items():
         got = supplementary[case_id]
@@ -232,6 +267,9 @@ def _device_rows(folder: Path, source: str, proof: dict, cases: list[dict], rege
                "captureType": renderer, "sha": source,
                "notTestedHere": proof["notTestedHere"], "dayBarMeasurements": proof["dayBarMeasurements"],
                "boundHostProof": proof["boundHostProof"], "reportedTextFallbacks": proof["reportedTextFallbacks"]}
+    for key in ("nativeMotifProof", "nativeRefreshAssertions", "nativeActivityBoundaryProof"):
+        if key in proof:
+            receipt[key] = proof[key]
     return rows, receipt
 
 
@@ -290,7 +328,32 @@ def _maximum_editor_row(folder: Path, source: str, app: Path, initial: dict):
     return row, receipt
 
 
-def load_widgets(root: Path, source: str, *, app: Path | None = None):
+def _motif_editor_rows(folder: Path, source: str, initial: dict, proof: dict):
+    """Three native selected-draft views, independently verified by release CI."""
+    require(isinstance(proof, dict) and type(proof.get("boundInstance")) is int
+            and proof["boundInstance"] > 0 and proof.get("savedMotif") == "02"
+            and all(proof.get(k) is True for k in ("cancelUnchanged", "backUnchanged", "otherInstancesUnchanged"))
+            and set(proof.get("captures", {})) == {"cancel", "back", "save"},
+            "Incomplete real motif editor interaction proof")
+    rows = []
+    for operation, label in (("cancel", "Сплошной фон"), ("back", "02 · Орбита"), ("save", "02 · Орбита")):
+        got = proof["captures"][operation]
+        name = f"editor-motif-{operation}.png"
+        require(got.get("png") == name and got.get("label") == label,
+                f"Wrong real motif editor selection: {operation}")
+        file, width, height, sha = _png_proof(folder, name, {
+            "pixels": [initial["width"], initial["height"]], "sha256": got["sha256"]})
+        rows.append(dict(profile=folder.name, path=name, file=file, sha256=sha, width=width, height=height,
+                         id=f"tasks-config-motif-{operation}", kind="tasks", family="configure",
+                         fixture="showcase-system-clock-motif-draft", renderer="AVD-Production-Configure-Activity",
+                         settings=None, renderMode=None, textScale=None, theme=None, minute=None,
+                         locked=False, supplemental=True, sourceRevision=source,
+                         operation=operation, selectionLabel=label))
+    require(rows[0]["sha256"] != rows[2]["sha256"], "Motif editor repeated another selected draft")
+    return rows
+
+
+def load_widgets(root: Path, source: str, *, app: Path | None = None, require_motif_editor=False):
     """Return exact native widget rows (incl. local file Path) and JSON receipts.
 
     ``root`` contains the four full successful artifact device directories.
@@ -326,6 +389,12 @@ def load_widgets(root: Path, source: str, *, app: Path | None = None):
             output.append(maximum)
             receipt["supplementalCount"] += 1
             receipt["maximumDarkEditor"] = maximum_receipt
+            motif = (receipt["boundHostProof"] or {}).get("motifEditor")
+            if require_motif_editor or motif is not None:
+                task = next(row for row in output if row["id"] == "tasks-config-activity")
+                editor_rows = _motif_editor_rows(root / device, source, task, motif)
+                output.extend(editor_rows)
+                receipt["supplementalCount"] += len(editor_rows)
         rows.extend(output)
         receipts[device] = receipt
     git_head(app, source)
@@ -387,6 +456,9 @@ def _card_look(row):
 
 def _caption(row):
     if row["supplemental"]:
+        if row.get("operation") is not None:
+            op = {"cancel": "Отмена", "back": "Назад", "save": "Сохранить"}[row["operation"]]
+            return f'{op} · {row["selectionLabel"]} · {row["width"]} × {row["height"]} px'
         if row["id"] == "now-config-maximum-dark":
             return f'Редактор · тёмная · 200% · {row["width"]} × {row["height"]} px'
         return f'Системный редактор · {row["width"]} × {row["height"]} px'
@@ -395,10 +467,15 @@ def _caption(row):
     palette = row["settings"]["color"]
     if "-palette-" in row["id"]:
         return f'Палитра {palette} · {row["width"]} × {row["height"]} px'
+    if "-timer-" in row["id"] and row.get("actualReading") is not None:
+        return f'{theme} · {scale} · {row["actualReading"]} · {row["width"]} × {row["height"]} px'
+    if "-motif-" in row["id"] and row.get("actualMotif") is not None:
+        motif = "Сплошной" if row["actualMotif"] == "solid" else "Узор " + row["actualMotif"]
+        return f'{theme} · {motif} · {row["width"]} × {row["height"]} px'
     return f'{theme} · {scale} · {row["width"]} × {row["height"]} px'
 
 
-def build_widget_pages(rows: list[dict], key: str, created_at: str):
+def build_widget_pages(rows: list[dict], key: str, created_at: str, *, tag="v1.1.1-beta.25"):
     """Return two current pages, shape trees, image rows, media and blob mappings."""
     require(isinstance(key, str) and SHA64.fullmatch(key), "Invalid Penpot release key for widgets")
     require(rows and {(r["profile"], r["kind"]) for r in rows} ==
@@ -416,10 +493,12 @@ def build_widget_pages(rows: list[dict], key: str, created_at: str):
         require(type(row["width"]) is int and row["width"] > 0 and type(row["height"]) is int
                 and row["height"] > 0 and SHA64.fullmatch(row["sha256"]), "Invalid widget image geometry or hash")
         by_group[(profile, row["kind"], row["family"])].append(row)
+    version = tag.removeprefix("v")
+    beta = version.rsplit("-", 1)[-1]
     pages, all_shapes, images, media, objects = [], {}, [], {}, {}
     for index, (os_name, devices) in enumerate(PLATFORMS.items(), 1):
         pg = uid(key, "page", "widgets", os_name)
-        page_name = f"beta.25  {index:02d} · {os_name} · Виджеты"
+        page_name = f"{beta}  {index:02d} · {os_name} · Виджеты"
         pages.append(dict(id=pg, name=page_name, index=index))
         shapes = {ROOT: frame(ROOT, pg, ROOT, ROOT, "Root Frame", 0, 0, .01, .01, color="#FFFFFF")}
         all_shapes[pg] = shapes
@@ -452,7 +531,7 @@ def build_widget_pages(rows: list[dict], key: str, created_at: str):
         renderer = ("SwiftUI ImageRenderer · iPhone и iPad" if os_name == "iOS" else
                     "RemoteViews в Android Emulator · Pixel 6 и Pixel Tablet")
         extra = f" · {config_count} снимков Configure Activity" if config_count else ""
-        add_label(header, "descriptor", f"Journal 1.1.1-beta.25  ·  7 типов  ·  {count - config_count} проверенных рендеров{extra}  ·  {renderer}",
+        add_label(header, "descriptor", f"Journal {version}  ·  7 типов  ·  {count - config_count} проверенных рендеров{extra}  ·  {renderer}",
                   x+40, y+102, PANEL_WIDTH-80, 42, 25, 500, "#E7EDF8")
         add_label(header, "revision", f"Ревизия {revision}  ·  Синтетические данные, не физические устройства и не системный лаунчер.",
                   x+40, y+150, PANEL_WIDTH-80, 36, 21, 400, "#CED9F0")
@@ -506,7 +585,7 @@ def build_widget_pages(rows: list[dict], key: str, created_at: str):
                         mid = uid(key, "media", device, row["path"])
                         oid = uid(key, "blob", sha)
                         sid = uid(key, pg, "image", device, row["path"])
-                        image_name = f'beta25-{device}-{row["id"]}.png'
+                        image_name = f'{beta.replace(".", "")}-{device}-{row["id"]}.png'
                         require(mid not in media and sid not in shapes, "Duplicate widget media or shape ID")
                         shapes[sid] = image_shape(sid, pg, tile, image_name, bx, by, iw, ih, mid, dims)
                         shapes[tile]["shapes"].append(sid)
