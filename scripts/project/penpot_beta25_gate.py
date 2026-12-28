@@ -258,7 +258,8 @@ def widget_inventory(data, widgets, app):
                 f"Unexpected widget artifact: {profile}")
     # Loader replays the release-native oracle against the original inputs and
     # compares its entire re-generated manifest; independently re-read images.
-    loaded, receipts = load_widgets(widgets, source, app=app)
+    options = {} if TAG == "v1.1.1-beta.25" else {"require_motif_editor": True}
+    loaded, receipts = load_widgets(widgets, source, app=app, **options)
     rows = {}
     require(set(receipts) == set(WIDGET_ARTIFACTS), "Incomplete widget receipt devices")
     for row in loaded:
@@ -357,7 +358,7 @@ def verify_archive(target, manifest, app_rows, widget_rows):
         metadata = f"files/{file_id}.json"
         prefix = f"files/{file_id}/"
         name = new_manifest["files"][0]["name"]
-        require("1.1.1-beta.25" in name, "Current atlas title missing")
+        require(TAG.removeprefix("v") in name, "Current atlas title missing")
         new_manifest["files"][0]["name"] = old_manifest["files"][0]["name"]
         require(new_manifest == old_manifest, "Historical manifest structure changed")
         old_meta, new_meta = json.loads(old.read(metadata)), json.loads(new.read(metadata))
@@ -378,7 +379,7 @@ def verify_archive(target, manifest, app_rows, widget_rows):
                 require(hashlib.file_digest(before, "sha256").digest() == hashlib.file_digest(after, "sha256").digest(),
                         f"Historical entry changed: {entry}")
         require(len(pages) == BASE_PAGES + NEW_PAGES and sorted(p["index"] for p in pages.values()) == list(range(BASE_PAGES + NEW_PAGES)),
-                "Expected 57 historical, one index, two current widget and 16 current app pages")
+                "Expected all historical pages, one index, two widget and 16 app pages")
         fresh = {pg["id"]: (path, pg) for path, pg in pages.items() if path not in old_pages}
         require(len(fresh) == NEW_PAGES and sorted(p[1]["index"] for p in fresh.values()) == list(range(NEW_PAGES)),
                 "Current pages not first in atlas")
@@ -390,7 +391,7 @@ def verify_archive(target, manifest, app_rows, widget_rows):
         page_shapes = {}
         for pg, (path, meta) in fresh.items():
             uuid.UUID(pg)
-            require(path == prefix + f"pages/{pg}.json" and "beta.25" in meta["name"]
+            require(path == prefix + f"pages/{pg}.json" and TAG.rsplit("-", 1)[-1] in meta["name"]
                     and all(declared[pg].get(k) == v for k,v in meta.items()), "New page metadata mismatch")
             if meta["index"] >= 3:
                 seen_by_profile[declared[pg].get("profile")] += 1

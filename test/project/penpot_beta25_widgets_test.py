@@ -45,11 +45,13 @@ class WidgetReceiptTests(unittest.TestCase):
         self.proof = dict(sha=SOURCE, device="Synthetic only", captureType="SwiftUI-ImageRenderer",
                           captures=[self.record], supplemental=[], notTestedHere=["physical device"],
                           boundHostProof=None, dayBarMeasurements=1, reportedTextFallbacks={})
+        self.raw_rows = [{"id": self.case["id"]}]
         self.write_manifest()
         self.addCleanup(self.temp.cleanup)
 
     def write_manifest(self):
         (self.folder / "manifest.json").write_text(json.dumps(self.proof))
+        (self.folder / "rows.json").write_text(json.dumps(self.raw_rows))
 
     def receipt(self, proof=None, cases=None, regenerated=None):
         return w._device_rows(self.folder, SOURCE, self.proof if proof is None else proof,
@@ -64,6 +66,55 @@ class WidgetReceiptTests(unittest.TestCase):
         self.assertEqual(rows[0]["sourceRevision"], SOURCE)
         self.assertEqual(proof["manifestSHA256"], w.digest(self.folder / "manifest.json"))
         self.assertEqual(proof["captureCount"], 1)
+
+    def test_verified_boundary_aliases_and_caption_use_native_values(self):
+        fields = {"actualMotif": "02", "actualReading": "1:40", "actualUnit": "ч:мин",
+                  "actualCache": "fresh", "actualDeviceDate": "2026-12-28",
+                  "actualLessonRows": 4, "actualRail": False}
+        self.record.update({expected: fields[actual] for expected, actual in w._NATIVE_BOUNDARIES})
+        # Bounded counts can coexist with independently verified exact counts.
+        self.record["actualLessonRows"] = 4
+        font = {"checked": 6, "countdown": True}
+        self.record["nativeTypography"] = font
+        self.raw_rows[0].update(fields, nativeTypography=font)
+        self.proof["nativeActivityBoundaryProof"] = {"assertions": 57}
+        self.write_manifest()
+        rows, proof = self.receipt()
+        self.assertEqual({key: rows[0][key] for key in fields}, fields)
+        self.assertEqual(rows[0]["nativeTypography"], font)
+        self.assertEqual(proof["nativeActivityBoundaryProof"], {"assertions": 57})
+        self.assertIn("Узор 02", w._caption(rows[0] | {"id": "now-motif-02"}))
+        self.assertIn("1:40", w._caption(rows[0] | {"id": "now-small-timer-1h40"}))
+        self.assertIn("Сплошной", w._caption(rows[0] | {"id": "now-motif-solid", "actualMotif": "solid"}))
+
+    def test_unverified_raw_fields_are_not_labeled(self):
+        self.raw_rows[0].update(actualReading="1:40", actualMotif="02",
+                                actualRail=True, actualLessonRows=4)
+        self.write_manifest()
+        row = self.receipt()[0][0]
+        self.assertFalse(any(key in row for key in self.raw_rows[0] if key != "id"))
+
+    def test_native_boundaries_reject_missing_wrong_type_or_value(self):
+        self.record["expectedLessonRows"] = 1
+        for raw in ({}, {"actualLessonRows": True}, {"actualLessonRows": 2}):
+            with self.subTest(raw=raw):
+                self.raw_rows[0] = {"id": self.case["id"], **raw}
+                self.write_manifest()
+                with self.assertRaisesRegex(ValueError, "Native measurement differs"):
+                    self.receipt()
+        self.record["actualLessonRows"] = 2
+        self.raw_rows[0] = {"id": self.case["id"], "actualLessonRows": 1}
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "Native measurement differs"):
+            self.receipt()
+
+    def test_native_raw_ledger_must_match_complete_unique_matrix(self):
+        for raw in ([], [{"id": "different"}], self.raw_rows * 2):
+            with self.subTest(raw=raw):
+                self.raw_rows = raw
+                self.write_manifest()
+                with self.assertRaisesRegex(ValueError, "Incomplete native widget ledger|Duplicate"):
+                    self.receipt()
 
     def test_wrong_revision_rejected(self):
         self.proof["sha"] = "c" * 40
