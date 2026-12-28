@@ -276,6 +276,14 @@ final class JournalWidgetTruthProbe {
             new JSONObject().put("number",1).put("type","removed")));
         must(route(view(deleted,"schedule",480,new JSONObject()),"changes/"+DATE),
             "removal of last pair still opens the dated change");
+        // A 180dp pane at 420dpi has 409px after the two independently
+        // rounded 12dp pads, not 4 * (95+8) px. Preserve four genuine rows
+        // using 36dp native text boxes and the 2dp dedicated lesson margin.
+        must(JournalWidgetRenderV2.lessonCapacityPixels(409,0,0,8,95,5,true)==4,"4x2 rounded native lesson capacity");
+        must(JournalWidgetRenderV2.lessonCapacityPixels(409,0,0,8,95,8,true)==3,"reject quarto rows which would exceed the physical pane");
+        must(JournalWidgetRenderV2.lessonCapacityPixels(632,90,342,6,72,4,false)==2,"tablet now reserves brand reading, rail and actual footer");
+        must(JournalWidgetRenderV2.lessonCapacityPixels(632,0,288,6,72,4,false)==4,"tablet schedule keeps four complete genuine lessons");
+        must(JournalWidgetRenderV2.lessonCapacityPixels(100,50,45,6,36,2,false)==0,"no clipping when actual header/footer exhaust pane");
         JSONObject fresh=day(1).put("verifiedAtMs",at(450));
         must(JournalWidgetLiveV2.eligibleAt(fresh,at(460)),"fresh ongoing interval");
         must(!JournalWidgetLiveV2.eligibleAt(fresh,at(449)),"future verification or before pair");

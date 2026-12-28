@@ -459,21 +459,28 @@ public final class Probe extends Activity {
   finally{image.recycle();}
  }
  @Override protected void onDestroy(){stopped=true;handler.removeCallbacksAndMessages(null);worker.shutdownNow();if(host!=null)host.stopListening();super.onDestroy();}
- private static boolean clippedText(TextView t,Layout l){
-  if(l==null||l.getLineCount()==0)return true;
+ private static String viewName(View v){
+  try{return v.getResources().getResourceEntryName(v.getId());}catch(RuntimeException ignored){return String.valueOf(v.getId());}
+ }
+ private static String clippedTextBounds(TextView t,Layout l){
+  // Same real geometry gate as before. Report the exact role and local /
+  // ancestor paint bounds on failure, without logging any text/record data.
+  String base="id="+viewName(t)+" textPx="+t.getTextSize()+" view="+t.getWidth()+"x"+t.getHeight();
+  if(l==null||l.getLineCount()==0)return base+" missing layout";
   int available=t.getHeight()-t.getCompoundPaddingTop()-t.getCompoundPaddingBottom();
-  if(l.getHeight()>available+1)return true;
+  if(l.getHeight()>available+1)return base+" layout="+l.getWidth()+"x"+l.getHeight()+" availableHeight="+available;
   int room=available-l.getHeight(),gravity=t.getGravity()&Gravity.VERTICAL_GRAVITY_MASK;
   float dy=t.getCompoundPaddingTop()+((gravity==Gravity.CENTER_VERTICAL)?Math.max(0,room)/2f:gravity==Gravity.BOTTOM?Math.max(0,room):0);
   float x1=Float.POSITIVE_INFINITY,x2=Float.NEGATIVE_INFINITY,y1=dy+l.getLineTop(0),y2=dy+l.getLineBottom(l.getLineCount()-1);
   for(int line=0;line<l.getLineCount();line++){x1=Math.min(x1,t.getCompoundPaddingLeft()+l.getLineLeft(line));x2=Math.max(x2,t.getCompoundPaddingLeft()+l.getLineRight(line));}
-  if(x1< -1||x2>t.getWidth()+1||y1< -1||y2>t.getHeight()+1)return true;
+  if(x1< -1||x2>t.getWidth()+1||y1< -1||y2>t.getHeight()+1)return base+" localBounds=["+x1+","+y1+","+x2+","+y2+"]";
   View child=t;while(child.getParent() instanceof ViewGroup){
    ViewGroup parent=(ViewGroup)child.getParent();float x=child.getLeft()-parent.getScrollX(),y=child.getTop()-parent.getScrollY();
    x1+=x;x2+=x;y1+=y;y2+=y;
-   if(parent.getClipChildren()&&(x1< -1||x2>parent.getWidth()+1||y1< -1||y2>parent.getHeight()+1))return true;
+   if(parent.getClipChildren()&&(x1< -1||x2>parent.getWidth()+1||y1< -1||y2>parent.getHeight()+1))
+    return base+" clippedBy="+viewName(parent)+" ancestor="+parent.getWidth()+"x"+parent.getHeight()+" projectedBounds=["+x1+","+y1+","+x2+","+y2+"]";
    child=parent;
-  }return false;
+  }return null;
  }
  /** Validate real inflated TextView font metrics (not the generated XML string).
   * The display face contains digits/colon only; all other roles are Android
@@ -516,7 +523,13 @@ public final class Probe extends Activity {
   if(v instanceof TextView){TextView t=(TextView)v;String s=t.getText().toString();
    if(!s.isEmpty()){text.put(s);Layout l=t.getLayout();if(l==null||l.getLineCount()==0||t.getWidth()==0||t.getHeight()==0)measured.put("zeroBounds",measured.optInt("zeroBounds")+1);
     if(l!=null) {
-     if(clippedText(t,l))measured.put("clippedPaint",measured.optInt("clippedPaint")+1);
+     String clipping=clippedTextBounds(t,l);
+     if(clipping!=null){
+      measured.put("clippedPaint",measured.optInt("clippedPaint")+1);
+      JSONArray details=measured.optJSONArray("clippedPaintDetails");
+      if(details==null){details=new JSONArray();measured.put("clippedPaintDetails",details);}
+      details.put(clipping);
+     }
      int ell=0;for(int n=0;n<l.getLineCount();n++)ell+=l.getEllipsisCount(n);
      measured.put("ellipsized",measured.optInt("ellipsized")+ell);
      if(l.getLineCount()>0 && l.getLineEnd(l.getLineCount()-1)<s.length())measured.put("incomplete",measured.optInt("incomplete")+1);

@@ -71,6 +71,33 @@ class WidgetArtTest(unittest.TestCase):
         self.assertIn('boolean art=!strict&&!token.equals("solid")',renderer)
         self.assertNotIn('drawText(',renderer)
 
+    def test_four_normal_lesson_rows_reserve_actual_pixel_geometry(self):
+        with patch.object(sys,'path',[str(ROOT/'scripts/widgets'),*sys.path]):
+            from android_v2.layouts import generated
+        with tempfile.TemporaryDirectory() as t:
+            res=Path(t);generated(res,{'now':'Сейчас','schedule':'Расписание'})
+            row=ET.parse(res/'layout/v2_widget_lesson_row.xml').getroot()
+            original=ET.parse(res/'layout/v2_widget_row.xml').getroot()
+            action=ET.parse(res/'layout/v2_widget_action_row.xml').getroot()
+            self.assertEqual(row.get(A+'minHeight'),'36dp')
+            self.assertEqual(row.get(A+'layout_marginBottom'),'2dp')
+            self.assertEqual(original.get(A+'layout_marginBottom'),'3dp')
+            self.assertEqual(action.get(A+'minHeight'),'48dp')
+            self.assertEqual([e.get(A+'id') for e in row.iter('TextView')],
+                             ['@+id/v2_lead','@+id/v2_row_title','@+id/v2_tail'])
+        renderer=(ROOT/'scripts/widgets/android_v2/native/JournalWidgetRenderV2.java').read_text()
+        self.assertIn('lessonCapacityPixels(pane,footer,summary,ui(c,3),ui(c,36),ui(c,2),wide)',renderer)
+        self.assertIn('int pane=ui(c,h)-2*ui(c,pad)',renderer)
+        self.assertIn('displayLine(c,nm,(int)numberSize,m.timed)',renderer)
+        self.assertIn('int footer=lessonFooter(c,m,bodyW,tiles',renderer)
+        self.assertIn('(ui(c,36)-2)/c.getResources().getDisplayMetrics().density',renderer)
+        self.assertIn('Measured leadFit=measured(c,new String[]{leadText}',renderer)
+        self.assertIn('tailFit=measured(c,new String[]{tailText}',renderer)
+        probe=(ROOT/'scripts/acceptance/Probe.java').read_text()
+        self.assertIn('clippedPaintDetails',probe)
+        self.assertIn('x2>parent.getWidth()+1||y1< -1||y2>parent.getHeight()+1',probe)
+        self.assertIn('counts.optInt("clippedPaint")==0',probe)
+
     def test_native_motif_editor_has_one_choice_and_derived_legacy_flag(self):
         editor=(ROOT/'scripts/widgets/android_v2/native/JournalWidgetConfigureV2.java').read_text()
         self.assertIn('motifs=spin(patternLabels)',editor)

@@ -133,7 +133,9 @@ class AppleProbeProgress(unittest.TestCase):
             (scripts/'apple_job.py').write_text(
                 'import json,subprocess,sys\nfrom pathlib import Path\n'
                 'a=sys.argv[1:]\n'
-                'if a[0]=="bounded":sys.exit(subprocess.run(a[2:]).returncode)\n'
+                'if a[0]=="bounded":\n'
+                "    with (Path.cwd()/'deadlines.jsonl').open('a') as f:f.write(json.dumps(a)+chr(10))\n"
+                '    sys.exit(subprocess.run(a[2:]).returncode)\n'
                 "with (Path.cwd()/'watcher.jsonl').open('a') as f:f.write(json.dumps(a)+chr(10))\n"
             )
             diag=root/'diagnostics/iPad';diag.mkdir(parents=True)
@@ -147,8 +149,12 @@ class AppleProbeProgress(unittest.TestCase):
             commands=[json.loads(line) for line in (root/'commands.jsonl').read_text().splitlines()]
             self.assertEqual([x[:2] for x in commands],[['simctl','get_app_container'],['simctl','launch']])
             self.assertEqual(commands[-1][-1],'--journal-proof=combined')
+            limits=[json.loads(line) for line in (root/'deadlines.jsonl').read_text().splitlines()]
+            self.assertEqual(limits,[['bounded','40','xcrun',*commands[0]],
+                                     ['bounded','210','xcrun',*commands[1]]])
             calls=[json.loads(line) for line in (root/'watcher.jsonl').read_text().splitlines()]
             self.assertEqual([x[0] for x in calls],['watch','preview','watch'])
+            self.assertEqual([calls[0][-2:],calls[2][-2:]],[['135','70'],['600','100']])
             self.assertEqual([calls[0][1],calls[2][1]],[str(data/'Documents/showcase'),str(data/'Documents/full')])
             self.assertEqual([calls[0][2],calls[2][2]],[str(root/'quick/iPad'),str(root/'evidence/iPad')])
             # Existing phase files must not be interpreted as a fresh capture.

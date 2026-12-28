@@ -55,7 +55,8 @@ jobs:
         timeout-minutes: 12
         run: bash scripts/acceptance/apple.sh boot "$DEVICE"
       - name: Render and verify seven real medium widgets first
-        timeout-minutes: 5
+        # 40s container + 210s launch + 135s watch, plus termination and verification.
+        timeout-minutes: 8
         run: bash scripts/acceptance/apple.sh showcase "$DEVICE"
       - name: Preserve verified native seven-widget showcase immediately
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4

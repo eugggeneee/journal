@@ -302,6 +302,44 @@ public final class JournalWidgetRenderV2 {
             (m.kicker.isEmpty()?"":". "+m.kicker)+(m.consistency.isEmpty()?"":". "+m.consistency));
     }
     private static boolean lessonList(String kind){return kind.equals("schedule")||kind.equals("now");}
+    /** Reserve separately rounded physical pixels, not nominal dp. A 36dp
+     * row plus margin can round up four times on a 180dp host. */
+    static int lessonCapacityPixels(int pane,int footer,int summary,int top,int row,int gap,boolean wide){
+        if(pane<=0||row<=0||gap<0)return 0;
+        int available=pane-Math.max(0,footer)-(wide?0:Math.max(0,summary)+Math.max(0,top))-2;
+        return Math.max(0,Math.min(4,available/(row+gap)));
+    }
+    private static int actualLines(Context c,String label,float width,int size,boolean bold,int lines){
+        if(label.isEmpty())return 0;
+        int exact=height(c,label,max(1,width),size,bold,lines);
+        if(exact!=Integer.MAX_VALUE)return exact;
+        // A conservative native line box for an expanded/wrapped label.
+        Paint.FontMetricsInt fm=paint(c,bold?BODY_BOLD:BODY,size).getFontMetricsInt();
+        return max(1,fm.descent-fm.ascent)*lines;
+    }
+    private static int fittedLines(Context c,String label,float width,float height,int start,int floor,boolean bold){
+        if(label.isEmpty())return 0;
+        int sp=fittedSize(c,label,width,height,start,floor,bold);
+        return actualLines(c,label,width,sp<0?floor:sp,bold,2);
+    }
+    private static int displayLine(Context c,String number,int size,boolean timer){
+        if(number.isEmpty())return 0;
+        TextPaint p=paint(c,timer?timerFace(c):BODY_BOLD,size);
+        int width=max(1,(int)Math.ceil(p.measureText(number))+ui(c,4));
+        return StaticLayout.Builder.obtain(number,0,number.length(),p,width)
+            .setIncludePad(false).setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE).build().getHeight()+1;
+    }
+    private static int lessonFooter(Context c,JournalWidgetModelV2 m,float bodyWidth,boolean tiles,boolean stats){
+        if(!tiles)return stats?actualLines(c,m.stats,bodyWidth,11,false,2):0;
+        float tileWidth=max(1,(bodyWidth-6)/3-12);
+        String[] labels={"Средний балл","Пропуски","Задания"};
+        int highest=0;
+        for(int i=0;i<3;i++)if(!m.metricValues[i].isEmpty())
+            highest=max(highest,ui(c,10)+actualLines(c,labels[i],tileWidth,10,false,2)+
+                actualLines(c,m.metricValues[i],tileWidth,14,true,1));
+        return ui(c,5)+highest;
+    }
+
     private static boolean lessonRow(JournalWidgetModelV2.Row row){return row.route.startsWith("schedule/");}
     private static String scheduleSpeech(JournalWidgetModelV2 m){
         String speech=m.title+". "+metric(m,m.number)+". "+m.detail+
@@ -608,14 +646,16 @@ public final class JournalWidgetRenderV2 {
         }
         float facts=max(20,sw-displayWidth-20);String unit=m.unit.equals("≈")?"":m.unit;
         text(v,R.id.v2_unit,unit,fg);v.setInt(R.id.v2_unit,"setBackgroundResource",style(c,theme,"row"));
+        int unitSp=10;
         if(!unit.isEmpty()){
-            int unitSp=fittedSize(c,unit,max(10,facts),32,12,10,false);
-            if(unitSp>=0)v.setTextViewTextSize(R.id.v2_unit,TypedValue.COMPLEX_UNIT_SP,unitSp);
+            int fittedUnit=fittedSize(c,unit,max(10,facts),32,12,10,false);
+            if(fittedUnit>=0){unitSp=fittedUnit;v.setTextViewTextSize(R.id.v2_unit,TypedValue.COMPLEX_UNIT_SP,unitSp);}
         }
         float factH=max(45,min(h*.30f,96));boolean fullFact=!m.detail.isEmpty()&&fittedSize(c,m.detail,facts,factH,12,10,false)<0;
         int factId=fullFact?R.id.v2_detail_full:R.id.v2_detail;visible(v,fullFact?R.id.v2_detail:R.id.v2_detail_full,false);float targetW=fullFact?sw-14:facts;
         String fact=m.detail;if(fittedSize(c,fact,targetW,factH,12,10,false)<0&&fact.contains(" · "))fact="До "+fact.substring(fact.lastIndexOf(" · ")+3);
-        text(v,factId,fit(c,v,factId,fact,targetW,factH,12,10,false),bg);v.setContentDescription(factId,m.detail);v.setInt(factId,"setBackgroundResource",style(c,theme,"sel"));
+        String paintedFact=fit(c,v,factId,fact,targetW,factH,12,10,false);
+        text(v,factId,paintedFact,bg);v.setContentDescription(factId,m.detail);v.setInt(factId,"setBackgroundResource",style(c,theme,"sel"));
         boolean showScale=m.scaleValue>=0&&Double.isFinite(m.scaleValue)&&h>=136;visible(v,R.id.v2_value_scale,showScale);if(showScale){v.setImageViewBitmap(R.id.v2_value_scale,measureBar(c,sw,m.scaleValue,bg,fg,factor));v.setContentDescription(R.id.v2_value_scale,m.scaleDescription);}
 
         String kicker=statusLabel(kind,m);if(kicker.contains(" · ауд. ")&&textWidthDp(c,kicker,12)>tw){String[] head=kicker.split(" · ауд. ",2);String rooms=head[1];kicker=rooms.contains(" / ")?head[0]+" · "+JournalWidgetModelV2.counted(rooms.split(" / ").length,"кабинет","кабинета","кабинетов"):head[0];}if(!kind.equals("schedule")&&textWidthDp(c,kicker,12)>tw&&kicker.contains(" · "))kicker=kicker.split(" · ",2)[0];Measured kickerFit=kind.equals("schedule")&&!m.consistency.isEmpty()
@@ -630,6 +670,29 @@ public final class JournalWidgetRenderV2 {
         refreshControl(c,v,id,theme,m.refreshDay,now,refresh,interactive);
         int used=wide?0:(nm.isEmpty()?92:112)+(rail?38:0)+(showScale?9:0)+(fullFact?28:0)+(tiles?45:extra.isEmpty()?0:22);float rowH=(h-24-used);
         int limit=wide?wideLimit:min(lessonList(kind)?4:kind.equals("week")?7:h>=470?8:4,max(0,(int)(rowH/(isAction?51:max(39,40*scale)))));
+        boolean lessonRows=lessonList(kind);
+        if(lessonRows){
+            // Exact native sizes of the *displayed* header, countdown/value,
+            // context and footer. The typeface and number size stay unchanged;
+            // only admit rows that fit the actual remaining physical pixels.
+            int pane=ui(c,h)-2*ui(c,pad);
+            int header=max(max(noBadge?0:ui(c,32),refresh?ui(c,48):0),
+                fittedLines(c,title,tw,titleH,first,10,true)+(kickerFit==null?0:ui(c,kickerFit.dp)));
+            int unitPx=unit.isEmpty()?0:actualLines(c,unit,max(10,facts),unitSp,false,1)+2*ui(c,2);
+            int factPx=paintedFact.isEmpty()?0:fittedLines(c,paintedFact,targetW,factH,12,10,false)+2*ui(c,3)+ui(c,3);
+            int reading=displayLine(c,nm,(int)numberSize,m.timed);
+            int metric=ui(c,5)+ui(c,4)+max(reading,unitPx+(fullFact?0:factPx));
+            int summary=header+metric+(fullFact?factPx:0)+(showScale?ui(c,9):0)+(rail?ui(c,38):0);
+            int footer=lessonFooter(c,m,bodyW,tiles,!panel&&!wide&&h>=310&&!tiles&&!extra.isEmpty());
+            // If a genuinely constrained wide summary cannot contain its
+            // optional DayBar, keep the full date and real reading instead of
+            // clipping their text (normal medium widgets retain it).
+            if(wide&&rail&&summary>pane-footer-2){visible(v,R.id.v2_rail,false);rail=false;summary-=ui(c,38);}
+            limit=lessonCapacityPixels(pane,footer,summary,ui(c,3),ui(c,36),ui(c,2),wide);
+            // Do not admit additional rows in the wide left-only layout; when
+            // the standard 4x2 family fits, the measured limit remains four.
+            if(wide&&!split)limit=0;
+        }
         if(panel&&w<245&&h<=225)limit=0;
         if(kind.equals("actions")&&limit<3&&!small){
             // Preserve all three independent actions even when the primary counter will not fit.
@@ -642,11 +705,32 @@ public final class JournalWidgetRenderV2 {
         v.removeAllViews(R.id.v2_rows);int count=min(limit,rows.size());visible(v,R.id.v2_rows,count>0);
         float rw=wide?bodyW*.5f-8:bodyW;
         for(int i=0;i<count;i++){JournalWidgetModelV2.Row r=rows.get(i);
-            RemoteViews cell=new RemoteViews(c.getPackageName(),isAction?R.layout.v2_widget_action_row:R.layout.v2_widget_row);int ink=r.selected?bg:fg;
+            RemoteViews cell=new RemoteViews(c.getPackageName(),isAction?R.layout.v2_widget_action_row:lessonRows?R.layout.v2_widget_lesson_row:R.layout.v2_widget_row);int ink=r.selected?bg:fg;
             cell.setInt(R.id.v2_row,"setBackgroundResource",style(c,theme,r.selected?"sel":"row"));String leadText=visibleLead(kind,r),tailText=visibleTail(kind,r);text(cell,R.id.v2_lead,leadText,ink);
-            boolean tail=rw>195&&!tailText.isEmpty();float lead=leadText.isEmpty()?0:leadWidth(c,leadText)+5,twTail=textWidthDp(c,tailText,11)+3,avail=rw-15-lead-(tail?twTail:0);float rh=max(40,min(64,46*scale));
+            boolean tail=rw>195&&!tailText.isEmpty();
+            float lead=leadText.isEmpty()?0:leadWidth(c,leadText)+5,twTail=textWidthDp(c,tailText,11)+3;
+            // The compact lesson row must be no taller than its measured
+            // allocation. A very long room list remains in spoken metadata;
+            // it cannot steal the real subject's column or wrap out of bounds.
+            if(lessonRows&&(twTail>rw-15-lead-38||tailText.contains("\n")))tail=false;
+            float avail=rw-15-lead-(tail?twTail:0);
+            float rh=lessonRows?max(1,(ui(c,36)-2)/c.getResources().getDisplayMetrics().density):max(40,min(64,46*scale));
+            if(lessonRows&&!leadText.isEmpty()){
+                // The time/lesson number must itself fit one native line;
+                // account for its measured height, not only the subject.
+                Measured leadFit=measured(c,new String[]{leadText},max(1,lead-2),rh,12,10,false,1);
+                place(cell,R.id.v2_lead,leadFit,ink,leadText);
+                if(leadFit==null)avail+=lead;
+            }
+            Measured tailFit=null;
+            if(lessonRows&&tail){
+                tailFit=measured(c,new String[]{tailText},max(1,twTail),rh,11,10,false,1);
+                if(tailFit==null){tail=false;avail+=twTail;}
+            }
             if(tail&&fittedSize(c,r.text,avail,rh,15,10,false)<0){tail=false;avail+=twTail;}
-            text(cell,R.id.v2_tail,tail?tailText:"",ink);text(cell,R.id.v2_row_title,fit(c,cell,R.id.v2_row_title,r.text,max(38,avail),rh,15,10,false),ink);cell.setContentDescription(R.id.v2_row,r.lead.replace("неуваж.","неуважительный пропуск").replace("уваж.","уважительный пропуск").replace("не указ.","причина не указана")+". "+r.text+(r.tail.isEmpty()?"":". "+r.tail));if(interactive)cell.setOnClickPendingIntent(R.id.v2_row,open(c,id,r.route));v.addView(R.id.v2_rows,cell);
+            if(lessonRows)place(cell,R.id.v2_tail,tail?tailFit:null,ink,tailText);
+            else text(cell,R.id.v2_tail,tail?tailText:"",ink);
+            text(cell,R.id.v2_row_title,fit(c,cell,R.id.v2_row_title,r.text,max(38,avail),rh,15,10,false),ink);cell.setContentDescription(R.id.v2_row,r.lead.replace("неуваж.","неуважительный пропуск").replace("уваж.","уважительный пропуск").replace("не указ.","причина не указана")+". "+r.text+(r.tail.isEmpty()?"":". "+r.tail));if(interactive)cell.setOnClickPendingIntent(R.id.v2_row,open(c,id,r.route));v.addView(R.id.v2_rows,cell);
         }return v;
     }
 }

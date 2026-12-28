@@ -72,7 +72,9 @@ PY
     [[ -n "$container" ]] || { echo "Missing native probe data container";exit 1; }
     [[ ! -e "$container/Documents/showcase" && ! -e "$container/Documents/full" ]] || { echo "Stale native probe phase directory";exit 1; }
     printf '%s\n' "$container/Documents" > "$tmp/documents"
-    limit 90 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined"
+    # A hosted simulator delivered the first process more than 120s after
+    # the launch request. Keep one bounded launch, then require actual proofs.
+    limit 210 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined"
     python3 "$watcher" watch "$container/Documents/showcase" "$out" 135 70
     python3 "$watcher" preview "$out" "$(git rev-parse HEAD)"
   else

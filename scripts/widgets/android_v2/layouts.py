@@ -167,6 +167,12 @@ def generated(res,cards):
     row=node('LinearLayout','v2_row',w='match_parent',h='wrap_content',minHeight='36dp',layout_marginBottom='3dp',gravity='center_vertical',paddingStart='7dp',paddingEnd='7dp',background='@drawable/v2_dark_row')
     row.append(tx('v2_lead',12,maxLines='2',paddingEnd='5dp'));row.append(tx('v2_row_title',15,w='0dp',layout_weight='1',maxLines='2'));row.append(tx('v2_tail',11,maxLines='2',paddingStart='3dp'))
     write(res/'layout/v2_widget_row.xml',row)
+    # Four schedule rows in a 180dp pane need real room for rounded pixel
+    # widths, multiline native text, and margins. Do not squeeze unrelated
+    # record/action widgets into the lesson-specific compact geometry.
+    row.set('{'+A+'}layout_marginBottom','2dp')
+    write(res/'layout/v2_widget_lesson_row.xml',row)
+    row.set('{'+A+'}layout_marginBottom','3dp')
     # All actual quick-action buttons retain a 48dp touch target, including
     # standard non-accessibility font sizes and tall/landscape families.
     row.set('{'+A+'}minHeight','48dp')
