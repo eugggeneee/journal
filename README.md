@@ -44,11 +44,11 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 | Способ | Как установить |
 | --- | --- |
-| [AltStore Classic](https://altstore.io/) | Настройте [AltServer](https://faq.altstore.io/altstore-classic/altserver), откройте IPA в AltStore или добавьте источник Journal. Это не AltStore PAL. |
-| [SideStore](https://sidestore.io/) | Выполните [официальную установку](https://docs.sidestore.io/docs/installation/install.html), затем импортируйте IPA или добавьте тот же источник Journal. Для первоначальной настройки применяется [iloader](https://iloader.app/); дальнейшее обновление выполняется по инструкции SideStore. |
+| [AltStore Classic](https://altstore.io/) | Настройте [AltServer](https://faq.altstore.io/altstore-classic/altserver), откройте IPA в AltStore. Это не AltStore PAL. |
+| [SideStore](https://sidestore.io/) | Выполните [официальную установку](https://docs.sidestore.io/docs/installation/install.html), затем импортируйте IPA. Для первоначальной настройки применяется [iloader](https://iloader.app/); дальнейшее обновление выполняется по инструкции SideStore. |
 | [Xcode](https://developer.apple.com/xcode/) | Для разработчиков: соберите исходники и подпишите основное приложение и расширение виджетов одной командой с [общей App Group](https://developer.apple.com/documentation/xcode/configuring-app-groups). |
 
-**Источник стабильных выпусков для AltStore Classic и SideStore:** `https://eugggeneee.github.io/journal/altstore.json`. Скопируйте URL и добавьте его в разделе источников. Бета-версии устанавливаются вручную из Assets соответствующего релиза.
+Бета-версии устанавливаются вручную из Assets соответствующего релиза.
 
 **Виджеты:** при переподписи не удаляйте расширение `JournalWidgets.appex`. Для приложения и расширения необходима одна действующая App Group, разрешённая системой. Обычный запуск Journal не подтверждает работоспособность виджетов. После установки откройте Journal → Настройки → Виджеты и проверьте состояние синхронизации. Перед сменой способа подписи сохраните резервную копию `.journal`. Бесплатные сертификаты имеют ограничения и требуют регулярного обновления; фактическое фоновое обновление зависит от iOS. Не используйте продавцов сертификатов, модифицированные IPA и неподтверждённые подписи. Совместимость с физическим устройством через каждый сторонний подписчик не гарантируется.
 

@@ -459,7 +459,7 @@ jobs:
           needs.android.result == 'success' && needs.ios.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
-      actions: write         # обновить источник AltStore и запустить галерею
+      actions: write         # запустить галерею стабильной версии
       contents: write        # создать релиз и загрузить файлы
       id-token: write        # подпись-аттестация сборок
       attestations: write
@@ -531,10 +531,6 @@ jobs:
         env:
           PUBLICATION_RESULT: ${{ steps.publication.outputs.result }}
         run: python3 scripts/release/stable_dispatch.py
-
-      - name: Обновить источник AltStore после стабильного релиза
-        if: ${{ !cancelled() && steps.publication.outcome == 'success' && steps.followups.outputs.feed == 'true' && !contains(needs.meta.outputs.tag, '-') }}
-        run: gh workflow run altstore-feed.yml --ref main
 
       - name: Собрать галерею стабильного релиза
         if: ${{ !cancelled() && steps.publication.outcome == 'success' && steps.followups.outputs.gallery == 'true' && !contains(needs.meta.outputs.tag, '-') }}

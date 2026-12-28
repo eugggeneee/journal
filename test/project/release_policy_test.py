@@ -78,27 +78,26 @@ esac
                 self.assertEqual(result.returncode == 0,ok,result.stderr)
                 self.assertEqual(list(runner.iterdir()),[])
 
-    def test_post_publication_dispatches_are_independent_and_stable_only(self):
+    def test_only_stable_gallery_follows_publication(self):
+        workflows = ROOT / '.github' / 'workflows'
+        for path in workflows.glob('*.y*ml'):
+            self.assertNotRegex(path.name.lower(), r'altstore[-_]feed')
+            self.assertNotRegex(path.read_text(encoding='utf-8').lower(),
+                                r'altstore[-_.](?:feed|json)|followups[.]outputs[.]feed')
         publication, post_steps = WORKFLOW.split(
             '      - name: Создать релиз и приложить файлы\n        id: publication\n', 1)
-        self.assertNotIn('gh workflow run altstore-feed.yml', publication)
         self.assertNotIn('gh workflow run screenshots.yml', publication)
         dispatches = [step for step in post_steps.split('\n      - name: ')[1:]
                       if 'gh workflow run ' in step]
-        self.assertEqual(len(dispatches), 2)
-        commands = {'gh workflow run altstore-feed.yml --ref main',
-                    'gh workflow run screenshots.yml --ref main -f channel=stable -f release_tag="$TAG" -f source_sha="$RELEASE_SHA"'}
-        for dispatch in dispatches:
-            with self.subTest(dispatch=dispatch.splitlines()[0]):
-                key = 'feed' if 'altstore-feed.yml' in dispatch else 'gallery'
-                self.assertIn(f"steps.followups.outputs.{key} == 'true'", dispatch)
-                self.assertIn("!contains(needs.meta.outputs.tag, '-')", dispatch)
-                self.assertIn("steps.publication.outcome == 'success'", dispatch)
-                run, = (line.strip().removeprefix('run: ')
-                        for line in dispatch.splitlines() if line.strip().startswith('run: '))
-                self.assertIn(run, commands)
-                commands.remove(run)
-        self.assertFalse(commands)
+        self.assertEqual(len(dispatches), 1)
+        dispatch = dispatches[0]
+        self.assertIn("steps.followups.outputs.gallery == 'true'", dispatch)
+        self.assertIn("!contains(needs.meta.outputs.tag, '-')", dispatch)
+        self.assertIn("steps.publication.outcome == 'success'", dispatch)
+        run, = (line.strip().removeprefix('run: ')
+                for line in dispatch.splitlines() if line.strip().startswith('run: '))
+        self.assertEqual(run, 'gh workflow run screenshots.yml --ref main -f channel=stable '
+                              '-f release_tag="$TAG" -f source_sha="$RELEASE_SHA"')
 
     def test_static_certificate_and_secret_handling(self):
         self.assertIn(CERT,step('Подпись APK'))

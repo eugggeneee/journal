@@ -3,8 +3,7 @@ import os
 from pathlib import Path
 from publish_verified import GitHub, PolicyError
 
-STEPS = {'feed': 'Обновить источник AltStore после стабильного релиза',
-         'gallery': 'Собрать галерею стабильного релиза'}
+STEPS = {'gallery': 'Собрать галерею стабильного релиза'}
 
 
 def pending(fetch, run, attempt, result):
