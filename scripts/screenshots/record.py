@@ -87,6 +87,10 @@ def capture(app, output, profile=None, *, compact=False):
                 self.send_error(400)
                 return
             dest = output / (self.path[1:] + '.png')
+            from app_supplement_identity import shard
+            if shard() is not None and dest.exists():
+                self.send_error(409, 'Repeated isolated native supplement callback')
+                return
             probe = orientation is not None and dest.stem == 'orientation-probe'
             try:
                 if os.environ.get("JOURNAL_APP_DEVICE_RECEIPT"):

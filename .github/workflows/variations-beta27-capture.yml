@@ -1,0 +1,480 @@
+name: Вариативность beta.27 · точные нативные дополнения
+on:
+  workflow_dispatch:
+    inputs:
+      app_ios_runner:
+        description: Сервер портретных нативных снимков (iOS 26.2)
+        type: choice
+        options: [macos-26-intel, macos-15]
+        default: macos-26-intel
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: journal-beta27-variation-supplement
+  cancel-in-progress: false
+env:
+  GIT_LFS_SKIP_SMUDGE: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  TAG: v1.1.1-beta.27
+  SOURCE_SHA: 074e57efe4dab65a1079990cedcba87e7d3ebc8b
+  RECIPE_SHA: ${{ github.sha }}
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Подтвердить точный опубликованный релиз и отдельный рецепт
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == eugggeneee/journal && "$(git rev-parse HEAD)" == "$RECIPE_SHA" ]]
+          python3 - <<'PY'
+          import os,sys
+          sys.path.insert(0,'scripts/screenshots')
+          from app_supplement_identity import TAG,SOURCE,RELEASE_ID,ASSETS
+          from app_release import identify,api
+          found=identify('beta',TAG,SOURCE)
+          assert found['release_id']==RELEASE_ID and found['assets']==ASSETS
+          release=api('releases/tags/'+TAG)
+          assert len(release['assets'])==2 and all(a['state']=='uploaded' for a in release['assets'])
+          assert api('compare/'+SOURCE+'...'+os.environ['RECIPE_SHA'])['status'] in ('ahead','identical')
+          print('Exact published beta.27 and independent supplemental recipe; artifact-only')
+          PY
+  app_ios:
+    name: iOS app motifs shard ${{ matrix.shard }}
+    needs: plan
+    runs-on: ${{ inputs.app_ios_runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    env:
+      JOURNAL_APP_SUPPLEMENT_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/design/
+            !/graphify/
+      - name: Подтвердить точный источник и отдельный ключ шардов
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          key=$(python3 scripts/screenshots/app_supplement_identity.py --recipe "$RECIPE_SHA" --shard "$JOURNAL_APP_SUPPLEMENT_SHARD")
+          [[ "$key" =~ ^[0-9a-f]{64}$ ]]
+          echo "RELEASE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Установить фиксированные зависимости проверки PNG
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: true
+      - name: Подготовить только тестовую нативную сборку исходника релиза
+        run: |
+          set -euo pipefail
+          bash scripts/icons/select_xcode.sh
+          (
+            cd capture-app
+            git show HEAD:pubspec.lock > "$RUNNER_TEMP/release.lock"
+            flutter create --no-pub --platforms=ios --org eugggeneee --project-name journal .
+            python3 scripts/icons/setup_ios.py
+            cp "$RUNNER_TEMP/release.lock" pubspec.lock
+            python3 "$GITHUB_WORKSPACE/scripts/screenshots/app_prepare.py" "$PWD"
+            flutter pub get
+            ruby -ryaml -e 'a,b = ARGV.map{|f| YAML.safe_load(File.binread(f)).fetch("packages")}; bad=a.reject{|k,v| v.slice("source","version","description")==b.fetch(k,{}).slice("source","version","description")}; abort("Release dependencies changed: #{bad.keys}") unless bad.empty?' "$RUNNER_TEMP/release.lock" pubspec.lock
+            git diff --exit-code HEAD -- lib assets scripts/widgets
+          )
+      - name: Снять реальные состояния Journal на iPhone и независимо запечатать шард
+        run: |
+          set -euo pipefail
+          python3 scripts/screenshots/app_ios_run.py --app capture-app --output "$RUNNER_TEMP/sealed" --work "$RUNNER_TEMP/native" --profile portrait
+          git -C capture-app diff --exit-code HEAD -- lib assets scripts/widgets
+          test -s "$RUNNER_TEMP/sealed/ios/portrait/capture.json"
+      - name: Сохранить только полный верифицированный iOS шард
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: app-motif-supplement-ios-shard-${{ matrix.shard }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  app_android:
+    name: Android app motifs shard ${{ matrix.shard }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    env:
+      JOURNAL_APP_SUPPLEMENT_SHARD: ${{ matrix.shard }}
+      PROFILE: full
+      ANDROID_PROFILE: android
+      TZ: Europe/Minsk
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/design/
+            !/graphify/
+      - name: Подтвердить точный источник и отдельный ключ шардов
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          key=$(python3 scripts/screenshots/app_supplement_identity.py --recipe "$RECIPE_SHA" --shard "$JOURNAL_APP_SUPPLEMENT_SHARD")
+          [[ "$key" =~ ^[0-9a-f]{64}$ ]]
+          echo "RELEASE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Установить фиксированные зависимости проверки PNG
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: true
+      - name: Подготовить только тестовое приложение исходника релиза
+        run: |
+          set -euo pipefail
+          cd capture-app
+          git show HEAD:pubspec.lock > "$RUNNER_TEMP/tag.lock"
+          python3 scripts/project/create_native.py --platforms android
+          python3 scripts/icons/setup_android.py
+          python3 ../scripts/screenshots/app_prepare.py "$PWD"
+          python3 ../scripts/screenshots/android_app.py prepare "$PWD"
+          flutter pub get
+          ruby -ryaml -e 'a,b = ARGV.map{|f| YAML.safe_load(File.binread(f)).fetch("packages")}; bad=a.reject{|k,v| v.slice("source","version","description")==b.fetch(k,{}).slice("source","version","description")}; abort("Release dependencies changed: #{bad.keys}") unless bad.empty?' "$RUNNER_TEMP/tag.lock" pubspec.lock
+          git diff --exit-code HEAD -- lib assets scripts/widgets
+      - name: Включить KVM и проверить точный профиль Pixel 10
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/journal-app-avd"
+          mkdir -p "$ANDROID_USER_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          profiles=$("$manager" list device)
+          if ! grep -Fq '"pixel_10"' <<< "$profiles"; then
+            cp scripts/screenshots/android_app_pixel10.xml "$ANDROID_USER_HOME/devices.xml"
+            profiles=$("$manager" list device)
+            grep -F '"pixel_10"' <<< "$profiles"
+          fi
+      - name: Снять реальные состояния Journal на Pixel 10
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '36'
+          system-image-api-level: '36.1'
+          arch: x86_64
+          target: google_apis_playstore
+          profile: pixel_10
+          avd-name: Journal_Pixel10_AppScreens
+          ram-size: 4096M
+          emulator-boot-timeout: 660
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
+          disable-animations: true
+          script: bash scripts/screenshots/android_app_entry.sh
+      - name: Проверить точный состав, содержание и ключ шардов
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/raw-android/fonts"
+          for face in Black Bold Medium; do
+            cp "$FLUTTER_ROOT/bin/cache/artifacts/material_fonts/Roboto-$face.ttf" "$RUNNER_TEMP/raw-android/fonts/roboto-${face,,}.ttf"
+          done
+          python3 scripts/screenshots/app_capture.py seal --profile android --app capture-app --root "$RUNNER_TEMP/raw-android" --out "$RUNNER_TEMP/sealed/android/portrait"
+          git -C capture-app diff --exit-code HEAD -- lib assets scripts/widgets
+      - name: Сохранить только полный верифицированный Android шард
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: app-motif-supplement-android-shard-${{ matrix.shard }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  # Merge this single job into the supplemental recipe workflow. Never into the
+  # release workflow: the beta.27 tag/official native run remain immutable.
+  apple:
+    needs: plan
+    name: Exact released Apple motif supplement (${{ matrix.device }})
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    runs-on: xcode-27
+    timeout-minutes: 85
+    env:
+      DEVICE: ${{ matrix.device }}
+      SOURCE_SHA: 074e57efe4dab65a1079990cedcba87e7d3ebc8b
+      RECIPE_SHA: ${{ github.sha }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: recipe
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE_SHA }}
+          path: release-app
+      - name: Require exact separate unchanged source and capture recipe
+        run: |
+          set -euo pipefail
+          test "$(git -C release-app rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C recipe rev-parse HEAD)" = "$RECIPE_SHA"
+          test -z "$(git -C release-app status --porcelain --untracked-files=no)"
+          test -z "$(git -C recipe status --porcelain --untracked-files=no)"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Select actual Apple SDK 27
+        timeout-minutes: 3
+        working-directory: release-app
+        run: |
+          python3 -m pip install pillow==11.3.0
+          JOURNAL_XCODE_MAJOR=27 bash scripts/icons/select_xcode.sh
+      - name: Compile exact signed release probe and seal expanded test-only JSON
+        # Original prepare bounds total 420s; the independently checked and
+        # re-signed resource binding is itself bounded to 275s. No tracked overlay.
+        timeout-minutes: 13
+        working-directory: release-app
+        run: |
+          set -euo pipefail
+          bash scripts/acceptance/apple.sh prepare "$DEVICE"
+          python3 scripts/acceptance/apple_job.py bounded 275 python3 \
+            "$GITHUB_WORKSPACE/recipe/scripts/acceptance/motif_apple.py" \
+            --app "$PWD" --recipe "$GITHUB_WORKSPACE/recipe" \
+            --device "$DEVICE" --recipe-revision "$RECIPE_SHA" \
+            --temp "$RUNNER_TEMP/journal-apple-$DEVICE"
+          test -s "$RUNNER_TEMP/journal-apple-$DEVICE/motif-bundle-proof.json"
+      - name: Independent released reason, timeline, grammar and data oracles
+        timeout-minutes: 15
+        working-directory: release-app
+        run: bash scripts/acceptance/apple.sh truth "$DEVICE"
+      - name: Boot and install on one bounded simulator
+        timeout-minutes: 12
+        working-directory: release-app
+        run: bash scripts/acceptance/apple.sh boot "$DEVICE"
+      - name: Render and verify seven genuine medium widgets first
+        timeout-minutes: 8
+        working-directory: release-app
+        run: bash scripts/acceptance/apple.sh showcase "$DEVICE"
+      - name: Render full unchanged release controls and every missing motif
+        # Official iPhone/iPad watched 761/777 cases in seconds. Keep the
+        # unchanged 615s released native watchdog (1277/1433 actual rows now).
+        timeout-minutes: 13
+        working-directory: release-app
+        run: |
+          set -euo pipefail
+          bash scripts/acceptance/apple.sh full "$DEVICE"
+          cp "$RUNNER_TEMP/journal-apple-$DEVICE/motif-bundle-proof.json" "evidence/$DEVICE/"
+          cp "quick/$DEVICE/manifest.json" "evidence/$DEVICE/showcase-manifest.json"
+      - name: Verify entire exact released matrix plus all distinct native choices
+        timeout-minutes: 12
+        working-directory: release-app
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/recipe/scripts/acceptance/motif_supplement.py" verify \
+            --app "$PWD" --root "$PWD/evidence" --device "$DEVICE" --recipe "$RECIPE_SHA"
+          test -s "evidence/$DEVICE/manifest.json"
+          test -s "evidence/$DEVICE/supplement-manifest.json"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - name: Preserve complete verified exact supplemental native evidence
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-motif-supplement-ios-${{ matrix.device }}-${{ github.run_id }}
+          path: release-app/evidence/
+          if-no-files-found: error
+      - name: Read simulator state and stop disposable runner device
+        if: failure() || cancelled()
+        timeout-minutes: 3
+        working-directory: release-app
+        run: bash scripts/acceptance/apple.sh diagnose "$DEVICE"
+      - name: Preserve failed render diagnostics and only explicitly partial captures
+        if: failure() || cancelled()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-motif-supplement-ios-partial-${{ matrix.device }}-${{ github.run_id }}
+          path: |
+            release-app/diagnostics/
+            release-app/quick/
+            release-app/evidence/
+            ${{ runner.temp }}/journal-apple-${{ matrix.device }}/motif-bundle-proof.json
+          if-no-files-found: warn
+  android_motifs:
+    needs: plan
+    name: Android motifs (${{ matrix.device }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [pixel_6, pixel_tablet]
+    env:
+      SOURCE_SHA: '074e57efe4dab65a1079990cedcba87e7d3ebc8b'
+      RECIPE_SHA: ${{ github.sha }}
+      JOURNAL_PROBE_DEVICE: ${{ matrix.device }}
+      # The immutable release already contains the real upgrade proof. This
+      # separate artwork supplement uses a fresh, disposable Android host.
+      JOURNAL_UPGRADE: 'false'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE_SHA }}
+          path: release-app
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: recipe
+      - name: Confirm exact independent source and recipe revisions
+        run: |
+          test "$(git -C release-app rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C recipe rev-parse HEAD)" = "$RECIPE_SHA"
+          git -C release-app diff --exit-code HEAD --
+          git -C recipe diff --exit-code HEAD --
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install pillow==11.3.0
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: release-app/.fvmrc
+          channel: stable
+          cache: true
+      - name: Prepare exact released production Android and unchanged native probe
+        working-directory: release-app
+        run: |
+          python3 scripts/project/create_native.py --platforms android
+          flutter pub get --enforce-lockfile
+          python3 scripts/icons/setup_android.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s test/project -p widget_probe_v2_test.py
+          flutter test --no-pub -j 1 scripts/acceptance/day_rail_oracle_test.dart
+          python3 scripts/acceptance/prepare.py android
+          git diff --exit-code HEAD --
+      - name: Extend only the generated debug fixture plan
+        run: |
+          python3 recipe/scripts/acceptance/motif_supplement.py bundle \
+            --app release-app \
+            --out release-app/android/app/src/debug/assets/journal-widget-probe.json
+          # No released native renderer, source, probe or original fixture has
+          # been edited. Only the generated disposable APK's debug asset differs.
+          git -C release-app diff --exit-code HEAD --
+      - name: Build exact released production renderer for native AVD capture
+        working-directory: release-app
+        run: |
+          flutter build apk --debug --no-pub --target-platform android-x64
+          git diff --exit-code HEAD --
+      - name: Seal exact generated native Android probe and APK fixture
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess, zipfile
+          from pathlib import Path
+          app=Path('release-app'); recipe=Path('recipe')
+          def revision(p): return subprocess.check_output(['git','-C',str(p),'rev-parse','HEAD'],text=True).strip()
+          def digest(raw): return hashlib.sha256(raw).hexdigest()
+          source,recipe_sha,device=(os.environ[k] for k in ('SOURCE_SHA','RECIPE_SHA','JOURNAL_PROBE_DEVICE'))
+          assert revision(app)==source and revision(recipe)==recipe_sha and device in ('pixel_6','pixel_tablet')
+          subprocess.run(['git','-C',str(app),'diff','--exit-code','HEAD','--'],check=True)
+          apk=app/'build/app/outputs/flutter-apk/app-debug.apk'
+          bundle=app/'android/app/src/debug/assets/journal-widget-probe.json'
+          original=app/'scripts/acceptance/Probe.java'
+          staged=app/'android/app/src/debug/java/eugggeneee/journal/Probe.java'
+          raw=bundle.read_bytes(); probe=original.read_bytes()
+          assert probe==staged.read_bytes(), 'native Probe source changed during capture preparation'
+          with zipfile.ZipFile(apk) as z:
+              members=[n for n in z.namelist() if n=='assets/journal-widget-probe.json']
+              assert len(members)==1 and z.read(members[0])==raw, 'APK fixture differs from generated exact plan'
+          cases=json.loads(raw)['plans'][device]
+          added=sum(c['id'].startswith('supp-motif-') for c in cases)
+          assert len(cases)==1480 and len(cases)-added==544 and added==936
+          receipt=dict(schema='journal-widget-motif-android-bundle-v1',sourceRevision=source,recipeRevision=recipe_sha,
+                       device=device,bundleSHA256=digest(raw),apkSHA256=digest(apk.read_bytes()),nativeProbeSourceSHA256=digest(probe),
+                       originalCases=544,expandedCases=len(cases),newCases=added,releaseAppTrackedFilesUnchanged=True)
+          Path(os.environ['RUNNER_TEMP'],'motif-bundle-proof.json').write_text(json.dumps(receipt),encoding='utf-8')
+          PY
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Capture the full original and extended native matrix on the actual AVD
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          profile: ${{ matrix.device }}
+          disable-animations: true
+          script: cd release-app && bash scripts/acceptance/android.sh
+      - name: Verify native appearance, meaning, host proof and every motif choice
+        run: |
+          test "$(git -C release-app rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C recipe rev-parse HEAD)" = "$RECIPE_SHA"
+          git -C release-app diff --exit-code HEAD --
+          cp "$RUNNER_TEMP/motif-bundle-proof.json" "release-app/evidence/$JOURNAL_PROBE_DEVICE/motif-bundle-proof.json"
+          python3 recipe/scripts/acceptance/motif_supplement.py verify \
+            --app release-app --root release-app/evidence \
+            --device "$JOURNAL_PROBE_DEVICE" --recipe "$RECIPE_SHA"
+      - name: Preserve verified native motif supplement
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-motif-supplement-android-${{ matrix.device }}-${{ github.run_id }}
+          path: release-app/evidence/
+          if-no-files-found: error
+      - name: Preserve incomplete supplement only for diagnosis
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-motif-supplement-android-partial-${{ matrix.device }}-${{ github.run_id }}
+          path: release-app/evidence/
+          if-no-files-found: warn

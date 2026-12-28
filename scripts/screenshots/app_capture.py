@@ -33,6 +33,11 @@ def digest(path):
 
 
 def scenes(app):
+    from app_supplement_identity import shard
+    n = shard()
+    if n is not None:
+        from app_home_supplement import scenes as supplement_scenes
+        return sorted(supplement_scenes(n))
     ids = json.loads((app / "assets/icons/icons.json").read_text())
     if not ids or not all(isinstance(s,str) and re.fullmatch(r"[A-Za-z0-9-]+",s) for s in ids):
         raise ValueError("Invalid app palette")
@@ -44,6 +49,12 @@ def scenes(app):
 
 
 def required(app, profile, smoke):
+    from app_supplement_identity import shard, scene_set
+    n = shard()
+    if n is not None:
+        if smoke or profile not in ('portrait','android'):
+            raise ValueError('Supplement requires isolated full portrait capture')
+        return set(scene_set(n))
     if smoke and profile not in ("android","portrait"):
         raise ValueError("Smoke only supports portrait phones")
     if smoke:
@@ -56,8 +67,10 @@ def identity(tag, source, recipe, key, profile, smoke):
     if (not any(p.fullmatch(tag) for p in TAGS.values()) or not SHA.fullmatch(source)
             or not SHA.fullmatch(recipe) or not re.fullmatch("[0-9a-f]{64}",key) or profile not in DIRS):
         raise ValueError("Invalid capture identity")
+    from app_supplement_identity import scope
+    extra_scope=scope(tag, source, recipe, key, profile, smoke)
     return dict(schema="journal-app-originals-v1",tag=tag,source=source,recipe=recipe,releaseKey=key,
-                profile=profile,scope="smoke" if smoke else "full")
+                profile=profile,scope=extra_scope or ("smoke" if smoke else "full"))
 
 
 def walk(root):
@@ -169,6 +182,10 @@ def artwork_context_proof(root, images):
 def contents(root, app, ident, decode):
     profile=ident["profile"]
     smoke=ident["scope"]=="smoke"
+    from app_supplement_identity import scope, proof_fields
+    supplement=scope(ident['tag'],ident['source'],ident['recipe'],ident['releaseKey'],profile,smoke)
+    if ident['scope'] != (supplement or ('smoke' if smoke else 'full')):
+        raise ValueError('Mismatched or missing supplement scope')
     images=required(app,profile,smoke)
     extras={"device.json","proof.json"}
     if profile in ("portrait","android") and not smoke:
@@ -197,6 +214,12 @@ def contents(root, app, ident, decode):
                 not isinstance(proof.get("installedSHA256"),dict) or len(proof["installedSHA256"])<3 or
                 not all(re.fullmatch(r"[a-f0-9]{64}",v) for v in proof["installedSHA256"].values())):
             raise ValueError("iOS native session/install receipt does not match")
+    supplement_proof=proof_fields(app)
+    if supplement is not None:
+        if not supplement_proof or any(proof.get(k)!=v for k,v in supplement_proof.items()) or proof.get('fixtureSHA256')!=supplement_proof['supplementFixtureSha256']:
+            raise ValueError('Actual native fixture or supplement registry does not match exact recipe')
+    elif any(k in proof for k in ('supplementShard','supplementSceneSetSha256','supplementFixtureSha256')):
+        raise ValueError('Supplement evidence cannot be used as ordinary native gallery')
     variant = capture_artwork_variant(app)
     if variant is not None and (type(proof.get("artworkVariant")) is not int or proof["artworkVariant"] != variant):
         raise ValueError("Native gallery capture lacks exact deterministic artwork variant proof")
@@ -204,13 +227,15 @@ def contents(root, app, ident, decode):
         for rel in images:
             if rel.startswith("light/") and hashes[rel]==hashes["dark/"+rel[6:]]:
                 raise ValueError("Light/dark native captures are identical: "+rel)
-    if not smoke and profile in ("portrait", "android"):
+    if supplement is None and not smoke and profile in ("portrait", "android"):
         for mode in MODES:
             keys=[f"{mode}/{s}.png" for s in ("schedule","weekend-strip","weekend-strip-selected")]
             if len({hashes[n] for n in keys})!=3:
                 raise ValueError(f"{mode}: duplicate ordinary, Sunday or Saturday state")
     data={**ident,"device":device,"sceneCount":len(images),"files":hashes}
-    if not smoke and profile in ("portrait","android"):
+    if supplement is not None:
+        data['supplementProof']=supplement_proof
+    if supplement is None and not smoke and profile in ("portrait","android"):
         from app_states import available
         if "artwork" in available(app):
             data["artworkProof"]=artwork_context_proof(root,images)
@@ -300,6 +325,8 @@ def main():
     elif args.verb=="complete":
         complete(args.root,args.app,ident,profiles)
     elif args.verb=="legacy":
+        if ident['scope'].startswith('motif-supplement-'):
+            parser.error('An isolated supplement must never produce a public gallery')
         complete(args.root,args.app,ident,profiles)
         legacy_view(args.root,args.out,args.app,args.wide)
 if __name__=="__main__":
