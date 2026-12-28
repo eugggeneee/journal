@@ -60,6 +60,29 @@ class _WidgetWait {
   }
 }
 
+/// A visible opt-in can wait for a current, durable native projection without
+/// bypassing the serialized publisher or starting any activity itself.
+class _TrackingPublicationWait {
+  _TrackingPublicationWait(this.store) : epoch = store.widgetEpoch {
+    _timer = Timer(const Duration(seconds: 12), () => finish(false));
+  }
+  final AppStore store;
+  final int epoch;
+  final _result = Completer<bool>();
+  late final Timer _timer;
+  Future<bool> get future => _result.future;
+
+  bool belongsTo(AppStore candidate) =>
+      identical(candidate, store) &&
+      epoch == store.widgetEpoch &&
+      store.currentWidgetEpoch;
+
+  void finish(bool accepted) {
+    _timer.cancel();
+    if (!_result.isCompleted) _result.complete(accepted);
+  }
+}
+
 class WidgetSync {
   static const channel = MethodChannel('eugggeneee.journal/widgets');
   // A warm app may receive a widget URL/Intent without a second resume.
@@ -110,6 +133,7 @@ class WidgetSync {
   bool _forceReload = false;
   int _failures = 0;
   AppStore? _store;
+  final _trackingWaiters = <_TrackingPublicationWait>{};
   final _observed = <String, DayState>{};
   final _observedCache = <String, (DateTime?, int?)>{};
   final _loading = <String>{};
@@ -226,8 +250,55 @@ class WidgetSync {
     _leasedForceReload = _leasedRevalidation = false;
   }
 
+  void _cancelTrackingWaiters() {
+    for (final waiter in _trackingWaiters) {
+      waiter.finish(false);
+    }
+    _trackingWaiters.clear();
+  }
+
+  /// Revalidate the shared snapshot before an explicit native tracking start.
+  /// An ACK from an old publication, privacy epoch, or store cannot release
+  /// this fence. Neither a URL nor ordinary publication calls this method.
+  Future<bool> ensureTrackingProjection(AppStore store) async {
+    if (_disposed || !_active || !store.currentWidgetEpoch) return false;
+    final waiter = _TrackingPublicationWait(store);
+    _trackingWaiters.add(waiter);
+    try {
+      schedule(store, revalidate: true);
+      return await waiter.future;
+    } finally {
+      waiter.finish(false);
+      _trackingWaiters.remove(waiter);
+    }
+  }
+
+  void _acceptedTrackingProjection(AppStore store) {
+    if (_trackingWaiters.isEmpty || !_active || _deferred) return;
+    for (final waiter in _trackingWaiters.toList()) {
+      if (!waiter.belongsTo(store)) {
+        waiter.finish(false);
+        _trackingWaiters.remove(waiter);
+      }
+    }
+    if (_trackingWaiters.isEmpty) return;
+    if (_last == null ||
+        !store.widgetPublicationReady ||
+        !listEquals(_inputs, _snapshotInputs(store, journalNow()))) {
+      // A newer cache/schedule/observation arrived during the native write.
+      // Publish that state, rather than authorize tracking with the old ACK.
+      _pending = _revalidate = true;
+      return;
+    }
+    for (final waiter in _trackingWaiters) {
+      waiter.finish(true);
+    }
+    _trackingWaiters.clear();
+  }
+
   void dispose() {
     _disposed = true;
+    _cancelTrackingWaiters();
     _cancelCurrentLease();
     _timer?.cancel();
     _rollover?.cancel();
@@ -244,6 +315,7 @@ class WidgetSync {
     if (_disposed || _active == value) return;
     _active = value;
     if (!value) {
+      _cancelTrackingWaiters();
       _timer?.cancel();
       _timer = null;
       _rollover?.cancel();
@@ -418,6 +490,7 @@ class WidgetSync {
     // Signing errors are structural, not a retry loop. Resume or an
     // explicit retry still rechecks the native container.
     if (!_active || _disposed || issue == 'group' || issue == 'extension') {
+      _cancelTrackingWaiters();
       if (issue == 'group' || issue == 'extension') {
         _rollover?.cancel();
         _rollover = null;
@@ -518,6 +591,7 @@ class WidgetSync {
         _retry?.cancel();
         _retry = null;
         _report(null);
+        _acceptedTrackingProjection(store);
       }
     } on MissingPluginException {
       issue = 'plugin';
@@ -569,6 +643,12 @@ class WidgetSync {
     bool forceReload = false,
   }) {
     if (_disposed) return;
+    for (final waiter in _trackingWaiters.toList()) {
+      if (!waiter.belongsTo(store)) {
+        waiter.finish(false);
+        _trackingWaiters.remove(waiter);
+      }
+    }
     final revoke =
         _scheduledEpoch != null && _scheduledEpoch != store.widgetEpoch;
     _scheduledEpoch = store.widgetEpoch;

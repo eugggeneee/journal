@@ -302,6 +302,63 @@ final class JournalWidgetTruthProbe {
         }
         must(!JournalWidgetLiveV2.eligibleAt(day(1).put("verifiedAtMs",at(485)),at(489)),"inside break");
         must(!JournalWidgetLiveV2.eligibleAt(noTimes.put("verifiedAtMs",at(458)),at(460)),"no genuine clock");
+        JSONObject live=snapshot(fresh).put("scope","lock").put("epoch",88L)
+            .put("roomsAllowed",false).put("personalAllowed",false);
+        JournalWidgetLiveV2.Window tracking=JournalWidgetLiveV2.currentWindow(live,at(460));
+        must(tracking!=null&&tracking.epoch==88&&tracking.number==1&&tracking.start==at(450)&&
+             tracking.slotEnd==at(530)&&tracking.segmentEnd==at(485)&&tracking.checkAt==at(470),
+             "exact tracking pair, next bell and freshness deadline");
+        Map<String,Object> request=new HashMap<>();
+        request.put("epoch",88L);request.put("number",1);request.put("startMs",at(450));request.put("endMs",at(530));request.put("segmentEndMs",at(485));
+        must(JournalWidgetLiveV2.requestMatches(tracking,request),"exact explicit native tracking request");
+        must(JournalWidgetLiveV2.requestMatches(tracking,null),"explicit native Configure action may use current protected facts");
+        request.put("epoch",89L);must(!JournalWidgetLiveV2.requestMatches(tracking,request),"wrong epoch may not start tracking");
+        request.put("epoch",88L);request.put("number",1.9);must(!JournalWidgetLiveV2.requestMatches(tracking,request),"fractional lesson id must not be coerced");
+        request.put("number",1);request.put("endMs",at(529));must(!JournalWidgetLiveV2.requestMatches(tracking,request),"revised full bell may not start tracking");
+        request.put("endMs",at(530));request.remove("segmentEndMs");
+        must(!JournalWidgetLiveV2.requestMatches(tracking,request),"missing nearest bell cannot cross queued break");
+        request.put("segmentEndMs",at(480));
+        must(!JournalWidgetLiveV2.requestMatches(tracking,request),"revised segment bell may not start tracking");
+        request.put("segmentEndMs",at(485));
+        Map<String,Object> state=new HashMap<>();
+        state.put(JournalWidgetLiveV2.KEY,tracking.key);
+        state.put(JournalWidgetLiveV2.EPOCH_KEY,tracking.epoch);
+        state.put(JournalWidgetLiveV2.SLOT_END,tracking.slotEnd);
+        state.put(JournalWidgetLiveV2.END,tracking.segmentEnd);
+        state.put(JournalWidgetLiveV2.SAVED_TOKEN,"session-first");
+        state.put(JournalWidgetLiveV2.SAVED_DEADLINE,tracking.checkAt);
+        must(JournalWidgetLiveV2.sessionMatches(tracking,state),"saved tracking identity matches exact frame");
+        JSONObject otherEpoch=new JSONObject(live.toString()).put("epoch",89L);
+        must(!JournalWidgetLiveV2.sessionMatches(JournalWidgetLiveV2.currentWindow(otherEpoch,at(460)),state),
+             "same time/number in a new generation does not inherit opt-in");
+        JSONObject changedBell=new JSONObject(live.toString());
+        changedBell.getJSONObject("days").getJSONObject(DATE).getJSONArray("slots").getJSONObject(0).put("endMs",at(535));
+        must(!JournalWidgetLiveV2.sessionMatches(JournalWidgetLiveV2.currentWindow(changedBell,at(460)),state),
+             "changed full pair end revokes tracking even before same break");
+        changedBell.getJSONObject("days").getJSONObject(DATE).getJSONArray("slots").getJSONObject(0).put("breakStartMs",at(480));
+        must(!JournalWidgetLiveV2.sessionMatches(JournalWidgetLiveV2.currentWindow(changedBell,at(460)),state),
+             "changed segment bell revokes old timer");
+        JSONObject freshAgain=new JSONObject(live.toString());
+        freshAgain.getJSONObject("days").getJSONObject(DATE).put("verifiedAtMs",at(465));
+        JournalWidgetLiveV2.Window advanced=JournalWidgetLiveV2.currentWindow(freshAgain,at(466));
+        must(JournalWidgetLiveV2.sessionMatches(advanced,state)&&advanced.checkAt==at(485)&&JournalWidgetLiveV2.deadline(state)==at(470),
+             "fresh confirmation extends reconciliation, not the displayed bell");
+        JSONObject expires=new JSONObject(live.toString()).put("validUntilMs",at(464));
+        must(JournalWidgetLiveV2.currentWindow(expires,at(460)).checkAt==at(464)&&
+             JournalWidgetLiveV2.currentWindow(expires,at(464))==null,"projection expiry is an independent alarm boundary");
+        must(JournalWidgetLiveV2.currentWindow(live,at(470))==null,"stale 20-minute data cannot retain old tracking");
+        freshAgain.getJSONObject("days").getJSONObject(DATE).put("verifiedAtMs",at(484));
+        must(JournalWidgetLiveV2.currentWindow(freshAgain,at(485))==null,"break starts exactly at its bell");
+        JournalWidgetLiveV2.Window resumed=JournalWidgetLiveV2.currentWindow(freshAgain,at(495));
+        must(resumed!=null&&resumed.segmentEnd==at(530)&&!JournalWidgetLiveV2.sessionMatches(resumed,state)&&!JournalWidgetLiveV2.requestMatches(resumed,request),
+             "resumed pair requires a fresh explicit opt-in rather than automatic rollover");
+        state.remove(JournalWidgetLiveV2.EPOCH_KEY);
+        must(!JournalWidgetLiveV2.sessionMatches(tracking,state),"legacy unscoped session is retired");
+        must(JournalWidgetLiveV2.stopMatches(state,"session-first"),"current explicit notification stop token");
+        state.put(JournalWidgetLiveV2.SAVED_TOKEN,"session-new");
+        must(!JournalWidgetLiveV2.stopMatches(state,"session-first")&&!JournalWidgetLiveV2.stopMatches(state,null)&&
+             JournalWidgetLiveV2.stopMatches(state,"session-new"),"queued old dismiss/stop cannot cancel a newer session");
+
         // Personal deadlines/months follow the actual phone, not the college's study timezone.
         final TimeZone previous=TimeZone.getDefault();
         try {

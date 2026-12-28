@@ -96,6 +96,20 @@ def apple_refresh_proof(folder):
         raise ValueError('missing independent native Apple widget refresh proof')
     return int(match.group(1))
 
+def apple_activity_boundary_proof(folder):
+    # The real native Foundation executable checks 9 typed freshness cases
+    # and 57 exact live segment/deadline cases. This is not a displayed
+    # ActivityKit session, and partial/historical output cannot pass this gate.
+    raw=folder/'activity-boundary.txt'
+    expected=[
+        'PASS ActivityKit typed freshness: nil, future, 20-minute boundary, overflow',
+        'PASS ActivityKit exact boundary: 57 assertions including half-open segments, revision, rollback, stale and fail-closed data',
+    ]
+    if raw.read_text().splitlines()!=expected:
+        raise ValueError('missing or partial native Apple tracking boundary proof')
+    return dict(typedFreshnessAssertions=9,boundaryAssertions=57,
+                receiptSha256=hashlib.sha256(raw.read_bytes()).hexdigest())
+
 def android_timer_typography_proof(folder):
     if (folder/'timer-typography.txt').read_text().strip()!='54 actual native timer typography checks':
         raise ValueError('missing native Android timer typography proof')
@@ -132,6 +146,27 @@ def android_sync_proof(folder):
                 expiredAck=False,isolatedInstances=True,isolatedMotifs=True,matchedVisibleAverage=True,shownAverage='9,25',
                 receiptSha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                 hostSha256=hashlib.sha256(image.read_bytes()).hexdigest())
+
+def android_live_tracking_proof(folder):
+    raw=folder/'live-tracking.json'
+    r=json.loads(raw.read_text())
+    for name in ('noAmbientStart','wrongEpochRejected','wrongSegmentRejected','anonymousTimer'):
+        if r.get(name) is not True:raise ValueError('missing real live tracking invariant '+name)
+    if any(type(r.get(k)) is not int for k in ('clockMs','segmentEndMs','checkAtMs')) or not (
+            0<r['clockMs']<r['checkAtMs']<r['segmentEndMs'] and
+            r['checkAtMs']-r['clockMs']==60_000 and r['segmentEndMs']-r['clockMs']==180_000):
+        raise ValueError('incorrect native tracking bell or independent freshness boundary')
+    for name in ('eligibleShape','promotionPermission','posted','promoted'):
+        if type(r.get(name)) is not bool:raise ValueError('missing real tracking capability '+name)
+    if r.get('result')=='posted':
+        if not (r['eligibleShape'] and r['promotionPermission'] and r['posted'] and
+                all(r.get(k) is True for k in ('stopped','freshExtension','oldStopRejected','bellRevoked','epochRevoked'))):
+            raise ValueError('missing actual native notification delivery/stop/revocation')
+    elif r.get('result')=='platformUnavailable':
+        if r['posted'] or r['promoted'] or (r['eligibleShape'] and r['promotionPermission']):
+            raise ValueError('native tracking denial cannot replace an available platform test')
+    else:raise ValueError('unrecognized native live tracking outcome')
+    return dict(r,receiptSha256=hashlib.sha256(raw.read_bytes()).hexdigest())
 
 def android_motif_editor_proof(folder):
     # The AVD actually opened the production Spinner, selected two values in
@@ -382,6 +417,7 @@ def verify(folder,revision):
     for name in ('russian-copy.txt','apple-truth.txt' if is_apple else 'android-truth.txt'):
         if not (folder/name).read_text().strip():raise ValueError('missing native content oracle: '+name)
     refresh_assertions=apple_refresh_proof(folder) if is_apple else None
+    activity_boundary=apple_activity_boundary_proof(folder) if is_apple else None
     supplemental=[];host_proof=None
     if not is_apple:
         host_proof=bound_host_proof(folder);host_proof['uiBudget']=require_ui_budget(folder,len(evidence))
@@ -390,6 +426,7 @@ def verify(folder,revision):
         host_proof['actionResizeCases']=18
         host_proof['timerTypographyCases']=android_timer_typography_proof(folder)
         host_proof['motifEditor']=android_motif_editor_proof(folder)
+        host_proof['liveTracking']=android_live_tracking_proof(folder)
         for kind in KINDS:
             shot=folder/'configure'/(kind+'.png')
             require_editor(shot.with_suffix('.xml'),kind)
@@ -403,9 +440,10 @@ def verify(folder,revision):
         for name in ('bound-host.png','probe-activity.png','binding.txt','android-truth.txt','appwidget.txt'):
             if not (folder/name).stat().st_size:raise ValueError('missing OS host evidence: '+name)
     out=dict(dayBarMeasurements=len(golden['cases']),sha=revision,device=(folder/'device.txt').read_text(),captureType=required,
-             notTestedHere=['physical device','SpringBoard or Pixel Launcher','notification promotion or delivery'],captures=evidence,supplemental=supplemental,boundHostProof=host_proof,
+             notTestedHere=['physical device','SpringBoard or Pixel Launcher','visual system promotion or production notification delivery']+(['live ActivityKit presentation'] if is_apple else []),captures=evidence,supplemental=supplemental,boundHostProof=host_proof,
              reportedTextFallbacks=dict(fallback),nativeMotifProof=motifs)
     if refresh_assertions is not None:out['nativeRefreshAssertions']=refresh_assertions
+    if activity_boundary is not None:out['nativeActivityBoundaryProof']=activity_boundary
     (folder/'manifest.json').write_text(json.dumps(out,ensure_ascii=False))
     return len(evidence)
 

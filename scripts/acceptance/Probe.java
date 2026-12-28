@@ -1,5 +1,6 @@
 package eugggeneee.journal;
 import android.app.Activity;
+import android.app.Notification;
 import android.appwidget.*;
 import android.content.*;
 import android.content.res.Configuration;
@@ -60,7 +61,102 @@ public final class Probe extends Activity {
   write("daybar.txt",""+JournalDayRailTruth.run(suite));
   getSharedPreferences("FlutterSharedPreferences",0).edit().putBoolean("flutter.widgetV2Rooms",true)
    .putBoolean("flutter.widgetV2Personal",true).putLong("flutter.widgetEpoch",suite.getJSONObject("sets").getJSONObject("original").getJSONObject("home").getLong("epoch")).commit();
+  write("live-tracking.json",JournalWidgetV2Provider.EXEC.submit(this::verifyLiveTracking).get(35,TimeUnit.SECONDS).toString());
   ui("open host",this::startHost);
+ }
+ private Map<String,String> trackingFrame(long epoch,long at,long start,long slotEnd,long segmentEnd)throws Exception{
+  return trackingFrame(epoch,at,start,slotEnd,segmentEnd,at-19*60_000L);
+ }
+ private Map<String,String> trackingFrame(long epoch,long at,long start,long slotEnd,long segmentEnd,long verifiedAt)throws Exception{
+  String today=JournalWidgetStoreV2.day(at);Map<String,String> frame=new HashMap<>();
+  for(String scope:new String[]{"home","lock"}){
+   JSONObject slot=new JSONObject().put("number",2).put("startMs",start).put("endMs",slotEnd)
+      .put("breakStartMs",segmentEnd).put("breakEndMs",segmentEnd+60_000L);
+   if(scope.equals("home"))slot.put("entries",new JSONArray().put(new JSONObject().put("subject","PRIVATE_NATIVE_TRACKING_FIXTURE").put("room","PRIVATE_ROOM")));
+   JSONObject facts=new JSONObject().put("status","scheduled").put("timingValid",true)
+      .put("verifiedAtMs",verifiedAt).put("startMs",at-3_600_000L).put("endMs",at+3_600_000L)
+      .put("slots",new JSONArray().put(slot));
+   JSONObject snap=new JSONObject().put("schema",2).put("epoch",epoch).put("scope",scope).put("studyDate",today)
+      .put("weekStart",JournalWidgetStoreV2.monday(at)).put("validUntilMs",at+3_600_000L)
+      .put("roomsAllowed",false).put("personalAllowed",false).put("days",new JSONObject().put(today,facts));
+   frame.put(scope,snap.toString());
+  }
+  frame.put("config","{}");return frame;
+ }
+ private Map<String,Object> liveRequest(long epoch,long start,long end,long segment){
+  Map<String,Object> request=new HashMap<>();request.put("epoch",epoch);request.put("number",2);
+  request.put("startMs",start);request.put("endMs",end);request.put("segmentEndMs",segment);return request;
+ }
+ /** Real NotificationManager in the disposable AVD, without a launcher or
+  * any user records. Capability denial is a separate negative receipt. */
+ private JSONObject verifyLiveTracking()throws Exception{
+  long epoch=JournalWidgetStoreV2.currentEpoch(this),at=System.currentTimeMillis(),start=at-60_000L,end=at+600_000L,segment=at+180_000L;
+  long checkAt=at+60_000L;boolean permission=false,promotionShape=false;
+  SharedPreferences bridge=JournalWidgetStoreV2.bridge(this);
+  try{
+   must(JournalWidgetLiveV2.stop(this),"could not reset only the native tracking test session");
+   must(JournalWidgetStoreV2.accept(this,trackingFrame(epoch,at,start,end,segment)),"tracking fixture rejected");
+   must(!JournalWidgetLiveV2.active(this),"mere projection started a notification");
+   Map<String,Object> request=liveRequest(epoch,start,end,segment);
+   must(!JournalWidgetLiveV2.track(this,liveRequest(epoch+1,start,end,segment))&&!JournalWidgetLiveV2.active(this),"wrong group epoch posted tracking");
+   must(!JournalWidgetLiveV2.track(this,liveRequest(epoch,start,end,segment+1))&&!JournalWidgetLiveV2.active(this),"wrong queued segment posted tracking");
+   JournalWidgetLiveV2.Window w=JournalWidgetLiveV2.currentWindow(JournalWidgetStoreV2.snapshot(this,true,at),at);
+   must(w!=null&&w.segmentEnd==segment&&w.checkAt==checkAt,"tracking expiry is not the earlier freshness boundary");
+   Notification shape=JournalWidgetLiveV2.notification(this,w,"structure-only",at);
+   promotionShape=JournalWidgetLiveV2.promotable(shape);permission=JournalWidgetLiveV2.permissions(this);
+   must(shape.when==segment&&shape.getTimeoutAfter()==checkAt-at&&shape.actions!=null&&shape.actions.length==1&&
+        "Идёт 2-я пара".contentEquals(shape.extras.getCharSequence(Notification.EXTRA_TITLE))&&
+        ("До звонка в "+JournalWidgetModelV2.time(segment)).contentEquals(shape.extras.getCharSequence(Notification.EXTRA_TEXT))&&
+        !shape.extras.toString().contains("PRIVATE_NATIVE_TRACKING_FIXTURE")&&!shape.extras.toString().contains("PRIVATE_ROOM"),
+        "native timer does not count to exact nearest bell or is not anonymous");
+   JSONObject proof=new JSONObject().put("clockMs",at).put("segmentEndMs",segment).put("checkAtMs",checkAt)
+       .put("eligibleShape",promotionShape).put("promotionPermission",permission).put("noAmbientStart",true)
+       .put("wrongEpochRejected",true).put("wrongSegmentRejected",true).put("anonymousTimer",true);
+   if(!permission||!promotionShape){
+    must(!JournalWidgetLiveV2.track(this,request)&&!JournalWidgetLiveV2.active(this),"unsupported platform falsely started tracking");
+    return proof.put("result","platformUnavailable").put("posted",false).put("promoted",false);
+   }
+   must(JournalWidgetLiveV2.track(this,request),"eligible native tracking request was not posted");
+   android.service.notification.StatusBarNotification shown=JournalWidgetLiveV2.posted(this);
+   must(shown!=null,"native notification not observed");
+   Notification notification=shown.getNotification();android.os.Bundle extras=notification.extras;
+   boolean promoted=(notification.flags&Notification.FLAG_PROMOTED_ONGOING)!=0;
+   must(notification.when==segment&&(notification.flags&Notification.FLAG_ONGOING_EVENT)!=0&&
+        notification.visibility==Notification.VISIBILITY_PUBLIC&&extras.getBoolean("android.showChronometer")&&extras.getBoolean("android.chronometerCountDown")&&
+        "Идёт 2-я пара".contentEquals(extras.getCharSequence(Notification.EXTRA_TITLE))&&
+        ("До звонка в "+JournalWidgetModelV2.time(segment)).contentEquals(extras.getCharSequence(Notification.EXTRA_TEXT))&&
+        !extras.toString().contains("PRIVATE_NATIVE_TRACKING_FIXTURE")&&!extras.toString().contains("PRIVATE_ROOM"),"actual notification differs from protected timer");
+   String first=JournalWidgetStoreV2.prefs(this).getString(JournalWidgetLiveV2.SAVED_TOKEN,"");
+   must(extras.getLong(JournalWidgetLiveV2.DEADLINE,-1)==checkAt&&notification.getTimeoutAfter()>0&&notification.getTimeoutAfter()<=checkAt-at,
+       "system timeout must not remain alive after last confirmed schedule expires");
+   must(!first.isEmpty()&&first.equals(extras.getString(JournalWidgetLiveV2.TOKEN))&&JournalWidgetLiveV2.nextBoundary(this,at)==checkAt,"active acknowledgment or alarm boundary absent");
+   // Refresh the same protected pair before its old expiry. The actual
+   // notification must retain the token and bell, extending only OS timeout.
+   must(JournalWidgetStoreV2.accept(this,trackingFrame(epoch,at,start,end,segment,at))&&JournalWidgetLiveV2.reconcile(this),
+       "matching fresh frame did not extend its existing active session");
+   android.service.notification.StatusBarNotification renewed=JournalWidgetLiveV2.posted(this);
+   must(renewed!=null&&first.equals(renewed.getNotification().extras.getString(JournalWidgetLiveV2.TOKEN))&&
+        renewed.getNotification().extras.getLong(JournalWidgetLiveV2.DEADLINE,-1)==segment&&
+        renewed.getNotification().when==segment&&renewed.getNotification().getTimeoutAfter()>0&&
+        renewed.getNotification().getTimeoutAfter()<=segment-at&&JournalWidgetLiveV2.nextBoundary(this,at)==segment,
+        "actual active timer extension changed bell/token or failed to update system expiry");
+   must(JournalWidgetLiveV2.stop(this)&&!JournalWidgetLiveV2.active(this)&&JournalWidgetLiveV2.nextBoundary(this,at)==Long.MAX_VALUE,"explicit stop didn't clear current tracking");
+   must(JournalWidgetLiveV2.track(this,request),"second explicit tracking start failed");
+   String second=JournalWidgetStoreV2.prefs(this).getString(JournalWidgetLiveV2.SAVED_TOKEN,"");
+   must(!first.equals(second)&&!JournalWidgetLiveV2.stopIfToken(this,first)&&JournalWidgetLiveV2.active(this),"old queued dismissal canceled new notification");
+   must(JournalWidgetStoreV2.accept(this,trackingFrame(epoch,at,start,end+60_000L,segment))&&
+        JournalWidgetLiveV2.reconcile(this)&&!JournalWidgetLiveV2.active(this),"revised full bell retained prior tracking");
+   must(JournalWidgetLiveV2.track(this,liveRequest(epoch,start,end+60_000L,segment)),"explicit start after schedule correction failed");
+   must(bridge.edit().putLong(JournalWidgetStoreV2.EPOCH,epoch+1).commit()&&
+        JournalWidgetStoreV2.accept(this,trackingFrame(epoch+1,at,start,end+60_000L,segment))&&
+        JournalWidgetLiveV2.reconcile(this)&&!JournalWidgetLiveV2.active(this),"same timetable of different group retained prior opt-in");
+   return proof.put("result","posted").put("posted",true).put("promoted",promoted)
+       .put("stopped",true).put("freshExtension",true).put("oldStopRejected",true).put("bellRevoked",true).put("epochRevoked",true);
+  }finally{
+   must(JournalWidgetLiveV2.stop(this),"could not remove synthetic test tracking notification");
+   must(bridge.edit().putLong(JournalWidgetStoreV2.EPOCH,epoch).commit(),"could not restore fixture epoch");
+   must(JournalWidgetStoreV2.accept(this,fixtureFrame("original")),"could not restore original native matrix fixture");
+  }
  }
  private void verifyRefreshFeedback()throws Exception{
   String day=suite.getString("studyDate");long now=100000L;SharedPreferences p=getSharedPreferences("journal.widgets.v2.refresh",0);String previous=p.getString(day,null);

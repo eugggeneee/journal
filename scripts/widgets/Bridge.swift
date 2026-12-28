@@ -27,6 +27,12 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
 
     private enum PublicationAbort: Error { case obsoleteEpoch, obsoletePolicy }
 
+    private static func reconcileTracking() {
+        if #available(iOS 17.0, *) {
+            Task { @MainActor in await JournalActivityController.reconcile() }
+        }
+    }
+
     // Only the serial app writer calls this. The immutable generation may
     // have been prepared while Flutter committed a new privacy/data epoch.
     // Invalidate only the old epoch (never a newer pointer), then ask WidgetKit
@@ -37,6 +43,7 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
         }
         WidgetCenter.shared.reloadAllTimelines()
         DispatchQueue.main.async { result(false) }
+        reconcileTracking()
     }
 
     // Policy changes use the same epoch for the subsequent gate writes.
@@ -51,6 +58,7 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
             WidgetCenter.shared.reloadAllTimelines()
         }
         DispatchQueue.main.async { result(false) }
+        reconcileTracking()
     }
 
     static func register(_ registry: FlutterPluginRegistry, foreground: Bool = false) {
@@ -62,12 +70,12 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
         }
         channel.setMethodCallHandler { call, result in
             if call.method == "trackingStatus" {
-                if #available(iOS 17.0, *) { Task { @MainActor in result(JournalActivityController.status()) } }
+                if #available(iOS 17.0, *) { Task { @MainActor in result(await JournalActivityController.status()) } }
                 else { result(["supported":false,"active":false]) }
                 return
             }
             if call.method == "trackNow" {
-                guard #available(iOS 17.0, *), let args = call.arguments as? [String:Any] else { result(false);return }
+                guard foreground, #available(iOS 17.0, *), let args = call.arguments as? [String:Any] else { result(false);return }
                 Task { @MainActor in result(await JournalActivityController.start(args)) }
                 return
             }
@@ -108,10 +116,12 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                   FileManager.default.fileExists(atPath: plugins.appendingPathComponent("JournalWidgets.appex").path)
             else {
                 result(FlutterError(code: "extension", message: nil, details: nil))
+                reconcileTracking()
                 return
             }
             guard let file = WidgetStore.file else {
                 result(FlutterError(code: "group", message: nil, details: nil))
+                reconcileTracking()
                 return
             }
             // The Flutter method channel uses the main platform thread. Sample
@@ -179,7 +189,11 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                         firstSync = false
                         WidgetCenter.shared.reloadAllTimelines()
                     }
-                    Task { @MainActor in if #available(iOS 17.0, *) { await JournalActivityController.reconcile(epoch:epoch) };result(true) }
+                    // The lock/home generation is committed now. ActivityKit
+                    // cleanup is a separate OS operation and must not hold the
+                    // widget publication ACK past Flutter's channel deadline.
+                    DispatchQueue.main.async { result(true) }
+                    reconcileTracking()
                 } catch PublicationAbort.obsoleteEpoch {
                     if let epoch = publishingEpoch {
                         rejectObsolete(epoch: epoch, file: file, result: result)
@@ -194,6 +208,7 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                     }
                 } catch {
                     DispatchQueue.main.async { result(FlutterError(code: "write", message: nil, details: nil)) }
+                    reconcileTracking()
                 }
             }
         }

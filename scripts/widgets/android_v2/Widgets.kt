@@ -117,9 +117,22 @@ object Widgets {
                     }.getOrDefault(false)
                     ui.post{result.success(accepted)}
                 }}
-                "trackingStatus" -> result.success(JournalWidgetLiveV2.status(activity))
-                "trackNow" -> {val required=call.arguments as? Map<*,*>;result.success(required!=null && JournalWidgetLiveV2.track(activity,required))}
-                "stopTracking" -> result.success(JournalWidgetLiveV2.stop(activity))
+                "trackingStatus" -> JournalWidgetV2Provider.EXEC.execute {
+                    val state=runCatching { JournalWidgetLiveV2.status(activity.applicationContext) }
+                        .getOrDefault(mapOf("supported" to false,"active" to false))
+                    ui.post { result.success(state) }
+                }
+                "trackNow" -> {
+                    val required=call.arguments as? Map<*,*>
+                    JournalWidgetV2Provider.EXEC.execute {
+                        val ok=runCatching { required!=null && JournalWidgetLiveV2.track(activity.applicationContext,required) }.getOrDefault(false)
+                        ui.post { result.success(ok) }
+                    }
+                }
+                "stopTracking" -> JournalWidgetV2Provider.EXEC.execute {
+                    val ok=runCatching { JournalWidgetLiveV2.stop(activity.applicationContext) }.getOrDefault(false)
+                    ui.post { result.success(ok) }
+                }
                 else -> result.notImplemented()
             }
         }

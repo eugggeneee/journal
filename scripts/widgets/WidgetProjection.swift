@@ -90,6 +90,69 @@ enum JournalWidgetBoundary {
         return !overflow && age < 1_200_000
     }
 
+    /// One verified live segment. The full slot end validates explicit opt-in;
+    /// the next bell is the remaining internal break start or the pair end.
+    /// Never silently track through an altered bell, break or another pair.
+    struct TrackingWindow: Equatable {
+        let epoch: Int
+        let day: String
+        let number: Int
+        let startMs, slotEndMs, nextBellMs, validThroughMs: Int64
+
+        func accepts(start: Int64, end: Int64, segmentEnd: Int64) -> Bool {
+            startMs == start && slotEndMs == end && nextBellMs == segmentEnd
+        }
+    }
+
+    static func trackingWindow(_ projection: PublicProjection?, epoch: Int,
+                               dayID: String, now: Int64, number: Int) -> TrackingWindow? {
+        guard let projection, epoch >= 0, projection.schema == 2,
+              projection.scope == "lock", projection.epoch == epoch,
+              projection.validUntilMs > now, dateID(dayID),
+              let day = projection.days[dayID], day.status == .scheduled,
+              day.startMs <= now, now < day.endMs,
+              day.timingValid, day.warning == nil, day.loading != true,
+              let verified = day.verifiedAtMs, isFresh(verified, now: now),
+              (1...7).contains(number),
+              (1...7).contains(day.slots.count),
+              Set(day.slots.map(\.number)).count == day.slots.count else { return nil }
+
+        // The entire day needs ordered, complete, nonoverlapping bells.
+        // Defensive validation also rejects a damaged standalone projection.
+        let (freshnessEnd, overflow) = verified.addingReportingOverflow(1_200_000)
+        let validity = min(projection.validUntilMs,min(day.endMs,overflow ? Int64.max : freshnessEnd))
+        var previousEnd = day.startMs
+        var selected: TrackingWindow?
+        for slot in day.slots.sorted(by: { $0.number < $1.number }) {
+            guard (1...7).contains(slot.number),
+                  let start = slot.startMs, let end = slot.endMs,
+                  previousEnd <= start, start < end, end <= day.endMs else { return nil }
+            previousEnd = end
+            var boundary = end
+            switch (slot.breakStartMs, slot.breakEndMs) {
+            case (nil, nil): break
+            case let (a?, b?):
+                guard start < a, a < b, b < end else { return nil }
+                if a <= now && now < b {
+                    if slot.number == number { return nil }
+                } else if now < a {
+                    boundary = a
+                }
+            default: return nil
+            }
+            if slot.number == number && start <= now && now < boundary {
+                selected = TrackingWindow(epoch:epoch,day:dayID,number:number,
+                                          startMs:start,slotEndMs:end,nextBellMs:boundary,
+                                          validThroughMs:min(validity,boundary))
+            }
+        }
+        return selected
+    }
+
+    static func trackingInactiveTitle(nextBellMs: Int64, now: Int64) -> String {
+        now >= nextBellMs ? "Отсчёт завершён" : "Проверьте расписание"
+    }
+
     /// Reject rollover dates (e.g. 2027-02-29) rather than letting Calendar
     /// normalize them, and do not accept paths, alternate digits or URL escapes.
     static func dateID(_ value: String) -> Bool {

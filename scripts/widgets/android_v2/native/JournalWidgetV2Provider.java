@@ -135,8 +135,9 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
     }
     private static boolean all(Context c,boolean retry,HostRender render){
         long n=System.currentTimeMillis();AppWidgetManager m=AppWidgetManager.getInstance(c);boolean ok=true;
-        for(String k:KEYS)for(int id:m.getAppWidgetIds(component(c,k)))if(!render.render(c,id,k,n))ok=false;
+        // A revoked active notification should not wait behind every widget render.
         try{JournalWidgetLiveV2.reconcile(c);}catch(RuntimeException failure){warn("tracking",failure);}
+        for(String k:KEYS)for(int id:m.getAppWidgetIds(component(c,k)))if(!render.render(c,id,k,n))ok=false;
         try{plan(c,n);}catch(RuntimeException failure){warn("clock",failure);ok=false;}
         if(!ok&&retry)repair(c);
         return ok;
@@ -152,13 +153,13 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
         AppWidgetManager m=AppWidgetManager.getInstance(c);AlarmManager am=c.getSystemService(AlarmManager.class);
         PendingIntent pi=PendingIntent.getBroadcast(c,0,new Intent(c,JournalWidgetEventsV2.class).setAction(TICK),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         long next=min(nextMidnight(now,ZONE),nextMidnight(now,TimeZone.getDefault()));
-        long liveEnd=prefs(c).getLong("liveEnd",0);boolean pinned=false;if(liveEnd>now)next=min(next,liveEnd);
+        long liveBoundary=JournalWidgetLiveV2.nextBoundary(c,now);boolean pinned=false;next=min(next,liveBoundary);
         for(String k:KEYS){int[] ids=m.getAppWidgetIds(component(c,k));if(ids.length==0)continue;pinned=true;
             if(!Arrays.asList("now","schedule","actions","week").contains(k))continue;
             for(int id:ids){JSONObject o=options(c,id);boolean strict=locked(m.getAppWidgetOptions(id))||o.optBoolean("hidePersonal");JSONObject sn=snapshot(c,strict,now);
                 JournalWidgetModelV2 model=JournalWidgetModelV2.build(sn,o,k,now,strict);next=min(next,model.boundary);if(model.timed)next=min(next,now-now%60000+60000);}
         }
-        if(!pinned&&liveEnd<=now){am.cancel(pi);return;}next=max(now+400,next);
+        if(!pinned&&liveBoundary==Long.MAX_VALUE){am.cancel(pi);return;}next=max(now+400,next);
         // No wakeups or permission requests. The OS may defer a render in Doze.
         try{if(Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExact(AlarmManager.RTC,next,pi);else am.set(AlarmManager.RTC,next,pi);}catch(SecurityException ignored){am.set(AlarmManager.RTC,next,pi);}
     }

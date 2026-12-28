@@ -260,6 +260,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
                 repo: widget.repo,
                 alerts: _alerts,
                 retryWidgets: () => _widgets.retry(store),
+                prepareTracking: () => _widgets.ensureTrackingProjection(store),
                 child: Column(
                   children: [
                     Expanded(child: child ?? const SizedBox.shrink()),

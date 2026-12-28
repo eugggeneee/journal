@@ -4,12 +4,22 @@ import Foundation
 /// only when it is at least as new as the app's fetch. No writes to the app
 /// database, and no refresh can broaden the JSON disclosure policy.
 enum JournalNativeRefresh {
+    // The user may move the phone clock backwards. A future app baseline
+    // is not a newer verification. Keep the floor explicitly nonoptional:
+    // Swift 5/Xcode 16 must not infer the array/max expression as Int64?.
+    static func verificationFloor(baseline:Int64, previous:Int64?, asOf:Int64) -> Int64 {
+        let prior: Int64 = previous ?? Int64(0)
+        let candidates: [Int64] = [baseline, prior]
+        var floor: Int64 = 0
+        for stamp in candidates where stamp >= 0 && stamp <= asOf {
+            if stamp > floor { floor = stamp }
+        }
+        return floor
+    }
+
     static func replacing(_ previous: JournalBoardData.Day, result:WidgetRefreshCore.Result,
                           baseline:Int64, asOf:Int64, allowRooms:Bool) -> JournalBoardData.Day {
-        // The user may move the phone clock backwards. A future app
-        // baseline is not a newer verification; accept a newly checked,
-        // current-wall-clock result instead, while retaining real ordering.
-        let verificationFloor = [baseline,previous.verifiedAtMs ?? 0].filter { $0 >= 0 && $0 <= asOf }.max() ?? 0
+        let verificationFloor: Int64 = Self.verificationFloor(baseline:baseline,previous:previous.verifiedAtMs,asOf:asOf)
         guard result.valid(at:asOf), result.hasSchedule,
               let verified=result.freshAtMs, verified>=verificationFloor,
               result.scope.dayStartMs==previous.startMs, result.scope.dayEndMs==previous.endMs,

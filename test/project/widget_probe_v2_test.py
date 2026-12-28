@@ -484,6 +484,33 @@ class WidgetProbeV2Tests(unittest.TestCase):
             apple.unlink();android.unlink()
             with self.assertRaises(FileNotFoundError):verify.apple_refresh_proof(d)
             with self.assertRaises(FileNotFoundError):verify.android_timer_typography_proof(d)
+    def test_apple_tracking_boundary_receipt_requires_both_exact_native_markers(self):
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t);f=d/'activity-boundary.txt'
+            first='PASS ActivityKit typed freshness: nil, future, 20-minute boundary, overflow'
+            second='PASS ActivityKit exact boundary: 57 assertions including half-open segments, revision, rollback, stale and fail-closed data'
+            f.write_text(first+'\n'+second+'\n')
+            proof=verify.apple_activity_boundary_proof(d)
+            self.assertEqual((proof['typedFreshnessAssertions'],proof['boundaryAssertions']),(9,57))
+            for wrong in (first,second,first+'\n'+second.replace('57','43'),first+'\n'+second+'\nFAIL'):
+                f.write_text(wrong+'\n')
+                with self.assertRaises(ValueError):verify.apple_activity_boundary_proof(d)
+            f.unlink()
+            with self.assertRaises(FileNotFoundError):verify.apple_activity_boundary_proof(d)
+    def test_live_tracking_actual_notification_or_distinct_platform_denial(self):
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t);f=d/'live-tracking.json';valid=dict(clockMs=100_000,checkAtMs=160_000,segmentEndMs=280_000,
+                noAmbientStart=True,wrongEpochRejected=True,wrongSegmentRejected=True,anonymousTimer=True,eligibleShape=True,promotionPermission=True,
+                posted=True,promoted=False,result='posted',stopped=True,freshExtension=True,oldStopRejected=True,bellRevoked=True,epochRevoked=True)
+            f.write_text(json.dumps(valid));self.assertTrue(verify.android_live_tracking_proof(d)['posted'])
+            denied=valid|dict(result='platformUnavailable',posted=False,promotionPermission=False)
+            f.write_text(json.dumps(denied));self.assertFalse(verify.android_live_tracking_proof(d)['posted'])
+            for bad in (valid|dict(posted=False),valid|dict(freshExtension=False),valid|dict(oldStopRejected=False),valid|dict(checkAtMs=280_000),
+                        valid|dict(result='platformUnavailable',posted=False),denied|dict(promoted=True)):
+                f.write_text(json.dumps(bad))
+                with self.assertRaises(ValueError):verify.android_live_tracking_proof(d)
+            f.unlink()
+            with self.assertRaises(FileNotFoundError):verify.android_live_tracking_proof(d)
     def test_android_sync_receipt_requires_failed_ack_repair_and_every_real_id(self):
         with tempfile.TemporaryDirectory() as t:
             d=Path(t);f=d/'native-sync.json';png=d/'native-sync-grade.png'

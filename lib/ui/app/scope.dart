@@ -12,6 +12,7 @@ class StoreScope extends InheritedNotifier<AppStore> {
     required AppStore store,
     required this.repo,
     this.retryWidgets,
+    this.prepareTracking,
     this.alerts,
     required super.child,
   }) : super(notifier: store);
@@ -22,6 +23,10 @@ class StoreScope extends InheritedNotifier<AppStore> {
   static NotificationSync? alertsOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<StoreScope>()!.alerts;
   final VoidCallback? retryWidgets;
+  final Future<bool> Function()? prepareTracking;
+
+  static Future<bool> Function()? prepareTrackingOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<StoreScope>()!.prepareTracking;
 
   static VoidCallback? retryWidgetsOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<StoreScope>()!.retryWidgets;

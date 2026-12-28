@@ -39,6 +39,9 @@ if [[ "${JOURNAL_UPGRADE:-false}" == "true" ]]; then
   args=(--ez upgrade true)
 fi
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
+# The disposable emulator may post only the opt-in synthetic tracking test,
+# never a real student's notification. No production permission grant occurs.
+adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
 adb shell appwidget grantbind --package "$pkg" --user "$uid"
 adb shell am start -W -n "$pkg/.Probe" --es device "$device" "${args[@]}"
 for ((i=0;i<480;i++));do

@@ -16,7 +16,13 @@ import 'scope.dart';
 import 'widget_sync.dart';
 
 typedef _TrackingState = ({bool supported, bool active});
-typedef _Window = ({int epoch, int number, int startMs, int endMs});
+typedef _Window = ({
+  int epoch,
+  int number,
+  int startMs,
+  int endMs,
+  int segmentEndMs,
+});
 
 /// The ordinary Now link only presents a lesson. A native activity starts
 /// solely from the visible opt-in control, never from a URL, resume or sync.
@@ -48,14 +54,17 @@ class _Control extends StatefulWidget {
 }
 
 class _ControlState extends State<_Control> with WidgetsBindingObserver {
-  int _revision = 0;
-  bool _busy = false;
-  bool _visibleApp = true;
+  int _revision = 0, _interactionRevision = 0;
+  bool _busy = false, _readingStatus = false;
+  bool _visibleApp = true, _visibleRoute = true;
+  DateTime? _lastStatusRead;
+  final _cancelReplies = <VoidCallback>{};
   String? _groupAtOpen;
   _TrackingState? _status;
   Object? _identity;
   Timer? _timer;
   bool get _settings => widget.slot == null;
+  bool get _visible => _visibleApp && _visibleRoute;
   bool get _mobile =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
@@ -89,18 +98,47 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
         !listEquals(actual.entries, shown.entries))
       return null;
     final b = bells[actual.number]!;
+    final end = minskInstant(date, b.end).millisecondsSinceEpoch;
+    final breakStart = b.hasBreak ? minskInstant(date, b.breakStart!) : null;
     return (
       epoch: store.widgetEpoch,
       number: actual.number,
       startMs: minskInstant(date, b.start).millisecondsSinceEpoch,
-      endMs: minskInstant(date, b.end).millisecondsSinceEpoch,
+      endMs: end,
+      segmentEndMs: breakStart != null && instant.isBefore(breakStart)
+          ? breakStart.millisecondsSinceEpoch
+          : end,
     );
   }
 
-  static Future<_TrackingState?> _read() async {
+  /// A hung bridge must not permanently disable an explicit user control.
+  /// Cancel the Dart wait on disposal and consume any late native reply.
+  Future<T?> _boundedReply<T>(Future<T?> operation) {
+    final response = Completer<T?>();
+    late final Timer timer;
+    late final VoidCallback cancel;
+    void finish(T? value) {
+      timer.cancel();
+      _cancelReplies.remove(cancel);
+      if (!response.isCompleted) response.complete(value);
+    }
+
+    cancel = () => finish(null);
+    timer = Timer(const Duration(seconds: 12), cancel);
+    _cancelReplies.add(cancel);
+    unawaited(
+      operation.then<void>(
+        finish,
+        onError: (Object _, StackTrace _) => cancel(),
+      ),
+    );
+    return response.future;
+  }
+
+  Future<_TrackingState?> _read() async {
     try {
-      final result = await WidgetSync.channel.invokeMapMethod<String, Object?>(
-        'trackingStatus',
+      final result = await _boundedReply(
+        WidgetSync.channel.invokeMapMethod<String, Object?>('trackingStatus'),
       );
       if (result?['supported'] is! bool || result?['active'] is! bool)
         return null;
@@ -120,6 +158,8 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _visibleApp = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -127,6 +167,11 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final store = StoreScope.of(context);
+    final visible = ModalRoute.isCurrentOf(context) != false;
+    if (visible != _visibleRoute) {
+      _visibleRoute = visible;
+      if (!visible) ++_interactionRevision;
+    }
     _groupAtOpen ??= store.settings.group;
     _refresh();
   }
@@ -136,110 +181,158 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.slot?.number != widget.slot?.number ||
         oldWidget.date != widget.date ||
-        !listEquals(oldWidget.slot?.entries, widget.slot?.entries))
+        !listEquals(oldWidget.slot?.entries, widget.slot?.entries)) {
+      ++_interactionRevision;
       _refresh(force: true);
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _visibleApp = state == AppLifecycleState.resumed;
-    if (_visibleApp) {
-      setState(() => _refresh(force: true));
-    } else {
-      ++_revision;
-      _identity = null;
-      _timer?.cancel();
-    }
+    final visible = state == AppLifecycleState.resumed;
+    if (_visibleApp == visible) return;
+    setState(() {
+      _visibleApp = visible;
+      if (!visible) ++_interactionRevision;
+      _refresh(force: true);
+    });
   }
 
   void _reschedule() {
     _timer?.cancel();
-    if (!_mobile || !_visibleApp) return;
+    if (!_mobile || !_visible) return;
     if (_settings) {
-      // The OS or user may stop an active session outside Journal.
-      if (_status?.active == true) {
-        _timer = Timer(const Duration(minutes: 1), _reevaluate);
+      // Retry an unavailable bridge; the OS/user may also stop a session
+      // outside Journal. Do not poll an idle, known-good settings surface.
+      if (_status == null || _status?.active == true) {
+        _timer = Timer(
+          _status == null
+              ? const Duration(seconds: 5)
+              : const Duration(minutes: 1),
+          _reevaluate,
+        );
       }
       return;
     }
     final store = _store, date = widget.date!, now = _now;
-    if (!sameDay(date, studyDay(now)) || _groupAtOpen != store.settings.group)
-      return;
+    if (_groupAtOpen != store.settings.group) return;
+    // Re-sample the device clock even when no pair is presently active.
+    // Fresh-cache arrivals before a pair and manual wall-clock corrections
+    // must not lose the exact bell boundary behind a stale timer identity.
     final verified = store.cachedSchedule(store.settings.group, date);
     final bell = store.bellFor(date, widget.slot!.number);
-    if (verified == null || bell == null || !bell.valid) return;
-    final expiry = verified.fetchedAt.add(const Duration(minutes: 20));
-    if (!expiry.isAfter(now)) return;
     final boundaries = <DateTime>[
-      expiry,
-      minskInstant(date, bell.start),
-      minskInstant(date, bell.end),
-      if (bell.hasBreak) ...[
-        minskInstant(date, bell.breakStart!),
-        minskInstant(date, bell.breakEnd!),
+      now.add(nextDeviceMinuteTick(now)),
+      if (verified != null) verified.fetchedAt.add(const Duration(minutes: 20)),
+      if (bell != null && bell.valid) ...[
+        minskInstant(date, bell.start),
+        minskInstant(date, bell.end),
+        if (bell.hasBreak) ...[
+          minskInstant(date, bell.breakStart!),
+          minskInstant(date, bell.breakEnd!),
+        ],
       ],
     ].where((t) => t.isAfter(now)).toList()..sort();
-    if (boundaries.isNotEmpty)
-      _timer = Timer(boundaries.first.difference(now), _reevaluate);
+    _timer = Timer(boundaries.first.difference(now), _reevaluate);
   }
 
   void _reevaluate() {
-    if (mounted) setState(() => _refresh(force: true));
+    if (mounted) setState(_refresh);
   }
 
   void _refresh({bool force = false}) {
     final effective = _settings ? null : _window();
     final identity = (
       _mobile,
-      _visibleApp,
+      _visible,
       _settings,
       effective,
       _store.widgetEpoch,
     );
-    if (!force && identity == _identity) return;
+    final changed = identity != _identity;
+    if (!changed && !force) {
+      _reschedule();
+      final age = _lastStatusRead == null
+          ? null
+          : _now.difference(_lastStatusRead!);
+      final interval = _status == null
+          ? const Duration(seconds: 5)
+          : const Duration(minutes: 1);
+      if (_readingStatus || (age != null && !age.isNegative && age < interval))
+        return;
+    }
     _identity = identity;
     final revision = ++_revision;
-    _status = null;
+    if (changed) _status = null;
+    _readingStatus = false;
     _reschedule();
-    if (!_mobile || !_visibleApp || (!_settings && effective == null)) return;
+    if (!_mobile || !_visible || (!_settings && effective == null)) return;
+    _readingStatus = true;
+    _lastStatusRead = _now;
     _read().then((value) {
       if (!mounted || revision != _revision) return;
-      setState(() => _status = value);
+      setState(() {
+        _readingStatus = false;
+        _status = value;
+      });
       _reschedule();
     });
   }
 
   Future<void> _act() async {
     final status = _status;
-    if (_busy || status == null || (!status.supported && !status.active))
+    if (!_visible ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        _busy ||
+        status == null ||
+        (!status.supported && !status.active))
       return;
     final stop = status.active;
     final window = stop ? null : _window();
-    if (!stop && (window == null || _settings)) {
+    final prepare = StoreScope.prepareTrackingOf(context);
+    if (!stop && (window == null || _settings || prepare == null)) {
       _reevaluate();
       return;
     }
+    final interaction = _interactionRevision;
+    bool mayAct() =>
+        mounted &&
+        _visible &&
+        interaction == _interactionRevision &&
+        ModalRoute.of(context)?.isCurrent != false;
     setState(() => _busy = true);
     var ok = false;
     try {
       final current = await _read();
-      if (!mounted || !_visibleApp) return;
+      if (!mayAct()) return;
       if (stop && current?.active == true) {
         ok =
-            await WidgetSync.channel.invokeMethod<Object?>('stopTracking') ==
+            await _boundedReply(
+              WidgetSync.channel.invokeMethod<Object?>('stopTracking'),
+            ) ==
             true;
       } else if (stop && current?.active == false) {
         ok = true;
       } else if (!stop && current?.supported == true && _window() == window) {
-        ok =
-            current!.active ||
-            await WidgetSync.channel.invokeMethod<Object?>('trackNow', {
+        if (current!.active) {
+          ok = true;
+        } else if (await _boundedReply(prepare!()) == true &&
+            mayAct() &&
+            _window() == window) {
+          // Use only an ACK for the current projection, then revalidate the
+          // visible sheet, epoch and exact half of this lesson after the await.
+          ok =
+              await _boundedReply(
+                WidgetSync.channel.invokeMethod<Object?>('trackNow', {
                   'epoch': window!.epoch,
                   'number': window.number,
                   'startMs': window.startMs,
                   'endMs': window.endMs,
-                }) ==
-                true;
+                  'segmentEndMs': window.segmentEndMs,
+                }),
+              ) ==
+              true;
+        }
       }
     } on MissingPluginException {
       ok = false;
@@ -253,7 +346,7 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
         });
       }
     }
-    if (mounted && !ok) {
+    if (mayAct() && !ok) {
       showNote(
         ScaffoldMessenger.of(context),
         stop
@@ -266,6 +359,9 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
   @override
   void dispose() {
     ++_revision;
+    for (final cancel in _cancelReplies.toList()) {
+      cancel();
+    }
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -274,9 +370,11 @@ class _ControlState extends State<_Control> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final state = _status;
-    if (state == null ||
+    if (!_visible ||
+        state == null ||
         (!state.supported && !state.active) ||
         (_settings && !state.active) ||
+        (!state.active && StoreScope.prepareTrackingOf(context) == null) ||
         (!_settings && _window() == null))
       return const SizedBox.shrink();
     final button = TextButton.icon(

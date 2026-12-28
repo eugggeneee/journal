@@ -203,14 +203,23 @@ public final class JournalWidgetConfigureV2 extends Activity {
 
         if(kind.equals("now")&&!lock&&Build.VERSION.SDK_INT>=36){
             section(body,"Текущая пара");
-            Button live=button(JournalWidgetLiveV2.active(this)?"Открепить текущую пару":"Следить за текущей парой",16,700,accent);
+            boolean[] tracking={JournalWidgetLiveV2.active(this)};
+            Button live=button(tracking[0]?"Открепить текущую пару":"Следить за текущей парой",16,700,accent);
             live.setMinHeight(dp(56));live.setPadding(dp(INSET),dp(12),dp(INSET),dp(12));live.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
             segment(body,live,0,1,0);
             live.setOnClickListener(v->{
-                boolean running=JournalWidgetLiveV2.active(this);
-                boolean ok=running?JournalWidgetLiveV2.stop(this):JournalWidgetLiveV2.track(this,null);
-                if(!ok)Toast.makeText(this,"Нет подтверждённой текущей пары или уведомления отключены",Toast.LENGTH_LONG).show();
-                live.setText(JournalWidgetLiveV2.active(this)?"Открепить текущую пару":"Следить за текущей парой");
+                boolean requestedStop=tracking[0];live.setEnabled(false);
+                Context app=getApplicationContext();
+                JournalWidgetV2Provider.EXEC.execute(()->{
+                    boolean ok=requestedStop?JournalWidgetLiveV2.stop(app):JournalWidgetLiveV2.track(app,null);
+                    boolean running=JournalWidgetLiveV2.active(app);
+                    runOnUiThread(()->{
+                        if(isFinishing()||isDestroyed())return;
+                        tracking[0]=running;live.setEnabled(true);
+                        if(!ok)Toast.makeText(this,requestedStop?"Не удалось остановить отслеживание":"Нет подтверждённой текущей пары или уведомления отключены",Toast.LENGTH_LONG).show();
+                        live.setText(running?"Открепить текущую пару":"Следить за текущей парой");
+                    });
+                });
             });
         }
 

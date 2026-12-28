@@ -157,6 +157,68 @@ void main() {
     expect(calls.last['home'], isNot(contains('CURRENT-A')));
   });
 
+  test(
+    'tracking fence waits for ACK of latest same-epoch publication',
+    () async {
+      final previous = Completer<bool>(), current = Completer<bool>();
+      install((_) => calls.length == 1 ? previous.future : current.future);
+      sync.schedule(store, immediate: true);
+      await until(() => calls.length == 1);
+      store.saveTask(Task(id: 'task', text: 'CURRENT-A', due: today()));
+      var done = false;
+      final tracking = sync.ensureTrackingProjection(store).then((value) {
+        done = true;
+        return value;
+      });
+      await flush();
+      expect(done, false);
+      previous.complete(true);
+      await until(() => calls.length == 2);
+      expect(done, false);
+      expect(calls.last['home'], contains('CURRENT-A'));
+      current.complete(true);
+      expect(await tracking, true);
+    },
+  );
+
+  test('tracking fence is revoked by privacy epoch and late ACK', () async {
+    final obsolete = Completer<bool>();
+    install((_) => calls.length == 1 ? obsolete.future : true);
+    final tracking = sync.ensureTrackingProjection(store);
+    await until(() => calls.length == 1);
+    store.setWidgetDisclosure(personal: false);
+    sync.schedule(store, immediate: true);
+    expect(await tracking, false);
+    await until(() => calls.length == 2 && WidgetSync.available.value == true);
+    obsolete.complete(true);
+    await flush();
+    expect(calls.last['home'], isNot(contains('PRIVATE-ONE')));
+  });
+
+  test(
+    'tracking fence waits through restore and cancels on background',
+    () async {
+      final native = Completer<bool>();
+      install((_) => native.future);
+      sync.deferPublication(true);
+      var done = false;
+      final tracking = sync.ensureTrackingProjection(store).then((value) {
+        done = true;
+        return value;
+      });
+      await flush();
+      expect(calls, isEmpty);
+      expect(done, false);
+      sync.deferPublication(false);
+      sync.schedule(store, revalidate: true);
+      await until(() => calls.length == 1);
+      expect(done, false);
+      sync.foreground(false);
+      expect(await tracking, false);
+      native.complete(true);
+    },
+  );
+
   testWidgets('disposing WidgetSync cancels the hung reply deadline', (
     t,
   ) async {

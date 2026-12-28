@@ -27,6 +27,9 @@ case "$phase" in
   limit 240 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
    scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_russian_copy_v2.swift -o "$tmp/russian-copy"
   TZ=America/Los_Angeles limit 90 "$tmp/russian-copy" test/fixtures/widgets/v2/home.json | tee "$diag/russian-copy.txt"
+  limit 90 xcrun --sdk macosx swiftc -Onone scripts/widgets/WidgetProjection.swift \
+   test/project/widget_activity_freshness.swift -o "$tmp/activity-boundary"
+  limit 45 "$tmp/activity-boundary" | tee "$diag/activity-boundary.txt"
   # Keep assertions active: this isolated Foundation oracle exercises the
   # actual shared generation store and recovery, not an instrumented mock.
   limit 240 xcrun --sdk macosx swiftc -Onone scripts/widgets/{WidgetStore,WidgetRefreshCore,WidgetProjection,WidgetRefreshStore}.swift \
@@ -59,7 +62,7 @@ PY
  showcase|full)
   [[ "$phase" == showcase ]] && out="$PWD/quick/$family" || out="$PWD/evidence/$family"
   mkdir -p "$out";cp "$diag/device.txt" "$out/"
-  if [[ -f "$diag/apple-truth.txt" ]];then cp "$diag/apple-truth.txt" "$diag/russian-copy.txt" "$diag/native-refresh.txt" "$out/";fi
+  if [[ -f "$diag/apple-truth.txt" ]];then cp "$diag/apple-truth.txt" "$diag/russian-copy.txt" "$diag/native-refresh.txt" "$diag/activity-boundary.txt" "$out/";fi
   if [[ "$phase" == showcase ]];then
     # One native process writes the showcase first, then the complete matrix.
     # Do not terminate/relaunch it: the second simctl launch timed out on CI

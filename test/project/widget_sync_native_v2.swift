@@ -154,6 +154,17 @@ struct NativeWidgetSyncV2Truth {
         defaults.set(true,forKey:"flutter.widgetEpoch")
         check(JournalWidgetBoundary.DeviceGate.current(defaults)==nil,"Malformed boolean epoch rejected")
 
+        // The extension must compile on Swift 5/Xcode 16 as well as current
+        // Swift. Prove the explicitly nonoptional floor keeps real ordering
+        // under clock rollback, absent/negative stamps and boundary values.
+        check(JournalNativeRefresh.verificationFloor(baseline:-1,previous:nil,asOf:now)==0,"Absent and negative verification")
+        check(JournalNativeRefresh.verificationFloor(baseline:now+1,previous:now-5_000,asOf:now)==now-5_000,"Ignore future app baseline only")
+        check(JournalNativeRefresh.verificationFloor(baseline:now-5_000,previous:now+1,asOf:now)==now-5_000,"Ignore future previous verification only")
+        check(JournalNativeRefresh.verificationFloor(baseline:now+1,previous:now+2,asOf:now)==0,"Both future stamps ignored")
+        check(JournalNativeRefresh.verificationFloor(baseline:now-1,previous:now-2,asOf:now)==now-1,"Valid app baseline wins")
+        check(JournalNativeRefresh.verificationFloor(baseline:now-2,previous:now-1,asOf:now)==now-1,"Valid previous verification wins")
+        check(JournalNativeRefresh.verificationFloor(baseline:now,previous:Int64.max,asOf:now)==now,"Current boundary inclusive")
+        check(JournalNativeRefresh.verificationFloor(baseline:Int64.min,previous:Int64.max,asOf:now)==0,"Extreme stamps fail closed without overflow")
         let oldData = try JSONDecoder().decode(JournalBoardData.self,from:home).days[date]!
         let futureDay = JournalBoardData.Day(startMs:oldData.startMs,endMs:oldData.endMs,status:oldData.status,
             verifiedAtMs:now+600_000,timingValid:oldData.timingValid,slots:oldData.slots,changes:oldData.changes)
