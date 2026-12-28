@@ -22,11 +22,20 @@ case "$phase" in
   ;;
  truth)
   limit 300 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
-   scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_schedule_truth_v2.swift -o "$tmp/content-truth"
+   scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments,JournalTimelineMoments}.swift test/project/widget_schedule_truth_v2.swift -o "$tmp/content-truth"
   TZ=America/Los_Angeles limit 120 "$tmp/content-truth" | tee "$diag/apple-truth.txt"
   limit 240 xcrun --sdk macosx swiftc -O scripts/widgets/WidgetRefreshCore.swift scripts/widgets/WidgetProjection.swift \
    scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments}.swift test/project/widget_russian_copy_v2.swift -o "$tmp/russian-copy"
   TZ=America/Los_Angeles limit 90 "$tmp/russian-copy" test/fixtures/widgets/v2/home.json | tee "$diag/russian-copy.txt"
+  limit 90 xcrun --sdk macosx swiftc -Onone scripts/widgets/WidgetProjection.swift \
+   test/project/widget_activity_freshness.swift -o "$tmp/activity-boundary"
+  limit 45 "$tmp/activity-boundary" | tee "$diag/activity-boundary.txt"
+  # Keep assertions active: this isolated Foundation oracle exercises the
+  # actual shared generation store and recovery, not an instrumented mock.
+  limit 240 xcrun --sdk macosx swiftc -Onone scripts/widgets/{WidgetStore,WidgetRefreshCore,WidgetProjection,WidgetRefreshStore}.swift \
+   scripts/widgets/ios_v2/{JournalBoard,JournalDaySegments,JournalNativeRefresh}.swift \
+   test/project/widget_sync_native_v2.swift -o "$tmp/native-refresh"
+  limit 90 "$tmp/native-refresh" test/fixtures/widgets/v2 | tee "$diag/native-refresh.txt"
   ;;
  boot)
   limit 50 xcrun simctl list devices available -j > "$diag/available.json"
@@ -53,7 +62,7 @@ PY
  showcase|full)
   [[ "$phase" == showcase ]] && out="$PWD/quick/$family" || out="$PWD/evidence/$family"
   mkdir -p "$out";cp "$diag/device.txt" "$out/"
-  if [[ -f "$diag/apple-truth.txt" ]];then cp "$diag/apple-truth.txt" "$diag/russian-copy.txt" "$out/";fi
+  if [[ -f "$diag/apple-truth.txt" ]];then cp "$diag/apple-truth.txt" "$diag/russian-copy.txt" "$diag/native-refresh.txt" "$diag/activity-boundary.txt" "$out/";fi
   if [[ "$phase" == showcase ]];then
     # One native process writes the showcase first, then the complete matrix.
     # Do not terminate/relaunch it: the second simctl launch timed out on CI
@@ -63,15 +72,18 @@ PY
     [[ -n "$container" ]] || { echo "Missing native probe data container";exit 1; }
     [[ ! -e "$container/Documents/showcase" && ! -e "$container/Documents/full" ]] || { echo "Stale native probe phase directory";exit 1; }
     printf '%s\n' "$container/Documents" > "$tmp/documents"
-    limit 90 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined"
-    python3 "$watcher" watch "$container/Documents/showcase" "$out" 135 70
+    # A hosted simulator delivered the first process more than 120s after
+    # the launch request. Keep one bounded launch, then require actual proofs.
+    limit 210 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined"
+    # One nil-PNG recovery may wait 15s for a cold native render pipeline.
+    python3 "$watcher" watch "$container/Documents/showcase" "$out" 150 70
     python3 "$watcher" preview "$out" "$(git rev-parse HEAD)"
   else
     documents=$(cat "$tmp/documents")
     [[ -n "$documents" ]] || { echo "Missing native probe Documents path";exit 1; }
     # The same process is still writing (or has finished) this separate folder.
     # No simctl command is needed to read the actual, atomic outputs.
-    python3 "$watcher" watch "$documents/full" "$out" 600 100
+    python3 "$watcher" watch "$documents/full" "$out" 615 100
   fi
   ;;
  diagnose)

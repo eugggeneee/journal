@@ -8,10 +8,13 @@ import '../../logic/schedule/day_rules.dart';
 import '../kit/components/shapes.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
+import '../grades/grade_sheet.dart';
 import '../schedule/marks.dart';
 import 'hero_surface.dart';
+import 'home_actions.dart';
 import 'home_fold.dart';
 import 'home_metric_track.dart';
+import 'hero_emblem.dart';
 import 'hero_reading.dart';
 import 'day_metrics.dart';
 
@@ -28,6 +31,7 @@ class HomeRestHero extends StatelessWidget {
     required this.showNote,
     this.note,
     this.metrics,
+    this.viewportHeight,
   });
   final DateTime date;
   final AppStore store;
@@ -37,6 +41,7 @@ class HomeRestHero extends StatelessWidget {
   final bool showNote;
   final String? note;
   final DayMetrics Function(Tone, bool)? metrics;
+  final double? viewportHeight;
 
   String get _caption => switch (reason) {
     RestReason.sunday => 'Воскресенье · нет расписания',
@@ -82,17 +87,25 @@ class HomeRestHero extends StatelessWidget {
         )
         .fold(0, (total, a) => total + a.hours);
     final dateHeader = header(tone.fg);
-    final insideMetrics = metrics?.call(tone, false);
+    final dense = homeCompactMetrics(
+      context,
+      viewportHeight ?? MediaQuery.sizeOf(context).height,
+    );
+    final insideMetrics = metrics?.call(tone, dense);
     final outsideMetrics = metrics?.call(tone, false);
     final summary = LayoutBuilder(
       builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context);
         final compactWidth =
-            box.maxWidth < MediaQuery.textScalerOf(context).scale(240);
+            box.maxWidth < scale.scale(240) ||
+            (box.maxWidth < 420 && scale.scale(1) >= 1.5);
         final badge = HomePhaseBadge(
           tone: tone,
           shape: reason == null ? JournalShape.clover : JournalShape.softCookie,
           child: Icon(
-            reason == null ? Icons.wb_sunny_outlined : Icons.event_outlined,
+            reason == null
+                ? Icons.wb_sunny_outlined
+                : Icons.wb_twilight_rounded,
             color: tone.bg,
             size: 24,
           ),
@@ -101,7 +114,7 @@ class HomeRestHero extends StatelessWidget {
           header: true,
           child: Text(
             reason == null ? 'Выходной' : 'Возможно, выходной',
-            style: tt.headlineMedium?.copyWith(
+            style: (compactWidth ? tt.titleLarge : tt.headlineMedium)?.copyWith(
               color: tone.fg,
               height: 1.1,
               fontWeight: JournalType.heading,
@@ -117,8 +130,10 @@ class HomeRestHero extends StatelessWidget {
           style: IconButton.styleFrom(
             backgroundColor: tone.fg.withValues(alpha: .09),
             foregroundColor: tone.fg,
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.padded,
           ),
-          icon: const HomeFoldChevron(),
+          icon: const HomeFoldChevron(useDownGlyph: false),
           onPressed: () {
             Haptics.selection();
             store.setDayCardFolded(!folded);
@@ -137,16 +152,23 @@ class HomeRestHero extends StatelessWidget {
           );
         }
         return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            badge,
-            const SizedBox(width: JournalLayout.space3),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  caption,
-                  const SizedBox(height: JournalLayout.space1),
-                  title,
+                  badge,
+                  const SizedBox(width: JournalLayout.space3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        caption,
+                        const SizedBox(height: JournalLayout.space1),
+                        title,
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -156,24 +178,56 @@ class HomeRestHero extends StatelessWidget {
         );
       },
     );
-    final reading = Column(
+    final readingCaption = reason == null
+        ? 'Занятий сегодня нет.'
+        : showNote && note != null
+        ? note!
+        : reason == RestReason.possible
+        ? 'Проверьте расписание после 16:00 по Минску.'
+        : reason == RestReason.deadline
+        ? 'Если колледж опубликует пары, они появятся здесь после обновления.'
+        : 'Если появятся пары, они отобразятся после обновления.';
+    final compactCaption = switch (reason) {
+      null => 'Занятий сегодня нет.',
+      RestReason.possible => 'Проверьте после 16:00 по Минску.',
+      RestReason.deadline => 'Публикация ещё может появиться.',
+      _ => 'Пары не подтверждены.',
+    };
+    Widget reading(double open) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: JournalLayout.space3),
-        HomeHeroReading(
+        HomeHeroStatusReading(
           key: const ValueKey('home-rest-reading'),
           tone: tone,
-          motif: reason == null ? HomeHeroMotif.sun : HomeHeroMotif.horizon,
-          caption: reason == null
-              ? 'Занятий сегодня нет.'
-              : showNote && note != null
-              ? note!
-              : reason == RestReason.possible
-              ? 'После 16:00 по Минску проверьте расписание ещё раз.'
-              : 'Если колледж опубликует пары, они появятся здесь после обновления.',
+          kind: reason == null
+              ? HomeHeroEmblemKind.confirmedRest
+              : HomeHeroEmblemKind.possibleRest,
+          caption: readingCaption,
+          compactCaption: compactCaption,
+          expansion: open,
+          statusLabel: reason == null ? 'Подтверждено' : 'Не подтверждено',
         ),
         if (reason == null && showNote && note != null)
-          Text(note!, style: tt.bodySmall?.copyWith(color: tone.fg)),
+          HomeFoldReveal(
+            amount: open,
+            child: Padding(
+              padding: const JournalInsets.only(top: JournalLayout.space2),
+              child: Text(note!, style: tt.bodySmall?.copyWith(color: tone.fg)),
+            ),
+          ),
+      ],
+    );
+    final actions = HomeQuickActions(
+      key: const ValueKey('home-rest-actions'),
+      noteKey: const ValueKey('home-rest-note-action'),
+      actions: [
+        (Icons.star_outline_rounded, 'Отметка', () => showGradeSheet(context)),
+        (
+          Icons.edit_outlined,
+          'Пометка',
+          () => showRestDayMarkMenu(context, date),
+        ),
       ],
     );
     final followUp = Column(
@@ -228,146 +282,44 @@ class HomeRestHero extends StatelessWidget {
         children: [
           HomeMetricTrack(
             open: open,
-            innerGap: 8,
-            bottomInset: 8 + 8 * open,
+            innerGap: dense ? JournalLayout.space2 : JournalLayout.space3,
+            bottomInset: dense ? 8 : 12 + 4 * open,
             inside: insideMetrics,
             outside: outsideMetrics,
             hero: (slot) => HeroSurface(
               revision: (date, reason, note, showNote),
               tone: tone,
               expansion: open,
+              lessonLayout: true,
+              tight: dense,
               header: dateHeader,
-              footer: slot,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   summary,
-                  HomeFoldReveal(amount: open, child: reading),
-                  SizedBox(
-                    height:
-                        JournalLayout.space2 +
-                        (JournalLayout.space3 - JournalLayout.space2) * open,
-                  ),
-                  _DayNoteAction(
-                    tone: tone,
-                    joined: metrics == null ? 0 : open,
-                    editing: store.markFor(date, 0) != null,
-                    onPressed: () => showRestDayMarkMenu(context, date),
-                  ),
+                  reading(open),
+                  if (slot != null) ClipRect(child: slot),
                 ],
               ),
             ),
           ),
           Padding(
-            padding: const JournalInsets.symmetric(horizontal: 16),
+            padding: const JournalInsets.symmetric(
+              horizontal: JournalLayout.inset,
+            ),
             child: Column(
-              children: [HomeFoldReveal(amount: open, child: followUp)],
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: JournalLayout.space4),
+                actions,
+                HomeFoldReveal(amount: open, child: followUp),
+              ],
             ),
           ),
         ],
       ),
     );
   }
-}
-
-/// A solid native Material action aligned with the metrics strip, not a
-/// floating pill. Flutter owns the inkwell, focus, state layers and semantics.
-class _DayNoteAction extends StatelessWidget {
-  const _DayNoteAction({
-    required this.tone,
-    required this.joined,
-    required this.editing,
-    required this.onPressed,
-  });
-  final Tone tone;
-  final double joined;
-  final bool editing;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => FilledButton.icon(
-    key: const ValueKey('home-rest-note-action'),
-    style: FilledButton.styleFrom(
-      minimumSize: const Size(48, 48),
-      visualDensity: VisualDensity.standard,
-      tapTargetSize: MaterialTapTargetSize.padded,
-      foregroundColor: tone.bg,
-      backgroundColor: tone.fg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: const Radius.circular(24),
-          bottom: Radius.circular(24 - 14 * joined),
-        ),
-      ),
-      padding: const JournalInsets.symmetric(horizontal: 16, vertical: 10),
-      backgroundBuilder: (context, _, content) => LayoutBuilder(
-        builder: (context, box) {
-          // Leave the native icon and scalable label on the original solid ink.
-          // In a narrow accessibility layout the decorative band can disappear.
-          final measure = TextPainter(
-            text: TextSpan(
-              text: editing ? 'Изменить пометку' : 'Добавить пометку',
-              style:
-                  Theme.of(context).filledButtonTheme.style?.textStyle
-                      ?.resolve({}) ??
-                  context.tt.labelLarge,
-            ),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            locale: Localizations.maybeLocaleOf(context),
-          )..layout();
-          // 20-dp glyph, an 8-dp native gap and 16-dp breathing room.
-          final width = ((box.maxWidth - measure.width - 28) / 2 - 16)
-              .clamp(0.0, 52.0)
-              .toDouble();
-          measure.dispose();
-          return Stack(
-            fit: StackFit.passthrough,
-            children: [
-              if (width > 0)
-                PositionedDirectional(
-                  end: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: width,
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: ClipRect(
-                        key: const ValueKey('home-note-ornament-clip'),
-                        child: Stack(
-                          children: [
-                            PositionedDirectional(
-                              end: -11,
-                              bottom: -13,
-                              width: 61,
-                              height: 52,
-                              child: CustomPaint(
-                                key: const ValueKey('home-note-background-art'),
-                                painter: HomeMetricDetail(
-                                  1,
-                                  tone.bg.withValues(alpha: .13),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (content != null) content,
-            ],
-          );
-        },
-      ),
-    ),
-    onPressed: onPressed,
-    icon: Icon(
-      editing ? Icons.edit_note_rounded : Icons.bookmark_add_outlined,
-      size: 20,
-    ),
-    label: Text(editing ? 'Изменить пометку' : 'Добавить пометку'),
-  );
 }
 
 class _RecapTile extends StatelessWidget {

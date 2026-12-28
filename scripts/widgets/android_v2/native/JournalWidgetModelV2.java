@@ -33,6 +33,18 @@ final class JournalWidgetModelV2 {
         if(!d.has("verifiedAtMs")||d.isNull("verifiedAtMs"))return "scheduled".equals(status);
         long checked=d.optLong("verifiedAtMs",at);return checked>at||checked<=at-1200000L;
     }
+    /** Cache truth can change even on a day without a bell or countdown,
+     * including when the user has just moved the wall clock backwards. */
+    static long freshnessBoundary(JSONObject d,long at){
+        if(d.optBoolean("stale")||d.has("warning")&&!d.isNull("warning")||
+            !Arrays.asList("scheduled","empty").contains(d.optString("status"))||
+            !(d.opt("verifiedAtMs") instanceof Number))return Long.MAX_VALUE;
+        long checked=d.optLong("verifiedAtMs");
+        if(checked<=0)return Long.MAX_VALUE;
+        if(checked>at)return checked;
+        long expiry=checked<=Long.MAX_VALUE-1_200_000L?checked+1_200_000L:Long.MAX_VALUE;
+        return expiry>at?expiry:Long.MAX_VALUE;
+    }
     static String join(JSONObject slot,String k){LinkedHashSet<String> parts=new LinkedHashSet<>();JSONArray a=arr(slot,"entries");for(int i=0;i<a.length();i++){JSONObject e=a.optJSONObject(i);if(e!=null&&!e.optString(k).isEmpty())parts.add(e.optString(k));}return android.text.TextUtils.join(" / ",parts);}
     static String subject(JSONObject s){return labelSubject(s,false);}
     static String labelSubject(JSONObject s,boolean lock){String q=lock?"":join(s,"subject");return !q.isEmpty()?q:s.optInt("number")+"-я пара";}
@@ -80,6 +92,7 @@ final class JournalWidgetModelV2 {
             case "schedule": case "now": case "actions":{
                 m.route=key.equals("schedule")?"schedule/"+d:key;m.slots=arr(day,"slots");Phase ph=phase(day,at,breaks);m.rail=m.slots.length()>0&&ph.valid;
                 m.title=status(day);m.detail=day.optString("status").equals("empty")?"В этот день пар нет":"Открыть расписание";
+                m.boundary=Math.min(m.boundary,freshnessBoundary(day,at));
                 for(int i=0;i<m.slots.length();i++){
                     JSONObject s=m.slots.optJSONObject(i);if(s==null)continue;
                     String lead=bool(o,"showTimes",true)&&s.optLong("startMs")>0?time(s.optLong("startMs")):Integer.toString(s.optInt("number"));
@@ -118,7 +131,7 @@ final class JournalWidgetModelV2 {
             }
             case "week":{
                 String monday=monday(at),end=shift(monday,6);m.route="week/"+monday;m.kicker="Неделя";m.title=monday.substring(0,7).equals(end.substring(0,7))?Integer.parseInt(monday.substring(8))+"–"+caption(end):caption(monday)+" – "+caption(end);
-                boolean hasCache=false;int known=0,total=0;for(int i=0;i<7;i++){String v=shift(monday,i);JSONObject x=obj(days,v);String st=x.optString("status");if(cached(x,at))hasCache=true;int n=arr(x,"slots").length();
+                boolean hasCache=false;int known=0,total=0;for(int i=0;i<7;i++){String v=shift(monday,i);JSONObject x=obj(days,v);String st=x.optString("status");if(cached(x,at))hasCache=true;m.boundary=Math.min(m.boundary,freshnessBoundary(x,at));int n=arr(x,"slots").length();
                     if(st.equals("scheduled")||st.equals("empty")){known++;total+=n;}String body=st.equals("scheduled")?counted(n,"пара","пары","пар"):st.isEmpty()||st.equals("unknown")?"Нет данных":status(x);
                     m.rows.add(new Row(weekday(v),body,"","schedule/"+v,today.equals(v)));}
                 m.number=known>0?""+total:"";m.unit=known>0?word(total,"пара","пары","пар"):"";m.scaleValue=known>0?known/7.0:-1;m.scaleDescription="Опубликовано дней: "+known+" из 7";m.detail=known==0?"Пока нет опубликованных дней":known==7?"За всю неделю":"По опубликованным дням";if(hasCache){m.consistency="Из кэша";m.kicker+=" · Из кэша";}break;

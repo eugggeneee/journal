@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
 
-from app_prepare import capture_clock
+from app_prepare import capture_clock, capture_artwork_args
 from landscape_spec import PROFILES, device as landscape_device
 from record import allowed_scenes, create_device
 from frame_orientation import NativeFrame
@@ -33,8 +33,10 @@ def fixture(app, palettes, landscape, *, keep_home_variants=False):
     text = replace(text, "testWidgets('Каталог экранов Journal'", "testWidgets('Каталог экранов Journal $palette'")
     text = replace(text, "'/$name'", "'/palette/$palette/$name'")
     text = replace(text, "const Duration(seconds: 30)", "const Duration(seconds: 150)")
-    text = replace(text, "const Timeout(Duration(minutes: 25))",
-                   "const Timeout(Duration(minutes: 45))")
+    old_timeout = ("const Timeout(Duration(minutes: 40))"
+                   if "const Timeout(Duration(minutes: 40))" in text
+                   else "const Timeout(Duration(minutes: 25))")
+    text = replace(text, old_timeout, "const Timeout(Duration(minutes: 45))")
     if not keep_home_variants:
         start = text.index('      for (final theme in AppPalette.choices) {')
         end = text.index("      store.setThemeColor('default');", start) + len("      store.setThemeColor('default');")
@@ -216,7 +218,7 @@ def capture_once(app, output, palettes, model, landscape, attempt):
         only = ['--name', 'Пак Journal · landscape'] if not portrait else []
         version = '--dart-define=JOURNAL_VERSION=' + os.environ['TAG'][1:]
         run_capture(['flutter', 'test', '--no-pub', '-d', udid, '--reporter', 'expanded', version,
-                        '--dart-define=JOURNAL_CLOCK=' + capture_clock(app), *only,
+                        '--dart-define=JOURNAL_CLOCK=' + capture_clock(app), *capture_artwork_args(app), *only,
                         'integration_test/journal_screens_test.dart'], app, output.parent / f'capture-{model}-{attempt}.log')
     finally:
         server.shutdown()

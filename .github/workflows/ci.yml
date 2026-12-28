@@ -58,5 +58,15 @@ jobs:
           if test -f scripts/project/test_groups.py; then
             python3 scripts/project/test_groups.py "${{ matrix.group }}"
           else
-            flutter test --no-pub --total-shards=2 --shard-index=${{ matrix.group }}
+            flutter test --no-pub --dart-define=JOURNAL_ARTWORK_VARIANT=0 --total-shards=2 --shard-index=${{ matrix.group }}
           fi
+      - name: Все десять вариантов фона на реальных компонентах
+        if: matrix.group == 0
+        timeout-minutes: 15
+        env:
+          JOURNAL_ARTWORK_HOME_MATRIX: '1'
+        run: >-
+          flutter test --no-pub --concurrency=2
+          test/ui/home_state_contract_test.dart
+          test/ui/current_schedule_room_pill_test.dart
+          test/ui/artwork_patterns_test.dart

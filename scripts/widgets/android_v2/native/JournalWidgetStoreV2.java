@@ -15,6 +15,7 @@ import java.text.*;
 final class JournalWidgetStoreV2 {
     static final String STORE="journal.widgets.v2", BG="flutter.widgetV2Background", EPOCH="flutter.widgetEpoch";
     static final String PUBLICATION_TICK="publicationTickUs";
+    static final String REFRESH_STORE="journal.widgets.v2.refresh";
     private static final String ORDER_SCOPE="publicationScope", BACKGROUND_RECEIPT="backgroundReceipt";
     // BOOT_COUNT is optional on old/OEM builds. The process scope still
     // orders both Flutter engines without ever comparing unrelated boots.
@@ -25,6 +26,8 @@ final class JournalWidgetStoreV2 {
     static final String[] SWITCHES={"illustration","rooms","showTimes","bottomStats","hidePersonal","countBreaks","tomorrowAfter"};
     static final String[] LABELS={"Иллюстрации","Показывать кабинеты","Время вместо номеров пар","Нижняя статистика","Скрывать личные данные","Отсчёт до обеда и перемен","Показывать завтра после занятий"};
     static final String[] THEMES={"Тёмная","Светлая","AMOLED","Графит","Бирюза","Роза","Фиолет","Material You"};
+    static final String[] MOTIFS={"01","02","03","04","05","06","07","08","09","10","solid"};
+    static final String[] MOTIF_LABELS={"Классический","Орбита","Лепестки","Прилив","Складка","Ленты","Расцвет","Облако","Срез","Эхо","Сплошной фон"};
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(STORE,0);}
     static SharedPreferences bridge(Context c){return c.getSharedPreferences("FlutterSharedPreferences",0);}
     static JSONObject object(String raw){try{return new JSONObject(raw);}catch(Exception e){return new JSONObject();}}
@@ -40,12 +43,22 @@ final class JournalWidgetStoreV2 {
     }
     static ComponentName component(Context c,String key){return new ComponentName(c,c.getPackageName()+".JournalV2"+Character.toUpperCase(key.charAt(0))+key.substring(1));}
     static boolean bool(JSONObject o,String key,boolean fallback){Object v=o.opt(key);return v instanceof Boolean?(Boolean)v:fallback;}
+    /** A valid explicit choice is authoritative. Legacy false suppresses
+     * artwork only when there is no valid new motif; migration is idempotent. */
+    static String motif(JSONObject raw){
+        Object explicit=raw.opt("motif");
+        if(explicit instanceof String&&Arrays.asList(MOTIFS).contains(explicit))return (String)explicit;
+        return bool(raw,"illustration",true)?"01":"solid";
+    }
     static JSONObject validateConfig(JSONObject raw){
         JSONObject out=new JSONObject();
         try{
             String theme=raw.optString("color","dark");
             out.put("color",Arrays.asList(COLORS).contains(theme)?theme:"dark");
             for(String s:SWITCHES)out.put(s,bool(raw,s,!s.equals("hidePersonal")||raw.has("hidePersonal")));
+            String motif=motif(raw);out.put("motif",motif);
+            // Derived for old consumers; never a competing user control.
+            out.put("illustration",!motif.equals("solid"));
             String day=raw.optString("scheduleDay","today");
             out.put("scheduleDay",day.equals("tomorrow")||routeDate(day)?day:"today");
         }catch(JSONException impossible){throw new AssertionError(impossible);}
@@ -78,11 +91,22 @@ final class JournalWidgetStoreV2 {
         return new Gate(epoch instanceof Long?(Long)epoch:0L,
             Boolean.TRUE.equals(p.get("flutter.widgetV2Personal")),Boolean.TRUE.equals(p.get("flutter.widgetV2Rooms")));
     }
-    static boolean allowed(Context c,JSONObject s,boolean lock){
-        SharedPreferences p=bridge(c);
-        if(s.optInt("schema")!=2||!(lock?"lock":"home").equals(s.optString("scope"))||s.optLong("epoch",-1)!=p.getLong(EPOCH,0L)||!date(s.optString("studyDate"))||s.optJSONObject("days")==null)return false;
+    static long currentEpoch(Context c){return gate(c).epoch;}
+    /** A day is not an identity: two groups can refresh the same calendar
+     * date. Legacy or revoked tokens must never affect the new frame. */
+    static JSONObject refreshState(Context c,String day){
+        try{
+            JSONObject state=object(c.getSharedPreferences(REFRESH_STORE,0).getString(day,""));
+            Object epoch=state.opt("epoch");
+            return (epoch instanceof Integer||epoch instanceof Long)&&
+                ((Number)epoch).longValue()==currentEpoch(c)?state:new JSONObject();
+        }catch(RuntimeException malformed){return new JSONObject();}
+    }
+    static boolean allowed(Context c,JSONObject s,boolean lock){return allowed(gate(c),s,lock);}
+    private static boolean allowed(Gate gate,JSONObject s,boolean lock){
+        if(s.optInt("schema")!=2||!(lock?"lock":"home").equals(s.optString("scope"))||s.optLong("epoch",-1)!=gate.epoch||!date(s.optString("studyDate"))||s.optJSONObject("days")==null)return false;
         if(!(s.opt("personalAllowed") instanceof Boolean)||!(s.opt("roomsAllowed") instanceof Boolean))return false;
-        return (!s.optBoolean("personalAllowed")||(!lock&&p.getBoolean("flutter.widgetV2Personal",false))) && (!s.optBoolean("roomsAllowed")||(!lock&&p.getBoolean("flutter.widgetV2Rooms",false)));
+        return (!s.optBoolean("personalAllowed")||(!lock&&gate.personal)) && (!s.optBoolean("roomsAllowed")||(!lock&&gate.rooms));
     }
     /** Rebuild a lock payload from an explicit numeric/enumerated allowlist, without private text. */
     static JSONObject lockCopy(JSONObject src) throws JSONException{
@@ -149,7 +173,8 @@ final class JournalWidgetStoreV2 {
         }catch(JSONException invalid){return -1;}
     }
     private static boolean usable(Context c,JSONObject h,JSONObject l,long now){
-        return allowed(c,h,false)&&allowed(c,l,true)&&h.optLong("epoch")==l.optLong("epoch")
+        Gate gate=gate(c);
+        return allowed(gate,h,false)&&allowed(gate,l,true)&&h.optLong("epoch")==l.optLong("epoch")
             &&now<h.optLong("validUntilMs")&&now<l.optLong("validUntilMs");
     }
     /** The startup durable fallback is a one-shot recovery inbox, never an
@@ -170,7 +195,9 @@ final class JournalWidgetStoreV2 {
             if(map==null||!(map.get("home") instanceof String)||!(map.get("lock") instanceof String)||!(map.get("config") instanceof String))return false;
             String hRaw=(String)map.get("home");
             JSONObject h=object(hRaw),l=object((String)map.get("lock"));
-            if(!allowed(c,h,false)||!allowed(c,l,true)||h.optLong("epoch")!=l.optLong("epoch"))return false;
+            // An incoming projection may have expired while a worker or launcher
+            // was suspended. Never replace a still-usable frame with expired data.
+            if(!usable(c,h,l,System.currentTimeMillis()))return false;
             if(!h.optString("studyDate").equals(l.optString("studyDate"))||
                 !h.optString("weekStart").equals(l.optString("weekStart"))||
                 h.optLong("validUntilMs")!=l.optLong("validUntilMs"))return false;
@@ -201,7 +228,7 @@ final class JournalWidgetStoreV2 {
             String safeLock=lockCopy(l).toString();
             String defaults=validateConfig(object((String)map.get("config"))).toString();
             // The privacy boundary can advance during JSON validation.
-            if(!allowed(c,h,false)||!allowed(c,l,true))return false;
+            if(!usable(c,h,l,System.currentTimeMillis()))return false;
             SharedPreferences.Editor edit=p.edit().putString("snapshot",hRaw).putString("lock",safeLock)
                 .putString("defaults",defaults).putString(ORDER_SCOPE,scope);
             if(background!=null)edit.putString(BACKGROUND_RECEIPT,bgDigest);
@@ -217,7 +244,33 @@ final class JournalWidgetStoreV2 {
         }catch(Exception e){return false;}
     }
     static synchronized void purgeStale(Context c){
-        SharedPreferences p=prefs(c);if(!allowed(c,object(p.getString("snapshot","")),false))p.edit().remove("snapshot").apply();if(!allowed(c,object(p.getString("lock","")),true))p.edit().remove("lock").apply();
+        SharedPreferences p=prefs(c);Gate current=gate(c);SharedPreferences.Editor edit=p.edit();
+        if(!allowed(current,object(p.getString("snapshot","")),false))edit.remove("snapshot");
+        if(!allowed(current,object(p.getString("lock","")),true))edit.remove("lock");
+        edit.apply();
+    }
+    /** A terminal worker result cannot prove delivery. Confirm the real
+     * accepted projection, allowing a newer verified result for this date to
+     * supersede an exact background payload (e.g. foreground resumed). */
+    static synchronized boolean backgroundPublished(Context c,String day,long requestedAt,long now){
+        if(!date(day))return false;
+        SharedPreferences p=prefs(c);
+        String shown=p.getString("snapshot","");
+        JSONObject home=object(shown),lock=object(p.getString("lock",""));
+        if(!usable(c,home,lock,now))return false;
+        JSONObject current=obj(obj(home,"days"),day);
+        String status=current.optString("status");
+        if(!Arrays.asList("scheduled","empty").contains(status)||current.optBoolean("stale")||
+            current.has("warning")&&!current.isNull("warning"))return false;
+        long checked=current.optLong("verifiedAtMs");
+        if(checked<=0||checked>now)return false;
+        if(checked>=requestedAt)return true;
+        // A foreground request may share a check that finished immediately
+        // before the tap. Its exact accepted home frame is still proof.
+        String raw=bridge(c).getString(BG,null);
+        String submitted=raw==null?"":object(raw).optString("home","");
+        return !submitted.isEmpty()&&submitted.equals(shown)&&
+            checked>=Math.max(0L,requestedAt-4_000L);
     }
     static JSONObject snapshot(Context c,boolean lock,long now){JSONObject s=object(prefs(c).getString(lock?"lock":"snapshot",""));return allowed(c,s,lock)&&now<s.optLong("validUntilMs")?s:new JSONObject();}
     static String title(String k){int n=index(k);return n<0?"Journal":TITLES[n];}

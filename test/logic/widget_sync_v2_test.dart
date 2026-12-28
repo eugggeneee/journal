@@ -64,9 +64,14 @@ void main() {
       s2.schedule(s, immediate: true);
       await t.pump();
       expect(calls.length, 2);
-      s.setWidgetDisclosure(personal: false);
-      s2.schedule(s);
-      await t.pump();
+      await t.runAsync(() async {
+        s.setWidgetDisclosure(personal: false);
+        s2.schedule(s);
+        // Durable preferences and native acknowledgement are asynchronous.
+        for (var i = 0; calls.length < 3 && i < 100; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
       expect(calls.length, 3);
       expect(calls.last['home'], isNot(contains('PRIVATE-ONE')));
       s.saveTask(Task(id: 'new', text: 'PRIVATE-TWO', due: today()));

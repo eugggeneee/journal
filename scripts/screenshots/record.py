@@ -67,7 +67,7 @@ def allowed_scenes(app, *, wide=False, palette=False):
 
 
 def capture(app, output, profile=None, *, compact=False):
-    from app_prepare import capture_clock
+    from app_prepare import capture_clock, capture_artwork_args
     allowed = allowed_scenes(app, wide=bool(profile))
     if profile == 'ipad':
         prepare_rotation()
@@ -123,7 +123,8 @@ def capture(app, output, profile=None, *, compact=False):
         only = ([f'--dart-define=JOURNAL_LANDSCAPE_POSTER_SCENE={COMPACT_SCENES[profile]}']
                 if compact and profile else [])
         subprocess.run(['flutter','test','--no-pub','-d',device,'--reporter','expanded',version,
-                        '--dart-define=JOURNAL_CLOCK=' + capture_clock(app),*only,target],
+                        '--dart-define=JOURNAL_CLOCK=' + capture_clock(app),
+                        *capture_artwork_args(app),*only,target],
                        cwd=app,check=True,timeout=3600)
     finally:
         server.shutdown()

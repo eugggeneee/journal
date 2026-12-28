@@ -130,12 +130,14 @@ class WidgetProbeV2Tests(unittest.TestCase):
         for profile in ('iPhone','iPad'):
             plan=cases_v2.manifest(profile)
             ordinary=[c for c in plan if 'expectedReading' in c and c['textScale']=='normal']
+            supported=set(cases_v2.IOS)-({'xlPad'} if profile=='iPhone' else {'standby'})
+            other={(f,v) for f in supported-{'small','medium'} for v in ('1:40','10:00')}
             self.assertEqual({(c['family'],c['expectedReading']) for c in ordinary},
-                             {(f,v) for f in ('small','medium') for v in ('1','2','3','9','10','35','59','60','1:01','2:00','10:00')})
-            self.assertEqual(len(ordinary),22)
+                             {(f,v) for f in ('small','medium') for v in ('1','2','3','9','10','35','59','60','1:01','1:40','2:00','10:00')}|other)
+            self.assertEqual(len(ordinary),36)
             self.assertEqual({(c['family'],c['expectedReading']) for c in plan
                                if 'expectedReading' in c and c['textScale']=='maximum'},
-                             {(f,v) for f in ('small','medium') for v in ('60','1:01','10:00')})
+                             {(f,v) for f in ('small','medium') for v in ('60','1:01','1:40','10:00')}|other)
             for c in (c for c in plan if 'expectedReading' in c):
                 day=sets[c['case']]['home']['days'][cases_v2.PRIVATE_DAY]
                 stamp=day['startMs']+c['minute']*cases_v2.MS
@@ -161,9 +163,19 @@ class WidgetProbeV2Tests(unittest.TestCase):
                 age=day['startMs']+c['minute']*cases_v2.MS-day['verifiedAtMs']
                 self.assertEqual(c['expectedCache'],age>=20*cases_v2.MS)
         for profile in ('pixel_6','pixel_tablet'):
-            self.assertEqual(len(cases_v2.manifest(profile)),445)
-            self.assertFalse(any('expectedReading' in c or 'expectedCache' in c
-                                 for c in cases_v2.manifest(profile)))
+            self.assertEqual(len(cases_v2.manifest(profile)),544)
+            plan=cases_v2.manifest(profile)
+            self.assertFalse(any('expectedCache' in c for c in plan))
+            hours=[c for c in plan if 'expectedReading' in c]
+            self.assertEqual(len(hours),32)
+            self.assertEqual({(c['family'],c['expectedReading'],c['textScale']) for c in hours},
+                             {(f,v,s) for f in cases_v2.ANDROID for v in ('1:40','10:00') for s in ('normal','maximum')})
+            for c in hours:
+                self.assertEqual((c['case'],c['expectedUnit']),('lateClass','ч:мин'))
+                slot=sets['lateClass']['lock']['days'][cases_v2.PRIVATE_DAY]['slots'][0]
+                midnight=sets['lateClass']['lock']['days'][cases_v2.PRIVATE_DAY]['startMs']
+                delta=(slot['startMs']-midnight)//cases_v2.MS-c['minute']
+                self.assertEqual(c['expectedReading'],'%d:%02d'%divmod(delta,60))
     def test_semantic_fixtures_are_distinct_real_personal_states(self):
         sets=cases_v2.load_variants()
         table={k:v['home']['personal'] for k,v in sets.items() if k.startswith(('tasks','grades','absences'))}
@@ -191,7 +203,7 @@ class WidgetProbeV2Tests(unittest.TestCase):
                 self.assertNotIn('personal',value['lock'])
     def test_targeted_semantics_and_full_apple_phase_geometry(self):
         profiles=('iPhone','iPad','pixel_6','pixel_tablet')
-        counts=[674,688,445,445]
+        counts=[761,777,544,544]
         for dev,n in zip(profiles,counts):
             plan=cases_v2.manifest(dev)
             self.assertEqual(len(plan),n)
@@ -274,10 +286,10 @@ class WidgetProbeV2Tests(unittest.TestCase):
     def test_actual_visible_native_semantic_facts_are_mandatory(self):
         for profile in ('pixel_6','pixel_tablet'):
             cases={c['id']:c for c in cases_v2.manifest(profile)}
-            self.assertEqual(len(cases),445)
+            self.assertEqual(len(cases),544)
             for family in ('','keyguard-'):
                 for scale in ('large','maximum'):
-                    self.assertEqual(cases[f'now-{family}text-{scale}']['rowsContain'],['35 мин','Из кэша'])
+                    self.assertEqual(cases[f'now-{family}text-{scale}']['rowsContain'],['35','мин','Из кэша'])
                     self.assertEqual(cases[f'week-{family}text-{scale}']['rowsContain'],['3 пары','2/7','Из кэша'])
             self.assertEqual(cases['grades-personal-okr']['rowsContain'][0],'6\nОКР')
             self.assertIn('Семестр\n72 ч',cases['absences-personal-zero']['rowsContain'])
@@ -289,6 +301,89 @@ class WidgetProbeV2Tests(unittest.TestCase):
                 verify.boundary_proof(case,row)
         case={'id':'okr','rowsContain':['6\nОКР']}
         self.assertEqual(verify.boundary_proof(case,{'actualVisibleText':['6\nОКР','Деловые коммуникации']}),{'expectedVisibleText':['6\nОКР']})
+
+    def test_motif_and_lesson_matrix_enumerates_actual_native_acceptance_cases(self):
+        for profile in ('iPhone','iPad','pixel_6','pixel_tablet'):
+            apple=profile in ('iPhone','iPad');cases={c['id']:c for c in cases_v2.manifest(profile)}
+            for motif in cases_v2.MOTIFS:
+                c=cases['now-motif-'+motif];self.assertEqual(c['expectedMotif'],motif)
+                self.assertEqual(c['options']['motif'],motif)
+                self.assertEqual((c['case'],c['minute']),('showcase',510))
+                light=cases['now-motif-light-'+motif]
+                self.assertEqual((light['expectedMotif'],light['theme'],light['options']['color']),(motif,'light','light'))
+            for kind in cases_v2.KINDS[1:]:
+                for theme in ('light','dark'):
+                    for motif in ('02','solid'):
+                        c=cases[f'{kind}-motif-{theme}-{motif}']
+                        self.assertEqual((c['kind'],c['theme'],c['options']['color'],c['expectedMotif']),(kind,theme,theme,motif))
+            for suffix,motif in (('legacy-solid','solid'),('explicit-override','02'),
+                                 ('invalid-default','01'),('hidden','solid'),('hidden-solid','solid')):
+                self.assertEqual(cases['now-motif-'+suffix]['expectedMotif'],motif)
+            self.assertNotIn('motif',cases['now-motif-legacy-solid']['options'])
+            self.assertFalse(cases['now-motif-legacy-solid']['options']['illustration'])
+            self.assertFalse(cases['now-motif-explicit-override']['options']['illustration'])
+            if apple:
+                self.assertEqual(cases['now-motif-accented']['expectedMotif'],'solid')
+                self.assertEqual(cases['now-motif-accented-solid']['expectedMotif'],'solid')
+            expected_families=({'large','xlPortrait'}|({'xlPad'} if profile=='iPad' else set())
+                               if apple else {'2x2','4x2','4x4','4x6','tablet'})
+            self.assertEqual({c['family'] for c in cases.values() if 'expectedLessonRows' in c},expected_families)
+            for family in expected_families:
+                c=cases['schedule-four-'+family]
+                self.assertEqual((c['expectedLessonRows'],c['case'],c['minute']),(4,'showcaseSeven',480))
+            caps={c['family'] for c in cases.values() if 'expectedMaxLessonRows' in c}
+            self.assertEqual(caps,expected_families if apple else {'4x4','4x6','tablet'})
+            for family in caps:
+                c=cases['now-capped-'+family]
+                self.assertEqual((c['expectedMinLessonRows'],c['expectedMaxLessonRows'],c['case']),(1,4,'showcaseSeven'))
+            small={'small'} if apple else {'2x1','4x1','2x2','keyguard'}
+            self.assertEqual({(c['kind'],c['family']) for c in cases.values() if c.get('expectedRail') is False},
+                             {(k,f) for k in ('now','schedule') for f in small})
+        fixtures=cases_v2.load_variants()
+        days={k:fixtures[k]['home']['days'][cases_v2.PRIVATE_DAY] for k in ('n7','showcaseSeven')}
+        self.assertEqual(len(days['showcaseSeven']['slots']),7)
+        self.assertEqual(len({s['entries'][0]['subject'] for s in days['showcaseSeven']['slots']}),7)
+        self.assertGreater(len(days['n7']['slots'][0]['entries'][0]['subject']),80)
+        for a,b in zip(days['n7']['slots'],days['showcaseSeven']['slots']):
+            self.assertEqual({k:v for k,v in a.items() if k!='entries'},{k:v for k,v in b.items() if k!='entries'})
+        self.assertEqual(fixtures['n7']['lock'],fixtures['showcaseSeven']['lock'])
+
+    def test_motif_boundaries_and_pixel_controls_fail_closed(self):
+        for case,passing,invalid in [
+            ({'id':'motif','expectedMotif':'02'},{'actualMotif':'02'},({}, {'actualMotif':'01'}, {'actualMotif':2})),
+            ({'id':'row','expectedLessonRows':4},{'actualLessonRows':4},({}, {'actualLessonRows':'4'}, {'actualLessonRows':5})),
+            ({'id':'rail','expectedRail':False},{'actualRail':False},({}, {'actualRail':True}, {'actualRail':0})),
+            ({'id':'cap','expectedMinLessonRows':1,'expectedMaxLessonRows':4},{'actualLessonRows':3},
+              ({}, {'actualLessonRows':False}, {'actualLessonRows':0}, {'actualLessonRows':5}))]:
+            self.assertTrue(verify.boundary_proof(case,passing))
+            for row in invalid:
+                with self.assertRaisesRegex(ValueError,'missing or wrong native'):
+                    verify.boundary_proof(case,row)
+        for apple in (True,False):
+            prefix='now-motif-'
+            pixels={prefix+m:m for m in cases_v2.MOTIFS}
+            family='medium' if apple else '4x2'
+            baseline='now-'+family+'-dark'
+            pixels.update({prefix+'light-'+m:'light-'+m for m in cases_v2.MOTIFS})
+            pixels['now-'+family+'-light']='light-01'
+            for kind in cases_v2.KINDS[1:]:
+                for theme in ('light','dark'):
+                    for option in (None,'02','solid'):
+                        key=f'{kind}-{family}-{theme}' if option is None else f'{kind}-motif-{theme}-{option}'
+                        pixels[key]=key
+            pixels.update({baseline:'01',prefix+'legacy-solid':'solid',prefix+'explicit-override':'02',
+                           prefix+'invalid-default':'01',prefix+'hidden':'hidden',prefix+'hidden-solid':'hidden'})
+            if apple:pixels.update({prefix+'accented':'accented',prefix+'accented-solid':'accented'})
+            self.assertEqual(verify.motif_image_proof(pixels,apple),
+                 dict(distinctChoicesPerTheme=11,otherKindThemeGroups=12,pixelIdenticalControls=7 if apple else 6))
+            for k in pixels:
+                missing=pixels.copy();del missing[k]
+                with self.assertRaisesRegex(ValueError,'missing native motif raster'):
+                    verify.motif_image_proof(missing,apple)
+            for wrong in ({prefix+'09':'01'},{prefix+'hidden':'10'}, {baseline:'solid'},
+                          {prefix+'legacy-solid':'01'},{prefix+'explicit-override':'solid'},
+                          {prefix+'light-09':'light-01'},{'grades-motif-light-02':f'grades-{family}-light'}):
+                with self.assertRaises(ValueError):verify.motif_image_proof(pixels|wrong,apple)
 
     def test_true_input_and_protected_twins(self):
         sets=cases_v2.load_variants()
@@ -374,6 +469,79 @@ class WidgetProbeV2Tests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'different Android bound child'):verify.bound_host_proof(d)
             mock.save(d/'bound-child.png');container.paste(wrong,(6,6));container.save(d/'bound-host.png')
             with self.assertRaisesRegex(ValueError,'different Android bound host composition'):verify.bound_host_proof(d)
+    def test_new_native_receipts_reject_missing_or_partial_proofs(self):
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t)
+            apple=d/'native-refresh.txt';android=d/'timer-typography.txt'
+            apple.write_text('PASS 23 independent real V2 native store assertions: revision isolation, legacy upgrade, clock rollback, cache migration, privacy, coherent read, epoch revocation.')
+            android.write_text('54 actual native timer typography checks')
+            self.assertEqual(verify.apple_refresh_proof(d),23)
+            self.assertEqual(verify.android_timer_typography_proof(d),54)
+            apple.write_text('PASS 0 independent real V2 native store assertions: revision isolation, legacy upgrade, clock rollback, cache migration, privacy, coherent read, epoch revocation.')
+            android.write_text('53 actual native timer typography checks')
+            with self.assertRaises(ValueError):verify.apple_refresh_proof(d)
+            with self.assertRaises(ValueError):verify.android_timer_typography_proof(d)
+            apple.unlink();android.unlink()
+            with self.assertRaises(FileNotFoundError):verify.apple_refresh_proof(d)
+            with self.assertRaises(FileNotFoundError):verify.android_timer_typography_proof(d)
+    def test_apple_tracking_boundary_receipt_requires_both_exact_native_markers(self):
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t);f=d/'activity-boundary.txt'
+            first='PASS ActivityKit typed freshness: nil, future, 20-minute boundary, overflow'
+            second='PASS ActivityKit exact boundary: 57 assertions including half-open segments, revision, rollback, stale and fail-closed data'
+            f.write_text(first+'\n'+second+'\n')
+            proof=verify.apple_activity_boundary_proof(d)
+            self.assertEqual((proof['typedFreshnessAssertions'],proof['boundaryAssertions']),(9,57))
+            for wrong in (first,second,first+'\n'+second.replace('57','43'),first+'\n'+second+'\nFAIL'):
+                f.write_text(wrong+'\n')
+                with self.assertRaises(ValueError):verify.apple_activity_boundary_proof(d)
+            f.unlink()
+            with self.assertRaises(FileNotFoundError):verify.apple_activity_boundary_proof(d)
+    def test_live_tracking_actual_notification_or_distinct_platform_denial(self):
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t);f=d/'live-tracking.json';valid=dict(clockMs=100_000,checkAtMs=160_000,segmentEndMs=280_000,
+                noAmbientStart=True,wrongEpochRejected=True,wrongSegmentRejected=True,anonymousTimer=True,eligibleShape=True,promotionPermission=True,
+                posted=True,promoted=False,result='posted',stopped=True,freshExtension=True,oldStopRejected=True,bellRevoked=True,epochRevoked=True,
+                sdkInt=36,buildId='BP4A.test',modernFieldsValid=True,manifestPromotionDeclared=True,
+                ordinaryPermissionGranted=True,ordinaryNotificationsEnabled=True,channelImportance=2,
+                promotionAllowedByManager=True,legacyColorizedControlAccepted=False,legacyControlUnposted=True,eligibilityReason='modernEligible')
+            f.write_text(json.dumps(valid));self.assertTrue(verify.android_live_tracking_proof(d)['posted'])
+            denied=valid|dict(result='platformUnavailable',posted=False,promotionPermission=False,
+                promotionAllowedByManager=False,eligibilityReason='promotionDeniedBySystem')
+            f.write_text(json.dumps(denied));self.assertFalse(verify.android_live_tracking_proof(d)['posted'])
+            legacy=denied|dict(buildId='BE2A.test',eligibleShape=False,legacyColorizedControlAccepted=True,
+                eligibilityReason='legacyFrameworkPolicy')
+            f.write_text(json.dumps(legacy));self.assertFalse(verify.android_live_tracking_proof(d)['posted'])
+            for bad in (valid|dict(posted=False),valid|dict(freshExtension=False),valid|dict(oldStopRejected=False),valid|dict(checkAtMs=280_000),
+                        valid|dict(result='platformUnavailable',posted=False),denied|dict(promoted=True),
+                        legacy|dict(legacyColorizedControlAccepted=False),legacy|dict(modernFieldsValid=False),
+                        legacy|dict(legacyControlUnposted=False),denied|dict(promotionAllowedByManager=True),
+                        denied|dict(manifestPromotionDeclared=False),denied|dict(ordinaryPermissionGranted=False),
+                        denied|dict(ordinaryNotificationsEnabled=False),denied|dict(channelImportance=1),
+                        denied|dict(eligibilityReason='legacyFrameworkPolicy'),legacy|dict(eligibilityReason='promotionDeniedBySystem')):
+                f.write_text(json.dumps(bad))
+                with self.assertRaises(ValueError):verify.android_live_tracking_proof(d)
+            f.unlink()
+            with self.assertRaises(FileNotFoundError):verify.android_live_tracking_proof(d)
+    def test_android_sync_receipt_requires_failed_ack_repair_and_every_real_id(self):
+        with tempfile.TemporaryDirectory() as t:
+            d=Path(t);f=d/'native-sync.json';png=d/'native-sync-grade.png'
+            img=Image.new('RGBA',(120,80),'navy');ImageDraw.Draw(img).rectangle((31,12,70,55),fill='white')
+            img.save(png)
+            valid=dict(registered=list(range(1,9)),attempted=list(range(1,9)),rejectedHost=3,
+                initialAck=True,failedAck=False,durableAfterFailure=True,retryAck=True,
+                expiredAck=False,isolatedInstances=True,isolatedMotifs=True,matchedVisibleAverage=True,shownAverage='9,25',width=120,height=80)
+            f.write_text(json.dumps(valid))
+            self.assertEqual(verify.android_sync_proof(d)['registeredInstances'],8)
+            for key,wrong in [('attempted',list(range(1,8))),('registered',[1]*8),('rejectedHost',42),
+                              ('initialAck',False),('failedAck',True),('durableAfterFailure',False),('retryAck',False),
+                              ('expiredAck',True),('isolatedInstances',False),('isolatedMotifs',False),('matchedVisibleAverage',False),
+                              ('shownAverage','7,50'),('width',121),('failedAck',0)]:
+                with self.subTest(key=key,wrong=wrong):
+                    f.write_text(json.dumps(valid|{key:wrong}))
+                    with self.assertRaises(ValueError):verify.android_sync_proof(d)
+            f.write_text(json.dumps(valid));Image.new('RGBA',(120,80),'white').save(png)
+            with self.assertRaisesRegex(ValueError,'blank or malformed'):verify.android_sync_proof(d)
     def test_ui_budget_never_accepts_anr_threshold_or_partial_operation_count(self):
         with tempfile.TemporaryDirectory() as t:
             d=Path(t);f=d/'ui-budget.json'

@@ -30,6 +30,13 @@ on:
         description: Только артефакты для проверки макетов, без публикации галереи
         type: boolean
         default: false
+      candidate_qa:
+        description: Полная нативная проверка точного открытого beta PR, только артефакты
+        type: boolean
+        default: false
+      candidate_pr:
+        description: Номер открытого PR для candidate_qa (head совпадает с source_sha и branch)
+        type: string
       resume_run:
         description: ID прошлого запуска для проверенного продолжения по готовым платформам
         type: string
@@ -62,6 +69,9 @@ jobs:
       (startsWith(github.event.label.name, 'app-screens:') && github.event.pull_request.head.repo.full_name == github.repository))) ||
       github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       sha: ${{ steps.release.outputs.sha }}
@@ -74,6 +84,7 @@ jobs:
       landscape: ${{ steps.plan.outputs.landscape }}
       profiles: ${{ steps.plan.outputs.profiles }}
       smoke: ${{ steps.plan.outputs.smoke }}
+      candidate: ${{ steps.release.outputs.candidate }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -88,6 +99,11 @@ jobs:
           IOS_RUNNER: ${{ inputs.ios_runner || 'macos-15' }}
           REQUESTED_TAG: ${{ github.event.release.tag_name || inputs.release_tag || '' }}
           EXPECTED_SHA: ${{ github.event_name == 'release' && github.sha || inputs.source_sha || '' }}
+          CANDIDATE_QA: ${{ inputs.candidate_qa || false }}
+          CANDIDATE_PR: ${{ inputs.candidate_pr || '' }}
+          ARTIFACTS_ONLY: ${{ inputs.artifacts_only || false }}
+          REQUESTED_SMOKE: ${{ inputs.smoke || false }}
+          REQUESTED_RESUME: ${{ inputs.resume_run || '' }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -99,7 +115,13 @@ jobs:
             REQUESTED_TAG="${QA_LABEL#app-screens:}"
             if [[ -z "$REQUESTED_TAG" ]]; then echo "quick=true" >> "$GITHUB_OUTPUT"; fi
           fi
-          python3 scripts/screenshots/app_release.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --ios-runner "$IOS_RUNNER"
+          if [[ "$CANDIDATE_QA" == true ]]; then
+            python3 scripts/screenshots/app_candidate.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --pr "$CANDIDATE_PR" --ios-runner "$IOS_RUNNER"
+          else
+            [[ -z "$CANDIDATE_PR" ]] || { echo 'candidate_pr requires candidate_qa' >&2; exit 1; }
+            python3 scripts/screenshots/app_release.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --ios-runner "$IOS_RUNNER"
+            echo 'candidate=false' >> "$GITHUB_OUTPUT"
+          fi
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,12 +133,22 @@ jobs:
           CAPTURE_RUNNER: ${{ steps.release.outputs.runner }}
           SMOKE: ${{ steps.release.outputs.quick == 'true' || inputs.smoke || false }}
           FORCE: ${{ inputs.force_rebuild || false }}
+          CANDIDATE: ${{ steps.release.outputs.candidate }}
         run: |
           set -euo pipefail
           tag="$TAG"
-          git fetch --filter=blob:none --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
-          [[ "$(git rev-parse "$tag^{commit}")" == "$SOURCE_SHA" ]]
-          layout=$(git show "$tag:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
+          if [[ "$CANDIDATE" == true ]]; then
+            [[ "$SOURCE_SHA" == "$RECIPE_SHA" && "$SOURCE_SHA" == "$GITHUB_SHA" && "$SMOKE" != true ]]
+            source_ref="$SOURCE_SHA"
+            layout=$(git show "$SOURCE_SHA:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
+            echo 'Candidate QA only (no published tag, gallery or installer proof).' >> "$GITHUB_STEP_SUMMARY"
+          else
+            [[ "$CANDIDATE" == false ]]
+            git fetch --filter=blob:none --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+            [[ "$(git rev-parse "$tag^{commit}")" == "$SOURCE_SHA" ]]
+            source_ref="$tag"
+            layout=$(git show "$tag:scripts/screenshots/startup-layout.txt" 2>/dev/null || true)
+          fi
           if [[ "$layout" != overview-v2 ]]; then
             echo "compatible=false" >> "$GITHUB_OUTPUT"
             echo "Историческая схема несовместима; сохранённый пак не изменён." >> "$GITHUB_STEP_SUMMARY"
@@ -125,7 +157,7 @@ jobs:
           fi
           echo "compatible=true" >> "$GITHUB_OUTPUT"
           echo "smoke=$SMOKE" >> "$GITHUB_OUTPUT"
-          if [[ "$SMOKE" != true && "$(git show "$tag:scripts/screenshots/landscape-layout.txt" 2>/dev/null || true)" == landscape-v1 ]]; then
+          if [[ "$SMOKE" != true && "$(git show "$source_ref:scripts/screenshots/landscape-layout.txt" 2>/dev/null || true)" == landscape-v1 ]]; then
             echo 'landscape=true' >> "$GITHUB_OUTPUT"
             echo 'profiles=["phone","ipad"]' >> "$GITHUB_OUTPUT"
           else
@@ -133,7 +165,7 @@ jobs:
             echo 'profiles=["portrait"]' >> "$GITHUB_OUTPUT"
           fi
           ready=false
-          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$SMOKE" != true && "$FORCE" != true ]] && git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
+          if [[ "$CANDIDATE" == false && "$GITHUB_EVENT_NAME" != pull_request && "$SMOKE" != true && "$FORCE" != true ]] && git ls-remote --exit-code origin refs/heads/screenshots >/dev/null; then
             git fetch --depth=1 --filter=blob:none --no-tags origin refs/heads/screenshots
             ready=$(python3 scripts/screenshots/app_archive.py ready "$PWD")
           fi
@@ -182,6 +214,13 @@ jobs:
             /assets/brand/
             !/design/
             !/graphify/
+      - name: Подготовить зависимости точной проверки PNG
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
       - id: resume
         env:
           GH_TOKEN: ${{ github.token }}
@@ -201,9 +240,6 @@ jobs:
           set -euo pipefail
           started=$(date +%s)
           bash scripts/icons/select_xcode.sh
-          python3 -m venv "$RUNNER_TEMP/gallery-venv"
-          export PATH="$RUNNER_TEMP/gallery-venv/bin:$PATH"
-          python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
           [[ "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
           [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" ]]
           (
@@ -308,24 +344,33 @@ jobs:
           pattern: app-ios-*
           merge-multiple: true
           path: originals
-      - name: Проверить точный набор и его происхождение
-        if: needs.plan.outputs.smoke == 'true'
+      - name: Подготовить зависимости точной проверки PNG
         run: |
           set -euo pipefail
-          python3 scripts/screenshots/app_capture.py complete --platform ios --root originals --app capture-app --smoke | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
+      - name: Проверить точный набор и его происхождение
+        if: needs.plan.outputs.smoke == 'true' || needs.plan.outputs.candidate == 'true'
+        run: |
+          set -euo pipefail
+          set --
+          if [[ "$SMOKE" == true ]]; then set -- --smoke; fi
+          if [[ "$LANDSCAPE" == true ]]; then set -- "$@" --wide; fi
+          python3 scripts/screenshots/app_capture.py complete --platform ios --root originals --app capture-app "$@" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Собрать прежние рамки и макеты только из полного пака
-        if: needs.plan.outputs.smoke != 'true'
+        if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
           set --; if [[ "$LANDSCAPE" == true ]]; then set -- "$@" --wide; fi
           python3 scripts/screenshots/app_capture.py legacy --platform ios --root originals --app capture-app --out frames "$@"
           CHANNEL="$GALLERY_CHANNEL" JOURNAL_FONT_DIR=frames/fonts python3 scripts/screenshots/pack.py build frames "$RUNNER_TEMP/new-pack" capture-app "$TAG" "$SOURCE_SHA"
           CHANNEL="$GALLERY_CHANNEL" python3 scripts/screenshots/pack.py verify-publication "$RUNNER_TEMP/new-pack" "$TAG" capture-app/assets/icons/icons.json "$SOURCE_SHA"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        if: needs.plan.outputs.smoke != 'true'
+        if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false'
         with:
           name: normalized-gallery
           path: ${{ runner.temp }}/new-pack
@@ -336,6 +381,7 @@ jobs:
     needs: [plan, android]
     runs-on: ubuntu-latest
     env:
+      CANDIDATE: ${{ needs.plan.outputs.candidate }}
       TAG: ${{ needs.plan.outputs.tag }}
       LANDSCAPE: ${{ needs.plan.outputs.landscape }}
       SOURCE_SHA: ${{ needs.plan.outputs.sha }}
@@ -371,6 +417,13 @@ jobs:
           pattern: app-android-*
           merge-multiple: true
           path: originals
+      - name: Подготовить зависимости точной проверки PNG
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
       - name: Проверить оригиналы и собрать макеты Pixel
         run: |
           set -euo pipefail
@@ -378,12 +431,11 @@ jobs:
           if [[ "$LANDSCAPE" == true ]]; then set -- --wide; fi
           if [[ "$SMOKE" == true ]]; then set -- --smoke; fi
           python3 scripts/screenshots/app_capture.py complete --platform android --root originals --app capture-app "$@" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$SMOKE" != true ]]; then
-            python3 -m pip install --quiet -r scripts/screenshots/requirements.txt
+          if [[ "$SMOKE" != true && "$CANDIDATE" == false ]]; then
             JOURNAL_FONT_DIR=originals/android/portrait/fonts python3 scripts/screenshots/android_gallery.py originals "$RUNNER_TEMP/new-pack" capture-app
           fi
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        if: needs.plan.outputs.smoke != 'true'
+        if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false'
         with:
           name: normalized-android
           path: ${{ runner.temp }}/new-pack
@@ -392,7 +444,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [plan, assemble, android_gallery]
-    if: needs.plan.outputs.smoke != 'true' && !inputs.artifacts_only && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false' && !inputs.candidate_qa && !inputs.artifacts_only && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -439,6 +491,13 @@ jobs:
         with:
           name: normalized-android
           path: ${{ runner.temp }}/android-pack
+      - name: Подготовить зависимости точной проверки PNG
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
       - name: Атомарно сохранить, не трогая галерею при частичном результате
         env:
           GH_TOKEN: ${{ github.token }}

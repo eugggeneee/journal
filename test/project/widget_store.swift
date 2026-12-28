@@ -132,7 +132,56 @@ func expect(_ data: Data, _ expected: [String]?) throws {
 let fixture = try binary(groups: [assigned, "group.foreign"])
 try expect(fixture, [assigned, "group.foreign"])
 try expect(binary(groups: []), [])
-try expect(binary(groups: [assigned], slot: 7), nil) // DER-only/future format: fallback
+try expect(binary(groups: [assigned], slot: 7), nil) // wrong blob magic: fallback
+// Real Xcode DER plist v1 (APPLICATION 16, version INTEGER 1,
+// context-specific dictionary). These fixtures are bounded encodings of the
+// actual format also validated from both packaged release executables.
+func tlv(_ tag: UInt8,_ body: Data) -> Data {
+    if body.count < 128 { return Data([tag,UInt8(body.count)]) + body }
+    precondition(body.count <= 65535)
+    let length: Data = body.count < 256 ? Data([0x81,UInt8(body.count)]) :
+        Data([0x82,UInt8(body.count >> 8),UInt8(body.count & 255)])
+    return Data([tag]) + length + body
+}
+func entitlementDER(_ groups: [String], version: UInt8=1, duplicateKey: Bool=false) -> Data {
+    let entry = tlv(0x30,tlv(0x0c,Data("com.apple.security.application-groups".utf8)) +
+        tlv(0x30,groups.reduce(Data()) { $0 + tlv(0x0c,Data($1.utf8)) }))
+    // A boolean and a nested array/dictionary also exercise unrelated types;
+    // extracting claims must not treat a nested key as the app group.
+    let other = tlv(0x30,tlv(0x0c,Data("other".utf8)) +
+        tlv(0x30,tlv(0x01,Data([0xff])) + tlv(0xb0,entry)))
+    return tlv(0x70,tlv(0x02,Data([version])) + tlv(0xb0, entry+other+(duplicateKey ? entry:Data())))
+}
+func entitlementBinary(xml: [String]?=nil, der: Data?=nil) throws -> Data {
+    var entries = [(UInt32, UInt32, Data)]()
+    if let xml {
+        let data=try PropertyListSerialization.data(fromPropertyList:["com.apple.security.application-groups":xml],format:.xml,options:0)
+        entries.append((5,0xFADE7171,data))
+    }
+    if let der { entries.append((7,0xFADE7172,der)) }
+    let tableEnd = 12 + entries.count*8
+    var slots=Data(), bodies=Data()
+    for (slot,magic,data) in entries {
+        slots += words([slot,UInt32(tableEnd+bodies.count)])
+        bodies += words([magic, UInt32(8+data.count)]) + data
+    }
+    let size = tableEnd+bodies.count
+    let signature = words([0xFADE0CC0,UInt32(size),UInt32(entries.count)]) + slots + bodies
+    return words([0xFEEDFACF,0x0100000C,0,2,1,16,0,0,0x1D,16,48,UInt32(size)],little:true)+signature
+}
+try expect(entitlementBinary(der:entitlementDER([assigned])),[assigned])
+try expect(entitlementBinary(der:entitlementDER([])),[])
+try expect(entitlementBinary(der:entitlementDER([assigned,"group.foreign"])),[assigned,"group.foreign"])
+try expect(entitlementBinary(xml:[assigned],der:entitlementDER([assigned])),[assigned])
+try expect(entitlementBinary(xml:[base],der:entitlementDER([assigned])),[])
+try expect(entitlementBinary(der:entitlementDER([assigned],version:2)),nil)
+try expect(entitlementBinary(der:entitlementDER([assigned],duplicateKey:true)),nil)
+try expect(entitlementBinary(der:Data(entitlementDER([assigned]).dropLast())),nil)
+try expect(entitlementBinary(der:Data([0x70,0x80,0x02,0x01,0x01,0,0])),nil)
+let derOnly = try read(entitlementBinary(der:entitlementDER([assigned])))
+precondition(WidgetStore.file(in:["ALTAppGroups":[alternate]],signed:derOnly) { $0 == assigned ? folder:nil } == writer)
+let conflicting = try read(entitlementBinary(xml:[base],der:entitlementDER([assigned])))
+precondition(WidgetStore.groups(mappedInfo,signed:conflicting)==[])
 try expect(binary(groups: [assigned], duplicate: true), nil)
 try expect(binary(groups: [assigned], blobLength: UInt32.max), nil)
 try expect(binary(groups: [assigned], blobLength: 262_153), nil)

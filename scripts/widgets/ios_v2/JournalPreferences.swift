@@ -10,6 +10,14 @@ extension JournalAppearance: AppEnum {
         .tinted:"Тонированная iOS",.clear:"Прозрачная iOS"
     ]
 }
+extension JournalMotif: AppEnum {
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name:"Фон")
+    static let caseDisplayRepresentations: [Self:DisplayRepresentation] = [
+        .original:"Классический",.orbit:"Орбита",.petals:"Лепестки",.tide:"Прилив",
+        .fold:"Складка",.ribbons:"Ленты",.bloom:"Расцвет",.cloud:"Облако",
+        .slice:"Срез",.echo:"Эхо",.solid:"Сплошной фон"
+    ]
+}
 /// Independent declarations, including their concrete @Parameter metadata, are
 /// generated per kind by ios_intents.py. The app never simulates WidgetKit's
 /// per-instance configuration window or overwrites the user's choices.

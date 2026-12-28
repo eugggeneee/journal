@@ -103,17 +103,67 @@ final class JournalWidgetTruthProbe {
             must(JournalWidgetStoreV2.restoreBackground(isolated,pending)&&accepted(isolated).contains("Фоновое обновление"),
                 "newer unread durable background must recover after restart");
             must(!JournalWidgetStoreV2.restoreBackground(isolated,pending),"exact background receipt is one shot");
+            // A terminal result without accepted usable data is not success,
+            // even if its raw bytes were durably written to the bridge.
+            long now=System.currentTimeMillis();
+            Map<String,Object> expired=envelope("Expired worker",t+90,t+90,88);
+            for(String key:new String[]{"home","lock"}){
+                JSONObject q=JournalWidgetStoreV2.object((String)expired.get(key));
+                q.put("validUntilMs",now-1);expired.put(key,q.toString());
+            }
+            String saved=accepted(isolated);
+            bridge.edit().putString(JournalWidgetStoreV2.BG,raw(expired)).commit();
+            must(!JournalWidgetStoreV2.acceptBackground(isolated,raw(expired))&&saved.equals(accepted(isolated)),
+                "expired background must not replace valid frame");
+            must(!JournalWidgetStoreV2.accept(isolated,expired)&&saved.equals(accepted(isolated)),
+                "expired foreground must not replace valid frame");
+            must(!JournalWidgetStoreV2.backgroundPublished(isolated,DATE,now,now),
+                "durable raw alone is not delivery");
+            // Newer verified foreground data must satisfy the refresh
+            // independently of the older/background payload's bytes.
+            Map<String,Object> verified=envelope("Fresh day",t+81,t+81,88);
+            for(String key:new String[]{"home","lock"}){
+                JSONObject q=JournalWidgetStoreV2.object((String)verified.get(key));
+                q.getJSONObject("days").getJSONObject(DATE).put("verifiedAtMs",now);
+                verified.put(key,q.toString());
+            }
+            must(JournalWidgetStoreV2.accept(isolated,verified)&&
+                JournalWidgetStoreV2.backgroundPublished(isolated,DATE,now,now),
+                "superseding accepted foreground satisfies verified date");
+            must(!JournalWidgetStoreV2.backgroundPublished(isolated,"2026-12-30",now,now),
+                "different date cannot confirm a refresh");
+            SharedPreferences refresh=isolated.getSharedPreferences(JournalWidgetStoreV2.REFRESH_STORE,0);
+            JSONObject token=new JSONObject().put("epoch",88L).put("requestId","first-group").put("started",now)
+                .put("at",now).put("status","loading");
+            must(refresh.edit().putString(DATE,token.toString()).commit(),"refresh state seeded");
+            must(JournalWidgetStoreV2.refreshState(isolated,DATE).optString("requestId").equals("first-group"),
+                "current epoch loading stays visible");
+            bridge.edit().putLong(JournalWidgetStoreV2.EPOCH,89L).commit();
+            must(JournalWidgetStoreV2.refreshState(isolated,DATE).length()==0,
+                "old-group loading cannot block a new-group tap");
+            token.put("epoch",89L).put("requestId","second-group");
+            must(refresh.edit().putString(DATE,token.toString()).commit()&&
+                JournalWidgetStoreV2.refreshState(isolated,DATE).optString("requestId").equals("second-group"),
+                "new group owns its own loading token");
+            bridge.edit().putLong(JournalWidgetStoreV2.EPOCH,88L).commit();
+            must(JournalWidgetStoreV2.refreshState(isolated,DATE).length()==0,
+                "old/new tokens cannot cross disclosure boundary");
+            refresh.edit().clear().commit();
+            if(android.os.Build.VERSION.SDK_INT>=24)
+                base.deleteSharedPreferences(prefix+JournalWidgetStoreV2.REFRESH_STORE);
+
+
             must(JournalWidgetStoreV2.accept(isolated,envelope("Просроченный передний план",t+60,t+60,88))&&
-                accepted(isolated).contains("Фоновое обновление"),"late foreground may connect without overwriting newer valid data");
+                accepted(isolated).contains("Fresh day"),"late foreground may connect without overwriting newer valid data");
             for(Object malformed:new Object[]{"1",1.25,0,-1L,Long.MAX_VALUE,JSONObject.NULL}){
                 must(!JournalWidgetStoreV2.accept(isolated,envelope("Invalid",malformed,malformed,88)),"invalid publication tick");
             }
             must(!JournalWidgetStoreV2.accept(isolated,envelope("Mismatch",t+100,t+101,88)),"home/lock publication mismatch");
             must(!JournalWidgetStoreV2.accept(isolated,envelope("Missing",t+100,null,88)),"asymmetric publication timestamp");
-            must(!JournalWidgetStoreV2.acceptBackground(isolated,raw(legacy))&&accepted(isolated).contains("Фоновое обновление"),"legacy background cannot roll back current metadata");
+            must(!JournalWidgetStoreV2.acceptBackground(isolated,raw(legacy))&&accepted(isolated).contains("Fresh day"),"legacy background cannot roll back current metadata");
             store.edit().putString("publicationScope","boot:previous").commit();
             String oldBoot=raw(envelope("Предыдущая загрузка",t+90,t+90,88));
-            must(!JournalWidgetStoreV2.restoreBackground(isolated,oldBoot)&&accepted(isolated).contains("Фоновое обновление"),"previous-boot startup inbox must not replace valid frame");
+            must(!JournalWidgetStoreV2.restoreBackground(isolated,oldBoot)&&accepted(isolated).contains("Fresh day"),"previous-boot startup inbox must not replace valid frame");
             must(JournalWidgetStoreV2.acceptBackground(isolated,raw(envelope("Новая загрузка",t+5,t+5,88)))&&
                 accepted(isolated).contains("Новая загрузка"),"first live new-boot frame may have lower monotonic tick");
             Map<String,Object> wallBack=envelope("Изменённые часы",t+10,t+10,88);
@@ -146,6 +196,25 @@ final class JournalWidgetTruthProbe {
 
     static String run(Context context) throws Exception {
         checked=0;transferOrdering(context);
+        String[] motifs={"01","02","03","04","05","06","07","08","09","10","solid"};
+        must(java.util.Arrays.equals(motifs,JournalWidgetStoreV2.MOTIFS)&&
+            JournalWidgetStoreV2.MOTIF_LABELS.length==motifs.length,
+            "exact stable per-instance motif catalog");
+        for(String choice:motifs)for(boolean legacy:new boolean[]{false,true}){
+            JSONObject cfg=JournalWidgetStoreV2.validateConfig(new JSONObject().put("motif",choice).put("illustration",legacy));
+            must(cfg.getString("motif").equals(choice)&&cfg.getBoolean("illustration")==!choice.equals("solid"),
+                "explicit valid motif must win over legacy flag: "+choice);
+            must(JournalWidgetStoreV2.validateConfig(cfg).toString().equals(cfg.toString()),
+                "canonical configuration must migrate idempotently");
+        }
+        must(JournalWidgetStoreV2.validateConfig(new JSONObject()).getString("motif").equals("01"),"original motif default");
+        must(JournalWidgetStoreV2.validateConfig(new JSONObject().put("illustration",false)).getString("motif").equals("solid"),"legacy no art remains solid");
+        for(Object invalid:new Object[]{"11","random","1",1,JSONObject.NULL}){
+            must(JournalWidgetStoreV2.validateConfig(new JSONObject().put("motif",invalid).put("illustration",false)).getString("motif").equals("solid"),
+                "invalid explicit token respects legacy no art");
+            must(JournalWidgetStoreV2.validateConfig(new JSONObject().put("motif",invalid)).getString("motif").equals("01"),
+                "invalid explicit token cannot randomize default art");
+        }
         // The configuration editor must only create dates that the real Flutter
         // router accepts. Its chosen date is still useful if there is no cache.
         for(String exact:new String[]{"2020-01-01","2028-02-29","2100-01-01"}){
@@ -160,6 +229,27 @@ final class JournalWidgetTruthProbe {
         }
         must(DATE.equals(JournalWidgetStoreV2.day(at(0))),"Minsk fixture day");
         must("2027-01-01".equals(JournalWidgetStoreV2.day(at(1440))),"Minsk year rollover");
+        // Timetable and personal calendar midnight differ when the phone
+        // uses another zone. The alarm must re-evaluate both calendars.
+        must(JournalWidgetV2Provider.nextMidnight(at(0),TimeZone.getTimeZone("Europe/Minsk"))==at(1440),
+            "Minsk boundary");
+        must(JournalWidgetV2Provider.nextMidnight(at(0),TimeZone.getTimeZone("America/Los_Angeles"))==at(660),
+            "device midnight before next Minsk date");
+        must(JournalWidgetV2Provider.nextMidnight(at(660),TimeZone.getTimeZone("America/Los_Angeles"))==at(2100),
+            "device midnight is strictly future");
+        // Freshness can flip with no active countdown/slot transition.
+        JSONObject confirmedEmpty=day(0).put("verifiedAtMs",at(100));
+        must(JournalWidgetModelV2.freshnessBoundary(confirmedEmpty,at(95))==at(100),
+            "rewound wall clock becomes true again at verification");
+        must(JournalWidgetModelV2.freshnessBoundary(confirmedEmpty,at(119))==at(120),
+            "cache expiry for an idle/empty day");
+        must(JournalWidgetModelV2.freshnessBoundary(confirmedEmpty,at(120))==Long.MAX_VALUE,
+            "expired cache does not schedule an infinite immediate tick");
+        must(view(confirmedEmpty,"schedule",119,new JSONObject()).boundary==at(120),
+            "schedule alarm includes freshness");
+        must(view(confirmedEmpty,"week",119,new JSONObject()).boundary==at(120),
+            "week alarm includes freshness");
+
         for (int mask=0; mask<128; mask++) {
             JSONObject facts=day(mask);
             for (int n=1;n<=7;n++) {
@@ -186,6 +276,14 @@ final class JournalWidgetTruthProbe {
             new JSONObject().put("number",1).put("type","removed")));
         must(route(view(deleted,"schedule",480,new JSONObject()),"changes/"+DATE),
             "removal of last pair still opens the dated change");
+        // A 180dp pane at 420dpi has 409px after the two independently
+        // rounded 12dp pads, not 4 * (95+8) px. Preserve four genuine rows
+        // using 36dp native text boxes and the 2dp dedicated lesson margin.
+        must(JournalWidgetRenderV2.lessonCapacityPixels(409,0,0,8,95,5,true)==4,"4x2 rounded native lesson capacity");
+        must(JournalWidgetRenderV2.lessonCapacityPixels(409,0,0,8,95,8,true)==3,"reject quarto rows which would exceed the physical pane");
+        must(JournalWidgetRenderV2.lessonCapacityPixels(632,90,342,6,72,4,false)==2,"tablet now reserves brand reading, rail and actual footer");
+        must(JournalWidgetRenderV2.lessonCapacityPixels(632,0,288,6,72,4,false)==4,"tablet schedule keeps four complete genuine lessons");
+        must(JournalWidgetRenderV2.lessonCapacityPixels(100,50,45,6,36,2,false)==0,"no clipping when actual header/footer exhaust pane");
         JSONObject fresh=day(1).put("verifiedAtMs",at(450));
         must(JournalWidgetLiveV2.eligibleAt(fresh,at(460)),"fresh ongoing interval");
         must(!JournalWidgetLiveV2.eligibleAt(fresh,at(449)),"future verification or before pair");
@@ -212,6 +310,63 @@ final class JournalWidgetTruthProbe {
         }
         must(!JournalWidgetLiveV2.eligibleAt(day(1).put("verifiedAtMs",at(485)),at(489)),"inside break");
         must(!JournalWidgetLiveV2.eligibleAt(noTimes.put("verifiedAtMs",at(458)),at(460)),"no genuine clock");
+        JSONObject live=snapshot(fresh).put("scope","lock").put("epoch",88L)
+            .put("roomsAllowed",false).put("personalAllowed",false);
+        JournalWidgetLiveV2.Window tracking=JournalWidgetLiveV2.currentWindow(live,at(460));
+        must(tracking!=null&&tracking.epoch==88&&tracking.number==1&&tracking.start==at(450)&&
+             tracking.slotEnd==at(530)&&tracking.segmentEnd==at(485)&&tracking.checkAt==at(470),
+             "exact tracking pair, next bell and freshness deadline");
+        Map<String,Object> request=new HashMap<>();
+        request.put("epoch",88L);request.put("number",1);request.put("startMs",at(450));request.put("endMs",at(530));request.put("segmentEndMs",at(485));
+        must(JournalWidgetLiveV2.requestMatches(tracking,request),"exact explicit native tracking request");
+        must(JournalWidgetLiveV2.requestMatches(tracking,null),"explicit native Configure action may use current protected facts");
+        request.put("epoch",89L);must(!JournalWidgetLiveV2.requestMatches(tracking,request),"wrong epoch may not start tracking");
+        request.put("epoch",88L);request.put("number",1.9);must(!JournalWidgetLiveV2.requestMatches(tracking,request),"fractional lesson id must not be coerced");
+        request.put("number",1);request.put("endMs",at(529));must(!JournalWidgetLiveV2.requestMatches(tracking,request),"revised full bell may not start tracking");
+        request.put("endMs",at(530));request.remove("segmentEndMs");
+        must(!JournalWidgetLiveV2.requestMatches(tracking,request),"missing nearest bell cannot cross queued break");
+        request.put("segmentEndMs",at(480));
+        must(!JournalWidgetLiveV2.requestMatches(tracking,request),"revised segment bell may not start tracking");
+        request.put("segmentEndMs",at(485));
+        Map<String,Object> state=new HashMap<>();
+        state.put(JournalWidgetLiveV2.KEY,tracking.key);
+        state.put(JournalWidgetLiveV2.EPOCH_KEY,tracking.epoch);
+        state.put(JournalWidgetLiveV2.SLOT_END,tracking.slotEnd);
+        state.put(JournalWidgetLiveV2.END,tracking.segmentEnd);
+        state.put(JournalWidgetLiveV2.SAVED_TOKEN,"session-first");
+        state.put(JournalWidgetLiveV2.SAVED_DEADLINE,tracking.checkAt);
+        must(JournalWidgetLiveV2.sessionMatches(tracking,state),"saved tracking identity matches exact frame");
+        JSONObject otherEpoch=new JSONObject(live.toString()).put("epoch",89L);
+        must(!JournalWidgetLiveV2.sessionMatches(JournalWidgetLiveV2.currentWindow(otherEpoch,at(460)),state),
+             "same time/number in a new generation does not inherit opt-in");
+        JSONObject changedBell=new JSONObject(live.toString());
+        changedBell.getJSONObject("days").getJSONObject(DATE).getJSONArray("slots").getJSONObject(0).put("endMs",at(535));
+        must(!JournalWidgetLiveV2.sessionMatches(JournalWidgetLiveV2.currentWindow(changedBell,at(460)),state),
+             "changed full pair end revokes tracking even before same break");
+        changedBell.getJSONObject("days").getJSONObject(DATE).getJSONArray("slots").getJSONObject(0).put("breakStartMs",at(480));
+        must(!JournalWidgetLiveV2.sessionMatches(JournalWidgetLiveV2.currentWindow(changedBell,at(460)),state),
+             "changed segment bell revokes old timer");
+        JSONObject freshAgain=new JSONObject(live.toString());
+        freshAgain.getJSONObject("days").getJSONObject(DATE).put("verifiedAtMs",at(465));
+        JournalWidgetLiveV2.Window advanced=JournalWidgetLiveV2.currentWindow(freshAgain,at(466));
+        must(JournalWidgetLiveV2.sessionMatches(advanced,state)&&advanced.checkAt==at(485)&&JournalWidgetLiveV2.deadline(state)==at(470),
+             "fresh confirmation extends reconciliation, not the displayed bell");
+        JSONObject expires=new JSONObject(live.toString()).put("validUntilMs",at(464));
+        must(JournalWidgetLiveV2.currentWindow(expires,at(460)).checkAt==at(464)&&
+             JournalWidgetLiveV2.currentWindow(expires,at(464))==null,"projection expiry is an independent alarm boundary");
+        must(JournalWidgetLiveV2.currentWindow(live,at(470))==null,"stale 20-minute data cannot retain old tracking");
+        freshAgain.getJSONObject("days").getJSONObject(DATE).put("verifiedAtMs",at(484));
+        must(JournalWidgetLiveV2.currentWindow(freshAgain,at(485))==null,"break starts exactly at its bell");
+        JournalWidgetLiveV2.Window resumed=JournalWidgetLiveV2.currentWindow(freshAgain,at(495));
+        must(resumed!=null&&resumed.segmentEnd==at(530)&&!JournalWidgetLiveV2.sessionMatches(resumed,state)&&!JournalWidgetLiveV2.requestMatches(resumed,request),
+             "resumed pair requires a fresh explicit opt-in rather than automatic rollover");
+        state.remove(JournalWidgetLiveV2.EPOCH_KEY);
+        must(!JournalWidgetLiveV2.sessionMatches(tracking,state),"legacy unscoped session is retired");
+        must(JournalWidgetLiveV2.stopMatches(state,"session-first"),"current explicit notification stop token");
+        state.put(JournalWidgetLiveV2.SAVED_TOKEN,"session-new");
+        must(!JournalWidgetLiveV2.stopMatches(state,"session-first")&&!JournalWidgetLiveV2.stopMatches(state,null)&&
+             JournalWidgetLiveV2.stopMatches(state,"session-new"),"queued old dismiss/stop cannot cancel a newer session");
+
         // Personal deadlines/months follow the actual phone, not the college's study timezone.
         final TimeZone previous=TimeZone.getDefault();
         try {

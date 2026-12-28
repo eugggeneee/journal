@@ -18,8 +18,11 @@ def ios():
     runner = root / 'Runner'
     folder = root / 'JournalWidgets'
     folder.mkdir(exist_ok=True)
-    for font in ('JournalTimerDigits-Regular.ttf', 'RobotoFlex.ttf'):
-        shutil.copy(ROOT/'assets/fonts'/font, folder/font)
+    # Native SF supplies every non-countdown label in WidgetKit; ship only
+    # the exact Journal home countdown asset in the extension.
+    font = 'JournalTimerDigits-Regular.ttf'
+    shutil.copy(ROOT/'assets/fonts'/font, folder/font)
+    (folder/'RobotoFlex.ttf').unlink(missing_ok=True)
     # This file only ever belonged to the old widget renderer, not to the app.
     (folder/'journal-art.json').unlink(missing_ok=True)
     shared = shared_swift()
@@ -27,7 +30,7 @@ def ios():
     group = {'com.apple.security.application-groups':['group.eugggeneee.journal']}
     for directory in (runner,folder):
         (directory/'Widgets.entitlements').write_bytes(plistlib.dumps(group))
-    info = dict(UIAppFonts=['JournalTimerDigits-Regular.ttf', 'RobotoFlex.ttf'], CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
+    info = dict(UIAppFonts=['JournalTimerDigits-Regular.ttf'], CFBundleDisplayName='Journal', CFBundleName='JournalWidgets',
                 CFBundlePackageType='XPC!', CFBundleExecutable='$(EXECUTABLE_NAME)',
                 CFBundleIdentifier='$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundleInfoDictionaryVersion='6.0',
                 CFBundleShortVersionString='$(FLUTTER_BUILD_NAME)', CFBundleVersion='$(FLUTTER_BUILD_NUMBER)',
@@ -104,7 +107,7 @@ def widget_source(shared):
     parts = [shared, (HERE/'WidgetRefreshIntent.swift').read_text()]
     folder = HERE/'ios_v2'
     for name in ('JournalActivityModel', 'JournalBoard', 'JournalDaySegments', 'JournalTimelineMoments',
-                 'JournalPreferences', 'JournalNativeRefresh', 'JournalProvider', 'JournalWidgetMotif', 'JournalDayRail',
+                 'JournalPreferences', 'JournalNativeRefresh', 'JournalProvider', 'JournalWidgetMotif', 'JournalWidgetTypography', 'JournalDayRail',
                  'JournalWidgetView','JournalActivityView'):
         parts.append((folder/(name+'.swift')).read_text())
     for key, title, description in IOS_WIDGETS:

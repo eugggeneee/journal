@@ -272,8 +272,17 @@ class ScheduleCheckCoordinator {
 
   void _apply(DaySchedule? s) {
     if (s == null || _closed || _group != s.group) return;
+    final now = clock();
+    // A wall-clock rewind makes timestamps from the previous clock era
+    // unsuitable for freshness ordering. Retain the old cache for offline
+    // display but never let it supersede a verified current snapshot.
+    if (s.fetchedAt.isAfter(now)) return;
     final old = store.cachedSchedule(_group, s.date);
-    if (old != null && !old.fetchedAt.isBefore(s.fetchedAt)) return;
+    if (old != null &&
+        !old.fetchedAt.isAfter(now) &&
+        !old.fetchedAt.isBefore(s.fetchedAt)) {
+      return;
+    }
     store.putSchedule(s, memoryOnly: background);
   }
 
@@ -297,6 +306,93 @@ class ScheduleCheckCoordinator {
         );
       }
     }
+  }
+
+  /// Restore the exact two-week widget window and its committed status
+  /// evidence, including manual refreshes performed by another engine.
+  /// Unlike a speculative request result, these facts come from SQLite's
+  /// completed day transaction for the same group/generation.
+  Future<Map<String, DayState>> restoreWidgetDays(
+    DateTime first,
+    int count,
+  ) async {
+    final group = _group;
+    final generation = store.watchGeneration;
+    final epoch = store.widgetEpoch;
+    bool current() =>
+        !_closed &&
+        group == _group &&
+        generation == store.watchGeneration &&
+        epoch == store.widgetEpoch;
+    if (!current() || group.isEmpty || count <= 0) return {};
+    final rows = await (await _db).query(
+      'days',
+      columns: ['snapshot', 'status', 'd', 'attempted', 'generation'],
+      where: 'g=? AND d>=? AND d<?',
+      whereArgs: [group, ymd(first), ymd(addDays(first, count))],
+    );
+    final facts = <String, DayState>{};
+    for (final row in rows) {
+      if (!current()) return {};
+      final day = parseYmd(row['d'] as String);
+      if (day == null) continue;
+      final snapshot = _snapshot(row['snapshot']);
+      if (snapshot != null &&
+          snapshot.group == group &&
+          sameDay(snapshot.date, day)) {
+        _apply(snapshot);
+      }
+      if (!current()) return {};
+      if (row['generation'] != generation || row['attempted'] is! int) {
+        continue;
+      }
+      final attempted = DateTime.fromMillisecondsSinceEpoch(
+        row['attempted'] as int,
+      );
+      final cached = store.cachedSchedule(group, day);
+      // A later foreground fetch or a wall-clock rewind must not resurrect
+      // an older failed/negative observation over a verified replacement.
+      final now = clock();
+      if (attempted.isAfter(now) ||
+          (cached != null &&
+              !cached.fetchedAt.isAfter(now) &&
+              cached.fetchedAt.isAfter(attempted) &&
+              !const [
+                'Актуально',
+                'Опубликовано',
+                'Есть изменения',
+              ].contains(row['status']))) {
+        continue;
+      }
+      final status = row['status'];
+      if (status == _notPublished && cached == null) {
+        store.recordPublicationCheck(group, day, attempted);
+        facts[ymd(day)] = unpublishedDay(day, attempted);
+      } else if (status == _noGroup && cached == null) {
+        facts[ymd(day)] = const DayState(DayStatus.noGroup);
+      } else if (status == 'Нет связи') {
+        facts[ymd(day)] = DayState(
+          DayStatus.offline,
+          fromCache: cached != null,
+          note: cached == null ? null : 'cached',
+        );
+      } else if (status == _hostPauseLabel ||
+          status == 'Не удалось подтвердить расписание') {
+        facts[ymd(day)] = DayState(
+          DayStatus.error,
+          fromCache: cached != null,
+          note: cached == null ? null : 'cached',
+        );
+      } else if (const [
+            'Актуально',
+            'Опубликовано',
+            'Есть изменения',
+          ].contains(status) &&
+          cached != null) {
+        facts[ymd(day)] = const DayState(DayStatus.ok);
+      }
+    }
+    return current() ? facts : {};
   }
 
   Future<bool> _hostPaused(DatabaseExecutor db, DateTime at) async {

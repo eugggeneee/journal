@@ -131,6 +131,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
   late final NotificationSync _alerts;
   late final ScheduleMonitor _monitor;
   final _widgets = WidgetSync();
+  int _widgetRestore = 0;
 
   static bool _isForeground(AppLifecycleState? state) =>
       state == null ||
@@ -144,16 +145,22 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
         _widgets.observe(store, group, epoch, day, result);
     _alerts = NotificationSync(store)..start();
     _monitor = ScheduleMonitor(store, widget.repo, _alerts);
+    _widgets.deferPublication(true);
+    store.addListener(_scheduleWidgets);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _monitor.start();
+      if (mounted) {
+        _monitor.start();
+        unawaited(_restoreWidgets());
+      }
     });
     WidgetsBinding.instance.addObserver(this);
     _foreground = _isForeground(WidgetsBinding.instance.lifecycleState);
+    _widgets.foreground(_foreground);
     _lifecycle = AppLifecycleListener(
       onInactive: () => _widgets.schedule(store, immediate: true),
       onResume: () {
         _alerts.refresh();
-        _widgets.schedule(store, revalidate: true);
+        unawaited(_restoreWidgets());
       },
       onStateChange: (state) {
         if (state == AppLifecycleState.hidden ||
@@ -163,11 +170,31 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
           store.flushScheduleCache();
         }
         final foreground = _isForeground(state);
-        if (_foreground != foreground) _monitor.foreground(foreground);
+        if (_foreground != foreground) {
+          _widgets.foreground(foreground);
+          _monitor.foreground(foreground);
+        }
         if (_foreground != foreground) setState(() => _foreground = foreground);
       },
     );
   }
+
+  Future<void> _restoreWidgets() async {
+    final generation = ++_widgetRestore;
+    _widgets.deferPublication(true);
+    try {
+      await _monitor.restoreForWidgets().timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // A damaged/locked SQLite database must not block the rest of Journal.
+    } finally {
+      if (mounted && generation == _widgetRestore) {
+        _widgets.deferPublication(false);
+        _widgets.schedule(store, revalidate: true);
+      }
+    }
+  }
+
+  void _scheduleWidgets() => _widgets.schedule(store);
 
   @override
   void didChangePlatformBrightness() => _widgets.schedule(store);
@@ -183,6 +210,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
     _lifecycle.dispose();
     _monitor.dispose();
     _alerts.dispose();
+    store.removeListener(_scheduleWidgets);
     widget.repo.onObservedDay = null;
     _widgets.dispose();
     super.dispose();
@@ -232,6 +260,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
                 repo: widget.repo,
                 alerts: _alerts,
                 retryWidgets: () => _widgets.retry(store),
+                prepareTracking: () => _widgets.ensureTrackingProjection(store),
                 child: Column(
                   children: [
                     Expanded(child: child ?? const SizedBox.shrink()),
@@ -299,9 +328,6 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
         return ListenableBuilder(
           listenable: store,
           builder: (context, _) {
-            // This remains mounted when a reset removes the group. Publish
-            // an empty snapshot then, including while onboarding is visible.
-            _widgets.schedule(store);
             Haptics.enabled = store.settings.haptics;
             Motion.level = store.settings.motion;
             final color = store.settings.themeColor;

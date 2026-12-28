@@ -160,7 +160,9 @@ void main() {
       for (var i = 0; i < 3; i++) {
         expect(tester.getRect(tile(i)).width, greaterThan(48));
         expect(tester.getRect(tile(i)).height, greaterThanOrEqualTo(48));
-        expect(inside(i, Text), findsNWidgets(compact ? 2 : 3));
+        expect(inside(i, Text), findsNWidgets(3));
+        expect(inside(i, FittedBox), findsNothing);
+        expect(tester.getRect(tile(i)).width, closeTo(288, .01));
       }
       expect(
         find.bySemanticsLabel(RegExp('Средний балл, ≈ 8')),
@@ -203,17 +205,26 @@ void main() {
               final a = tester.getRect(tile(0)),
                   b = tester.getRect(tile(1)),
                   c = tester.getRect(tile(2));
-              expect(
-                a.height,
-                closeTo(
-                  compact ? (32 * scale).clamp(52.0, 76.0) : 86 * scale,
-                  .01,
-                ),
-              );
-              expect(a.top, b.top);
-              expect(c.bottom, a.bottom);
-              expect(b.left - a.right, closeTo(4, .01));
-              expect(c.left - b.right, closeTo(4, .01));
+              if (scale == 1) {
+                expect(
+                  a.height,
+                  closeTo(
+                    compact ? (32 * scale).clamp(52.0, 76.0) : 86 * scale,
+                    .01,
+                  ),
+                );
+                expect(a.top, b.top);
+                expect(c.bottom, a.bottom);
+                expect(b.left - a.right, closeTo(4, .01));
+                expect(c.left - b.right, closeTo(4, .01));
+              } else {
+                expect(a.width, closeTo(288, .01));
+                expect(b.width, a.width);
+                expect(c.width, a.width);
+                expect(b.top - a.bottom, closeTo(4, .01));
+                expect(c.top - b.bottom, closeTo(4, .01));
+                expect(a.height, greaterThan(110));
+              }
               for (var i = 0; i < 3; i++) {
                 final art = find.descendant(
                   of: tile(i),
@@ -222,7 +233,13 @@ void main() {
                   ),
                 );
                 expect(art, compact ? findsNothing : findsOneWidget);
-                expect(inside(i, Text), findsNWidgets(compact ? 2 : 3));
+                expect(
+                  inside(i, Text),
+                  findsNWidgets(scale == 2 || !compact ? 3 : 2),
+                );
+                if (scale == 2) {
+                  expect(inside(i, FittedBox), findsNothing);
+                }
                 expect(inside(i, Icon), findsNothing);
               }
               expect(

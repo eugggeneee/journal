@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/scene.dart';
 import '../kit/components/shapes.dart';
+import '../kit/components/artwork_patterns.dart';
+import '../kit/foundation/journal_artwork.dart';
 import '../kit/foundation/journal_theme.dart';
 import '../kit/foundation/journal_depth.dart';
 
@@ -65,6 +67,7 @@ class _HeroSurfaceState extends State<HeroSurface> {
       ),
     );
     final highContrast = MediaQuery.highContrastOf(context);
+    final artwork = JournalArtwork.variant('home.hero');
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayForSurface(widget.tone.bg),
       child: MotionScene(
@@ -80,7 +83,23 @@ class _HeroSurfaceState extends State<HeroSurface> {
                 color: widget.tone.bg,
                 child: Stack(
                   children: [
-                    if (!highContrast)
+                    if (!highContrast && artwork != 0)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: RepaintBoundary(
+                            child: CustomPaint(
+                              key: const ValueKey('home-hero-artwork'),
+                              painter: _VariantHeroArtwork(
+                                artwork,
+                                widget.tone.fg,
+                                open,
+                                strain,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!highContrast && artwork == 0)
                       Positioned(
                         right: -66 + 34 * strain,
                         top: between(12, 84) - 25 * strain,
@@ -98,7 +117,7 @@ class _HeroSurfaceState extends State<HeroSurface> {
                           ),
                         ),
                       ),
-                    if (open > 0 && !highContrast)
+                    if (open > 0 && !highContrast && artwork == 0)
                       Positioned(
                         left: -152 + 63 * strain,
                         bottom: -156 + 48 * strain,
@@ -224,4 +243,28 @@ class _HeroEcho extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _VariantHeroArtwork extends CustomPainter {
+  const _VariantHeroArtwork(this.variant, this.color, this.open, this.strain);
+  final int variant;
+  final Color color;
+  final double open, strain;
+
+  @override
+  void paint(Canvas canvas, Size size) => JournalArtPatterns.hero(
+    canvas,
+    size,
+    variant: variant,
+    ink: color,
+    open: open,
+    strain: strain,
+  );
+
+  @override
+  bool shouldRepaint(_VariantHeroArtwork old) =>
+      variant != old.variant ||
+      color != old.color ||
+      open != old.open ||
+      strain != old.strain;
 }

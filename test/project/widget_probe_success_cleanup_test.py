@@ -44,6 +44,20 @@ class AppleNativeSuccessCleanupTest(unittest.TestCase):
         self.assertIn('python3 scripts/acceptance/verify.py "$DEVICE"',
                       step("Verify every planned image and record exact source"))
 
+    def test_showcase_workflow_budget_covers_single_bounded_launch_and_watch(self):
+        body = step("Render and verify seven real medium widgets first")
+        minutes = int(re.search(r"timeout-minutes: (\d+)", body).group(1))
+        self.assertEqual(minutes, 8)
+        self.assertIn('bash scripts/acceptance/apple.sh showcase "$DEVICE"', body)
+        script = (ROOT / "scripts/acceptance/apple.sh").read_text()
+        container = int(re.search(r"limit (\d+) xcrun simctl get_app_container", script).group(1))
+        launch = int(re.search(r"limit (\d+) xcrun simctl launch", script).group(1))
+        watch = int(re.search(r'watch "\$container/Documents/showcase" "\$out" (\d+) \d+', script).group(1))
+        self.assertEqual((container, launch, watch), (40, 210, 150))
+        # Bounded container/launch may each take five extra termination seconds.
+        # Leave time for the real PNG verifier even on a slow hosted runner.
+        self.assertGreaterEqual(minutes * 60 - (container + launch + watch + 10), 60)
+
     def test_diagnostics_only_when_failure_or_cancelled_and_still_bounded(self):
         for name, timeout in (
             ("Read simulator state and stop disposable runner device", 3),

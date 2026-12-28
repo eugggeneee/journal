@@ -11,11 +11,25 @@ enum WidgetRefreshStore {
         return folder.appendingPathComponent("refresh-config-\(id.uuidString).json")
     }
 
-    static func config(snapshot: Data? = nil, file: URL? = WidgetStore.file) -> WidgetRefreshCore.Config? {
+    struct RefreshContext {
+        let id: UUID
+        let config: WidgetRefreshCore.Config
+    }
+
+    // The existing UUID in the atomic pointer identifies this immutable
+    // configuration, including group, privacy and bells. Never derive paths
+    // from private group names or match only the calendar date.
+    static func refreshContext(snapshot: Data? = nil, file: URL? = WidgetStore.file) -> RefreshContext? {
         guard let file, let bytes = snapshot ?? bounded(file, limit: JournalWidgetBoundary.projectionLimit),
+              let ref = try? JSONDecoder().decode(Reference.self, from: bytes),
               let url = configFile(bytes, folder: file.deletingLastPathComponent()),
-              let data = bounded(url, limit: WidgetRefreshCore.configurationLimit) else { return nil }
-        return WidgetRefreshCore.decodeConfig(data)
+              let data = bounded(url, limit: WidgetRefreshCore.configurationLimit),
+              let config = WidgetRefreshCore.decodeConfig(data) else { return nil }
+        return RefreshContext(id: ref.refreshID, config: config)
+    }
+
+    static func config(snapshot: Data? = nil, file: URL? = WidgetStore.file) -> WidgetRefreshCore.Config? {
+        refreshContext(snapshot: snapshot, file: file)?.config
     }
 
     private static func homeFile(_ bytes: Data, folder: URL) -> URL? {
@@ -36,6 +50,7 @@ enum WidgetRefreshStore {
         let lock: Data
         let home: Data?
         let config: WidgetRefreshCore.Config?
+        let refreshID: UUID?
     }
 
     // A timeline can start just before a foreground publish replaces the
@@ -52,18 +67,18 @@ enum WidgetRefreshStore {
         // Lock-only callers must never open the private files, even if they
         // mistakenly request an interactive refresh configuration.
         if !includeHome {
-            return latest.map { Generation(lock: $0, home: nil, config: nil) }
+            return latest.map { Generation(lock: $0, home: nil, config: nil, refreshID: nil) }
         }
         for _ in 0..<2 {
             guard let pointer = latest else { return nil }
             let home = self.home(pointer, folder: folder)
-            let config = includeConfig && home != nil ? self.config(snapshot: pointer, file: file) : nil
+            let refresh = includeConfig && home != nil ? refreshContext(snapshot: pointer, file: file) : nil
             latest = read(file)
             if latest == pointer {
-                return Generation(lock: pointer, home: home, config: config)
+                return Generation(lock: pointer, home: home, config: refresh?.config, refreshID: refresh?.id)
             }
         }
-        return latest.map { Generation(lock: $0, home: nil, config: nil) }
+        return latest.map { Generation(lock: $0, home: nil, config: nil, refreshID: nil) }
     }
 
     private static func redacted(_ frames: [[String:Any]]) -> [[String:Any]] {
@@ -124,21 +139,42 @@ enum WidgetRefreshStore {
                                            commit: (Data) throws -> Bool) throws -> Bool {
         var object = safe
         let folder = file.deletingLastPathComponent()
-        let old = try? Data(contentsOf: file)
+        let old = bounded(file, limit: JournalWidgetBoundary.projectionLimit)
         let previous = old.flatMap { configFile($0, folder: folder) }
         let prior = previous.flatMap { bounded($0, limit: WidgetRefreshCore.configurationLimit) }
         let reuse = prior == config ? old.flatMap { try? JSONDecoder().decode(Reference.self, from: $0) } : nil
         let oldHome = old.flatMap { homeFile($0,folder:folder) }
-        let same = oldHome.flatMap { try? Data(contentsOf:$0) } == snapshot
+        let same = oldHome.flatMap { bounded($0, limit: JournalWidgetBoundary.projectionLimit) } == snapshot
         let homeID = same ? oldHome!.deletingPathExtension().lastPathComponent.dropFirst(5).description : UUID().uuidString
         let targetHome = folder.appendingPathComponent("home-\(homeID).json")
         object["homeID"] = homeID
-        object["refreshID"] = (reuse?.refreshID ?? UUID()).uuidString
+        let refreshID = reuse?.refreshID ?? UUID()
+        object["refreshID"] = refreshID.uuidString
         let encoded = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
         guard let target = configFile(encoded, folder: folder) else { throw CocoaError(.fileReadCorruptFile) }
         if reuse == nil { try save(config, to: target) }
+        var migrated = [URL]()
         do {
             if !same { try save(snapshot, to:targetHome) }
+            if reuse == nil, let old, let prior,
+               let previousID = (try? JSONDecoder().decode(Reference.self, from: old))?.refreshID,
+               let previousConfig = WidgetRefreshCore.decodeConfig(prior) {
+                // A new config may only change the app fetch baseline or add
+                // a date. Preserve useful public results for *identical* scopes
+                // before exposing the new pointer; a late old request can
+                // still write its old UUID, but cannot overwrite this copy.
+                let now = WidgetRefreshCore.ms(Date())
+                for day in valid.days {
+                    guard let scope = valid.scope(day.date), previousConfig.scope(day.date) == scope,
+                          let result = read(scope: scope, folder: folder, revision: previousID, asOf: now),
+                          let destination = destination(scope, folder: folder, revision: refreshID),
+                          let bytes = try? JSONEncoder().encode(result) else { continue }
+                    do {
+                        try save(bytes, to: destination)
+                        migrated.append(destination)
+                    } catch { /* Optional refresh cache must not block publication. */ }
+                }
+            }
             let changed = try commit(encoded)
             if let oldHome, oldHome != targetHome { try? FileManager.default.removeItem(at:oldHome) }
             if let previous, previous != target { try? FileManager.default.removeItem(at: previous) }
@@ -155,9 +191,10 @@ enum WidgetRefreshStore {
                     }
                 }
             }
-            prune(valid, prior: prior, folder: folder)
+            prune(valid, prior: prior, folder: folder, revision: refreshID)
             return changed
         } catch {
+            for file in migrated { try? FileManager.default.removeItem(at: file) }
             if !same { try? FileManager.default.removeItem(at:targetHome) }
             if reuse == nil { try? FileManager.default.removeItem(at: target) }
             throw error
@@ -171,35 +208,83 @@ enum WidgetRefreshStore {
         return read
     }
 
-    private static func prune(_ config: WidgetRefreshCore.Config, prior: Data?, folder: URL) {
-        // Keep only projections relevant to a configured group and date. No
-        // directory supplied by a caller and no removal outside our namespace.
+    // Called only by the serial app publication queue if its epoch changed
+    // during the commit. Remove only a stale, recognized V2 pointer and its
+    // own protected immutable files. A newer committed generation wins.
+    static func discardV2(expectedEpoch: Int, file: URL, exactPointer: Data? = nil) throws -> Bool {
+        guard let pointer = bounded(file, limit: JournalWidgetBoundary.projectionLimit),
+              exactPointer.map({ $0 == pointer }) ?? true,
+              let header = try? JSONDecoder().decode(JournalWidgetBoundary.Header.self, from: pointer),
+              header.schema == 2, header.scope == "lock", header.epoch == expectedEpoch else { return false }
+        let folder = file.deletingLastPathComponent()
+        try FileManager.default.removeItem(at: file)
+        if let home = homeFile(pointer, folder: folder) { try? FileManager.default.removeItem(at: home) }
+        if let config = configFile(pointer, folder: folder) { try? FileManager.default.removeItem(at: config) }
+        if let ref = try? JSONDecoder().decode(Reference.self, from: pointer) {
+            let suffix = "-" + ref.refreshID.uuidString + ".json"
+            for item in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+                where item.lastPathComponent.hasPrefix(resultPrefix) && item.lastPathComponent.hasSuffix(suffix) {
+                try? FileManager.default.removeItem(at: item)
+            }
+        }
+        return true
+    }
+
+    private static func prune(_ config: WidgetRefreshCore.Config, prior: Data?, folder: URL, revision: UUID) {
+        // Keep only current-generation results. Retain the old date-only
+        // cache on an in-place upgrade when group/epoch/privacy are unchanged;
+        // it must still pass the full Scope check before use. Native workers
+        // in this version never write a date-only filename.
         let previous = prior.flatMap(WidgetRefreshCore.decodeConfig)
-        let dates = Set(previous?.group == config.group && previous?.epoch == config.epoch && previous?.rooms == config.rooms ? config.days.map { resultPrefix + $0.date + ".json" } : [])
+        var dates = Set(config.days.map { resultPrefix + $0.date + "-" + revision.uuidString + ".json" })
+        if previous?.group == config.group && previous?.epoch == config.epoch && previous?.rooms == config.rooms {
+            dates.formUnion(config.days.map { resultPrefix + $0.date + ".json" })
+        }
         for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         where file.lastPathComponent.hasPrefix(resultPrefix) && file.pathExtension == "json" {
             if !dates.contains(file.lastPathComponent) { try? FileManager.default.removeItem(at: file) }
         }
     }
 
-    private static func destination(_ scope: WidgetRefreshCore.Scope, folder: URL) -> URL? {
+    private static func destination(_ scope: WidgetRefreshCore.Scope, folder: URL, revision: UUID?) -> URL? {
         guard WidgetRefreshCore.url(scope.date) != nil else { return nil }
-        return folder.appendingPathComponent(resultPrefix + scope.date + ".json")
+        let suffix = revision.map { "-" + $0.uuidString } ?? ""
+        return folder.appendingPathComponent(resultPrefix + scope.date + suffix + ".json")
     }
 
-    static func read(scope: WidgetRefreshCore.Scope, folder: URL) -> WidgetRefreshCore.Result? {
-        guard let file = destination(scope, folder: folder), let data = bounded(file, limit: 32 * 1024),
+    private static func admitted(_ value: WidgetRefreshCore.Result, scope: WidgetRefreshCore.Scope,
+                                 asOf: Int64?) -> Bool {
+        value.scope == scope && value.slots.count <= 7 &&
+            Set(value.slots.map(\.number)).count == value.slots.count &&
+            value.slots.allSatisfy { (1...7).contains($0.number) && (scope.rooms || $0.room.isEmpty) } &&
+            (asOf.map { value.valid(at: $0) } ?? true)
+    }
+
+    static func read(scope: WidgetRefreshCore.Scope, folder: URL, revision: UUID? = nil,
+                     asOf: Int64? = nil) -> WidgetRefreshCore.Result? {
+        guard let exact = destination(scope, folder: folder, revision: revision) else { return nil }
+        // An invalid or future exact result must not silently recover older
+        // data; the next manual refresh can replace it.
+        let file: URL
+        if revision != nil && !FileManager.default.fileExists(atPath: exact.path) {
+            guard let legacy = destination(scope, folder: folder, revision: nil) else { return nil }
+            file = legacy
+        } else {
+            file = exact
+        }
+        guard let data = bounded(file, limit: 32 * 1024),
               let value = try? JSONDecoder().decode(WidgetRefreshCore.Result.self, from: data),
-              value.scope == scope, value.slots.count <= 7,
-              value.slots.allSatisfy({ (1...7).contains($0.number) }) else { return nil }
+              admitted(value, scope: scope, asOf: asOf) else { return nil }
         return value
     }
 
-    static func write(_ value: WidgetRefreshCore.Result, folder: URL) throws {
-        guard let file = destination(value.scope, folder: folder) else { return }
-        if let latest = read(scope: value.scope, folder: folder), latest.checkedAtMs > value.checkedAtMs {
-            return
-        }
+    static func write(_ value: WidgetRefreshCore.Result, folder: URL, revision: UUID? = nil,
+                      asOf: Int64? = nil) throws {
+        guard let file = destination(value.scope, folder: folder, revision: revision),
+              admitted(value, scope: value.scope, asOf: asOf) else { return }
+        // A rejected future result (clock rollback) is not a newer result.
+        if let latest = read(scope: value.scope, folder: folder, revision: revision, asOf: asOf),
+           latest.checkedAtMs > value.checkedAtMs { return }
         try save(JSONEncoder().encode(value), to: file)
     }
 

@@ -8,7 +8,7 @@ import sys
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"scripts/screenshots"))
 import app_capture as gallery
-from app_prepare import inject
+from app_prepare import inject, capture_artwork_variant, capture_artwork_args
 from app_release import identify
 from app_restore import restore
 
@@ -83,7 +83,8 @@ class Contract(unittest.TestCase):
         (self.raw/"device.json").write_text(json.dumps({"model":"iPhone 17","environment":"iOS Simulator","os":"26.2"}))
         (self.raw/"proof.json").write_text(json.dumps({"tag":TAG,"sourceSHA":SOURCE,"recipeSHA":RECIPE,"model":"iPhone 17",
             "bundleID":"eugggeneee.journal","runtime":"com.apple.CoreSimulator.SimRuntime.iOS-26-2",
-            "method":"simctl io after settled app test callback","udid":"0"*36,"installedSHA256":{k:"f"*64 for k in ("Info.plist","Runner","App")}}))
+            "method":"simctl io after settled app test callback","udid":"0"*36,"installedSHA256":{k:"f"*64 for k in ("Info.plist","Runner","App")},
+            **({"artworkVariant": capture_artwork_variant(ROOT)} if capture_artwork_variant(ROOT) is not None else {})}))
     def test_plan_and_tagged_fixture_states(self):
         catalog=gallery.scenes(ROOT)
         from app_states import extra_scenes
@@ -98,6 +99,34 @@ class Contract(unittest.TestCase):
         for word in ("sundayCell","'$brightness/notifications'","JOURNAL_APP_SMOKE"):
             self.assertIn(word,fixture)
         self.assertLess(fixture.index("await tester.tap(sundayCell.first)"),fixture.index("await shot('$brightness/weekend-strip')"))
+    def test_capture_artwork_is_explicit_only_for_supported_source(self):
+        old = self.root / "historical"
+        old.mkdir()
+        self.assertIsNone(capture_artwork_variant(old))
+        self.assertEqual(capture_artwork_args(old), [])
+        artwork = old / "lib/ui/kit/foundation/journal_artwork.dart"
+        artwork.parent.mkdir(parents=True)
+        artwork.write_text("const int variant = int.fromEnvironment('JOURNAL_ARTWORK_VARIANT');")
+        self.assertEqual(capture_artwork_variant(old), 0)
+        self.assertEqual(capture_artwork_args(old), ["--dart-define=JOURNAL_ARTWORK_VARIANT=0"])
+        self.sample()
+        # A smoke archive is authentic only when its explicit art seed matches.
+        for bogus in (None, True, 1, "0"):
+            with self.subTest(bogus=bogus), self.assertRaises(ValueError):
+                proof = json.loads((self.raw / "proof.json").read_text())
+                proof["artworkVariant"] = bogus
+                (self.raw / "proof.json").write_text(json.dumps(proof))
+                gallery.seal(self.raw, self.root / "invalid", old, self.ident)
+        proof["artworkVariant"] = 0
+        (self.raw / "proof.json").write_text(json.dumps(proof))
+        gallery.seal(self.raw, self.root / "valid", old, self.ident)
+        self.assertEqual(gallery.verify(self.root / "valid", old, self.ident)["sceneCount"], 1)
+        artwork.write_text("Unsupported random artwork source")
+        with self.assertRaises(ValueError): capture_artwork_args(old)
+        for script in ("record.py", "palette_capture.py", "android_app.py"):
+            self.assertIn("*capture_artwork_args(app)", (ROOT / "scripts/screenshots" / script).read_text())
+        # Release builds deliberately do not define a fixed decoration.
+        self.assertNotIn("JOURNAL_ARTWORK_VARIANT", (ROOT / ".github/workflows/release.yml").read_text())
     def test_exact_part_can_be_verified_after_copy_but_never_relabelled(self):
         self.sample(); out=self.root/"ios/portrait"
         gallery.seal(self.raw,out,ROOT,self.ident)

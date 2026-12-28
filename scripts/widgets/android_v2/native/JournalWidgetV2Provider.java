@@ -9,6 +9,7 @@ import android.util.SizeF;
 import android.widget.RemoteViews;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.*;
 import static java.lang.Math.*;
 import static eugggeneee.journal.JournalWidgetStoreV2.*;
@@ -64,8 +65,19 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
     private static void warn(String k,RuntimeException ex){
         android.util.Log.w("JournalWidget","Host did not accept "+k+" update: "+ex.getClass().getSimpleName());
     }
-    private static void renderSafely(Context c,int id,String k,long at){
-        try{renderOne(c,id,k,at);}catch(RuntimeException ex){warn(k,ex);}
+    private static boolean renderSafely(Context c,int id,String k,long at){
+        try{return renderOne(c,id,k,at);}catch(RuntimeException ex){warn(k,ex);return false;}
+    }
+    private static final AtomicBoolean REPAIR_PENDING=new AtomicBoolean();
+    private static final Handler MAIN=new Handler(Looper.getMainLooper());
+    /** Repair transient host/option races once on the same renderer queue.
+     * No wakeup, persistent loop or extra network request is introduced. */
+    private static void repair(Context c){
+        if(!REPAIR_PENDING.compareAndSet(false,true))return;
+        Context app=c.getApplicationContext();
+        MAIN.postDelayed(()->EXEC.execute(()->{
+            try{all(app,false);}finally{REPAIR_PENDING.set(false);}
+        }),2_000L);
     }
     /** Save one instance on the renderer's serial queue. A rejected host
      * update can't silently close the editor or mutate other instances. */
@@ -87,7 +99,11 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
     }
     private void run(Context c,int[] ids){
         Context app=c.getApplicationContext();BroadcastReceiver.PendingResult token=goAsync();
-        EXEC.execute(()->{try{long n=System.currentTimeMillis();for(int id:ids){String k=kind(app,id);if(k!=null)renderSafely(app,id,k,n);}try{plan(app,n);}catch(RuntimeException failure){warn("clock",failure);}}finally{token.finish();}});
+        EXEC.execute(()->{try{long n=System.currentTimeMillis();boolean ok=true;
+            for(int id:ids){String k=kind(app,id);if(k!=null&&!renderSafely(app,id,k,n))ok=false;}
+            try{plan(app,n);}catch(RuntimeException failure){warn("clock",failure);ok=false;}
+            if(!ok)repair(app);
+        }finally{token.finish();}});
     }
     @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){run(c,ids);}
     @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle o){run(c,new int[]{id});}
@@ -99,23 +115,51 @@ public class JournalWidgetV2Provider extends AppWidgetProvider {
         for(Map.Entry<Integer,String> v:restored.entrySet())edit.putString(prefKey(v.getKey()),validateConfig(object(v.getValue())).toString());edit.apply();
         if(Build.VERSION.SDK_INT>=30)for(int id:newIds){Bundle done=new Bundle();done.putBoolean(AppWidgetManager.OPTION_APPWIDGET_RESTORE_COMPLETED,true);AppWidgetManager.getInstance(c).updateAppWidgetOptions(id,done);}
     }
-    static void all(Context c){
-        long n=System.currentTimeMillis();AppWidgetManager m=AppWidgetManager.getInstance(c);
-        for(String k:KEYS)for(int id:m.getAppWidgetIds(component(c,k)))renderSafely(c,id,k,n);
+    /** The MethodChannel and the installed-host acceptance probe share this
+     * exact transaction: durable frame first, all current host updates second. */
+    static boolean publish(Context c,Map<?,?> frame){
+        return publish(c,frame,true,JournalWidgetV2Provider::renderSafely);
+    }
+    interface HostRender { boolean render(Context c,int id,String kind,long at); }
+    // A package-private seam for deterministic rejection of one installed host
+    // in the debug-only acceptance probe. Normal callers never inject it.
+    static boolean publish(Context c,Map<?,?> frame,boolean retry,HostRender render){
+        return JournalWidgetStoreV2.accept(c,frame)&&all(c,retry,render);
+    }
+    /** Success is a committed projection AND accepted RemoteViews updates
+     * for the instances currently registered with the system. The launcher
+     * itself remains responsible for when those updates are painted. */
+    static boolean all(Context c){return all(c,true);}
+    private static boolean all(Context c,boolean retry){
+        return all(c,retry,JournalWidgetV2Provider::renderSafely);
+    }
+    private static boolean all(Context c,boolean retry,HostRender render){
+        long n=System.currentTimeMillis();AppWidgetManager m=AppWidgetManager.getInstance(c);boolean ok=true;
+        // A revoked active notification should not wait behind every widget render.
         try{JournalWidgetLiveV2.reconcile(c);}catch(RuntimeException failure){warn("tracking",failure);}
-        try{plan(c,n);}catch(RuntimeException failure){warn("clock",failure);}
+        for(String k:KEYS)for(int id:m.getAppWidgetIds(component(c,k)))if(!render.render(c,id,k,n))ok=false;
+        try{plan(c,n);}catch(RuntimeException failure){warn("clock",failure);ok=false;}
+        if(!ok&&retry)repair(c);
+        return ok;
+    }
+    /** Timetable dates use Minsk, while task and monthly absence labels use
+     * the phone's calendar; both can change independently around midnight. */
+    static long nextMidnight(long now,TimeZone zone){
+        Calendar cal=Calendar.getInstance(zone,RU);cal.setTimeInMillis(now);
+        cal.add(Calendar.DATE,1);cal.set(Calendar.HOUR_OF_DAY,0);cal.set(Calendar.MINUTE,0);
+        cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0);return cal.getTimeInMillis();
     }
     static void plan(Context c,long now){
         AppWidgetManager m=AppWidgetManager.getInstance(c);AlarmManager am=c.getSystemService(AlarmManager.class);
         PendingIntent pi=PendingIntent.getBroadcast(c,0,new Intent(c,JournalWidgetEventsV2.class).setAction(TICK),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        Calendar cal=Calendar.getInstance(ZONE,RU);cal.setTimeInMillis(now);cal.add(Calendar.DATE,1);cal.set(Calendar.HOUR_OF_DAY,0);cal.set(Calendar.MINUTE,0);cal.set(Calendar.SECOND,0);cal.set(Calendar.MILLISECOND,0);long next=cal.getTimeInMillis();
-        long liveEnd=prefs(c).getLong("liveEnd",0);boolean pinned=false;if(liveEnd>now)next=min(next,liveEnd);
+        long next=min(nextMidnight(now,ZONE),nextMidnight(now,TimeZone.getDefault()));
+        long liveBoundary=JournalWidgetLiveV2.nextBoundary(c,now);boolean pinned=false;next=min(next,liveBoundary);
         for(String k:KEYS){int[] ids=m.getAppWidgetIds(component(c,k));if(ids.length==0)continue;pinned=true;
-            if(!Arrays.asList("now","schedule","actions").contains(k))continue;
+            if(!Arrays.asList("now","schedule","actions","week").contains(k))continue;
             for(int id:ids){JSONObject o=options(c,id);boolean strict=locked(m.getAppWidgetOptions(id))||o.optBoolean("hidePersonal");JSONObject sn=snapshot(c,strict,now);
                 JournalWidgetModelV2 model=JournalWidgetModelV2.build(sn,o,k,now,strict);next=min(next,model.boundary);if(model.timed)next=min(next,now-now%60000+60000);}
         }
-        if(!pinned&&liveEnd<=now){am.cancel(pi);return;}next=max(now+400,next);
+        if(!pinned&&liveBoundary==Long.MAX_VALUE){am.cancel(pi);return;}next=max(now+400,next);
         // No wakeups or permission requests. The OS may defer a render in Doze.
         try{if(Build.VERSION.SDK_INT<31||am.canScheduleExactAlarms())am.setExact(AlarmManager.RTC,next,pi);else am.set(AlarmManager.RTC,next,pi);}catch(SecurityException ignored){am.set(AlarmManager.RTC,next,pi);}
     }

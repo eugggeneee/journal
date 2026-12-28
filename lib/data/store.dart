@@ -26,10 +26,51 @@ class AppStore extends ChangeNotifier {
   bool get currentWidgetEpoch =>
       _widgetEpoch == (_prefs.getInt('widgetEpoch') ?? 0);
 
+  // SharedPreferences updates its Dart cache before native persistence.
+  // Keep the intended device gate and await its durable writes before sync.
+  bool? _widgetPersonalOverride, _widgetRoomsOverride;
+  final _widgetPolicyWrites = <Future<void>>{};
+  bool _widgetPolicyFailed = false;
+
+  void _trackWidgetPolicyWrite(Future<bool> operation) {
+    late final Future<void> tracked;
+    tracked = operation
+        .then<void>(
+          (ok) {
+            if (!ok) _widgetPolicyFailed = true;
+          },
+          onError: (Object _) {
+            _widgetPolicyFailed = true;
+          },
+        )
+        .whenComplete(() => _widgetPolicyWrites.remove(tracked));
+    _widgetPolicyWrites.add(tracked);
+  }
+
   void _invalidateWidgets() {
-    _widgetEpoch = (_prefs.getInt('widgetEpoch') ?? 0) + 1;
-    unawaited(_prefs.setInt('widgetEpoch', _widgetEpoch));
-    unawaited(_prefs.remove('widgetV2Background'));
+    final persisted = _prefs.getInt('widgetEpoch') ?? 0;
+    _widgetEpoch = (_widgetEpoch > persisted ? _widgetEpoch : persisted) + 1;
+    _trackWidgetPolicyWrite(_prefs.setInt('widgetEpoch', _widgetEpoch));
+    _trackWidgetPolicyWrite(_prefs.remove('widgetV2Background'));
+  }
+
+  Future<bool> _settleWidgetPolicy() async {
+    while (_widgetPolicyWrites.isNotEmpty) {
+      await Future.wait(_widgetPolicyWrites.toList());
+    }
+    if (!_widgetPolicyFailed) return currentWidgetEpoch;
+    // Retry the latest intended gate, never an old failed value.
+    _widgetPolicyFailed = false;
+    _trackWidgetPolicyWrite(_prefs.setInt('widgetEpoch', _widgetEpoch));
+    _trackWidgetPolicyWrite(
+      _prefs.setBool('widgetV2Personal', widgetV2Personal),
+    );
+    _trackWidgetPolicyWrite(_prefs.setBool('widgetV2Rooms', widgetV2Rooms));
+    _trackWidgetPolicyWrite(_prefs.remove('widgetV2Background'));
+    while (_widgetPolicyWrites.isNotEmpty) {
+      await Future.wait(_widgetPolicyWrites.toList());
+    }
+    return !_widgetPolicyFailed && currentWidgetEpoch;
   }
 
   final SharedPreferences _prefs;
@@ -233,6 +274,7 @@ class AppStore extends ChangeNotifier {
   Timer? _cacheSaveTimer;
   bool _cacheDirty = false;
   bool _cacheWriting = false;
+  bool _cacheLastStored = true;
   Completer<void>? _cacheWriteDone;
   bool _restoringFile = false;
   bool _fileWriting = false;
@@ -465,6 +507,7 @@ class AppStore extends ChangeNotifier {
   }
 
   void _finishCacheWrite(bool stored) {
+    _cacheLastStored = stored;
     _cacheWriting = false;
     _cacheWriteDone?.complete();
     _cacheWriteDone = null;
@@ -475,6 +518,54 @@ class AppStore extends ChangeNotifier {
       // its snapshot: the next write always reads the latest in-memory cache.
       flushScheduleCache();
     }
+  }
+
+  bool get widgetPublicationReady =>
+      !_backgroundStore &&
+      !_cacheDisposed &&
+      !_restoringFile &&
+      !_fileWriting &&
+      !_dataDirty &&
+      _writingData == null &&
+      !_cacheDirty &&
+      !_cacheWriting &&
+      _widgetPolicyWrites.isEmpty &&
+      !_widgetPolicyFailed &&
+      currentWidgetEpoch;
+
+  /// The foreground publication tick must follow durable journal/cache
+  /// writes. Otherwise a background engine starting after that tick could
+  /// legitimately win with an older disk snapshot.
+  Future<bool> prepareWidgetPublication() async {
+    if (_backgroundStore) return false;
+    for (var pass = 0; pass < 6; pass++) {
+      if (_cacheDisposed || _restoringFile || _fileWriting) return false;
+      final records = _recordRevision;
+      final epoch = _widgetEpoch;
+      if (!await _settleWidgetPolicy()) return false;
+      if (_cacheDisposed || _restoringFile || _fileWriting) return false;
+      // Recovery never publishes the damaged original: an empty projection
+      // still has to replace any older native widget.
+      if (_recoveryRequired) return currentWidgetEpoch;
+      if (!await flushData()) return false;
+      flushScheduleCache();
+      await _cacheWriteDone?.future;
+      if (!_cacheLastStored) return false;
+      if (_cacheDisposed || _restoringFile || _fileWriting) return false;
+      if (records == _recordRevision &&
+          epoch == _widgetEpoch &&
+          !_dataDirty &&
+          _writingData == null &&
+          !_cacheDirty &&
+          !_cacheWriting &&
+          _widgetPolicyWrites.isEmpty &&
+          !_widgetPolicyFailed &&
+          currentWidgetEpoch) {
+        return true;
+      }
+    }
+    // Continuous edits/pending writes are retried by WidgetSync, not spun on.
+    return false;
   }
 
   @override

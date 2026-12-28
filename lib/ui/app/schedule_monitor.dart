@@ -15,6 +15,7 @@ import '../../logic/schedule/check_coordinator.dart';
 import '../../logic/schedule/schedule_changes.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../../logic/widget_refresh.dart';
+import '../../logic/widget_catalog_v2.dart' show JournalWidgetSnapshot;
 import 'notification_sync.dart';
 import 'widget_sync.dart';
 
@@ -67,14 +68,17 @@ Future<bool> publishLatestScheduleWidgets({
         latest.watchGeneration != generation) {
       return false;
     }
-    await merged.restore();
+    final day = studyDay();
+    final restored = await merged.restoreWidgetDays(
+      addDays(day, 1 - day.weekday),
+      JournalWidgetSnapshot.daysInProjection,
+    );
     if (!await stillCurrent() || !latest.currentWidgetEpoch) return false;
-    await WidgetSync.writeBackground(
+    return await WidgetSync.writeBackground(
       latest,
-      states: states,
+      states: {...states, ...restored},
       publicationTickUs: publicationTickUs,
     );
-    return latest.currentWidgetEpoch;
   } finally {
     merged.dispose();
     latest.dispose();
@@ -265,7 +269,6 @@ class ScheduleMonitor {
   void start() {
     repo.manualCheck = (day) => checks.check(day);
     if (Platform.isAndroid) {
-      unawaited(_restoreFromWidget());
       // The widget must work even when automated timetable checks are off.
       _jobs = _jobs.then((_) async {
         try {
@@ -322,6 +325,7 @@ class ScheduleMonitor {
     Duration delay = checkPeriod;
     try {
       await checks.run();
+      await restoreForWidgets();
       final last = (await checks.records()).firstOrNull;
       final now = journalNow();
       delay = nextCheck(now, last?.attempt).difference(now);
@@ -338,13 +342,30 @@ class ScheduleMonitor {
     }
   }
 
-  Future<void> _restoreFromWidget() async {
-    if (_disposed || !store.hasGroup) return;
+  Future<void> restoreForWidgets() async {
+    if (_disposed ||
+        !store.hasGroup ||
+        (!Platform.isAndroid && !Platform.isIOS))
+      return;
+    final group = store.settings.group;
+    final epoch = store.widgetEpoch;
+    final generation = store.watchGeneration;
     try {
-      // A manual widget refresh can use this file even when the automatic
-      // schedule watch is disabled. Pick up its verified dates before
-      // rebuilding app-owned widget frames on resume.
-      await checks.restore();
+      final day = studyDay();
+      final facts = await checks.restoreWidgetDays(
+        addDays(day, 1 - day.weekday),
+        JournalWidgetSnapshot.daysInProjection,
+      );
+      if (_disposed ||
+          group != store.settings.group ||
+          epoch != store.widgetEpoch ||
+          generation != store.watchGeneration)
+        return;
+      for (final entry in facts.entries) {
+        final date = parseYmd(entry.key);
+        if (date != null)
+          repo.onObservedDay?.call(group, epoch, date, entry.value);
+      }
     } catch (_) {
       // The current app cache is still available.
     }
@@ -356,7 +377,6 @@ class ScheduleMonitor {
     if (value) {
       unawaited(_tick());
       if (Platform.isIOS && checks.enabled) unawaited(_permission());
-      if (Platform.isAndroid) unawaited(_restoreFromWidget());
       if (Platform.isAndroid && _dispatcher == null) {
         _jobs = _jobs.then((_) async {
           if (_disposed) return;

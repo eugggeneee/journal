@@ -47,11 +47,34 @@ class AndroidWidgetsV2Test(unittest.TestCase):
                 self.assertEqual((root.parent.parent/gradle_name).read_text().count('androidx.work:work-runtime:'),1)
                 self.assertFalse((k/'WidgetRefresh.kt').exists());self.assertTrue((k/'WidgetRefreshV2.kt').exists())
                 self.assertTrue((root/'res/font/journal_timer.ttf').is_file())
-                bridge=(k/'Widgets.kt').read_text();self.assertIn('JournalWidgetStoreV2.accept',bridge)
-                refresh=(k/'WidgetRefreshV2.kt').read_text();self.assertIn('ExistingWorkPolicy.KEEP',refresh)
+                bridge=(k/'Widgets.kt').read_text();self.assertIn('JournalWidgetV2Provider.publish',bridge)
+                refresh=(k/'WidgetRefreshV2.kt').read_text();self.assertIn('wm.enqueueUniqueWork(unique,ExistingWorkPolicy.REPLACE,request.build())',refresh)
+                self.assertIn('old.status=="loading" && now-old.started in 0L until TIMEOUT_MS',refresh)
+                self.assertIn('JournalWidgetStoreV2.refreshState(c,day)',refresh)
+                self.assertIn('state.epoch!=JournalWidgetStoreV2.currentEpoch(c)',refresh)
+                self.assertIn('status == "updated" || status == "unchanged"',refresh)
+                native_store=(root/'java/eugggeneee/journal/JournalWidgetStoreV2.java').read_text()
+                self.assertIn('((Number)epoch).longValue()==currentEpoch(c)',native_store)
+
                 self.assertIn('eugggeneee.journal.widget.v2.refresh',refresh)
                 self.assertNotIn('startActivity(',refresh)
                 self.assertEqual(manifest.find('uses-permission').get(A+'name'),'android.permission.POST_PROMOTED_NOTIFICATIONS')
+                events=next(r for r in rs if r.get(A+'name')=='.JournalWidgetEventsV2')
+                self.assertEqual({a.get(A+'name') for a in events.findall('intent-filter/action')},{
+                    'android.intent.action.BOOT_COMPLETED','android.intent.action.MY_PACKAGE_REPLACED',
+                    'android.intent.action.DATE_CHANGED','android.intent.action.TIME_SET',
+                    'android.intent.action.TIMEZONE_CHANGED'})
+                self.assertIn('android.permission.RECEIVE_BOOT_COMPLETED',{
+                    p.get(A+'name') for p in manifest.findall('uses-permission')})
+                # A native sync acknowledges both its durable snapshot and
+                # dispatch to every registered host, not only the first step.
+                self.assertIn('JournalWidgetV2Provider.publish(activity.applicationContext,payload)',bridge)
+                self.assertIn('!oldPalette.contentEquals(palette)',bridge)
+                provider=(root/'java/eugggeneee/journal/JournalWidgetV2Provider.java').read_text()
+                self.assertIn('JournalWidgetStoreV2.accept(c,frame)&&all(c,retry,render)',provider)
+                self.assertIn('if(!render.render(c,id,k,n))ok=false',provider)
+                self.assertIn('if(!ok&&retry)repair(c)',provider)
+
     def test_single_refresh_vector_is_optical_size_and_theme_derived(self):
         with patch.object(sys,'path',[os.fspath(W),*sys.path]):
             from android_v2.layouts import generated, PALETTES, REFRESH_PATHS
@@ -97,6 +120,33 @@ class AndroidWidgetsV2Test(unittest.TestCase):
         src=(W/'android_v2/native/JournalWidgetLiveV2.java').read_text()
         self.assertIn('eligibleAt(d,at)',src);self.assertIn('canPostPromotedNotifications()',src)
         self.assertIn('setTimeoutAfter(',src);self.assertNotIn('setCustomContentView',src)
+        self.assertIn('value.hasPromotableCharacteristics()',src)
+        self.assertIn('awaitNotification(c,token,w.checkAt)',src)
+        self.assertIn('integral(req.get("segmentEndMs"),w.segmentEnd)',src)
+        self.assertIn('sessionMatches(window(c,System.currentTimeMillis()),prefs(c).getAll())',src)
+        self.assertIn('putLong(EPOCH_KEY,w.epoch).putLong(SLOT_END,w.slotEnd)',src)
+        self.assertIn('Math.min(p.end,Math.min(expiry,snap.optLong("validUntilMs")))',src)
+        self.assertIn('setTimeoutAfter(Math.max(1L,w.checkAt-at))',src)
+        self.assertIn('setWhen(w.segmentEnd)',src)
+        self.assertIn('activeToken(c,token,previous)',src)
+        self.assertIn('putLong(SAVED_DEADLINE,w.checkAt)',src)
+        self.assertIn('at>=deadline(state)',src)
+
+        self.assertIn('appendPath(token)',src)
+        self.assertIn('stopMatches(prefs(c).getAll(),token)',src)
+        events=(W/'android_v2/native/JournalWidgetEventsV2.java').read_text()
+        self.assertIn('stopIfToken(app,i.getStringExtra(JournalWidgetLiveV2.TOKEN))',events)
+        provider=(W/'android_v2/native/JournalWidgetV2Provider.java').read_text()
+        self.assertIn('nextBoundary(c,now)',provider)
+        self.assertIn('!pinned&&liveBoundary==Long.MAX_VALUE',provider)
+        bridge=(W/'android_v2/Widgets.kt').read_text()
+        for method in ('trackingStatus','stopTracking'):
+            self.assertIn('"'+method+'" -> JournalWidgetV2Provider.EXEC.execute',bridge)
+        self.assertIn('JournalWidgetLiveV2.track(activity.applicationContext,required)',bridge)
+        editor=(W/'android_v2/native/JournalWidgetConfigureV2.java').read_text()
+        self.assertIn('boolean requestedStop=tracking[0];live.setEnabled(false)',editor)
+        self.assertIn('requestedStop?JournalWidgetLiveV2.stop(app):JournalWidgetLiveV2.track(app,null)',editor)
+
         model=(W/'android_v2/native/JournalWidgetRenderV2.java').read_text();self.assertIn('JournalDayRailV2.geometry(',model);self.assertIn('JournalWidgetStoreV2',model)
         self.assertIn('setTextViewText',model);self.assertNotIn('drawText(',model)
 if __name__=='__main__':unittest.main()

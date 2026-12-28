@@ -119,6 +119,7 @@ void main() {
     Brightness brightness = Brightness.dark,
     bool scroll = true,
     String palette = AppPalette.auto,
+    double bottomClearance = 0,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(width, height);
@@ -134,7 +135,12 @@ void main() {
           child: StoreScope(store: store, repo: repo, child: navigator!),
         ),
         home: Scaffold(
-          body: scroll ? SingleChildScrollView(child: child) : child,
+          body: bottomClearance == 0
+              ? (scroll ? SingleChildScrollView(child: child) : child)
+              : Padding(
+                  padding: EdgeInsets.only(bottom: bottomClearance),
+                  child: scroll ? SingleChildScrollView(child: child) : child,
+                ),
         ),
       ),
     );
@@ -706,47 +712,94 @@ void main() {
     },
   );
 
-  testWidgets('вся карточка с крупным отсчётом помещается над навигацией', (
-    tester,
-  ) async {
-    for (final (width, height, top, bottom, scale) in [
-      (320.0, 568.0, 20.0, 80.0, 1.0),
-      (320.0, 568.0, 20.0, 80.0, 2.0),
-      (375.0, 667.0, 20.0, 80.0, 2.0),
-      (390.0, 844.0, 59.0, 114.0, 1.0),
-      (812.0, 375.0, 0.0, 21.0, 1.5),
-    ]) {
-      tester.view.padding = FakeViewPadding(top: top);
-      await screen(
-        tester,
-        hero(
-          now,
-          viewportHeight: height - bottom,
-          // A complete schedule has a visible day-progress rail. The
-          // unrelated partial-profile cases keep testing its absence.
-          bells: profile.withSlot(4, const BellSlot(start: 860, end: 920)),
-        ),
-        width: width,
-        height: height,
-        scale: scale,
-      );
-      expect(
-        tester.getBottomLeft(find.byType(HeroSurface)).dy,
-        lessThanOrEqualTo(height - bottom),
-        reason: '${width}×$height, масштаб $scale',
-      );
-      expect(tester.widget<Text>(find.text('34')).style!.fontSize, 134);
-      final surface = find.byType(HeroSurface);
-      expect(
-        find.descendant(of: surface, matching: find.byType(DayMetrics)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: surface, matching: find.byType(DayBar)),
-        findsOneWidget,
-      );
-    }
-  });
+  testWidgets(
+    'крупный отсчёт над навигацией, доступные показатели без сжатия',
+    (tester) async {
+      for (final (width, height, top, bottom, scale) in [
+        (320.0, 568.0, 20.0, 80.0, 1.0),
+        (320.0, 568.0, 20.0, 80.0, 2.0),
+        (375.0, 667.0, 20.0, 80.0, 2.0),
+        (390.0, 844.0, 59.0, 114.0, 1.0),
+        (812.0, 375.0, 0.0, 21.0, 1.5),
+      ]) {
+        tester.view.padding = FakeViewPadding(top: top);
+        await screen(
+          tester,
+          hero(
+            now,
+            viewportHeight: height - bottom,
+            // A complete schedule has a visible day-progress rail. The
+            // unrelated partial-profile cases keep testing its absence.
+            bells: profile.withSlot(4, const BellSlot(start: 860, end: 920)),
+          ),
+          width: width,
+          height: height,
+          scale: scale,
+          bottomClearance: bottom,
+        );
+        final surface = find.byType(HeroSurface);
+        // The preceding size may intentionally have scrolled to its last
+        // metric. Check the first viewport from its true origin every time.
+        final scroll = tester.state<ScrollableState>(
+          find.byType(Scrollable).first,
+        );
+        scroll.position.jumpTo(0);
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(surface).dy, closeTo(0, .01));
+        final viewportBottom = height - bottom;
+        final adaptive = scale == 2 && width <= 375;
+        if (!adaptive) {
+          expect(
+            tester.getBottomLeft(surface).dy,
+            lessThanOrEqualTo(viewportBottom),
+            reason: '${width}×$height, масштаб $scale',
+          );
+        } else {
+          expect(
+            tester.getBottomLeft(find.text('34')).dy,
+            lessThanOrEqualTo(viewportBottom),
+          );
+          expect(
+            tester
+                .getBottomLeft(
+                  find.byKey(const ValueKey('home-timeline-track')),
+                )
+                .dy,
+            lessThanOrEqualTo(viewportBottom),
+          );
+          expect(tester.getBottomLeft(surface).dy, greaterThan(viewportBottom));
+          for (var i = 0; i < 3; i++) {
+            final tile = find.byKey(ValueKey('metric-tile-$i'));
+            await Scrollable.ensureVisible(tester.element(tile), alignment: .5);
+            await tester.pumpAndSettle();
+            expect(tester.getRect(tile).top, greaterThanOrEqualTo(0));
+            expect(
+              tester.getRect(tile).bottom,
+              lessThanOrEqualTo(viewportBottom + .01),
+            );
+            expect(tile.hitTestable(), findsOneWidget);
+            expect(
+              find.descendant(of: tile, matching: find.byType(FittedBox)),
+              findsNothing,
+            );
+            expect(
+              find.descendant(of: tile, matching: find.byType(Text)),
+              findsNWidgets(3),
+            );
+          }
+        }
+        expect(tester.widget<Text>(find.text('34')).style!.fontSize, 134);
+        expect(
+          find.descendant(of: surface, matching: find.byType(DayMetrics)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: surface, matching: find.byType(DayBar)),
+          findsOneWidget,
+        );
+      }
+    },
+  );
 
   testWidgets(
     'во время пары быстрые действия сохраняют предмет, дату и номер пары',

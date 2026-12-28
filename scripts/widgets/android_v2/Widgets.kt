@@ -17,9 +17,11 @@ import io.flutter.plugin.common.MethodChannel
 class JournalApplication : Application() {
     private lateinit var listener: SharedPreferences.OnSharedPreferenceChangeListener
     private var widgetConfiguration: Configuration? = null
+    private var materialPalette: IntArray? = null
     override fun onCreate() {
         super.onCreate()
         widgetConfiguration=Configuration(resources.configuration)
+        materialPalette=runCatching { JournalWidgetRenderV2.palette(this,"materialYou") }.getOrNull()
         val p=JournalWidgetStoreV2.bridge(this)
         listener=SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
             when {
@@ -52,9 +54,13 @@ class JournalApplication : Application() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val old=widgetConfiguration
+        val oldPalette=materialPalette
+        val palette=runCatching { JournalWidgetRenderV2.palette(this,"materialYou") }.getOrNull()
         widgetConfiguration=Configuration(newConfig)
+        materialPalette=palette
         if(old==null||old.uiMode!=newConfig.uiMode||old.fontScale!=newConfig.fontScale||
-            old.densityDpi!=newConfig.densityDpi||old.layoutDirection!=newConfig.layoutDirection){
+            old.densityDpi!=newConfig.densityDpi||old.layoutDirection!=newConfig.layoutDirection||
+            oldPalette==null||palette==null||!oldPalette.contentEquals(palette)){
             JournalWidgetV2Provider.EXEC.execute { JournalWidgetV2Provider.all(this) }
         }
     }
@@ -106,12 +112,27 @@ object Widgets {
                 "settings" -> {activity.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+activity.packageName)));result.success(null)}
                 "open" -> {val value=activity.intent?.getStringExtra(route);activity.intent?.removeExtra(route);result.success(value?.takeIf(::validRoute))}
                 "sync" -> {val payload=call.arguments as? Map<*,*>;JournalWidgetV2Provider.EXEC.execute{
-                    val accepted=runCatching { JournalWidgetStoreV2.accept(activity.applicationContext,payload).also{if(it) JournalWidgetV2Provider.all(activity.applicationContext)} }.getOrDefault(false)
+                    val accepted=runCatching {
+                        JournalWidgetV2Provider.publish(activity.applicationContext,payload)
+                    }.getOrDefault(false)
                     ui.post{result.success(accepted)}
                 }}
-                "trackingStatus" -> result.success(JournalWidgetLiveV2.status(activity))
-                "trackNow" -> {val required=call.arguments as? Map<*,*>;result.success(required!=null && JournalWidgetLiveV2.track(activity,required))}
-                "stopTracking" -> result.success(JournalWidgetLiveV2.stop(activity))
+                "trackingStatus" -> JournalWidgetV2Provider.EXEC.execute {
+                    val state=runCatching { JournalWidgetLiveV2.status(activity.applicationContext) }
+                        .getOrDefault(mapOf("supported" to false,"active" to false))
+                    ui.post { result.success(state) }
+                }
+                "trackNow" -> {
+                    val required=call.arguments as? Map<*,*>
+                    JournalWidgetV2Provider.EXEC.execute {
+                        val ok=runCatching { required!=null && JournalWidgetLiveV2.track(activity.applicationContext,required) }.getOrDefault(false)
+                        ui.post { result.success(ok) }
+                    }
+                }
+                "stopTracking" -> JournalWidgetV2Provider.EXEC.execute {
+                    val ok=runCatching { JournalWidgetLiveV2.stop(activity.applicationContext) }.getOrDefault(false)
+                    ui.post { result.success(ok) }
+                }
                 else -> result.notImplemented()
             }
         }

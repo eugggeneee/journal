@@ -5,7 +5,8 @@ import unittest
 import sys
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts/acceptance'))
-from configure_check import require_polished_editor,editor_point,require_instance_changes
+from configure_check import (require_polished_editor,editor_point,require_instance_changes,
+    motif_control_point,motif_choice_point,require_selected_motif,editor_fixed_point,scroll_swipe,require_editor_activity)
 
 class NativeEditorStyle(unittest.TestCase):
     def setUp(self):
@@ -39,6 +40,76 @@ class NativeEditorStyle(unittest.TestCase):
             with self.assertRaises(ValueError):require_instance_changes(before,after)
             after.write_text('<map><string name="instance:7">{"color":"rose"}</string><string name="instance:8">{"color":"light"}</string></map>')
             with self.assertRaises(ValueError):require_instance_changes(before,after,'8')
+    def test_real_native_spinner_selectors_use_observed_accessibility_bounds(self):
+        p='eugggeneee.journal'
+        selected=f"""<hierarchy>
+        <node package="{p}" text="Виджеты Journal" bounds="[16,36][200,75]"/>
+        <node package="{p}" text="Отмена" clickable="true" enabled="true" bounds="[244,36][344,84]"/>
+        <node package="{p}" text="Сохранить" clickable="true" enabled="true" bounds="[16,820][344,876]"/>
+        <node package="{p}" class="android.widget.ScrollView" scrollable="true" bounds="[10,90][350,812]">
+          <node package="{p}" class="android.widget.Spinner" content-desc="Узор фона" clickable="true" enabled="true" bounds="[16,610][344,666]">
+            <node package="{p}" class="android.widget.TextView" text="02 · Орбита" enabled="true" bounds="[18,612][342,664]"/>
+          </node>
+        </node></hierarchy>"""
+        popup=f"""<hierarchy><node package="{p}" class="android.widget.ListView" scrollable="true" bounds="[16,180][344,760]">
+            <node package="{p}" class="android.widget.TextView" text="Сплошной фон" enabled="true" bounds="[16,680][344,736]"/>
+        </node></hierarchy>"""
+        with tempfile.TemporaryDirectory() as d:
+            f=Path(d)/'ui.xml';f.write_text(selected)
+            self.assertEqual(motif_control_point(f),(180,638))
+            self.assertEqual(require_selected_motif(f,'02 · Орбита'),(180,638))
+            self.assertEqual(editor_fixed_point(f,'Сохранить'),(180,848))
+            self.assertEqual(scroll_swipe(f),(180,682,180,263))
+            with self.assertRaises(ValueError):require_selected_motif(f,'01 · Классический')
+            f.write_text(selected.replace('content-desc="Узор фона" clickable="true" enabled="true"','content-desc="Узор фона" clickable="true" enabled="false"'))
+            with self.assertRaises(ValueError):motif_control_point(f)
+            f.write_text(popup);self.assertEqual(motif_choice_point(f,'Сплошной фон'),(180,708))
+            self.assertEqual(scroll_swipe(f,True),(180,655,180,319))
+            with self.assertRaises(ValueError):motif_choice_point(f,'02 · Орбита')
+            f.write_text(popup.replace('android.widget.ListView','android.widget.FrameLayout'))
+            with self.assertRaises(ValueError):motif_choice_point(f,'Сплошной фон')
+            f.write_text(popup.replace('enabled="true"','enabled="false"'))
+            with self.assertRaises(ValueError):motif_choice_point(f,'Сплошной фон')
+    def test_save_ack_requires_positive_resumed_activity_and_no_live_configuration(self):
+        opened="""Display #0 (activities from top to bottom):
+          * Task{a #23}
+            topResumedActivity=ActivityRecord{abc u0 eugggeneee.journal/.JournalWidgetConfigureV2 t23}
+            * Hist  #1: ActivityRecord{abc u0 eugggeneee.journal/.JournalWidgetConfigureV2 t23}
+            * Hist  #0: ActivityRecord{def u0 eugggeneee.journal/.Probe t23}
+        """
+        closed="""Display #0 (activities from top to bottom):
+          * Task{a #23}
+            topResumedActivity=ActivityRecord{def u0 eugggeneee.journal/.Probe t23}
+            * Hist  #0: ActivityRecord{def u0 eugggeneee.journal/.Probe t23}
+        """
+        with tempfile.TemporaryDirectory() as d:
+            f=Path(d)/'state.txt';f.write_text(opened)
+            self.assertTrue(require_editor_activity(f,True)['editorOpen'])
+            with self.assertRaises(ValueError):require_editor_activity(f,False)
+            f.write_text(closed)
+            self.assertFalse(require_editor_activity(f,False)['editorOpen'])
+            with self.assertRaises(ValueError):require_editor_activity(f,True)
+            f.write_text(closed.replace('topResumedActivity=','mResumedActivity: '))
+            self.assertFalse(require_editor_activity(f,False)['editorOpen'])
+            # Losing focus to another Activity still isn't a successful Save
+            # while the original editor is alive in the task history.
+            f.write_text(opened.replace('topResumedActivity=ActivityRecord{abc u0 eugggeneee.journal/.JournalWidgetConfigureV2','topResumedActivity=ActivityRecord{def u0 eugggeneee.journal/.Probe'))
+            with self.assertRaises(ValueError):require_editor_activity(f,False)
+            for stale in ('','topResumedActivity=null','* Hist  #0: ActivityRecord{def u0 eugggeneee.journal/.Probe t23}','topResumedActivity=ActivityRecord{def u0 eugggeneee.journal/.Probe t23}'):
+                f.write_text(stale)
+                with self.assertRaises(ValueError):require_editor_activity(f,False)
+    def test_motif_save_distinct_and_other_instances_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            before=Path(d)/'before.xml';after=Path(d)/'after.xml'
+            before.write_text('<map><string name="instance:7">{"color":"dark","motif":"10"}</string></map>')
+            unchanged='<string name="instance:7">{"color":"dark","motif":"10"}</string>'
+            for motif,art,valid in [('02','true',True),('02','false',False),('01','true',False),('02','null',False),('solid','false',False)]:
+                after.write_text('<map>'+unchanged+'<string name="instance:8">{"color":"light","motif":"'+motif+'","illustration":'+art+'}</string></map>')
+                if valid:require_instance_changes(before,after,'8','02')
+                else:
+                    with self.assertRaises(ValueError):require_instance_changes(before,after,'8','02')
+            after.write_text('<map>'+unchanged.replace('"10"','"03"')+'<string name="instance:8">{"color":"light","motif":"02","illustration":true}</string></map>')
+            with self.assertRaises(ValueError):require_instance_changes(before,after,'8','02')
     def test_journal_style_roles_and_native_controls(self):
         s=self.editor
         for role in ('0xfffbf8ff','0xfff5f2fa','0xff4f5b92','0xff121318','0xff1b1b21','0xffb8c3ff'):

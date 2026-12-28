@@ -41,9 +41,20 @@ enum JournalAppearance: String, CaseIterable, Codable {
         }
     }
 }
+/// Stable per-instance backgrounds. The optional selector distinguishes
+/// already-installed configurations from an explicit new choice.
+enum JournalMotif: String, CaseIterable, Codable {
+    case original="01",orbit="02",petals="03",tide="04",fold="05",ribbons="06"
+    case bloom="07",cloud="08",slice="09",echo="10",solid="solid"
+
+    static func effective(_ choice:JournalMotif?,legacy:Bool=true)->Self {
+        choice ?? (legacy ? .original:.solid)
+    }
+}
 struct JournalBoardOptions: Hashable {
     var color = JournalAppearance.dark
-    var illustrations = true, rooms = true, times = true, statistics = true
+    var motif = JournalMotif.original
+    var rooms = true, times = true, statistics = true
     var hidePersonal = false, includePauses = true, showTomorrow = true
 }
 struct JournalBoardData: Decodable {

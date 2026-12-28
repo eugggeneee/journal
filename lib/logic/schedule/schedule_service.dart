@@ -365,6 +365,13 @@ class ScheduleRepo {
     final group = store.settings.group;
     final key = '$group|${ymd(day)}';
     final epoch = store.widgetEpoch;
+    final generation = store.watchGeneration;
+    void observed(DayState? state) {
+      if (store.watchGeneration == generation) {
+        onObservedDay?.call(group, epoch, day, state);
+      }
+    }
+
     final background = Zone.current[_prefetchCache] == true;
     final cached = background
         ? store.cachedSchedule(group, day)
@@ -383,19 +390,19 @@ class ScheduleRepo {
         (day.isBefore(studyDay(now)) ||
             now.difference(cached.fetchedAt) < _freshFor)) {
       final result = DayState(DayStatus.ok, schedule: cached, fromCache: true);
-      onObservedDay?.call(group, epoch, day, result);
+      observed(result);
       return Future.value(result);
     }
     return _inflight.putIfAbsent(key, () async {
       try {
-        onObservedDay?.call(group, epoch, day, null);
+        observed(null);
         final result = manualCheck != null && (force || store.checkSchedule)
             ? await manualCheck!(day)
             : await _load(day, group, force, cached, background);
-        onObservedDay?.call(group, epoch, day, result);
+        observed(result);
         return result;
       } catch (_) {
-        onObservedDay?.call(group, epoch, day, const DayState(DayStatus.error));
+        observed(const DayState(DayStatus.error));
         rethrow;
       } finally {
         _inflight.remove(key);

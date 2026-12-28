@@ -43,11 +43,13 @@ def install(root):
         xml=re.sub(r'\s*<!-- '+marker+r' -->.*?<!-- /'+marker+r' -->','',xml,flags=re.S)
     attrs='android:exported="true" android:theme="@style/JournalWidgetConfigThemeV2" android:excludeFromRecents="true"'
     receivers += [f'<activity android:name=".JournalWidgetConfigureV2" {attrs}><intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter></activity>',
-                  '<receiver android:name=".JournalWidgetEventsV2" android:exported="false"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.DATE_CHANGED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter></receiver>',
+                  '<receiver android:name=".JournalWidgetEventsV2" android:exported="false"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.DATE_CHANGED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter></receiver>',
                   '<receiver android:name=".JournalWidgetRefreshReceiverV2" android:exported="false"/>']
     block='\n        <!-- JournalWidgetsV2 -->\n        '+'\n        '.join(receivers)+'\n        <!-- /JournalWidgetsV2 -->\n'
     if 'android.permission.POST_PROMOTED_NOTIFICATIONS' not in xml:
         xml=xml.replace('<application','<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>\n    <application',1)
+    if 'android.permission.RECEIVE_BOOT_COMPLETED' not in xml:
+        xml=xml.replace('<application','<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n    <application',1)
     xml=xml.replace('android:name="${applicationName}"','android:name=".JournalApplication"')
     manifest.write_text(re.sub(r'\s*</application>',lambda _:block+'</application>',xml,count=1))
 
@@ -73,7 +75,10 @@ def install_project(project):
     shutil.copyfile(ROOT.parent/'StudyClock.kt',activity.parent/'StudyClock.kt')
     (activity.parent/'WidgetRefresh.kt').unlink(missing_ok=True)
     (root/'res/font').mkdir(exist_ok=True)
-    for a,b in [('JournalTimerDigits-Regular.ttf','journal_timer.ttf'),('RobotoFlex.ttf','journal_roboto_flex.ttf')]:shutil.copyfile(project/'assets/fonts'/a,root/'res/font'/b)
+    # Native Android system typography for every non-countdown label.
+    # Preserve the exact app brand digits (never another version of the font).
+    shutil.copyfile(project/'assets/fonts/JournalTimerDigits-Regular.ttf',root/'res/font/journal_timer.ttf')
+    (root/'res/font/journal_roboto_flex.ttf').unlink(missing_ok=True)
     app=root.parent.parent
     build=next(x for x in (app/'build.gradle.kts',app/'build.gradle') if x.is_file())
     clause='implementation("androidx.work:work-runtime:2.11.2")'

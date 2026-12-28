@@ -11,7 +11,7 @@ import re
 import shutil
 import stat
 from pathlib import Path
-from app_prepare import extra_routes
+from app_prepare import extra_routes, capture_artwork_variant
 from app_release import SHA, TAGS
 from landscape_spec import PROFILES, SCENES as WIDE
 from pack import names as legacy_names
@@ -135,6 +135,37 @@ def directories(root, expected):
         raise ValueError("Unexpected directory in app archive")
 
 
+def artwork_context_proof(root, images):
+    """All ten motifs must change actual app pixels in each fixed context/theme.
+
+    Compare decoded RGBA, not encoded PNG bytes or file metadata. Exclude
+    system status/navigation chrome so their incidental repaint cannot stand
+    in for a visible decorative change in the real screen.
+    """
+    from PIL import Image
+    from app_states import ARTWORK_CONTEXTS
+    variants=tuple(range(1,11))
+    expected={f"{mode}/{context}-{index:02d}.png" for mode in MODES
+              for context in ARTWORK_CONTEXTS for index in variants}
+    if not expected <= set(images):
+        raise ValueError("Incomplete native artwork catalogue: "+str(sorted(expected-set(images))))
+    for mode in MODES:
+        for context in ARTWORK_CONTEXTS:
+            pixels=set()
+            for index in variants:
+                path=root/f"{mode}/{context}-{index:02d}.png"
+                with Image.open(path) as im:
+                    im.load()
+                    width,height=im.size
+                    area=im.convert("RGBA").crop((0,round(height*.075),width,round(height*.88)))
+                    pixels.add(hashlib.sha256(area.tobytes()).hexdigest())
+            if len(pixels)!=len(variants):
+                raise ValueError(f"Duplicate visible native artwork: {mode}/{context}")
+    return dict(variantsPerContext=len(variants),contexts=list(ARTWORK_CONTEXTS),
+                themes=list(MODES),verifiedScreens=len(expected),
+                comparison="decoded RGBA content excluding system chrome")
+
+
 def contents(root, app, ident, decode):
     profile=ident["profile"]
     smoke=ident["scope"]=="smoke"
@@ -166,6 +197,9 @@ def contents(root, app, ident, decode):
                 not isinstance(proof.get("installedSHA256"),dict) or len(proof["installedSHA256"])<3 or
                 not all(re.fullmatch(r"[a-f0-9]{64}",v) for v in proof["installedSHA256"].values())):
             raise ValueError("iOS native session/install receipt does not match")
+    variant = capture_artwork_variant(app)
+    if variant is not None and (type(proof.get("artworkVariant")) is not int or proof["artworkVariant"] != variant):
+        raise ValueError("Native gallery capture lacks exact deterministic artwork variant proof")
     if not smoke:
         for rel in images:
             if rel.startswith("light/") and hashes[rel]==hashes["dark/"+rel[6:]]:
@@ -175,7 +209,12 @@ def contents(root, app, ident, decode):
             keys=[f"{mode}/{s}.png" for s in ("schedule","weekend-strip","weekend-strip-selected")]
             if len({hashes[n] for n in keys})!=3:
                 raise ValueError(f"{mode}: duplicate ordinary, Sunday or Saturday state")
-    return {**ident,"device":device,"sceneCount":len(images),"files":hashes}
+    data={**ident,"device":device,"sceneCount":len(images),"files":hashes}
+    if not smoke and profile in ("portrait","android"):
+        from app_states import available
+        if "artwork" in available(app):
+            data["artworkProof"]=artwork_context_proof(root,images)
+    return data
 
 
 def seal(raw, out, app, ident):

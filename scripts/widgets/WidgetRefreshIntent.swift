@@ -12,29 +12,32 @@ private final class NoWidgetRedirect: NSObject, URLSessionTaskDelegate {
 
 private actor WidgetRefreshWorker {
     static let shared = WidgetRefreshWorker()
-    private var running: [String: Task<Void, Never>] = [:]
+    private struct Key: Hashable { let revision: UUID; let date: String }
+    private var running: [Key: Task<Void, Never>] = [:]
 
     func run(date: Date, displayed: String, key: String) async {
         guard WidgetRefreshCore.keys.contains(key),
-              let folder = WidgetStore.file?.deletingLastPathComponent(),
-              let config = WidgetRefreshStore.config() else { return }
+              let file = WidgetStore.file,
+              let context = WidgetRefreshStore.refreshContext(file: file) else { return }
+        let folder = file.deletingLastPathComponent()
+        let revision = context.id
         let calendar = WidgetRefreshCore.localCalendar
         let dateKey = WidgetRefreshCore.dayID(date, calendar: calendar)
-        guard displayed == dateKey, let scope = config.scope(dateKey),
+        guard displayed == dateKey, let scope = context.config.scope(dateKey),
               scope.dayStartMs == WidgetRefreshCore.ms(date) else { return }
-        if let task = running[dateKey] { await task.value; return }
-        let task = Task { await self.refresh(scope: scope, folder: folder) }
-        running[dateKey] = task
+        let requestKey = Key(revision: revision, date: dateKey)
+        if let task = running[requestKey] { await task.value; return }
+        let task = Task { await self.refresh(scope: scope, folder: folder, revision: revision) }
+        running[requestKey] = task
         await task.value
-        running[dateKey] = nil
+        running[requestKey] = nil
     }
 
-    private func refresh(scope: WidgetRefreshCore.Scope, folder: URL) async {
+    private func refresh(scope: WidgetRefreshCore.Scope, folder: URL, revision: UUID) async {
         typealias Core = WidgetRefreshCore
         let now = Core.ms(Date())
-        let old = WidgetRefreshStore.read(scope: scope, folder: folder)
-        if let old, (now - old.checkedAtMs < 20_000 ||
-                     now < (old.retryAtMs ?? 0)) { return }
+        let old = WidgetRefreshStore.read(scope: scope, folder: folder, revision: revision, asOf: now)
+        if old?.shouldWait(at: now) == true { return }
         guard let url = Core.url(scope.date) else { return }
 
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
@@ -59,16 +62,16 @@ private actor WidgetRefreshWorker {
         do {
             let (bytes, raw) = try await session.bytes(for: request)
             guard let http = raw as? HTTPURLResponse, http.url == url else {
-                return save(.invalid, scope: scope, folder: folder, old: old)
+                return save(.invalid, scope: scope, folder: folder, revision: revision, old: old)
             }
             switch http.statusCode {
             case 200 where http.mimeType == "text/html" || http.mimeType == "application/xhtml+xml":
                 if http.expectedContentLength > Int64(Core.maxBytes) {
-                    return save(.invalid, scope: scope, folder: folder, old: old)
+                    return save(.invalid, scope: scope, folder: folder, revision: revision, old: old)
                 }
                 var data = Data()
                 for try await byte in bytes {
-                    if data.count >= Core.maxBytes { return save(.invalid, scope: scope, folder: folder, old: old) }
+                    if data.count >= Core.maxBytes { return save(.invalid, scope: scope, folder: folder, revision: revision, old: old) }
                     data.append(byte)
                 }
                 if let parsed = Core.parse(data, scope: scope) {
@@ -85,7 +88,7 @@ private actor WidgetRefreshWorker {
                 code = .unpublished
             case 403, 429, 503:
                 code = .throttled
-                retryAt = retryAfter(http, from: now)
+                retryAt = retryAfter(http, from: Core.ms(Date()))
             default:
                 code = .invalid
             }
@@ -95,10 +98,23 @@ private actor WidgetRefreshWorker {
             if Task.isCancelled { return }
             code = .offline
         }
-        guard !Task.isCancelled, WidgetRefreshStore.config()?.scope(scope.date) == scope else { return }
-        let result = Core.Result(scope: scope, checkedAtMs: Core.ms(Date()), freshAtMs: freshAt, code: code,
+        let checked = Core.ms(Date())
+        // A clock adjustment during the HTTP fetch must not carry a future
+        // old verification time or an unbounded retry into the new timeline.
+        if code == .updated || code == .unchanged {
+            freshAt = checked
+        } else if let freshAtMs = freshAt, freshAtMs > checked {
+            freshAt = nil; rows = []; etag = nil; modified = nil
+        }
+        if let retry = retryAt { retryAt = min(retry, checked + 86_400_000) }
+        guard !Task.isCancelled,
+              let current = WidgetRefreshStore.refreshContext(),
+              current.id == revision, current.config.scope(scope.date) == scope else { return }
+        let result = Core.Result(scope: scope, checkedAtMs: checked, freshAtMs: freshAt, code: code,
                                  slots: rows, etag: etag, modified: modified, retryAtMs: retryAt)
-        try? WidgetRefreshStore.write(result, folder: folder)
+        // Even if the app switches the pointer immediately after the guard,
+        // this request owns only its UUID-specific file, not the new scope.
+        try? WidgetRefreshStore.write(result, folder: folder, revision: revision, asOf: checked)
     }
 
     private func retryAfter(_ response: HTTPURLResponse, from now: Int64) -> Int64 {
@@ -123,12 +139,16 @@ private actor WidgetRefreshWorker {
     }
 
     private func save(_ code: WidgetRefreshCore.ResultCode, scope: WidgetRefreshCore.Scope,
-                      folder: URL, old: WidgetRefreshCore.Result?) {
-        guard !Task.isCancelled, WidgetRefreshStore.config()?.scope(scope.date) == scope else { return }
-        let result = WidgetRefreshCore.Result(scope: scope, checkedAtMs: WidgetRefreshCore.ms(Date()),
-              freshAtMs: old?.freshAtMs, code: code, slots: old?.slots ?? [],
-              etag: old?.etag, modified: old?.modified, retryAtMs: nil)
-        try? WidgetRefreshStore.write(result, folder: folder)
+                      folder: URL, revision: UUID, old: WidgetRefreshCore.Result?) {
+        guard !Task.isCancelled,
+              let current = WidgetRefreshStore.refreshContext(),
+              current.id == revision, current.config.scope(scope.date) == scope else { return }
+        let checked = WidgetRefreshCore.ms(Date())
+        let safe = old.flatMap { $0.valid(at: checked) ? $0 : nil }
+        let result = WidgetRefreshCore.Result(scope: scope, checkedAtMs: checked,
+              freshAtMs: safe?.freshAtMs, code: code, slots: safe?.slots ?? [],
+              etag: safe?.etag, modified: safe?.modified, retryAtMs: nil)
+        try? WidgetRefreshStore.write(result, folder: folder, revision: revision, asOf: checked)
     }
 }
 

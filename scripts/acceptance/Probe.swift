@@ -2,6 +2,8 @@ import Foundation
 import UIKit
 import SwiftUI
 import WidgetKit
+import CryptoKit
+import CoreText
 
 // ImageRenderer renders the actual production WidgetFace in a simulator. It is
 // NOT a SpringBoard widget gallery, Lock Screen, or live ActivityKit session.
@@ -21,6 +23,71 @@ struct JournalProbeApp: App {
             guard !Task.isCancelled,await render(phase) else {return}
         }
     }
+    @MainActor private func validateTypography() throws {
+        guard let url=JournalTimerFont.resourceURL,JournalTimerFont.available else {
+            throw Failure(why:"Home countdown font is not available in the native widget bundle")
+        }
+        let hash=SHA256.hash(data:try Data(contentsOf:url)).map{String(format:"%02x",$0)}.joined()
+        guard hash=="66b32ae955f9b535a1ccf6239fa988e6fa195c7306bf26d753452a50ea1e34e6" else {
+            throw Failure(why:"Native timer is not the exact Journal home font")
+        }
+        let font=CTFontCreateWithName(JournalTimerFont.postScriptName as CFString,32,nil)
+        let chars=Array("0123456789:".utf16)
+        var glyphs=[CGGlyph](repeating:0,count:chars.count)
+        guard (CTFontCopyPostScriptName(font) as String)==JournalTimerFont.postScriptName,
+              CTFontGetGlyphsForCharacters(font,chars,&glyphs,chars.count),
+              glyphs.allSatisfy({$0 != 0}) else {
+            throw Failure(why:"Native countdown font/glyph substitution")
+        }
+
+        for (kind,reading,unit,expected) in [
+            (JournalBoard.now,"59","мин",true),(.now,"1:40","ч:мин",true),
+            (.now,"10:00","ч:мин",true),(.now,"4","пары",false),
+            (.now,"","мин",false),(.now,"≈7,50","мин",false),
+            (.schedule,"3","пары",false),(.grades,"≈7,50","",false),
+            (.tasks,"0","",false),(.absences,"2","часа",false),
+            (.week,"4","пары",false),(.actions,"3","номер пары",false)
+        ] {
+            let model=JournalCardModel(eyebrow:"",title:"",reading:reading,unit:unit,hint:"",link:"")
+            guard JournalTimerFont.isCountdown(model,kind)==expected else {
+                throw Failure(why:"Incorrect font role for "+kind.rawValue+" "+reading+" "+unit)
+            }
+        }
+    }
+    @MainActor private func validateMotifConfiguration() throws {
+        guard JournalMotif.allCases.map(\.rawValue)==["01","02","03","04","05","06","07","08","09","10","solid"],
+              JournalMotif.effective(nil) == .original,
+              JournalMotif.effective(nil,legacy:false) == .solid,
+              JournalMotif.effective(.original,legacy:false) == .original,
+              JournalMotif.effective(.solid,legacy:true) == .solid else {
+            throw Failure(why:"Widget background migration or default changed")
+        }
+        // Verify the exact concrete generated WidgetConfigurationIntent,
+        // not an unrelated settings mock. Unchanged instance identities
+        // remain isolated, and a legacy off choice can explicitly select 01.
+        var now=JournalNowConfiguration()
+        let other=JournalNowConfiguration()
+        now.illustrations=false
+        now.motif=nil
+        guard now.options.motif == .solid,other.options.motif == .original else {
+            throw Failure(why:"Legacy widget background not preserved per instance")
+        }
+        for choice in JournalMotif.allCases {
+            now.motif=choice
+            guard now.options.motif==choice,other.options.motif == .original,
+                  JournalWidgetMotif.layers(choice).isEmpty==(choice == .solid) else {
+                throw Failure(why:"Native motif configuration not isolated: "+choice.rawValue)
+            }
+        }
+        let defaults:[JournalBoardOptions] = [
+            JournalScheduleConfiguration().options,JournalTasksConfiguration().options,
+            JournalGradesConfiguration().options,JournalAbsencesConfiguration().options,
+            JournalWeekConfiguration().options,JournalActionsConfiguration().options
+        ]
+        guard defaults.allSatisfy({$0.motif == .original}) else {
+            throw Failure(why:"Unexpected default on a widget kind")
+        }
+    }
     @MainActor private func render(_ phase:ProbePhase) async -> Bool {
         let showcase=phase == .showcase
         let fm=FileManager.default
@@ -31,6 +98,8 @@ struct JournalProbeApp: App {
             }
             try fm.createDirectory(at:docs,withIntermediateDirectories:true)
             try Data("decoding fixture".utf8).write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
+            try validateTypography()
+            try validateMotifConfiguration()
             let input=try Data(contentsOf:Bundle.main.url(forResource:"journal-widget-probe",withExtension:"json")!)
             let data=try JSONDecoder().decode(Suite.self,from:input)
             let device=UIDevice.current.userInterfaceIdiom == .pad ? "iPad":"iPhone"
@@ -68,7 +137,12 @@ struct JournalProbeApp: App {
                 // Only rendering and proof validation failures are recoverable
                 // per case. Cancellation, malformed plans and I/O must still
                 // abort the phase, not silently lose evidence.
-                let rejected=try autoreleasepool { () -> RejectedCase? in
+                var rejected:RejectedCase?=nil
+                attempts: for attempt in 1...2 {
+                try Task.checkCancellation()
+                // Release the previous renderer and any lazy image resources
+                // before waiting for a cold simulator's Metal pipeline.
+                let outcome=try autoreleasepool { () -> NativeCaseOutcome in
                 guard let set=data.sets[c.caseName],let day=set.home.days[data.studyDate],
                       let board=JournalBoard(rawValue:c.kind) else {throw Failure(why:"invalid fixture "+c.id)}
                 let date=Date(timeIntervalSince1970:Double(day.startMs+Int64(c.minute)*60000)/1000)
@@ -76,8 +150,10 @@ struct JournalProbeApp: App {
                 guard let color=c.options.color=="native" ? JournalAppearance.dark : JournalAppearance(rawValue:c.options.color) else {
                     throw Failure(why:"invalid fixture color "+c.id)
                 }
+                let chosen=c.options.motif.flatMap(JournalMotif.init(rawValue:))
                 let opt=JournalBoardOptions(color:color,
-                    illustrations:c.options.illustration,rooms:c.options.rooms,times:c.options.showTimes,
+                    motif:JournalMotif.effective(chosen,legacy:c.options.illustration ?? true),
+                    rooms:c.options.rooms,times:c.options.showTimes,
                     statistics:c.options.bottomStats,hidePersonal:c.options.hidePersonal,
                     includePauses:c.options.countBreaks,showTomorrow:c.options.tomorrowAfter)
                 // The runtime provider may have a home projection for a
@@ -130,12 +206,46 @@ struct JournalProbeApp: App {
                 let measured=JournalRegionAudit.shared.snapshot()
                 let actualWidth=image.map{Int($0.size.width.rounded())}
                 let actualHeight=image.map{Int($0.size.height.rounded())}
-                if png == nil || actualWidth != c.width || actualHeight != c.height {
+                if actualWidth != c.width || actualHeight != c.height {
                     errors.append("invalid native render "+c.id+": \(actualWidth ?? 0)×\(actualHeight ?? 0); expected \(c.width)×\(c.height)")
                 }
                 var layoutProof:NativeLayoutProof?=nil
                 do {layoutProof=try validateLayout(c,card:shown,count:measured.count,roles:measured.roles,violations:measured.violations)}
                 catch {errors.append(String(describing:error))}
+                // The Canvas emits its own placement role only while it
+                // really draws the selected paths. Model values alone are
+                // not accepted as a rendered motif or lesson-row proof.
+                let motifRoles=measured.roles.filter{$0.hasPrefix("motif-")}
+                let actualMotif=motifRoles.count==1 ? String(motifRoles[0].dropFirst("motif-".count)):"solid"
+                let expectedRole=face.renderedMotif == .solid ? []:["motif-"+face.renderedMotif.rawValue]
+                if motifRoles != expectedRole || (c.expectedMotif.map{$0 != actualMotif} ?? false) {
+                    errors.append("incorrect painted motif "+c.id+": "+motifRoles.joined(separator:","))
+                }
+                let actualLessonRows=([JournalBoard.now,.schedule].contains(board) ? measured.roles.filter{
+                    $0.range(of:"^row-[0-9]+$",options:.regularExpression) != nil
+                }.count:0)
+                let actualRail=measured.roles.contains("rail")
+                if actualLessonRows>4 || (c.expectedLessonRows.map{$0 != actualLessonRows} ?? false) ||
+                    (c.expectedMinLessonRows.map{actualLessonRows < $0} ?? false) ||
+                    (c.expectedMaxLessonRows.map{actualLessonRows > $0} ?? false) {
+                    errors.append("incorrect native lesson rows "+c.id+": "+String(actualLessonRows))
+                }
+                if ((c.family=="small" || c.family=="standby") && actualRail) ||
+                    (c.expectedRail.map{$0 != actualRail} ?? false) {
+                    errors.append("incorrect native compact rail "+c.id)
+                }
+                // Only an encoding failure with a valid measured UIImage and
+                // ALL other native checks satisfied is retryable. Never retry
+                // a rendered image with a real placement/meaning/size defect.
+                // The exact cold iPad RenderBox pipeline completed ~14s after
+                // ImageIO returned nil, so one bounded fresh attempt can wait.
+                if png == nil, attempt==1, actualWidth==c.width, actualHeight==c.height,
+                   layoutProof != nil, errors.isEmpty {
+                    return .retryPNG
+                }
+                if png == nil {
+                    errors.append("native PNG serialization failed "+c.id+" (attempt \(attempt)/2, \(actualWidth ?? 0)×\(actualHeight ?? 0))")
+                }
                 if errors.isEmpty,let png,let layoutProof {
                     try png.write(to:docs.appendingPathComponent(name),options:.atomic)
                     results.append(ResultLine(id:c.id,kind:c.kind,png:name,
@@ -143,8 +253,9 @@ struct JournalProbeApp: App {
                         actualReading:c.expectedReading == nil ? nil:entry.card.reading,
                         actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша"),
                         actualMeaning:actualMeaning,actualDeviceDate:actualDeviceDate,
-                        layoutProof:layoutProof,inlineProof:inlineProof))
-                    return nil
+                        actualMotif:actualMotif,actualLessonRows:actualLessonRows,actualRail:actualRail,
+                        layoutProof:layoutProof,inlineProof:inlineProof,renderAttempts:attempt))
+                    return .accepted
                 }
                 // Failed images never share the successful evidence namespace
                 // or appear in rows.json. Save actual raster (if available) and
@@ -156,9 +267,21 @@ struct JournalProbeApp: App {
                     textScale:c.textScale,mode:c.mode,renderer:"SwiftUI-ImageRenderer",
                     errors:errors.isEmpty ? ["missing native case proof"]:errors,png:png == nil ? nil:name,
                     expectedWidth:c.width,expectedHeight:c.height,actualWidth:actualWidth,actualHeight:actualHeight,
-                    placementCount:measured.count,roles:measured.roles,violations:measured.violations)
+                    placementCount:measured.count,roles:measured.roles,violations:measured.violations,renderAttempts:attempt)
                 try JSONEncoder().encode(rejected).write(to:failureDir.appendingPathComponent(c.id+".json"),options:.atomic)
-                return rejected
+                return .rejected(rejected)
+                }
+                switch outcome {
+                case .accepted:break attempts
+                case .rejected(let failure):rejected=failure;break attempts
+                case .retryPNG:
+                    // Still no success row or PNG exists. The repeated render
+                    // gets a fresh ImageRenderer and reset placement ledger.
+                    // Update real progress so the host can report the retry.
+                    try Data("\(ix+1)/\(plan.count) \(c.id) · native PNG encoding unavailable · fresh attempt 2/2 after 15s".utf8)
+                        .write(to:docs.appendingPathComponent("progress.txt"),options:.atomic)
+                    try await Task.sleep(nanoseconds:15_000_000_000)
+                }
                 }
                 if let rejected {
                     rejectedIDs.append(rejected.id)
@@ -288,18 +411,24 @@ private func validateLayout(_ c:Suite.Case,card:JournalCardModel,count:Int,roles
                              modelHasReading:hasReading,modelHasHint:hasHint,modelHasRail:hasRail,modelHasRows:hasRows)
 }
 // Diagnostic-only records; the strict verifier never accepts them as ResultLine.
+private enum NativeCaseOutcome {
+    case accepted,retryPNG,rejected(RejectedCase)
+}
 private struct RejectedCase:Codable {
     let id,kind,family,fixture,textScale,mode,renderer:String
     let errors:[String],png:String?
     let expectedWidth,expectedHeight:Int
     let actualWidth,actualHeight:Int?
     let placementCount:Int,roles:[String],violations:[String]
+    let renderAttempts:Int
 }
 private struct ResultLine:Codable {
     let id,kind,png:String;let width,height:Int;let renderer,family:String;let locked:Bool
     let actualReading:String?, actualCache:Bool?
     let actualMeaning:[String:String]?, actualDeviceDate:String?
+    let actualMotif:String,actualLessonRows:Int,actualRail:Bool
     let layoutProof:NativeLayoutProof, inlineProof:NativeInlineProof?
+    let renderAttempts:Int
 }
 private struct Suite:Decodable {
     let studyDate:String, sets:[String:Pair],plans:[String:[Case]]
@@ -316,9 +445,14 @@ private struct Suite:Decodable {
         let expectedReading:String?, expectedCache:Bool?
         let expectedMeaning:[String:String]?, expectedDeviceDate:String?, requiresLayoutAudit:Bool?
         let showsBackground:Bool?, snapshotAvailable:Bool?
-        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache,expectedMeaning,expectedDeviceDate,requiresLayoutAudit,showsBackground,snapshotAvailable;case caseName="case"}
+        let expectedMotif:String?,expectedLessonRows:Int?,expectedMinLessonRows:Int?,expectedMaxLessonRows:Int?,expectedRail:Bool?
+        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache,expectedMeaning,expectedDeviceDate,requiresLayoutAudit,showsBackground,snapshotAvailable,expectedMotif,expectedLessonRows,expectedMinLessonRows,expectedMaxLessonRows,expectedRail;case caseName="case"}
     }
-    struct Options:Decodable {let color:String;let illustration,rooms,showTimes,bottomStats,hidePersonal,countBreaks,tomorrowAfter:Bool}
+    struct Options:Decodable {
+        let color:String,motif:String?
+        let illustration:Bool?
+        let rooms,showTimes,bottomStats,hidePersonal,countBreaks,tomorrowAfter:Bool
+    }
 }
 private func familyFor(_ name:String)->WidgetFamily? {
     switch name {case "small","standby":return .systemSmall;case "medium":return .systemMedium;case "large":return .systemLarge

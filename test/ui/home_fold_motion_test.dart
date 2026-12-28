@@ -128,9 +128,9 @@ void main() {
     folded.dispose();
   });
   for (final (status, canAct) in [
-    (DayStatus.dayOff, 'Добавить пометку'),
+    (DayStatus.dayOff, 'Пометка'),
     (DayStatus.offline, 'Повторить'),
-    (DayStatus.noGroup, 'Добавить пометку'),
+    (DayStatus.noGroup, 'Пометка'),
     (DayStatus.archiveUnavailable, ''),
     (DayStatus.notPublished, ''),
     (DayStatus.error, 'Повторить'),
@@ -230,7 +230,9 @@ void main() {
           expect(reversing, lessThan(size.height - 2));
           if (canAct.isNotEmpty) {
             expect(
-              find.descendant(of: hero, matching: find.text(canAct)),
+              canAct == 'Пометка'
+                  ? find.text(canAct)
+                  : find.descendant(of: hero, matching: find.text(canAct)),
               findsOneWidget,
             );
           }

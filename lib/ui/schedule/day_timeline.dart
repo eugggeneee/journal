@@ -13,6 +13,8 @@ import '../tasks/task_tile.dart';
 import 'calendar_grid.dart' show darkerLessons;
 import 'marks.dart' show MarkPill;
 import '../kit/foundation/journal_theme.dart';
+import '../kit/components/artwork_patterns.dart';
+import '../kit/foundation/journal_artwork.dart';
 import 'lesson_sheet.dart';
 import 'day_header_size.dart';
 import 'week_agenda_reveal.dart';
@@ -214,28 +216,152 @@ class _DayTimelineState extends State<DayTimeline> {
     ];
   }
 
+  List<String> _rooms(LessonSlot s) => {
+    for (final entry in s.entries)
+      if (entry.room.trim().isNotEmpty) lessonRoomLabel(entry.room),
+  }.toList(growable: false);
+
+  /// The indicated room is read-only information, not another action inside
+  /// the expandable/tappable lesson. Its existing text line carries the
+  /// decoration, so introducing a pill does not add a vertical inset.
+  Widget _liveRoom(String label, {required Key key, bool compact = false}) =>
+      DecoratedBox(
+        key: key,
+        decoration: BoxDecoration(
+          color: c.primaryContainer,
+          borderRadius: const BorderRadiusDirectional.only(
+            topStart: Radius.circular(8),
+            topEnd: Radius.circular(10),
+            bottomStart: Radius.circular(5),
+            bottomEnd: Radius.circular(10),
+          ),
+        ),
+        child: Padding(
+          padding: JournalInsets.symmetric(
+            horizontal: 6,
+            vertical: compact ? 1 : 0,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              mark(Icons.meeting_room_outlined, 12, c.onPrimaryContainer),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  style: style(
+                    compact ? t.labelMedium : t.labelLarge,
+                    c.onPrimaryContainer,
+                    bold: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  /// Reserve the original title + metadata geometry at the same width and
+  /// text scale. Moving the room out of metadata must not collapse the paper
+  /// when that metadata would otherwise have occupied one more line.
+  double _originalTextHeight(
+    BuildContext layoutContext,
+    String text,
+    TextStyle? face,
+    double width,
+  ) {
+    if (text.isEmpty || !width.isFinite || width <= 0) return 0;
+    final defaults = DefaultTextStyle.of(layoutContext);
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: defaults.style.merge(face)),
+      textDirection: Directionality.of(layoutContext),
+      textScaler: MediaQuery.textScalerOf(layoutContext),
+      locale: Localizations.maybeLocaleOf(layoutContext),
+      textWidthBasis: defaults.textWidthBasis,
+      textHeightBehavior: defaults.textHeightBehavior,
+    )..layout(maxWidth: width);
+    try {
+      return painter.height;
+    } finally {
+      painter.dispose();
+    }
+  }
+
   Widget _compact(LessonSlot s, Color fg) {
     final bell = b(s), live = on(s), past = mood(s) == 'Завершена';
     final clock = bell == null ? 'Пара ${s.number}' : fmtMin(bell.start);
-    final info = [
+    final rooms = live ? _rooms(s) : const <String>[];
+    final subject = s.subjects.join(' / ');
+    final subjectStyle = style(t.titleMedium, fg, bold: true);
+    final infoStyle = style(t.bodySmall, fg);
+    final notes = _notes(s);
+    String metadata({required bool withRoom}) => [
       if (live) liveLabel(s) else if (past) 'Завершена',
       if (s.entries.length > 1)
         '${s.entries.length} ${plural(s.entries.length, 'подгруппа', 'подгруппы', 'подгрупп')}'
-      else if (s.entries.isNotEmpty && s.entries.first.room.isNotEmpty)
+      else if (withRoom &&
+          s.entries.isNotEmpty &&
+          s.entries.first.room.isNotEmpty)
         lessonRoomLabel(s.entries.first.room),
       if (bell == null) 'Время не указано',
-      ..._notes(s),
+      ...notes,
     ].join(' · ');
-    final labels = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          s.subjects.join(' / '),
-          style: style(t.titleMedium, fg, bold: true),
-        ),
-        if (info.isNotEmpty) Text(info, style: style(t.bodySmall, fg)),
-      ],
-    );
+    final info = metadata(withRoom: rooms.isEmpty);
+    final plainTitle = Text(subject, style: subjectStyle);
+    final labels = rooms.isEmpty
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              plainTitle,
+              if (info.isNotEmpty) Text(info, style: infoStyle),
+            ],
+          )
+        : LayoutBuilder(
+            builder: (context, box) {
+              final minHeight =
+                  _originalTextHeight(
+                    context,
+                    subject,
+                    subjectStyle,
+                    box.maxWidth,
+                  ) +
+                  _originalTextHeight(
+                    context,
+                    metadata(withRoom: true),
+                    infoStyle,
+                    box.maxWidth,
+                  );
+              return ConstrainedBox(
+                constraints: BoxConstraints(minHeight: minHeight),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // A long title or several different rooms may take their
+                    // own line instead of crushing the text or inventing a
+                    // single location shared by all subgroups.
+                    SizedBox(
+                      width: box.maxWidth,
+                      child: Wrap(
+                        spacing: JournalLayout.space2,
+                        runSpacing: JournalLayout.space1,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.spaceBetween,
+                        children: [
+                          plainTitle,
+                          _liveRoom(
+                            rooms.join(' / '),
+                            key: ValueKey('pult-room-${s.number}-compact'),
+                            compact: true,
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (info.isNotEmpty) Text(info, style: infoStyle),
+                  ],
+                ),
+              );
+            },
+          );
     final timeBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -349,13 +475,18 @@ class _DayTimelineState extends State<DayTimeline> {
   Widget _subgroup(LessonSlot s, int i, Color ink, Color subInk, Color accent) {
     final e = s.entries[i],
         many = s.entries.length > 1,
-        room = e.room.isEmpty ? null : lessonRoomLabel(e.room);
+        live = on(s),
+        room = (live ? e.room.trim().isEmpty : e.room.isEmpty)
+            ? null
+            : lessonRoomLabel(e.room);
     final group = Text(
       many ? 'Подгруппа' : 'Занятие',
       style: style(t.labelMedium, subInk),
     );
     final place = room == null
         ? null
+        : live
+        ? _liveRoom(room, key: ValueKey('pult-room-${s.number}-$i'))
         : Text(room, style: style(t.labelLarge, accent, bold: true));
     return Padding(
       padding: const JournalInsets.fromLTRB(17, 9, 16, 11),
@@ -529,6 +660,7 @@ class _DayTimelineState extends State<DayTimeline> {
     final labels = [
       indexTitle(s),
       s.subjects.join(', '),
+      if (live) ..._rooms(s),
       time(s),
       mood(s),
       if (on(s)) 'Сейчас ${fmtMin(minute)}',
@@ -704,6 +836,7 @@ class _LessonHeaderInk extends StatelessWidget {
         base: base,
         ink: ink,
         expressive: foldedPaper,
+        variant: JournalArtwork.variant('schedule.active'),
         // A smooth tangent at both ends: never hard-clip an overshooting
         // decorative spring, or leave the paper vibrating after the fold.
         bow: arch * arch,
@@ -713,7 +846,7 @@ class _LessonHeaderInk extends StatelessWidget {
   }
 }
 
-/// Approved static folded-paper, painted below the content/ripple. The system
+/// Approved folded-paper family, painted below the content/ripple. The system
 /// high-contrast setting deliberately substitutes a uniform header.
 class _HeaderSurface extends Decoration {
   const _HeaderSurface({
@@ -721,8 +854,10 @@ class _HeaderSurface extends Decoration {
     required this.ink,
     required this.expressive,
     required this.bow,
+    required this.variant,
   });
   final double bow;
+  final int variant;
   final Color base, ink;
   final bool expressive;
 
@@ -735,9 +870,10 @@ class _HeaderSurface extends Decoration {
       other.base == base &&
       other.ink == ink &&
       other.expressive == expressive &&
-      other.bow == bow;
+      other.bow == bow &&
+      other.variant == variant;
   @override
-  int get hashCode => Object.hash(base, ink, expressive, bow);
+  int get hashCode => Object.hash(base, ink, expressive, bow, variant);
 }
 
 class _HeaderPainter extends BoxPainter {
@@ -754,6 +890,18 @@ class _HeaderPainter extends BoxPainter {
     canvas.save();
     canvas.clipRect(rect);
     canvas.translate(offset.dx, offset.dy);
+    if (surface.variant != 0) {
+      JournalArtPatterns.lesson(
+        canvas,
+        sz,
+        variant: surface.variant,
+        base: surface.base,
+        ink: surface.ink,
+        bow: surface.bow,
+      );
+      canvas.restore();
+      return;
+    }
     final w = sz.width, h = sz.height;
     // The back sheet bows out while the front returns towards the spine.
     // Once settled the displacement is exactly zero in both directions.

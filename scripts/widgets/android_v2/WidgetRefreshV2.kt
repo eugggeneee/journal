@@ -53,7 +53,6 @@ object WidgetRefreshV2 {
     const val ACTION = "eugggeneee.journal.widget.v2.REFRESH"
     const val RESULT_PREFIX = "flutter.widgetV2RefreshResult:"
     private const val TASK = "eugggeneee.journal.widget.v2.refresh"
-    private const val STATUS_PREFS = "journal.widgets.v2.refresh"
     private const val TIMEOUT_MS = 50_000L
     private const val SHOW_RESULT_MS = 7_000L
     private const val COOLDOWN_MS = 3_000L
@@ -64,7 +63,7 @@ object WidgetRefreshV2 {
     private val main = Handler(Looper.getMainLooper())
 
     data class Indicator(val glyph: String, val label: String, val loading: Boolean = false)
-    private data class State(val requestId: String, val started: Long, val at: Long, val status: String)
+    private data class State(val requestId: String, val started: Long, val at: Long, val status: String, val epoch: Long)
     val Idle = Indicator("↻", "Проверить расписание")
     private val Loading = Indicator("↻", "Проверяем расписание…", loading = true)
     private val Updated = Indicator("✓", "Расписание обновлено")
@@ -77,16 +76,17 @@ object WidgetRefreshV2 {
     fun dayFor(key: String, at: Calendar = Calendar.getInstance()): String =
         StudyClock.dayFor(key, at.timeInMillis)
 
-    private fun prefs(c: Context) = c.getSharedPreferences(STATUS_PREFS, Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = c.getSharedPreferences(JournalWidgetStoreV2.REFRESH_STORE, Context.MODE_PRIVATE)
 
     private fun get(c: Context, day: String): State? = runCatching {
-        val s = JSONObject(prefs(c).getString(day, null) ?: return null)
-        State(s.getString("requestId"), s.getLong("started"), s.getLong("at"), s.getString("status"))
+        val s = JournalWidgetStoreV2.refreshState(c,day)
+        State(s.getString("requestId"), s.getLong("started"), s.getLong("at"), s.getString("status"), s.getLong("epoch"))
     }.getOrNull()
 
-    private fun put(c: Context, day: String, state: State) {
-        // apply() updates in-process state first. Keep only the current two dates, plus any
-        // older request still inside its deadline, so midnight does not orphan a running check.
+    private fun put(c: Context, day: String, state: State): Boolean {
+        if(state.epoch!=JournalWidgetStoreV2.currentEpoch(c))return false
+        // apply() updates in-process state first. Keep only the current two
+        // weeks plus current-epoch requests inside their deadline.
         val now = System.currentTimeMillis()
         val monday=JournalWidgetStoreV2.monday(now)
         val current = (0..13).map { JournalWidgetStoreV2.shift(monday,it) }.toSet()+day
@@ -97,7 +97,9 @@ object WidgetRefreshV2 {
                 edit.remove(key)
         }
         edit.putString(day, JSONObject().put("requestId",state.requestId)
-            .put("started",state.started).put("at",state.at).put("status",state.status).toString()).apply()
+            .put("started",state.started).put("at",state.at).put("status",state.status)
+            .put("epoch",state.epoch).toString()).apply()
+        return state.epoch==JournalWidgetStoreV2.currentEpoch(c)
     }
 
     fun indicator(c: Context, day: String, now: Long): Indicator {
@@ -132,32 +134,34 @@ object WidgetRefreshV2 {
                 if (host != home) return@execute
                 val opt=JournalWidgetStoreV2.options(app,widgetId)
                 if(opt.optBoolean("hidePersonal"))return@execute
+                val epoch=JournalWidgetStoreV2.currentEpoch(app)
                 val s=JournalWidgetStoreV2.snapshot(app,false,tappedAt)
                 val model=JournalWidgetModelV2.build(s,opt,key,tappedAt,false)
                 if(model.refreshDay!=requested)return@execute
                 val start=JournalWidgetStoreV2.monday(tappedAt)
                 if(requested<start || requested>JournalWidgetStoreV2.shift(start,13))return@execute
-                begin(app, requested, tappedAt)
+                begin(app, requested, tappedAt, epoch)
             } catch (_: Exception) {
                 // Invalid or removed widget bindings have no UI to update.
             } finally { done() }
         }
     }
 
-    private fun begin(c: Context, day: String, tappedAt: Long) {
+    private fun begin(c: Context, day: String, tappedAt: Long, epoch: Long) {
         synchronized(lock) {
+            if(epoch!=JournalWidgetStoreV2.currentEpoch(c))return
             val now = System.currentTimeMillis()
             val old = get(c,day)
             if (old != null && (now-old.at in 0L until COOLDOWN_MS ||
                     old.status=="loading" && now-old.started in 0L until TIMEOUT_MS)) return
             val requestId = UUID.randomUUID().toString()
             if (SharedPreferenceHelper.getCallbackHandle(c) < 0L) {
-                put(c,day,State(requestId,tappedAt,now,"error"))
+                if(!put(c,day,State(requestId,tappedAt,now,"error",epoch)))return
                 redraw(c)
                 fade(c,day,requestId)
                 return
             }
-            put(c,day,State(requestId,tappedAt,now,"loading"))
+            if(!put(c,day,State(requestId,tappedAt,now,"loading",epoch)))return
             redraw(c)
             main.postDelayed({ worker.execute { expire(c,day,requestId) } },TIMEOUT_MS)
             try {
@@ -176,10 +180,11 @@ object WidgetRefreshV2 {
                         .setInitialDelay(TIMEOUT_MS,TimeUnit.MILLISECONDS)
                         .setInputData(Data.Builder().putString("day",day).putString("requestId",requestId).build())
                         .build())
-                // Repeated taps never replace live work. Supersede an expired loading token
-                // only: after process death the older OS work can still be queued.
-                val policy = if (old?.status == "loading") ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
-                wm.enqueueUniqueWork(unique,policy,request.build())
+                // The lock/cooldown above already rejects taps on a live
+                // token. Every new token owns its work: KEEP would silently
+                // drop it if a completed/expired token's OS job still exists.
+                if(epoch==JournalWidgetStoreV2.currentEpoch(c))
+                    wm.enqueueUniqueWork(unique,ExistingWorkPolicy.REPLACE,request.build())
             } catch (_: Exception) {
                 finishLocked(c,day,requestId,"error")
             }
@@ -193,15 +198,24 @@ object WidgetRefreshV2 {
         return json.optString("status").takeIf(known::contains)
     }
 
-    /** Takes a durable result from the callback's SharedPreferences, without an Activity channel. */
+    private fun confirmed(c: Context, day: String, started: Long, status: String): String =
+        if ((status == "updated" || status == "unchanged") &&
+            !JournalWidgetStoreV2.backgroundPublished(c,day,started,System.currentTimeMillis())) "error"
+        else status
+
+    /** Takes a durable result without an Activity channel. SharedPreferences
+     * delivers the frame and result listeners in write order, but the result
+     * worker must not overtake acceptance on the serial renderer queue. */
     fun result(c: Context, day: String, raw: String) {
         if (!isDay(day)) return
         val app = c.applicationContext
-        worker.execute {
-            synchronized(lock) {
-                val state = get(app,day) ?: return@execute
-                val status = parseResult(raw,day,state.requestId) ?: return@execute
-                finishLocked(app,day,state.requestId,status)
+        JournalWidgetV2Provider.EXEC.execute {
+            worker.execute resultWorker@{
+                synchronized(lock) {
+                    val state = get(app,day) ?: return@resultWorker
+                    val status = parseResult(raw,day,state.requestId) ?: return@resultWorker
+                    finishLocked(app,day,state.requestId,confirmed(app,day,state.started,status))
+                }
             }
         }
     }
@@ -209,7 +223,7 @@ object WidgetRefreshV2 {
     private fun finishLocked(c: Context, day: String, requestId: String, status: String) {
         val state = get(c,day) ?: return
         if (state.requestId != requestId || state.status != "loading") return
-        put(c,day,state.copy(at=System.currentTimeMillis(),status=status))
+        if(!put(c,day,state.copy(at=System.currentTimeMillis(),status=status)))return
         redraw(c)
         fade(c,day,requestId)
     }
@@ -227,15 +241,7 @@ object WidgetRefreshV2 {
                     .getString(RESULT_PREFIX+day,null)
                 val completed = parseResult(durable,day,requestId)
                 if (completed != null) {
-                    // A terminal flag alone does not prove the separate frame
-                    // listener saved the new projection before process death.
-                    val confirmed = if (completed == "updated") {
-                        val raw = JournalWidgetStoreV2.bridge(c).getString(JournalWidgetStoreV2.BG,null)
-                        val home = raw?.let { JournalWidgetStoreV2.`object`(it).optString("home") }
-                        val shown = JournalWidgetStoreV2.prefs(c).getString("snapshot",null)
-                        if (!home.isNullOrEmpty() && home == shown) completed else "error"
-                    } else completed
-                    finishLocked(c,day,requestId,confirmed)
+                    finishLocked(c,day,requestId,confirmed(c,day,state.started,completed))
                     return
                 }
                 // The worker is now stale; cancel waiting work rather than retrying endlessly.

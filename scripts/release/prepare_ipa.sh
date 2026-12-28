@@ -5,10 +5,17 @@ set -euo pipefail
 app="$1"
 extension="$app/PlugIns/JournalWidgets.appex"
 test -s "$extension/JournalTimerDigits-Regular.ttf"
-test -s "$extension/RobotoFlex.ttf"
+test ! -e "$extension/RobotoFlex.ttf"
 test ! -e "$extension/journal-art.json"
 cmp assets/fonts/JournalTimerDigits-Regular.ttf "$extension/JournalTimerDigits-Regular.ttf"
-cmp assets/fonts/RobotoFlex.ttf "$extension/RobotoFlex.ttf"
+python3 - "$extension/Info.plist" <<'PYPLIST'
+import plistlib
+import sys
+with open(sys.argv[1], "rb") as file:
+    info = plistlib.load(file)
+if info.get("UIAppFonts") != ["JournalTimerDigits-Regular.ttf"]:
+    raise SystemExit("Incorrect WidgetKit font resource declaration")
+PYPLIST
 
 for framework in "$app"/Frameworks/*.framework; do
   codesign --force --sign - --timestamp=none "$framework"
