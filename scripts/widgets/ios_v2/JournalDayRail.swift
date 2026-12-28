@@ -52,10 +52,15 @@ struct JournalDayRail: View {
                     let fill=pause ? breakColor.mix(palette.pauseFG,0.25):palette.fill
                     let ring=pause ? palette.pauseBG.mix(palette.fg,0.45):palette.fg
                     ZStack {
-                        shape.fill(monochrome ? ink.opacity(done ? 0.3:pause ? 0.38:0.16):base.color)
+                        shape.fill(monochrome ? ink.opacity(done ? 0.16:pause ? 0.12:0.07):base.color)
                         if active {
                             let fraction=max(0.0,min(1.0,Double(date-p.start)/Double(p.end-p.start)))
-                            Rectangle().fill(monochrome ? ink.opacity(0.45):fill.color).frame(width:w*fraction).frame(maxWidth:.infinity,alignment:.leading).clipShape(shape)
+                            // Keep the approved filled capsule geometry. In
+                            // accented rendering both groups can be white,
+                            // so bound the progress alpha instead of obscuring
+                            // the label with a bright slab or adding a new bar.
+                            Rectangle().fill(monochrome ? ink.opacity(0.16):fill.color)
+                                .frame(width:w*fraction).frame(maxWidth:.infinity,alignment:.leading).clipShape(shape)
                             shape.strokeBorder((monochrome ? ink:ring.color).opacity(0.82),lineWidth:1.3)
                         }
                         if let n=p.number {

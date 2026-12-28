@@ -72,16 +72,15 @@ struct JournalBoardProvider<Configuration: WidgetConfigurationIntent & JournalIn
             guard let bytes,bytes.count<=limit,let d=try? JSONDecoder().decode(JournalBoardData.self,from:bytes),
                   d.schema==2,d.scope==scope else {return nil};return d
         }
-        let base=WidgetStore.file, raw=base.flatMap{try? Data(contentsOf:$0,options:.mappedIfSafe)}
-        let safe=decode(raw,scope:"lock")
-        var home:JournalBoardData?
-        if !safeOnly, let raw, let folder=base?.deletingLastPathComponent(), safe != nil {
-            home=decode(WidgetRefreshStore.home(raw,folder:folder),scope:"home")
-            if home?.epoch != safe?.epoch { home=nil }
-        }
+        let base=WidgetStore.file
+        let generation=WidgetRefreshStore.generation(file:base,includeHome:!safeOnly,
+            includeConfig:!safeOnly && (kind == .now || kind == .schedule || kind == .week))
+        let safe=decode(generation?.lock,scope:"lock")
+        var home=safe != nil ? decode(generation?.home,scope:"home"):nil
+        if home?.epoch != safe?.epoch { home=nil }
         let ms=WidgetRefreshCore.ms(now)
         let safeData=safe
-        let config = (!safeOnly && (kind == .now || kind == .schedule || kind == .week)) ? raw.flatMap{ WidgetRefreshStore.config(snapshot:$0) }:nil
+        let config = home != nil ? generation?.config:nil
         if let h=home { home=JournalNativeRefresh.merge(h,config:config,folder:base?.deletingLastPathComponent(),at:ms) }
         let dates = JournalTimelineMoments.forWidget(kind,data:home ?? safe,now:ms,minuteTicks:kind == .now)
         var entries=[Entry]()

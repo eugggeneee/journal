@@ -15,7 +15,8 @@ class SettingsGroup extends StatelessWidget {
     required this.children,
     this.trailing,
     this.footer,
-  }) : _separate = false;
+  }) : _separate = false,
+       _controlGap = JournalLayout.space3;
 
   /// Для иллюстраций, самостоятельных карточек, сеток и подписей.
   const SettingsGroup.controls(
@@ -24,9 +25,12 @@ class SettingsGroup extends StatelessWidget {
     required this.children,
     this.trailing,
     this.footer,
-  }) : _separate = true;
+    double controlGap = JournalLayout.space3,
+  }) : _separate = true,
+       _controlGap = controlGap;
 
   final bool _separate;
+  final double _controlGap;
   final String title;
   final String? trailing;
   final List<Widget> children;
@@ -70,12 +74,8 @@ class SettingsGroup extends StatelessWidget {
                 key: child.key is LocalKey ? ValueKey<Key>(child.key!) : null,
                 child: Padding(
                   padding: JournalInsets.only(
-                    top: i > 0 && !_onPage(children[i - 1])
-                        ? JournalLayout.groupGap
-                        : 0,
-                    bottom: i < children.length - 1
-                        ? JournalLayout.groupGap
-                        : 0,
+                    top: i > 0 && !_onPage(children[i - 1]) ? _controlGap : 0,
+                    bottom: i < children.length - 1 ? _controlGap : 0,
                   ),
                   child: child,
                 ),

@@ -280,25 +280,35 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
         future: _recordsFor(sync, days),
         builder: (_, snapshot) {
           if (snapshot.hasError) {
-            return const SettingsTile(
-              icon: Icons.error_outline_rounded,
-              title: 'Не удалось прочитать статус',
-              subtitle: 'Нажмите «Проверить расписание» и попробуйте снова.',
+            return const JournalGroup(
+              children: [
+                SettingsTile(
+                  plain: true,
+                  icon: Icons.error_outline_rounded,
+                  title: 'Не удалось прочитать статус',
+                  subtitle:
+                      'Нажмите «Проверить расписание» и попробуйте снова.',
+                ),
+              ],
             );
           }
           if (snapshot.connectionState != ConnectionState.done &&
               !snapshot.hasData) {
-            return const SettingsTile(
-              icon: Icons.hourglass_top_rounded,
-              title: 'Читаем статус проверок…',
+            return const JournalGroup(
+              children: [
+                SettingsTile(
+                  plain: true,
+                  icon: Icons.hourglass_top_rounded,
+                  title: 'Читаем статус проверок…',
+                ),
+              ],
             );
           }
           final records = {
             for (final record in snapshot.data ?? const <CheckRecord>[])
               ymd(record.day): record,
           };
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          return JournalGroup(
             children: [
               for (final (i, day) in days.indexed)
                 SegmentCard(
@@ -309,6 +319,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                 ),
               if (sync.restricted && sync.store.checkSchedule)
                 const SettingsTile(
+                  plain: true,
                   icon: Icons.info_outline_rounded,
                   title: 'Фоновая проверка ограничена',
                   subtitle:
@@ -459,6 +470,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
           children: [
             ..._alertRows(options: scheduleOptions, enabled: !_requesting),
             const SettingsTile(
+              plain: true,
               icon: Icons.calendar_month_outlined,
               title: 'Какие даты проверяем',
               subtitle:
@@ -586,6 +598,7 @@ class _AlertSettingsPageState extends State<AlertSettingsPage> {
                 child: const Text('Отключить и отменить запланированное'),
               ),
             const SettingsTile(
+              plain: true,
               icon: Icons.info_outline_rounded,
               title: 'На этом устройстве',
               subtitle: 'Задание или пометка → Напомнить. Личные сигналы работают без сети по времени телефона. На Android для доставки нужно разрешить точные будильники. После принудительной остановки или восстановления откройте приложение.',
@@ -719,6 +732,7 @@ class _AlertDeliveryTile extends StatelessWidget {
       return SegmentCard(
         index: 0,
         count: 1,
+        color: journalGroupRow(context.cs),
         onTap: action,
         child: SettingsTile(
           plain: true,

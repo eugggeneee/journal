@@ -361,6 +361,28 @@ void main() {
     expect((later.home['personal'] as Map)['tasks']['overdue'], 2);
     expect(later.home['studyDate'], earlier.home['studyDate']);
   });
+  test(
+    'publication tick is shared and independent of a wall-clock reversal',
+    () {
+      final earlier = JournalWidgetSnapshot.build(
+        s,
+        now,
+        publicationTickUs: 2000,
+        policy: allow,
+      );
+      final later = JournalWidgetSnapshot.build(
+        s,
+        now.subtract(const Duration(hours: 2)),
+        publicationTickUs: 3000,
+        policy: allow,
+      );
+      expect(earlier.home['publicationTickUs'], 2000);
+      expect(earlier.lock['publicationTickUs'], 2000);
+      expect(later.home['publicationTickUs'], 3000);
+      expect(later.lock['publicationTickUs'], 3000);
+      expect(build().home.containsKey('publicationTickUs'), false);
+    },
+  );
   test('native home/lock fixtures match exactly the shared wire contract', () {
     final snap = build();
     const update = bool.fromEnvironment('UPDATE_WIDGET_V2_FIXTURE');

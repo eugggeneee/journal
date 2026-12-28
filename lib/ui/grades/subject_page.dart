@@ -8,6 +8,7 @@ import '../../logic/grade_balance.dart';
 import '../app/scope.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/expressive.dart';
+import '../kit/components/overview.dart';
 import '../kit/components/record_list.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -47,29 +48,29 @@ class _SubjectPageState extends State<SubjectPage> {
     return Scaffold(
       floatingActionButton: grades.isEmpty
           ? null
-          : FloatingActionButton.extended(
+          : RecordAddFab(
+              label: 'Отметка',
+              action: 'Добавить отметку',
               onPressed: () => showGradeSheet(context, subject: subject),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Отметка'),
             ),
-      body: ContentFrame(
-        child: CustomScrollView(
-          slivers: [
-            SubHeader(
-              subject,
-              maxLines: 2,
-              actions: [
-                IconButton(
-                  tooltip: gradeCalculatorActionLabel,
-                  icon: const Icon(Icons.calculate_outlined),
-                  onPressed: () =>
-                      showGradeCalculator(context, subject: subject),
+      body: SubPageScroll(
+        title: subject,
+        maxLines: 2,
+        actions: [
+          IconButton(
+            tooltip: gradeCalculatorActionLabel,
+            icon: const Icon(Icons.calculate_outlined),
+            onPressed: () => showGradeCalculator(context, subject: subject),
+          ),
+        ],
+        slivers: [
+          if (grades.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: JournalInsets.only(
+                  bottom: MediaQuery.paddingOf(context).bottom,
                 ),
-              ],
-            ),
-            if (grades.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
                 child: ExpressiveState(
                   startAligned: true,
                   highlighted: true,
@@ -82,52 +83,56 @@ class _SubjectPageState extends State<SubjectPage> {
                     onPressed: () => showGradeSheet(context, subject: subject),
                   ),
                 ),
-              )
-            else ...[
-              Inset(
-                children: [
-                  GradesHero(stats: records.stats, details: records.details),
-                  JournalGroup(
-                    key: const ValueKey('subject-insights-group'),
-                    margin: const JournalInsets.only(top: 12),
-                    header: const SectionHeader('Сводка по предмету', top: 0),
-                    children: [
-                      GoalCard(
-                        subject: subject,
-                        balance: records.balance,
-                        store: store,
-                      ),
-                      _GradeTrend(grades: records.chronological),
-                    ],
-                  ),
-                ],
               ),
-              RecordSliver<Grade>(
-                rowsOwnSurface: true,
-                top: 12,
-                rows: records.rows,
-                header: SectionHeader(
-                  'Все отметки',
-                  trailing: '${grades.length}',
-                  top: 0,
+            )
+          else ...[
+            Inset(
+              children: [
+                GradesHero(stats: records.stats, details: records.details),
+                JournalGroup(
+                  key: const ValueKey('subject-insights-group'),
+                  margin: const JournalInsets.only(top: 12),
+                  header: const SectionHeader('Сводка по предмету', top: 0),
+                  children: [
+                    GoalCard(
+                      subject: subject,
+                      balance: records.balance,
+                      store: store,
+                    ),
+                    _GradeTrend(grades: records.chronological),
+                  ],
                 ),
-                itemBuilder: (_, i, grade, key) => Reveal(
-                  key: key,
-                  animate: _fresh.isFresh(grade.id),
-                  child: GradeTile(
-                    grade: grade,
-                    store: store,
-                    index: i,
-                    count: grades.length,
-                    showSubject: false,
-                  ),
+              ],
+            ),
+            RecordSliver<Grade>(
+              rowsOwnSurface: true,
+              top: 12,
+              rows: records.rows,
+              header: SectionHeader(
+                'Все отметки',
+                trailing: '${grades.length}',
+                top: 0,
+              ),
+              itemBuilder: (_, i, grade, key) => Reveal(
+                key: key,
+                animate: _fresh.isFresh(grade.id),
+                child: GradeTile(
+                  grade: grade,
+                  store: store,
+                  index: i,
+                  count: grades.length,
+                  showSubject: false,
                 ),
               ),
-            ],
-            if (grades.isNotEmpty)
-              const SliverToBoxAdapter(child: SizedBox(height: kFabClearance)),
+            ),
           ],
-        ),
+          if (grades.isNotEmpty)
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: kFabClearance + MediaQuery.paddingOf(context).bottom,
+              ),
+            ),
+        ],
       ),
       backgroundColor: cs.surface,
     );

@@ -87,7 +87,8 @@ void main() {
         expect(body, findsOneWidget);
         expect(find.byType(ExpressiveState), findsNothing);
         expect(find.text(heading).hitTestable(), findsOneWidget);
-        expect(find.byType(Scrollable), findsNothing);
+        // В тесном окне с доступным шрифтом допускается прокрутка:
+        // редакционный текст больше не уменьшается до крошечного размера.
         expect(
           find.descendant(
             of: body,
@@ -97,6 +98,8 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         final add = find.descendant(of: body, matching: find.text(action));
+        await tester.ensureVisible(add);
+        await tester.pumpAndSettle();
         expect(add.hitTestable(), findsOneWidget);
         await tester.tap(add);
         await tester.pumpAndSettle();
@@ -128,8 +131,9 @@ void main() {
           scale: 2,
         );
         final details = find.text('Подробнее о семестре');
+        await tester.ensureVisible(details);
+        await tester.pumpAndSettle();
         expect(details.hitTestable(), findsOneWidget);
-        expect(find.byType(Scrollable), findsNothing);
         await tester.tap(details);
         await tester.pumpAndSettle();
         expect(find.byType(EmptyRecords), findsOneWidget);

@@ -32,10 +32,16 @@ public final class JournalWidgetConfigureV2 extends Activity {
     private final Switch[] switches=new Switch[SWITCHES.length];
     private FrameLayout preview;
     private int sizeMode=3;
-    private boolean ready,lock,saving;
+    private boolean ready,lock,saving,resumed;
     private Button save,cancel;
     private int paletteColumns;
     private final Runnable repaint=()->paintPreview();
+    private final Runnable clockTick=()->{invalidatePreview();planPreviewTick();};
+    private final SharedPreferences.OnSharedPreferenceChangeListener refreshPreview=(preferences,key)->{
+        if(key==null||key.equals("snapshot")||key.equals("lock")||key.equals(EPOCH)||
+            key.equals("flutter.widgetV2Rooms")||key.equals("flutter.widgetV2Personal"))
+            runOnUiThread(this::invalidatePreview);
+    };
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);setResult(RESULT_CANCELED);
@@ -61,6 +67,9 @@ public final class JournalWidgetConfigureV2 extends Activity {
         LinearLayout controls=column();controls.setPadding(dp(INSET),dp(8),dp(INSET),dp(8));footer.setContent(controls);
         setContentView(shell);
         if(Build.VERSION.SDK_INT>=30){
+            // Own edge-to-edge insets exactly once, including API 30–34
+            // where the default decor may otherwise pad on our behalf.
+            getWindow().setDecorFitsSystemWindows(false);
             shell.setOnApplyWindowInsetsListener((view,insets)->{
                 android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
                 view.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;
@@ -155,8 +164,11 @@ public final class JournalWidgetConfigureV2 extends Activity {
             String k=SWITCHES[n];Switch sw=new Switch(this);switches[n]=sw;
             sw.setMinHeight(dp(56));sw.setText(labels[n]);styleText(sw,16,700,ink);
             sw.setSingleLine(false);sw.setSwitchPadding(dp(12));sw.setSwitchMinWidth(dp(52));sw.setPadding(dp(INSET),dp(12),dp(INSET),dp(12));
-            sw.setThumbTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{android.R.attr.state_checked},new int[]{}},new int[]{outlineVariant,accentInk,outline}));
-            sw.setTrackTintList(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{android.R.attr.state_checked},new int[]{}},new int[]{high,accent,outlineVariant}));
+            // The accessibility and native drag/switch contract are unchanged.
+            // Replace the legacy narrow track with Journal's Material-shaped
+            // 52 × 32 control; its checked thumb remains distinct at all tones.
+            sw.setShowText(false);sw.setSplitTrack(false);sw.setThumbTintList(null);sw.setTrackTintList(null);
+            sw.setTrackDrawable(new SwitchPart(false));sw.setThumbDrawable(new SwitchPart(true));
             sw.setChecked(cfg.optBoolean(k));
             if(lock&&(k.equals("hidePersonal")||k.equals("rooms")||k.equals("illustration")||k.equals("bottomStats"))){
                 sw.setChecked(k.equals("hidePersonal"));sw.setEnabled(false);sw.setTextColor(variant);
@@ -190,10 +202,18 @@ public final class JournalWidgetConfigureV2 extends Activity {
             if(saving)return;
             if(!kind.equals(kind(this,id))){finish();return;}
             saving=true;save.setEnabled(false);cancel.setEnabled(false);
-            prefs(this).edit().putString(prefKey(id),draft().toString()).apply();
+            JSONObject chosen=draft();
             JournalWidgetV2Provider.EXEC.execute(()->{
-                try{JournalWidgetV2Provider.renderOne(getApplicationContext(),id,kind,System.currentTimeMillis());}
-                finally{runOnUiThread(()->{setResult(RESULT_OK,new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id));finish();});}
+                boolean ok=JournalWidgetV2Provider.saveConfiguration(getApplicationContext(),id,kind,chosen,System.currentTimeMillis());
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing())return;
+                    if(ok){setResult(RESULT_OK,new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id));finish();}
+                    else{
+                        saving=false;save.setEnabled(true);cancel.setEnabled(true);
+                        if(!kind.equals(kind(this,id))){finish();return;}
+                        Toast.makeText(this,"Не удалось обновить виджет. Повторите сохранение.",Toast.LENGTH_LONG).show();
+                    }
+                });
             });
         });
     }
@@ -254,6 +274,48 @@ public final class JournalWidgetConfigureV2 extends Activity {
         JournalSaveSurfaceV2 shape=new JournalSaveSurfaceV2(save,accent,high,dp(100),dp(16),dp(28));
         return new RippleDrawable(ColorStateList.valueOf((accentInk&0xffffff)|0x20000000),shape,null);
     }
+    /** Optical roles for the actual native Switch; no bitmap, text scaling,
+     * custom click action, or inherited legacy tint can change its outline. */
+    private final class SwitchPart extends Drawable{
+        private final boolean thumb;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private boolean checked,enabled=true,pressed;
+        SwitchPart(boolean thumb){this.thumb=thumb;}
+        @Override public int getIntrinsicWidth(){return dp(thumb?24:52);}
+        @Override public int getIntrinsicHeight(){return dp(thumb?24:32);}
+        @Override public boolean getPadding(android.graphics.Rect out){
+            if(thumb){out.set(0,0,0,0);return false;}
+            out.set(dp(2),0,dp(2),0);return true;
+        }
+        @Override public boolean isStateful(){return true;}
+        @Override protected boolean onStateChange(int[] states){
+            boolean on=false,active=false,down=false;
+            for(int s:states){on|=s==android.R.attr.state_checked;active|=s==android.R.attr.state_enabled;down|=s==android.R.attr.state_pressed;}
+            boolean changed=checked!=on||enabled!=active||pressed!=down;checked=on;enabled=active;pressed=down;
+            if(changed)invalidateSelf();return changed;
+        }
+        @Override public void draw(Canvas c){
+            android.graphics.Rect b=getBounds();float x=b.exactCenterX(),y=b.exactCenterY();
+            p.setStyle(Paint.Style.FILL);
+            if(!thumb){
+                float halfH=Math.min(dp(16),b.height()/2f),halfW=b.width()/2f;
+                p.setColor(!enabled?high:checked?accent:page);
+                c.drawRoundRect(x-halfW,y-halfH,x+halfW,y+halfH,halfH,halfH,p);
+                if(!checked&&enabled){p.setColor(outline);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));
+                    float inset=p.getStrokeWidth()/2f;
+                    c.drawRoundRect(x-halfW+inset,y-halfH+inset,x+halfW-inset,y+halfH-inset,halfH-inset,halfH-inset,p);}
+            }else{
+                float radius=Math.min(Math.min(b.width(),b.height())/2f,dp(checked||pressed?12:8));
+                p.setColor(!enabled?outline:checked?accentInk:outline);c.drawCircle(x,y,radius,p);
+                if(checked&&enabled){p.setColor(accent);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));
+                    p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+                    Path check=new Path();check.moveTo(x-dp(5),y);check.lineTo(x-dp(1),y+dp(4));check.lineTo(x+dp(6),y-dp(4));c.drawPath(check,p);}
+            }
+        }
+        @Override public void setAlpha(int alpha){p.setAlpha(alpha);invalidateSelf();}
+        @Override public void setColorFilter(ColorFilter filter){p.setColorFilter(filter);invalidateSelf();}
+        @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+    }
     static int paletteColumnsFor(int available,int touch){
         int columns=Math.min(8,Math.max(1,available/Math.max(1,touch)));
         return columns>=4&&columns<8?4:columns;
@@ -272,13 +334,34 @@ public final class JournalWidgetConfigureV2 extends Activity {
             cell.addView(swatches[n],new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.CENTER));
         }
     }
+    /** Swatches represent hue, not the widget's surface brightness. The
+     * actual selected light/dark/AMOLED result is always drawn above them. */
+    static int swatchFill(Context c,int index){
+        switch(index){
+            case 0:return 0xffb8c3ff;
+            case 1:return 0xffe4e6ff;
+            case 2:return 0xffe1e2e8;
+            case 3:return 0xffc7c8d0;
+            case 4:return 0xff9ef2e6;
+            case 5:return 0xffffd9e0;
+            case 6:return 0xfff6d9ff;
+            case 7:
+                if(Build.VERSION.SDK_INT>=31){
+                    android.content.res.Configuration light=new android.content.res.Configuration(c.getResources().getConfiguration());
+                    light.uiMode=(light.uiMode&~android.content.res.Configuration.UI_MODE_NIGHT_MASK)|android.content.res.Configuration.UI_MODE_NIGHT_NO;
+                    return c.createConfigurationContext(light).getColor(android.R.color.system_accent1_100);
+                }
+                return 0xffc4efd0;
+            default:return 0xffe4e6ff;
+        }
+    }
     private void drawPalette(){
         colorLabel.setText("Цвет · "+THEMES[colorIndex]);
         for(int i=0;i<swatches.length;i++){
-            Button b=swatches[i];if(b==null)continue;int[] p=JournalWidgetRenderV2.palette(this,COLORS[i]);
-            GradientDrawable ball=round(p[0],22);ball.setStroke(dp(i==colorIndex?3:1),i==colorIndex?accent:outline);
-            b.setBackground(new RippleDrawable(ColorStateList.valueOf((p[1]&0xffffff)|0x20000000),new InsetDrawable(ball,dp(4)),null));
-            b.setText(i==colorIndex?"✓":"");b.setTextColor(p[1]);b.setTextSize(17);b.setSelected(i==colorIndex);
+            Button b=swatches[i];if(b==null)continue;int pastel=swatchFill(this,i),mark=0xff252735;
+            GradientDrawable ball=round(pastel,22);ball.setStroke(dp(i==colorIndex?3:1),i==colorIndex?mark:outline);
+            b.setBackground(new RippleDrawable(ColorStateList.valueOf((mark&0xffffff)|0x20000000),new InsetDrawable(ball,dp(4)),null));
+            b.setText(i==colorIndex?"✓":"");b.setTextColor(mark);b.setTextSize(17);b.setSelected(i==colorIndex);
         }
     }
     static boolean applies(String kind,String setting){
@@ -289,7 +372,14 @@ public final class JournalWidgetConfigureV2 extends Activity {
             default:return false;
         }
     }
-    private void enqueuePreview(){if(!ready||preview==null)return;preview.removeCallbacks(repaint);preview.postOnAnimation(repaint);}
+    private void invalidatePreview(){lastPreview="";enqueuePreview();}
+    private void planPreviewTick(){
+        if(!resumed||preview==null)return;
+        long now=System.currentTimeMillis();
+        preview.removeCallbacks(clockTick);
+        preview.postDelayed(clockTick,Math.max(1,60000-Math.floorMod(now,60000L)));
+    }
+    private void enqueuePreview(){if(!ready||!resumed||preview==null)return;preview.removeCallbacks(repaint);preview.postOnAnimation(repaint);}
     private void paintPreview(){
         if(!ready||isFinishing()||isDestroyed()||preview.getWidth()<=0)return;
         int[] sz=SIZES[sizeMode];int fullW=dp(sz[0]),fullH=dp(sz[1]),available=preview.getWidth();
@@ -300,13 +390,32 @@ public final class JournalWidgetConfigureV2 extends Activity {
         if(lastPreview.equals(signature))return;lastPreview=signature;
         ViewGroup.LayoutParams lp=preview.getLayoutParams();if(lp.height!=hp){lp.height=hp;preview.setLayoutParams(lp);}
         // Preserve launcher layout in the selected dp family; only scale the finished native view.
-        RemoteViews rv=JournalWidgetRenderV2.preview(this,id,kind,sz[0],sz[1],lock,now,opts);View content=rv.apply(this,preview);
-        content.setPivotX(0);content.setPivotY(0);content.setScaleX(scale);content.setScaleY(scale);
-        FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(fullW,fullH,Gravity.TOP|Gravity.LEFT);box.leftMargin=(available-scaledW)/2;
-        preview.removeAllViews();preview.addView(content,box);
+        try{
+            RemoteViews rv=JournalWidgetRenderV2.preview(this,id,kind,sz[0],sz[1],lock,now,opts);View content=rv.apply(this,preview);
+            content.setPivotX(0);content.setPivotY(0);content.setScaleX(scale);content.setScaleY(scale);
+            FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(fullW,fullH,Gravity.TOP|Gravity.LEFT);box.leftMargin=(available-scaledW)/2;
+            preview.removeAllViews();preview.addView(content,box);
+        }catch(RuntimeException failure){
+            lastPreview="";preview.removeAllViews();TextView message=text("Не удалось показать предпросмотр",14,400,variant);
+            message.setGravity(Gravity.CENTER);message.setPadding(dp(8),dp(8),dp(8),dp(8));
+            preview.addView(message,new FrameLayout.LayoutParams(-1,-1)); // Never leave stale private content.
+        }
+    }
+    @Override protected void onResume(){
+        super.onResume();if(!ready)return;resumed=true;
+        prefs(this).registerOnSharedPreferenceChangeListener(refreshPreview);
+        bridge(this).registerOnSharedPreferenceChangeListener(refreshPreview);
+        invalidatePreview();planPreviewTick();
+    }
+    @Override protected void onPause(){
+        resumed=false;
+        prefs(this).unregisterOnSharedPreferenceChangeListener(refreshPreview);
+        bridge(this).unregisterOnSharedPreferenceChangeListener(refreshPreview);
+        if(preview!=null){preview.removeCallbacks(clockTick);preview.removeCallbacks(repaint);}
+        super.onPause();
     }
     @Override protected void onStop(){if(save!=null)save.jumpDrawablesToCurrentState();super.onStop();}
-    @Override public void onDestroy(){ready=false;if(preview!=null)preview.removeCallbacks(repaint);super.onDestroy();}
+    @Override public void onDestroy(){ready=false;if(preview!=null){preview.removeCallbacks(repaint);preview.removeCallbacks(clockTick);}super.onDestroy();}
     private int dp(int d){return JournalWidgetRenderV2.ui(this,d);}
     private Spinner spin(String[] labels){
         Spinner v=new Spinner(this,Spinner.MODE_DROPDOWN);

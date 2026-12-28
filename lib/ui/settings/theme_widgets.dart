@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_icons.dart';
@@ -14,28 +16,59 @@ import '../kit/sheets/sheet.dart';
 import '../theme/app_theme.dart';
 import 'settings_group.dart';
 
+double _swatchContrast(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (math.max(x, y) + .05) / (math.min(x, y) + .05);
+}
+
+Color _swatchOutline(Color surface, Color ink) {
+  // Ровно различимая граница без тяжёлой тёмной рамки на пастельном цвете.
+  var lower = 0.0, upper = 1.0;
+  for (var i = 0; i < 10; i++) {
+    final t = (lower + upper) / 2;
+    if (_swatchContrast(Color.lerp(surface, ink, t)!, surface) >= 3.1) {
+      upper = t;
+    } else {
+      lower = t;
+    }
+  }
+  return Color.lerp(surface, ink, upper)!;
+}
+
 /// Образец выбора: контур и галочка дополняют цвет.
 class PaletteSwatch extends StatelessWidget {
   const PaletteSwatch({
     super.key,
     required this.scheme,
     required this.selected,
+    this.background,
   });
   final ColorScheme scheme;
   final bool selected;
+  final Color? background;
 
   @override
   Widget build(BuildContext context) {
+    // Образец может быть таким же светлым, как поверхность страницы.
+    // Слабый контраст восстанавливаем тонким контуром, не меняя сам цвет.
+    final fill = scheme.primary;
+    final surface = background ?? context.cs.surface;
+    final outline = _swatchContrast(fill, surface) < 3;
+    final boundary = outline
+        ? _swatchOutline(surface, context.cs.onSurface)
+        : null;
     return _ChoiceFlight(
       selected: selected,
       child: Icon(Icons.check_rounded, color: scheme.onPrimary, size: 22),
       builder: (context, amount, velocity, check) {
         final ink = amount.clamp(0.0, 1.0);
-        final side = ink == 0
+        final side = !outline && ink == 0
             ? BorderSide.none
             : BorderSide(
-                color: scheme.onSurface.withValues(alpha: ink),
-                width: 2 * ink,
+                color: outline
+                    ? Color.lerp(boundary!, scheme.onPrimary, ink)!
+                    : scheme.onPrimary.withValues(alpha: ink),
+                width: outline ? 1 + ink : 2 * ink,
               );
         final rest = MaterialShapeBorder(
           shape: MaterialShapes.cookie9Sided,
@@ -52,7 +85,7 @@ class PaletteSwatch extends StatelessWidget {
                 16 * pulse * pulse,
               )!;
         return DecoratedBox(
-          decoration: ShapeDecoration(color: scheme.primary, shape: form),
+          decoration: ShapeDecoration(color: fill, shape: form),
           child: Center(child: _choiceMark(amount, velocity, check!)),
         );
       },
@@ -121,8 +154,37 @@ class _ChoiceGrid extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
-      // Ширина ячейки зависит от кегля подписи, а не только от устройства.
-      final cols = (box.maxWidth / (72 * scale)).floor().clamp(1, 6);
+      // Столбцы зависят и от реальной ширины самого длинного слова.
+      // Вычисляем по обоим начертаниям заранее, чтобы галочка не
+      // пересобирала сетку и не переносила последние буквы на новую строку.
+      final measure = TextPainter(
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      );
+      var minimum = 72 * scale;
+      try {
+        for (final item in items) {
+          for (final word in item.label.split(RegExp(r'\s+|(?<=-)'))) {
+            for (final style in [
+              context.tt.bodySmall,
+              context.tt.labelMedium,
+            ]) {
+              measure.text = TextSpan(text: word, style: style);
+              measure.layout();
+              minimum = math.max(minimum, measure.width.ceilToDouble() + 4);
+            }
+          }
+        }
+      } finally {
+        measure.dispose();
+      }
+      final nominal = (box.maxWidth / (72 * scale)).floor().clamp(1, 6);
+      final measured = (box.maxWidth / minimum).floor().clamp(1, 6);
+      // Даже при доступном размере шрифта две колонки остаются возможны,
+      // если вмещаются по базовой сетке. Тогда длинное слово слегка
+      // уменьшается внутри своей широкой ячейки, без разрыва на слоги.
+      final cols = math.max(measured, math.min(2, nominal));
       final w = box.maxWidth / cols;
       return Wrap(
         runSpacing: JournalLayout.itemGap,
@@ -227,14 +289,7 @@ class _ChoiceTile extends StatelessWidget {
               const SizedBox(height: 8),
               ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 32),
-                child: Text(
-                  item.label,
-                  textAlign: TextAlign.center,
-                  style: (sel ? context.tt.labelMedium : context.tt.bodySmall)
-                      ?.copyWith(
-                        color: sel ? cs.onSurface : cs.onSurfaceVariant,
-                      ),
-                ),
+                child: _ChoiceLabel(label: item.label, selected: sel),
               ),
             ],
           ),
@@ -244,24 +299,50 @@ class _ChoiceTile extends StatelessWidget {
   }
 }
 
-/// Яркость, которую выбрал пользователь: «светлая» и «тёмная» заданы жёстко, «как в системе» следует за телефоном.
-/// Образцы цветов рисуются именно в ней, поэтому при выборе тёмной темы кружки тёмные, при светлой светлые,
-/// и не ждут, пока тема доанимируется.
-Brightness chosenBrightness(BuildContext context, int themeMode) =>
-    switch (themeMode) {
-      1 => Brightness.light,
-      2 => Brightness.dark,
-      _ => MediaQuery.platformBrightnessOf(context),
-    };
+class _ChoiceLabel extends StatelessWidget {
+  const _ChoiceLabel({required this.label, required this.selected});
+
+  final String label;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = !RegExp(r'[\s-]').hasMatch(label);
+    final text = Text(
+      label,
+      textAlign: TextAlign.center,
+      maxLines: line ? 1 : null,
+      softWrap: !line,
+      style: (selected ? context.tt.labelMedium : context.tt.bodySmall)
+          ?.copyWith(
+            color: selected
+                ? context.cs.onSurface
+                : context.cs.onSurfaceVariant,
+          ),
+    );
+    return line
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.topCenter,
+            child: text,
+          )
+        : text;
+  }
+}
+
+/// Образцы палитры всегда показывают одинаковые светлые акценты,
+/// вне зависимости от режима приложения. Живой предпросмотр выше сохраняет
+/// реальные роли темы, а переключение яркости не меняет каталог оттенков.
+const _swatchBrightness = Brightness.dark;
 
 /// Выбор цветовой темы. Тема меняется сразу, а цвета всего интерфейса плавно перетекают.
 class ThemeColorGrid extends StatelessWidget {
-  const ThemeColorGrid({super.key});
+  const ThemeColorGrid({super.key, this.onSheet = false});
+  final bool onSheet;
 
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final brightness = chosenBrightness(context, store.settings.themeMode);
     final current = store.settings.themeColor;
     final select = store.setThemeColor;
 
@@ -272,7 +353,8 @@ class ThemeColorGrid extends StatelessWidget {
         final effective = (current == AppPalette.auto && !hasDynamic)
             ? AppPalette.standardId
             : current;
-        final dyn = AppTheme.dynamicFor(brightness);
+        final dyn = AppTheme.dynamicFor(_swatchBrightness);
+        final background = onSheet ? context.cs.surfaceContainerLow : null;
         return _ChoiceGrid(
           round: true,
           items: [
@@ -281,6 +363,7 @@ class ThemeColorGrid extends StatelessWidget {
                 label: 'По обоям',
                 visual: PaletteSwatch(
                   scheme: dyn,
+                  background: background,
                   selected: effective == AppPalette.auto,
                 ),
                 selected: effective == AppPalette.auto,
@@ -290,7 +373,8 @@ class ThemeColorGrid extends StatelessWidget {
               _ChoiceItem(
                 label: c.name,
                 visual: PaletteSwatch(
-                  scheme: AppPalette.scheme(c, brightness),
+                  scheme: AppPalette.scheme(c, _swatchBrightness),
+                  background: background,
                   selected: effective == c.id,
                 ),
                 selected: effective == c.id,
@@ -342,7 +426,6 @@ class ThemeQuickColors extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
-    final brightness = chosenBrightness(context, store.settings.themeMode);
     return ValueListenableBuilder<bool>(
       valueListenable: AppTheme.dynamicAvailable,
       builder: (context, hasDynamic, _) {
@@ -382,7 +465,7 @@ class ThemeQuickColors extends StatelessWidget {
                                 child: PaletteSwatch(
                                   scheme: AppPalette.scheme(
                                     AppPalette.byId(id),
-                                    brightness,
+                                    _swatchBrightness,
                                   ),
                                   selected: id == selected,
                                 ),
@@ -420,7 +503,7 @@ Future<void> showThemeColorSheet(BuildContext context) =>
             icon: const Icon(Icons.check_rounded),
             label: const Text('Готово'),
           ),
-          children: const [ThemeColorGrid()],
+          children: const [ThemeColorGrid(onSheet: true)],
         ),
       ),
     );
@@ -575,6 +658,7 @@ class _AppIconSectionState extends State<AppIconSection> {
             store.setFollowThemeIcon(!store.settings.followThemeIcon);
           },
           child: SettingsTile(
+            plain: true,
             icon: Icons.palette_outlined,
             title: 'Значок в цвет темы',
             subtitle: 'Значок приложения меняется вместе с цветом',
@@ -584,38 +668,40 @@ class _AppIconSectionState extends State<AppIconSection> {
             ),
           ),
         ),
-        ValueListenableBuilder<String?>(
-          valueListenable: _current,
-          builder: (context, current, _) {
-            final known = current != null && AppPalette.has(current);
-            final String value;
-            if (!_loaded) {
-              value = '';
-            } else if (current == null) {
-              value = 'Недоступно в этой сборке';
-            } else {
-              value = known ? AppPalette.byId(current).name : 'Стандартный';
-            }
-            final enabled =
-                !store.settings.followThemeIcon && _loaded && current != null;
-            return SegmentCard(
-              index: 1,
-              count: 2,
-              onTap: enabled ? _open : null,
-              child: BadgeRow(
-                title: 'Значок приложения',
-                subtitle: value.isEmpty ? 'Загрузка…' : value,
-                icon: Icons.apps_rounded,
-                showChevron: enabled,
-                trailing: enabled
-                    ? Icon(
-                        Icons.expand_more_rounded,
-                        color: context.cs.onSurfaceVariant,
-                      )
-                    : null,
-              ),
-            );
-          },
+        JournalGroupSurface(
+          child: ValueListenableBuilder<String?>(
+            valueListenable: _current,
+            builder: (context, current, _) {
+              final known = current != null && AppPalette.has(current);
+              final String value;
+              if (!_loaded) {
+                value = '';
+              } else if (current == null) {
+                value = 'Недоступно в этой сборке';
+              } else {
+                value = known ? AppPalette.byId(current).name : 'Стандартный';
+              }
+              final enabled =
+                  !store.settings.followThemeIcon && _loaded && current != null;
+              return SegmentCard(
+                index: 1,
+                count: 2,
+                onTap: enabled ? _open : null,
+                child: BadgeRow(
+                  title: 'Значок приложения',
+                  subtitle: value.isEmpty ? 'Загрузка…' : value,
+                  icon: Icons.apps_rounded,
+                  showChevron: enabled,
+                  trailing: enabled
+                      ? Icon(
+                          Icons.expand_more_rounded,
+                          color: context.cs.onSurfaceVariant,
+                        )
+                      : null,
+                ),
+              );
+            },
+          ),
         ),
       ],
     );

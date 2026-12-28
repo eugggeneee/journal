@@ -76,8 +76,13 @@ class NativeEditorStyle(unittest.TestCase):
         s=self.editor
         self.assertIn('setResult(RESULT_CANCELED)',s)
         self.assertIn('cancel.setOnClickListener(v->{if(!saving)finish();})',s)
-        self.assertEqual(s.count('prefs(this).edit().putString(prefKey(id),draft().toString()).apply()'),1)
-        self.assertIn('setResult(RESULT_OK,new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id))',s)
+        self.assertEqual(s.count('JournalWidgetV2Provider.saveConfiguration(getApplicationContext(),id,kind,chosen,System.currentTimeMillis())'),1)
+        self.assertIn('if(ok){setResult(RESULT_OK,new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id))',s)
+        provider=(ROOT/'scripts/widgets/android_v2/native/JournalWidgetV2Provider.java').read_text()
+        self.assertIn('if(store.edit().putString(key,selected).commit())saved=renderOne(c,id,k,at)',provider)
+        self.assertIn('if(!saved){',provider)
+        self.assertIn('undo.commit()',provider)
+        self.assertIn('plan(c,at)',provider)
         self.assertIn('b.putString("draft",draft().toString())',s)
 
 if __name__=='__main__':unittest.main()

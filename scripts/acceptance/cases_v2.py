@@ -50,7 +50,7 @@ def load_variants():
                     breakStartMs=day['startMs']+765*MS,breakEndMs=day['startMs']+775*MS)
         slot.pop('changed',None);day.pop('changes',None)
         day['slots']=[slot]
-    sets={'original':base,'showcase':showcase,'lateClass':late}
+    sets={'original':base,'showcase':showcase,'lateClass':late,'firstSync':copy.deepcopy(showcase)}
     # Real counterfactual personal records, rather than relabelling a day
     # without classes as a widget without marks, tasks or attendance records.
     def personal_case(key, field, value):
@@ -278,6 +278,37 @@ def manifest(device):
                 for scale in ('normal','maximum'):
                     if family=='large' and scale=='normal':continue
                     allcases.append(row(f'now-{family}-phase-{phase}-{scale}','now',family,'n4',minute,scale=scale))
+        # WidgetKit's Home Screen clear/tinted appearance can remove the app
+        # container while still using the authorized Home projection. Keep
+        # background visibility separate from the protected-surface fixture.
+        for k in KINDS:
+            for family in IOS:
+                if family not in supported or family in ('circle','rect','inline','standby'):continue
+                for theme in ('light','dark'):
+                    allcases.append(row(f'{k}-{family}-accented-bgless-{theme}',k,family,'showcase',theme=theme,mode='accented')|
+                                    dict(showsBackground=False,requiresTintBadge=True))
+                allcases.append(row(f'{k}-{family}-accented-maximum',k,family,scale='maximum',mode='accented')|
+                                dict(showsBackground=False))
+            # Custom appearance on a full-color host (e.g. iOS 18), and the
+            # system's actual backgroundless accent mode with no shared data.
+            for palette in ('tinted','clear'):
+                allcases.append(row(f'{k}-small-explicit-{palette}',k,'small','showcase',opts={'color':palette},mode='full'))
+            allcases.append(row(f'{k}-small-accented-first-sync',k,'small','firstSync',mode='accented')|
+                            dict(showsBackground=False,snapshotAvailable=False,requiresTintBadge=True))
+            # Feed real home data to the protected systemSmall surface as the
+            # production provider does. The same lock snapshot with a changed
+            # home twin must render exactly the same in StandBy/iPad Lock.
+            family='standby' if device=='iPhone' else 'small'
+            baseline=f'{k}-{family}-vibrant-private'
+            for twin in (False,True):
+                allcases.append(row(baseline+('-twin' if twin else ''),k,family,'privateTwin' if twin else 'showcase',mode='vibrant')|
+                                dict(locked=True,showsBackground=False,requiresTintBadge=True,**({'privacyBaseline':baseline} if twin else {})))
+            # Personal-data hiding remains effective even in accented Home.
+            baseline=f'{k}-small-accented-hidden'
+            for twin in (False,True):
+                allcases.append(row(baseline+('-twin' if twin else ''),k,'small','privateTwin' if twin else 'showcase',
+                                    opts={'hidePersonal':True},mode='accented')|
+                                dict(showsBackground=False,requiresTintBadge=True,**({'privacyBaseline':baseline} if twin else {})))
         for c in allcases:
             c['requiresLayoutAudit']=c['family']!='inline'
     assert len({c['id'] for c in allcases})==len(allcases)

@@ -18,6 +18,7 @@ class BehaviorSettingsPage extends StatelessWidget {
               count: 1,
               onTap: () => store.setHaptics(!s.haptics),
               child: SettingsTile(
+                plain: true,
                 icon: Icons.vibration_rounded,
                 title: 'Виброотклик',
                 subtitle: 'Лёгкая вибрация при нажатиях и отметках',
@@ -34,7 +35,7 @@ class BehaviorSettingsPage extends StatelessWidget {
           children: [
             const MotionSelector(),
             Padding(
-              padding: const JournalInsets.fromLTRB(12, 10, 12, 12),
+              padding: const JournalInsets.symmetric(horizontal: 8),
               child: Text(
                 s.motion == 0
                     ? 'Все переходы и появления в полную силу.'

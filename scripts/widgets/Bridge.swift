@@ -23,6 +23,7 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
     static var route: String?
     private static let writes = DispatchQueue(label: "journal.widgets.write", qos: .userInitiated)
     private static var firstSync = true
+    private static var publicationOrder = WidgetPublicationOrder()
 
     static func register(_ registry: FlutterPluginRegistry, foreground: Bool = false) {
         guard let registrar = registry.registrar(forPlugin: "JournalWidgets") else { return }
@@ -71,6 +72,10 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                 result(FlutterMethodNotImplemented)
                 return
             }
+            guard let tick = WidgetPublicationOrder.parse(pair["publicationTickUs"]) else {
+                result(FlutterError(code: "sync", message: nil, details: nil))
+                return
+            }
             guard let plugins = Bundle.main.builtInPlugInsURL,
                   FileManager.default.fileExists(atPath: plugins.appendingPathComponent("JournalWidgets.appex").path)
             else {
@@ -81,6 +86,9 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                 result(FlutterError(code: "group", message: nil, details: nil))
                 return
             }
+            // The Flutter method channel uses the main platform thread. Sample
+            // UIApplication here, never from the serial filesystem queue.
+            let backgroundWhileActive = !foreground && UIApplication.shared.applicationState == .active
             writes.async {
                 do {
                     let homeBytes = Data(home.utf8)
@@ -90,11 +98,33 @@ final class WidgetBridge: NSObject, FlutterSceneLifeCycleDelegate {
                         DispatchQueue.main.async { result(false) }
                         return
                     }
+                    let configBytes = Data(config.utf8)
+                    var decision = WidgetPublicationOrder.Decision.publish
+                    var exactReplay = false
                     let changed = try WidgetRefreshStore.publishV2(home: homeBytes, lock: Data(lock.utf8),
-                        config: Data(config.utf8), expectedEpoch: epoch, file: file) { data in
+                        config: configBytes, expectedEpoch: epoch, file: file, permit: { safe in
+                            decision = publicationOrder.decision(epoch: epoch, file: file, tick: tick,
+                                backgroundWhileActive: backgroundWhileActive)
+                            if decision == .replay {
+                                exactReplay = WidgetRefreshStore.matchesV2(home: homeBytes, safe: safe,
+                                    config: configBytes, file: file)
+                            }
+                            return decision == .publish
+                        }) { data in
                         try WidgetStore.save(data, to: file)
                     }
-                    if changed || firstSync {
+                    if decision != .publish {
+                        let accepted = decision == .superseded || exactReplay
+                        // A replay of the exact committed data may still be an
+                        // explicit user refresh, unlike a superseded request.
+                        if exactReplay && pair["forceReload"] == "true" {
+                            WidgetCenter.shared.reloadAllTimelines()
+                        }
+                        DispatchQueue.main.async { result(accepted) }
+                        return
+                    }
+                    publicationOrder.commit(epoch: epoch, file: file, tick: tick, foreground: foreground)
+                    if changed || firstSync || pair["forceReload"] == "true" {
                         firstSync = false
                         WidgetCenter.shared.reloadAllTimelines()
                     }

@@ -233,6 +233,7 @@ class AbsenceSettingsPage extends StatelessWidget {
               index: 0,
               count: 2,
               child: SettingsTile(
+                plain: true,
                 icon: Icons.calendar_month_rounded,
                 title: 'В месяц: $kMonthLimit ч',
                 subtitle:
@@ -243,6 +244,7 @@ class AbsenceSettingsPage extends StatelessWidget {
               index: 1,
               count: 2,
               child: SettingsTile(
+                plain: true,
                 icon: Icons.school_rounded,
                 title: 'В семестр: $kSemesterLimit ч',
                 subtitle:
@@ -288,89 +290,88 @@ class _SemesterGradePickerState extends State<SemesterGradePicker> {
   Widget build(BuildContext context) {
     final all = _selected.length == widget.grades.length;
     return Scaffold(
-      body: ContentFrame(
-        child: CustomScrollView(
-          slivers: [
-            const SubHeader('Отметки семестра'),
-            Inset(
-              children: [
-                SettingsGroup(
-                  'Какие отметки удалить?',
-                  children: [
-                    const JournalGroupContent(
-                      child: Padding(
-                        padding: JournalInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 8,
-                        ),
-                        child: Text(
-                          'Выберите только те отметки, которые больше не нужны. Без выбора все останутся в журнале.',
-                        ),
+      body: SubPageScroll(
+        title: 'Отметки семестра',
+        slivers: [
+          Inset(
+            top: JournalLayout.space2,
+            children: [
+              SettingsGroup(
+                'Какие отметки удалить?',
+                children: [
+                  const JournalGroupContent(
+                    child: Padding(
+                      padding: JournalInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        'Выберите только те отметки, которые больше не нужны. Без выбора все останутся в журнале.',
                       ),
                     ),
-                    CheckboxListTile(
-                      tristate: true,
-                      value: all ? true : (_selected.isEmpty ? false : null),
-                      title: const Text('Выбрать все'),
-                      subtitle: Text(
-                        'Выбрано: ${_selected.length} из ${widget.grades.length}',
-                      ),
-                      onChanged: (_) => setState(() {
-                        if (all) {
-                          _selected.clear();
-                        } else {
-                          _selected.addAll(widget.grades);
-                        }
-                      }),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            RecordSliver<Grade>(
-              rows: _rows,
-              itemBuilder: (context, index, grade, key) {
-                final tone = gradeTone(context, grade.value);
-                return SegmentCard(
-                  key: key,
-                  index: index,
-                  count: _rows.entries.length,
-                  appear: false,
-                  child: CheckboxListTile(
-                    value: _selected.contains(grade),
-                    selected: _selected.contains(grade),
-                    secondary: CircleAvatar(
-                      backgroundColor: tone.bg,
-                      foregroundColor: tone.fg,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('${grade.value}'),
-                      ),
-                    ),
-                    title: Text(
-                      grade.subject.isEmpty ? 'Без предмета' : grade.subject,
-                    ),
+                  ),
+                  CheckboxListTile(
+                    tristate: true,
+                    value: all ? true : (_selected.isEmpty ? false : null),
+                    title: const Text('Выбрать все'),
                     subtitle: Text(
-                      [
-                        fullDate(grade.date),
-                        if (grade.kind.isNotEmpty) grade.kind,
-                        if (grade.note.isNotEmpty) grade.note,
-                      ].join(' · '),
+                      'Выбрано: ${_selected.length} из ${widget.grades.length}',
                     ),
-                    onChanged: (v) => setState(() {
-                      if (v == true) {
-                        _selected.add(grade);
+                    onChanged: (_) => setState(() {
+                      if (all) {
+                        _selected.clear();
                       } else {
-                        _selected.remove(grade);
+                        _selected.addAll(widget.grades);
                       }
                     }),
                   ),
-                );
-              },
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
-          ],
-        ),
+                ],
+              ),
+            ],
+          ),
+          RecordSliver<Grade>(
+            rows: _rows,
+            itemBuilder: (context, index, grade, key) {
+              final tone = gradeTone(context, grade.value);
+              return SegmentCard(
+                key: key,
+                index: index,
+                count: _rows.entries.length,
+                appear: false,
+                child: CheckboxListTile(
+                  value: _selected.contains(grade),
+                  selected: _selected.contains(grade),
+                  secondary: CircleAvatar(
+                    backgroundColor: tone.bg,
+                    foregroundColor: tone.fg,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('${grade.value}'),
+                    ),
+                  ),
+                  title: Text(
+                    grade.subject.isEmpty ? 'Без предмета' : grade.subject,
+                  ),
+                  subtitle: Text(
+                    [
+                      fullDate(grade.date),
+                      if (grade.kind.isNotEmpty) grade.kind,
+                      if (grade.note.isNotEmpty) grade.note,
+                    ].join(' · '),
+                  ),
+                  onChanged: (v) => setState(() {
+                    if (v == true) {
+                      _selected.add(grade);
+                    } else {
+                      _selected.remove(grade);
+                    }
+                  }),
+                ),
+              );
+            },
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        ],
       ),
       bottomNavigationBar: SafeArea(
         top: false,

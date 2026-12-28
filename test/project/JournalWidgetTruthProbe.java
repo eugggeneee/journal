@@ -1,12 +1,19 @@
 package eugggeneee.journal;
 
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
+import android.os.SystemClock;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.TimeZone;
 
 /** Acceptance-only: exercises the production Android model and tracking gate,
- * with no writes, network, notifications or dependence on a particular launcher. */
+ * with isolated synthetic preference writes, no network/notifications and no
+ * dependence on a particular launcher. */
 final class JournalWidgetTruthProbe {
     private static final long MINUTE = 60_000L;
     // 2026-12-31 00:00 in Europe/Minsk, obtained independently of device TZ.
@@ -45,8 +52,100 @@ final class JournalWidgetTruthProbe {
         return false;
     }
 
-    static String run(Context unused) throws Exception {
-        checked=0;
+    private static Map<String,Object> envelope(String marker,Object homeTick,Object lockTick,long epoch)throws Exception{
+        JSONObject h=snapshot(day(1)).put("epoch",epoch).put("weekStart","2026-12-28")
+            .put("validUntilMs",System.currentTimeMillis()+86_400_000L);
+        h.getJSONObject("days").getJSONObject(DATE).getJSONArray("slots").getJSONObject(0)
+            .getJSONArray("entries").getJSONObject(0).put("subject",marker);
+        JSONObject l=new JSONObject(h.toString()).put("scope","lock").put("roomsAllowed",false).put("personalAllowed",false);
+        if(homeTick!=null)h.put("publicationTickUs",homeTick);
+        if(lockTick!=null)l.put("publicationTickUs",lockTick);
+        Map<String,Object> result=new HashMap<>();result.put("home",h.toString());result.put("lock",l.toString());result.put("config","{}");return result;
+    }
+    private static String raw(Map<String,Object> pair){return new JSONObject(pair).toString();}
+    private static String accepted(Context c){return JournalWidgetStoreV2.prefs(c).getString("snapshot","");}
+    /** Exercise the real persistent store and both acceptance paths, without
+     * replacing the app's/test host's actual widget instance selections. */
+    private static void transferOrdering(Context base)throws Exception{
+        String prefix="journal-widget-proof-"+UUID.randomUUID()+":";
+        Context isolated=new ContextWrapper(base){
+            @Override public SharedPreferences getSharedPreferences(String name,int mode){
+                return base.getSharedPreferences(prefix+name,mode);
+            }
+        };
+        SharedPreferences bridge=JournalWidgetStoreV2.bridge(isolated),store=JournalWidgetStoreV2.prefs(isolated);
+        bridge.edit().putLong(JournalWidgetStoreV2.EPOCH,88).putBoolean("flutter.widgetV2Rooms",true)
+            .putBoolean("flutter.widgetV2Personal",true).commit();
+        long t=Math.max(100,SystemClock.uptimeMillis()*1000L-10_000);
+        try{
+            Map<String,Object> legacy=envelope("Старый фон",null,null,88),foreground=envelope("Передний план",null,null,88);
+            bridge.edit().putString(JournalWidgetStoreV2.BG,raw(legacy)).commit();
+            must(JournalWidgetStoreV2.accept(isolated,foreground),"legacy foreground acceptance");
+            must(!JournalWidgetStoreV2.restoreBackground(isolated,raw(legacy))&&accepted(isolated).contains("Передний план"),
+                "startup replay overwrote foreground");
+            store.edit().clear().commit();
+            must(JournalWidgetStoreV2.restoreBackground(isolated,raw(legacy))&&accepted(isolated).contains("Старый фон"),
+                "first start must recover sole valid legacy snapshot");
+            // New app restores privacy gates, then receives current VM-monotonic snapshots.
+            Map<String,Object> newer=envelope("Текущая пара",t+50,t+50,88);
+            newer.put("forceReload","true");
+            must(JournalWidgetStoreV2.accept(isolated,newer),"monotonic foreground acceptance and optional retry");
+            must(!store.getString("lock","").contains("Текущая пара")&&
+                JournalWidgetStoreV2.object(store.getString("lock","")).getLong("publicationTickUs")==t+50,
+                "ordered lock snapshot must not include subject");
+            String old=raw(envelope("Запоздалая запись",t+20,t+20,88));
+            bridge.edit().putString(JournalWidgetStoreV2.BG,old).commit();
+            must(!JournalWidgetStoreV2.acceptBackground(isolated,old)&&accepted(isolated).contains("Текущая пара"),"late background writer");
+            must(!JournalWidgetStoreV2.restoreBackground(isolated,old)&&accepted(isolated).contains("Текущая пара"),"process restart replay");
+            String pending=raw(envelope("Фоновое обновление",t+80,t+80,88));
+            bridge.edit().putString(JournalWidgetStoreV2.BG,pending).commit();
+            must(JournalWidgetStoreV2.accept(isolated,envelope("Новая запись",t+70,t+70,88)),"newer foreground");
+            must(JournalWidgetStoreV2.restoreBackground(isolated,pending)&&accepted(isolated).contains("Фоновое обновление"),
+                "newer unread durable background must recover after restart");
+            must(!JournalWidgetStoreV2.restoreBackground(isolated,pending),"exact background receipt is one shot");
+            must(JournalWidgetStoreV2.accept(isolated,envelope("Просроченный передний план",t+60,t+60,88))&&
+                accepted(isolated).contains("Фоновое обновление"),"late foreground may connect without overwriting newer valid data");
+            for(Object malformed:new Object[]{"1",1.25,0,-1L,Long.MAX_VALUE,JSONObject.NULL}){
+                must(!JournalWidgetStoreV2.accept(isolated,envelope("Invalid",malformed,malformed,88)),"invalid publication tick");
+            }
+            must(!JournalWidgetStoreV2.accept(isolated,envelope("Mismatch",t+100,t+101,88)),"home/lock publication mismatch");
+            must(!JournalWidgetStoreV2.accept(isolated,envelope("Missing",t+100,null,88)),"asymmetric publication timestamp");
+            must(!JournalWidgetStoreV2.acceptBackground(isolated,raw(legacy))&&accepted(isolated).contains("Фоновое обновление"),"legacy background cannot roll back current metadata");
+            store.edit().putString("publicationScope","boot:previous").commit();
+            String oldBoot=raw(envelope("Предыдущая загрузка",t+90,t+90,88));
+            must(!JournalWidgetStoreV2.restoreBackground(isolated,oldBoot)&&accepted(isolated).contains("Фоновое обновление"),"previous-boot startup inbox must not replace valid frame");
+            must(JournalWidgetStoreV2.acceptBackground(isolated,raw(envelope("Новая загрузка",t+5,t+5,88)))&&
+                accepted(isolated).contains("Новая загрузка"),"first live new-boot frame may have lower monotonic tick");
+            Map<String,Object> wallBack=envelope("Изменённые часы",t+10,t+10,88);
+            for(String key:new String[]{"home","lock"}){
+                JSONObject q=JournalWidgetStoreV2.object((String)wallBack.get(key));
+                q.put("studyDate","2026-12-30");wallBack.put(key,q.toString());
+            }
+            must(JournalWidgetStoreV2.accept(isolated,wallBack)&&accepted(isolated).contains("Изменённые часы"),
+                "new monotonic publication survives moving wall time backwards");
+            JournalWidgetStoreV2.Gate oldGate=JournalWidgetStoreV2.gate(isolated);
+            must(oldGate.same(JournalWidgetStoreV2.gate(isolated)),"stable disclosure snapshot");
+            bridge.edit().putBoolean("flutter.widgetV2Rooms",false).commit();
+            must(!oldGate.same(JournalWidgetStoreV2.gate(isolated)),"room revoke at host publication must invalidate built frame");
+            bridge.edit().putBoolean("flutter.widgetV2Rooms",true).commit();
+            must(oldGate.same(JournalWidgetStoreV2.gate(isolated)),"option restored in isolated test");
+            bridge.edit().putLong(JournalWidgetStoreV2.EPOCH,89).putBoolean("flutter.widgetV2Personal",false).commit();
+            must(!oldGate.same(JournalWidgetStoreV2.gate(isolated)),"epoch and disclosure revoke invalidate built frame");
+            must(!JournalWidgetStoreV2.acceptBackground(isolated,pending)&&JournalWidgetStoreV2.snapshot(isolated,false,System.currentTimeMillis()).length()==0,
+                "old generation cannot regain disclosure");
+            Map<String,Object> revoked=envelope("Новая приватность",t+2,t+2,89);
+            JSONObject h=JournalWidgetStoreV2.object((String)revoked.get("home"));h.put("personalAllowed",false);revoked.put("home",h.toString());
+            must(JournalWidgetStoreV2.accept(isolated,revoked)&&accepted(isolated).contains("Новая приватность"),"new epoch is independent of old ordering");
+        }finally{
+            bridge.edit().clear().commit();store.edit().clear().commit();
+            if(android.os.Build.VERSION.SDK_INT>=24){
+                base.deleteSharedPreferences(prefix+JournalWidgetStoreV2.STORE);base.deleteSharedPreferences(prefix+"FlutterSharedPreferences");
+            }
+        }
+    }
+
+    static String run(Context context) throws Exception {
+        checked=0;transferOrdering(context);
         // The configuration editor must only create dates that the real Flutter
         // router accepts. Its chosen date is still useful if there is no cache.
         for(String exact:new String[]{"2020-01-01","2028-02-29","2100-01-01"}){
@@ -128,6 +227,6 @@ final class JournalWidgetTruthProbe {
             String done=JournalWidgetModelV2.build(root,new JSONObject(),"tasks",at(30),false).title;
             must(!empty.equals(done),"no tasks and all complete have distinct labels");
         } finally {TimeZone.setDefault(previous);}
-        return checked+" checks passed; 128 day masks, independent time oracle, dated changes, freshness, privacy-bound activity. No notifications posted.\n";
+        return checked+" checks passed; 128 day masks, independent time oracle, dated changes, freshness, privacy-bound activity and ordered persistent sync. No notifications posted.\n";
     }
 }

@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' show Timeline;
 import 'dart:io';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
@@ -31,6 +34,51 @@ Future<void> _schedule({bool ran = false}) async {
     existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     constraints: Constraints(networkType: NetworkType.connected),
   );
+}
+
+/// Background network work may have started before a foreground grade/task
+/// edit. Reload personal data and restore all committed schedule facts just
+/// before publishing; never re-publish that worker's original AppStore.
+/// The native ordering stamp precedes the final read, so an intervening
+/// foreground publication (even on a wall-clock rewind) cannot lose to it.
+Future<bool> publishLatestScheduleWidgets({
+  required SharedPreferences prefs,
+  required int epoch,
+  required String group,
+  required int generation,
+  required Future<bool> Function() stillCurrent,
+  Map<String, DayState> states = const {},
+}) async {
+  final publicationTickUs =
+      defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS
+      ? Timeline.now
+      : null;
+  await prefs.reload();
+  final latest = await AppStore.load(background: true);
+  final merged = ScheduleCheckCoordinator(latest, background: true);
+  try {
+    if (latest.recoveryRequired ||
+        !latest.widgetV2Ready ||
+        !latest.onboarded ||
+        !latest.hasGroup ||
+        latest.widgetEpoch != epoch ||
+        latest.settings.group != group ||
+        latest.watchGeneration != generation) {
+      return false;
+    }
+    await merged.restore();
+    if (!await stillCurrent() || !latest.currentWidgetEpoch) return false;
+    await WidgetSync.writeBackground(
+      latest,
+      states: states,
+      publicationTickUs: publicationTickUs,
+    );
+    return latest.currentWidgetEpoch;
+  } finally {
+    merged.dispose();
+    latest.dispose();
+  }
 }
 
 Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
@@ -83,28 +131,25 @@ Future<bool> _refreshWidget(Map<String, dynamic>? input) async {
                 compareScheduleSlots(old.slots, fresh.slots).isNotEmpty);
         status = widgetRefreshStatus(result, changed: differs);
         if (await currentProfile()) {
-          final latest = await AppStore.load(background: true);
-          final merged = ScheduleCheckCoordinator(latest, background: true);
-          try {
-            await merged.restore();
-            if (latest.settings.group == group && await currentProfile()) {
-              await WidgetSync.writeBackground(
-                latest,
-                states: {
-                  ymd(request.day): DayState(
-                    result.status,
-                    fromCache: result.fromCache,
-                    reason: result.reason,
-                    showNote: result.showNote,
-                    note: result.note == null ? null : "cached",
-                  ),
-                },
-              );
-            }
-          } finally {
-            merged.dispose();
-            latest.dispose();
-          }
+          final published = await publishLatestScheduleWidgets(
+            prefs: prefs,
+            epoch: epoch,
+            group: group,
+            generation: generation,
+            stillCurrent: currentProfile,
+            states: {
+              ymd(request.day): DayState(
+                result.status,
+                fromCache: result.fromCache,
+                reason: result.reason,
+                showNote: result.showNote,
+                note: result.note == null ? null : "cached",
+              ),
+            },
+          );
+          if (!published) status = 'error';
+        } else {
+          status = 'error';
         }
       }
     }
@@ -138,6 +183,7 @@ void scheduleDispatcher() {
     }
     final generation = store.watchGeneration;
     final group = store.settings.group;
+    final epoch = store.widgetEpoch;
     Future<bool> current() async {
       await prefs.reload();
       final latest = await AppStore.load(background: true);
@@ -172,7 +218,15 @@ void scheduleDispatcher() {
       // Фоновый isolate обновляет расписание без уведомлений и не
       // переписывает персональные таймеры из устаревшей копии AppStore.
       // Очередь напоминаний сверяется в главном isolate при возобновлении.
-      if (await current()) await WidgetSync.writeBackground(store);
+      if (await current()) {
+        await publishLatestScheduleWidgets(
+          prefs: prefs,
+          epoch: epoch,
+          group: group,
+          generation: generation,
+          stillCurrent: current,
+        );
+      }
       return true;
     } catch (_) {
       // Не создавать цепочку повторных сетевых попыток вне окна.

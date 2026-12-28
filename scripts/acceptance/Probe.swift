@@ -80,8 +80,14 @@ struct JournalProbeApp: App {
                     illustrations:c.options.illustration,rooms:c.options.rooms,times:c.options.showTimes,
                     statistics:c.options.bottomStats,hidePersonal:c.options.hidePersonal,
                     includePauses:c.options.countBreaks,showTomorrow:c.options.tomorrowAfter)
-                let safeOnly=(c.locked && c.family != "standby") || opt.hidePersonal
-                let entry=JournalWidgetEntry.projected(date:date,kind:board,options:opt,home:safeOnly ? nil:set.home,lock:set.lock,canRefresh:!safeOnly)
+                // The runtime provider may have a home projection for a
+                // systemSmall widget in multiple contexts. Test the actual
+                // display selection, not a harness that pre-redacts them all.
+                let safeOnly=JournalFamilies.accessory.contains(family) || opt.hidePersonal
+                let hasSnapshot=c.snapshotAvailable ?? true
+                let entry=JournalWidgetEntry.projected(date:date,kind:board,options:opt,
+                    home:(!safeOnly && hasSnapshot) ? set.home:nil,
+                    lock:hasSnapshot ? set.lock:nil,canRefresh:!safeOnly && hasSnapshot)
                 // Check *all* applicable proofs for this case; a copy mismatch
                 // must not prevent obtaining the actual PNG/placement ledger.
                 var errors=[String]()
@@ -91,7 +97,16 @@ struct JournalProbeApp: App {
                 if let cached=c.expectedCache,entry.card.eyebrow.hasSuffix(" · Из кэша") != cached {
                     errors.append("wrong production cache state "+c.id+": "+entry.card.eyebrow)
                 }
-                let shown=(c.locked || opt.hidePersonal) ? entry.safeCard:entry.card
+                let rendering:WidgetRenderingMode = c.mode=="vibrant" ? .vibrant : c.mode=="accented" ? .accented:.fullColor
+                let showsBackground=c.showsBackground ?? !c.locked
+                let face=JournalWidgetFace(entry:entry,family:family,mode:rendering,showsBackground:showsBackground)
+                let shown=face.card
+                if face.safe != (c.locked || opt.hidePersonal) {
+                    errors.append("incorrect native display projection "+c.id)
+                }
+                if !hasSnapshot && board != .actions && (shown.title != "Откройте Journal" || shown.hint != "Нужна первая синхронизация") {
+                    errors.append("first synchronization state did not render "+c.id)
+                }
                 var actualMeaning:[String:String]?=nil
                 do {actualMeaning=try meaningProof(c.expectedMeaning,card:shown,stats:entry.stats,id:c.id)}
                 catch {errors.append(String(describing:error))}
@@ -102,9 +117,8 @@ struct JournalProbeApp: App {
                 var inlineProof:NativeInlineProof?=nil
                 do {inlineProof=try inlineCopyProof(shown,board:board,family:c.family,id:c.id)}
                 catch {errors.append(String(describing:error))}
-                let rendering:WidgetRenderingMode = c.mode=="vibrant" ? .vibrant : c.mode=="accented" ? .accented:.fullColor
                 let scale:DynamicTypeSize=c.textScale=="maximum" ? .accessibility5:c.textScale=="large" ? .accessibility1:.large
-                let picture=JournalWidgetProbeView(entry:entry,family:family,mode:rendering,showsBackground:!c.locked)
+                let picture=JournalWidgetProbeView(entry:entry,family:family,mode:rendering,showsBackground:showsBackground)
                     .frame(width:CGFloat(c.width),height:CGFloat(c.height))
                     .environment(\.colorScheme,c.theme=="dark" ? .dark:.light)
                     .environment(\.dynamicTypeSize,scale)
@@ -301,7 +315,8 @@ private struct Suite:Decodable {
         // Optional additions keep existing fixtures and the Android contract unchanged.
         let expectedReading:String?, expectedCache:Bool?
         let expectedMeaning:[String:String]?, expectedDeviceDate:String?, requiresLayoutAudit:Bool?
-        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache,expectedMeaning,expectedDeviceDate,requiresLayoutAudit;case caseName="case"}
+        let showsBackground:Bool?, snapshotAvailable:Bool?
+        enum CodingKeys:String,CodingKey {case id,kind,family,theme,textScale,mode,minute,width,height,options,locked,expectedReading,expectedCache,expectedMeaning,expectedDeviceDate,requiresLayoutAudit,showsBackground,snapshotAvailable;case caseName="case"}
     }
     struct Options:Decodable {let color:String;let illustration,rooms,showTimes,bottomStats,hidePersonal,countBreaks,tomorrowAfter:Bool}
 }

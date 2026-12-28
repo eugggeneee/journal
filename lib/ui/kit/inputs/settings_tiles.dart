@@ -122,6 +122,7 @@ class BadgeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => JournalRow(
     leading: SettingsBadge(icon: icon, tone: tone, plain: plain),
+    alignMultiline: true,
     title: title,
     titleBadge: titleBadge,
     subtitle: subtitle,

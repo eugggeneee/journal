@@ -83,11 +83,25 @@ struct JournalWidgetFace: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var accessible:Bool { type.isAccessibilitySize }
     private var accessory:Bool { JournalFamilies.accessory.contains(family) }
-    private var safe:Bool { accessory || !showsBackground || entry.options.hidePersonal }
-    private var card:JournalCardModel { safe ? entry.safeCard:entry.card }
-    private var mono:Bool { mode != .fullColor || entry.options.color == .clear || entry.options.color == .tinted }
+    // WidgetKit removes the app background for the tinted/clear Home Screen
+    // as well as for StandBy and CarPlay. Background visibility alone is not
+    // an authorization signal. Apple's rendering contexts are accented Home,
+    // vibrant Lock/StandBy and fullColor without a background for CarPlay.
+    // Unknown modes and ambiguous full-color backgroundless contexts fail closed.
+    // The projected home card itself was already limited by device permissions.
+    var safe:Bool {
+        if accessory || entry.options.hidePersonal { return true }
+        if mode == .accented { return false }
+        return mode != .fullColor || !showsBackground
+    }
+    var card:JournalCardModel { safe ? entry.safeCard:entry.card }
+    private var mono:Bool {
+        accessory || !showsBackground || mode != .fullColor || entry.options.color == .clear || entry.options.color == .tinted
+    }
     private var ink:Color { mono ? .primary : inkColor(entry.options.color.rgb.1) }
-    private var paper:Color { mono ? (mode == .fullColor ? Color(uiColor:.systemBackground):.black) : inkColor(entry.options.color.rgb.0) }
+    // Inverse paper is ONLY valid in actual full-color content. WidgetKit can
+    // map both opaque foreground groups to the same white in iOS clear/tinted.
+    private var paper:Color { inkColor(entry.options.color.rgb.0) }
     private var window:Bool { family == .systemSmall || family == .systemMedium }
     private var compact:Bool { family == .systemSmall }
     private var activeRow:Int? {
@@ -104,10 +118,20 @@ struct JournalWidgetFace: View {
     // original label unmodified. Responsive line count scales with family.
     private func badge(_ size:CGFloat) -> some View {
         ZStack {
-            JournalRosette().fill(ink).widgetAccentable()
-            if let b=card.badge { Text(b).font(journalFont(size*0.49,.caption,.bold)).monospacedDigit() }
-            else { Image(systemName:entry.kind.symbol).font(.system(size:size*0.44,weight:.bold)) }
-        }.foregroundStyle(paper).frame(width:size,height:size).accessibilityHidden(true)
+            if mono {
+                // The system recolors opaque accent AND default pixels. A
+                // filled rosette with inverse glyph becomes one solid blob.
+                // Keep the printable symbol/number on transparent space with
+                // a separated, softly outlined badge; no inverse ink needed.
+                JournalRosette().stroke(ink.opacity(0.58),style:StrokeStyle(lineWidth:1.15,lineJoin:.round)).padding(1)
+            } else {
+                JournalRosette().fill(ink)
+            }
+            Group {
+                if let b=card.badge { Text(b).font(journalFont(size*0.49,.caption,.bold)).monospacedDigit() }
+                else { Image(systemName:entry.kind.symbol).font(.system(size:size*0.44,weight:.bold)) }
+            }.foregroundStyle(mono ? ink:paper).widgetAccentable(mono)
+        }.frame(width:size,height:size).accessibilityHidden(true)
     }
     @ViewBuilder private func reading(_ size:CGFloat) -> some View {
         if !card.reading.isEmpty {
@@ -148,7 +172,7 @@ struct JournalWidgetFace: View {
                     VStack(alignment:.leading,spacing:2) {
                         Text(r.label).font(journalFont(9,.caption2,.medium));Text(r.detail).font(journalFont(14,.footnote,.bold)).monospacedDigit()
                     }.padding(7).frame(maxWidth:.infinity,alignment:.leading)
-                     .background(ink.opacity(0.11),in:RoundedRectangle(cornerRadius:10))
+                     .background(ink.opacity(mono ? 0.07:0.11),in:RoundedRectangle(cornerRadius:10))
                 }
             }.privacySensitive()
         }
@@ -176,7 +200,11 @@ struct JournalWidgetFace: View {
                     .font(.system(size:16,weight:.semibold))
                     .foregroundStyle(ink)
                     .frame(width:32,height:32)
-                    .background(ink.opacity(mono ? 0.16:0.11),in:RoundedRectangle(cornerRadius:11,style:.continuous))
+                    .background(ink.opacity(mono ? 0.08:0.11),in:RoundedRectangle(cornerRadius:11,style:.continuous))
+                    .overlay {
+                        if mono { RoundedRectangle(cornerRadius:11,style:.continuous).strokeBorder(ink.opacity(0.36),lineWidth:1)
+                            .allowsHitTesting(false).accessibilityHidden(true) }
+                    }
                     .frame(width:44,height:44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Обновить расписание")
         }
@@ -343,7 +371,12 @@ struct JournalWidgetFace: View {
     private func fittedHint(_ value:String,alternative:String)->some View {
         fittedText(value,alternative:alternative,size:window ? 11:12,style:.caption,weight:.bold)
             .foregroundStyle(mono ? ink:paper).padding(.horizontal,8).padding(.vertical,4)
-            .background((mono ? ink.opacity(0.23):ink),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+            .background((mono ? ink.opacity(0.08):ink),in:RoundedRectangle(cornerRadius:10,style:.continuous))
+            // A quiet contour survives tinting without a competing bright slab.
+            .overlay {
+                if mono { RoundedRectangle(cornerRadius:10,style:.continuous).strokeBorder(ink.opacity(0.32),lineWidth:1)
+                    .allowsHitTesting(false).accessibilityHidden(true) }
+            }
     }
     private var shortHint:String {
         if entry.kind == .now,!card.reading.isEmpty,!isTomorrow {
@@ -429,7 +462,11 @@ struct JournalWidgetFace: View {
                         region("action-\(i)",cellW,height){
                             fittedText(r.label,alternative:r.label,size:14,style:.headline,weight:.semibold,wrap:false)
                                 .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.center)
-                        }.background(ink.opacity(0.13),in:RoundedRectangle(cornerRadius:12,style:.continuous))
+                        }.background(ink.opacity(mono ? 0.08:0.13),in:RoundedRectangle(cornerRadius:12,style:.continuous))
+                         .overlay {
+                             if mono { RoundedRectangle(cornerRadius:12,style:.continuous).strokeBorder(ink.opacity(0.32),lineWidth:1)
+                                 .allowsHitTesting(false).accessibilityHidden(true) }
+                         }
                     }.accessibilityLabel(r.label)
                 }
             }
@@ -477,7 +514,7 @@ struct JournalWidgetFace: View {
         let tileH=max(0,(height-4*CGFloat(max(0,indices.count-1)))/CGFloat(max(1,indices.count)))
         return VStack(spacing:4) {
             ForEach(indices,id:\.self) { i in
-                let row=card.rows[i],on=(i==activeRow),fill=on ? (mono ? ink.opacity(0.23):ink):ink.opacity(0.11)
+                let row=card.rows[i],on=(i==activeRow),fill=on ? (mono ? ink.opacity(0.09):ink):ink.opacity(mono ? 0.06:0.11)
                 let fg=on && !mono ? paper:ink
                 region("row-\(i)",width,tileH) {
                     Group {
@@ -486,6 +523,12 @@ struct JournalWidgetFace: View {
                         } else {finiteRow(row,fg:fg,width:width,height:tileH)}
                     }.foregroundStyle(fg).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
                         .background(fill,in:RoundedRectangle(cornerRadius:window ? 14:11,style:.continuous))
+                        .overlay {
+                            // Current/primary rows are recognizable by shape,
+                            // not a pair of white-tinted opaque colors.
+                            if mono && on { RoundedRectangle(cornerRadius:window ? 14:11,style:.continuous)
+                                .strokeBorder(ink.opacity(0.58),lineWidth:1.25).allowsHitTesting(false).accessibilityHidden(true) }
+                        }
                         .accessibilityElement(children:.combine).accessibilityLabel([row.speech ?? row.label,row.detail,row.auxiliary.map{"аудитория "+$0} ?? "",row.active ? "Сейчас":""].filter{!$0.isEmpty}.joined(separator:", "))
                 }
             }
@@ -591,7 +634,7 @@ struct JournalWidgetFace: View {
                     region("metricValue",valueW,height,bottom:true){fittedDigits(nominal)}
                     VStack(alignment:.leading,spacing:between) {
                         if unitH>0 {region("unit",sideW,unitH){fittedText(card.unit,alternative:card.unit,size:11,style:.caption,weight:.bold,wrap:false)
-                            .padding(.horizontal,8).padding(.vertical,4).background(ink.opacity(0.13),in:RoundedRectangle(cornerRadius:10))}}
+                            .padding(.horizontal,8).padding(.vertical,4).background(ink.opacity(mono ? 0.07:0.13),in:RoundedRectangle(cornerRadius:10))}}
                         if hintH>0 {region("hint",sideW,hintH,bottom:true){fittedHint(card.hint,alternative:shortHint)}}
                     }
                 }

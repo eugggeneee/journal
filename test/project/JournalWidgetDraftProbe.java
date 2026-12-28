@@ -40,6 +40,21 @@ final class JournalWidgetDraftProbe {
     }
     static String run(Context c,int instance,long time)throws Exception {
         saveSurface(c);
+        android.content.res.Configuration light=new android.content.res.Configuration(c.getResources().getConfiguration());
+        light.uiMode=(light.uiMode&~android.content.res.Configuration.UI_MODE_NIGHT_MASK)|android.content.res.Configuration.UI_MODE_NIGHT_NO;
+        android.content.res.Configuration dark=new android.content.res.Configuration(light);
+        dark.uiMode=(dark.uiMode&~android.content.res.Configuration.UI_MODE_NIGHT_MASK)|android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        Context day=c.createConfigurationContext(light),night=c.createConfigurationContext(dark);
+        int[] dayColor=JournalWidgetRenderV2.palette(day,"materialYou"),nightColor=JournalWidgetRenderV2.palette(night,"materialYou");
+        if(android.os.Build.VERSION.SDK_INT>=31){
+            must(dayColor[0]!=nightColor[0]&&JournalDayRailV2.luminance(dayColor[0])>JournalDayRailV2.luminance(dayColor[1])
+                &&JournalDayRailV2.luminance(nightColor[0])<JournalDayRailV2.luminance(nightColor[1]),"system Material You must follow day/night");
+        }
+        for(int i=0;i<JournalWidgetStoreV2.COLORS.length;i++){
+            int pastel=JournalWidgetConfigureV2.swatchFill(day,i);
+            must(pastel==JournalWidgetConfigureV2.swatchFill(night,i)&&JournalDayRailV2.luminance(pastel)>=.45,
+                "theme swatch remains pale, independent of editor mode: "+i);
+        }
         ArrayList<SizeF> canon=new ArrayList<>();for(int[] family:JournalWidgetConfigureV2.SIZES)canon.add(new SizeF(family[0],family[1]));
         ArrayList<SizeF> crowded=new ArrayList<>(canon);for(int i=1;i<=38;i++)crowded.add(new SizeF(100+i*9,85+i*3));
         crowded.add(null);crowded.add(new SizeF(0,0));crowded.add(canon.get(0));

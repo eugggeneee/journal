@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/dates.dart';
 import 'package:journal/data/models.dart';
@@ -54,7 +55,8 @@ void main() {
       await t.pump();
       expect(WidgetSync.available.value, true);
       final payload = calls.last;
-      expect(payload.keys.toSet(), {'home', 'lock', 'config'});
+      expect(payload.keys.toSet(), {'home', 'lock', 'config', 'forceReload'});
+      expect(payload['forceReload'], 'true');
       expect(payload['home'], contains('PRIVATE-ONE'));
       expect(payload['lock'], isNot(contains('PRIVATE-ONE')));
       expect(jsonDecode(payload['home'])['schema'], 2);
@@ -75,18 +77,86 @@ void main() {
     },
   );
   testWidgets(
+    'resume rechecks unchanged native storage and explicit retry forces a reload',
+    (t) async {
+      final sync = WidgetSync();
+      addTearDown(sync.dispose);
+      final calls = <Map>[];
+      bool nativeAvailable = true;
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+        expect(call.method, 'sync');
+        calls.add(call.arguments as Map);
+        return nativeAvailable;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+      );
+      sync.schedule(s, immediate: true);
+      await t.pump();
+      expect(WidgetSync.available.value, true);
+      sync.schedule(s, immediate: true);
+      await t.pump();
+      expect(calls, hasLength(1));
+      nativeAvailable = false;
+      sync.schedule(s, revalidate: true);
+      await t.pump();
+      expect(calls, hasLength(2));
+      expect(calls.last.containsKey('forceReload'), false);
+      expect(WidgetSync.available.value, false);
+      nativeAvailable = true;
+      sync.retry(s);
+      await t.pump();
+      expect(WidgetSync.available.value, true);
+      expect(calls, hasLength(3));
+      expect(calls.last['forceReload'], 'true');
+      sync.schedule(s, immediate: true);
+      await t.pump();
+      expect(calls, hasLength(3));
+    },
+  );
+  testWidgets('a changed native failure refreshes the visible diagnosis', (
+    t,
+  ) async {
+    final sync = WidgetSync();
+    addTearDown(sync.dispose);
+    var failure = 'group';
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+      throw PlatformException(code: failure);
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+    );
+    final reasons = <String?>[];
+    void listener() => reasons.add(WidgetSync.failure);
+    WidgetSync.available.addListener(listener);
+    addTearDown(() => WidgetSync.available.removeListener(listener));
+    sync.schedule(s, immediate: true);
+    await t.pump();
+    expect(WidgetSync.available.value, false);
+    failure = 'extension';
+    sync.schedule(s, revalidate: true);
+    await t.pump();
+    expect(WidgetSync.available.value, false);
+    expect(reasons.last, 'extension');
+  });
+
+  testWidgets(
     'background result cannot resurrect records after a privacy or group change',
     (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       try {
         final old = await AppStore.load();
         addTearDown(old.dispose);
-        await WidgetSync.writeBackground(old);
+        await WidgetSync.writeBackground(old, publicationTickUs: 12345);
         final prefs = await SharedPreferences.getInstance();
         final envelope = jsonDecode(prefs.getString('widgetV2Background')!);
         expect(envelope['home'], contains('PRIVATE-ONE'));
         expect(envelope['lock'], isNot(contains('PRIVATE-ONE')));
         expect(envelope['config'], '{}');
+        expect(jsonDecode(envelope['home'])['publicationTickUs'], 12345);
+        expect(jsonDecode(envelope['lock'])['publicationTickUs'], 12345);
         final key = ymd(studyDay());
         await WidgetSync.writeBackground(
           old,
@@ -167,6 +237,7 @@ void main() {
             expect(c.method, 'sync');
             final p = c.arguments as Map;
             expect(jsonDecode(p['config'])['group'], '6312');
+            expect(p['publicationTickUs'], '12345');
             expect(jsonDecode(p['lock'])['scope'], 'lock');
             expect(p['lock'], isNot(contains('6312')));
             count++;
@@ -179,7 +250,7 @@ void main() {
             null,
           ),
         );
-        await WidgetSync.writeBackground(s);
+        await WidgetSync.writeBackground(s, publicationTickUs: 12345);
         expect(count, 1);
       } finally {
         debugDefaultTargetPlatformOverride = null;

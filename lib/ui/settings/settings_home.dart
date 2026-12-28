@@ -131,42 +131,44 @@ class SettingsHomePage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: cs.surface,
-      body: ContentFrame(
-        child: CustomScrollView(
-          slivers: [
-            SubHeader('Настройки', subtitle: 'Группа ${s.group} · МГТЭК'),
-            Inset(
-              children: [
-                Appear(
-                  child: ContactSurface(
-                    color: cs.primaryContainer,
-                    radius: SettingsHeroArtwork.radius,
-                    child: SettingsHeroArtwork(
-                      color: cs.primary,
-                      child: InkWell(
-                        onTap: () {
-                          Haptics.selection();
-                          openGroupPicker(context);
-                        },
-                        child: Padding(
-                          padding: const JournalInsets.all(20),
-                          child: _ProfileHeading(group: s.group),
-                        ),
+      body: SubPageScroll(
+        title: 'Настройки',
+        subtitle: 'Группа ${s.group} · МГТЭК',
+        slivers: [
+          Inset(
+            top: JournalLayout.space2,
+            children: [
+              Appear(
+                child: ContactSurface(
+                  color: cs.primaryContainer,
+                  radius: SettingsHeroArtwork.radius,
+                  child: SettingsHeroArtwork(
+                    color: cs.primary,
+                    child: InkWell(
+                      onTap: () {
+                        Haptics.selection();
+                        openGroupPicker(context);
+                      },
+                      child: Padding(
+                        padding: const JournalInsets.all(20),
+                        child: _ProfileHeading(group: s.group),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                SettingsGroup(
-                  'Внешний вид',
-                  children: _group(context, appearance),
-                ),
-                SettingsGroup('Учёба', children: _group(context, study)),
-                SettingsGroup(
-                  'Приложение',
-                  children: [
-                    ..._group(context, app, extra: 1),
-                    ListenableBuilder(
+              ),
+              const SizedBox(height: 16),
+              SettingsGroup(
+                'Внешний вид',
+                children: _group(context, appearance),
+              ),
+              SettingsGroup('Учёба', children: _group(context, study)),
+              SettingsGroup(
+                'Приложение',
+                children: [
+                  ..._group(context, app, extra: 1),
+                  JournalGroupSurface(
+                    child: ListenableBuilder(
                       listenable: store.releases,
                       builder: (context, _) {
                         final releases = store.releases;
@@ -202,17 +204,18 @@ class SettingsHomePage extends StatelessWidget {
                         );
                       },
                     ),
-                  ],
-                ),
-              ],
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 24 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                ],
               ),
+            ],
+          ),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height:
+                  JournalLayout.space3 + MediaQuery.paddingOf(context).bottom,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

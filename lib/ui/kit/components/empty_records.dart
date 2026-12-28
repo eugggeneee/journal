@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../animation/scene.dart';
 import '../foundation/journal_theme.dart';
 import '../foundation/window_layout.dart';
+import '../sheets/scroll_edges.dart';
 import 'widgets.dart';
 import 'overview.dart';
+import 'matte_chrome.dart';
 
 enum EmptyRecordsKind { grades, absences }
 
-/// У пустого экрана нет прокрутки: действия и настройки всегда на странице.
+/// Пустой экран без прокрутки, кроме тесного окна с увеличенным шрифтом.
 class EmptyRecordsPage extends StatelessWidget {
   const EmptyRecordsPage({
     super.key,
@@ -31,39 +33,47 @@ class EmptyRecordsPage extends StatelessWidget {
         bottom: usesLandscapeLayout(context),
         left: false,
         right: false,
-        child: LayoutBuilder(
-          builder: (context, box) => Column(
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: box.maxHeight < 320
-                      ? kCompactHeaderHeight
-                      : pageToolbarHeight(context),
-                ),
-                child: Padding(
-                  padding: const JournalInsets.fromLTRB(16, 0, 4, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: PageTitle(
-                          grades ? 'Отметки' : 'Пропуски',
-                          subtitle: grades ? null : 'Посещаемость',
+        // У неподвижного пустого экрана нет последнего sliver, как у
+        // LargePage. Зарезервируем высоту навигации и системной зоны,
+        // которую уже вычислила оболочка.
+        child: Padding(
+          padding: JournalInsets.only(
+            bottom: CoreChromeScope.bottomInsetOf(context),
+          ),
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: box.maxHeight < 320
+                        ? kCompactHeaderHeight
+                        : pageToolbarHeight(context),
+                  ),
+                  child: Padding(
+                    padding: const JournalInsets.fromLTRB(16, 0, 4, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: PageTitle(
+                            grades ? 'Отметки' : 'Пропуски',
+                            subtitle: grades ? null : 'Посещаемость',
+                          ),
                         ),
-                      ),
-                      settingsAction,
-                      const SizedBox(width: 4),
-                    ],
+                        settingsAction,
+                        const SizedBox(width: 4),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: EmptyRecords(
-                  kind: kind,
-                  onAdd: onAdd,
-                  onDetails: onDetails,
+                Expanded(
+                  child: EmptyRecords(
+                    kind: kind,
+                    onAdd: onAdd,
+                    onDetails: onDetails,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -107,7 +117,7 @@ class EmptyRecords extends StatelessWidget {
               );
             }
             final compact = box.maxHeight < 450 || box.maxWidth / scale < 235;
-            final hasArt = box.maxHeight >= (compact ? 420 : 450);
+            var hasArt = box.maxHeight >= (compact ? 420 : 450);
             final inset = box.maxWidth < 300 ? 16.0 : 24.0;
             final action = grades ? 'Добавить отметку' : 'Пропуск';
             Widget compactLabel(String text) =>
@@ -132,115 +142,172 @@ class EmptyRecords extends StatelessWidget {
                   );
             final details = onDetails;
             const detailsLabel = 'Подробнее о семестре';
+            final heading = grades ? 'Пока нет отметок' : 'Пропусков нет';
+            final message = compact
+                ? (grades
+                      ? 'Запишите первую отметку.'
+                      : 'Здесь появятся пропуски и остаток часов.')
+                : (grades
+                      ? 'Запишите первую отметку. Здесь появятся средний балл и динамика по предметам.'
+                      : 'Если пропустите занятие, запишите его здесь. Journal посчитает часы и остаток за семестр.');
+            final headingStyle =
+                (compact ? context.tt.headlineSmall : context.tt.displaySmall)
+                    ?.copyWith(color: cs.onSurface, height: 1.08);
+            final messageStyle =
+                (compact ? context.tt.bodyMedium : context.tt.bodyLarge)
+                    ?.copyWith(color: cs.onSurfaceVariant);
+            final contentWidth = box.maxWidth - inset * 2;
+            final outerPadding = JournalInsets.fromLTRB(
+              inset,
+              compact ? 12 : 28,
+              inset,
+              compact ? 8 : 24,
+            );
+            Widget editorial({required bool art}) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (art) ...[
+                  Align(
+                    child: SizedBox(
+                      height: compact
+                          ? 74
+                          : (box.maxHeight * .31)
+                                .clamp(138.0, 218.0)
+                                .toDouble(),
+                      child: FittedBox(
+                        fit: BoxFit.contain,
+                        child: _RecordIllustration(kind: kind),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: compact ? 10 : 22),
+                ],
+                if (!compact) ...[
+                  Text(
+                    grades ? 'Шкала от 1 до 10' : 'Запас часов не тронут',
+                    style: context.tt.labelLarge?.copyWith(color: cs.primary),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Semantics(
+                  header: true,
+                  child: Text(heading, style: headingStyle),
+                ),
+                SizedBox(height: compact ? 6 : 10),
+                Text(message, style: messageStyle),
+              ],
+            );
+            final actions = Wrap(
+              spacing: 12,
+              runSpacing: compact ? 4 : 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                add,
+                if (details != null)
+                  if (compact)
+                    TextButton(
+                      onPressed: details,
+                      style: TextButton.styleFrom(
+                        textStyle: context.tt.labelLarge,
+                        padding: buttonPadding,
+                      ),
+                      child: compactLabel(detailsLabel),
+                    )
+                  else
+                    TextButton.icon(
+                      icon: const Icon(Icons.school_outlined),
+                      label: const Text(detailsLabel),
+                      onPressed: details,
+                    ),
+              ],
+            );
+            // В тесном окне с увеличенным шрифтом нельзя уменьшать текст
+            // до нечитаемого размера ради закреплённых кнопок. Измеряем
+            // реальные строки; если даже без иллюстрации места недостаточно,
+            // оставляем полноразмерный текст и прокручиваем страницу.
+            if (compact && scale >= 1.6) {
+              Size measure(String text, TextStyle? style, double width) {
+                final painter = TextPainter(
+                  text: TextSpan(text: text, style: style),
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                )..layout(maxWidth: width);
+                final result = painter.size;
+                painter.dispose();
+                return result;
+              }
+
+              final labelWidth = (contentWidth - 20).clamp(
+                1.0,
+                double.infinity,
+              );
+              final addLabel = measure(
+                action,
+                context.tt.labelLarge,
+                labelWidth,
+              );
+              final detailsText = measure(
+                detailsLabel,
+                context.tt.labelLarge,
+                labelWidth,
+              );
+              final addHeight = (addLabel.height + 12).clamp(
+                56.0,
+                double.infinity,
+              );
+              final detailsHeight = (detailsText.height + 12).clamp(
+                48.0,
+                double.infinity,
+              );
+              final footerHeight = details == null
+                  ? addHeight
+                  : addLabel.width + detailsText.width + 52 <= contentWidth
+                  ? (addHeight > detailsHeight ? addHeight : detailsHeight)
+                  : addHeight + 4 + detailsHeight;
+              final needed =
+                  measure(heading, headingStyle, contentWidth).height +
+                  6 +
+                  measure(message, messageStyle, contentWidth).height +
+                  footerHeight +
+                  28;
+              if (needed > box.maxHeight) {
+                return EdgeFade(
+                  extent: JournalLayout.space3,
+                  child: SingleChildScrollView(
+                    padding: outerPadding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        editorial(art: false),
+                        const SizedBox(height: 8),
+                        actions,
+                      ],
+                    ),
+                  ),
+                );
+              }
+              // Если полноразмерный текст помещается без иллюстрации,
+              // именно иллюстрация освобождает место для него.
+              if (needed + 84 > box.maxHeight) hasArt = false;
+            }
             return Padding(
-              padding: JournalInsets.fromLTRB(
-                inset,
-                compact ? 12 : 28,
-                inset,
-                compact ? 8 : 24,
-              ),
+              padding: outerPadding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Иллюстрация и подпись первыми уступают место тексту.
-                  // Только в очень коротком окне FittedBox уменьшает сам
-                  // редакционный блок; кнопки остаются при полном масштабе.
                   Flexible(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.topStart,
                       child: SizedBox(
-                        width: box.maxWidth - inset * 2,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (hasArt) ...[
-                              Align(
-                                child: SizedBox(
-                                  height: compact
-                                      ? 74
-                                      : (box.maxHeight * .31)
-                                            .clamp(138.0, 218.0)
-                                            .toDouble(),
-                                  child: FittedBox(
-                                    fit: BoxFit.contain,
-                                    child: _RecordIllustration(kind: kind),
-                                  ),
-                                ),
-                              ),
-                              SizedBox(height: compact ? 10 : 22),
-                            ],
-                            if (!compact) ...[
-                              Text(
-                                grades
-                                    ? 'Шкала от 1 до 10'
-                                    : 'Запас часов не тронут',
-                                style: context.tt.labelLarge?.copyWith(
-                                  color: cs.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                grades ? 'Пока нет отметок' : 'Пропусков нет',
-                                style:
-                                    (compact
-                                            ? context.tt.headlineSmall
-                                            : context.tt.displaySmall)
-                                        ?.copyWith(
-                                          color: cs.onSurface,
-                                          height: 1.08,
-                                        ),
-                              ),
-                            ),
-                            SizedBox(height: compact ? 6 : 10),
-                            Text(
-                              compact
-                                  ? (grades
-                                        ? 'Запишите первую отметку.'
-                                        : 'Здесь появятся пропуски и остаток часов.')
-                                  : (grades
-                                        ? 'Запишите первую отметку. Здесь появятся средний балл и динамика по предметам.'
-                                        : 'Если пропустите занятие, запишите его здесь. Journal посчитает часы и остаток за семестр.'),
-                              style:
-                                  (compact
-                                          ? context.tt.bodyMedium
-                                          : context.tt.bodyLarge)
-                                      ?.copyWith(color: cs.onSurfaceVariant),
-                            ),
-                          ],
-                        ),
+                        width: contentWidth,
+                        child: editorial(art: hasArt),
                       ),
                     ),
                   ),
                   SizedBox(height: compact ? 8 : 22),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: compact ? 4 : 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      add,
-                      if (details != null)
-                        if (compact)
-                          TextButton(
-                            onPressed: details,
-                            style: TextButton.styleFrom(
-                              textStyle: context.tt.labelLarge,
-                              padding: buttonPadding,
-                            ),
-                            child: compactLabel(detailsLabel),
-                          )
-                        else
-                          TextButton.icon(
-                            icon: const Icon(Icons.school_outlined),
-                            label: const Text(detailsLabel),
-                            onPressed: details,
-                          ),
-                    ],
-                  ),
+                  actions,
                 ],
               ),
             );

@@ -262,54 +262,54 @@ class _BellsPageState extends State<BellsPage> {
               ),
             )
           : null,
-      body: ContentFrame(
-        child: CustomScrollView(
-          slivers: [
-            const SubHeader('Звонки', subtitle: 'Время пар и перерывы'),
-            Inset(
-              children: [
-                SettingsGroup.controls(
-                  'Профиль звонков',
-                  children: [
-                    ExpressiveSwitch<String>(
-                      segments: [
-                        for (final key in kBellKeys)
-                          ButtonSegment(
-                            value: key,
-                            label: Text(
-                              key == kBellShort
-                                  ? 'Сокращённый'
-                                  : bellTitle(key),
-                            ),
-                            icon:
-                                widget.setup &&
-                                    store.settings.confirmedBells.contains(key)
-                                ? const Icon(Icons.check_rounded, size: 16)
-                                : null,
-                            tooltip: bellTitle(key),
+      body: SubPageScroll(
+        title: 'Звонки',
+        subtitle: 'Время пар и перерывы',
+        slivers: [
+          Inset(
+            top: JournalLayout.space2,
+            children: [
+              SettingsGroup.controls(
+                'Профиль звонков',
+                children: [
+                  ExpressiveSwitch<String>(
+                    segments: [
+                      for (final key in kBellKeys)
+                        ButtonSegment(
+                          value: key,
+                          label: Text(
+                            key == kBellShort ? 'Сокращённый' : bellTitle(key),
                           ),
-                      ],
-                      value: _key,
-                      onChanged: (key) => setState(() => _key = key),
-                    ),
-                    Padding(
-                      padding: const JournalInsets.fromLTRB(8, 12, 8, 0),
-                      child: Text(
-                        hint,
-                        style: tt.bodyMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          height: 1.35,
+                          icon:
+                              widget.setup &&
+                                  store.settings.confirmedBells.contains(key)
+                              ? const Icon(Icons.check_rounded, size: 16)
+                              : null,
+                          tooltip: bellTitle(key),
                         ),
+                    ],
+                    value: _key,
+                    onChanged: (key) => setState(() => _key = key),
+                  ),
+                  Padding(
+                    padding: const JournalInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      hint,
+                      style: tt.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        height: 1.35,
                       ),
                     ),
-                  ],
-                ),
-                if (presets.isNotEmpty)
-                  SettingsGroup(
-                    'Готовые расписания',
-                    children: [
-                      for (var i = 0; i < presets.length; i++)
-                        Builder(
+                  ),
+                ],
+              ),
+              if (presets.isNotEmpty)
+                SettingsGroup(
+                  'Готовые расписания',
+                  children: [
+                    for (var i = 0; i < presets.length; i++)
+                      JournalGroupSurface(
+                        child: Builder(
                           builder: (context) {
                             final preset = presets[i];
                             final selected = p.sameAs(preset.profile);
@@ -342,101 +342,103 @@ class _BellsPageState extends State<BellsPage> {
                             );
                           },
                         ),
-                    ],
-                  ),
-                Smooth(
-                  child: problem == null
-                      ? const SizedBox(
-                          key: ValueKey('problem-none'),
-                          width: double.infinity,
-                        )
-                      : Padding(
-                          key: ValueKey(problem),
-                          padding: const JournalInsets.only(top: 12),
-                          child: Container(
-                            padding: const JournalInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: cs.errorContainer,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              children: [
-                                const IconBox(
-                                  icon: Icons.error_outline_rounded,
-                                  size: 32,
-                                  glyphSize: 20,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    problem,
-                                    style: tt.bodyMedium?.copyWith(
-                                      color: cs.onErrorContainer,
-                                    ),
+                      ),
+                  ],
+                ),
+              Smooth(
+                child: problem == null
+                    ? const SizedBox(
+                        key: ValueKey('problem-none'),
+                        width: double.infinity,
+                      )
+                    : Padding(
+                        key: ValueKey(problem),
+                        padding: const JournalInsets.only(top: 12),
+                        child: Container(
+                          padding: const JournalInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: cs.errorContainer,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            children: [
+                              const IconBox(
+                                icon: Icons.error_outline_rounded,
+                                size: 32,
+                                glyphSize: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  problem,
+                                  style: tt.bodyMedium?.copyWith(
+                                    color: cs.onErrorContainer,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                ),
-                SettingsGroup.controls(
-                  'Пары',
-                  trailing: nums.isEmpty ? null : pairsText(nums.length),
-                  children: [
-                    if (nums.isEmpty)
-                      Padding(
-                        padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
-                        child: Text(
-                          'Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.',
-                          style: tt.bodyMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
-                            height: 1.35,
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ...rows,
-                    if (nums.length < kMaxPairs)
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.tonalIcon(
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('Добавить пару'),
-                          onPressed: () => _addPair(store),
+              ),
+              SettingsGroup.controls(
+                'Пары',
+                // Время перерыва уже задаёт зазор между карточками.
+                controlGap: 0,
+                trailing: nums.isEmpty ? null : pairsText(nums.length),
+                children: [
+                  if (nums.isEmpty)
+                    Padding(
+                      padding: const JournalInsets.fromLTRB(8, 0, 8, 12),
+                      child: Text(
+                        'Время пар не задано. Выберите готовое расписание выше или добавьте пары вручную.',
+                        style: tt.bodyMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
                         ),
                       ),
-                  ],
-                ),
-                SettingsGroup(
-                  'Дополнительно',
-                  children: [
-                    for (var i = 0; i < extra.length; i++)
-                      SegmentCard(
-                        index: i,
-                        count: extra.length,
-                        onTap: extraActions[i],
-                        child: extra[i],
+                    ),
+                  ...rows,
+                  if (nums.length < kMaxPairs)
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('Добавить пару'),
+                        onPressed: () => _addPair(store),
                       ),
-                  ],
-                ),
-              ],
-            ),
-            SliverToBoxAdapter(
-              child: ValueListenableBuilder<double>(
-                valueListenable: feedbackHeight(context),
-                builder: (context, occupied, _) => SizedBox(
-                  height:
-                      32 +
-                      MediaQuery.paddingOf(context).bottom +
-                      occupied.clamp(
-                        0.0,
-                        MediaQuery.sizeOf(context).height * .35,
-                      ),
-                ),
+                    ),
+                ],
+              ),
+              SettingsGroup(
+                'Дополнительно',
+                children: [
+                  for (var i = 0; i < extra.length; i++)
+                    SegmentCard(
+                      index: i,
+                      count: extra.length,
+                      onTap: extraActions[i],
+                      child: extra[i],
+                    ),
+                ],
+              ),
+            ],
+          ),
+          SliverToBoxAdapter(
+            child: ValueListenableBuilder<double>(
+              valueListenable: feedbackHeight(context),
+              builder: (context, occupied, _) => SizedBox(
+                height:
+                    32 +
+                    MediaQuery.paddingOf(context).bottom +
+                    occupied.clamp(
+                      0.0,
+                      MediaQuery.sizeOf(context).height * .35,
+                    ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

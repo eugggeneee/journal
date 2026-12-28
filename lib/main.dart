@@ -153,7 +153,7 @@ class _JournalAppState extends State<JournalApp> with WidgetsBindingObserver {
       onInactive: () => _widgets.schedule(store, immediate: true),
       onResume: () {
         _alerts.refresh();
-        _widgets.schedule(store);
+        _widgets.schedule(store, revalidate: true);
       },
       onStateChange: (state) {
         if (state == AppLifecycleState.hidden ||

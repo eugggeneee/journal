@@ -29,7 +29,12 @@ public final class JournalWidgetRenderV2 {
     static String theme(JSONObject o){String n=o.optString("color","dark");return Arrays.asList(COLORS).contains(n)?n:"dark";}
     static int[] palette(Context c,String name){
         int i=Arrays.asList(COLORS).indexOf(name);if(i<0)i=0;
-        if(i==7&&Build.VERSION.SDK_INT>=31)return new int[]{c.getColor(android.R.color.system_accent1_800),c.getColor(android.R.color.system_accent1_100),c.getColor(android.R.color.system_accent3_700),c.getColor(android.R.color.system_accent3_200)};
+        if(i==7&&Build.VERSION.SDK_INT>=31){
+            boolean night=(c.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            return night
+                ?new int[]{c.getColor(android.R.color.system_accent1_800),c.getColor(android.R.color.system_accent1_100),c.getColor(android.R.color.system_accent3_700),c.getColor(android.R.color.system_accent3_200)}
+                :new int[]{c.getColor(android.R.color.system_accent1_100),c.getColor(android.R.color.system_accent1_900),c.getColor(android.R.color.system_accent3_200),c.getColor(android.R.color.system_accent3_800)};
+        }
         int b=Color.parseColor("#"+BG[i]),f=Color.parseColor("#"+FG[i]);return new int[]{b,f,i==1?0xffffd8e6:0xff633752,i==1?0xff542735:0xffffd9e8};
     }
     static void text(RemoteViews v,int id,String value,int color){v.setTextViewText(id,value);v.setTextColor(id,color);visible(v,id,!value.isEmpty());}
@@ -166,7 +171,7 @@ public final class JournalWidgetRenderV2 {
     /** A scalar grade/absence/task ratio, deliberately distinct from the DayBar. */
     private static Bitmap measureBar(Context c,float width,double fraction,int bg,int fg,float factor){
         float den=max(1f,min(2f,c.getResources().getDisplayMetrics().density))*factor;int w=max(1,round(width*den)),h=max(1,round(9*den));Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(b);Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float center=h*.5f,r=1.6f*den,top=center-r,bottom=center+r;
-        p.setColor(fg);p.setAlpha(55);cv.drawRoundRect(0,top,w,bottom,r,r,p);float v=(float)Math.max(0,Math.min(1,fraction));if(v>0){p.setAlpha(255);cv.drawRoundRect(0,top,Math.max(1,w*v),bottom,r,r,p);}return b;
+        p.setColor(fg);p.setAlpha(78);cv.drawRoundRect(0,top,w,bottom,r,r,p);float v=(float)Math.max(0,Math.min(1,fraction));if(v>0){p.setAlpha(255);cv.drawRoundRect(0,top,Math.max(1,w*v),bottom,r,r,p);}return b;
     }
     static String[] refreshFeedback(Context c,String day,long now){
         JSONObject state=object(c.getSharedPreferences("journal.widgets.v2.refresh",0).getString(day,""));
@@ -286,7 +291,11 @@ public final class JournalWidgetRenderV2 {
         JournalWidgetModelV2 m=JournalWidgetModelV2.build(snap,opts,kind,now,strict);float scale=c.getResources().getConfiguration().fontScale;
         boolean isAction=kind.equals("actions"),shortActions=isAction&&w>=168&&h>=66&&h<180;
         // Arbitrary resize bounds may be smaller than the declared gallery families.
-        boolean small=h<110||w<132||(isAction&&h<180&&!shortActions),accessible=!small&&scale>=1.3f,wide=!small&&!accessible&&w>=280&&h<235,panel=!small&&!accessible&&!wide&&(h<250||w<240);
+        boolean small=h<110||w<132||(isAction&&h<180&&!shortActions);
+        // Vertical compact direct actions would otherwise share 36dp rows
+        // underneath a 32dp title. At 2x2 fit three real 48dp buttons first.
+        boolean accessible=!small&&(scale>=1.3f||(isAction&&w<280&&h<240));
+        boolean wide=!small&&!accessible&&w>=280&&h<235,panel=!small&&!accessible&&!wide&&(h<250||w<240);
         String layout=shortActions?"short_actions":small?"small":accessible?"accessible":wide?"wide":panel?"panel":"tall";
         RemoteViews v=new RemoteViews(c.getPackageName(),res(c,"layout","v2_widget_"+layout));String theme=theme(opts);int[] colors=palette(c,theme);int bg=colors[0],fg=colors[1];float pad=(small||shortActions)?8:12;
         v.setInt(android.R.id.background,"setBackgroundResource",style(c,theme,"surface"));v.setViewPadding(R.id.v2_body,ui(c,pad),ui(c,pad),ui(c,pad),ui(c,pad));
@@ -312,7 +321,7 @@ public final class JournalWidgetRenderV2 {
         if(accessible){renderAccessible(c,v,id,kind,m,rows,w-2*pad,h-2*pad,theme,colors,strict,interactive,now,density,factor);return v;}
         // A wide box becomes one full-width column when all its rows are filtered out.
         // Fit rail bitmap and native labels to the same actual column, not the former half.
-        int wideLimit=wide?min(3,(int)(h-22)/(int)max(39,39*scale)):0;
+        int wideLimit=wide?min(3,(int)(h-(isAction?24:22))/(int)(isAction?max(51,48*scale+3):max(39,39*scale))):0;
         boolean split=wide&&!rows.isEmpty()&&(wideLimit>0||kind.equals("actions"));
         float bodyW=w-2*pad,sw=split?bodyW*.5f:bodyW;boolean refresh=!small&&!strict&&!m.refreshDay.isEmpty()&&sw>=225&&h>=142;
         String nm=m.number;if(m.unit.equals("≈")&&!nm.isEmpty())nm="≈"+nm;
@@ -327,6 +336,21 @@ public final class JournalWidgetRenderV2 {
             // The two labels share ONE vertical budget. Never size either independently of its sibling.
             float availH=max(1,h-2*pad-3),availW=max(1,bodyW-56-2);
             String fullSpeech=m.title+". "+metric(m,nm)+". "+m.detail+(m.kicker.isEmpty()?"":". "+m.kicker)+(m.consistency.isEmpty()?"":". "+m.consistency);
+            // The average is the primary reading, not fine print inside a
+            // 48dp ornamental badge. Reserve its full typography on short
+            // tiles, then add a measured context line if it really fits.
+            if(kind.equals("grades")&&!nm.isEmpty()){
+                float fullWidth=max(1,bodyW-10);
+                Measured reading=measured(c,new String[]{nm},fullWidth,availH,22,12,true,1);
+                if(reading!=null){
+                    visible(v,R.id.v2_badge,false);
+                    Measured hint=measured(c,new String[]{m.title+" · "+m.detail,m.title,m.detail},
+                        fullWidth,max(0,availH-reading.dp),13,10,false,2);
+                    place(v,R.id.v2_title,reading,fg,m.title+": "+nm);
+                    place(v,R.id.v2_detail,hint,fg,m.detail);
+                    v.setContentDescription(android.R.id.background,fullSpeech);return v;
+                }
+            }
             String shownTitle=m.title,shownDetail=secondary;
             int titleSize=fittedSize(c,shownTitle,availW,availH,first,10,true);int detailSize=-1;
             if(titleSize>=0){float left=availH-height(c,shownTitle,availW,titleSize,true,2)/c.getResources().getDisplayMetrics().density;
@@ -397,7 +421,7 @@ public final class JournalWidgetRenderV2 {
         if(rail)renderRail(c,v,m,now,sw,density,factor,theme,colors,!wide&&!panel);
         refreshControl(c,v,id,theme,m.refreshDay,now,refresh,interactive);
         int used=wide?0:(nm.isEmpty()?92:112)+(rail?38:0)+(showScale?9:0)+(fullFact?28:0)+(tiles?45:extra.isEmpty()?0:22);float rowH=(h-24-used);
-        int limit=wide?wideLimit:min(kind.equals("week")?7:h>=470?8:4,max(0,(int)(rowH/max(39,40*scale))));
+        int limit=wide?wideLimit:min(kind.equals("week")?7:h>=470?8:4,max(0,(int)(rowH/(isAction?51:max(39,40*scale)))));
         if(panel&&w<245&&h<=225)limit=0;
         if(kind.equals("actions")&&limit<3&&!small){
             // Preserve all three independent actions even when the primary counter will not fit.
@@ -410,7 +434,7 @@ public final class JournalWidgetRenderV2 {
         v.removeAllViews(R.id.v2_rows);int count=min(limit,rows.size());visible(v,R.id.v2_rows,count>0);
         float rw=wide?bodyW*.5f-8:bodyW;
         for(int i=0;i<count;i++){JournalWidgetModelV2.Row r=rows.get(i);
-            RemoteViews cell=new RemoteViews(c.getPackageName(),R.layout.v2_widget_row);int ink=r.selected?bg:fg;
+            RemoteViews cell=new RemoteViews(c.getPackageName(),isAction?R.layout.v2_widget_action_row:R.layout.v2_widget_row);int ink=r.selected?bg:fg;
             cell.setInt(R.id.v2_row,"setBackgroundResource",style(c,theme,r.selected?"sel":"row"));String leadText=visibleLead(kind,r),tailText=visibleTail(kind,r);text(cell,R.id.v2_lead,leadText,ink);
             boolean tail=rw>195&&!tailText.isEmpty();float lead=leadText.isEmpty()?0:leadWidth(c,leadText)+5,twTail=textWidthDp(c,tailText,11)+3,avail=rw-15-lead-(tail?twTail:0);float rh=max(40,min(64,46*scale));
             if(tail&&fittedSize(c,r.text,avail,rh,15,10,false)<0){tail=false;avail+=twTail;}

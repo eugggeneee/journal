@@ -74,15 +74,15 @@ class AndroidWidgetsV2Test(unittest.TestCase):
                 tone=''.join(f'{round(int(bg[i:i+2],16)*.86+int(fg[i:i+2],16)*.14):02x}' for i in (0,2,4))
                 hi,lo=sorted([luminance(tone),luminance(fg)],reverse=True)
                 self.assertGreaterEqual((hi+.05)/(lo+.05),3.0,palette)
-                for qualifier in ('','-v31') if palette=='materialyou' else ('',):
+                for qualifier in ('','-v31','-night-v31') if palette=='materialyou' else ('',):
                     paths=set()
                     for state in REFRESH_PATHS:
                         vector=ET.parse(res/f'drawable{qualifier}/v2_{palette}_refresh_{state}.xml').getroot()
                         self.assertEqual(vector.tag,'vector');self.assertEqual(vector.get(A+'width'),'48dp');self.assertEqual(vector.get(A+'height'),'48dp')
                         self.assertEqual(vector.get(A+'viewportWidth'),'48');self.assertEqual(vector.get(A+'viewportHeight'),'48')
-                        surface=vector.find('path');self.assertEqual(surface.get(A+'fillColor'),'@android:color/system_accent1_700' if qualifier else '#'+tone)
+                        surface=vector.find('path');self.assertEqual(surface.get(A+'fillColor'),('@android:color/system_accent1_700' if qualifier=='-night-v31' else '@android:color/system_accent1_200') if qualifier else '#'+tone)
                         self.assertEqual(surface.get(A+'pathData'),'M18,6 H30 Q42,6 42,18 V30 Q42,42 30,42 H18 Q6,42 6,30 V18 Q6,6 18,6Z')
-                        glyph=vector.find('group/path');self.assertEqual(glyph.get(A+'strokeColor'),'@android:color/system_accent1_100' if qualifier else '#'+fg)
+                        glyph=vector.find('group/path');self.assertEqual(glyph.get(A+'strokeColor'),('@android:color/system_accent1_100' if qualifier=='-night-v31' else '@android:color/system_accent1_900') if qualifier else '#'+fg)
                         self.assertEqual(glyph.get(A+'strokeLineCap'),'round');self.assertEqual(glyph.get(A+'strokeLineJoin'),'round');paths.add(glyph.get(A+'pathData'))
                     self.assertEqual(len(paths),4)
         renderer=(W/'android_v2/native/JournalWidgetRenderV2.java').read_text()

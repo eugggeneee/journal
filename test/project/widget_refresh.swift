@@ -192,6 +192,82 @@ struct WidgetRefreshTest {
         let cleared = try publish(JSONEncoder().encode(config(nil)))
         assert(WidgetRefreshStore.config(snapshot: before, file: file) == nil)
         assert(cleared && WidgetRefreshStore.read(scope: scope, folder: temp) == nil)
+        // A foreground write invalidates the previously fetched pointer while
+        // WidgetKit is reading its files. The retry must read one new coherent
+        // generation, never combine old personal data and a new refresh scope.
+        let newest = Data(#"{"frames":[{"at":2,"cards":{"countdown":["До пары","7","Новый предмет"]}}]}"#.utf8)
+        func saveNewest(_ content: Data, _ cfg: Core.Config) throws {
+            let _ = try WidgetRefreshStore.publish(snapshot:content,config:JSONEncoder().encode(cfg),file:file) {
+                try $0.write(to:file,options:.atomic); return true
+            }
+        }
+        try saveNewest(snapshot,cfg)
+        var pointerReads=0
+        let raced=WidgetRefreshStore.generation(file:file,includeHome:true,includeConfig:true) { url in
+            pointerReads += 1
+            let observed=try? Data(contentsOf:url)
+            if pointerReads == 1 { try! saveNewest(newest,restored) }
+            return observed
+        }
+        assert(pointerReads==3 && raced?.home==newest && raced?.config?.epoch==restored.epoch)
+        let current=try Data(contentsOf:file)
+        assert(raced?.lock==current)
+        var lockReads=0
+        let locked=WidgetRefreshStore.generation(file:file,includeHome:false,includeConfig:false) { url in
+            lockReads += 1
+            return try? Data(contentsOf:url)
+        }
+        assert(lockReads==1 && locked?.lock==current && locked?.home==nil && locked?.config==nil)
+        let accidentallyRequested=WidgetRefreshStore.generation(file:file,includeHome:false,includeConfig:true)
+        assert(accidentallyRequested?.lock==current && accidentallyRequested?.home==nil && accidentallyRequested?.config==nil)
+        var rapid=0
+        let unstable=WidgetRefreshStore.generation(file:file,includeHome:true,includeConfig:true) { url in
+            rapid += 1
+            let observed=try? Data(contentsOf:url)
+            if rapid<=2 { try! saveNewest(rapid==1 ? snapshot:newest,rapid==1 ? cfg:restored) }
+            return observed
+        }
+        assert(rapid==3 && unstable?.home==nil && unstable?.config==nil)
+        assert(unstable?.lock == (try? Data(contentsOf:file)))
+        try Data(repeating:1,count:JournalWidgetBoundary.projectionLimit+1).write(to:file)
+        assert(WidgetRefreshStore.generation(file:file,includeHome:true,includeConfig:true)==nil)
+        // V2 admission never bypasses validation. Equal ticks can be acknowledged
+        // only if all effective data still matches the committed generation.
+        let fixtureRoot = URL(fileURLWithPath:path).deletingLastPathComponent().appendingPathComponent("widgets/v2")
+        let v2home = try Data(contentsOf:fixtureRoot.appendingPathComponent("home.json"))
+        let v2lock = try Data(contentsOf:fixtureRoot.appendingPathComponent("lock.json"))
+        let header = try JSONDecoder().decode(JournalWidgetBoundary.Header.self,from:v2home)
+        var v2cfg = cfg; v2cfg.epoch = header.epoch
+        let v2config = try JSONEncoder().encode(v2cfg)
+        let v2file = temp.appendingPathComponent("v2/widgets.json")
+        try FileManager.default.createDirectory(at:v2file.deletingLastPathComponent(),withIntermediateDirectories:false)
+        var admissions=0, commits=0
+        func publishV2(_ home:Data,_ lock:Data,_ config:Data,permit:(([String:Any])->Bool)?) throws -> Bool {
+            try WidgetRefreshStore.publishV2(home:home,lock:lock,config:config,expectedEpoch:header.epoch,file:v2file,
+                permit:permit) { bytes in commits += 1; try bytes.write(to:v2file,options:.atomic); return true }
+        }
+        let initial=try publishV2(v2home,v2lock,v2config,permit:nil)
+        assert(initial && commits==1)
+        let exact=try publishV2(v2home,v2lock,v2config,permit:{ safe in
+            admissions += 1
+            assert(WidgetRefreshStore.matchesV2(home:v2home,safe:safe,config:v2config,file:v2file))
+            return false
+        })
+        assert(!exact && admissions==1 && commits==1)
+        var modified=try JSONSerialization.jsonObject(with:v2home) as! [String:Any]
+        modified["extra"]="different snapshot"
+        let alternate=try JSONSerialization.data(withJSONObject:modified)
+        let collision=try publishV2(alternate,v2lock,v2config,permit:{ safe in
+            admissions += 1
+            assert(!WidgetRefreshStore.matchesV2(home:alternate,safe:safe,config:v2config,file:v2file))
+            return false
+        })
+        assert(!collision && admissions==2 && commits==1)
+        do {
+            _ = try publishV2(v2home,v2home,v2config,permit:{ _ in admissions += 1; return false })
+            assertionFailure("Malformed lock must fail before the superseding decision")
+        } catch { }
+        assert(admissions==2 && commits==1)
         let unrelatedData = try Data(contentsOf: unrelated)
         assert(unrelatedData == Data("private".utf8))
         print("PASS: CP1251/UTF-8, strict date/group, all 9 cards, times, status, scope and atomic reset")

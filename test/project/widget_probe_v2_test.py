@@ -23,6 +23,62 @@ class WidgetProbeV2Tests(unittest.TestCase):
             ImageDraw.Draw(img).rectangle((25,15,34,44),fill=(shade,shade,shade,255))
             self.assertTrue(verify.has_visible_content(img))
         self.assertFalse(verify.has_visible_content(Image.new('RGB',(60,60),(25,40,55))))
+    def test_tinted_home_and_protected_native_paths_are_distinct(self):
+        for profile in ('iPhone','iPad'):
+            plan=cases_v2.manifest(profile)
+            home={f for f in cases_v2.IOS if f not in ('standby','circle','rect','inline')}
+            if profile=='iPhone':home.remove('xlPad')
+            accented=[c for c in plan if '-accented-bgless-' in c['id']]
+            self.assertEqual({(c['kind'],c['family'],c['theme']) for c in accented},
+                             {(k,f,t) for k in cases_v2.KINDS for f in home for t in ('light','dark')})
+            self.assertTrue(all(c['mode']=='accented' and not c['locked'] and not c['showsBackground']
+                                and c['requiresTintBadge'] and not c['options']['hidePersonal'] for c in accented))
+            first=[c for c in plan if c['id'].endswith('-accented-first-sync')]
+            self.assertEqual({c['kind'] for c in first},set(cases_v2.KINDS))
+            self.assertTrue(all(c['mode']=='accented' and c['requiresTintBadge'] and not c['snapshotAvailable'] for c in first))
+            explicit=[c for c in plan if '-small-explicit-' in c['id']]
+            self.assertEqual({(c['kind'],c['options']['color']) for c in explicit},
+                             {(k,p) for k in cases_v2.KINDS for p in ('tinted','clear')})
+            self.assertTrue(all(c['mode']=='full' for c in explicit))
+            protected=[c for c in plan if c['id'].endswith('-vibrant-private')]
+            self.assertEqual({c['kind'] for c in protected},set(cases_v2.KINDS))
+            self.assertTrue(all(c['mode']=='vibrant' and c['locked'] and not c['showsBackground'] for c in protected))
+            twins=[c for c in plan if 'privacyBaseline' in c]
+            self.assertEqual(len(twins),2*len(cases_v2.KINDS))
+            for twin in twins:
+                baseline=next(c for c in plan if c['id']==twin['privacyBaseline'])
+                self.assertEqual(twin['case'],'privateTwin')
+                self.assertEqual(baseline['case'],'showcase')
+                self.assertEqual((baseline['kind'],baseline['mode'],baseline['locked'],baseline['options']),
+                                 (twin['kind'],twin['mode'],twin['locked'],twin['options']))
+                self.assertTrue(twin['locked'] or twin['options']['hidePersonal'])
+                self.assertFalse(twin['showsBackground'])
+            maximum=[c for c in plan if c['id'].endswith('-accented-maximum')]
+            self.assertEqual({(c['kind'],c['family']) for c in maximum},
+                             {(k,f) for k in cases_v2.KINDS for f in home})
+            self.assertTrue(all(c['textScale']=='maximum' and c['mode']=='accented' for c in maximum))
+
+    def test_alpha_mask_guard_rejects_flattened_solid_or_missing_glyph(self):
+        # These synthetic raster samples test only the verifier itself.
+        # The release proof independently uses the actual native PNG.
+        for family,pad,size in [('small',12,27),('medium',15,32),('standby',12,27)]:
+            case={'id':'alpha-fixture','family':family}
+            x=y=pad*2;diameter=size*2;center=x+diameter//2
+            mask=(x+2,y+2,x+diameter-3,y+diameter-3)
+            def image(): return Image.new('RGBA',(320,320))
+            good=image();draw=ImageDraw.Draw(good)
+            draw.ellipse(mask,outline=(255,255,255,150),width=2)
+            draw.rectangle((center-3,center-10,center+3,center+10),fill='white')
+            proof=verify.tinted_badge_proof(good,case)
+            self.assertGreater(proof['transparentInterior'],.4)
+            self.assertGreater(proof['opaqueGlyph'],.015)
+            solid=image();ImageDraw.Draw(solid).ellipse(mask,fill='white')
+            contour=image();ImageDraw.Draw(contour).ellipse(mask,outline=(255,255,255,150),width=2)
+            glyph=image();ImageDraw.Draw(glyph).rectangle((center-3,center-10,center+3,center+10),fill='white')
+            for bad in (solid,contour,glyph,image()):
+                with self.assertRaisesRegex(ValueError,'flattened or empty native tint badge'):
+                    verify.tinted_badge_proof(bad,case)
+
     def test_exact_profiles_and_catalog(self):
         for device in ('iPhone','iPad','pixel_6','pixel_tablet'):
             with self.subTest(device=device):
@@ -135,7 +191,7 @@ class WidgetProbeV2Tests(unittest.TestCase):
                 self.assertNotIn('personal',value['lock'])
     def test_targeted_semantics_and_full_apple_phase_geometry(self):
         profiles=('iPhone','iPad','pixel_6','pixel_tablet')
-        counts=[541,534,445,445]
+        counts=[674,688,445,445]
         for dev,n in zip(profiles,counts):
             plan=cases_v2.manifest(dev)
             self.assertEqual(len(plan),n)

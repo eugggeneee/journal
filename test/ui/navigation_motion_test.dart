@@ -123,6 +123,47 @@ void main() {
     },
   );
 
+  testWidgets('возвращение в Journal восстанавливает связь с виджетом', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var connected = true;
+    final sent = <Map>[];
+    messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
+      if (call.method != 'sync') return null;
+      sent.add(call.arguments as Map);
+      if (!connected) throw PlatformException(code: 'group');
+      return true;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
+    );
+    await _mountApp(tester, mode: 2);
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+    expect(WidgetSync.available.value, true);
+    final before = sent.length;
+    connected = false;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(sent.length, greaterThan(before));
+    expect(WidgetSync.available.value, false);
+    expect(WidgetSync.failure, 'group');
+    connected = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(WidgetSync.available.value, true);
+    expect(WidgetSync.failure, isNull);
+    expect(sent.last.containsKey('forceReload'), false);
+  });
+
   test('Кривые движения без скачков на экранах 60 и 120 Гц', () {
     for (final hz in [60, 120]) {
       for (final curve in [

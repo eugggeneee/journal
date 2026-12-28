@@ -12,7 +12,7 @@ enum WidgetRefreshStore {
     }
 
     static func config(snapshot: Data? = nil, file: URL? = WidgetStore.file) -> WidgetRefreshCore.Config? {
-        guard let file, let bytes = snapshot ?? (try? Data(contentsOf: file)),
+        guard let file, let bytes = snapshot ?? bounded(file, limit: JournalWidgetBoundary.projectionLimit),
               let url = configFile(bytes, folder: file.deletingLastPathComponent()),
               let data = bounded(url, limit: WidgetRefreshCore.configurationLimit) else { return nil }
         return WidgetRefreshCore.decodeConfig(data)
@@ -29,7 +29,41 @@ enum WidgetRefreshStore {
     // understood during upgrade. Never recover an unrelated generation.
     static func home(_ bytes: Data, folder: URL) -> Data? {
         guard let url = homeFile(bytes, folder:folder) else { return bytes }
-        return try? Data(contentsOf:url)
+        return bounded(url, limit: JournalWidgetBoundary.projectionLimit)
+    }
+
+    struct Generation {
+        let lock: Data
+        let home: Data?
+        let config: WidgetRefreshCore.Config?
+    }
+
+    // A timeline can start just before a foreground publish replaces the
+    // pointer and removes its immutable files. Never show a private snapshot
+    // or refresh scope from an obsolete pointer in that race. Retry against
+    // the latest committed generation, or use only its redacted lock data if
+    // updates are still arriving. The test hook simulates an interleaved commit.
+    static func generation(file: URL?, includeHome: Bool, includeConfig: Bool,
+                           readPointer: ((URL) -> Data?)? = nil) -> Generation? {
+        guard let file else { return nil }
+        let read = readPointer ?? { bounded($0, limit: JournalWidgetBoundary.projectionLimit) }
+        let folder = file.deletingLastPathComponent()
+        var latest = read(file)
+        // Lock-only callers must never open the private files, even if they
+        // mistakenly request an interactive refresh configuration.
+        if !includeHome {
+            return latest.map { Generation(lock: $0, home: nil, config: nil) }
+        }
+        for _ in 0..<2 {
+            guard let pointer = latest else { return nil }
+            let home = self.home(pointer, folder: folder)
+            let config = includeConfig && home != nil ? self.config(snapshot: pointer, file: file) : nil
+            latest = read(file)
+            if latest == pointer {
+                return Generation(lock: pointer, home: home, config: config)
+            }
+        }
+        return latest.map { Generation(lock: $0, home: nil, config: nil) }
     }
 
     private static func redacted(_ frames: [[String:Any]]) -> [[String:Any]] {
@@ -58,12 +92,31 @@ enum WidgetRefreshStore {
     }
 
     static func publishV2(home: Data, lock: Data, config: Data, expectedEpoch: Int, file: URL,
+                          permit: (([String: Any]) -> Bool)? = nil,
                           commit: (Data) throws -> Bool) throws -> Bool {
         guard let valid = WidgetRefreshCore.decodeConfig(config), valid.epoch == expectedEpoch else {
             throw CocoaError(.fileReadCorruptFile)
         }
         let safe = try JournalWidgetBoundary.safeObject(home: home, lock: lock, expectedEpoch: expectedEpoch)
+        // Even a superseded request must pass the same schema/privacy gate.
+        guard permit?(safe) ?? true else { return false }
         return try publishGeneration(home: home, safe: safe, config: config, valid: valid, file: file, commit: commit)
+    }
+
+    // Equal ticks are replayable only for the already committed effective
+    // payload. Compare protected bytes on disk rather than retaining a second
+    // private copy in the ordering gate or persisting timing metadata.
+    static func matchesV2(home snapshot: Data, safe: [String: Any], config: Data, file: URL) -> Bool {
+        guard let pointer = bounded(file, limit: JournalWidgetBoundary.projectionLimit),
+              let priorHome = home(pointer, folder: file.deletingLastPathComponent()), priorHome == snapshot,
+              let priorConfig = configFile(pointer, folder: file.deletingLastPathComponent()),
+              bounded(priorConfig, limit: WidgetRefreshCore.configurationLimit) == config,
+              var prior = (try? JSONSerialization.jsonObject(with: pointer)) as? [String: Any] else { return false }
+        prior.removeValue(forKey: "homeID")
+        prior.removeValue(forKey: "refreshID")
+        guard let old = try? JSONSerialization.data(withJSONObject: prior, options: [.sortedKeys]),
+              let new = try? JSONSerialization.data(withJSONObject: safe, options: [.sortedKeys]) else { return false }
+        return old == new
     }
 
     private static func publishGeneration(home snapshot: Data, safe: [String:Any], config: Data,

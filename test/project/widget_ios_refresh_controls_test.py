@@ -21,7 +21,7 @@ class NativeRefreshControlTests(unittest.TestCase):
         self.assertIn('Image(systemName:"arrow.clockwise")',refresh)
         self.assertIn('.frame(width:44,height:44).contentShape(Rectangle())',refresh)
         self.assertIn('RoundedRectangle(cornerRadius:11,style:.continuous)',refresh)
-        self.assertIn('ink.opacity(mono ? 0.16:0.11)',refresh)
+        self.assertIn('ink.opacity(mono ? 0.08:0.11)',refresh)
         self.assertNotIn('Color.white',refresh)
         self.assertNotIn('Color.black',refresh)
 

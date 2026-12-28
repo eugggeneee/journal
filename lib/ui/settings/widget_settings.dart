@@ -43,6 +43,7 @@ class WidgetSettingsPage extends StatelessWidget {
                     title: kind.title,
                     subtitle: kind.info.summary,
                     tone: _catalogTone(context, kind),
+                    showChevron: true,
                   ),
                 ),
             ],
@@ -78,6 +79,7 @@ class WidgetSettingsPage extends StatelessWidget {
               index: 2,
               count: 3,
               child: SettingsTile(
+                plain: true,
                 icon: Icons.lock_outline_rounded,
                 title: 'Экран блокировки',
                 subtitle: 'Предметы, кабинеты, задания, отметки и пропуски здесь всегда скрыты.',
@@ -159,6 +161,7 @@ class _WidgetSyncNoticeState extends State<_WidgetSyncNotice> {
             index: 0,
             count: 1,
             child: SettingsTile(
+              plain: true,
               icon: Icons.sync_problem_rounded,
               title: 'Нет связи с виджетами',
               subtitle: switch (_lastReason) {
@@ -315,6 +318,7 @@ Widget _disclosure({
         },
   child: MergeSemantics(
     child: SettingsTile(
+      plain: true,
       icon: icon,
       title: title,
       subtitle: subtitle,

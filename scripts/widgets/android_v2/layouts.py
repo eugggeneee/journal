@@ -35,9 +35,15 @@ def refresh_control(**kw):
 def generated(res,cards):
     res=Path(res)
     for palette,(bg,fg) in PALETTES.items():
-        for v in ('','-v31') if palette=='materialyou' else ('',):
+        for v in ('','-v31','-night-v31') if palette=='materialyou' else ('',):
+            # Real Material You follows system day/night, not the fixed dark
+            # fallback. Keep every generated role aligned with Java text ink.
+            night=v=='-night-v31'
+            dynamic_surface='@android:color/system_accent1_800' if night else '@android:color/system_accent1_100'
+            dynamic_row='@android:color/system_accent1_700' if night else '@android:color/system_accent1_200'
+            dynamic_ink='@android:color/system_accent1_100' if night else '@android:color/system_accent1_900'
             for role in ('surface','row','sel','badge'):
-                if v:color={'surface':'@android:color/system_accent1_800','row':'@android:color/system_accent1_700','sel':'@android:color/system_accent1_100','badge':'@android:color/system_accent1_100'}[role]
+                if v:color={'surface':dynamic_surface,'row':dynamic_row,'sel':dynamic_ink,'badge':dynamic_ink}[role]
                 else:
                     mix=''.join(f'{round(int(bg[i:i+2],16)*.86+int(fg[i:i+2],16)*.14):02x}' for i in [0,2,4])
                     color='#'+{'surface':bg,'row':mix,'sel':fg,'badge':fg}[role]
@@ -46,8 +52,8 @@ def generated(res,cards):
                 shape=E.Element('shape',{f'{{{A}}}shape':'rectangle'});E.SubElement(shape,'solid',{f'{{{A}}}color':color})
                 E.SubElement(shape,'corners',{f'{{{A}}}radius':'@dimen/v2_widget_radius' if role=='surface' else '11dp'})
                 write(res/f'drawable{v}/v2_{palette}_{role}.xml',shape)
-            tone='@android:color/system_accent1_700' if v else '#'+mix
-            ink='@android:color/system_accent1_100' if v else '#'+fg
+            tone=dynamic_row if v else '#'+mix
+            ink=dynamic_ink if v else '#'+fg
             for state in REFRESH_PATHS:
                 write(res/f'drawable{v}/v2_{palette}_refresh_{state}.xml',refresh_icon(tone,ink,state))
     for layout in ('small','wide','panel','tall'):
@@ -118,6 +124,10 @@ def generated(res,cards):
     row=node('LinearLayout','v2_row',w='match_parent',h='wrap_content',minHeight='36dp',layout_marginBottom='3dp',gravity='center_vertical',paddingStart='7dp',paddingEnd='7dp',background='@drawable/v2_dark_row')
     row.append(tx('v2_lead',12,maxLines='2',paddingEnd='5dp'));row.append(tx('v2_row_title',15,w='0dp',layout_weight='1',maxLines='2'));row.append(tx('v2_tail',11,maxLines='2',paddingStart='3dp'))
     write(res/'layout/v2_widget_row.xml',row)
+    # All actual quick-action buttons retain a 48dp touch target, including
+    # standard non-accessibility font sizes and tall/landscape families.
+    row.set('{'+A+'}minHeight','48dp')
+    write(res/'layout/v2_widget_action_row.xml',row)
     write(res/'layout/v2_rail_label.xml',tx('v2_rail_label',13,w='wrap_content',h='match_parent',gravity='center',maxLines='1',textStyle='bold',fontVariationSettings="'wght' 800",importantForAccessibility='no'))
     for key,title in cards.items():
         # Accessible gallery previews do not depend on the owner's stored data.

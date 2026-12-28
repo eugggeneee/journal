@@ -172,6 +172,45 @@ class ValuePill extends StatelessWidget {
   }
 }
 
+/// Одна форма действия добавления в дочерних журналах. На узком экране
+/// с крупным шрифтом не перекрываем длинной кнопкой содержимое, сохраняя
+/// полную доступную подпись и стандартную зону нажатия.
+class RecordAddFab extends StatelessWidget {
+  const RecordAddFab({
+    super.key,
+    required this.label,
+    required this.action,
+    required this.onPressed,
+  });
+
+  final String label, action;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final width =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    const icon = Icon(Icons.add_rounded);
+    if (scale >= 1.6 && width / scale < 230) {
+      return FloatingActionButton(
+        heroTag: null,
+        tooltip: action,
+        onPressed: onPressed,
+        child: icon,
+      );
+    }
+    return FloatingActionButton.extended(
+      heroTag: null,
+      tooltip: action,
+      onPressed: onPressed,
+      icon: icon,
+      label: Text(label),
+    );
+  }
+}
+
 /// Карточка предмета в обзоре: название, подпись, график снизу и значение справа.
 class OverviewCard extends StatelessWidget {
   const OverviewCard({

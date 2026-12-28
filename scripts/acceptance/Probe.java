@@ -312,7 +312,22 @@ public final class Probe extends Activity {
   if(lock){for(String leak:new String[]{"Технология программирования","Бухгалтерский учёт","Б-215","А-101","Сдать работу","Учебный предмет"})must(!joined.contains(leak),"private lock label "+leak);}
   // Full subject text must not be ellipsized by Android; report fitted fallbacks separately.
   must(counts.optInt("ellipsized")==0&&counts.optInt("incomplete")==0&&counts.optInt("zeroBounds")==0&&counts.optInt("clippedPaint")==0,"clipped native text in "+filename+" "+counts);
-  JSONArray visible=new JSONArray();visibleText(child,visible);JSONArray expectedRows=e.optJSONArray("rowsContain");if(expectedRows!=null)for(int x=0;x<expectedRows.length();x++)must(visibleContains(visible,expectedRows.getString(x)),"missing visible row token "+e.getString("id")+" "+expectedRows.getString(x));
+  if(k.equals("actions")&&wid>=132&&hei>=180){
+   View direct=child.findViewById(id("v2_rows"));
+   must(direct instanceof ViewGroup&&direct.getVisibility()==View.VISIBLE,"direct actions missing "+filename);
+   ViewGroup cards=(ViewGroup)direct;
+   must(cards.getChildCount()==3,"all three direct actions must fit "+filename);
+   for(int a=0;a<3;a++){
+    View action=cards.getChildAt(a);must(action.hasOnClickListeners()&&action.getHeight()+1>=dp(c,48),"direct action target smaller than 48dp "+filename);
+   }
+  }
+  JSONArray visible=new JSONArray();visibleText(child,visible);
+  if(k.equals("grades")&&!projected.number.isEmpty()&&hei<110&&hei>=96&&wid>=180&&mode.equals("normal")){
+   TextView reading=child.findViewById(id("v2_title"));
+   must(reading!=null&&reading.getText().toString().contains(projected.number)&&reading.getTextSize()+1>=16*c.getResources().getDisplayMetrics().scaledDensity,
+       "average must be a legible primary number, not tiny ornament "+filename);
+  }
+  JSONArray expectedRows=e.optJSONArray("rowsContain");if(expectedRows!=null)for(int x=0;x<expectedRows.length();x++)must(visibleContains(visible,expectedRows.getString(x)),"missing visible row token "+e.getString("id")+" "+expectedRows.getString(x));
   if(Arrays.asList("now","week","schedule").contains(k)&&projected.consistency.equals("Из кэша")){
    must(visibleContains(visible,projected.consistency),"missing visible freshness "+filename+" "+visible);
    if(k.equals("schedule")&&projected.route.startsWith("schedule/")){String date=projected.route.substring(9);must(visibleContains(visible,projected.kicker)||visibleContains(visible,date.substring(8)+"."+date.substring(5,7)),"missing visible schedule date "+filename+" "+visible);}

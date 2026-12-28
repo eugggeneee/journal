@@ -71,6 +71,16 @@ class JournalGroupContent extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
+/// Строка строит собственный SegmentCard через Builder/ListenableBuilder.
+/// Сохраняет общие скругления и зазор, не рисуя вторую подложку.
+class JournalGroupSurface extends StatelessWidget {
+  const JournalGroupSurface({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// Private key namespace: moving a keyed row preserves its state, but its
 /// child's public key (and any GlobalKey) still occurs exactly once.
 class _GroupChildKey extends ValueKey<Key> {
@@ -121,7 +131,8 @@ class JournalGroupRow extends StatelessWidget {
   final bool ownsSurface;
   @override
   Widget build(BuildContext context) {
-    final isSegment = ownsSurface || child is SegmentCard;
+    final isSegment =
+        ownsSurface || child is SegmentCard || child is JournalGroupSurface;
     final bounds = _GroupRowBounds(
       first: first,
       last: last,
@@ -535,9 +546,13 @@ class JournalRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.compact = false,
+    this.alignMultiline = false,
     this.padding = JournalLayout.rowPadding,
   });
   final bool compact;
+  // Значок и действие в высоких строках настроек стоят у начала текста,
+  // а не посередине длинного описания. Короткая строка сохраняет центр.
+  final bool alignMultiline;
   final Widget leading;
   final String title;
   final String? subtitle;
@@ -599,7 +614,10 @@ class JournalRow extends StatelessWidget {
           // При крупном шрифте на телефоне даже одно слово может не умещаться
           // между иконкой и действием. Заголовок получает всю ширину, а кнопка
           // остаётся самостоятельной (без MergeSemantics/второй зоны нажатия).
-          if (scale >= 1.6 && box.maxWidth / scale < 235) {
+          if ((scale >= 1.6 && box.maxWidth / scale < 235) ||
+              (alignMultiline &&
+                  trailing != null &&
+                  box.maxWidth / scale < 250)) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -624,24 +642,43 @@ class JournalRow extends StatelessWidget {
               ],
             );
           }
+          Widget aligned(Widget child) => alignMultiline
+              ? ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: JournalLayout.touchTarget,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: child,
+                  ),
+                )
+              : child;
           return Row(
+            crossAxisAlignment: alignMultiline
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
             children: [
               leading,
               const SizedBox(width: 12),
-              Expanded(child: labels),
+              Expanded(child: aligned(labels)),
               if (!stacked && (trailing != null || onTap != null)) ...[
                 const SizedBox(width: 8),
-                if (trailing is Text)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: box.maxWidth * .42),
-                    child: trailing!,
-                  )
-                else
-                  trailing ??
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: context.cs.onSurfaceVariant,
-                      ),
+                aligned(
+                  trailing is Text
+                      ? ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: box.maxWidth * .42,
+                          ),
+                          child: trailing!,
+                        )
+                      : trailing ??
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: context.cs.onSurfaceVariant,
+                            ),
+                ),
               ],
             ],
           );
