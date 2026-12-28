@@ -380,9 +380,62 @@ struct JournalWidgetFace: View {
             intrinsicReadout(max(18,bounded-4),unitSize:11,stacked:false,centered:true).dynamicTypeSize(.large)
         }
     }
+    // Measure the entire pill (including both insets), not just an inner
+    // ViewThatFits whose last fixed-size label may overhang its region.
+    private func hintCandidate(_ text:String,size:CGFloat,weight:Font.Weight = .bold,h:CGFloat,v:CGFloat)->some View {
+        Text(text).journalSystemFont(size,.caption,weight).fixedSize()
+            .padding(.horizontal,h).padding(.vertical,v)
+    }
+    private func compactGradeHint(_ value:String)->String? {
+        guard entry.kind == .grades else{return nil}
+        let parts=value.split(separator:" ")
+        guard parts.count==2,let count=Int(parts[0]),count>=0,
+              ["отметка","отметки","отметок"].contains(String(parts[1])) else{return nil}
+        // This is a last-resort visual shorthand only. The actual count and
+        // complete Russian grammatical label stay in the accessibility value.
+        return String(parts[0])+" отм."
+    }
     private func fittedHint(_ value:String,alternative:String)->some View {
-        fittedText(value,alternative:alternative,size:window ? 11:12,style:.caption,weight:.bold)
-            .foregroundStyle(mono ? ink:paper).padding(.horizontal,compact ? 6:8).padding(.vertical,compact ? 3:4)
+        let size:CGFloat=window ? 11:12,small=max(10,size-2)
+        let h:CGFloat=compact ? 6:8,v:CGFloat=compact ? 3:4
+        let two=balanced(value),shortTwo=balanced(alternative)
+        return ViewThatFits(in:[.horizontal,.vertical]) {
+            hintCandidate(value,size:size,h:h,v:v)
+            if two != value {hintCandidate(two,size:size,h:h,v:v)}
+            hintCandidate(value,size:size,h:h,v:v).dynamicTypeSize(.xSmall ... .accessibility1)
+            if two != value {hintCandidate(two,size:size,h:h,v:v).dynamicTypeSize(.xSmall ... .accessibility1)}
+            hintCandidate(value,size:small,h:h,v:v).dynamicTypeSize(.xSmall ... .xxxLarge)
+            if two != value {hintCandidate(two,size:small,h:h,v:v).dynamicTypeSize(.xSmall ... .xxxLarge)}
+            hintCandidate(value,size:small,h:h,v:v).dynamicTypeSize(.large)
+            if two != value {hintCandidate(two,size:small,h:h,v:v).dynamicTypeSize(.large)}
+            ViewThatFits(in:[.horizontal,.vertical]) {
+                // The real Medium grade pill has 59.9736pt beside its value;
+                // its 52.5pt full label only needs 3pt per side, not 8pt.
+                // Try preserving the full wording in a narrower pill before
+                // considering any compact copy. No invisible clipping fallback.
+                hintCandidate(value,size:size,h:3,v:2).dynamicTypeSize(.xSmall ... .xxxLarge)
+                if two != value {hintCandidate(two,size:size,h:3,v:2).dynamicTypeSize(.xSmall ... .xxxLarge)}
+                hintCandidate(value,size:small,h:3,v:2).dynamicTypeSize(.large)
+                if two != value {hintCandidate(two,size:small,h:3,v:2).dynamicTypeSize(.large)}
+                hintCandidate(value,size:10,weight:.semibold,h:3,v:2).dynamicTypeSize(.large)
+                if two != value {hintCandidate(two,size:10,weight:.semibold,h:3,v:2).dynamicTypeSize(.large)}
+                ViewThatFits(in:[.horizontal,.vertical]) {
+                    hintCandidate(alternative,size:size,h:h,v:v).dynamicTypeSize(.xSmall ... .xxxLarge)
+                    if shortTwo != alternative {hintCandidate(shortTwo,size:small,h:h,v:v).dynamicTypeSize(.large)}
+                    hintCandidate(alternative,size:small,h:h,v:v).dynamicTypeSize(.large)
+                    hintCandidate(alternative,size:10,weight:.semibold,h:h,v:v).dynamicTypeSize(.large)
+                    hintCandidate(alternative,size:size,h:3,v:2).dynamicTypeSize(.xSmall ... .xxxLarge)
+                    if shortTwo != alternative {hintCandidate(shortTwo,size:10,weight:.semibold,h:3,v:2).dynamicTypeSize(.large)}
+                    hintCandidate(alternative,size:10,weight:.semibold,h:3,v:2).dynamicTypeSize(.large)
+                    if let shortened=compactGradeHint(value) {
+                        hintCandidate(shortened,size:10,weight:.semibold,h:3,v:2).dynamicTypeSize(.large)
+                        let split=balanced(shortened)
+                        if split != shortened {hintCandidate(split,size:10,weight:.semibold,h:3,v:2).dynamicTypeSize(.large)}
+                    }
+                }
+            }
+        }.multilineTextAlignment(.leading).accessibilityLabel(value)
+            .foregroundStyle(mono ? ink:paper)
             .background((mono ? ink.opacity(0.08):ink),in:RoundedRectangle(cornerRadius:10,style:.continuous))
             // A quiet contour survives tinting without a competing bright slab.
             .overlay {

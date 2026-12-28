@@ -44,6 +44,38 @@ class WidgetFiniteReadoutTest(unittest.TestCase):
         self.assertEqual(VIEW.count("height:valueH)}}"), 2)
         self.assertIn("Text(card.unit).journalSystemFont(", VIEW)
 
+    def test_medium_grade_hint_fits_entire_chip_without_discarding_copy(self):
+        # Actual rejected native render 7eca02a / iPad on SDK 27.1:
+        # 338pt widget, 30pt outside margin, 51% left column, 58% value
+        # fraction, 6pt seam; the full 10pt SF label measured 52.5pt.
+        width=(338-30)*.51
+        side=width-width*.58-6
+        self.assertAlmostEqual(side,59.9736)
+        self.assertGreater(52.5+16,side)
+        self.assertLessEqual(52.5+6,side)
+        candidate=VIEW.split("private func hintCandidate(",1)[1].split("private func compactGradeHint(",1)[0]
+        self.assertIn(".fixedSize()",candidate)
+        self.assertIn(".padding(.horizontal,h).padding(.vertical,v)",candidate)
+        hint=VIEW.split("private func fittedHint(",1)[1].split("private var shortHint",1)[0]
+        self.assertIn("ViewThatFits(in:[.horizontal,.vertical])",hint)
+        self.assertLess(hint.index("hintCandidate(value,size:10,weight:.semibold,h:3,v:2)"),
+                        hint.index("hintCandidate(alternative,size:size,h:h,v:v)"))
+        self.assertIn(".accessibilityLabel(value)",hint)
+        self.assertNotIn(".clipped()",hint)
+        self.assertNotIn(".minimumScaleFactor",hint)
+        self.assertNotIn(".lineLimit(",hint)
+        self.assertIn('["отметка","отметки","отметок"].contains(String(parts[1]))',VIEW)
+        # Both Apple devices still render the actual failing grade card plus
+        # the ordinary light and accessibility cases through the real probe.
+        import sys
+        sys.path.insert(0,str(ROOT/"scripts/acceptance"))
+        from cases_v2 import manifest
+        for device in ("iPhone","iPad"):
+            medium=[c for c in manifest(device) if c["kind"]=="grades" and c["family"]=="medium"]
+            self.assertTrue(any(c["id"]=="grades-medium-dark" for c in medium))
+            self.assertTrue(any(c["theme"]=="light" for c in medium))
+            self.assertTrue(any(c["textScale"]=="maximum" for c in medium))
+
     def test_real_row_text_precedes_generic_fallback(self):
         text = VIEW.split("private func fittedText(", 1)[1].split("private var phaseTitle", 1)[0]
         self.assertLess(

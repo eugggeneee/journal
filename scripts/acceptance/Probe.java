@@ -1,6 +1,10 @@
 package eugggeneee.journal;
 import android.app.Activity;
 import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.appwidget.*;
 import android.content.*;
 import android.content.res.Configuration;
@@ -102,8 +106,42 @@ public final class Probe extends Activity {
    must(!JournalWidgetLiveV2.track(this,liveRequest(epoch,start,end,segment+1))&&!JournalWidgetLiveV2.active(this),"wrong queued segment posted tracking");
    JournalWidgetLiveV2.Window w=JournalWidgetLiveV2.currentWindow(JournalWidgetStoreV2.snapshot(this,true,at),at);
    must(w!=null&&w.segmentEnd==segment&&w.checkAt==checkAt,"tracking expiry is not the earlier freshness boundary");
+   NotificationManager notifications=getSystemService(NotificationManager.class);
+   notifications.createNotificationChannel(new NotificationChannel(JournalWidgetLiveV2.CHANNEL,
+       "Отслеживание текущей пары",NotificationManager.IMPORTANCE_LOW));
+   NotificationChannel channel=notifications.getNotificationChannel(JournalWidgetLiveV2.CHANNEL);
+   String[] requested=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_PERMISSIONS).requestedPermissions;
+   boolean manifestPromotion=requested!=null&&Arrays.asList(requested).contains("android.permission.POST_PROMOTED_NOTIFICATIONS");
+   boolean ordinaryPermission=checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED;
+   boolean ordinaryEnabled=notifications.areNotificationsEnabled();
+   boolean systemPermission=notifications.canPostPromotedNotifications();
+   int channelImportance=channel==null?NotificationManager.IMPORTANCE_NONE:channel.getImportance();
+   must(manifestPromotion&&ordinaryPermission&&ordinaryEnabled&&channelImportance>NotificationManager.IMPORTANCE_MIN,
+       "disposable AVD tracking has missing manifest permission, ordinary notification permission or disabled channel");
    Notification shape=JournalWidgetLiveV2.notification(this,w,"structure-only",at);
-   promotionShape=JournalWidgetLiveV2.promotable(shape);permission=JournalWidgetLiveV2.permissions(this);
+   promotionShape=shape.hasPromotableCharacteristics();permission=JournalWidgetLiveV2.permissions(this);
+   // Modern Android's published eligibility rules apply even when this image
+   // has the older colorized-or-CallStyle policy. The production request must
+   // satisfy them independently; permission denial cannot waive a bad shape.
+   String template=shape.extras.getString(Notification.EXTRA_TEMPLATE,"");
+   boolean modernFields=(shape.flags&Notification.FLAG_ONGOING_EVENT)!=0&&
+       (shape.flags&Notification.FLAG_GROUP_SUMMARY)==0&&shape.getSmallIcon()!=null&&
+       shape.extras.getBoolean("android.requestPromotedOngoing")&&!shape.extras.getBoolean(Notification.EXTRA_COLORIZED)&&
+       template.isEmpty()&&shape.contentView==null&&shape.bigContentView==null&&shape.headsUpContentView==null;
+   must(modernFields&&permission==systemPermission&&promotionShape==JournalWidgetLiveV2.promotable(shape),
+       "production notification is not a valid modern promoted request or reported inconsistent capability");
+   // Positive control solely for the legacy framework implementation: use a
+   // separate builder and inspect the framework predicate. NEVER notify this
+   // colorized control or use it to bypass the real production admission gate.
+   Notification legacyControl=Notification.Builder.recoverBuilder(this,
+       JournalWidgetLiveV2.notification(this,w,"legacy-shape-control-not-posted",at)).setColorized(true).build();
+   boolean legacyShape=legacyControl.hasPromotableCharacteristics();
+   must(legacyControl.extras.getBoolean(Notification.EXTRA_COLORIZED)&&!shape.extras.getBoolean(Notification.EXTRA_COLORIZED)&&
+       !JournalWidgetLiveV2.active(this),"legacy predicate control mutated or posted the production request");
+   // Fail closed on unexplained structural rejection. Early Android 16 uses
+   // the colorized-or-call predicate; modern images use the inverse rule.
+   must(promotionShape||legacyShape,"framework rejected modern shape without confirming the legacy policy");
+   String eligibilityReason=!promotionShape?"legacyFrameworkPolicy":(!permission?"promotionDeniedBySystem":"modernEligible");
    must(shape.when==segment&&shape.getTimeoutAfter()==checkAt-at&&shape.actions!=null&&shape.actions.length==1&&
         "Идёт 2-я пара".contentEquals(shape.extras.getCharSequence(Notification.EXTRA_TITLE))&&
         ("До звонка в "+JournalWidgetModelV2.time(segment)).contentEquals(shape.extras.getCharSequence(Notification.EXTRA_TEXT))&&
@@ -111,7 +149,12 @@ public final class Probe extends Activity {
         "native timer does not count to exact nearest bell or is not anonymous");
    JSONObject proof=new JSONObject().put("clockMs",at).put("segmentEndMs",segment).put("checkAtMs",checkAt)
        .put("eligibleShape",promotionShape).put("promotionPermission",permission).put("noAmbientStart",true)
-       .put("wrongEpochRejected",true).put("wrongSegmentRejected",true).put("anonymousTimer",true);
+       .put("wrongEpochRejected",true).put("wrongSegmentRejected",true).put("anonymousTimer",true)
+       .put("sdkInt",Build.VERSION.SDK_INT).put("buildId",Build.ID).put("modernFieldsValid",modernFields)
+       .put("manifestPromotionDeclared",manifestPromotion).put("ordinaryPermissionGranted",ordinaryPermission)
+       .put("ordinaryNotificationsEnabled",ordinaryEnabled).put("channelImportance",channelImportance)
+       .put("promotionAllowedByManager",systemPermission).put("legacyColorizedControlAccepted",legacyShape)
+       .put("legacyControlUnposted",true).put("eligibilityReason",eligibilityReason);
    if(!permission||!promotionShape){
     must(!JournalWidgetLiveV2.track(this,request)&&!JournalWidgetLiveV2.active(this),"unsupported platform falsely started tracking");
     return proof.put("result","platformUnavailable").put("posted",false).put("promoted",false);

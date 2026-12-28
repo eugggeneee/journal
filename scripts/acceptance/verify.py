@@ -156,8 +156,24 @@ def android_live_tracking_proof(folder):
             0<r['clockMs']<r['checkAtMs']<r['segmentEndMs'] and
             r['checkAtMs']-r['clockMs']==60_000 and r['segmentEndMs']-r['clockMs']==180_000):
         raise ValueError('incorrect native tracking bell or independent freshness boundary')
-    for name in ('eligibleShape','promotionPermission','posted','promoted'):
+    for name in ('eligibleShape','promotionPermission','posted','promoted',
+                 'promotionAllowedByManager','legacyColorizedControlAccepted'):
         if type(r.get(name)) is not bool:raise ValueError('missing real tracking capability '+name)
+    # The disposable AVD grants ordinary notifications, not promotion. Require
+    # the actual production request's modern shape, installed manifest/channel
+    # and direct OS capability, regardless of the resulting promotion decision.
+    for name in ('modernFieldsValid','manifestPromotionDeclared','ordinaryPermissionGranted',
+                 'ordinaryNotificationsEnabled','legacyControlUnposted'):
+        if r.get(name) is not True:raise ValueError('missing native tracking structural proof '+name)
+    if (type(r.get('sdkInt')) is not int or r['sdkInt']<36 or not isinstance(r.get('buildId'),str)
+            or not r['buildId'].strip() or type(r.get('channelImportance')) is not int
+            or not 1<r['channelImportance']<=5 or r['promotionPermission']!=r['promotionAllowedByManager']):
+        raise ValueError('inconsistent platform tracking capability')
+    if not r['eligibleShape']:
+        if not r['legacyColorizedControlAccepted'] or r.get('eligibilityReason')!='legacyFrameworkPolicy':
+            raise ValueError('unexplained framework rejection of the modern tracking shape')
+    elif r.get('eligibilityReason')!=('modernEligible' if r['promotionPermission'] else 'promotionDeniedBySystem'):
+        raise ValueError('incorrect native tracking eligibility reason')
     if r.get('result')=='posted':
         if not (r['eligibleShape'] and r['promotionPermission'] and r['posted'] and
                 all(r.get(k) is True for k in ('stopped','freshExtension','oldStopRejected','bellRevoked','epochRevoked'))):

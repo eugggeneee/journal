@@ -501,12 +501,24 @@ class WidgetProbeV2Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             d=Path(t);f=d/'live-tracking.json';valid=dict(clockMs=100_000,checkAtMs=160_000,segmentEndMs=280_000,
                 noAmbientStart=True,wrongEpochRejected=True,wrongSegmentRejected=True,anonymousTimer=True,eligibleShape=True,promotionPermission=True,
-                posted=True,promoted=False,result='posted',stopped=True,freshExtension=True,oldStopRejected=True,bellRevoked=True,epochRevoked=True)
+                posted=True,promoted=False,result='posted',stopped=True,freshExtension=True,oldStopRejected=True,bellRevoked=True,epochRevoked=True,
+                sdkInt=36,buildId='BP4A.test',modernFieldsValid=True,manifestPromotionDeclared=True,
+                ordinaryPermissionGranted=True,ordinaryNotificationsEnabled=True,channelImportance=2,
+                promotionAllowedByManager=True,legacyColorizedControlAccepted=False,legacyControlUnposted=True,eligibilityReason='modernEligible')
             f.write_text(json.dumps(valid));self.assertTrue(verify.android_live_tracking_proof(d)['posted'])
-            denied=valid|dict(result='platformUnavailable',posted=False,promotionPermission=False)
+            denied=valid|dict(result='platformUnavailable',posted=False,promotionPermission=False,
+                promotionAllowedByManager=False,eligibilityReason='promotionDeniedBySystem')
             f.write_text(json.dumps(denied));self.assertFalse(verify.android_live_tracking_proof(d)['posted'])
+            legacy=denied|dict(buildId='BE2A.test',eligibleShape=False,legacyColorizedControlAccepted=True,
+                eligibilityReason='legacyFrameworkPolicy')
+            f.write_text(json.dumps(legacy));self.assertFalse(verify.android_live_tracking_proof(d)['posted'])
             for bad in (valid|dict(posted=False),valid|dict(freshExtension=False),valid|dict(oldStopRejected=False),valid|dict(checkAtMs=280_000),
-                        valid|dict(result='platformUnavailable',posted=False),denied|dict(promoted=True)):
+                        valid|dict(result='platformUnavailable',posted=False),denied|dict(promoted=True),
+                        legacy|dict(legacyColorizedControlAccepted=False),legacy|dict(modernFieldsValid=False),
+                        legacy|dict(legacyControlUnposted=False),denied|dict(promotionAllowedByManager=True),
+                        denied|dict(manifestPromotionDeclared=False),denied|dict(ordinaryPermissionGranted=False),
+                        denied|dict(ordinaryNotificationsEnabled=False),denied|dict(channelImportance=1),
+                        denied|dict(eligibilityReason='legacyFrameworkPolicy'),legacy|dict(eligibilityReason='promotionDeniedBySystem')):
                 f.write_text(json.dumps(bad))
                 with self.assertRaises(ValueError):verify.android_live_tracking_proof(d)
             f.unlink()
