@@ -14,8 +14,8 @@ import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "project"))
-import append_beta25 as app
-from append_beta23 import encode
+import penpot_current_builder as app
+from penpot_records import encode
 
 
 def png(w, h, value):
@@ -29,12 +29,12 @@ def png(w, h, value):
     )
 
 
-def widget_pages(rows, key, created_at):
+def widget_pages(rows, key, created_at, *, tag=None, source=None):
     """Minimal synthetic two-page module for testing the app merge contract."""
     pages, shapes, images, media, objects = [], {}, [], {}, {}
     for index, devices in ((1, ("iPhone", "iPad")), (2, ("pixel_6", "pixel_tablet"))):
         pg = app.uid(key, "fixture-widget", str(index))
-        pages.append(dict(id=pg, name=f"beta.25 synthetic widgets {index}", index=index))
+        pages.append(dict(id=pg, name=f"{tag} synthetic widgets {index}", index=index))
         root = app.frame(app.ROOT, pg, app.ROOT, app.ROOT, "Synthetic root", 0, 0, 0.01, 0.01)
         local = shapes[pg] = {app.ROOT: root}
         for n, row in enumerate(r for r in rows if r["profile"] in devices):
@@ -68,23 +68,9 @@ class TestBeta25Append(unittest.TestCase):
         self.base = self.root / "base.penpot"
         self.output = self.root / "current.penpot"
         self.manifest = self.root / "current.json"
-        fid = str(uuid.uuid4())
-        self.prefix = f"files/{fid}/"
-        self.filemeta = f"files/{fid}.json"
-        self.identity = dict(tag=app.TAG, source=app.SOURCE_SHA, recipe="b"*40, releaseKey="c"*64)
-        metadata = dict(id=fid, name="Synthetic beta.22", features=["fdata/shape-data-type"])
-        self.old_pages = []
-        with zipfile.ZipFile(self.base, "w") as archive:
-            archive.writestr("manifest.json", encode(dict(type="penpot/export-files", version=1, files=[metadata])))
-            archive.writestr(self.filemeta, encode(metadata))
-            for idx in range(2):
-                pg = str(uuid.uuid4())
-                name = self.prefix + "pages/" + pg + ".json"
-                self.old_pages.append(name)
-                archive.writestr(name, encode(dict(id=pg, name=f"Archive {idx}", index=idx)))
-                archive.writestr(self.prefix+"pages/"+pg+"/"+app.ROOT+".json", encode(dict(id=app.ROOT, shapes=[])))
-            archive.writestr("objects/archive.bin", b"old archive preserved")
-        self.base_sha = app.digest(self.base)
+        import penpot_current as current
+        self.identity = dict(tag="v1.1.1-beta.99",source="d"*40,recipe="b"*40,releaseKey="c"*64)
+        self.base_sha=current.fresh_base(self.base,self.identity["releaseKey"])
         self.captures, self.receipts = {}, {}
         for profile in app.PROFILES:
             dims = (12, 24) if profile in ("portrait", "android") else (24, 12)
@@ -105,19 +91,19 @@ class TestBeta25Append(unittest.TestCase):
             path.write_bytes(png(12, 24, 20))
             self.widget_rows.append(dict(profile=profile, path="fixture.png", sha256=app.digest(path),
                                          width=12, height=24, fixturePath=path))
-            self.widget_receipts[profile] = dict(captureCount=1, sha=app.SOURCE_SHA)
-        self.widget_module = types.ModuleType("penpot_beta25_widgets")
-        self.widget_module.build_widget_pages = widget_pages
-        patcher = patch.dict(sys.modules, {"penpot_beta25_widgets": self.widget_module})
+            self.widget_receipts[profile] = dict(captureCount=1, sha="d"*40)
+        self.widget_module = types.ModuleType("penpot_current_widgets")
+        self.widget_module.build_current_widget_pages = widget_pages
+        patcher = patch.dict(sys.modules, {"penpot_current_widgets": self.widget_module})
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def run_append(self):
-        return app.append(self.base, self.output, self.manifest, self.captures, self.receipts,
+        return app.build_current(self.base, self.output, self.manifest, self.captures, self.receipts,
                           self.identity, widget_rows=self.widget_rows, widget_receipts=self.widget_receipts,
-                          expected_sha=self.base_sha)
+                          expected_sha=self.base_sha, expected_tag=self.identity["tag"], expected_source=self.identity["source"])
 
-    def test_exact_history_and_current_pages(self):
+    def test_exact_current_pages(self):
         result = self.run_append()
         self.assertEqual(result["nativeImageCount"], 40)
         self.assertEqual(result["widgetImageCount"], 4)
@@ -130,13 +116,9 @@ class TestBeta25Append(unittest.TestCase):
         self.assertEqual(len(result["images"]), 44)
         self.assertLess(result["newObjectCount"], result["newMediaCount"])
         with zipfile.ZipFile(self.base) as before, zipfile.ZipFile(self.output) as after:
-            for n in before.namelist():
-                if n in self.old_pages:
-                    old = json.loads(before.read(n))
-                    old["index"] += app.CURRENT_PAGES
-                    self.assertEqual(old, json.loads(after.read(n)))
-                elif n not in ("manifest.json", self.filemeta):
-                    self.assertEqual(after.read(n), before.read(n))
+            self.assertEqual(len(before.namelist()),2)
+            self.assertEqual(result["basePages"],0)
+            self.assertNotIn("objects/archive.bin",after.namelist())
             for row in result["images"]:
                 self.assertEqual(hashlib.sha256(after.read(f'objects/{row["objectId"]}.png')).hexdigest(), row["sha256"])
             self.assertIsNone(after.testzip())
@@ -152,12 +134,12 @@ class TestBeta25Append(unittest.TestCase):
         self.assertFalse(self.manifest.exists())
 
     def test_widget_mapping_changes_original_rejected(self):
-        original = self.widget_module.build_widget_pages
-        def tampered(rows, key, created_at):
-            result = original(rows, key, created_at)
+        original = self.widget_module.build_current_widget_pages
+        def tampered(rows, key, created_at, **kwargs):
+            result = original(rows, key, created_at, **kwargs)
             result[2][0]["path"] = "changed.png"
             return result
-        self.widget_module.build_widget_pages = tampered
+        self.widget_module.build_current_widget_pages = tampered
         with self.assertRaisesRegex(ValueError, "originals changed"):
             self.run_append()
         self.assertFalse(self.output.exists())
@@ -183,20 +165,20 @@ class TestBeta25Append(unittest.TestCase):
 
     def test_wrong_release_identity_rejected_before_io(self):
         with patch.object(app, "git_head") as git:
-            with self.assertRaisesRegex(ValueError, "Invalid beta.25 exact identity"):
-                app.verified_inputs(self.root, self.root, self.root, app.TAG, "a"*40, "b"*40, "c"*64)
+            with self.assertRaisesRegex(ValueError, "Invalid beta.99 exact identity"):
+                app.verified_inputs(self.root, self.root, self.root, "v1.1.1-beta.99", "a"*40, "b"*40, "c"*64, expected_tag=self.identity["tag"], expected_source=self.identity["source"])
             git.assert_not_called()
 
     def test_full_verifier_wired(self):
         with patch.object(app, "git_head") as git, patch.object(app.importlib, "import_module") as load:
             capture = load.return_value
             capture.__file__ = str(self.root / "scripts/screenshots/app_capture.py")
-            capture.identity.return_value = {"tag": app.TAG}
+            capture.identity.return_value = {"tag": "v1.1.1-beta.99"}
             capture.complete.side_effect = ValueError("native receipt invalid")
             with self.assertRaisesRegex(ValueError, "native receipt invalid"):
-                app.verified_inputs(self.root, self.root, self.root, app.TAG, app.SOURCE_SHA, "b"*40, "c"*64)
+                app.verified_inputs(self.root, self.root, self.root, "v1.1.1-beta.99", "d"*40, "b"*40, "c"*64, expected_tag=self.identity["tag"], expected_source=self.identity["source"])
             self.assertEqual(git.call_count, 2)
-            capture.complete.assert_called_once_with(self.root, self.root, {"tag": app.TAG}, list(app.PROFILES))
+            capture.complete.assert_called_once_with(self.root, self.root, {"tag": "v1.1.1-beta.99"}, list(app.PROFILES))
 
 
 if __name__ == "__main__":

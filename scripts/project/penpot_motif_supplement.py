@@ -1,10 +1,8 @@
-"""Authenticate and assemble beta.27's independent, missing-only native atlas.
+"""Authenticate beta.27's exact native supplement and build one current document.
 
-This never re-labels candidate/mock captures, never substitutes official release
-artifacts and never mutates the immutable 95-page base Penpot archive. It uses
-one separately pinned native supplement recipe (with an explicit, narrowly
-verified Android-only recovery if necessary) and two readable
-companion Penpot exports with explicit base references.
+No old full archive is recreated, no separate companion document is written.
+The original immutable 95-page primary is read solely to retain its exact
+19 current pages and references. All native recovery receipts stay enforced.
 """
 from __future__ import annotations
 
@@ -27,13 +25,14 @@ import zipfile
 from PIL import Image
 
 import penpot_beta25_artifacts as zipgate
-import penpot_beta25_gate as gate
+import penpot_current_gate as gate
 import penpot_beta27 as baseline_gate
 import penpot_motif_android_recovery as android_recovery
 import penpot_motif_ios_recovery as ios_recovery
 import penpot_motif_ipad_recovery as ipad_recovery
-from append_beta23 import digest, git_head, safe_base
+from penpot_records import digest, git_head, inspect_export
 from app_release import identify, api
+from penpot_index import latest_published
 
 TAG='v1.1.1-beta.27'
 SOURCE='074e57efe4dab65a1079990cedcba87e7d3ebc8b'
@@ -344,7 +343,7 @@ def checked_base(root,data):
             and receipt['capturesSha256']==digest(captures) and cap['outputSHA256']==receipt['archiveSha256'] and cap['outputBytes']==receipt['archiveBytes'], 'Original atlas bytes or capture receipt changed')
     require(cap['identity']['source']==SOURCE and cap['identity']['tag']==TAG and cap['nativeImageCount']==1196 and cap['widgetImageCount']==2648 and cap['basePages']==76 and cap['newPages']==19,'Wrong baseline capture identity')
     require(cap['identity']['recipe']==receipt['gallery']['release']['recipe'] and cap['identity']['releaseKey']==receipt['gallery']['release']['key'], 'Original gallery recipe/key changed')
-    meta,document,prefix,pages,filemeta=safe_base(archive,receipt['archiveSha256'])
+    meta,document,prefix,pages,filemeta=inspect_export(archive,receipt['archiveSha256'])
     require(len(pages)==95,'Original 95 pages must be intact')
     rows={(r['profile'],r['path']):r for r in cap['images']}
     require(len(rows)==len(cap['images'])==3844,'Original atlas image inventory duplicated/missing')
@@ -448,14 +447,16 @@ def load_app(data,raw,app,recipe,base_archive,base_rows):
     return rows,refs,receipts,catalog
 
 
-def build(data,raw,app,recipe,base_root,out,*,verify_only=False):
+def build(data,raw,app,recipe,base_root,out):
+    require(latest_published("beta",api=lambda route:api(route.lstrip("/")))==TAG,
+            "Refusing to rebuild a historical beta.27 after a newer beta publication")
     git_head(app,SOURCE);git_head(recipe,data['captureRun']['recipe'])
     archive,base_rows,base=checked_base(base_root,data)
     widgets,wrefs,wproof=load_widgets(data,raw,app,recipe,base_rows)
     app_rows,arefs,aproof,catalog=load_app(data,raw,app,recipe,archive,base_rows)
-    from penpot_motif_companion import build_companions,verify_companions
-    action=verify_companions if verify_only else build_companions
-    return action(archive,base,wid_rows=widgets,wid_refs=wrefs,wid_receipts=wproof,
+    from penpot_motif_consolidate import build as single_current
+    return single_current(archive, base_root/'design/penpot'/(BASE+'-captures.json'),base,
+                            wid_rows=widgets,wid_refs=wrefs,wid_receipts=wproof,
                             app_rows=app_rows,app_refs=arefs,app_receipts=aproof,catalog=catalog,
                             identity=data,out=out)
 
@@ -463,16 +464,30 @@ def build(data,raw,app,recipe,base_root,out,*,verify_only=False):
 def main():
     p=argparse.ArgumentParser(description=__doc__);cmd=p.add_subparsers(dest='operation',required=True)
     a=cmd.add_parser('plan');a.add_argument('out',type=Path);a.add_argument('--run',type=str,required=True);a.add_argument('--base',required=True);a.add_argument('--recovery-run',type=str);a.add_argument('--ios-recovery-run',type=str);a.add_argument('--ipad-recovery-run',type=str)
-    for op in ('recheck','extract','build','verify'):
+    for op in ('recheck','extract','consolidate','verify-consolidated'):
         a=cmd.add_parser(op);a.add_argument('plan',type=Path)
         if op=='extract':a.add_argument('out',type=Path)
-        if op in ('build','verify'):
+        if op in ('consolidate','verify-consolidated'):
             for k in ('raw','app','recipe','base-root','out'):a.add_argument('--'+k,type=Path,required=True)
     a=p.parse_args()
     if a.operation=='plan':
         gate.dump(a.out,plan(baseline_gate.run_id(a.run),a.base,baseline_gate.run_id(a.recovery_run) if a.recovery_run is not None else None,baseline_gate.run_id(a.ios_recovery_run) if a.ios_recovery_run is not None else None,baseline_gate.run_id(a.ipad_recovery_run) if a.ipad_recovery_run is not None else None));return
     data=live_plan(a.plan)
     if a.operation=='extract':extract(data,a.out)
-    elif a.operation in ('build','verify'):build(data,a.raw.resolve(),a.app.resolve(),a.recipe.resolve(),a.base_root.resolve(),a.out.resolve(),verify_only=a.operation=='verify')
+    elif a.operation=='verify-consolidated':
+        # Re-run the exact live plan, both native replay gates, deterministic layout,
+        # and all output SHA/CRC checks before comparing the independently built file.
+        require(a.out.is_dir() and not a.out.is_symlink() and
+                {p.name for p in a.out.iterdir()}=={'current.penpot','captures.json'},
+                'Invalid single-atlas output set')
+        require(all(p.is_file() and not p.is_symlink() for p in a.out.iterdir()),'Unsafe single-atlas output')
+        with tempfile.TemporaryDirectory(prefix='verify-single-current-',dir=a.out.resolve().parent) as work:
+            fresh=Path(work)/'fresh'
+            build(data,a.raw.resolve(),a.app.resolve(),a.recipe.resolve(),a.base_root.resolve(),fresh)
+            require(digest(fresh/'current.penpot')==digest(a.out/'current.penpot') and
+                    (fresh/'current.penpot').stat().st_size==(a.out/'current.penpot').stat().st_size and
+                    (fresh/'captures.json').read_bytes()==(a.out/'captures.json').read_bytes(),
+                    'Independent single-atlas replay differs')
+    elif a.operation=='consolidate':build(data,a.raw.resolve(),a.app.resolve(),a.recipe.resolve(),a.base_root.resolve(),a.out.resolve())
 
 if __name__=='__main__':main()

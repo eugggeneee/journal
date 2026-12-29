@@ -459,7 +459,7 @@ jobs:
           needs.android.result == 'success' && needs.ios.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
-      actions: write         # запустить галерею стабильной версии
+      actions: write         # запустить галерею и Penpot опубликованной версии
       contents: write        # создать релиз и загрузить файлы
       id-token: write        # подпись-аттестация сборок
       attestations: write
@@ -525,24 +525,28 @@ jobs:
         run: |
           python3 scripts/release/publish_verified.py
 
-      - name: Проверить уже запущенные задачи стабильной версии
+      - name: Проверить уже запущенные задачи версии
         id: followups
-        if: ${{ !cancelled() && steps.publication.outcome == 'success' && !contains(needs.meta.outputs.tag, '-') }}
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' && (!contains(needs.meta.outputs.tag, '-') || contains(needs.meta.outputs.tag, '-beta.')) }}
         env:
           PUBLICATION_RESULT: ${{ steps.publication.outputs.result }}
         run: python3 scripts/release/stable_dispatch.py
 
-      - name: Собрать галерею стабильного релиза
-        if: ${{ !cancelled() && steps.publication.outcome == 'success' && steps.followups.outputs.gallery == 'true' && !contains(needs.meta.outputs.tag, '-') }}
+      - name: Собрать галерею и актуальный Penpot
+        if: ${{ !cancelled() && steps.publication.outcome == 'success' && steps.followups.outputs.gallery == 'true' && (!contains(needs.meta.outputs.tag, '-') || contains(needs.meta.outputs.tag, '-beta.')) }}
         id: gallery
         env:
           RELEASE_SHA: ${{ needs.meta.outputs.sha }}
-        run: gh workflow run screenshots.yml --ref main -f channel=stable -f release_tag="$TAG" -f source_sha="$RELEASE_SHA"
+        run: |
+          set -euo pipefail
+          channel=stable
+          if [[ "$TAG" == *-beta.* ]]; then channel=beta; fi
+          gh workflow run screenshots.yml --ref main -f channel="$channel" -f release_tag="$TAG" -f source_sha="$RELEASE_SHA" -f penpot=true
 
       - name: Сообщить о подготовке галереи, но не её публикации
         if: steps.gallery.outcome == 'success'
-        run: echo "Поставлена автоматическая съёмка стабильной версии. Пакет и ветка screenshots считаются опубликованными только после отдельного проверенного применения владельцем." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Поставлена автоматическая съёмка и сборка актуального Penpot. Текущие указатели меняются только после проверенного применения владельцем." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Отдельно сообщить об ошибке постановки галереи
         if: steps.gallery.outcome == 'failure'
-        run: echo "Релиз опубликован; съёмку нужно запустить вручную с его тегом и SHA." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Релиз опубликован; съёмку и Penpot нужно запустить вручную с его тегом, SHA и penpot=true." >> "$GITHUB_STEP_SUMMARY"

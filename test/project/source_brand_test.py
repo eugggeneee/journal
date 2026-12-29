@@ -56,7 +56,7 @@ class SourceBrandTest(unittest.TestCase):
             blocks = re.findall(
                 r'path: capture-app\n(?:[ ]+[^\n]+\n)*?'
                 r'[ ]+sparse-checkout: \|\n((?: {12}[^\n]+\n)+)', content)
-            self.assertEqual(len(blocks), 4 if workflow == 'screenshots.yml' else 1)
+            self.assertEqual(len(blocks), 5 if workflow == 'screenshots.yml' else 1)
             for block in blocks:
                 patterns.append('\n'.join(line.strip() for line in block.splitlines()) + '\n')
 

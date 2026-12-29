@@ -480,10 +480,10 @@ class Transport(unittest.TestCase):
         self.assertEqual(C.headers['Content-Length'],'3')
 
     def test_once_only_notifications_gated_on_publisher_output(self):
-        # If a stable release is already verified, its retries cannot dispatch the gallery again.
+        # If a beta or stable release is already verified, its retries cannot dispatch the gallery again.
         w=(ROOT/'.github/workflows/release.yml').read_text()
         self.assertIn("steps.followups.outputs.gallery == 'true'",w)
-        gallery=w.split('      - name: Собрать галерею стабильного релиза',1)[1].split('      - name:',1)[0]
+        gallery=w.split('      - name: Собрать галерею и актуальный Penpot',1)[1].split('      - name:',1)[0]
         self.assertNotIn('continue-on-error: true',gallery)
         import stable_dispatch as f
         get=mock.Mock(side_effect=AssertionError('unexpected network'))

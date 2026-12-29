@@ -12,66 +12,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/project"))
 import penpot_beta27 as new
-import penpot_beta25_integration_test as old
-
-
-class Beta27RoundTrip(old.PenpotBeta25IntegrationTest):
-    def setUp(self):
-        super().setUp()
-        # The previous atlas has 76 pages; preserve every historical record.
-        with zipfile.ZipFile(self.base, "a") as archive:
-            for index in range(57, 76):
-                name = self.prefix + "pages/" + str(uuid.uuid4()) + ".json"
-                self.old_pages.append(name)
-                pg = name.removesuffix(".json").split("/")[-1]
-                archive.writestr(name, old.encode(dict(id=pg, name=f"Archive {index}", index=index)))
-                archive.writestr(name.removesuffix(".json") + "/" + old.builder.ROOT + ".json",
-                                 old.encode(dict(id=old.builder.ROOT, shapes=[])))
-        self.base_sha = old.builder.digest(self.base)
-        self.identity["tag"] = new.TAG
-        self.identity["source"] = "d" * 40
-        self.target = self.out / (new.NEW + ".penpot")
-        self.capture_json = self.out / (new.NEW + "-captures.json")
-        for r in self.widget_rows:
-            r["sourceRevision"] = self.identity["source"]
-        for r in self.widget_proofs.values():
-            r["sha"] = self.identity["source"]
-        data = {"publication": {"tag": new.TAG, "sourceRevision": self.identity["source"]},
-                "release": {"recipe": self.identity["recipe"], "key": self.identity["releaseKey"]},
-                "widgetRun": {"id": 19, "runAttempt": 1},
-                "widgetArtifacts": {d: dict(id=i+1, name=d, size=1, digest="sha256:"+"b"*64)
-                                    for i,d in enumerate(new.DEVICES)}}
-        old.gate.dump(self.plan, data)
-        for k,v in (("BASE",self.base), ("BASE_SHA",self.base_sha), ("BASE_BYTES",self.base.stat().st_size)):
-            self.stack.enter_context(patch.object(new,k,v))
-        self.stack.enter_context(new.archive_policy(data))
-
-    def build(self):
-        return old.builder.append(self.base, self.target, self.capture_json, self.captures,
-                                  self.app_proofs, self.identity, widget_rows=self.widget_rows,
-                                  widget_receipts=self.widget_proofs, expected_sha=self.base_sha,
-                                  expected_tag=new.TAG, expected_source=self.identity["source"],
-                                  expected_base_pages=76)
-
-    def test_roundtrip_real_layout_and_gate(self):
-        result = self.build()
-        self.verify()
-        summary = json.loads((self.out / (new.NEW+"-release.json")).read_text())
-        self.assertEqual(summary["pages"], 95)
-        self.assertEqual(summary["originalFrames"], len(self.app_rows))
-        self.assertEqual(summary["widgetFrames"], len(self.expected_widgets))
-        self.assertEqual([pg["profile"] for pg in result["pages"][:3]], ["index","widget-ios","widget-android"])
-        self.assertTrue(all("beta.27" in pg["name"] for pg in result["pages"]))
-        with zipfile.ZipFile(self.base) as before, zipfile.ZipFile(self.target) as after:
-            for name in before.namelist():
-                if name in self.old_pages:
-                    b = json.loads(before.read(name)); b["index"] += 19
-                    self.assertEqual(b,json.loads(after.read(name)))
-                elif name not in ("manifest.json",self.meta):
-                    self.assertEqual(before.read(name),after.read(name))
-        self.assertEqual(old.builder.digest(self.base),self.base_sha)
-        self.verified_app.assert_called_once()
-        self.verified_widgets.assert_called_once()
+import penpot_current_integration_test as old
 
 
 class NativeReceiptTest(unittest.TestCase):
@@ -149,7 +90,7 @@ class NativeReceiptTest(unittest.TestCase):
         self.assertEqual(len(self.native()[1]),4)
 
     def test_new_app_gallery_group_mapping(self):
-        from append_beta23 import group_for
+        from penpot_records import group_for
         contexts = {
             "home-artwork-": "Главная", "home-artwork-folded-": "Главная",
             "schedule-artwork-": "Расписание", "grades-artwork-": "Отметки и пропуски",
@@ -170,7 +111,7 @@ class NativeReceiptTest(unittest.TestCase):
         with self.assertRaises(ValueError): group_for("settings-extension-unknown")
 
     def test_real_editor_rows_require_verified_selection_and_png(self):
-        from penpot_beta25_widgets import _motif_editor_rows
+        from penpot_current_widgets import _motif_editor_rows
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "pixel_6"
             root.mkdir()

@@ -1,41 +1,32 @@
-"""Assemble the exact beta.25 app and widget evidence over the beta.22 archive.
-
-Only the old document title and historical page indices change. All originals
-remain raster evidence; page, frame and label objects are editable Penpot layers.
-"""
+"""Build only an exact current native app/widget document from format metadata."""
 from __future__ import annotations
 
-import argparse
-from copy import copy
 from datetime import datetime, timezone
 import hashlib
 import importlib
 import json
 import math
 import os
+import re
 from pathlib import Path
-import shutil
 import struct
 import sys
 import tempfile
 import zipfile
 
-from append_beta23 import (
-    BASE_SHA, GROUPS, MODES, PLATFORM, PROFILES, ROOT, SHA40, SHA64, THEMES,
+from penpot_records import (
+    GROUPS, MODES, PLATFORM, PROFILES, ROOT, SHA40, SHA64, THEMES,
     add_record, digest, frame, git_head, group_for, image_shape, label,
-    safe_base, uid,
+    inspect_template, uid,
 )
 
-TAG = "v1.1.1-beta.25"
-SOURCE_SHA = "4dc82aeb8f6093a1ca9723e4e8eeb98a04eed126"
-BASE_PAGES = 57
 CURRENT_PAGES = 19
 WIDGET_DEVICES = ("iPhone", "iPad", "pixel_6", "pixel_tablet")
 
 
-def verified_inputs(app, recipe_root, root, tag, source, recipe, key, *, expected_tag=None, expected_source=None):
-    if tag!=(expected_tag or TAG) or source!=(expected_source or SOURCE_SHA) or not SHA40.fullmatch(source) or not SHA40.fullmatch(recipe) or not SHA64.fullmatch(key):
-        raise ValueError(f"Invalid {(expected_tag or TAG).rsplit('-',1)[-1]} exact identity")
+def verified_inputs(app, recipe_root, root, tag, source, recipe, key, *, expected_tag, expected_source, profiles=PROFILES):
+    if tag!=expected_tag or source!=expected_source or not SHA40.fullmatch(source) or not SHA40.fullmatch(recipe) or not SHA64.fullmatch(key):
+        raise ValueError(f"Invalid {expected_tag.rsplit('-',1)[-1]} exact identity")
     git_head(app,source)
     git_head(recipe_root,recipe)
     recipe_path=(recipe_root/"scripts/screenshots").resolve()
@@ -46,10 +37,10 @@ def verified_inputs(app, recipe_root, root, tag, source, recipe, key, *, expecte
     if Path(capture.__file__).resolve()!=recipe_path/"app_capture.py":
         raise ValueError("Native capture verifier was not loaded from the pinned recipe")
     ident=capture.identity(tag,source,recipe,key,"portrait",False)
-    summary=capture.complete(root,app,ident,list(PROFILES))
+    summary=capture.complete(root,app,ident,list(profiles))
     loaded={}
     receipts={}
-    for profile in PROFILES:
+    for profile in profiles:
         directory=root/capture.DIRS[profile]
         item=json.loads((directory/"capture.json").read_text())
         expected=capture.required(app,profile,False)
@@ -64,69 +55,86 @@ def verified_inputs(app, recipe_root, root, tag, source, recipe, key, *, expecte
     return loaded,receipts
 
 
-def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
-           identity: dict, *, widget_rows, widget_receipts, expected_sha: str=BASE_SHA,
-           expected_tag=None, expected_source=None, expected_base_pages=None):
+def build_current(base: Path, output: Path, manifest_output: Path, captures, receipts,
+           identity: dict, *, widget_rows, widget_receipts, expected_sha: str,
+           expected_tag, expected_source, profiles=PROFILES, widget_status="verified"):
     """Build from previously verified complete native capture bundle; no source mutation."""
     if output.exists() or manifest_output.exists() or output.resolve()==manifest_output.resolve():
         raise ValueError("Destinations must be new distinct files")
-    if set(captures)!=set(PROFILES) or set(receipts)!=set(PROFILES):
-        raise ValueError("All six native profiles required")
-    if (identity.get("tag")!=(expected_tag or TAG) or identity.get("source")!=(expected_source or SOURCE_SHA)
+    profiles = tuple(profiles)
+    if profiles not in (PROFILES, PROFILES[:2]):
+        raise ValueError("Unsupported profile set")
+    if set(captures)!=set(profiles) or set(receipts)!=set(profiles):
+        raise ValueError("All required native profiles missing")
+    if widget_status not in ("verified", "not-present-at-released-source"):
+        raise ValueError("Unknown widget coverage")
+    no_widgets = widget_status != "verified"
+    if not no_widgets and profiles != PROFILES:
+        raise ValueError("Verified release requires all six native app profiles")
+    if no_widgets and (identity.get("tag") != "v1.1.0"
+                       or identity.get("source") != "007c3efcec2b79f11f93aa5964d01253cf65dcfd"
+                       or profiles != PROFILES[:2] or widget_rows or widget_receipts):
+        raise ValueError("The no-widget exception applies only to exact stable v1.1.0")
+    page_count = 1 + (0 if no_widgets else 2) + sum(6 if p in PROFILES[:2] else 1 for p in profiles)
+    if (identity.get("tag")!=expected_tag or identity.get("source")!=expected_source
+            or not re.fullmatch(r"v\d+\.\d+\.\d+(?:-beta\.\d+|\.a\d+)?",expected_tag)
+            or not SHA40.fullmatch(expected_source)
             or not SHA40.fullmatch(identity.get("recipe",""))
             or not SHA64.fullmatch(identity.get("releaseKey",""))):
         raise ValueError("Invalid app/widget atlas identity")
-    if set(widget_receipts)!=set(WIDGET_DEVICES) or not widget_rows:
+    if not no_widgets and (set(widget_receipts)!=set(WIDGET_DEVICES) or not widget_rows):
         raise ValueError("All four native widget device proofs required")
     if any(receipt.get("sha")!=identity["source"] for receipt in widget_receipts.values()):
         raise ValueError("Widget source receipt does not match exact release")
-    meta,document,prefix,pages,filemeta=safe_base(base,expected_sha)
-    if (expected_base_pages is not None and len(pages)!=expected_base_pages
-            or expected_base_pages is None and expected_sha==BASE_SHA and len(pages)!=BASE_PAGES):
-        raise ValueError("Unexpected historical page count")
+    meta,document,prefix,filemeta=inspect_template(base,expected_sha)
     old_title=document["name"]
     version=identity["tag"].removeprefix("v")
     beta=version.rsplit("-",1)[-1]
     title=f"Journal · {version} · Интерфейс и системные виджеты"
     meta["files"][0]["name"]=title
     document["name"]=title
-    # Current index/widget/app pages are first. Historic page records shift
-    # their index only; old names, IDs, children, media and payload are preserved.
     key=identity["releaseKey"]
-    manifest={"schema":"journal-penpot-app-widget-append-v2","identity":identity,
-              "baseSHA256":expected_sha,"baseTitle":old_title,"basePages":len(pages),
-              "basePreservation":"all original ZIP entries unchanged except document/manifest titles and +19 historical page indices",
+    manifest={"schema":"journal-penpot-app-widget-current-v1","identity":identity,
+              "baseSHA256":expected_sha,"baseTitle":old_title,"basePages":0,
+              "basePreservation":"only format metadata; no historical pages, media or objects",
               "widgetEvidence":"exact release native SwiftUI ImageRenderer and RemoteViews emulator captures, not physical devices",
-              "receipts":receipts,"widgetReceipts":widget_receipts,"pages":[],"images":[]}
+              "receipts":receipts,"widgetReceipts":widget_receipts,"pages":[],"images":[],
+              "profileCoverage":list(profiles),"widgetStatus":widget_status}
+    if no_widgets:
+        manifest["widgetEvidence"]="not applicable: exact stable v1.1.0 source contains no system widget implementation"
     created_at=datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00","Z")
-    from penpot_beta25_widgets import build_widget_pages
-    widget_args = {} if identity["tag"] == TAG else {"tag": identity["tag"]}
-    (new_pages, all_shapes, widget_images, pending_media,
-     pending_objects) = build_widget_pages(widget_rows, key, created_at, **widget_args)
-    if len(new_pages)!=2 or [p["index"] for p in new_pages]!=[1,2]:
-        raise ValueError("Widget current page indices must be one and two")
-    if len({p["id"] for p in new_pages})!=2 or set(all_shapes)!={p["id"] for p in new_pages}:
-        raise ValueError("Widget page/shape inventory mismatch")
-    if len(widget_images)!=len(widget_rows) or len(widget_images)!=len(pending_media):
-        raise ValueError("Incomplete widget image/media inventory")
-    native_keys=("profile","path","sha256","width","height")
-    row_inventory={tuple(row[k] for k in native_keys) for row in widget_rows}
-    image_inventory={tuple(row[k] for k in native_keys) for row in widget_images}
-    if row_inventory!=image_inventory or len(row_inventory)!=len(widget_rows):
-        raise ValueError("Widget originals changed or duplicated by page builder")
-    for row in widget_images:
-        if row["profile"] not in WIDGET_DEVICES:
-            raise ValueError("Unknown widget profile")
-    manifest["images"].extend(widget_images)
-    page_content=[]
-    widget_platforms=({"iPhone","iPad"},{"pixel_6","pixel_tablet"})
-    for p,devices,profile in zip(new_pages,widget_platforms,("widget-ios","widget-android")):
-        subset=[r for r in widget_images if r["pageId"]==p["id"]]
-        if not subset or {r["profile"] for r in subset}!=devices:
-            raise ValueError("Widget page missing native devices or mixed platform")
-        manifest["pages"].append({**p,"profile":profile,"section":"Виджеты","sceneCount":len(subset)})
-        page_content.append((p["name"],p["id"],len(subset),p["index"]))
-    for profile in PROFILES:
+    if no_widgets:
+        new_pages, all_shapes, widget_images, pending_media, pending_objects = [], {}, [], {}, {}
+        page_content = []
+    else:
+        from penpot_current_widgets import build_current_widget_pages
+        widget_args = {"tag": identity["tag"], "source": identity["source"]}
+        (new_pages, all_shapes, widget_images, pending_media,
+         pending_objects) = build_current_widget_pages(widget_rows, key, created_at, **widget_args)
+        if len(new_pages)!=2 or [p["index"] for p in new_pages]!=[1,2]:
+            raise ValueError("Widget current page indices must be one and two")
+        if len({p["id"] for p in new_pages})!=2 or set(all_shapes)!={p["id"] for p in new_pages}:
+            raise ValueError("Widget page/shape inventory mismatch")
+        if len(widget_images)!=len(widget_rows) or len(widget_images)!=len(pending_media):
+            raise ValueError("Incomplete widget image/media inventory")
+        native_keys=("profile","path","sha256","width","height")
+        row_inventory={tuple(row[k] for k in native_keys) for row in widget_rows}
+        image_inventory={tuple(row[k] for k in native_keys) for row in widget_images}
+        if row_inventory!=image_inventory or len(row_inventory)!=len(widget_rows):
+            raise ValueError("Widget originals changed or duplicated by page builder")
+        for row in widget_images:
+            if row["profile"] not in WIDGET_DEVICES:
+                raise ValueError("Unknown widget profile")
+        manifest["images"].extend(widget_images)
+        page_content=[]
+        widget_platforms=({"iPhone","iPad"},{"pixel_6","pixel_tablet"})
+        for p,devices,profile in zip(new_pages,widget_platforms,("widget-ios","widget-android")):
+            subset=[r for r in widget_images if r["pageId"]==p["id"]]
+            if not subset or {r["profile"] for r in subset}!=devices:
+                raise ValueError("Widget page missing native devices or mixed platform")
+            manifest["pages"].append({**p,"profile":profile,"section":"Виджеты","sceneCount":len(subset)})
+            page_content.append((p["name"],p["id"],len(subset),p["index"]))
+    for profile in profiles:
         device,dims,files=captures[profile]
         scenes=sorted({Path(rel).stem for rel in files})
         if set(files)!={f"{mode}/{scene}.png" for mode in MODES for scene in scenes}:
@@ -213,7 +221,8 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
         shapes[panel]["shapes"].append(sid)
     index_label("title",f"Journal · {version}",84,74,1720,66,44,700)
     index_label("identity",f'Проверенные нативные экраны · {identity["source"]}',84,140,1720,45,26)
-    index_label("preservation",f'Все {len(pages)} предыдущих страниц сохранены после новых; снимки приложения и виджетов · {beta}',84,188,1720,42,24)
+    index_label("preservation", ("Только актуальные нативные экраны; прежние версии — в changelog" if not no_widgets
+                                 else "Только актуальные экраны; системных виджетов в этом релизе нет"),84,188,1720,42,24)
     for i,(name,_,count,position) in enumerate(page_content):
         y=248+i*72
         index_label(str(i),f'{position:02d} · {name} · {count} кадров',84,y,1720,54,24)
@@ -228,8 +237,8 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
     expected_images=sum(len(value[2]) for value in captures.values())
     if (expected_images!=manifest["nativeImageCount"]
             or expected_images+len(widget_images)!=len(pending_media)
-            or len(new_pages)!=CURRENT_PAGES or [p["index"] for p in new_pages]!=list(range(CURRENT_PAGES))
-            or len({p["id"] for p in new_pages})!=CURRENT_PAGES):
+            or len(new_pages)!=page_count or [p["index"] for p in new_pages]!=list(range(page_count))
+            or len({p["id"] for p in new_pages})!=page_count):
         raise ValueError("Incomplete or ambiguous native capture inventory")
     image_keys={(r["profile"],r["path"]) for r in manifest["images"]}
     if len(image_keys)!=len(manifest["images"]):
@@ -265,21 +274,9 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
     try:
         with tempfile.NamedTemporaryFile(prefix=".penpot-build-",suffix=".penpot",dir=output.parent,delete=False) as t:
             tmpzip=Path(t.name)
-        with zipfile.ZipFile(base) as old, zipfile.ZipFile(tmpzip,"w",allowZip64=True) as result:
-            for info in old.infolist():
-                name=info.filename
-                if name=="manifest.json":
-                    add_record(result,name,meta)
-                elif name==filemeta:
-                    add_record(result,name,document)
-                elif name.startswith(prefix+"pages/") and name.count("/")==3 and name.endswith(".json"):
-                    historical=json.loads(old.read(name))
-                    historical["index"]+=CURRENT_PAGES
-                    add_record(result,name,historical)
-                else:
-                    # Preserve uncompressed bytes, file metadata and compression method.
-                    with old.open(info) as src, result.open(copy(info),"w",force_zip64=info.file_size>=2**31) as dst:
-                        shutil.copyfileobj(src,dst,1024*1024)
+        with zipfile.ZipFile(tmpzip,"w",allowZip64=True) as result:
+            add_record(result,"manifest.json",meta)
+            add_record(result,filemeta,document)
             for page in new_pages:
                 pbase=prefix+"pages/"+page["id"]
                 add_record(result,pbase+".json",page)
@@ -291,7 +288,7 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
                 add_record(result,"objects/"+oid+".json",{"id":oid,"bucket":"file-media-object",
                     "contentType":"image/png","size":path.stat().st_size})
                 add_record(result,"objects/"+oid+".png",path)
-        validate_output(base,tmpzip,prefix,filemeta,manifest,new_pages,all_shapes)
+        validate_output(base,tmpzip,prefix,filemeta,manifest,new_pages,all_shapes,expected_pages=page_count)
         manifest["outputSHA256"]=digest(tmpzip)
         manifest["outputBytes"]=tmpzip.stat().st_size
         with tempfile.NamedTemporaryFile(prefix=".penpot-manifest-",suffix=".json",
@@ -311,9 +308,10 @@ def append(base: Path, output: Path, manifest_output: Path, captures, receipts,
     return manifest
 
 
-def validate_output(base, output, prefix, filemeta, manifest, new_pages, all_shapes):
-    """Check all historical data and current references, geometry and original PNG SHA."""
-    with zipfile.ZipFile(base) as old, zipfile.ZipFile(output) as out:
+def validate_output(base, output, prefix, filemeta, manifest, new_pages, all_shapes, *, expected_pages=CURRENT_PAGES):
+    """Check the exact current-only record inventory, geometry and original PNG SHA."""
+    _,_,prefix,filemeta=inspect_template(base,manifest["baseSHA256"])
+    with zipfile.ZipFile(output) as out:
         names=out.namelist()
         if len(names)!=len(set(names)):
             raise ValueError("Duplicate output record")
@@ -323,34 +321,14 @@ def validate_output(base, output, prefix, filemeta, manifest, new_pages, all_sha
             expected_new.add(prefix+"media/"+image["mediaId"]+".json")
             expected_new.add("objects/"+image["objectId"]+".json")
             expected_new.add("objects/"+image["objectId"]+".png")
-        if set(old.namelist()) & expected_new:
-            raise ValueError("Current evidence collides with historical archive")
-        if set(names)!=set(old.namelist())|expected_new:
-            raise ValueError("Output records do not match base and addition inventory")
+        if set(names)!={"manifest.json",filemeta}|expected_new:
+            raise ValueError("Unexpected or missing current-only record")
         if out.testzip() is not None:
             raise ValueError("Output ZIP CRC validation failed")
-        for prior in old.infolist():
-            n=prior.filename
-            if n in {"manifest.json",filemeta}:
-                a=json.loads(old.read(n)); b=json.loads(out.read(n))
-                if n=="manifest.json": a["files"][0]["name"]=b["files"][0]["name"]
-                else: a["name"]=b["name"]
-                if a!=b: raise ValueError("Base metadata modified beyond title")
-                continue
-            if n.startswith(prefix+"pages/") and n.count("/")==3 and n.endswith(".json"):
-                before=json.loads(old.read(n)); after=json.loads(out.read(n))
-                before["index"]+=CURRENT_PAGES
-                if before!=after:
-                    raise ValueError("Historical page changed beyond index shift: "+n)
-                continue
-            # Exact byte hash checks; not merely size/CRC equivalence.
-            with old.open(prior) as stream, out.open(n) as actual:
-                if hashlib.file_digest(stream,"sha256").digest()!=hashlib.file_digest(actual,"sha256").digest():
-                    raise ValueError("Base record changed: "+n)
         page_prefix=prefix+"pages/"
         indices=sorted(json.loads(out.read(n))["index"] for n in names
                        if n.startswith(page_prefix) and n.count("/")==3 and n.endswith(".json"))
-        if indices!=list(range(manifest["basePages"]+CURRENT_PAGES)):
+        if indices!=list(range(expected_pages)):
             raise ValueError("Noncontiguous or duplicate page indices")
         for page in new_pages:
             pg=page["id"]; basepath=prefix+"pages/"+pg
@@ -397,25 +375,3 @@ def validate_output(base, output, prefix, filemeta, manifest, new_pages, all_sha
                     checked[oid]=hashlib.file_digest(file,"sha256").hexdigest()
             if checked[oid]!=image["sha256"]:
                 raise ValueError("Original PNG SHA mismatch")
-
-
-def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    for name in ("base","app","root","widgets","output","manifest"):
-        parser.add_argument("--"+name,type=Path,required=True)
-    parser.add_argument("--recipe-root",type=Path)
-    for name in ("tag","source","recipe","key"):
-        parser.add_argument("--"+name,required=True)
-    args=parser.parse_args()
-    app=args.app.resolve()
-    recipe_root=(args.recipe_root or app).resolve()
-    captures,receipts=verified_inputs(app,recipe_root,args.root.resolve(),args.tag,args.source,args.recipe,args.key)
-    from penpot_beta25_widgets import load_widgets
-    widget_rows,widget_receipts=load_widgets(args.widgets.resolve(),args.source,app=app)
-    result=append(args.base,args.output,args.manifest,captures,receipts,
-                  dict(tag=args.tag,source=args.source,recipe=args.recipe,releaseKey=args.key),
-                  widget_rows=widget_rows,widget_receipts=widget_receipts)
-    print(json.dumps({k:result[k] for k in ("nativeImageCount","widgetImageCount","newPages","outputSHA256","outputBytes")},sort_keys=True))
-
-if __name__=="__main__":
-    main()

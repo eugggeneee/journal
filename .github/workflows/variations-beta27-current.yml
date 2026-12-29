@@ -1,4 +1,4 @@
-name: Вариативность beta.27 · проверенное дополнение Penpot
+name: Beta.27 · единый актуальный Penpot
 on:
   workflow_dispatch:
     inputs:
@@ -26,10 +26,11 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: journal-beta27-variation-penpot
+  group: journal-beta27-single-current-penpot
   cancel-in-progress: false
 jobs:
-  companions:
+  consolidated:
+    name: Единый актуальный Penpot beta.27
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -63,13 +64,14 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$CAPTURE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$BASE_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CAPTURE_RUN" == 52365410311 && "$BASE_REVISION" == 6a636f97d2305c1b9799ad89fc172f418b569481 && "$IOS_RECOVERY_RUN" == 52461561697 && "$IPAD_RECOVERY_RUN" == 52461624642 && "$ANDROID_RECOVERY_RUN" == 52375360761 ]]
           args=()
-          if [[ -n "$ANDROID_RECOVERY_RUN" ]]; then
+          if [[ "$ANDROID_RECOVERY_RUN" == 52375360761 ]]; then
             [[ "$ANDROID_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ ]]
             args=(--recovery-run "$ANDROID_RECOVERY_RUN")
           fi
           if [[ -n "$IOS_RECOVERY_RUN" ]]; then
-            [[ "$IOS_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ && -n "$ANDROID_RECOVERY_RUN" ]]
+            [[ "$IOS_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ && "$ANDROID_RECOVERY_RUN" == 52375360761 ]]
             args+=(--ios-recovery-run "$IOS_RECOVERY_RUN")
           fi
           if [[ -n "$IPAD_RECOVERY_RUN" ]]; then
@@ -89,93 +91,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/project/penpot_motif_supplement.py extract "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/raw"
-      - name: Собрать отдельные читаемые дополнения и повторить независимую проверку всех оригиналов
+
+      - name: Собрать один текущий атлас и независимо повторить нативную проверку
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/companions"
-          for verb in build verify; do
+          out="$RUNNER_TEMP/single-current"
+          for verb in consolidate verify-consolidated; do
             python3 scripts/project/penpot_motif_supplement.py "$verb" "$RUNNER_TEMP/plan.json" \
               --raw "$RUNNER_TEMP/raw" --app "$RUNNER_TEMP/release-app" --recipe "$RUNNER_TEMP/recipe" \
               --base-root "$RUNNER_TEMP/base-atlas" --out "$out"
           done
-          jq -e '.totalNewNativeImages==4908 and .totalBaseReferences==674 and .base.pages==95 and (.companions|length)==2' "$out/Journal-1.1.1-beta.27-variations-release.json"
-      - name: Запечатать проверенные дополнения и доказательства без изменения репозитория
+      - name: Запечатать точный результат и текущую базу
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/companions"
-          proof="$RUNNER_TEMP/companion-proof"
-          base=design/penpot/Journal-1.1.1-beta.27.penpot
-          summary=Journal-1.1.1-beta.27-variations-release.json
-          expected_base=$(jq -er .base.archiveSha256 "$out/$summary")
-          [[ "$expected_base" =~ ^[0-9a-f]{64}$ ]]
-          git show "HEAD:$base" | grep -Fx "oid sha256:$expected_base"
+          out="$RUNNER_TEMP/single-current"
+          git show "HEAD:design/penpot/Journal-1.1.1-beta.27.penpot" | grep -Fx 'oid sha256:e300e68e5ebeedf100cb07050d86fbf0c4966f42fca30128f5dc0a620ed29ae9'
           git diff --exit-code HEAD --
           python3 scripts/project/penpot_motif_supplement.py recheck "$RUNNER_TEMP/plan.json"
-          mkdir "$proof"
-          cp "$RUNNER_TEMP/plan.json" "$proof/capture-plan.json"
-          for name in Journal-1.1.1-beta.27-variations-{app,widgets}-captures.json "$summary"; do
-            test -s "$out/$name"
-            cp "$out/$name" "$proof/$name"
-          done
-          (
-            cd "$out"
-            sha256sum Journal-1.1.1-beta.27-variations-{app,widgets}.penpot \
-              Journal-1.1.1-beta.27-variations-{app,widgets}-captures.json "$summary"
-          ) > "$proof/SHA256SUMS.txt"
-          (cd "$proof" && sha256sum capture-plan.json) >> "$proof/SHA256SUMS.txt"
-          # The verified outputs and proof stay under RUNNER_TEMP. Only the
-          # owner may later review readback and publish the exact bytes.
-      - name: Сохранить проверенный Penpot приложения
-        id: upload_app
+          python3 scripts/project/penpot_beta27_promote.py "$out" "$RUNNER_TEMP/plan.json"
+      - name: Сохранить только единый проверенный Penpot beta.27
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
-          name: Journal-beta27-Penpot-variations-app-verified
-          path: ${{ runner.temp }}/companions/Journal-1.1.1-beta.27-variations-app.penpot
+          name: penpot-beta27-single-current-handoff
+          path: ${{ runner.temp }}/single-current/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
-      - name: Сохранить проверенный Penpot виджетов
-        id: upload_widgets
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: Journal-beta27-Penpot-variations-widgets-verified
-          path: ${{ runner.temp }}/companions/Journal-1.1.1-beta.27-variations-widgets.penpot
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      - name: Сохранить манифесты и контрольные суммы
-        id: upload_proof
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: Journal-beta27-Penpot-variations-proof-verified
-          path: ${{ runner.temp }}/companion-proof/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      - name: Подтвердить три созданных артефакта только для чтения
-        env:
-          APP_ARTIFACT: ${{ steps.upload_app.outputs.artifact-id }}
-          WIDGETS_ARTIFACT: ${{ steps.upload_widgets.outputs.artifact-id }}
-          PROOF_ARTIFACT: ${{ steps.upload_proof.outputs.artifact-id }}
-          APP_DIGEST: ${{ steps.upload_app.outputs.artifact-digest }}
-          WIDGETS_DIGEST: ${{ steps.upload_widgets.outputs.artifact-digest }}
-          PROOF_DIGEST: ${{ steps.upload_proof.outputs.artifact-digest }}
-        run: |
-          set -euo pipefail
-          for id in "$APP_ARTIFACT" "$WIDGETS_ARTIFACT" "$PROOF_ARTIFACT"; do
-            [[ "$id" =~ ^[1-9][0-9]{0,18}$ ]]
-          done
-          [[ "$APP_ARTIFACT" != "$WIDGETS_ARTIFACT" && "$APP_ARTIFACT" != "$PROOF_ARTIFACT" && "$WIDGETS_ARTIFACT" != "$PROOF_ARTIFACT" ]]
-          for digest in "$APP_DIGEST" "$WIDGETS_DIGEST" "$PROOF_DIGEST"; do
-            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-          done
-          git diff --exit-code HEAD --
-          printf '%s\n' \
-            "App Penpot: artifact $APP_ARTIFACT, SHA-256 $APP_DIGEST" \
-            "Widgets Penpot: artifact $WIDGETS_ARTIFACT, SHA-256 $WIDGETS_DIGEST" \
-            "Proof: artifact $PROOF_ARTIFACT, SHA-256 $PROOF_DIGEST" \
-            "No repository writes. Download all three artifacts, verify ZIP and SHA256SUMS.txt, then owner-reviewed publication only." >> "$GITHUB_STEP_SUMMARY"

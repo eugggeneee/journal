@@ -1,6 +1,6 @@
-"""Import the complete, *verified* beta.25 native widget matrices into Penpot.
+"""Prepare current-release widget page records from authenticated native receipts.
 
-The caller authenticates the four artifacts against the successful release run.
+The current-channel caller authenticates the four artifacts against the latest published release run.
 This module re-runs the released revision's native evidence verifier, compares
 its full receipt to the original manifest, and binds every original PNG to a
 readable, platform-specific atlas frame.  Native ImageRenderer/RemoteViews
@@ -13,6 +13,7 @@ from collections import defaultdict
 import json
 import math
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
@@ -22,7 +23,7 @@ import tempfile
 
 from PIL import Image
 
-from append_beta23 import ROOT, SHA40, SHA64, digest, frame, git_head, image_shape, label, uid
+from penpot_records import ROOT, SHA40, SHA64, digest, frame, git_head, image_shape, label, uid
 
 DEVICES = ("iPhone", "iPad", "pixel_6", "pixel_tablet")
 PLATFORMS = {"iOS": DEVICES[:2], "Android": DEVICES[2:]}
@@ -475,15 +476,18 @@ def _caption(row):
     return f'{theme} · {scale} · {row["width"]} × {row["height"]} px'
 
 
-def build_widget_pages(rows: list[dict], key: str, created_at: str, *, tag="v1.1.1-beta.25"):
-    """Return two current pages, shape trees, image rows, media and blob mappings."""
+def build_current_widget_pages(rows: list[dict], key: str, created_at: str, *, tag: str, source: str):
+    """Prepare record mappings only; the current-only builder owns all output writes."""
+    require(isinstance(source, str) and SHA40.fullmatch(source), "Invalid exact widget source")
+    require(isinstance(tag, str) and re.fullmatch(r"v\d+\.\d+\.\d+(?:-beta\.\d+|\.a\d+)?", tag),
+            "Explicit current-release tag required")
     require(isinstance(key, str) and SHA64.fullmatch(key), "Invalid Penpot release key for widgets")
     require(rows and {(r["profile"], r["kind"]) for r in rows} ==
             {(device, kind) for device in DEVICES for kind in KINDS}, "Incomplete widget page inventory")
     require(len({(r["profile"], r["path"]) for r in rows}) == len(rows), "Duplicate widget image path")
     require(len({(r["profile"], r["id"]) for r in rows}) == len(rows), "Duplicate widget image identity")
     revisions = {r["sourceRevision"] for r in rows}
-    require(len(revisions) == 1 and SHA40.fullmatch(next(iter(revisions))), "Wrong widget page revision")
+    require(revisions == {source}, "Wrong widget page revision")
     revision = next(iter(revisions))
     by_group = defaultdict(list)
     for row in rows:

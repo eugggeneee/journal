@@ -811,7 +811,11 @@ void main() {
             ? _published(group, date, _lessons)
             : const DayState(DayStatus.offline),
       );
-      await _mount(t, store, repo);
+      await _mount(t, store, repo, manualClock: true);
+      final home = t.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+      expect(home.visibleClockActive, isFalse);
+      // Keep the fixture date fixed even after the clock polling interval.
+      await t.pump(const Duration(seconds: 6));
       final retry = find
           .ancestor(
             of: find.text('Повторить'),

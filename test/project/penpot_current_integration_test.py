@@ -18,9 +18,10 @@ import zipfile
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/project"))
-import append_beta25 as builder
-import penpot_beta25_gate as gate
-from append_beta23 import encode
+import penpot_current_builder as builder
+import penpot_current_gate as gate
+from penpot_records import encode
+from app_capture import DIRS
 from PIL import Image, ImageDraw
 
 
@@ -36,7 +37,7 @@ def sample_png(path, dims, seed):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-class PenpotBeta25IntegrationTest(unittest.TestCase):
+class CurrentAtlasIntegrationTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -44,8 +45,8 @@ class PenpotBeta25IntegrationTest(unittest.TestCase):
         self.base = self.root / "beta22.penpot"
         self.out = self.root / "out"
         self.out.mkdir()
-        self.target = self.out / (gate.NEW + ".penpot")
-        self.capture_json = self.out / (gate.NEW + "-captures.json")
+        self.target = self.out / "current.penpot"
+        self.capture_json = self.out / "captures.json"
         self.originals = self.root / "originals"
         self.widgets = self.root / "widgets"
         self.file_id = str(uuid.uuid4())
@@ -64,7 +65,7 @@ class PenpotBeta25IntegrationTest(unittest.TestCase):
                 archive.writestr(self.prefix+"pages/"+pg+"/"+builder.ROOT+".json", encode(dict(id=builder.ROOT, shapes=[])))
             archive.writestr("objects/archive.bin", b"Retain these historical object bytes.")
         self.base_sha = builder.digest(self.base)
-        self.identity = dict(tag=builder.TAG, source=builder.SOURCE_SHA, recipe="b"*40, releaseKey="c"*64)
+        self.identity = dict(tag="v1.1.1-beta.99", source="d"*40, recipe="b"*40, releaseKey="c"*64)
 
         self.captures, self.app_proofs, self.app_rows = {}, {}, {}
         for profile in builder.PROFILES:
@@ -74,26 +75,18 @@ class PenpotBeta25IntegrationTest(unittest.TestCase):
             for i, scene in enumerate(scenes):
                 for j, mode in enumerate(builder.MODES):
                     rel = f"{mode}/{scene}.png"
-                    path = self.originals / gate.DIRS[profile] / rel
+                    path = self.originals / DIRS[profile] / rel
                     d = sample_png(path, dims, i*20+j+11)
                     files[rel] = (path, d)
                     self.app_rows[(profile, rel)] = (d, *dims)
             self.captures[profile] = (dict(model="Synthetic fixture", environment="Not native evidence"), dims, files)
-            self.app_proofs[profile] = dict(sceneCount=len(files), directory=gate.DIRS[profile])
+            self.app_proofs[profile] = dict(sceneCount=len(files), directory=DIRS[profile])
 
         self.widget_rows, self.widget_proofs, self.expected_widgets = [], {}, {}
         self.make_widget_fixtures()
-        self.plan = self.root / "plan.json"
-        gate.dump(self.plan, {"publication": {"sourceRevision": builder.SOURCE_SHA, "tag": builder.TAG},
-                              "release": {"recipe": self.identity["recipe"], "key": self.identity["releaseKey"]}})
-        self.stack = contextlib.ExitStack()
-        self.addCleanup(self.stack.close)
-        for name, value in (("BASE", self.base), ("BASE_SIZE", self.base.stat().st_size), ("BASE_SHA", self.base_sha)):
-            self.stack.enter_context(patch.object(gate, name, value))
-        self.verified_app = self.stack.enter_context(patch.object(gate, "original_inventory",
-            return_value=(self.app_rows, self.app_proofs)))
-        self.verified_widgets = self.stack.enter_context(patch.object(gate, "widget_inventory",
-            return_value=(self.expected_widgets, self.widget_proofs)))
+        import penpot_current as current
+        self.clean_base=self.root/"format.penpot"
+        self.clean_sha=current.fresh_base(self.clean_base,self.identity["releaseKey"])
 
     def make_widget_fixtures(self):
         for profile in builder.WIDGET_DEVICES:
@@ -122,27 +115,28 @@ class PenpotBeta25IntegrationTest(unittest.TestCase):
                         path, dims, d, "AVD-Production-Configure-Activity", "dark", supplemental=True))
                     self.expected_widgets[(profile, rel)] = (d, *dims)
                     count += 1
-            self.widget_proofs[profile] = dict(captureCount=count, sha=builder.SOURCE_SHA)
+            self.widget_proofs[profile] = dict(captureCount=count, sha="d"*40)
 
     @staticmethod
     def widget_fixture_row(profile, kind, family, image_id, rel, path, dims, sha, renderer, mode, supplemental=False):
         # Both dimensions, relative identity, file location and provenance
         # are explicit independent inputs to the real layout builder.
         return dict(profile=profile, kind=kind, family=family, id=image_id, path=rel, file=path,
-                    sourceRevision=builder.SOURCE_SHA, width=dims[0], height=dims[1], sha256=sha,
+                    sourceRevision="d"*40, width=dims[0], height=dims[1], sha256=sha,
                     fixture="showcase-system-clock" if supplemental else "showcase",
                     settings=None if supplemental else {"color":"default"},
                     renderMode=None if supplemental else "fullColor", theme=None if supplemental else mode, minute=0, locked=False,
                     textScale=None if supplemental else "normal", renderer=renderer, supplemental=supplemental)
 
     def build(self):
-        return builder.append(self.base, self.target, self.capture_json,
-            self.captures, self.app_proofs, self.identity, widget_rows=self.widget_rows,
-            widget_receipts=self.widget_proofs, expected_sha=self.base_sha)
+        return builder.build_current(self.clean_base,self.target,self.capture_json,self.captures,self.app_proofs,
+            self.identity,widget_rows=self.widget_rows,widget_receipts=self.widget_proofs,
+            expected_sha=self.clean_sha,expected_tag=self.identity["tag"],expected_source=self.identity["source"])
 
     def verify(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            return gate.verify(self.plan, self.out, self.originals, self.widgets, self.root, self.root)
+        import penpot_current as current
+        return current.independently_verify(self.clean_base,self.clean_sha,self.out,self.identity,builder.PROFILES,
+            "verified",(self.captures,self.app_proofs,self.widget_rows,self.widget_proofs))
 
     def rewrite_archive(self, transform):
         replaced = self.target.with_suffix(".rewrite")
@@ -163,40 +157,55 @@ class PenpotBeta25IntegrationTest(unittest.TestCase):
         gate.dump(self.capture_json, manifest)
 
     def test_roundtrip_real_layout_and_gate(self):
-        result = self.build()
-        self.verify()
-        summary = json.loads((self.out / (gate.NEW+"-release.json")).read_text())
-        self.assertEqual(summary["pages"], 76)
-        self.assertEqual(summary["originalFrames"], len(self.app_rows))
-        self.assertEqual(summary["widgetFrames"], len(self.expected_widgets))
-        self.assertEqual([pg["profile"] for pg in result["pages"][:3]],
-                         ["index", "widget-ios", "widget-android"])
-        self.assertEqual([pg["index"] for pg in result["pages"]], list(range(19)))
-        self.assertLess(result["newObjectCount"], result["newMediaCount"], "duplicate originals should share blobs")
-        self.assertEqual(result["newMediaCount"], len(self.app_rows)+len(self.expected_widgets))
-        with zipfile.ZipFile(self.base) as before, zipfile.ZipFile(self.target) as after:
-            for name in before.namelist():
-                if name in self.old_pages:
-                    old = json.loads(before.read(name))
-                    old["index"] += 19
-                    self.assertEqual(old, json.loads(after.read(name)))
-                elif name not in ("manifest.json", self.meta):
-                    self.assertEqual(before.read(name), after.read(name))
-        self.assertEqual(builder.digest(self.base), self.base_sha)
-        self.verified_app.assert_called_once()
-        self.verified_widgets.assert_called_once()
+        result=self.build()
+        self.assertEqual(self.verify(),result)
+        self.assertEqual(result["basePages"],0)
+        self.assertEqual(result["newPages"],19)
+        self.assertEqual(result["nativeImageCount"],len(self.app_rows))
+        self.assertEqual(result["widgetImageCount"],len(self.expected_widgets))
+        with zipfile.ZipFile(self.target) as after:
+            self.assertNotIn("objects/archive.bin",after.namelist())
+            self.assertIsNone(after.testzip())
 
-    def test_historical_page_order_tamper_rejected_even_with_resealed_hash(self):
+    def test_unmanifested_object_rejected(self):
         self.build()
-        def tamper(name, value):
-            if name == self.old_pages[0]:
-                data = json.loads(value)
-                data["index"] = 0
-                return encode(data)
+        with zipfile.ZipFile(self.target,"a") as z:z.writestr("objects/archive.bin",b"not current")
+        self.edit_manifest(lambda m:m.update(outputSHA256=builder.digest(self.target),outputBytes=self.target.stat().st_size))
+        with self.assertRaisesRegex(ValueError,"Unexpected current ZIP record"):
+            self.verify()
+
+    def test_widget_profile_misplaced(self):
+        self.build()
+        def tamper(m):
+            first=next(r for r in m["images"] if r["profile"]=="iPhone")
+            second=next(r for r in m["images"] if r["profile"]=="pixel_6")
+            first["pageId"]=second["pageId"]
+        self.edit_manifest(tamper)
+        with self.assertRaisesRegex(ValueError,"Misplaced current widget"):self.verify()
+
+    def test_shape_binding(self):
+        result=self.build()
+        row=result["images"][0]
+        suffix=f'pages/{row["pageId"]}/{row["imageId"]}.json'
+        def tamper(name,value):
+            if name.endswith(suffix):
+                shape=json.loads(value);shape["fills"][0]["fillImage"]["id"]=str(uuid.uuid4())
+                return encode(shape)
             return value
         self.rewrite_archive(tamper)
-        with self.assertRaisesRegex(ValueError, "Historical page changed"):
-            self.verify()
+        with self.assertRaisesRegex(ValueError,"media/object binding"):self.verify()
+
+    def test_manifest_extent(self):
+        self.build();self.edit_manifest(lambda m:m["images"][0].update(frameWidth=9))
+        with self.assertRaisesRegex(ValueError,"extent or aspect ratio"):self.verify()
+
+    def test_missing_current_page(self):
+        self.build();self.edit_manifest(lambda m:m["pages"].pop())
+        with self.assertRaisesRegex(ValueError,"Manifest current page inventory"):self.verify()
+
+    def test_wrong_profile_count(self):
+        self.build();self.edit_manifest(lambda m:m["pages"][-1].update(profile="portrait"))
+        with self.assertRaisesRegex(ValueError,"Incomplete current app page groups"):self.verify()
 
     def test_missing_raster_record_rejected(self):
         manifest = self.build()

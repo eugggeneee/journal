@@ -43,9 +43,10 @@ class AppSceneInventoryTest(unittest.TestCase):
         self.assertEqual(len(self.catalog["archive"]["pages"]),24)
         self.assertEqual(len({p["id"] for p in self.catalog["archive"]["pages"]}),24)
 
-    def test_relocated_archive_bytes(self):
-        report=inv.audit(ROOT,self.catalog,verify_archive=True)
-        self.assertTrue(report["archiveChecked"])
+    def test_current_tree_does_not_store_historical_archive(self):
+        self.assertFalse((ROOT/self.catalog["archive"]["path"]).exists())
+        with self.assertRaisesRegex(ValueError,"use the pinned historical checkout"):
+            inv.audit(ROOT,self.catalog,verify_archive=True)
 
     def test_historical_checkout_archive_uses_its_own_catalog(self):
         with tempfile.TemporaryDirectory() as temp:
