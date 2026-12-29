@@ -35,8 +35,17 @@ def validate_cap(cap,entry=None,primary_raw=None):
             and pub['releaseId']==500870294 and pub['sourceRevision']==SOURCE and pub['tag']==TAG,
             'Wrong original beta27 primary or published source')
     require(runs['id']==52365410311 and runs['iosRecovery']['id']==52461561697
-            and runs['ipadRecovery']['id']==52461624642 and runs['androidRecovery']['id']==52375360761
-            and runs['androidRecovery']['id']>0, 'Wrong exact supplement/recovery runs')
+            and runs['androidRecovery']['id']==52375360761,'Wrong exact supplement/recovery runs')
+    ipad=runs['ipadRecovery']
+    if ipad.get('kind')=='sealed-preverify':
+        from penpot_motif_ipad_seal import validate_plan_binding
+        validate_plan_binding(ipad)
+        asset=plan['artifacts']['iPad']
+        require(asset.get('run')==ipad['id'] and asset.get('workflowRevision')==ipad['workflowRevision']
+                and asset.get('name')=='widget-motif-supplement-ios-iPad-'+str(ipad['id'])
+                and type(asset.get('id')) is int and asset['id']>0 and asset['id']!=ipad['sourceReceipt']['rawArtifact']['id']
+                and type(asset.get('jobId')) is int and asset['jobId']>0,'Fresh sealed iPad run not bound to atlas')
+    else:require(ipad['id']==52461624642,'Wrong exact iPad recovery run')
     from collections import Counter
     pages=cap['pages'];rows=cap['images'];refs=cap['baseReferences']
     page_ids={p['id'] for p in pages}

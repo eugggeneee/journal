@@ -1,0 +1,62 @@
+name: Beta.27 · проверка сохранённых нативных iPad кадров
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: journal-beta27-ipad-seal-attempt1
+  cancel-in-progress: false
+jobs:
+  seal:
+    name: Seal exact iPad attempt1 native evidence
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GIT_LFS_SKIP_SMUDGE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: 074e57efe4dab65a1079990cedcba87e7d3ebc8b
+      RECIPE_SHA: 744fd5f66aa8bb8ac52fd06e3415e40f135c90ab
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install pillow==11.3.0
+      - name: Authenticate exact attempt1 and immutable raw artifact
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          python3 scripts/project/penpot_motif_ipad_seal.py source --receipt "$RUNNER_TEMP/source.json"
+          git worktree add --detach "$RUNNER_TEMP/release-app" "$SOURCE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/recipe" "$RECIPE_SHA"
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts/18120975962/zip" > "$RUNNER_TEMP/raw.zip"
+      - name: Independently verify and replay all released iPad native cases
+        run: |
+          set -euo pipefail
+          python3 scripts/project/penpot_motif_ipad_seal.py seal --receipt "$RUNNER_TEMP/source.json" \
+            --raw "$RUNNER_TEMP/raw.zip" --app "$RUNNER_TEMP/release-app" \
+            --recipe "$RUNNER_TEMP/recipe" --out "$RUNNER_TEMP/sealed"
+      - name: Recheck exact source receipt and output bytes
+        run: |
+          set -euo pipefail
+          python3 scripts/project/penpot_motif_ipad_seal.py recheck --receipt "$RUNNER_TEMP/source.json" --out "$RUNNER_TEMP/sealed"
+          git diff --exit-code HEAD --
+      - name: Upload one fully verified sealed iPad matrix
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: widget-motif-supplement-ios-iPad-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

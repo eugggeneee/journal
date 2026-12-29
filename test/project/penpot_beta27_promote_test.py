@@ -29,6 +29,21 @@ class ExactPromotionCoverage(unittest.TestCase):
                  base=dict(pages=95,archiveSha256=promote.PRIMARY,capturesSha256=promote.CAPTURES,baseRevision=promote.BASE),
                  identity=plan,pages=primary['pages']+[dict(id='new-page',index=19,sceneCount=4908)])
         self.assertEqual(promote.validate_cap(cap,primary_raw=raw),plan)
+        import penpot_motif_ipad_seal as seal
+        from penpot_motif_ipad_seal_test import Attempt1ReceiptTest
+        source_fixture=Attempt1ReceiptTest();source_fixture.setUp()
+        source=source_fixture.verify()
+        plan['captureRun']['ipadRecovery']=dict(kind='sealed-preverify',id=999,workflowRevision='a'*40,
+                                              workflowSha256='b'*64,sourceReceipt=source)
+        prior=plan['artifacts'].pop('0')
+        plan['artifacts']['iPad']=dict(id=1000,run=999,jobId=2000,workflowRevision='a'*40,
+                                     name='widget-motif-supplement-ios-iPad-999')
+        self.assertEqual(promote.validate_cap(cap,primary_raw=raw),plan)
+        plan['artifacts']['iPad']['id']=seal.RAW_ID
+        with self.assertRaisesRegex(ValueError,'Fresh sealed iPad run'):promote.validate_cap(cap,primary_raw=raw)
+        plan['artifacts'].pop('iPad');plan['artifacts']['0']=prior
+        plan['captureRun']['ipadRecovery']={'id':52461624642}
+
         cap['images'][0]['sha256']='bad'
         with self.assertRaisesRegex(ValueError,'Original current native frame'):promote.validate_cap(cap,primary_raw=raw)
         cap['images'][0]['sha256']=primary['images'][0]['sha256']
