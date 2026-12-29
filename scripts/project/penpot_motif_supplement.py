@@ -185,17 +185,17 @@ def capture_receipts(rid,recovery_rid=None,ios_rid=None,ipad_rid=None,ios_shard3
                 alt_run=api(f'actions/runs/{ios_shard3_rid}')
                 alt_revision=alt_run.get('head_sha','')
                 require(gate.SHA40.fullmatch(alt_revision) is not None,'Invalid alternate iOS shard3 revision')
-                alt_run=baseline_gate.exact_run(ios_shard3_rid,alt_revision,{ios_shard3.WORKFLOW})
+                # A failed run is eligible only for a proven terminal serial
+                # topology with an unassigned ARM job and successful Intel
+                # fallback; never loosen the generic exact-run verifier.
+                ios_shard3.exact_serial_run(alt_run,ios_shard3_rid,alt_revision,terminal=True)
                 require(alt_run['repository']['id']==run['repository']['id']==i_run['repository']['id'],
                         'Different alternate iOS shard3 repository')
                 alt_digest=ios_shard3.verified_workflow(alt_revision)
                 alt_jobs=baseline_gate.latest_jobs(ios_shard3_rid)
-                require(len(alt_jobs)==2 and {j['name'] for j in alt_jobs}=={'plan',ios_shard3.JOB},
-                        'Alternate iOS recovery must run only plan and shard3')
-                gate.successful_job(alt_jobs,'plan',(ios_shard3.RELEASE_STEP,ios_recovery.CHECK_STEP,ios_shard3.CHECK_STEP))
-                gate.successful_job(alt_jobs,ios_shard3.JOB,ios_recovery.RECOVERED_STEPS)
-                require(next(j for j in alt_jobs if j['name']==ios_shard3.JOB).get('labels')==[ios_shard3.RUNNER],
-                        'Alternate iOS capture did not use the exact different runner')
+                alt_topology=ios_shard3.terminal_serial_receipt(alt_run,alt_jobs,alt_revision)
+                alt_job=alt_topology['selectedJobName']
+                gate.successful_job(alt_jobs,alt_job,ios_recovery.RECOVERED_STEPS)
                 alt_found=_artifact_listing(ios_shard3_rid)
                 require(len(alt_found)==1 and alt_found[0]['name']==f'app-motif-supplement-ios-shard-3-{ios_shard3_rid}',
                         'Alternate iOS recovery may upload only one verified native shard3')
@@ -203,7 +203,8 @@ def capture_receipts(rid,recovery_rid=None,ios_rid=None,ipad_rid=None,ios_shard3
                                 workflowSha256=source_receipt['workflowSha256'],recipe=recipe,url=i_run['html_url'],
                                 originalFailedJobs=selected,sourceReceipt=source_receipt,
                                 alternateShard3=dict(id=ios_shard3_rid,attempt=alt_run['run_attempt'],
-                                    workflowRevision=alt_revision,workflowSha256=alt_digest,runner=ios_shard3.RUNNER,
+                                    workflowRevision=alt_revision,workflowSha256=alt_digest,runner=alt_topology['runner'],
+                                    serialTopology=alt_topology,
                                     url=alt_run['html_url']))
             else:
                 i_run=api(f'actions/runs/{ios_rid}')
@@ -287,6 +288,7 @@ def capture_receipts(rid,recovery_rid=None,ios_rid=None,ipad_rid=None,ios_shard3
         if ios_repair and label.startswith('portrait-') and label.split('-',1)[1] in selected:
             if ios_shard3_rid is not None and label=='portrait-3':
                 actual_run,actual_rid,actual_recipe,actual_jobs,actual_found=alt_run,ios_shard3_rid,alt_revision,alt_jobs,alt_found
+                job=alt_job
             else:
                 actual_run,actual_rid,actual_recipe,actual_jobs,actual_found=i_run,ios_rid,i_revision,i_jobs,i_found
             steps=ios_recovery.RECOVERED_STEPS
