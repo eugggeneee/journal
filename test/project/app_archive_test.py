@@ -70,7 +70,9 @@ class Transaction(unittest.TestCase):
                 @contextmanager
                 def trusted(*args):
                     yield receipt,handoff
-                with patch.object(ar,'authenticated_handoff',trusted),patch.object(ar,'owner_account',return_value={'owner@example.com'}):
+                # Exercise a local owner invocation even when unittest itself runs in Actions.
+                # This is a disposable file:// remote with no access to the actual repository.
+                with patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}),patch.object(ar,'authenticated_handoff',trusted),patch.object(ar,'owner_account',return_value={'owner@example.com'}):
                     ar.owner_publish(1,self.root/'archive.zip',self.app,repo)
                 return receipt
     def head(self):
@@ -84,8 +86,10 @@ class Transaction(unittest.TestCase):
         self.assertEqual(ar.git('write-tree',cwd=self.root/'staged'),receipt['tree'])
 
     def test_actions_cannot_invoke_owner_publication(self):
+        initial=self.head()
         with patch.dict(os.environ,{'GITHUB_ACTIONS':'true'}),self.assertRaisesRegex(ValueError,'Actions cannot'):
             ar.owner_publish(1,self.root/'archive.zip',self.app,self.root/'unused')
+        self.assertEqual(self.head(),initial)
 
     def test_local_handoff_uses_authenticated_landscape_not_import_environment(self):
         layout=(ar.legacy_pack.LANDSCAPE,ar.legacy_pack.SCHEMA)
