@@ -115,6 +115,7 @@ Future<void> _mount(
   ScheduleRepo? repo,
   ValueChanged<int>? onTab,
   ValueChanged<DateTime>? onDay,
+  DateTime Function()? clockNow,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -139,7 +140,11 @@ Future<void> _mount(
         ),
       ),
       home: Scaffold(
-        body: HomePage(onTab: onTab ?? (_) {}, onDay: onDay ?? (_) {}),
+        body: HomePage(
+          onTab: onTab ?? (_) {},
+          onDay: onDay ?? (_) {},
+          clockNow: clockNow,
+        ),
       ),
     ),
   );
@@ -1006,9 +1011,14 @@ void main() {
     (tester) async {
       final store = await _fixture(seedSchedule: false);
       addTearDown(store.dispose);
-      final day = studyDay(),
+      final day = DateTime(2026, 12, 29),
           tomorrow = addDays(day, 1),
           following = addDays(day, 2);
+      var instant = minskInstant(
+        day,
+        1439,
+      ).add(const Duration(seconds: 59, milliseconds: 950));
+      var samples = 0;
       final repo = _ControlledRepo(
         store,
         (group, date, force) async => DayState(
@@ -1017,20 +1027,45 @@ void main() {
             date: date,
             group: group,
             slots: const [_lesson],
-            fetchedAt: journalNow(),
+            fetchedAt: instant,
           ),
         ),
       );
-      await _mount(tester, store, repo: repo);
+      await _mount(
+        tester,
+        store,
+        repo: repo,
+        clockNow: () {
+          samples++;
+          return instant;
+        },
+      );
       await _selectSchedule(tester);
       final home =
           tester.state(find.byType(HomePage)) as VisibleClock<HomePage>;
-      home.onVisibleClock(minskInstant(tomorrow, 0), resumed: false);
-      await tester.pumpAndSettle();
+      expect(home.visibleClockActive, isTrue);
       final cards = find.descendant(
         of: find.byKey(_schedulePane),
         matching: find.byType(LessonCard),
       );
+      expect(tester.widget<LessonCard>(cards).date, tomorrow);
+      expect(repo.calls.last, ('0000', tomorrow, false));
+
+      // The visible timer must read the same advancing clock as the fixture;
+      // injecting one callback alone can be overwritten by the next real poll.
+      final beforeMidnight = samples;
+      instant = minskInstant(tomorrow, 0);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      expect(samples, greaterThan(beforeMidnight));
+      expect(tester.widget<LessonCard>(cards).date, following);
+      expect(repo.calls.last, ('0000', following, false));
+
+      // A subsequent ordinary poll must retain the new calendar day.
+      final afterMidnight = samples;
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(samples, greaterThan(afterMidnight));
       expect(tester.widget<LessonCard>(cards).date, following);
       expect(repo.calls.last, ('0000', following, false));
       expect(tester.takeException(), isNull);
