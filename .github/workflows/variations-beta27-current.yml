@@ -14,6 +14,10 @@ on:
         description: ID отдельного восстановления неудачных календарных фаз iOS (при необходимости)
         type: string
         required: false
+      ios_shard3_run:
+        description: ID отдельного восстановления только отсутствующего iOS shard 3 (сохраняет 2/4)
+        type: string
+        required: false
       ipad_recovery_run:
         description: ID отдельного полного восстановления iPad (при необходимости)
         type: string
@@ -44,6 +48,7 @@ jobs:
       CAPTURE_RUN: ${{ inputs.capture_run }}
       ANDROID_RECOVERY_RUN: ${{ inputs.android_recovery_run }}
       IOS_RECOVERY_RUN: ${{ inputs.ios_recovery_run }}
+      IOS_SHARD3_RUN: ${{ inputs.ios_shard3_run }}
       IPAD_RECOVERY_RUN: ${{ inputs.ipad_recovery_run }}
       BASE_REVISION: ${{ inputs.base_revision }}
     steps:
@@ -73,6 +78,10 @@ jobs:
           if [[ -n "$IOS_RECOVERY_RUN" ]]; then
             [[ "$IOS_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ && "$ANDROID_RECOVERY_RUN" == 52375360761 ]]
             args+=(--ios-recovery-run "$IOS_RECOVERY_RUN")
+          fi
+          if [[ -n "$IOS_SHARD3_RUN" ]]; then
+            [[ "$IOS_SHARD3_RUN" =~ ^[1-9][0-9]{0,18}$ && "$IOS_RECOVERY_RUN" == 52461561697 && "$IOS_SHARD3_RUN" != "$IOS_RECOVERY_RUN" ]]
+            args+=(--ios-shard3-run "$IOS_SHARD3_RUN")
           fi
           if [[ -n "$IPAD_RECOVERY_RUN" ]]; then
             [[ "$IPAD_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ && -n "$IOS_RECOVERY_RUN" ]]

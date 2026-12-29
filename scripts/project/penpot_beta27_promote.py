@@ -36,6 +36,12 @@ def validate_cap(cap,entry=None,primary_raw=None):
             'Wrong original beta27 primary or published source')
     require(runs['id']==52365410311 and runs['iosRecovery']['id']==52461561697
             and runs['androidRecovery']['id']==52375360761,'Wrong exact supplement/recovery runs')
+    ios=runs['iosRecovery']
+    if 'alternateShard3' in ios:
+        from penpot_motif_ios_shard3 import validate_plan_binding as validate_ios_binding
+        alt=validate_ios_binding(ios,plan['artifacts'])
+        require(alt['id'] not in {runs['id'],runs['androidRecovery']['id'],runs['ipadRecovery']['id']},
+                'Alternate iOS shard3 requires a distinct native run')
     ipad=runs['ipadRecovery']
     if ipad.get('kind')=='sealed-preverify':
         from penpot_motif_ipad_seal import validate_plan_binding
