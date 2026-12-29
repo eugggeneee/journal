@@ -1,5 +1,5 @@
 # Mechanically derived from the exact original iOS capture workflow.
-# Only shard3 on the alternate Intel runner; prior attempt1 shards2/4 are retained.
+# Only shard3 on ARM64; prior successful shards2/4 and the failed Intel receipt are retained.
 name: Вариативность beta.27 · только iOS shard 3 на отдельном runner
 on:
   workflow_dispatch:
@@ -86,6 +86,7 @@ jobs:
           sys.path[:0]=['scripts/screenshots','repair/scripts/project']
           from app_release import api
           from penpot_motif_ios_shard3 import source_receipt,reject_duplicate_dispatch
+          assert os.environ['GITHUB_RUN_ATTEMPT']=='1'
           reject_duplicate_dispatch(api,int(os.environ['GITHUB_RUN_ID']))
           from penpot_index import latest_published
           assert latest_published('beta',api=lambda route:api(route.lstrip('/'))) == 'v1.1.1-beta.27'
@@ -104,7 +105,7 @@ jobs:
   app_ios:
     name: iOS app motifs shard ${{ matrix.shard }}
     needs: plan
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 160
     strategy:
       fail-fast: false
@@ -172,7 +173,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git -C repair rev-parse HEAD)" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
-          python3 repair/scripts/screenshots/app_ios_phase_recovery.py capture \
+          python3 repair/scripts/screenshots/app_ios_vm_retry.py capture \
             --app capture-app --recipe "$GITHUB_WORKSPACE" --raw "$RUNNER_TEMP/native" \
             --out "$RUNNER_TEMP/sealed/ios/portrait" --shard "$JOURNAL_APP_SUPPLEMENT_SHARD" \
             --run "$GITHUB_RUN_ID" --revision "$GITHUB_SHA"
