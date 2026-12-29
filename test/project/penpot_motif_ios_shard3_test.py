@@ -53,12 +53,21 @@ def metadata():
             if j['name']!=a.JOB:j['id']+=n*100
         all[prefix+f'/attempts/{n}/jobs?per_page=100']=dict(total_count=4,jobs=later)
     for item in artifacts:all['actions/artifacts/'+str(item['id'])]=item
+    intel_root=f'actions/runs/{a.INTEL_RUN}'
+    intel_run=dict(run,id=a.INTEL_RUN,head_sha=a.INTEL_REV,path=a.WORKFLOW,run_attempt=1)
+    p=job('plan',a.INTEL_PLAN,'success','ubuntu-latest',[step(a.RELEASE_STEP),step(a.CHECK_STEP)])
+    j=job(a.JOB,a.INTEL_JOB,'failure',a.INTEL_RUNNER,[
+        step(old.CAPTURE_STEP,'failure',a.intel_binding()['captureStartedAt'],a.intel_binding()['captureCompletedAt']),
+        step(old.UPLOAD_STEP,'skipped')])
+    p['head_sha']=j['head_sha']=a.INTEL_REV
+    all.update({intel_root:intel_run,intel_root+'/attempts/1/jobs?per_page=100':dict(total_count=2,jobs=[p,j]),
+                intel_root+'/artifacts?per_page=100':dict(total_count=0,artifacts=[])})
     return all
 
 
 class SourceReceiptTest(unittest.TestCase):
     def setUp(self):self.data=metadata();self.prefix=f'actions/runs/{a.SOURCE_RUN}'
-    def receipt(self):return a.source_receipt(lambda k:deepcopy(self.data[k]),lambda _:a.SOURCE_WORKFLOW_SHA)
+    def receipt(self):return a.source_receipt(lambda k:deepcopy(self.data[k]),lambda _:a.SOURCE_WORKFLOW_SHA,lambda _:a.INTEL_WORKFLOW_SHA)
     def test_retains_attempt1_success_only(self):
         _,jobs,art,receipt=self.receipt()
         self.assertEqual(receipt,a.source_binding())
@@ -66,7 +75,7 @@ class SourceReceiptTest(unittest.TestCase):
         self.assertEqual({x['id'] for x in jobs if x['name'] in ('iOS app motifs shard 2','iOS app motifs shard 4')},
                          {162291667477,162291667449})
     def test_duplicate_alternate_dispatch_refused(self):
-        rows=[dict(id=1,status='in_progress',conclusion=None)]
+        rows=[dict(id=1,status='in_progress',conclusion=None),dict(id=a.INTEL_RUN,status='completed',conclusion='failure')]
         def get(_):return dict(total_count=len(rows),workflow_runs=rows)
         a.reject_duplicate_dispatch(get,1)
         for status,conclusion in (('queued',None),('in_progress',None),('completed','success')):
@@ -74,8 +83,22 @@ class SourceReceiptTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'already succeeded'):a.reject_duplicate_dispatch(get,1)
             rows.pop()
         rows.append(dict(id=2,status='completed',conclusion='failure'))
-        a.reject_duplicate_dispatch(get,1)
+        with self.assertRaises(ValueError):a.reject_duplicate_dispatch(get,1)
 
+    def test_intel_failure_is_exact_and_no_artifacts(self):
+        key=f'actions/runs/{a.INTEL_RUN}'
+        self.assertEqual(self.receipt()[3]['intelFailure'],a.intel_binding())
+        for obj,field,value in [
+            (self.data[key],'conclusion','success'),
+            (self.data[key],'head_sha','0'*40),
+            (self.data[key+'/attempts/1/jobs?per_page=100']['jobs'][1],'labels',[a.RUNNER]),
+            (self.data[key+'/attempts/1/jobs?per_page=100']['jobs'][1]['steps'][0],'conclusion','success'),
+            (self.data[key+'/artifacts?per_page=100'],'artifacts',[{'id':1}]),
+        ]:
+            with self.subTest(field=field):
+                before=obj[field];obj[field]=value
+                with self.assertRaises(ValueError):self.receipt()
+                obj[field]=before
     def test_reject_any_retry_executed_without_known_authorization(self):
         self.data[self.prefix+'/attempts/3/jobs?per_page=100']['jobs'][1]['steps']=[dict(name='Set up job')]
         with self.assertRaisesRegex(ValueError,'actually executed'):self.receipt()
@@ -105,9 +128,9 @@ class WorkflowTest(unittest.TestCase):
         original=(ROOT/old.CAPTURE_WORKFLOW).read_bytes();observed=(ROOT/a.WORKFLOW).read_bytes()
         self.assertEqual(observed,a.render_workflow(original))
         text=observed.decode()
-        self.assertEqual(text.count('shard: [3]'),1);self.assertEqual(text.count('runs-on: macos-26-intel'),1)
+        self.assertEqual(text.count('shard: [3]'),1);self.assertEqual(text.count('runs-on: macos-26\n'),1)
         self.assertNotIn('inputs.app_ios_runner',text);self.assertNotIn('  app_android:',text)
-        self.assertEqual(text.count('app_ios_phase_recovery.py capture'),1)
+        self.assertEqual(text.count('app_ios_vm_retry.py capture'),1)
         self.assertIn('group: journal-beta27-variation-ios-recovery',text)
         self.assertIn('git -C capture-app diff --exit-code HEAD -- lib assets scripts/widgets',text)
         self.assertIn("latest_published('beta'",text)
@@ -125,7 +148,7 @@ class WorkflowTest(unittest.TestCase):
                     if more.strip()==stop:break
                     snippet.append(more)
                 compile(textwrap.dedent('\n'.join(snippet)),'<workflow>','exec')
-        with patch.object(old,'git_file',side_effect=[original,observed,(ROOT/a.MODULE).read_bytes()]),patch.object(old,'verified_workflow') as previous:
+        with patch.object(old,'git_file',side_effect=[original,observed,(ROOT/a.MODULE).read_bytes(),(ROOT/a.VM_RETRY).read_bytes()]),patch.object(old,'verified_workflow') as previous:
             self.assertEqual(a.verified_workflow('b'*40),hashlib.sha256(observed).hexdigest());previous.assert_called_once_with('b'*40)
         with patch.object(old,'git_file',side_effect=[original,observed.replace(b'shard: [3]',b'shard: [2,3,4]')]),self.assertRaisesRegex(ValueError,'workflow changes'):
             a.verified_workflow('b'*40)
@@ -157,7 +180,7 @@ class AlternateIntegrationTest(unittest.TestCase):
         return self.original.api(route)
     def verify(self):
         f=self.original;actual=a.source_receipt
-        with patch.object(s,'api',side_effect=self.api),patch.object(s.baseline_gate,'api',side_effect=self.api),patch.object(android,'verified_workflow',return_value='f'*64),patch.object(a,'verified_workflow',return_value='e'*64),patch.object(a,'source_receipt',side_effect=lambda get:actual(get,lambda _:a.SOURCE_WORKFLOW_SHA)):
+        with patch.object(s,'api',side_effect=self.api),patch.object(s.baseline_gate,'api',side_effect=self.api),patch.object(android,'verified_workflow',return_value='f'*64),patch.object(a,'verified_workflow',return_value='e'*64),patch.object(a,'source_receipt',side_effect=lambda get:actual(get,lambda _:a.SOURCE_WORKFLOW_SHA,lambda _:a.INTEL_WORKFLOW_SHA)):
             return s.capture_receipts(f.rid,f.repair_id,a.SOURCE_RUN,None,self.fresh)
     def test_fourteen_actual_artifact_slots_split_across_source_runs(self):
         origin,art=self.verify()

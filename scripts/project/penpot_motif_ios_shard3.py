@@ -5,6 +5,7 @@ files, duplicate native capture, or weaker image/phase verification is allowed.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 from datetime import datetime
 from pathlib import Path
@@ -20,7 +21,14 @@ SOURCE_WORKFLOW_SHA='73d61d98d8677ffb479425144332fd5eb4ea6295d9a6a676ef03ab765a3
 SOURCE_PLAN_JOB=162291460920
 FAILED_JOB=162291667471
 CANCELLED_JOBS=(162346365247,162377275704)
-RUNNER='macos-26-intel'
+RUNNER='macos-26'
+INTEL_RUN=52493742782
+INTEL_REV='a45f3c3d041a5e63aa23d9b32b283552d21ce34a'
+INTEL_WORKFLOW_SHA='25f16048ed24fdd4a73488c75dcff92b479b3df5efd885ff7472d1a0635e50da'
+INTEL_JOB=162398356868
+INTEL_PLAN=162398132286
+INTEL_RUNNER='macos-26-intel'
+VM_RETRY='scripts/screenshots/app_ios_vm_retry.py'
 OLD_RUNNER='macos-15'
 WORKFLOW='.github/workflows/variations-beta27-ios-shard3-alternate.yml'
 MODULE='scripts/project/penpot_motif_ios_shard3.py'
@@ -49,7 +57,7 @@ def source_binding():
     return dict(schema='journal-beta27-ios-shard3-alternate-source-v1',id=SOURCE_RUN,
                 attempt=1,latestAttempt=3,workflowRevision=SOURCE_REV,workflowSha256=SOURCE_WORKFLOW_SHA,
                 planJobId=SOURCE_PLAN_JOB,failedJobId=FAILED_JOB,cancelledJobIds=list(CANCELLED_JOBS),
-                originalRunner=OLD_RUNNER,retained={k:dict(v) for k,v in RETAINED.items()})
+                originalRunner=OLD_RUNNER,intelFailure=intel_binding(),retained={k:dict(v) for k,v in RETAINED.items()})
 
 
 def _rows(data,key):
@@ -80,7 +88,54 @@ def _job(jobs,name,job_id,conclusion,runner):
     return j
 
 
-def source_receipt(get,workflow_check=old.verified_workflow):
+def intel_binding():
+    return dict(id=INTEL_RUN,attempt=1,workflowRevision=INTEL_REV,workflowSha256=INTEL_WORKFLOW_SHA,
+                planJobId=INTEL_PLAN,failedJobId=INTEL_JOB,runner=INTEL_RUNNER,
+                captureStartedAt='2026-12-29T09:46:56Z',captureCompletedAt='2026-12-29T10:47:35Z',
+                conclusion='failure',artifactCount=0)
+
+
+def intel_workflow_digest(get):
+    data=get('contents/'+WORKFLOW+'?ref='+INTEL_REV)
+    require(data.get('encoding')=='base64','Missing immutable Intel workflow bytes')
+    return hashlib.sha256(base64.b64decode(data['content'])).hexdigest()
+
+
+def intel_receipt(get,workflow_check=intel_workflow_digest):
+    root=f'actions/runs/{INTEL_RUN}'
+    run=get(root)
+    require(run.get('id')==INTEL_RUN and run.get('head_sha')==INTEL_REV
+            and run.get('path')==WORKFLOW and run.get('event')=='workflow_dispatch'
+            and run.get('head_branch')=='main' and run.get('status')=='completed'
+            and run.get('conclusion')=='failure' and run.get('run_attempt')==1
+            and all((run.get(k) or {}).get('id')==REPO_ID and
+                    (run.get(k) or {}).get('full_name','').lower()==REPO
+                    for k in ('repository','head_repository')),
+            'Wrong terminal Intel shard3 run')
+    require(workflow_check(get)==INTEL_WORKFLOW_SHA,'Previous Intel workflow differs')
+    jobs=_rows(get(root+'/attempts/1/jobs?per_page=100'),'jobs')
+    require(len(jobs)==2 and {j.get('name') for j in jobs}=={'plan',JOB},
+            'Unexpected Intel alternate jobs')
+    for name,jid,conclusion,runner in (('plan',INTEL_PLAN,'success','ubuntu-latest'),
+                                       (JOB,INTEL_JOB,'failure',INTEL_RUNNER)):
+        j=next(j for j in jobs if j['name']==name)
+        require(j.get('id')==jid and j.get('head_sha')==INTEL_REV and
+                j.get('status')=='completed' and j.get('conclusion')==conclusion
+                and j.get('labels')==[runner], 'Wrong exact Intel job: '+name)
+        if name=='plan':
+            _step(j,RELEASE_STEP,'success');_step(j,CHECK_STEP,'success')
+        else:
+            cap=_step(j,old.CAPTURE_STEP,'failure');_step(j,old.UPLOAD_STEP,'skipped')
+            expected=intel_binding()
+            require(cap.get('started_at')==expected['captureStartedAt'] and
+                    cap.get('completed_at')==expected['captureCompletedAt'],
+                    'Wrong exact Intel failed capture interval')
+    require(not _rows(get(root+'/artifacts?per_page=100'),'artifacts'),
+            'Intel alternate unexpectedly contains evidence; do not retry')
+    return intel_binding()
+
+
+def source_receipt(get,workflow_check=old.verified_workflow,intel_check=intel_workflow_digest):
     """Authenticate the actual old attempt1 successful uploads and both zero-step cancellations.
 
     Return only the original attempt1 jobs for later upload attribution (never
@@ -131,6 +186,7 @@ def source_receipt(get,workflow_check=old.verified_workflow):
                 and stamp(j['started_at'])<=stamp(cap['started_at'])<=stamp(cap['completed_at'])<=stamp(up['started_at'])
                 <=stamp(a['created_at'])<=stamp(up['completed_at'])<=stamp(j['completed_at']),
                 'Retained exact native artifact or upload attribution differs: '+n)
+    intel_receipt(get,intel_check)
     return run,jobs,found,source_binding()
 
 
@@ -139,16 +195,17 @@ def reject_duplicate_dispatch(get,run_id):
     listed=_rows(get('actions/workflows/'+Path(WORKFLOW).name+'/runs?event=workflow_dispatch&per_page=100'),
                  'workflow_runs')
     require(sum(r.get('id')==run_id for r in listed)==1,'Current alternate dispatch was not located')
-    require(all(r.get('status')=='completed' and r.get('conclusion')!='success'
+    require(run_id!=INTEL_RUN and {r.get('id') for r in listed}=={INTEL_RUN,run_id}
+            and len(listed)==2 and all(r.get('status')=='completed' and r.get('conclusion')=='failure'
                 for r in listed if r.get('id')!=run_id),
-            'Another alternate shard3 capture is active or already succeeded')
+            'Unexpected extra or already succeeded alternate dispatch; ARM retry is bounded')
 
 
 def render_workflow(original):
     """Derive from the original immutable workflow via the reviewed three-phase generator."""
     raw=old.render_workflow(original).decode()
     raw=old.replace_once(raw,'# Only the three real fixed-date phases replace the one racy native test.',
-        '# Only shard3 on the alternate Intel runner; prior attempt1 shards2/4 are retained.')
+        '# Only shard3 on ARM64; prior successful shards2/4 and the failed Intel receipt are retained.')
     raw=old.replace_once(raw,'name: Вариативность beta.27 · восстановление календаря iOS',
         'name: Вариативность beta.27 · только iOS shard 3 на отдельном runner')
     raw=old.replace_once(raw,'''  workflow_dispatch:
@@ -178,6 +235,7 @@ def render_workflow(original):
           sys.path[:0]=['scripts/screenshots','repair/scripts/project']
           from app_release import api
           from penpot_motif_ios_shard3 import source_receipt,reject_duplicate_dispatch
+          assert os.environ['GITHUB_RUN_ATTEMPT']=='1'
           reject_duplicate_dispatch(api,int(os.environ['GITHUB_RUN_ID']))
           from penpot_index import latest_published
           assert latest_published('beta',api=lambda route:api(route.lstrip('/'))) == 'v1.1.1-beta.27'
@@ -194,6 +252,8 @@ def render_workflow(original):
           print('Retained exact attempt1 shards 2/4; only shard3 may run:',receipt)
           PY_PRIOR
   app_ios:''')
+    raw=old.replace_once(raw,'python3 repair/scripts/screenshots/app_ios_phase_recovery.py capture',
+                         'python3 repair/scripts/screenshots/app_ios_vm_retry.py capture')
     # Existing immutable original checks still enforce iPhone17/iOS26.2,
     # independent three-phase compiled clocks, source lock, assets and PNG hashes.
     return raw.encode()
@@ -207,6 +267,8 @@ def verified_workflow(revision):
     old.verified_workflow(revision)  # all existing three-phase/SwiftPM helpers remain byte-bound
     reviewed=Path(__file__).resolve().parents[2]/MODULE
     require(old.git_file(revision,MODULE)==reviewed.read_bytes(),'Unreviewed alternate gate implementation')
+    retry=reviewed.parents[1]/'screenshots'/'app_ios_vm_retry.py'
+    require(old.git_file(revision,VM_RETRY)==retry.read_bytes(),'Unreviewed VM launch recovery implementation')
     return hashlib.sha256(observed).hexdigest()
 
 
@@ -216,8 +278,8 @@ def validate_plan_binding(recovery,artifacts):
             and recovery.get('workflowRevision')==SOURCE_REV and recovery.get('workflowSha256')==SOURCE_WORKFLOW_SHA
             and recovery.get('sourceReceipt')==source_binding()
             and set(recovery.get('originalFailedJobs',{}))=={'2','3','4'}
-            and type(alt.get('id')) is int and alt['id']>0 and alt['id']!=SOURCE_RUN
-            and type(alt.get('attempt')) is int and alt['attempt']>0 and alt.get('runner')==RUNNER
+            and type(alt.get('id')) is int and alt['id']>0 and alt['id'] not in (SOURCE_RUN,INTEL_RUN)
+            and type(alt.get('attempt')) is int and alt['attempt']==1 and alt.get('runner')==RUNNER
             and re.fullmatch(r'[0-9a-f]{40}',alt.get('workflowRevision',''))
             and re.fullmatch(r'[0-9a-f]{64}',alt.get('workflowSha256','')),
             'Invalid exact alternate shard3 binding')
