@@ -447,7 +447,7 @@ jobs:
     if: needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false' && !inputs.candidate_qa && !inputs.artifacts_only && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     env:
       TAG: ${{ needs.plan.outputs.tag }}
       LANDSCAPE: ${{ needs.plan.outputs.landscape }}
@@ -498,10 +498,18 @@ jobs:
           "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
           "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
           echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
-      - name: Атомарно сохранить, не трогая галерею при частичном результате
+      - name: Сформировать проверенный пакет владельцу без публикации Git
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh auth setup-git
-          python3 scripts/screenshots/app_archive.py publish originals "$RUNNER_TEMP/new-pack" capture-app "$RUNNER_TEMP/gallery" "$RUNNER_TEMP/android-pack"
+          python3 scripts/screenshots/app_archive.py seal-owner originals "$RUNNER_TEMP/new-pack" capture-app "$RUNNER_TEMP/gallery" "$RUNNER_TEMP/android-pack" "$RUNNER_TEMP/owner-handoff"
+          echo 'Галерея проверена, но не опубликована; владелец применяет owner-handoff.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Сохранить проверенный пакет владельцу
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: gallery-owner-handoff
+          path: ${{ runner.temp }}/owner-handoff
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error

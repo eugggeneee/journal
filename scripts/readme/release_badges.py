@@ -14,27 +14,40 @@ END = '<!-- release-badges:end -->'
 STABLE = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+(?:\.a[1-9][0-9]*)?')
 BETA = re.compile(r'v([0-9]+)\.([0-9]+)\.([0-9]+)-beta\.([1-9][0-9]*)')
 MAX_BADGE_WIDTH = 250
-GLYPH_ADVANCE = 7
+GLYPH_ADVANCE = 8  # conservative bound for an 11.8 px monospace glyph
 CAPSULE_PADDING = 16
 SIDE_MARGIN = 10
 ROW_HEIGHT = 14
-CAPSULE_START = {'stable': 109, 'beta': 64}
+COMPACT_HEIGHT = 44
+CAPSULE_START = {'stable': 128, 'beta': 84}
+CAPSULE_MIN = {'stable': 50, 'beta': 106}
+BASE_GLYPHS = {'stable': 5, 'beta': 13}
 LABELS = {'stable': 'Стабильная', 'beta': 'Бета'}
-# surface, label, version background, version text, medallion, icon
+TITLES = {'stable': 'Стабильная версия', 'beta': 'Бета-версия'}
+# Material gradient endpoints, label; insert endpoints, version/glyph; diffuse shadow.
+COLOR_KEYS = ('top', 'bottom', 'ink', 'captop', 'capbottom', 'capink', 'shadow')
 PALETTES = {
     'stable': (
-        ('#46558F', '#FFFFFF', '#D6DEFF', '#1E2D63', '#D6DEFF', '#26366C'),
-        ('#B8C3FF', '#1D2A60', '#DDE3FF', '#212E68', '#35437D', '#F3F4FF'),
+        ('#626eaa', '#3e4c87', '#ffffff', '#edf0ff', '#cbd5f7', '#243365', '#29366b'),
+        ('#c9d0ff', '#a5b2ed', '#202c60', '#4b5c9d', '#33457d', '#f4f5ff', '#29366b'),
     ),
     'beta': (
-        ('#E4E8FA', '#29375F', '#CFD7F7', '#25335D', '#CED7FA', '#263761'),
-        ('#30395E', '#EEF0FF', '#48557F', '#FFFFFF', '#515E93', '#FFFFFF'),
+        ('#eef0ff', '#dce1f6', '#303a65', '#d9e1ff', '#bcc8ef', '#243562', '#8795c8'),
+        ('#414c76', '#2b3354', '#f1f3ff', '#53659b', '#425385', '#f3f5ff', '#141a31'),
     ),
 }
 ICONS = {
-    'stable': 'M0-5v7m-2.7-2.7L0 2l2.7-2.7M-4.1 3.2v2.1h8.2V3.2',
-    'beta': 'M-2-5h4M-1.25-5v3L-4.4 3.8A.9.9 0 0 0-3.6 5h7.2a.9.9 0 0 0 .8-1.2L1.25-2v-3M-2.55 1.65h5.1',
+    'stable': 'M0-6V2M-3.5-1.6L0 2l3.5-3.6M-5 3.2v2.6H5V3.2',
+    'beta': 'M-2.7-6h5.4M-1.5-6v3.8L-5.3 4.7A1.1 1.1 0 0 0-4.3 6h8.6a1.1 1.1 0 0 0 1-1.3L1.5-2.2V-6M-3 1.8h6',
 }
+FONT_LABEL = 'Arial,Helvetica,sans-serif'
+FONT_VERSION = 'SFMono-Regular,Consolas,Liberation Mono,monospace'
+DEFS = '''<defs>
+ <linearGradient id="material" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--top)"/><stop offset="1" stop-color="var(--bottom)"/></linearGradient>
+ <linearGradient id="insert" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--captop)"/><stop offset="1" stop-color="var(--capbottom)"/></linearGradient>
+ <filter id="lift" x="-20%" y="-20%" width="140%" height="145%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.4" flood-color="var(--shadow)" flood-opacity=".19"/></filter>
+ </defs>'''
+MEDALLION = 'M 17 6 H 25 Q36 6 36 17 V27 Q36 38 25 38 H17 Q6 38 6 27 V17 Q6 6 17 6Z'
 
 
 def published(release: dict, *, beta: bool) -> bool:
@@ -94,8 +107,13 @@ def validated(tag: str, channel: str) -> str:
     return tag[1:]
 
 
+def capsule_width(channel: str, version: str) -> int:
+    # Keep the owner-approved proportions for ordinary tags; extend for longer ones.
+    return CAPSULE_MIN[channel] + GLYPH_ADVANCE * max(0, len(version) - BASE_GLYPHS[channel])
+
+
 def compact_width(channel: str, version: str) -> int:
-    return CAPSULE_START[channel] + CAPSULE_PADDING + GLYPH_ADVANCE * len(version) + SIDE_MARGIN
+    return CAPSULE_START[channel] + capsule_width(channel, version) + 6
 
 
 def chunks(version: str, capacity: int):
@@ -114,66 +132,52 @@ def chunks(version: str, capacity: int):
 def svg(channel: str, tag: str) -> str:
     version = validated(tag, channel)
     label = LABELS[channel]
-    # Each version glyph is at most 6.7 px at 11 px monospace. Round to integer bounds.
-    capsule_w = CAPSULE_PADDING + GLYPH_ADVANCE * len(version)
-    capsule_x = CAPSULE_START[channel]
+    capsule_w = capsule_width(channel, version)
+    x = CAPSULE_START[channel]
     w = compact_width(channel, version)
-    h = 34
+    h = COMPACT_HEIGHT
     wrapped = w > MAX_BADGE_WIDTH
+
+    def colors(palette):
+        return ';'.join(f'--{name}:{value}' for name, value in zip(COLOR_KEYS, palette))
+
+    def text(content, x, y, *, version_text=False, anchor='start'):
+        fill = 'capink' if version_text else 'ink'
+        font = FONT_VERSION if version_text else FONT_LABEL
+        return (f'<text x="{x}" y="{y}" fill="var(--{fill})" font-family="{font}" '
+                f'font-size="11.8" font-weight="700" text-anchor="{anchor}" '
+                f'letter-spacing="0">{content}</text>')
+
     if wrapped:
         capacity = (MAX_BADGE_WIDTH - 2 * SIDE_MARGIN - CAPSULE_PADDING) // GLYPH_ADVANCE
         rows = list(chunks(version, capacity))
-        capsule_x = SIDE_MARGIN
-        capsule_w = max(150, CAPSULE_PADDING + GLYPH_ADVANCE * max(map(len, rows)))
-        w = capsule_w + 2 * SIDE_MARGIN
-        h = 49 + ROW_HEIGHT * len(rows)
-        capsule = f'<rect class="capsule" x="{capsule_x}" y="33" width="{capsule_w}" height="{8 + ROW_HEIGHT * len(rows)}" rx="8"/>'
-        text_x = capsule_x + 8
-        spans = ''.join(f'<tspan x="{text_x}" y="{47 + ROW_HEIGHT * i}">{row}</tspan>'
+        x = SIDE_MARGIN
+        w = max(184, CAPSULE_PADDING + GLYPH_ADVANCE * max(map(len, rows)) + 2 * SIDE_MARGIN)
+        capsule_w = w - 2 * SIDE_MARGIN
+        h = 58 + ROW_HEIGHT * len(rows)
+        capsule = (f'<rect x="{x}" y="43" width="{capsule_w}" height="{8 + ROW_HEIGHT * len(rows)}" '
+                   'rx="9" fill="url(#insert)" filter="url(#lift)"/>')
+        middle = x + capsule_w / 2
+        spans = ''.join(f'<tspan x="{middle}" y="{56 + ROW_HEIGHT * i}">{row}</tspan>'
                         for i, row in enumerate(rows))
-        number = f'<text class="version">{spans}</text>'
+        number = text(spans, middle, 56, version_text=True, anchor='middle')
+        surface = f'<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="17" fill="url(#material)"/>'
     else:
-        capsule = f'<rect class="capsule" x="{capsule_x}" y="7" width="{capsule_w}" height="20" rx="8"/>'
-        number = f'<text class="version" x="{capsule_x + capsule_w / 2:g}" y="21" text-anchor="middle">{version}</text>'
-    xend = w - 1
-    colors = ('surface', 'label', 'capsule', 'version', 'medallion', 'icon')
-
-    def css(palette):
-        return ' '.join(f'.{name} {{ fill: {value}; }}' if name != 'icon'
-                        else f'.{name} {{ stroke: {value}; }}'
-                        for name, value in zip(colors, palette))
-
-    shell = (
-        f'M17 1h{xend - 27}q10 0 10 10v12q0 10-10 10H17a16 16 0 0 1 0-32Z'
-        if channel == 'stable' else
-        f'M15 1h{xend - 32}a16 16 0 0 1 0 32H15Q1 33 1 19v-4Q1 1 15 1Z'
-    )
-    surface = (f'<rect class="surface" x="1" y="1" width="{w - 2}" height="{h - 2}" rx="15"/>'
-               if wrapped else f'<path class="surface" d="{shell}"/>')
-    medallion = (
-        'M13 6h7a8 8 0 0 1 8 8v6a8 8 0 0 1-8 8h-5a9 9 0 0 1-9-9v-6a7 7 0 0 1 7-7Z'
-        if channel == 'stable' else
-        'M17 6c3 0 4 2.5 6.1 3.8 2.8 1.6 5 2.9 5 6.4 0 3-2.3 4.1-3.7 6.4C23 25 22.2 28 18 28c-3.6 0-5.3-2.8-7.9-3.6-2.9-1-4.1-3-4.1-5.4 0-2.8 2-4.4 3-6.1C10.7 9.5 12.5 6 17 6Z'
-    )
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="badge-title">
-  <title id="badge-title">{label}: {version}</title>
-  <style>
-    {css(PALETTES[channel][0])}
-    .label {{ font: 700 11px Arial, 'Liberation Sans', sans-serif; }}
-    .version {{ font: 700 11px 'DejaVu Sans Mono', 'Liberation Mono', monospace; }}
-    .icon {{ fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }}
-    @media (prefers-color-scheme: dark) {{
-      {css(PALETTES[channel][1])}
-    }}
-  </style>
-  {surface}
-  <path class="medallion" d="{medallion}"/>
-  <path class="icon" transform="translate(17 17)" d="{ICONS[channel]}"/>
-  <text class="label" x="35" y="21">{label}</text>
-  {capsule}
-  {number}
-</svg>
-'''
+        capsule = (f'<rect x="{x}" y="10" width="{capsule_w}" height="24" rx="9" '
+                   'fill="url(#insert)" filter="url(#lift)"/>')
+        number = text(version, x + capsule_w / 2, 26, version_text=True, anchor='middle')
+        shell = (f'M 17 1 H {w - 17} Q {w - 1} 1 {w - 1} 17 V 27 Q {w - 1} 43 {w - 17} 43 '
+                 'H17 Q1 43 1 27 V17 Q1 1 17 1Z')
+        surface = f'<path d="{shell}" fill="url(#material)"/>'
+    style = (f':root{{{colors(PALETTES[channel][0])}}}'
+             f'@media(prefers-color-scheme:dark){{:root{{{colors(PALETTES[channel][1])}}}}}')
+    medallion = f'<path d="{MEDALLION}" fill="url(#insert)" filter="url(#lift)"/>'
+    # The only stroke is the functional glyph. No outlines on the material surfaces.
+    icon = (f'<g transform="translate(21 22)"><path d="{ICONS[channel]}" stroke="var(--capink)" '
+            'fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+            f'role="img" aria-labelledby="badge-title"><title id="badge-title">{TITLES[channel]} {version}</title>'
+            f'<style>{style}</style>{DEFS}{surface}{medallion}{icon}{text(label, 42, 26)}{capsule}{number}</svg>\n')
 
 
 def readme_block(repository: str, tags: dict[str, str]) -> str:

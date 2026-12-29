@@ -10,6 +10,7 @@ import '../logic/limits.dart';
 import '../logic/release_updates.dart';
 import 'models.dart';
 import 'journal_encoder.dart';
+import 'schedule_cache.dart';
 import 'task_index.dart';
 
 part 'journal_backup.dart';
@@ -240,7 +241,7 @@ class AppStore extends ChangeNotifier {
         _prefs.setInt('watchGeneration', journalNow().microsecondsSinceEpoch),
       );
       unawaited(_prefs.setBool('checkSchedule', check));
-      _unpublished.clear();
+      _cache.clearMissing();
     }
     if (digest != null) unawaited(_prefs.setBool('digestAlerts', digest));
     if (newTasks != null) unawaited(_prefs.setBool('newTaskAlerts', newTasks));
@@ -281,7 +282,7 @@ class AppStore extends ChangeNotifier {
   int _recordRevision = 0;
   bool _cacheFlushQueued = false;
   bool _cacheDisposed = false;
-  final Map<String, DaySchedule> _cache = {}; // 'группа|yyyy-MM-dd'
+  final _cache = ScheduleCache(maxCached);
   bool get hasGroup => settings.group.isNotEmpty;
   int get absencesVersion => _absenceVersion;
 
@@ -299,7 +300,7 @@ class AppStore extends ChangeNotifier {
     final s = AppStore._(prefs).._backgroundStore = background;
     await s._readData();
     s._readCache();
-    s._trimSchedules();
+    s._cache.trim();
     return s;
   }
 
@@ -419,7 +420,7 @@ class AppStore extends ChangeNotifier {
     try {
       for (final e in (jsonDecode(raw) as List)) {
         final s = DaySchedule.tryFromJson(e);
-        if (s != null) _cache['${s.group}|${ymd(s.date)}'] = s;
+        if (s != null) _cache.seed(s);
       }
     } catch (_) {}
   }
@@ -586,52 +587,23 @@ class AppStore extends ChangeNotifier {
 
   // ───────────────────────── кэш расписания ─────────────────────────
 
-  // Только положительный ответ об отсутствии публикации. Не записываем
-  // фиктивное пустое расписание, которое перекрыло бы следующую загрузку.
-  final Map<String, DateTime> _unpublished = {};
-
   DateTime? missingPublication(String group, DateTime day) =>
-      _unpublished['$group|${ymd(day)}'];
+      _cache.missingPublication(group, day);
 
   void recordPublicationCheck(String group, DateTime day, DateTime? missingAt) {
     if (_cacheDisposed || group != settings.group) return;
-    final key = '$group|${ymd(day)}';
-    final last = _unpublished[key];
-    if (missingAt == null) {
-      if (_unpublished.remove(key) == null) return;
-    } else {
-      if (_cache.containsKey(key) || (last != null && !missingAt.isAfter(last)))
-        return;
-      _unpublished[key] = missingAt;
-      if (_unpublished.length > maxCached)
-        _unpublished.remove(_unpublished.keys.first);
-    }
-    notifyListeners();
+    if (_cache.recordPublicationCheck(group, day, missingAt)) notifyListeners();
   }
 
   DaySchedule? cachedSchedule(String group, DateTime date) =>
-      _cache['$group|${ymd(date)}'];
+      _cache.read(group, date);
 
   // Only foreground navigation changes eviction order. The next cache write
   // persists the order together with the data that could evict an older day.
-  DaySchedule? visitSchedule(String group, DateTime date) {
-    final key = '$group|${ymd(date)}';
-    final cached = _cache.remove(key);
-    if (cached != null) _cache[key] = cached;
-    return cached;
-  }
+  DaySchedule? visitSchedule(String group, DateTime date) =>
+      _cache.visit(group, date);
 
-  Iterable<DaySchedule> schedulesFor(String group) =>
-      _cache.values.where((s) => s.group == group);
-
-  void _trimSchedules() {
-    final overflow = _cache.length - maxCached;
-    if (overflow <= 0) return;
-    final entries = _cache.entries.toList();
-    for (var i = 0; i < overflow; i++) {
-      _cache.remove(entries[i].key);
-    }
-  }
+  Iterable<DaySchedule> schedulesFor(String group) => _cache.forGroup(group);
 
   void putSchedule(
     DaySchedule s, {
@@ -639,11 +611,7 @@ class AppStore extends ChangeNotifier {
     bool memoryOnly = false,
   }) {
     if (_cacheDisposed) return;
-    _unpublished.remove('${s.group}|${ymd(s.date)}');
-    final key = '${s.group}|${ymd(s.date)}';
-    _cache.remove(key);
-    _cache[key] = s;
-    _trimSchedules();
+    _cache.put(s);
     if (memoryOnly) return;
     _cacheDirty = true;
     if (deferCacheWrite) {
@@ -1025,7 +993,7 @@ class AppStore extends ChangeNotifier {
     personal.removeWhere((key, rule) => rule < 0 || key.startsWith('pair/'));
     _savePersonal();
     settings.group = g;
-    _unpublished.clear();
+    _cache.clearMissing();
     _changed();
   }
 
@@ -1221,7 +1189,7 @@ class AppStore extends ChangeNotifier {
       _applyBackup(decoded, strict: true);
       _invalidateWidgets();
       _recoveryRequired = false;
-      _unpublished.clear();
+      _cache.clearMissing();
       personal.clear();
       unawaited(_prefs.remove('personalAlerts'));
       unawaited(_prefs.remove('skippedAlerts'));

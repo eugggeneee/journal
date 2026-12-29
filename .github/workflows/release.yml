@@ -539,6 +539,10 @@ jobs:
           RELEASE_SHA: ${{ needs.meta.outputs.sha }}
         run: gh workflow run screenshots.yml --ref main -f channel=stable -f release_tag="$TAG" -f source_sha="$RELEASE_SHA"
 
+      - name: Сообщить о подготовке галереи, но не её публикации
+        if: steps.gallery.outcome == 'success'
+        run: echo "Поставлена автоматическая съёмка стабильной версии. Пакет и ветка screenshots считаются опубликованными только после отдельного проверенного применения владельцем." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Отдельно сообщить об ошибке постановки галереи
         if: steps.gallery.outcome == 'failure'
         run: echo "Релиз опубликован; съёмку нужно запустить вручную с его тегом и SHA." >> "$GITHUB_STEP_SUMMARY"

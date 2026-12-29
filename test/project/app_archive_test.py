@@ -7,6 +7,8 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from contextlib import contextmanager
+import shutil
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"scripts/screenshots"))
@@ -52,13 +54,50 @@ class Transaction(unittest.TestCase):
                   "RECIPE_DIGEST":DIGEST,"CAPTURE_RUNNER":"macos-26-intel","GIT_CONFIG_COUNT":"1","GIT_CONFIG_KEY_0":f"url.{bare.as_uri()}.insteadOf",
                   "GIT_CONFIG_VALUE_0":f"https://github.com/{REPO}.git","GIT_ALLOW_PROTOCOL":"file"}
         self.envpatch=patch.dict(os.environ,self.env);self.envpatch.start();self.addCleanup(self.envpatch.stop)
-    def run_publish(self,name,latest=TAG,complete=True,meta=None):
+    def run_publish(self,name,latest=TAG,complete=True,meta=None,do_publish=True):
         check=patch.object(ar,"complete",return_value={}) if complete else patch.object(ar,"complete",side_effect=ValueError("incomplete"))
         with check,patch.object(ar,"recipe_digest",return_value=DIGEST),patch.object(ar,"validate_publication",return_value=True),patch.object(ar,"identify",return_value=META,side_effect=meta),patch.object(ar,"latest",return_value=latest):
             with patch("android_gallery.validate"):
-                ar.publish(self.originals,self.pack,self.app,self.root/name,self.pack)
+                before=self.head()
+                repo=self.root/name
+                receipt=ar.stage(self.originals,self.pack,self.app,repo,self.pack)
+                self.assertEqual(self.head(),before)  # generation never writes the remote.
+                if not receipt['changed'] or not do_publish: return receipt
+                ar.git("-c","user.name=Owner","-c","user.email=owner@example.com","commit","-qm","owner reviewed",cwd=repo)
+                handoff=self.root/(name+'-handoff'); handoff.mkdir()
+                for path,key in ((self.originals,'originals'),(self.pack,'pack'),(self.pack,'android')):
+                    shutil.copytree(path,handoff/key)
+                @contextmanager
+                def trusted(*args):
+                    yield receipt,handoff
+                # Exercise a local owner invocation even when unittest itself runs in Actions.
+                # This is a disposable file:// remote with no access to the actual repository.
+                with patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}),patch.object(ar,'authenticated_handoff',trusted),patch.object(ar,'owner_account',return_value={'owner@example.com'}):
+                    ar.owner_publish(1,self.root/'archive.zip',self.app,repo)
+                return receipt
     def head(self):
         return ar.git("rev-parse","refs/heads/screenshots",cwd=self.remote)
+    def test_complete_stage_alone_never_creates_commit_or_remote_update(self):
+        initial=self.head()
+        receipt=self.run_publish('staged',do_publish=False)
+        self.assertTrue(receipt['changed'])
+        self.assertEqual(self.head(),initial)
+        self.assertEqual(ar.git('rev-parse','HEAD',cwd=self.root/'staged'),initial)
+        self.assertEqual(ar.git('write-tree',cwd=self.root/'staged'),receipt['tree'])
+
+    def test_actions_cannot_invoke_owner_publication(self):
+        initial=self.head()
+        with patch.dict(os.environ,{'GITHUB_ACTIONS':'true'}),self.assertRaisesRegex(ValueError,'Actions cannot'):
+            ar.owner_publish(1,self.root/'archive.zip',self.app,self.root/'unused')
+        self.assertEqual(self.head(),initial)
+
+    def test_local_handoff_uses_authenticated_landscape_not_import_environment(self):
+        layout=(ar.legacy_pack.LANDSCAPE,ar.legacy_pack.SCHEMA)
+        for marker,wide,schema in (('true',True,'gallery-v6-compact'),('false',False,'gallery-v4')):
+            with ar.handoff_environment({'release':ar.plan(),'landscape':marker}):
+                self.assertEqual((ar.legacy_pack.LANDSCAPE,ar.legacy_pack.SCHEMA),(wide,schema))
+            self.assertEqual((ar.legacy_pack.LANDSCAPE,ar.legacy_pack.SCHEMA),layout)
+
     def test_partial_refuses_without_moving_remote(self):
         initial=self.head()
         with self.assertRaises(ValueError): self.run_publish("partial",complete=False)
@@ -98,7 +137,7 @@ class Transaction(unittest.TestCase):
     def test_release_binaries_or_tag_changed_during_staging_are_not_pushed(self):
         for index,change in enumerate(({"release_id":4},{"sha":"e"*40},{"assets":{"a":"sha256:"+"e"*64}})):
             initial=self.head()
-            with self.assertRaisesRegex(ValueError,"changed before push"):
+            with self.assertRaisesRegex(ValueError,"changed before owner handoff"):
                 self.run_publish(f"retag{index}",meta=[META,{**META,**change}])
             self.assertEqual(self.head(),initial)
             self.assertFalse(ar.archived(self.remote,"HEAD",ar.plan()))

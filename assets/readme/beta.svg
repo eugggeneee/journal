@@ -1,18 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="181" height="34" viewBox="0 0 181 34" role="img" aria-labelledby="badge-title">
-  <title id="badge-title">Бета: 1.1.1-beta.27</title>
-  <style>
-    .surface { fill: #E4E8FA; } .label { fill: #29375F; } .capsule { fill: #CFD7F7; } .version { fill: #25335D; } .medallion { fill: #CED7FA; } .icon { stroke: #263761; }
-    .label { font: 700 11px Arial, 'Liberation Sans', sans-serif; }
-    .version { font: 700 11px 'DejaVu Sans Mono', 'Liberation Mono', monospace; }
-    .icon { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-    @media (prefers-color-scheme: dark) {
-      .surface { fill: #30395E; } .label { fill: #EEF0FF; } .capsule { fill: #48557F; } .version { fill: #FFFFFF; } .medallion { fill: #515E93; } .icon { stroke: #FFFFFF; }
-    }
-  </style>
-  <path class="surface" d="M15 1h148a16 16 0 0 1 0 32H15Q1 33 1 19v-4Q1 1 15 1Z"/>
-  <path class="medallion" d="M17 6c3 0 4 2.5 6.1 3.8 2.8 1.6 5 2.9 5 6.4 0 3-2.3 4.1-3.7 6.4C23 25 22.2 28 18 28c-3.6 0-5.3-2.8-7.9-3.6-2.9-1-4.1-3-4.1-5.4 0-2.8 2-4.4 3-6.1C10.7 9.5 12.5 6 17 6Z"/>
-  <path class="icon" transform="translate(17 17)" d="M-2-5h4M-1.25-5v3L-4.4 3.8A.9.9 0 0 0-3.6 5h7.2a.9.9 0 0 0 .8-1.2L1.25-2v-3M-2.55 1.65h5.1"/>
-  <text class="label" x="35" y="21">Бета</text>
-  <rect class="capsule" x="64" y="7" width="107" height="20" rx="8"/>
-  <text class="version" x="117.5" y="21" text-anchor="middle">1.1.1-beta.27</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="44" viewBox="0 0 196 44" role="img" aria-labelledby="badge-title"><title id="badge-title">Бета-версия 1.1.1-beta.27</title><style>:root{--top:#eef0ff;--bottom:#dce1f6;--ink:#303a65;--captop:#d9e1ff;--capbottom:#bcc8ef;--capink:#243562;--shadow:#8795c8}@media(prefers-color-scheme:dark){:root{--top:#414c76;--bottom:#2b3354;--ink:#f1f3ff;--captop:#53659b;--capbottom:#425385;--capink:#f3f5ff;--shadow:#141a31}}</style><defs>
+ <linearGradient id="material" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--top)"/><stop offset="1" stop-color="var(--bottom)"/></linearGradient>
+ <linearGradient id="insert" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--captop)"/><stop offset="1" stop-color="var(--capbottom)"/></linearGradient>
+ <filter id="lift" x="-20%" y="-20%" width="140%" height="145%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.4" flood-color="var(--shadow)" flood-opacity=".19"/></filter>
+ </defs><path d="M 17 1 H 179 Q 195 1 195 17 V 27 Q 195 43 179 43 H17 Q1 43 1 27 V17 Q1 1 17 1Z" fill="url(#material)"/><path d="M 17 6 H 25 Q36 6 36 17 V27 Q36 38 25 38 H17 Q6 38 6 27 V17 Q6 6 17 6Z" fill="url(#insert)" filter="url(#lift)"/><g transform="translate(21 22)"><path d="M-2.7-6h5.4M-1.5-6v3.8L-5.3 4.7A1.1 1.1 0 0 0-4.3 6h8.6a1.1 1.1 0 0 0 1-1.3L1.5-2.2V-6M-3 1.8h6" stroke="var(--capink)" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g><text x="42" y="26" fill="var(--ink)" font-family="Arial,Helvetica,sans-serif" font-size="11.8" font-weight="700" text-anchor="start" letter-spacing="0">Бета</text><rect x="84" y="10" width="106" height="24" rx="9" fill="url(#insert)" filter="url(#lift)"/><text x="137.0" y="26" fill="var(--capink)" font-family="SFMono-Regular,Consolas,Liberation Mono,monospace" font-size="11.8" font-weight="700" text-anchor="middle" letter-spacing="0">1.1.1-beta.27</text></svg>

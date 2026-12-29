@@ -101,6 +101,35 @@ void main() {
     },
   );
 
+  test('приоритет номера, канала, prerelease и ревизии не меняется', () async {
+    for (final (installed, latest, newer) in [
+      ('9.100.100', '10.0.0', true),
+      ('10.0.0', '9.100.100', false),
+      ('1.9.9', '1.10.0', true),
+      ('1.10.0', '1.9.9', false),
+      ('1.2.9', '1.2.10', true),
+      ('1.2.10', '1.2.9', false),
+      ('1.2.3.a9-beta.100', '1.2.3-rc.1', true),
+      ('1.2.3-rc.10', '1.2.3-beta.100', false),
+      ('1.2.3.a9-beta.9', '1.2.3-beta.10', true),
+      ('1.2.3-beta.10', '1.2.3.a9-beta.9', false),
+      ('1.2.3.a10', '1.2.3.a11', true),
+      ('1.2.3.a10', '1.2.3.a10', false),
+      ('1.2.3.a9-beta.10', '1.2.3', true),
+    ]) {
+      // Read the cached value directly: network filtering accepts only stable
+      // releases, independently of the comparator's total ordering.
+      await prefs.setString('release.latest', latest);
+      final result = updates(installed, 'v1.0.0');
+      expect(
+        result.available,
+        newer ? latest : null,
+        reason: '$installed → $latest',
+      );
+      expect(result.shouldNotify, newer, reason: '$installed → $latest');
+    }
+  });
+
   test('беты, RC, черновики и ошибки сети не вызывают уведомлений', () async {
     for (final releases in [
       updates('1.0.1', 'v1.0.2-beta.1'),

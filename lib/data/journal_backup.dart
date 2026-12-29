@@ -308,15 +308,11 @@ extension JournalFiles on AppStore {
         ..clear()
         ..addAll(extras?.personal ?? const {});
       if (extras != null) {
-        _cache
-          ..clear()
-          ..addEntries(
-            extras.days.map((d) => MapEntry('${d.group}|${ymd(d.date)}', d)),
-          );
+        _cache.restore(extras.days);
         _cacheDirty = false;
       }
       _widgetEpoch = _prefs.getInt('widgetEpoch') ?? 0;
-      _unpublished.clear();
+      _cache.clearMissing();
       _saveFailed = _recoveryRequired = _dataDirty = false;
       _notifyRestored();
       return null;

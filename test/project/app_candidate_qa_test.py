@@ -81,7 +81,10 @@ class CandidateQA(unittest.TestCase):
         parts = re.split(r'^  ([a-z_]+):\n', job_section, flags=re.M)
         jobs = dict(zip(parts[1::2], parts[2::2]))
         writes = [name for name, job in jobs.items() if 'contents: write' in job]
-        self.assertEqual(writes, ['publish'])
+        self.assertEqual(writes, [])
+        self.assertIn('app_archive.py seal-owner', jobs['publish'])
+        self.assertIn('name: gallery-owner-handoff', jobs['publish'])
+        self.assertNotIn('gh auth setup-git', jobs['publish'])
         self.assertIn('pull-requests: read', jobs['plan'])
         publish_guard = next(line for line in jobs['publish'].splitlines() if line.startswith('    if:'))
         self.assertIn("needs.plan.outputs.candidate == 'false'", publish_guard)
@@ -111,7 +114,7 @@ class CandidateQA(unittest.TestCase):
                 'capture': ['app_restore.py --run', 'app_ios_run.py --app'],
                 'assemble': ['app_capture.py complete --platform ios', 'app_capture.py legacy --platform ios', 'pack.py build', 'pack.py verify-publication'],
                 'android_gallery': ['app_capture.py complete --platform android', 'android_gallery.py originals'],
-                'publish': ['app_archive.py publish originals'],
+                'publish': ['app_archive.py seal-owner originals'],
             },
             'app-android-screens.yml': {
                 'capture': ['app_restore.py --run', 'android_app_stock.py download', 'android_app_entry.sh', 'app_capture.py seal'],

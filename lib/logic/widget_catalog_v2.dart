@@ -7,6 +7,7 @@ import 'schedule/day_rules.dart';
 import 'schedule/progress_pauses.dart';
 import 'schedule/schedule_changes.dart';
 import 'schedule/schedule_service.dart';
+import 'schedule/schedule_validation.dart';
 
 /// Public platform-independent IDs. User-visible strings never identify a route.
 enum JournalWidgetKind {
@@ -247,17 +248,9 @@ class JournalWidgetSnapshot {
     final checked = store.missingPublication(group, day);
     final snapshot = state?.schedule ?? cache;
     if (snapshot != null) {
-      final seen = <int>{};
       if (snapshot.group != group ||
           !sameDay(snapshot.date, day) ||
-          snapshot.slots.any(
-            (s) =>
-                s.number < 1 ||
-                s.number > kMaxPairs ||
-                !seen.add(s.number) ||
-                s.entries.isEmpty ||
-                s.entries.any((e) => e.subject.trim().isEmpty),
-          )) {
+          !validScheduleSlots(snapshot.slots)) {
         return {...base, 'status': WidgetDayFact.error.name};
       }
       final sorted = [...snapshot.slots]

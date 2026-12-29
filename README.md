@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="assets/brand/logo.png" width="112" alt="Значок Journal для iOS">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/ios-icon-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/ios-icon.png">
+  <img src="assets/readme/ios-icon.png" width="112" alt="Значок Journal для iOS">
+</picture>
 
 # Journal
 

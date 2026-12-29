@@ -1,0 +1,252 @@
+name: Видеозапись Journal · нативная
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Канал опубликованного выпуска
+        type: choice
+        options: [stable, beta]
+        default: beta
+      release_tag:
+        description: Точный опубликованный тег (пусто — определить последний один раз)
+        type: string
+      source_sha:
+        description: Ожидаемый полный SHA (требуется тег)
+        type: string
+      platform:
+        description: Нативная платформа
+        type: choice
+        options: [ios, android]
+        default: ios
+      profile:
+        description: Физический профиль и ориентация
+        type: choice
+        options: [phone-portrait, phone-landscape, tablet-landscape]
+        default: phone-portrait
+      theme:
+        description: Тема приложения
+        type: choice
+        options: [light, dark]
+        default: light
+      resume_run:
+        description: ID успешного запуска для повторной проверки готового артефакта без дублей
+        type: string
+      ios_runner:
+        description: Сервер симулятора iOS 26.2
+        type: choice
+        options: [macos-15, macos-26-intel]
+        default: macos-26-intel
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: journal-native-video-${{ inputs.channel }}-${{ inputs.release_tag || 'latest' }}-${{ inputs.platform }}-${{ inputs.profile }}-${{ inputs.theme }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      recipe: ${{ steps.plan.outputs.recipe }}
+      key: ${{ steps.plan.outputs.key }}
+      runner: ${{ steps.plan.outputs.runner }}
+      reuse_id: ${{ steps.plan.outputs.reuse_id }}
+      reuse_run: ${{ steps.plan.outputs.reuse_run }}
+      reuse_attempt: ${{ steps.plan.outputs.reuse_attempt }}
+      plan_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+          EXPECTED_SHA: ${{ inputs.source_sha }}
+          PLATFORM: ${{ inputs.platform }}
+          THEME: ${{ inputs.theme }}
+          DEVICE_PROFILE: ${{ inputs.profile }}
+          IOS_RUNNER: ${{ inputs.ios_runner }}
+          RESUME_RUN: ${{ inputs.resume_run }}
+        run: |
+          set -euo pipefail
+          python3 scripts/video/native.py plan --channel "$CHANNEL" --tag "$REQUESTED_TAG" \
+            --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --platform "$PLATFORM" \
+            --theme "$THEME" --profile "$DEVICE_PROFILE" --runner "$IOS_RUNNER" --resume-run "$RESUME_RUN" --out plan.json
+          cat plan.json >> "$GITHUB_STEP_SUMMARY"
+      - id: upload
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: steps.plan.outputs.reuse_id == ''
+        with:
+          name: video-plan-${{ steps.plan.outputs.key }}-a${{ github.run_attempt }}
+          path: plan.json
+          retention-days: 7
+          if-no-files-found: error
+  record:
+    needs: plan
+    if: needs.plan.outputs.reuse_id == ''
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      attempt: ${{ steps.recording.outputs.attempt }}
+    runs-on: ${{ needs.plan.outputs.runner }}
+    timeout-minutes: 150
+    env:
+      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+      RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
+      PLATFORM: ${{ inputs.platform }}
+      DEVICE_PROFILE: ${{ inputs.profile }}
+      AVD_DEVICE: ${{ inputs.profile == 'tablet-landscape' && 'pixel_tablet' || 'pixel_10' }}
+      TZ: Europe/Minsk
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.recipe }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            /docs/logo-dark.png
+            /assets/brand/
+            !/design/
+            !/graphify/
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          artifact-ids: ${{ needs.plan.outputs.plan_id }}
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        if: inputs.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: true
+      - name: Подготовить зависимости native orientation proof
+        if: inputs.platform == 'ios' && inputs.profile != 'phone-portrait'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/video-venv"
+          "$RUNNER_TEMP/video-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          echo "$RUNNER_TEMP/video-venv/bin" >> "$GITHUB_PATH"
+      - name: Подготовить точные исходники и тестовый fixture
+        run: |
+          set -euo pipefail
+          command -v ffprobe && command -v ffmpeg
+          [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          if [[ "$PLATFORM" == ios ]]; then bash scripts/icons/select_xcode.sh; fi
+          cd capture-app
+          git show HEAD:pubspec.lock > "$RUNNER_TEMP/tag.lock"
+          if [[ "$PLATFORM" == ios ]]; then
+            flutter create --no-pub --platforms=ios --org eugggeneee --project-name journal .
+            python3 scripts/icons/setup_ios.py
+          else
+            if [[ -f scripts/project/create_native.py ]]; then
+              python3 scripts/project/create_native.py --platforms android
+            else
+              flutter create --no-pub --platforms=android --org eugggeneee --project-name journal .
+            fi
+            python3 scripts/icons/setup_android.py
+          fi
+          cp "$RUNNER_TEMP/tag.lock" pubspec.lock
+          python3 ../scripts/screenshots/app_prepare.py "$PWD"
+          if [[ "$PLATFORM" == android ]]; then python3 ../scripts/screenshots/android_app.py prepare "$PWD"; fi
+          flutter pub get
+          ruby -ryaml -e '
+            base, actual = ARGV.map { |p| YAML.safe_load_file(p).fetch("packages") }
+            fields = %w[source version description]
+            wrong = base.keys.reject { |k| base.fetch(k).slice(*fields) == actual.fetch(k, {}).slice(*fields) }
+            abort("Changed published dependencies: #{wrong.join(", ")}") unless wrong.empty?
+          ' "$RUNNER_TEMP/tag.lock" pubspec.lock
+      - name: Записать iPhone или iPad
+        if: inputs.platform == 'ios'
+        run: python3 scripts/video/native.py capture --app capture-app --plan plan.json --out "$RUNNER_TEMP/video"
+      - name: Подготовить одноразовый Pixel AVD
+        if: inputs.platform == 'android'
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/journal-video-avd"
+          mkdir -p "$ANDROID_USER_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          profiles=$("$manager" list device)
+          if [[ "$AVD_DEVICE" == pixel_10 ]] && ! grep -Fq '"pixel_10"' <<< "$profiles"; then
+            cp scripts/screenshots/android_app_pixel10.xml "$ANDROID_USER_HOME/devices.xml"
+            profiles=$("$manager" list device)
+          fi
+          grep -F "\"$AVD_DEVICE\"" <<< "$profiles"
+      - name: Записать Pixel или Pixel Tablet с анимациями
+        if: inputs.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '36'
+          system-image-api-level: '36.1'
+          arch: x86_64
+          target: google_apis_playstore
+          profile: ${{ env.AVD_DEVICE }}
+          avd-name: ${{ inputs.profile == 'tablet-landscape' && 'Journal_PixelTablet_AppScreens' || 'Journal_Pixel10_AppScreens' }}
+          ram-size: 4096M
+          emulator-boot-timeout: 660
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none ${{ inputs.profile == 'tablet-landscape' && '-skin 2560x1600 -dpi-device 320' || '-skin 1080x2424 -dpi-device 420' }}
+          disable-animations: false
+          script: python3 scripts/video/native.py capture --app capture-app --plan plan.json --out "$RUNNER_TEMP/video"
+      - name: Проверить манифест и точные байты перед загрузкой
+        run: python3 scripts/video/video_manifest.py "$RUNNER_TEMP/video" --key '${{ needs.plan.outputs.key }}' --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --app capture-app
+      - id: recording
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: journal-video-${{ inputs.platform }}-${{ inputs.profile }}-${{ inputs.theme }}-${{ needs.plan.outputs.key }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/video/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+  readback:
+    needs: [plan, record]
+    if: >-
+      always() && !cancelled() && needs.plan.result == 'success' &&
+      (needs.record.result == 'success' ||
+      (needs.record.result == 'skipped' && needs.plan.outputs.reuse_id != ''))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.recipe }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: coverage-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /lib/
+            /assets/icons/icons.json
+            /pubspec.yaml
+            /pubspec.lock
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          artifact-ids: ${{ needs.plan.outputs.reuse_id || needs.record.outputs.artifact_id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.reuse_run || github.run_id }}
+          path: sealed-video
+      - env:
+          VIDEO_KEY: ${{ needs.plan.outputs.key }}
+          VIDEO_RUN: ${{ needs.plan.outputs.reuse_run || github.run_id }}
+          VIDEO_ATTEMPT: ${{ needs.plan.outputs.reuse_attempt || needs.record.outputs.attempt }}
+        run: python3 scripts/video/video_manifest.py sealed-video --key "$VIDEO_KEY" --run "$VIDEO_RUN" --attempt "$VIDEO_ATTEMPT" --app coverage-source
