@@ -1,0 +1,188 @@
+# Mechanically derived from the exact original iOS capture workflow.
+# Only shard3 on the alternate Intel runner; prior attempt1 shards2/4 are retained.
+name: Вариативность beta.27 · только iOS shard 3 на отдельном runner
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: journal-beta27-variation-ios-recovery
+  cancel-in-progress: false
+env:
+  GIT_LFS_SKIP_SMUDGE: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  TAG: v1.1.1-beta.27
+  SOURCE_SHA: 074e57efe4dab65a1079990cedcba87e7d3ebc8b
+  RECIPE_SHA: 744fd5f66aa8bb8ac52fd06e3415e40f135c90ab
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.selection.outputs.shards }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.RECIPE_SHA }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Подтвердить точный опубликованный релиз и отдельный рецепт
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == eugggeneee/journal && "$(git rev-parse HEAD)" == "$RECIPE_SHA" ]]
+          python3 - <<'PY'
+          import os,sys
+          sys.path.insert(0,'scripts/screenshots')
+          from app_supplement_identity import TAG,SOURCE,RELEASE_ID,ASSETS
+          from app_release import identify,api
+          found=identify('beta',TAG,SOURCE)
+          assert found['release_id']==RELEASE_ID and found['assets']==ASSETS
+          release=api('releases/tags/'+TAG)
+          assert len(release['assets'])==2 and all(a['state']=='uploaded' for a in release['assets'])
+          assert api('compare/'+SOURCE+'...'+os.environ['RECIPE_SHA'])['status'] in ('ahead','identical')
+          print('Exact published beta.27 and independent supplemental recipe; artifact-only')
+          PY
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+          path: repair
+      - name: Подтвердить точные исходные неудачные iOS шарды
+        id: selection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git -C repair rev-parse HEAD)" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          python3 - <<'PY_GATE'
+          import json,os,sys
+          sys.path[:0]=['scripts/screenshots','repair/scripts/project']
+          from app_release import api
+          from penpot_motif_ios_recovery import selected_shards,ORIGINAL_RUN,ORIGINAL_RECIPE,CAPTURE_WORKFLOW
+          run=api(f'actions/runs/{ORIGINAL_RUN}')
+          assert run['id']==ORIGINAL_RUN and run['head_sha']==ORIGINAL_RECIPE and run['path']==CAPTURE_WORKFLOW
+          assert run['status']=='completed' and run['conclusion']=='failure' and run['event']=='workflow_dispatch' and run['head_branch']=='main'
+          assert run['repository']['id']==run['head_repository']['id']
+          assert run['repository']['full_name'].lower()==run['head_repository']['full_name'].lower()=='eugggeneee/journal'
+          jobs=api(f'actions/runs/{ORIGINAL_RUN}/jobs?filter=latest&per_page=100')
+          found=api(f'actions/runs/{ORIGINAL_RUN}/artifacts?per_page=100')
+          assert jobs['total_count']==len(jobs['jobs'])==15 and found['total_count']==len(found['artifacts'])
+          shards=selected_shards(jobs['jobs'],found['artifacts'],ORIGINAL_RUN)
+          assert set(shards)=={'2','3','4'}
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('shards=[3]\n')
+          print('Verified actual failed, unuploaded iOS app shards:',shards)
+          PY_GATE
+      - name: Проверить сохранённые iOS шарды 2/4 и две отмены shard 3 до запуска
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY_PRIOR'
+          import os,sys
+          sys.path[:0]=['scripts/screenshots','repair/scripts/project']
+          from app_release import api
+          from penpot_motif_ios_shard3 import source_receipt,reject_duplicate_dispatch
+          reject_duplicate_dispatch(api,int(os.environ['GITHUB_RUN_ID']))
+          from penpot_index import latest_published
+          assert latest_published('beta',api=lambda route:api(route.lstrip('/'))) == 'v1.1.1-beta.27'
+          # The plan checkout is sparse/shallow. Fetch the exact source SHA and
+          # compare actual immutable workflow bytes instead of assuming refs.
+          import hashlib
+          from penpot_motif_ios_recovery import RECOVERY_WORKFLOW
+          def checked_workflow(revision):
+              value=api('contents/'+RECOVERY_WORKFLOW+'?ref='+revision)
+              import base64
+              assert value['encoding']=='base64'
+              return hashlib.sha256(base64.b64decode(value['content'])).hexdigest()
+          _,_,_,receipt=source_receipt(api,checked_workflow)
+          print('Retained exact attempt1 shards 2/4; only shard3 may run:',receipt)
+          PY_PRIOR
+  app_ios:
+    name: iOS app motifs shard ${{ matrix.shard }}
+    needs: plan
+    runs-on: macos-26-intel
+    timeout-minutes: 160
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        shard: [3]
+    env:
+      JOURNAL_APP_SUPPLEMENT_SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.RECIPE_SHA }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/design/
+            !/graphify/
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+          path: repair
+      - name: Подтвердить точный источник и отдельный ключ шардов
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          key=$(python3 scripts/screenshots/app_supplement_identity.py --recipe "$RECIPE_SHA" --shard "$JOURNAL_APP_SUPPLEMENT_SHARD")
+          [[ "$key" =~ ^[0-9a-f]{64}$ ]]
+          echo "RELEASE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Установить фиксированные зависимости проверки PNG
+        run: |
+          python3 -m venv "$RUNNER_TEMP/gallery-venv"
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -m pip install --quiet -r scripts/screenshots/requirements.txt
+          "$RUNNER_TEMP/gallery-venv/bin/python3" -c 'from PIL import Image, ImageStat'
+          echo "$RUNNER_TEMP/gallery-venv/bin" >> "$GITHUB_PATH"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: true
+      - name: Подготовить только тестовую нативную сборку исходника релиза
+        run: |
+          set -euo pipefail
+          bash scripts/icons/select_xcode.sh
+          (
+            cd capture-app
+            git show HEAD:pubspec.lock > "$RUNNER_TEMP/release.lock"
+            flutter create --no-pub --platforms=ios --org eugggeneee --project-name journal .
+            python3 scripts/icons/setup_ios.py
+            cp "$RUNNER_TEMP/release.lock" pubspec.lock
+            python3 "$GITHUB_WORKSPACE/scripts/screenshots/app_prepare.py" "$PWD"
+            flutter pub get
+            ruby -ryaml -e 'a,b = ARGV.map{|f| YAML.safe_load(File.binread(f)).fetch("packages")}; bad=a.reject{|k,v| v.slice("source","version","description")==b.fetch(k,{}).slice("source","version","description")}; abort("Release dependencies changed: #{bad.keys}") unless bad.empty?' "$RUNNER_TEMP/release.lock" pubspec.lock
+            git diff --exit-code HEAD -- lib assets scripts/widgets
+          )
+      - name: Снять и запечатать три независимые фазы реального календаря iOS
+        run: |
+          set -euo pipefail
+          [[ "$(git -C repair rev-parse HEAD)" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
+          python3 repair/scripts/screenshots/app_ios_phase_recovery.py capture \
+            --app capture-app --recipe "$GITHUB_WORKSPACE" --raw "$RUNNER_TEMP/native" \
+            --out "$RUNNER_TEMP/sealed/ios/portrait" --shard "$JOURNAL_APP_SUPPLEMENT_SHARD" \
+            --run "$GITHUB_RUN_ID" --revision "$GITHUB_SHA"
+          git -C capture-app diff --exit-code HEAD -- lib assets scripts/widgets
+          test -s "$RUNNER_TEMP/sealed/ios/portrait/capture.json"
+      - name: Сохранить только полный верифицированный iOS шард
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: app-motif-supplement-ios-shard-${{ matrix.shard }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
