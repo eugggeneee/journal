@@ -62,12 +62,23 @@ def metadata():
     p['head_sha']=j['head_sha']=a.INTEL_REV
     all.update({intel_root:intel_run,intel_root+'/attempts/1/jobs?per_page=100':dict(total_count=2,jobs=[p,j]),
                 intel_root+'/artifacts?per_page=100':dict(total_count=0,artifacts=[])})
+    arm_root=f'actions/runs/{a.ARM_CANCEL_RUN}'
+    arm_run=dict(run,id=a.ARM_CANCEL_RUN,head_sha=a.ARM_CANCEL_REV,path=a.WORKFLOW,run_attempt=1)
+    expected=a.arm_binding()
+    p=job('plan',a.ARM_CANCEL_PLAN,'success','ubuntu-latest',
+          [step(a.RELEASE_STEP),step(old.CHECK_STEP),step(a.CHECK_STEP)])
+    j=job(a.JOB,a.ARM_CANCEL_JOB,'cancelled',a.RUNNER,[])
+    p.update(head_sha=a.ARM_CANCEL_REV,started_at=expected['planStartedAt'],completed_at=expected['planCompletedAt'])
+    j.update(head_sha=a.ARM_CANCEL_REV,started_at=expected['jobStartedAt'],completed_at=expected['jobCompletedAt'],
+             runner_id=0,runner_name='',runner_group_id=0,runner_group_name='')
+    all.update({arm_root:arm_run,arm_root+'/attempts/1/jobs?per_page=100':dict(total_count=2,jobs=[p,j]),
+                arm_root+'/artifacts?per_page=100':dict(total_count=0,artifacts=[])})
     return all
 
 
 class SourceReceiptTest(unittest.TestCase):
     def setUp(self):self.data=metadata();self.prefix=f'actions/runs/{a.SOURCE_RUN}'
-    def receipt(self):return a.source_receipt(lambda k:deepcopy(self.data[k]),lambda _:a.SOURCE_WORKFLOW_SHA,lambda _:a.INTEL_WORKFLOW_SHA)
+    def receipt(self):return a.source_receipt(lambda k:deepcopy(self.data[k]),lambda _:a.SOURCE_WORKFLOW_SHA,lambda _:a.INTEL_WORKFLOW_SHA,lambda _:a.ARM_CANCEL_WORKFLOW_SHA)
     def test_retains_attempt1_success_only(self):
         _,jobs,art,receipt=self.receipt()
         self.assertEqual(receipt,a.source_binding())
@@ -75,7 +86,9 @@ class SourceReceiptTest(unittest.TestCase):
         self.assertEqual({x['id'] for x in jobs if x['name'] in ('iOS app motifs shard 2','iOS app motifs shard 4')},
                          {162291667477,162291667449})
     def test_duplicate_alternate_dispatch_refused(self):
-        rows=[dict(id=1,status='in_progress',conclusion=None),dict(id=a.INTEL_RUN,status='completed',conclusion='failure')]
+        rows=[dict(id=1,status='in_progress',conclusion=None),
+              dict(id=a.INTEL_RUN,status='completed',conclusion='failure',head_sha=a.INTEL_REV,run_attempt=1),
+              dict(id=a.ARM_CANCEL_RUN,status='completed',conclusion='failure',head_sha=a.ARM_CANCEL_REV,run_attempt=1)]
         def get(_):return dict(total_count=len(rows),workflow_runs=rows)
         a.reject_duplicate_dispatch(get,1)
         for status,conclusion in (('queued',None),('in_progress',None),('completed','success')):
@@ -84,6 +97,15 @@ class SourceReceiptTest(unittest.TestCase):
             rows.pop()
         rows.append(dict(id=2,status='completed',conclusion='failure'))
         with self.assertRaises(ValueError):a.reject_duplicate_dispatch(get,1)
+        rows.pop()
+        for field,value in [('run_attempt',2),('head_sha','0'*40),('conclusion','cancelled'),('status','in_progress')]:
+            before=rows[-1][field]
+            rows[-1][field]=value
+            with self.assertRaises(ValueError):a.reject_duplicate_dispatch(get,1)
+            rows[-1][field]=before
+        rows.pop()
+        with self.assertRaises(ValueError):a.reject_duplicate_dispatch(get,1)
+
 
     def test_intel_failure_is_exact_and_no_artifacts(self):
         key=f'actions/runs/{a.INTEL_RUN}'
@@ -99,6 +121,35 @@ class SourceReceiptTest(unittest.TestCase):
                 before=obj[field];obj[field]=value
                 with self.assertRaises(ValueError):self.receipt()
                 obj[field]=before
+    def test_arm_cancellation_requires_zero_runner_steps_and_artifacts(self):
+        key=f'actions/runs/{a.ARM_CANCEL_RUN}'
+        data=self.data[key+'/attempts/1/jobs?per_page=100']
+        p,j=data['jobs']
+        self.assertEqual(self.receipt()[3]['armUnassigned'],a.arm_binding())
+        for obj,field,value in [
+            (self.data[key],'conclusion','success'),
+            (self.data[key],'run_attempt',2),
+            (self.data[key],'head_sha','0'*40),
+            (j,'runner_id',123),
+            (j,'runner_name','GitHub Actions 123'),
+            (j,'runner_group_id',123),
+            (j,'runner_group_name','GitHub Actions'),
+            (j,'steps',[{'name':'Set up job','conclusion':'success'}]),
+            (j,'steps',None),
+            (j,'conclusion','failure'),
+            (j,'labels',['macos-26-intel']),
+            (j,'started_at','2026-12-29T12:01:38Z'),
+            (p,'conclusion','cancelled'),
+            (p['steps'][1],'conclusion','skipped'),
+            (self.data[key+'/artifacts?per_page=100'],'artifacts',[{'id':1}]),
+        ]:
+            with self.subTest(field=field,value=value):
+                before=obj[field];obj[field]=value
+                with self.assertRaises(ValueError):self.receipt()
+                obj[field]=before
+        with self.assertRaisesRegex(ValueError,'Previous ARM workflow differs'):
+            a.arm_cancellation_receipt(lambda k:self.data[k],lambda _:'0'*64)
+
     def test_reject_any_retry_executed_without_known_authorization(self):
         self.data[self.prefix+'/attempts/3/jobs?per_page=100']['jobs'][1]['steps']=[dict(name='Set up job')]
         with self.assertRaisesRegex(ValueError,'actually executed'):self.receipt()
@@ -134,6 +185,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('group: journal-beta27-variation-ios-recovery',text)
         self.assertIn('git -C capture-app diff --exit-code HEAD -- lib assets scripts/widgets',text)
         self.assertIn("latest_published('beta'",text)
+        self.assertIn("GITHUB_RUN_ATTEMPT']=='1'",text)
+        self.assertIn('verified unassigned ARM cancellation',text)
         for i,line in enumerate(text.splitlines()):
             lines=text.splitlines()
             if line.endswith('run: |'):
@@ -180,7 +233,7 @@ class AlternateIntegrationTest(unittest.TestCase):
         return self.original.api(route)
     def verify(self):
         f=self.original;actual=a.source_receipt
-        with patch.object(s,'api',side_effect=self.api),patch.object(s.baseline_gate,'api',side_effect=self.api),patch.object(android,'verified_workflow',return_value='f'*64),patch.object(a,'verified_workflow',return_value='e'*64),patch.object(a,'source_receipt',side_effect=lambda get:actual(get,lambda _:a.SOURCE_WORKFLOW_SHA,lambda _:a.INTEL_WORKFLOW_SHA)):
+        with patch.object(s,'api',side_effect=self.api),patch.object(s.baseline_gate,'api',side_effect=self.api),patch.object(android,'verified_workflow',return_value='f'*64),patch.object(a,'verified_workflow',return_value='e'*64),patch.object(a,'source_receipt',side_effect=lambda get:actual(get,lambda _:a.SOURCE_WORKFLOW_SHA,lambda _:a.INTEL_WORKFLOW_SHA,lambda _:a.ARM_CANCEL_WORKFLOW_SHA)):
             return s.capture_receipts(f.rid,f.repair_id,a.SOURCE_RUN,None,self.fresh)
     def test_fourteen_actual_artifact_slots_split_across_source_runs(self):
         origin,art=self.verify()
@@ -192,6 +245,11 @@ class AlternateIntegrationTest(unittest.TestCase):
         self.assertEqual(art['portrait-2']['workflowRevision'],a.SOURCE_REV)
         self.assertEqual(origin['iosRecovery']['alternateShard3']['id'],self.fresh)
         self.assertEqual(a.validate_plan_binding(origin['iosRecovery'],art)['runner'],a.RUNNER)
+        forged=deepcopy(art);binding=deepcopy(origin['iosRecovery'])
+        binding['alternateShard3']['id']=a.ARM_CANCEL_RUN
+        forged['portrait-3']['run']=a.ARM_CANCEL_RUN
+        forged['portrait-3']['name']=f'app-motif-supplement-ios-shard-3-{a.ARM_CANCEL_RUN}'
+        with self.assertRaises(ValueError):a.validate_plan_binding(binding,forged)
         bad=deepcopy(art);bad['portrait-3']['run']=a.SOURCE_RUN
         with self.assertRaises(ValueError):a.validate_plan_binding(origin['iosRecovery'],bad)
         bad=deepcopy(art);bad['portrait-2']['jobId']+=100
