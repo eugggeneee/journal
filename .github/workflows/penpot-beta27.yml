@@ -23,9 +23,13 @@ on:
         type: string
         required: true
       publish_branch:
-        description: Создать отдельную ветку с проверенным атласом
+        description: Устарело — оставить false, используйте owner_handoff
         type: boolean
         default: false
+      owner_handoff:
+        description: Подготовить проверяемое доказательство для отдельной публикации владельцем
+        type: boolean
+        default: true
 
 concurrency:
   group: penpot-beta27
@@ -40,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
       actions: read
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
@@ -52,8 +56,11 @@ jobs:
     steps:
       - name: Проверить точные идентификаторы
         shell: bash
+        env:
+          LEGACY_PUBLISH_BRANCH: ${{ inputs.publish_branch }}
         run: |
           set -euo pipefail
+          [[ "$LEGACY_PUBLISH_BRANCH" != true ]] || { echo 'publish_branch больше не поддерживается; выберите owner_handoff.' >&2; exit 1; }
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$GALLERY_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$GALLERY_KEY" =~ ^[0-9a-f]{64}$ ]]
@@ -111,51 +118,27 @@ jobs:
             "$RUNNER_TEMP/originals" "$RUNNER_TEMP/widgets" "$RUNNER_TEMP/release-app" "$RUNNER_TEMP/recipe"
           python3 scripts/project/penpot_beta27.py verify "$RUNNER_TEMP/plan.json" "$out" \
             "$RUNNER_TEMP/originals" "$RUNNER_TEMP/widgets" "$RUNNER_TEMP/release-app" "$RUNNER_TEMP/recipe"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+      - name: Сохранить полный проверенный атлас
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
           name: Journal-beta27-Penpot-verified
           path: ${{ runner.temp }}/atlas
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
-      - name: Подготовить отдельную ветку проверенного атласа
-        if: inputs.publish_branch
+      - name: Подготовить проверяемый пакет для владельца без записи Git
+        if: inputs.owner_handoff
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/atlas"
-          doc=design/penpot/Journal-1.1.1-beta.27.penpot
-          captures=design/penpot/Journal-1.1.1-beta.27-captures.json
-          release=design/penpot/Journal-1.1.1-beta.27-release.json
-          for file in "$doc" "$captures" "$release"; do
-            [[ ! -e "$file" ]]
-            cp "$out/$(basename "$file")" "$file"
-          done
-          git lfs track "$doc"
-          git add -- .gitattributes "$doc" "$captures" "$release"
-          [[ -z "$(git diff --name-only)" ]]
-          [[ -z "$(git ls-files --others --exclude-standard)" ]]
-          git show ":$doc" > "$RUNNER_TEMP/atlas-pointer"
-          git lfs pointer --check --strict --file="$RUNNER_TEMP/atlas-pointer"
-          digest=$(sha256sum "$out/$(basename "$doc")" | awk '{print $1}')
-          grep -Fx "oid sha256:$digest" "$RUNNER_TEMP/atlas-pointer"
-          grep -Fx "size $(stat -c %s "$out/$(basename "$doc")")" "$RUNNER_TEMP/atlas-pointer"
-          python3 scripts/project/penpot_beta27.py recheck "$RUNNER_TEMP/plan.json"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'design(penpot): атлас Journal beta.27'
-          branch="penpot/beta27-${SOURCE_SHA:0:12}"
-          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
-          [[ -z "$(git ls-remote origin "refs/heads/$branch")" ]]
-          gh auth setup-git
-          git lfs push origin HEAD
-          git push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
-          git clone --depth=1 --filter=blob:none --single-branch --branch "$branch" --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/durable"
-          git -C "$RUNNER_TEMP/durable" lfs install --local
-          git -C "$RUNNER_TEMP/durable" sparse-checkout init --no-cone
-          git -C "$RUNNER_TEMP/durable" sparse-checkout set '/.gitattributes' "/$doc" "/$captures" "/$release"
-          git -C "$RUNNER_TEMP/durable" checkout "$branch"
-          git -C "$RUNNER_TEMP/durable" lfs pull --include="$doc" --exclude=""
-          for file in "$doc" "$captures" "$release"; do
-            cmp "$out/$(basename "$file")" "$RUNNER_TEMP/durable/$file"
-          done
-          printf '%s\n' "Проверенная ветка: $branch. Требуется просмотр и отдельное слияние в main." >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/project/penpot_owner_handoff.py seal "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/atlas" "$RUNNER_TEMP/owner-handoff"
+          echo 'Атлас проверен, но ветка не опубликована; владелец применяет owner handoff.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Сохранить доказательство для владельца
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        if: inputs.owner_handoff
+        with:
+          name: Journal-beta27-Penpot-owner-handoff
+          path: ${{ runner.temp }}/owner-handoff
+          retention-days: 7
+          if-no-files-found: error

@@ -1,8 +1,13 @@
+import hashlib
 import importlib.util
+import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('release_badges', ROOT / 'scripts/readme/release_badges.py')
@@ -48,7 +53,7 @@ class ReleaseBadgesTest(unittest.TestCase):
                 for channel, tag in (('stable', 'v1.0.3'), ('beta', selected)):
                     self.assertIn(f'/releases/tag/{tag}', text)
                     node = ElementTree.parse(p / f'assets/readme/{channel}.svg').getroot()
-                    self.assertEqual(node.attrib['height'], '34')
+                    self.assertEqual(node.attrib['height'], str(badges.COMPACT_HEIGHT))
                     self.assertEqual(node.findall('{*}text')[-1].text, tag[1:])
 
     def test_refresh_keeps_only_the_two_release_badges(self):
@@ -61,7 +66,7 @@ class ReleaseBadgesTest(unittest.TestCase):
         self.assertIn('src="assets/readme/stable.svg"', official)
         self.assertIn('src="assets/readme/beta.svg"', official)
         self.assertNotIn('  <br>', official)
-        self.assertEqual({p.name for p in (ROOT / 'assets/readme').iterdir()}, {'stable.svg', 'beta.svg'})
+        self.assertEqual({p.name for p in (ROOT / 'assets/readme').iterdir()}, {'stable.svg', 'beta.svg', 'ios-icon.png', 'ios-icon-dark.png', 'ios-icon-provenance.json'})
 
     def test_long_tags_keep_every_character_and_fit(self):
         for channel, base, tail in [
@@ -88,15 +93,101 @@ class ReleaseBadgesTest(unittest.TestCase):
     def test_compact_threshold_and_unbounded_numeric_order(self):
         for channel in ('stable', 'beta'):
             prefix = 'v1.0.' if channel == 'stable' else 'v1.0.4-beta.'
-            max_glyphs = (badges.MAX_BADGE_WIDTH - badges.compact_width(channel, '')) // badges.GLYPH_ADVANCE
+            max_glyphs = (badges.BASE_GLYPHS[channel]
+                          + (badges.MAX_BADGE_WIDTH - badges.compact_width(channel, ''))
+                          // badges.GLYPH_ADVANCE)
             tag = prefix + '9' * (max_glyphs - len(prefix) + 1)
             compact = ElementTree.fromstring(badges.svg(channel, tag))
             wrapped = ElementTree.fromstring(badges.svg(channel, tag + '0'))
-            self.assertEqual(compact.get('height'), '34')
-            self.assertGreater(int(wrapped.get('height')), 34)
+            self.assertEqual(compact.get('height'), str(badges.COMPACT_HEIGHT))
+            self.assertGreater(int(wrapped.get('height')), badges.COMPACT_HEIGHT)
         a = 'v1.0.4-beta.' + '9' * 4500
         b = 'v1.0.4-beta.1' + '0' * 4500
         self.assertEqual(badges.beta_tag([release(b), release(a)]), b)
+
+    def test_relief_material_has_no_perimeter_strokes_and_preserves_labels(self):
+        for channel, tag in [('stable', 'v1.1.0'), ('beta', 'v1.1.1-beta.27'),
+                             ('stable', 'v1.2.' + '9' * 180),
+                             ('beta', 'v1.2.3-beta.' + '9' * 180)]:
+            node = ElementTree.fromstring(badges.svg(channel, tag))
+            self.assertEqual(node.get('role'), 'img')
+            self.assertEqual(node.get('aria-labelledby'), 'badge-title')
+            self.assertEqual(node.find('{*}title').text, badges.TITLES[channel] + ' ' + tag[1:])
+            self.assertEqual(node.findall('{*}text')[0].text, badges.LABELS[channel])
+            strokes = [element for element in node.iter() if element.get('stroke') is not None]
+            self.assertEqual(len(strokes), 1)
+            self.assertEqual(strokes[0].get('d'), badges.ICONS[channel])
+            self.assertEqual(strokes[0].get('fill'), 'none')
+            self.assertEqual(strokes[0].get('stroke'), 'var(--capink)')
+            style = node.find('{*}style').text
+            self.assertIn('prefers-color-scheme:dark', style)
+            self.assertNotIn('stroke', style)
+            self.assertEqual(len(node.findall('.//{*}linearGradient')), 2)
+            self.assertIsNotNone(node.find('.//{*}feDropShadow'))
+
+    def test_relief_gradient_endpoints_have_accessible_contrast(self):
+        def luminance(color):
+            values = [int(color[n:n + 2], 16) / 255 for n in (1, 3, 5)]
+            rgb = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in values]
+            return sum(value * coef for value, coef in zip(rgb, (.2126, .7152, .0722)))
+
+        def ratio(a, b):
+            low, high = sorted((luminance(a), luminance(b)))
+            return (high + .05) / (low + .05)
+
+        for channel, palettes in badges.PALETTES.items():
+            for i, palette in enumerate(palettes):
+                top, bottom, ink, captop, capbottom, capink, _ = palette
+                for color, surface in [(ink, top), (ink, bottom),
+                                       (capink, captop), (capink, capbottom)]:
+                    self.assertGreaterEqual(ratio(color, surface), 4.5, (channel, i))
+
+    def test_committed_relief_cards_match_current_readme_links(self):
+        block = (ROOT / 'README.md').read_text().split(badges.START, 1)[1].split(badges.END, 1)[0]
+        for channel in ('stable', 'beta'):
+            match = re.search(r'/releases/tag/([^"\s]+)"[^>]*><img src="assets/readme/'
+                              + channel + r'\.svg"', block)
+            self.assertIsNotNone(match, channel)
+            self.assertEqual((ROOT / 'assets/readme' / f'{channel}.svg').read_text(),
+                             badges.svg(channel, match.group(1)))
+
+    def test_readme_uses_verified_high_density_native_derivatives_in_both_appearances(self):
+        directory = ROOT / 'assets/readme'
+        manifest = json.loads((directory / 'ios-icon-provenance.json').read_text())
+        self.assertEqual(manifest['schema'], 'journal-readme-native-ios-icon-v2')
+        self.assertEqual(manifest['artifactUploadConclusion'], 'success')
+        self.assertGreater(manifest['artifact']['id'], 0)
+        self.assertGreater(manifest['nativeReference']['artifactId'], 0)
+        self.assertRegex(manifest['sourceCommit'], r'^[0-9a-f]{40}$')
+        self.assertRegex(manifest['iconTree'], r'^[0-9a-f]{40}$')
+        self.assertRegex(manifest['artifact']['sha256'], r'^[0-9a-f]{64}$')
+        self.assertRegex(manifest['nativeReference']['zipSHA256'], r'^[0-9a-f]{64}$')
+        self.assertEqual(manifest['derivation']['size'], 448)
+        self.assertEqual(manifest['derivation']['displayWidth'], 112)
+        self.assertEqual(manifest['derivation']['density'], 4)
+        for filename in ('ios-icon.png', 'ios-icon-dark.png'):
+            path = directory / filename
+            info = manifest['images'][filename]
+            self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), info['sha256'])
+            self.assertEqual(path.stat().st_size, info['size'])
+            self.assertLess(info['size'], 250_000)
+            self.assertEqual(info['colorSpace'], 'sRGB')
+            source = info['nativeSource']
+            self.assertEqual((source['width'], source['height'], source['colorSpace']),
+                             (1024, 1024, 'Display P3'))
+            self.assertRegex(source['sha256'], r'^[0-9a-f]{64}$')
+            self.assertGreater(source['size'], info['size'])
+            with Image.open(path) as image:
+                self.assertEqual((image.mode, image.size), ('RGBA', (448, 448)))
+                self.assertEqual(image.info.get('srgb'), 1)
+                alpha = image.getchannel('A')
+                self.assertEqual(alpha.getpixel((0, 0)), 0)
+                self.assertEqual(alpha.getpixel((224, 224)), 255)
+        readme = (ROOT / 'README.md').read_text().split(badges.START, 1)[0]
+        self.assertIn('<picture>', readme)
+        self.assertIn('media="(prefers-color-scheme: dark)" srcset="assets/readme/ios-icon-dark.png"', readme)
+        self.assertIn('src="assets/readme/ios-icon.png"', readme)
+        self.assertIn('alt="Значок Journal для iOS"', readme)
 
     def test_badges_workflow_is_read_only_and_preserves_auditable_source(self):
         workflow = (ROOT / '.github/workflows/readme-badges.yml').read_text(encoding='utf-8')

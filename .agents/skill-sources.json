@@ -1,0 +1,866 @@
+{
+  "schema": 1,
+  "sources": [
+    {
+      "name": "flutter-add-integration-test",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-add-integration-test/SKILL.md",
+      "skill_sha256": "298da9a6747e5201772e86e2178e36aa3347b0f0e394b9b052f2704bcc4bf9ba",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-add-integration-test/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-add-integration-test/SKILL.md",
+          "sha256": "11527f1b91b2c6d3aeb9dcfe76576ca873f36740b3634aaa4adc5938fe686293",
+          "upstream_sha256": "298da9a6747e5201772e86e2178e36aa3347b0f0e394b9b052f2704bcc4bf9ba",
+          "local_normalization": "trailing horizontal whitespace only"
+        }
+      ]
+    },
+    {
+      "name": "flutter-add-widget-preview",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-add-widget-preview/SKILL.md",
+      "skill_sha256": "d43e8f9b861024af068d0ba57480483a6deb47f5a5ded43c8a0d6d2e28a5ff79",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-add-widget-preview/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-add-widget-preview/SKILL.md",
+          "sha256": "d43e8f9b861024af068d0ba57480483a6deb47f5a5ded43c8a0d6d2e28a5ff79",
+          "upstream_sha256": "d43e8f9b861024af068d0ba57480483a6deb47f5a5ded43c8a0d6d2e28a5ff79",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "flutter-add-widget-test",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-add-widget-test/SKILL.md",
+      "skill_sha256": "ceedf5b9b11dcccc58e6bf7bfd77a0fa8ea292119d5e7df7f988d45934f1e9eb",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-add-widget-test/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-add-widget-test/SKILL.md",
+          "sha256": "bdeb110663d8a5cde1c64c20e832709fd30e37d514cad71e2bedee0d9da979dd",
+          "upstream_sha256": "ceedf5b9b11dcccc58e6bf7bfd77a0fa8ea292119d5e7df7f988d45934f1e9eb",
+          "local_normalization": "trailing horizontal whitespace only"
+        }
+      ]
+    },
+    {
+      "name": "flutter-apply-architecture-best-practices",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-apply-architecture-best-practices/SKILL.md",
+      "skill_sha256": "00497869976a903c83f509a59d4b6a501d409fa711eb8e1f89945921e1983b65",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-apply-architecture-best-practices/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-apply-architecture-best-practices/SKILL.md",
+          "sha256": "ae76cf569e050de7b3115d8bc7dd0ede0db9200396a2924d6563e5e96b2e83fd",
+          "upstream_sha256": "00497869976a903c83f509a59d4b6a501d409fa711eb8e1f89945921e1983b65",
+          "local_normalization": "trailing horizontal whitespace only"
+        }
+      ]
+    },
+    {
+      "name": "flutter-build-responsive-layout",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-build-responsive-layout/SKILL.md",
+      "skill_sha256": "da448a2ef5c580fc3bc97d79ef9692ec48fd759becc8f892dd7b242e7ac9f230",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-build-responsive-layout/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-build-responsive-layout/SKILL.md",
+          "sha256": "da448a2ef5c580fc3bc97d79ef9692ec48fd759becc8f892dd7b242e7ac9f230",
+          "upstream_sha256": "da448a2ef5c580fc3bc97d79ef9692ec48fd759becc8f892dd7b242e7ac9f230",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "flutter-fix-layout-issues",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-fix-layout-issues/SKILL.md",
+      "skill_sha256": "e82c82b4245ef502bd93bc543d4f5968f4ee8043fa7556ffebcb34f30651fc9b",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-fix-layout-issues/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-fix-layout-issues/SKILL.md",
+          "sha256": "317dfcfebc2e451934da6db13fe7fc730eb0396c1eb69149a26da54de0d71dd0",
+          "upstream_sha256": "e82c82b4245ef502bd93bc543d4f5968f4ee8043fa7556ffebcb34f30651fc9b",
+          "local_normalization": "trailing horizontal whitespace only"
+        }
+      ]
+    },
+    {
+      "name": "flutter-implement-json-serialization",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-implement-json-serialization/SKILL.md",
+      "skill_sha256": "05a4478e0a3d119f26ae6e6983da3d5c2ea134763aeff59a06cef346bef391b1",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-implement-json-serialization/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-implement-json-serialization/SKILL.md",
+          "sha256": "bc6b24760350ff7b9653904aab71ab918d7b2e94032e829a737df571b5f77fc8",
+          "upstream_sha256": "05a4478e0a3d119f26ae6e6983da3d5c2ea134763aeff59a06cef346bef391b1",
+          "local_normalization": "trailing horizontal whitespace only"
+        }
+      ]
+    },
+    {
+      "name": "flutter-setup-localization",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-setup-localization/SKILL.md",
+      "skill_sha256": "40e11fe17ce631b8c97d5314ef0dc722fbdbdf79996d94a3ae0988200d8e7f46",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-setup-localization/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-setup-localization/SKILL.md",
+          "sha256": "7a109392d91c8b6ed50d4f869d89ed55d178d8bf5c0b6f16df7c8212320fab6b",
+          "upstream_sha256": "40e11fe17ce631b8c97d5314ef0dc722fbdbdf79996d94a3ae0988200d8e7f46",
+          "local_normalization": "trailing horizontal whitespace only"
+        }
+      ]
+    },
+    {
+      "name": "flutter-use-http-package",
+      "repository": "flutter/skills",
+      "revision": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "upstream_path": "skills/flutter-use-http-package/SKILL.md",
+      "skill_sha256": "f80ab05690ab321d49b9fd1299e2f0dc58947140e0cd3eaec5b0be81ced7d4ca",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "5b95696b504e162bcf775060ec416005df9969a95cda6f7d4ddb57327dd74d35",
+      "local_license": ".agents/references/flutter-skills/LICENSE.txt",
+      "local_license_sha256": "bc505e3cf9a80178600e24441bd40758cb72dbb1255f7e715351615d7c3f47ac",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/flutter-use-http-package/SKILL.md",
+          "path": ".agents/references/flutter-skills/skills/flutter-use-http-package/SKILL.md",
+          "sha256": "cc44b2326a945b42f81270e0bb320a61e70e28234045c8b3e60e5b21d327fef0",
+          "upstream_sha256": "f80ab05690ab321d49b9fd1299e2f0dc58947140e0cd3eaec5b0be81ced7d4ca",
+          "local_normalization": "trailing horizontal whitespace only"
+        }
+      ]
+    },
+    {
+      "name": "dart-add-unit-test",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-add-unit-test/SKILL.md",
+      "skill_sha256": "02428fa20c2cb90afcaf17a52c559641b85eb04f2765a54da2bc72ca858c1fce",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-add-unit-test/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-add-unit-test/SKILL.md",
+          "sha256": "02428fa20c2cb90afcaf17a52c559641b85eb04f2765a54da2bc72ca858c1fce",
+          "upstream_sha256": "02428fa20c2cb90afcaf17a52c559641b85eb04f2765a54da2bc72ca858c1fce",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "dart-collect-coverage",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-collect-coverage/SKILL.md",
+      "skill_sha256": "229035193bfd785368c48e3dd8ee059df43fcbdfe227dfd8a9a0178b995ee6c6",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-collect-coverage/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-collect-coverage/SKILL.md",
+          "sha256": "229035193bfd785368c48e3dd8ee059df43fcbdfe227dfd8a9a0178b995ee6c6",
+          "upstream_sha256": "229035193bfd785368c48e3dd8ee059df43fcbdfe227dfd8a9a0178b995ee6c6",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "dart-fix-runtime-errors",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-fix-runtime-errors/SKILL.md",
+      "skill_sha256": "0c18be0cbda925cb1322c2c47a52c288cce1dc34218705a20c4c071eed1b066d",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-fix-runtime-errors/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-fix-runtime-errors/SKILL.md",
+          "sha256": "0c18be0cbda925cb1322c2c47a52c288cce1dc34218705a20c4c071eed1b066d",
+          "upstream_sha256": "0c18be0cbda925cb1322c2c47a52c288cce1dc34218705a20c4c071eed1b066d",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "dart-resolve-package-conflicts",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-resolve-package-conflicts/SKILL.md",
+      "skill_sha256": "967093ae2bca2784ba6a104dba3821ad809b399ca22071e9afc512915f60fa0a",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-resolve-package-conflicts/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-resolve-package-conflicts/SKILL.md",
+          "sha256": "967093ae2bca2784ba6a104dba3821ad809b399ca22071e9afc512915f60fa0a",
+          "upstream_sha256": "967093ae2bca2784ba6a104dba3821ad809b399ca22071e9afc512915f60fa0a",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "dart-run-static-analysis",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-run-static-analysis/SKILL.md",
+      "skill_sha256": "5e41a03011647bcaee182ddc5d4471122f45f93fec6570480c237077e7f9438c",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-run-static-analysis/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-run-static-analysis/SKILL.md",
+          "sha256": "75206b00e19c22c30d72d9bf40cbd8725de9f8ceacac62b3d1a931b1469b0bce",
+          "upstream_sha256": "5e41a03011647bcaee182ddc5d4471122f45f93fec6570480c237077e7f9438c",
+          "local_normalization": "trailing horizontal whitespace only"
+        }
+      ]
+    },
+    {
+      "name": "dart-use-doc-examples",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-use-doc-examples/SKILL.md",
+      "skill_sha256": "de198e928c1add74152bbfa3da143eea8a7a765db65b28098c19d59dc7fa58a4",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-use-doc-examples/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-use-doc-examples/SKILL.md",
+          "sha256": "de198e928c1add74152bbfa3da143eea8a7a765db65b28098c19d59dc7fa58a4",
+          "upstream_sha256": "de198e928c1add74152bbfa3da143eea8a7a765db65b28098c19d59dc7fa58a4",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "dart-use-path-package",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-use-path-package/SKILL.md",
+      "skill_sha256": "e02dc506b53c3e816b37587b06b8ace54b93f932997be097d4044312e619ce4e",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-use-path-package/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-use-path-package/SKILL.md",
+          "sha256": "e02dc506b53c3e816b37587b06b8ace54b93f932997be097d4044312e619ce4e",
+          "upstream_sha256": "e02dc506b53c3e816b37587b06b8ace54b93f932997be097d4044312e619ce4e",
+          "local_normalization": "none"
+        },
+        {
+          "upstream_path": "skills/dart-use-path-package/examples/cross_platform_paths.dart",
+          "path": ".agents/references/dart-lang-skills/skills/dart-use-path-package/examples/cross_platform_paths.dart",
+          "sha256": "4bc632a8371e14aaed3ce7286f3bfa039cf55efc22f96fe0b6ef0ae591dda372",
+          "upstream_sha256": "4bc632a8371e14aaed3ce7286f3bfa039cf55efc22f96fe0b6ef0ae591dda372",
+          "local_normalization": "none"
+        },
+        {
+          "upstream_path": "skills/dart-use-path-package/examples/file_system_context.dart",
+          "path": ".agents/references/dart-lang-skills/skills/dart-use-path-package/examples/file_system_context.dart",
+          "sha256": "604e0dec81e93deb8dd543b80474b5db172162867cc0dac349cca6f613e85314",
+          "upstream_sha256": "604e0dec81e93deb8dd543b80474b5db172162867cc0dac349cca6f613e85314",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "dart-use-pattern-matching",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-use-pattern-matching/SKILL.md",
+      "skill_sha256": "751c613dd2f1002479719bf6616df5acff632df78420be8f19973b351a6c98ac",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "dart-use-primary-constructors",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-use-primary-constructors/SKILL.md",
+      "skill_sha256": "598d2fcb7641f6715861827840698450c3e8d077b4e92326e8bffe87e5b23c0c",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-use-primary-constructors/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-use-primary-constructors/SKILL.md",
+          "sha256": "598d2fcb7641f6715861827840698450c3e8d077b4e92326e8bffe87e5b23c0c",
+          "upstream_sha256": "598d2fcb7641f6715861827840698450c3e8d077b4e92326e8bffe87e5b23c0c",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "dart-write-documentation",
+      "repository": "dart-lang/skills",
+      "revision": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "upstream_path": "skills/dart-write-documentation/SKILL.md",
+      "skill_sha256": "0629abbb9e0c0bb9aee2237b6617600a01499015bb4484a20b81ee96857d67ef",
+      "license": "BSD-3-Clause",
+      "license_path": "LICENSE",
+      "license_sha256": "835b0ffef5681b070c8d9c6c7d67cdd018441a7ae65b1ebd772dbdd2bd40f097",
+      "local_license": ".agents/references/dart-lang-skills/LICENSE.txt",
+      "local_license_sha256": "a85383d7fa49c812ba9f44f63320099104549080668c76aaca4bbd281e2b3df9",
+      "license_normalization": "final LF only",
+      "mode": "vendor-reference",
+      "files": [
+        {
+          "upstream_path": "skills/dart-write-documentation/SKILL.md",
+          "path": ".agents/references/dart-lang-skills/skills/dart-write-documentation/SKILL.md",
+          "sha256": "0629abbb9e0c0bb9aee2237b6617600a01499015bb4484a20b81ee96857d67ef",
+          "upstream_sha256": "0629abbb9e0c0bb9aee2237b6617600a01499015bb4484a20b81ee96857d67ef",
+          "local_normalization": "none"
+        }
+      ]
+    },
+    {
+      "name": "anr-audit-and-fix",
+      "repository": "android/skills",
+      "revision": "c3391a1fd07434c7d4e4b34838cbca26e5f569d0",
+      "upstream_path": "performance/anr-audit-and-fix/SKILL.md",
+      "skill_sha256": "3644c51ce743dc788e205583a8a4d200ec9fe8dbb3194a9e57dd7f3c96a9673b",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE.txt",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "bitmap-memory-analyzer",
+      "repository": "android/skills",
+      "revision": "c3391a1fd07434c7d4e4b34838cbca26e5f569d0",
+      "upstream_path": "performance/bitmap-memory-analyzer/SKILL.md",
+      "skill_sha256": "f383315a2b97262a6c767ec19e72651a2d03ae2559dcdc3b43c7cbc8d7fd3707",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE.txt",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "r8-analyzer",
+      "repository": "android/skills",
+      "revision": "c3391a1fd07434c7d4e4b34838cbca26e5f569d0",
+      "upstream_path": "performance/r8-analyzer/SKILL.md",
+      "skill_sha256": "fc02e4df574c50eb1063d560e714a5114a01ab3a9d3399464ea157dec81323e4",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE.txt",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "android-profiler",
+      "repository": "android/skills",
+      "revision": "c3391a1fd07434c7d4e4b34838cbca26e5f569d0",
+      "upstream_path": "profilers/android-profiler/SKILL.md",
+      "skill_sha256": "e77ff61f8095b479d2832865b17ad99d2fadcb49c39455c2672289985e47193a",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE.txt",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "android-intent-security",
+      "repository": "android/skills",
+      "revision": "c3391a1fd07434c7d4e4b34838cbca26e5f569d0",
+      "upstream_path": "security/android-intent-security/SKILL.md",
+      "skill_sha256": "ef053a2cc934de61ff71b22e38b6502e6b91bfb6c011eac0124bd300bf6022ea",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE.txt",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "android-permissions-security",
+      "repository": "android/skills",
+      "revision": "c3391a1fd07434c7d4e4b34838cbca26e5f569d0",
+      "upstream_path": "security/android-permissions-security/SKILL.md",
+      "skill_sha256": "6fd49243c4d64b719761a9f9c3e43a0a9abb39e7ed2fd5e3e14599a5dc907d82",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE.txt",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "testing-setup",
+      "repository": "android/skills",
+      "revision": "c3391a1fd07434c7d4e4b34838cbca26e5f569d0",
+      "upstream_path": "testing/testing-setup/SKILL.md",
+      "skill_sha256": "dddbd5cd4a9113772b910c828d2be4c32434534e0906145ec68a6713c95a6df7",
+      "license": "Apache-2.0",
+      "license_path": "LICENSE.txt",
+      "license_sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "swiftui-pro",
+      "repository": "twostraws/SwiftUI-Agent-Skill",
+      "revision": "f2920b63995263f57b3e198674e89a602efba6d2",
+      "upstream_path": "swiftui-pro/SKILL.md",
+      "skill_sha256": "fc62139e262bd364cbbcab9b9f97557cd3fd6d2d4f73c4fab039d562fc324643",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "b9b479e6df9f27cbc8e7abe91f771b396f3f0fa114d070c7c0b02c820c6b74dc",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "swift-concurrency-pro",
+      "repository": "twostraws/Swift-Concurrency-Agent-Skill",
+      "revision": "bee3f69ba17142da148d3c5406f148ed62592b69",
+      "upstream_path": "swift-concurrency-pro/SKILL.md",
+      "skill_sha256": "95d3098b038a38f163259cb7404070f786fed846a5e8b864e6b34fa7600247f9",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "b9b479e6df9f27cbc8e7abe91f771b396f3f0fa114d070c7c0b02c820c6b74dc",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "github-actions-efficiency",
+      "repository": "github/awesome-copilot",
+      "revision": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+      "upstream_path": "skills/github-actions-efficiency/SKILL.md",
+      "skill_sha256": "9c41e860468e5c88d83ab6eec70c585b0f122facec2632ea65497b3389139e43",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "github-actions-hardening",
+      "repository": "github/awesome-copilot",
+      "revision": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+      "upstream_path": "skills/github-actions-hardening/SKILL.md",
+      "skill_sha256": "31a8e7483d978e6267941edefebbe42aaa946bb3d43c9095aa3db343d4a8ff06",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "github-actions-runtime-upgrade-conventions",
+      "repository": "github/awesome-copilot",
+      "revision": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+      "upstream_path": "skills/github-actions-runtime-upgrade-conventions/SKILL.md",
+      "skill_sha256": "b964b4609e9b7ca8bbe394d4232e4f8bff122813e09433ccda1c4356f79c98eb",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "diagnose-ci-gate",
+      "repository": "github/awesome-copilot",
+      "revision": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+      "upstream_path": "skills/diagnose-ci-gate/SKILL.md",
+      "skill_sha256": "3f4b18bbd9c47b93a5b5d9e4c418188eae9e0b1d046fe94754d0189e14ec3ae3",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "test-gap-audit",
+      "repository": "github/awesome-copilot",
+      "revision": "72b50b3a8e3730d0d4f715cb8202740894414f74",
+      "upstream_path": "skills/test-gap-audit/SKILL.md",
+      "skill_sha256": "a7747ac0b60d33ec6a44b9703ae11e8f6bf7aede251f117cc46599d182bfef21",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "emil-design-eng",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/emil-design-eng/SKILL.md",
+      "skill_sha256": "b610a2eb62875aecd5197d32b4922c80117b8ea9d4dc0a0291314a67d9ce8ebb",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "improve-animations",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/improve-animations/SKILL.md",
+      "skill_sha256": "1c309fd599718e051e81649e497fbea8101bdb0b3cbdd76db8ad637d9005d73c",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "break-ui",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/break-ui/SKILL.md",
+      "skill_sha256": "7281833801f56bd58ce01eac6558e672da9a37d9a0f4bc08e30085a6c518142d",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "choreograph",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/choreograph/SKILL.md",
+      "skill_sha256": "7090eec6c3fa52c1675a39fc8234d516dc14afac5ae907c2e7b30aa340917d5d",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "gestures",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/gestures/SKILL.md",
+      "skill_sha256": "d665df23f1b3e3d3452e3ac3fc87054b867b3872cc78c6bc66da58124feef7bb",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "apple-design",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/apple-design/SKILL.md",
+      "skill_sha256": "1e24c9e028398f5c387f677482b90e876cc8e3e667482e5ea97b48f5bbd90de5",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "animation-vocabulary",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/animation-vocabulary/SKILL.md",
+      "skill_sha256": "51a47fedfe83469809417531ec62e492e3c13761688804d5e7a96d40e0cdc3e9",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "learn-taste",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/learn-taste/SKILL.md",
+      "skill_sha256": "adb601981b0b5da94fddff3138d8d3b65ba704a3c6f4a7058ac7c63aab32f1fd",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "write-swift",
+      "repository": "emilkowalski/skills",
+      "revision": "3ee2f065beba5b627beba0217d79d17b9c2a8423",
+      "upstream_path": "skills/write-swift/SKILL.md",
+      "skill_sha256": "92a6b1b66e42e1e9b7c5816d79e48c8fc5636ba25663b5917b0c1abf167f50bf",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    },
+    {
+      "name": "humanizer",
+      "repository": "blader/humanizer",
+      "revision": "897c4c2d4ba6af94e842382c0a1df9fea419e121",
+      "upstream_path": "skills/humanizer/SKILL.md",
+      "skill_sha256": "c9eeeb780531b412312b4649be974920306daa8676568e1be7ba7fddf33cb5d5",
+      "license": "MIT",
+      "license_path": "LICENSE",
+      "license_sha256": "4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
+      "local_license": null,
+      "local_license_sha256": null,
+      "license_normalization": null,
+      "mode": "pinned-link",
+      "files": []
+    }
+  ],
+  "reference_only": [
+    {
+      "repository": "pbakaus/impeccable",
+      "revision": "5b8a57f563a217cdae9328ffe7adaae972be7b5c",
+      "license": "Apache-2.0 + NOTICE.md",
+      "upstream_path": ".agents/skills/impeccable/SKILL.md",
+      "purpose": "impeccable: native critique, package scripts/hook not enabled"
+    },
+    {
+      "repository": "Leonxlnx/taste-skill",
+      "revision": "033b4aa63209158a6a8dd90c8a20bc2e782efbca",
+      "license": "MIT",
+      "upstream_path": "skills/taste-skill/SKILL.md",
+      "purpose": "design-taste-frontend: web-only Stop hook, reference-only"
+    },
+    {
+      "repository": "Leonxlnx/taste-skill",
+      "revision": "033b4aa63209158a6a8dd90c8a20bc2e782efbca",
+      "license": "MIT",
+      "upstream_path": "skills/taste-copywriting/SKILL.md",
+      "purpose": "taste-copywriting: copy only facts, no web project"
+    },
+    {
+      "repository": "skystarmedia/hallmark-skill",
+      "revision": "7da0d4a436552d38b9b5af9a69e2abb2f757b3d3",
+      "license": "MIT",
+      "upstream_path": "SKILL.md",
+      "purpose": "hallmark: web/CSS principles, no website"
+    },
+    {
+      "repository": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "revision": "336a501bafa5d34c3d91f39b45d35636d410252b",
+      "license": "MIT",
+      "upstream_path": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "purpose": "ui-ux-pro-max: no scripts or palette overwrite"
+    },
+    {
+      "repository": "Graphify-Labs/graphify",
+      "revision": "1ecd1cd3829bd02332ef0f11e3ea66ded9602560",
+      "license": "Apache-2.0 + LICENSE-MIT + NOTICE",
+      "upstream_path": "skills/graphify/SKILL.md",
+      "purpose": "graphify: preserve graphifyy==0.9.122, no providers or unpinned install"
+    },
+    {
+      "repository": "openai/skills",
+      "revision": "49f948faa9258a0c61caceaf225e179651397431",
+      "license": "Apache-2.0 per skill",
+      "upstream_path": "skills/.curated/gh-fix-ci/SKILL.md",
+      "purpose": "gh-fix-ci: evidence only, project-specific delivery gates"
+    },
+    {
+      "repository": "openai/skills",
+      "revision": "49f948faa9258a0c61caceaf225e179651397431",
+      "license": "Apache-2.0 per skill",
+      "upstream_path": "skills/.curated/security-threat-model/SKILL.md",
+      "purpose": "security-threat-model: read-only scope"
+    }
+  ]
+}

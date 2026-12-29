@@ -46,17 +46,16 @@ class _PublicVersion implements Comparable<_PublicVersion> {
 
   @override
   int compareTo(_PublicVersion other) {
-    for (final pair in <List<int>>[
-      [major, other.major],
-      [minor, other.minor],
-      [patch, other.patch],
-      [channel, other.channel],
-      [pre, other.pre],
-      [revision, other.revision],
-    ]) {
-      if (pair[0] != pair[1]) return pair[0].compareTo(pair[1]);
-    }
-    return 0;
+    var comparison = major.compareTo(other.major);
+    if (comparison != 0) return comparison;
+    comparison = minor.compareTo(other.minor);
+    if (comparison != 0) return comparison;
+    comparison = patch.compareTo(other.patch);
+    if (comparison != 0) return comparison;
+    comparison = channel.compareTo(other.channel);
+    if (comparison != 0) return comparison;
+    comparison = pre.compareTo(other.pre);
+    return comparison != 0 ? comparison : revision.compareTo(other.revision);
   }
 }
 
@@ -125,8 +124,11 @@ class ReleaseUpdates extends ChangeNotifier {
     return Uri.https('github.com', '/eugggeneee/journal/releases/$suffix');
   }
 
-  bool get shouldNotify =>
-      available != null && _prefs.getString(_shown) != available;
+  bool get shouldNotify {
+    final version = available;
+    return version != null && _prefs.getString(_shown) != version;
+  }
+
   Future<bool> markShown(String version) => _prefs.setString(_shown, version);
 
   Future<void> check() => _checking ??= _refresh().whenComplete(() {

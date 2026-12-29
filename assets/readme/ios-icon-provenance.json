@@ -1,0 +1,69 @@
+{
+  "schema": "journal-readme-native-ios-icon-v2",
+  "sourceCommit": "4638583dcc577f46be888935a81dab6a7c1c6438",
+  "iconTree": "f6b1f3eba676cd0aeea76a09ca1a5a68ac3f5296",
+  "exportScriptBlob": "73fa58e2237b659471db8429a48da9b6576b5679",
+  "run": 52444796808,
+  "job": 162236345151,
+  "artifact": {
+    "id": 18113226221,
+    "name": "icon-composer",
+    "size": 3671927,
+    "sha256": "085366f16277254fca5bd922fd874a6ad625b87f2880d208436c137aa1f51d67"
+  },
+  "nativeReference": {
+    "artifactId": 18114585459,
+    "zipSHA256": "4ff56c300c0c44efa757cfff792fd50b0c14f426bd82aa54378c9905cc6775b3",
+    "file": "iphone-26-0-default.png",
+    "sha256": "df9c702992aee917afbe74f9dc375e644a07e9d90a960e6665824beb6a1fa7d2",
+    "purpose": "Actual SpringBoard visual reference; not the source of the README PNGs."
+  },
+  "images": {
+    "ios-icon.png": {
+      "artifactPath": "logo.png",
+      "appearance": "Light",
+      "export": "Icon Composer iOS flattened native preview",
+      "nativeSource": {
+        "width": 1024,
+        "height": 1024,
+        "sha256": "d418b9345724b8e34b572776b2b5e7b677aebc1fba8f2066b9df872d801ab28a",
+        "size": 1181991,
+        "colorSpace": "Display P3"
+      },
+      "width": 448,
+      "height": 448,
+      "sha256": "bc732132a2484ed73bb5dc436b3fb0e06b161d5e0e149d0f931aa75c0a7b6a80",
+      "size": 64908,
+      "colorSpace": "sRGB"
+    },
+    "ios-icon-dark.png": {
+      "artifactPath": "dark.png",
+      "appearance": "Dark",
+      "export": "Icon Composer iOS flattened native preview",
+      "nativeSource": {
+        "width": 1024,
+        "height": 1024,
+        "sha256": "5fe5d141745c290b66c5e3b606f975976408fc7667f50cfe73f934531d8805dd",
+        "size": 2219586,
+        "colorSpace": "Display P3"
+      },
+      "width": 448,
+      "height": 448,
+      "sha256": "7ccfc25cd666385bd06976f604993df5a001208a07239be32d3e419226bf0b35",
+      "size": 81894,
+      "colorSpace": "sRGB"
+    }
+  },
+  "jobConclusion": "failure",
+  "artifactUploadConclusion": "success",
+  "jobConclusionNote": "Independent alternate-icon restart fixture failed later; native export and artifact upload succeeded.",
+  "derivation": {
+    "size": 448,
+    "displayWidth": 112,
+    "density": 4,
+    "algorithm": "Pillow ImageCms.profileToProfile with embedded Display P3 profile to ImageCms.createProfile(\"sRGB\"), RGBA, relative colorimetric intent; Pillow RGBA resize using Image.Resampling.LANCZOS (internally premultiplied alpha); clear metadata; PNG sRGB chunk (intent 1); optimize=True",
+    "pillow": "13.0.0",
+    "littlecms2": "2.19",
+    "zlib": "1.3.1"
+  }
+}

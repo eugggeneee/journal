@@ -1,6 +1,7 @@
 import '../core/dates.dart';
 import '../data/models.dart';
 import 'schedule/current_lesson.dart';
+import 'schedule/schedule_validation.dart';
 
 /// Native bridges send the path after journal-study://open/, never a URI,
 /// journal record, group, subject, or arbitrary navigation destination.
@@ -95,7 +96,7 @@ LessonSlot? widgetActiveLesson({
   if (schedule == null) return null;
   final age = instant.difference(schedule.fetchedAt);
   if (age.isNegative || age >= const Duration(minutes: 20)) return null;
-  final nums = <int>{};
+  if (!validScheduleSlots(schedule.slots)) return null;
   int? previousEnd;
   // Same truth rule as the native projection: an incomplete or overlapping
   // day's bells are not a reliable basis for a one-tap record.
@@ -109,13 +110,6 @@ LessonSlot? widgetActiveLesson({
         (previousEnd != null && b.start < previousEnd))
       return null;
     previousEnd = b.end;
-    if (s.number < 1 ||
-        s.number > kMaxPairs ||
-        !nums.add(s.number) ||
-        s.entries.isEmpty ||
-        s.entries.any((e) => e.subject.trim().isEmpty)) {
-      return null;
-    }
   }
   return currentLesson(
     now: minskClock(instant),

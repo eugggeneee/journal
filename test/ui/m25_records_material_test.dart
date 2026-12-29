@@ -16,6 +16,7 @@ import 'package:journal/ui/grades/goal_card.dart';
 import 'package:journal/ui/grades/grade_sheet.dart';
 import 'package:journal/ui/grades/grades_page.dart';
 import 'package:journal/ui/kit/components/empty_records.dart';
+import 'package:journal/ui/kit/foundation/journal_artwork.dart';
 import 'package:journal/ui/kit/inputs/pickers.dart';
 import 'package:journal/ui/tasks/task_tile.dart';
 import 'package:journal/ui/theme/app_theme.dart';
@@ -366,6 +367,11 @@ void main() {
   testWidgets(
     'M25 first record and Undo keep one live page with continuous ink',
     (t) async {
+      // This contour assertion exercises the original DecoratedBox motif.
+      // Other variants deliberately use CustomPaint, not this shape.
+      final previous = JournalArtwork.debugVariantOverride;
+      JournalArtwork.debugVariantOverride = 0;
+      addTearDown(() => JournalArtwork.debugVariantOverride = previous);
       final store = await _store(t);
       await t.pumpWidget(_screen(store, const GradesPage(key: _session)));
       await t.pumpAndSettle();

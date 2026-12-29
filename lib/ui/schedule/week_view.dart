@@ -8,6 +8,7 @@ import '../../data/store.dart';
 import '../../logic/bells.dart';
 import '../../logic/schedule/day_rules.dart';
 import '../../logic/schedule/schedule_service.dart';
+import '../../logic/schedule/schedule_validation.dart';
 import '../app/scope.dart';
 import '../kit/animation/visible_clock.dart';
 import '../kit/components/shapes.dart';
@@ -284,16 +285,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
     var state = displayedScheduleDay(store, date, _states[date]);
     final incoming = state?.schedule;
     if (state?.status == DayStatus.ok &&
-        (incoming == null ||
-            incoming.slots.map((slot) => slot.number).toSet().length !=
-                incoming.slots.length ||
-            incoming.slots.any(
-              (slot) =>
-                  slot.entries.isEmpty ||
-                  slot.entries.any((e) => e.subject.trim().isEmpty) ||
-                  slot.number < 1 ||
-                  slot.number > kMaxPairs,
-            ))) {
+        (incoming == null || !validScheduleSlots(incoming.slots))) {
       state = const DayState(
         DayStatus.error,
         note: 'Не удалось подтвердить пары на эту дату.',
