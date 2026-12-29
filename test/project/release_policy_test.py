@@ -78,7 +78,7 @@ esac
                 self.assertEqual(result.returncode == 0,ok,result.stderr)
                 self.assertEqual(list(runner.iterdir()),[])
 
-    def test_only_stable_gallery_follows_publication(self):
+    def test_stable_and_beta_gallery_follow_publication(self):
         workflows = ROOT / '.github' / 'workflows'
         for path in workflows.glob('*.y*ml'):
             self.assertNotRegex(path.name.lower(), r'altstore[-_]feed')
@@ -94,10 +94,11 @@ esac
         self.assertIn("steps.followups.outputs.gallery == 'true'", dispatch)
         self.assertIn("!contains(needs.meta.outputs.tag, '-')", dispatch)
         self.assertIn("steps.publication.outcome == 'success'", dispatch)
-        run, = (line.strip().removeprefix('run: ')
-                for line in dispatch.splitlines() if line.strip().startswith('run: '))
-        self.assertEqual(run, 'gh workflow run screenshots.yml --ref main -f channel=stable '
-                              '-f release_tag="$TAG" -f source_sha="$RELEASE_SHA"')
+        self.assertIn("contains(needs.meta.outputs.tag, '-beta.')", dispatch)
+        self.assertIn('channel=stable', dispatch)
+        self.assertIn('then channel=beta; fi', dispatch)
+        self.assertIn('gh workflow run screenshots.yml --ref main -f channel="$channel" '
+                      '-f release_tag="$TAG" -f source_sha="$RELEASE_SHA" -f penpot=true', dispatch)
 
     def test_static_certificate_and_secret_handling(self):
         self.assertIn(CERT,step('Подпись APK'))

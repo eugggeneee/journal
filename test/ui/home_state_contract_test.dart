@@ -153,6 +153,7 @@ Future<void> _mount(
   int minute = 400,
   bool highContrast = false,
   bool manualClock = false,
+  DateTime Function()? clockNow,
   void Function(int)? onTab,
   bool realShell = false,
   double topInset = 59,
@@ -190,7 +191,11 @@ Future<void> _mount(
                   bottomInset: 96,
                   child: TickerMode(
                     enabled: !manualClock,
-                    child: HomePage(onTab: onTab ?? (_) {}, onDay: (_) {}),
+                    child: HomePage(
+                      onTab: onTab ?? (_) {},
+                      onDay: (_) {},
+                      clockNow: clockNow,
+                    ),
                   ),
                 ),
               ),
@@ -811,7 +816,23 @@ void main() {
             ? _published(group, date, _lessons)
             : const DayState(DayStatus.offline),
       );
-      await _mount(t, store, repo);
+      final fakeNow = minskInstant(_day, 400);
+      var samples = 0;
+      await _mount(
+        t,
+        store,
+        repo,
+        clockNow: () {
+          samples++;
+          return fakeNow;
+        },
+      );
+      final home = t.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+      expect(home.visibleClockActive, isTrue);
+      final samplesBefore = samples;
+      // Keep the fixture date fixed while exercising the real clock poll.
+      await t.pump(const Duration(seconds: 6));
+      expect(samples, greaterThan(samplesBefore));
       final retry = find
           .ancestor(
             of: find.text('Повторить'),

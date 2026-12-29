@@ -59,24 +59,19 @@ class RecipeTest(unittest.TestCase):
 
 class ArtifactOnlyTest(unittest.TestCase):
     def test_companion_workflow_has_no_repo_write_path(self):
-        text=(ROOT/'.github/workflows/variations-beta27-penpot.yml').read_text()
+        text=(ROOT/'.github/workflows/variations-beta27-current.yml').read_text()
         for forbidden in ('contents: write','publish_branch','git push','git lfs push',
                           'git -c user.name','git add ','git lfs track','gh auth setup-git'):
             self.assertNotIn(forbidden,text)
         self.assertEqual(text.count('contents: read'),2)
         self.assertIn('persist-credentials: false',text)
-        self.assertIn('for verb in build verify; do',text)
+        self.assertIn('for verb in consolidate verify-consolidated; do',text)
         self.assertIn('penpot_motif_supplement.py recheck',text)
-        self.assertIn('git show "HEAD:$base" | grep -Fx "oid sha256:$expected_base"',text)
+        self.assertIn('git show "HEAD:design/penpot/Journal-1.1.1-beta.27.penpot" | grep -Fx',text)
         self.assertIn('args+=(--ipad-recovery-run "$IPAD_RECOVERY_RUN")',text)
-        self.assertEqual(text.count('actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4'),3)
-        for kind in ('app','widgets','proof'):
-            self.assertIn('Journal-beta27-Penpot-variations-'+kind+'-verified',text)
-            self.assertIn('steps.upload_'+kind+'.outputs.artifact-id',text)
-            self.assertIn('steps.upload_'+kind+'.outputs.artifact-digest',text)
-        self.assertIn('sha256sum Journal-1.1.1-beta.27-variations-{app,widgets}.penpot',text)
-        self.assertIn('sha256sum capture-plan.json',text)
-        self.assertIn('cp "$RUNNER_TEMP/plan.json" "$proof/capture-plan.json"',text)
+        self.assertEqual(text.count('actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4'),1)
+        self.assertIn('penpot-beta27-single-current-handoff',text)
+        self.assertIn('penpot_beta27_promote.py "$out" "$RUNNER_TEMP/plan.json"',text)
         self.assertIn('git diff --exit-code HEAD --',text)
         lines=text.splitlines()
         for i,line in enumerate(lines):

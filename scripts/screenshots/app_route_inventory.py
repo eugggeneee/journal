@@ -38,6 +38,8 @@ def verify_historical_archive(app, record):
     # A repository-relative file must remain inside this exact source checkout.
     if not path.resolve().is_relative_to(root):
         raise ValueError("Historical Penpot archive path escapes the source checkout")
+    if not path.is_file():
+        raise ValueError("Historical archive not in current tree; use the pinned historical checkout for replay")
     with path.open("rb") as f:
         if hashlib.file_digest(f, "sha256").hexdigest() != record["sha256"]:
             raise ValueError("Historical Penpot bytes changed; inspect layer changes before accepting a new baseline")

@@ -16,7 +16,7 @@ import uuid
 
 from PIL import Image
 
-from append_beta23 import ROOT, SHA64, digest, frame, image_shape, label, uid
+from penpot_records import ROOT, SHA64, digest, frame, image_shape, label, uid
 
 SOURCE = '074e57efe4dab65a1079990cedcba87e7d3ebc8b'
 DEVICES = ('iPhone', 'iPad', 'pixel_6', 'pixel_tablet')

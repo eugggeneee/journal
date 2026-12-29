@@ -6,6 +6,8 @@ import json
 import os
 import re
 from pathlib import Path
+from html import escape
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,22 +20,24 @@ GLYPH_ADVANCE = 8  # conservative bound for an 11.8 px monospace glyph
 CAPSULE_PADDING = 16
 SIDE_MARGIN = 10
 ROW_HEIGHT = 14
-COMPACT_HEIGHT = 44
+COMPACT_HEIGHT = 20
 CAPSULE_START = {'stable': 128, 'beta': 84}
 CAPSULE_MIN = {'stable': 50, 'beta': 106}
 BASE_GLYPHS = {'stable': 5, 'beta': 13}
 LABELS = {'stable': 'Стабильная', 'beta': 'Бета'}
 TITLES = {'stable': 'Стабильная версия', 'beta': 'Бета-версия'}
 # Material gradient endpoints, label; insert endpoints, version/glyph; diffuse shadow.
+# Dark: sampled indigo from the verified native screens and graphite/periwinkle
+# from the unchanged native iOS dark icon. Light retains the approved palette.
 COLOR_KEYS = ('top', 'bottom', 'ink', 'captop', 'capbottom', 'capink', 'shadow')
 PALETTES = {
     'stable': (
-        ('#626eaa', '#3e4c87', '#ffffff', '#edf0ff', '#cbd5f7', '#243365', '#29366b'),
-        ('#c9d0ff', '#a5b2ed', '#202c60', '#4b5c9d', '#33457d', '#f4f5ff', '#29366b'),
+        ('#dce3ff', '#c7d2f6', '#26345f', '#56669a', '#435184', '#f6f7ff', '#334579'),
+        ('#445484', '#3c447c', '#dce4fc', '#d4dcfc', '#c4ccfc', '#242c44', '#14141c'),
     ),
     'beta': (
-        ('#eef0ff', '#dce1f6', '#303a65', '#d9e1ff', '#bcc8ef', '#243562', '#8795c8'),
-        ('#414c76', '#2b3354', '#f1f3ff', '#53659b', '#425385', '#f3f5ff', '#141a31'),
+        ('#f0f1fd', '#e0e4f6', '#374379', '#d3d9f5', '#bcc6ed', '#28365f', '#6675ac'),
+        ('#24242c', '#14141c', '#d4dcfc', '#4c5484', '#3c447c', '#dce4fc', '#14141c'),
     ),
 }
 ICONS = {
@@ -129,14 +133,36 @@ def chunks(version: str, capacity: int):
     yield version
 
 
+def flat_svg(channel: str, tag: str) -> str:
+    # Local fallback for clients without themed-picture support. The GitHub
+    # README itself uses the actual Shields render for ordinary release tags.
+    validated(tag, channel)
+    label = 'release' if channel == 'stable' else 'beta'
+    left = len(label) * 7 + 12
+    right = len(tag) * 7 + 12
+    width = left + right
+    styles = []
+    for theme in ('light', 'dark'):
+        palette = BADGE_THEME[theme]
+        props = (f'--label:#{palette["label"]};--value:#{palette[channel]};'
+                 f'--ink:{"#333" if theme == "light" else "#fff"}')
+        styles.append(f':root{{{props}}}')
+    style = styles[0] + '@media(prefers-color-scheme:dark){' + styles[1] + '}'
+    text = 'font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle"'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20" viewBox="0 0 {width} 20" '
+            f'role="img" aria-labelledby="badge-title"><title id="badge-title">{TITLES[channel]} {tag[1:]}</title>'
+            f'<style>{style}</style><defs><clipPath id="round"><rect width="{width}" height="20" rx="3"/></clipPath></defs>'
+            f'<g clip-path="url(#round)"><rect width="{left}" height="20" fill="var(--label)"/>'
+            f'<rect x="{left}" width="{right}" height="20" fill="var(--value)"/></g>'
+            f'<text x="{left/2}" y="14" fill="var(--ink)" {text}>{label}</text>'
+            f'<text x="{left+right/2}" y="14" fill="#fff" {text}>{tag}</text></svg>\n')
+
+
 def svg(channel: str, tag: str) -> str:
     version = validated(tag, channel)
     label = LABELS[channel]
-    capsule_w = capsule_width(channel, version)
-    x = CAPSULE_START[channel]
-    w = compact_width(channel, version)
-    h = COMPACT_HEIGHT
-    wrapped = w > MAX_BADGE_WIDTH
+    if compact_width(channel, version) <= MAX_BADGE_WIDTH:
+        return flat_svg(channel, tag)
 
     def colors(palette):
         return ';'.join(f'--{name}:{value}' for name, value in zip(COLOR_KEYS, palette))
@@ -148,48 +174,106 @@ def svg(channel: str, tag: str) -> str:
                 f'font-size="11.8" font-weight="700" text-anchor="{anchor}" '
                 f'letter-spacing="0">{content}</text>')
 
-    if wrapped:
-        capacity = (MAX_BADGE_WIDTH - 2 * SIDE_MARGIN - CAPSULE_PADDING) // GLYPH_ADVANCE
-        rows = list(chunks(version, capacity))
-        x = SIDE_MARGIN
-        w = max(184, CAPSULE_PADDING + GLYPH_ADVANCE * max(map(len, rows)) + 2 * SIDE_MARGIN)
-        capsule_w = w - 2 * SIDE_MARGIN
-        h = 58 + ROW_HEIGHT * len(rows)
-        capsule = (f'<rect x="{x}" y="43" width="{capsule_w}" height="{8 + ROW_HEIGHT * len(rows)}" '
-                   'rx="9" fill="url(#insert)" filter="url(#lift)"/>')
-        middle = x + capsule_w / 2
-        spans = ''.join(f'<tspan x="{middle}" y="{56 + ROW_HEIGHT * i}">{row}</tspan>'
-                        for i, row in enumerate(rows))
-        number = text(spans, middle, 56, version_text=True, anchor='middle')
-        surface = f'<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="17" fill="url(#material)"/>'
-    else:
-        capsule = (f'<rect x="{x}" y="10" width="{capsule_w}" height="24" rx="9" '
-                   'fill="url(#insert)" filter="url(#lift)"/>')
-        number = text(version, x + capsule_w / 2, 26, version_text=True, anchor='middle')
-        shell = (f'M 17 1 H {w - 17} Q {w - 1} 1 {w - 1} 17 V 27 Q {w - 1} 43 {w - 17} 43 '
-                 'H17 Q1 43 1 27 V17 Q1 1 17 1Z')
-        surface = f'<path d="{shell}" fill="url(#material)"/>'
+    capacity = (MAX_BADGE_WIDTH - 2 * SIDE_MARGIN - CAPSULE_PADDING) // GLYPH_ADVANCE
+    rows = list(chunks(version, capacity))
+    x = SIDE_MARGIN
+    w = max(184, CAPSULE_PADDING + GLYPH_ADVANCE * max(map(len, rows)) + 2 * SIDE_MARGIN)
+    capsule_w = w - 2 * SIDE_MARGIN
+    h = 58 + ROW_HEIGHT * len(rows)
+    capsule = (f'<rect x="{x}" y="43" width="{capsule_w}" height="{8 + ROW_HEIGHT * len(rows)}" '
+               'rx="9" fill="url(#insert)"/>')
+    middle = x + capsule_w / 2
+    spans = ''.join(f'<tspan x="{middle}" y="{56 + ROW_HEIGHT * i}">{row}</tspan>'
+                    for i, row in enumerate(rows))
+    number = text(spans, middle, 56, version_text=True, anchor='middle')
+    surface = f'<rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="17" fill="url(#material)"/>'
     style = (f':root{{{colors(PALETTES[channel][0])}}}'
              f'@media(prefers-color-scheme:dark){{:root{{{colors(PALETTES[channel][1])}}}}}')
-    medallion = f'<path d="{MEDALLION}" fill="url(#insert)" filter="url(#lift)"/>'
+    medallion = f'<path d="{MEDALLION}" fill="url(#insert)"/>'
+    # Relief is a separate decorative layer; a non-filtering SVG renderer
+    # still paints the actual medallion and version capsule.
+    relief = f'<g filter="url(#lift)" opacity=".42">{medallion}{capsule}</g>'
     # The only stroke is the functional glyph. No outlines on the material surfaces.
     icon = (f'<g transform="translate(21 22)"><path d="{ICONS[channel]}" stroke="var(--capink)" '
             'fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
             f'role="img" aria-labelledby="badge-title"><title id="badge-title">{TITLES[channel]} {version}</title>'
-            f'<style>{style}</style>{DEFS}{surface}{medallion}{icon}{text(label, 42, 26)}{capsule}{number}</svg>\n')
+            f'<style>{style}</style>{DEFS}{surface}{relief}{medallion}{icon}{text(label, 42, 26)}{capsule}{number}</svg>\n')
+
+
+# GitHub-style badge palette. The live CI badge retains the status color so
+# failures never appear as successes. The labels follow the host appearance.
+BADGE_THEME = {
+    'light': {'label': 'e0e4f6', 'ink': '26345f', 'stable': '56669a',
+              'beta': '53639b', 'platform': '56669a', 'license': '65729a'},
+    'dark': {'label': '24242c', 'ink': 'd4dcfc', 'stable': '445484',
+             'beta': '3c447c', 'platform': '445484', 'license': '4c5484'},
+}
+
+
+def shield(path: str, theme: str, *, color: str | None = None,
+           logo: str | None = None, **extra: str) -> str:
+    palette = BADGE_THEME[theme]
+    query = {'style': 'flat', 'labelColor': palette['label'], **extra}
+    if color is not None:
+        query['color'] = palette[color]
+    if logo:
+        query.update(logo=logo, logoColor=palette['ink'])
+    return 'https://img.shields.io/' + path + '?' + urlencode(query)
+
+
+def shield_segment(value: str) -> str:
+    # Shields' static path encodes a literal dash/underscore with two copies.
+    return quote(value.replace('-', '--').replace('_', '__'), safe='')
+
+
+def badge_picture(href: str, alt: str, light: str, dark: str,
+                  fallback: str | None = None) -> str:
+    return (f'  <a href="{escape(href, quote=True)}"><picture>'
+            f'<source media="(prefers-color-scheme: dark)" srcset="{escape(dark, quote=True)}" />'
+            f'<source media="(prefers-color-scheme: light)" srcset="{escape(light, quote=True)}" />'
+            f'<img src="{escape(fallback or light, quote=True)}" alt="{escape(alt, quote=True)}" /></picture></a>')
 
 
 def readme_block(repository: str, tags: dict[str, str]) -> str:
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+', repository):
+        raise ValueError('Неверное имя репозитория')
     lines = [START, '<p>']
+    repo = 'https://github.com/' + repository
     versions = {channel: validated(tag, channel) for channel, tag in tags.items()}
     stack = any(compact_width(channel, version) > MAX_BADGE_WIDTH for channel, version in versions.items())
     for i, (channel, tag) in enumerate(tags.items()):
         if i and stack:
             lines.append('  <br>')
         version = versions[channel]
-        name = 'Стабильная версия' if channel == 'stable' else 'Бета-версия'
-        lines.append(f'  <a href="https://github.com/{repository}/releases/tag/{tag}"><img src="assets/readme/{channel}.svg" alt="{name} {version}"></a>')
+        label = 'release' if channel == 'stable' else 'beta'
+        name = f'{TITLES[channel]} {version}'
+        link = f'{repo}/releases/tag/{tag}'
+        if compact_width(channel, version) > MAX_BADGE_WIDTH:
+            # Unusually long legal tags retain the bounded, accessible local renderer.
+            lines.append(f'  <a href="{link}"><img src="assets/readme/{channel}.svg" alt="{name}"></a>')
+        else:
+            path = f'badge/{label}-{shield_segment(tag)}-555'
+            light, dark = [shield(path, mode, color=channel) for mode in ('light', 'dark')]
+            lines.append(badge_picture(link, name, light, dark, f'assets/readme/{channel}.svg'))
+    ci = f'{repo}/actions/workflows/ci.yml'
+    light, dark = [shield(f'github/actions/workflow/status/{repository}/ci.yml', mode,
+                          label='CI', branch='main', event='push', logo='github')
+                   for mode in ('light', 'dark')]
+    # The unmodified official GitHub badge is the fallback and remains live.
+    lines.append(badge_picture(ci, 'CI', light, dark, ci + '/badge.svg?branch=main&event=push'))
+    light, dark = [shield(f'github/license/{repository}', mode, color='license', label='license')
+                   for mode in ('light', 'dark')]
+    lines.append(badge_picture(repo + '/blob/main/LICENSE', 'Лицензия MIT', light, dark))
+    lines.extend(['</p>', '<p>'])
+    for label, value, logo, href, alt in (
+        ('Android', 'APK', 'android', repo + '/releases/latest', 'Android: APK'),
+        ('iOS', 'IPA', 'apple', repo + '/releases/latest', 'iOS: IPA'),
+        ('Flutter', 'Dart', 'flutter', 'https://flutter.dev/', 'Flutter: Dart'),
+    ):
+        path = f'badge/{shield_segment(label)}-{shield_segment(value)}-555'
+        light, dark = [shield(path, mode, color='platform', logo=logo) for mode in ('light', 'dark')]
+        lines.append(badge_picture(href, alt, light, dark))
     return '\n'.join([*lines, '</p>', END])
 
 

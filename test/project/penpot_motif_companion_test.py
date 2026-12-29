@@ -12,8 +12,8 @@ from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts/project'))
 import penpot_motif_companion as c
-from append_beta23 import ROOT,encode,digest
-from penpot_beta25_gate import verify_shapes
+from penpot_records import ROOT,encode,digest
+from penpot_current_gate import verify_shapes
 
 
 class CompanionTest(unittest.TestCase):
@@ -53,16 +53,4 @@ class CompanionTest(unittest.TestCase):
     def test_missing_or_duplicate_semantic_original_rejected(self):
         with self.assertRaises(ValueError):c.app_pages(self.rows[:-1],self.refs,self.catalog,self.key,'stamp')
         with self.assertRaises(ValueError):c.app_pages([*self.rows,self.rows[0]],self.refs,self.catalog,self.key,'stamp')
-    def test_roundtrip_companion_keeps_exact_base_and_rejects_tamper(self):
-        out=self.root/'out';out.mkdir()
-        result=c.write_companion(self.base,self.base_proof,self.identity,'app',self.layout(),self.rows,self.refs_list,{},out,'2026-12-28T00:00:00Z')
-        self.assertEqual(self.base.read_bytes(),self.original);self.assertEqual(result['pages'],2);self.assertEqual(result['newImages'],36)
-        z=out/result['name'];m=json.loads(z.with_name(z.stem+'-captures.json').read_text())
-        self.assertEqual(c.verify_companion(z,m,self.rows,self.refs_list,self.base,self.base_proof,self.identity),2)
-        changed=deepcopy(m);changed['images'][0]['sha256']='f'*64
-        with self.assertRaisesRegex(ValueError,'inventory'):c.verify_companion(z,changed,self.rows,self.refs_list,self.base,self.base_proof,self.identity)
-        changed=deepcopy(m);changed['baseReferences']=[]
-        with self.assertRaisesRegex(ValueError,'base-reference'):c.verify_companion(z,changed,self.rows,self.refs_list,self.base,self.base_proof,self.identity)
-        self.assertEqual(self.base.read_bytes(),self.original)
-
 if __name__=='__main__':unittest.main()

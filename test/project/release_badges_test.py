@@ -54,19 +54,21 @@ class ReleaseBadgesTest(unittest.TestCase):
                     self.assertIn(f'/releases/tag/{tag}', text)
                     node = ElementTree.parse(p / f'assets/readme/{channel}.svg').getroot()
                     self.assertEqual(node.attrib['height'], str(badges.COMPACT_HEIGHT))
-                    self.assertEqual(node.findall('{*}text')[-1].text, tag[1:])
+                    self.assertEqual(node.findall('{*}text')[-1].text, tag)
 
-    def test_refresh_keeps_only_the_two_release_badges(self):
+    def test_refresh_keeps_two_release_badges_and_five_useful_theme_badges(self):
         tags = {'stable': 'v1.0.3', 'beta': 'v1.0.4-beta.18'}
         official = badges.readme_block('eugggeneee/journal', tags)
-        self.assertEqual(official.count('<a href='), 2)
-        self.assertEqual(official.count('<img src='), 2)
+        self.assertEqual(official.count('<a href='), 7)
+        self.assertEqual(official.count('<picture>'), 7)
+        self.assertEqual(official.count('<p>'), 2)
+        self.assertEqual(official.count('<img src='), 7)
         self.assertIn('/releases/tag/v1.0.3', official)
         self.assertIn('/releases/tag/v1.0.4-beta.18', official)
         self.assertIn('src="assets/readme/stable.svg"', official)
         self.assertIn('src="assets/readme/beta.svg"', official)
         self.assertNotIn('  <br>', official)
-        self.assertEqual({p.name for p in (ROOT / 'assets/readme').iterdir()}, {'stable.svg', 'beta.svg', 'ios-icon.png', 'ios-icon-dark.png', 'ios-icon-provenance.json'})
+        self.assertEqual({p.name for p in (ROOT / 'assets/readme').iterdir()}, {'stable.svg', 'beta.svg', 'ios-icon.png', 'ios-icon-dark.png', 'ios-icon-provenance.json', 'journal-fan-light.webp', 'journal-fan-dark.webp', 'journal-fan-provenance.json'})
 
     def test_long_tags_keep_every_character_and_fit(self):
         for channel, base, tail in [
@@ -88,7 +90,7 @@ class ReleaseBadgesTest(unittest.TestCase):
             self.assertIn(tag[1:], block)
             self.assertIn(f'/releases/tag/{tag}', block)
             self.assertEqual(block.count('<br>'), 1)
-            self.assertEqual(block.count('<a href='), 2)
+            self.assertEqual(block.count('<a href='), 7)
 
     def test_compact_threshold_and_unbounded_numeric_order(self):
         for channel in ('stable', 'beta'):
@@ -105,9 +107,17 @@ class ReleaseBadgesTest(unittest.TestCase):
         b = 'v1.0.4-beta.1' + '0' * 4500
         self.assertEqual(badges.beta_tag([release(b), release(a)]), b)
 
+    def test_flat_fallback_has_native_dimensions_and_exact_tag(self):
+        for channel, tag in [('stable', 'v1.1.0'), ('beta', 'v1.1.1-beta.27')]:
+            node = ElementTree.fromstring(badges.svg(channel, tag))
+            self.assertEqual(node.get('height'), '20')
+            self.assertLessEqual(int(node.get('width')), badges.MAX_BADGE_WIDTH)
+            self.assertEqual(node.findall('{*}text')[-1].text, tag)
+            self.assertIn('prefers-color-scheme:dark', node.find('{*}style').text)
+            self.assertEqual(len(node.findall('.//{*}clipPath')), 1)
+
     def test_relief_material_has_no_perimeter_strokes_and_preserves_labels(self):
-        for channel, tag in [('stable', 'v1.1.0'), ('beta', 'v1.1.1-beta.27'),
-                             ('stable', 'v1.2.' + '9' * 180),
+        for channel, tag in [('stable', 'v1.2.' + '9' * 180),
                              ('beta', 'v1.2.3-beta.' + '9' * 180)]:
             node = ElementTree.fromstring(badges.svg(channel, tag))
             self.assertEqual(node.get('role'), 'img')
@@ -124,6 +134,19 @@ class ReleaseBadgesTest(unittest.TestCase):
             self.assertNotIn('stroke', style)
             self.assertEqual(len(node.findall('.//{*}linearGradient')), 2)
             self.assertIsNotNone(node.find('.//{*}feDropShadow'))
+
+    def test_relief_surfaces_do_not_rely_on_the_shadow_filter(self):
+        for channel, tag in [('stable', 'v1.2.' + '9' * 180), ('beta', 'v1.2.3-beta.' + '9' * 180)]:
+            node = ElementTree.fromstring(badges.svg(channel, tag))
+            # The actual version insert and icon plate must remain visible even
+            # in SVG renderers that ignore the optional shadow effect.
+            surfaces = [el for el in node if el.get('fill') == 'url(#insert)']
+            self.assertEqual(len(surfaces), 2)
+            self.assertTrue(all(el.get('filter') is None for el in surfaces))
+            self.assertEqual({el.tag.rsplit('}', 1)[-1] for el in surfaces}, {'path', 'rect'})
+            shadow = [el for el in node if el.get('filter') == 'url(#lift)']
+            self.assertEqual(len(shadow), 1)
+            self.assertEqual(len(shadow[0]), 2)
 
     def test_relief_gradient_endpoints_have_accessible_contrast(self):
         def luminance(color):
@@ -142,14 +165,50 @@ class ReleaseBadgesTest(unittest.TestCase):
                                        (capink, captop), (capink, capbottom)]:
                     self.assertGreaterEqual(ratio(color, surface), 4.5, (channel, i))
 
-    def test_committed_relief_cards_match_current_readme_links(self):
+    def test_theme_badges_have_live_ci_and_exact_published_version_labels(self):
+        from urllib.parse import urlparse, parse_qs
+        tags = {'stable': 'v1.1.0', 'beta': 'v1.1.1-beta.27'}
+        block = badges.readme_block('eugggeneee/journal', tags)
+        root = ElementTree.fromstring('<root>' + block + '</root>')
+        rows = root.findall('p')
+        self.assertEqual([len(x.findall('a')) for x in rows], [4, 3])
+        for anchor in root.findall('.//a'):
+            pic = anchor.find('picture')
+            self.assertIsNotNone(pic)
+            sources = pic.findall('source')
+            self.assertEqual(len(sources), 2)
+            for source, mode in zip(sources, ('dark', 'light')):
+                self.assertEqual(source.get('media'), f'(prefers-color-scheme: {mode})')
+                url = urlparse(source.get('srcset'))
+                self.assertEqual((url.scheme, url.netloc), ('https', 'img.shields.io'))
+                query = parse_qs(url.query)
+                self.assertEqual(query['labelColor'], [badges.BADGE_THEME[mode]['label']])
+                self.assertEqual(query['style'], ['flat'])
+                if 'workflow/status' in url.path:
+                    self.assertEqual(query['branch'], ['main'])
+                    self.assertEqual(query['event'], ['push'])
+                    self.assertNotIn('color', query)  # real status is never overridden
+                else:
+                    self.assertIn('color', query)
+        self.assertIn('/ci.yml/badge.svg?branch=main&amp;event=push', block)
+        self.assertIn('beta-v1.1.1--beta.27-', block)
+        self.assertIn('release-v1.1.0-', block)
+        self.assertIn('/github/license/eugggeneee/journal', block)
+        self.assertIn('/badge/Android-APK-', block)
+        self.assertIn('/badge/iOS-IPA-', block)
+        self.assertIn('/badge/Flutter-Dart-', block)
+
+    def test_committed_fallback_cards_match_current_readme_links(self):
         block = (ROOT / 'README.md').read_text().split(badges.START, 1)[1].split(badges.END, 1)[0]
+        root = ElementTree.fromstring('<root>' + block + '</root>')
         for channel in ('stable', 'beta'):
-            match = re.search(r'/releases/tag/([^"\s]+)"[^>]*><img src="assets/readme/'
-                              + channel + r'\.svg"', block)
-            self.assertIsNotNone(match, channel)
+            matches = [anchor for anchor in root.findall('.//a')
+                       if any(img.get('src') == f'assets/readme/{channel}.svg'
+                              for img in anchor.findall('.//img'))]
+            self.assertEqual(len(matches), 1)
+            tag = matches[0].get('href').rsplit('/', 1)[1]
             self.assertEqual((ROOT / 'assets/readme' / f'{channel}.svg').read_text(),
-                             badges.svg(channel, match.group(1)))
+                             badges.svg(channel, tag))
 
     def test_readme_uses_verified_high_density_native_derivatives_in_both_appearances(self):
         directory = ROOT / 'assets/readme'

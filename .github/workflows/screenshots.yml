@@ -37,6 +37,13 @@ on:
       candidate_pr:
         description: Номер открытого PR для candidate_qa (head совпадает с source_sha и branch)
         type: string
+      penpot:
+        description: Собрать два канала Penpot (только актуальная опубликованная версия выбранного канала)
+        type: boolean
+        default: false
+      widget_run:
+        description: Опциональный ID точного успешного нативного прогона виджетов
+        type: string
       resume_run:
         description: ID прошлого запуска для проверенного продолжения по готовым платформам
         type: string
@@ -132,7 +139,7 @@ jobs:
           RECIPE_DIGEST: ${{ steps.release.outputs.digest }}
           CAPTURE_RUNNER: ${{ steps.release.outputs.runner }}
           SMOKE: ${{ steps.release.outputs.quick == 'true' || inputs.smoke || false }}
-          FORCE: ${{ inputs.force_rebuild || false }}
+          FORCE: ${{ inputs.force_rebuild || inputs.penpot || false }}
           CANDIDATE: ${{ steps.release.outputs.candidate }}
         run: |
           set -euo pipefail
@@ -510,6 +517,76 @@ jobs:
         with:
           name: gallery-owner-handoff
           path: ${{ runner.temp }}/owner-handoff
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  penpot_current:
+    name: Актуальный Penpot
+    needs: [plan, capture, android]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.penpot && needs.plan.outputs.smoke != 'true' && needs.plan.outputs.candidate == 'false' && needs.plan.outputs.ready == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+      RECIPE_SHA: ${{ needs.plan.outputs.recipe }}
+      RELEASE_KEY: ${{ needs.plan.outputs.key }}
+      RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
+      CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
+      REQUESTED_WIDGET_RUN: ${{ inputs.widget_run || '' }}
+      GIT_LFS_SKIP_SMUDGE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.recipe }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/workflows
+            scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            /docs/logo-dark.png
+            /assets/brand/
+            !/design/
+            !/graphify/
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          pattern: app-*
+          merge-multiple: true
+          path: originals
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install pillow==11.3.0
+      - name: Собрать и независимо сверить текущий Penpot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ -n "$REQUESTED_WIDGET_RUN" ]]; then args=(--widget-run "$REQUESTED_WIDGET_RUN"); fi
+          python3 scripts/project/penpot_current.py --app capture-app --recipe-root "$PWD" --originals originals \
+            --widgets "$RUNNER_TEMP/penpot-widgets" --out "$RUNNER_TEMP/current-penpot" \
+            --channel "$GALLERY_CHANNEL" --tag "$TAG" --source "$SOURCE_SHA" --recipe "$RECIPE_SHA" \
+            --recipe-digest "$RECIPE_DIGEST" --key "$RELEASE_KEY" --runner "$CAPTURE_RUNNER" "${args[@]}"
+          echo 'Атлас собран, проверен; текущий указатель меняется только владельцем после публичного readback.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Сохранить только полный текущий атлас
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: penpot-current-handoff
+          path: ${{ runner.temp }}/current-penpot
           compression-level: 0
           retention-days: 7
           if-no-files-found: error

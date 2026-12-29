@@ -13,8 +13,15 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 <!-- release-badges:start -->
 <p>
-  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.0"><img src="assets/readme/stable.svg" alt="Стабильная версия 1.1.0"></a>
-  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.27"><img src="assets/readme/beta.svg" alt="Бета-версия 1.1.1-beta.27"></a>
+  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.0"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/release-v1.1.0-555?style=flat&amp;labelColor=24242c&amp;color=445484" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/release-v1.1.0-555?style=flat&amp;labelColor=e0e4f6&amp;color=56669a" /><img src="assets/readme/stable.svg" alt="Стабильная версия 1.1.0" /></picture></a>
+  <a href="https://github.com/eugggeneee/journal/releases/tag/v1.1.1-beta.27"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/beta-v1.1.1--beta.27-555?style=flat&amp;labelColor=24242c&amp;color=3c447c" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/beta-v1.1.1--beta.27-555?style=flat&amp;labelColor=e0e4f6&amp;color=53639b" /><img src="assets/readme/beta.svg" alt="Бета-версия 1.1.1-beta.27" /></picture></a>
+  <a href="https://github.com/eugggeneee/journal/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/actions/workflow/status/eugggeneee/journal/ci.yml?style=flat&amp;labelColor=24242c&amp;label=CI&amp;branch=main&amp;event=push&amp;logo=github&amp;logoColor=d4dcfc" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/actions/workflow/status/eugggeneee/journal/ci.yml?style=flat&amp;labelColor=e0e4f6&amp;label=CI&amp;branch=main&amp;event=push&amp;logo=github&amp;logoColor=26345f" /><img src="https://github.com/eugggeneee/journal/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="CI" /></picture></a>
+  <a href="https://github.com/eugggeneee/journal/blob/main/LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/github/license/eugggeneee/journal?style=flat&amp;labelColor=24242c&amp;label=license&amp;color=4c5484" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/github/license/eugggeneee/journal?style=flat&amp;labelColor=e0e4f6&amp;label=license&amp;color=65729a" /><img src="https://img.shields.io/github/license/eugggeneee/journal?style=flat&amp;labelColor=e0e4f6&amp;label=license&amp;color=65729a" alt="Лицензия MIT" /></picture></a>
+</p>
+<p>
+  <a href="https://github.com/eugggeneee/journal/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Android-APK-555?style=flat&amp;labelColor=24242c&amp;color=445484&amp;logo=android&amp;logoColor=d4dcfc" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/Android-APK-555?style=flat&amp;labelColor=e0e4f6&amp;color=56669a&amp;logo=android&amp;logoColor=26345f" /><img src="https://img.shields.io/badge/Android-APK-555?style=flat&amp;labelColor=e0e4f6&amp;color=56669a&amp;logo=android&amp;logoColor=26345f" alt="Android: APK" /></picture></a>
+  <a href="https://github.com/eugggeneee/journal/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/iOS-IPA-555?style=flat&amp;labelColor=24242c&amp;color=445484&amp;logo=apple&amp;logoColor=d4dcfc" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/iOS-IPA-555?style=flat&amp;labelColor=e0e4f6&amp;color=56669a&amp;logo=apple&amp;logoColor=26345f" /><img src="https://img.shields.io/badge/iOS-IPA-555?style=flat&amp;labelColor=e0e4f6&amp;color=56669a&amp;logo=apple&amp;logoColor=26345f" alt="iOS: IPA" /></picture></a>
+  <a href="https://flutter.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Flutter-Dart-555?style=flat&amp;labelColor=24242c&amp;color=445484&amp;logo=flutter&amp;logoColor=d4dcfc" /><source media="(prefers-color-scheme: light)" srcset="https://img.shields.io/badge/Flutter-Dart-555?style=flat&amp;labelColor=e0e4f6&amp;color=56669a&amp;logo=flutter&amp;logoColor=26345f" /><img src="https://img.shields.io/badge/Flutter-Dart-555?style=flat&amp;labelColor=e0e4f6&amp;color=56669a&amp;logo=flutter&amp;logoColor=26345f" alt="Flutter: Dart" /></picture></a>
 </p>
 <!-- release-badges:end -->
 
@@ -22,6 +29,14 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 > [!NOTE]
 > Неофициальное приложение. Расписание берётся с общедоступной страницы сайта колледжа и может отличаться от актуального.
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/journal-fan-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/journal-fan-light.webp">
+    <img src="assets/readme/journal-fan-light.webp" width="820" alt="Journal: главная, расписание, отметки, пропуски и задания в стандартной теме">
+  </picture>
+</div>
 
 ## Возможности
 

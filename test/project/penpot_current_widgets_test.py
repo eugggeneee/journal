@@ -14,7 +14,7 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "project"))
-import penpot_beta25_widgets as w
+import penpot_current_widgets as w
 
 SOURCE = "a" * 40
 KEY = "b" * 64
@@ -277,7 +277,7 @@ class WidgetPageTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
 
     def test_order_coverage_exact_bounds_and_geometry(self):
-        pages, shapes, images, media, objects = w.build_widget_pages(self.rows, KEY, STAMP)
+        pages, shapes, images, media, objects = w.build_current_widget_pages(self.rows, KEY, STAMP, tag="v9.9.9-beta.1", source=SOURCE)
         self.assertEqual([p["index"] for p in pages], [1, 2])
         self.assertEqual(len(images), len(self.rows))
         self.assertEqual(len(media), len(self.rows))
@@ -315,16 +315,22 @@ class WidgetPageTests(unittest.TestCase):
             self.assertEqual(media[row["mediaId"]]["mediaId"], row["objectId"])
             self.assertNotIn("file", row)
         shuffled = self.rows.copy(); random.Random(12).shuffle(shuffled)
-        self.assertEqual(w.build_widget_pages(shuffled, KEY, STAMP), (pages, shapes, images, media, objects))
+        self.assertEqual(w.build_current_widget_pages(shuffled, KEY, STAMP, tag="v9.9.9-beta.1", source=SOURCE), (pages, shapes, images, media, objects))
+
+    def test_explicit_tag_and_exact_source_required(self):
+        with self.assertRaises(TypeError):
+            w.build_current_widget_pages(self.rows, KEY, STAMP)
+        with self.assertRaisesRegex(ValueError, "Wrong widget page revision"):
+            w.build_current_widget_pages(self.rows, KEY, STAMP, tag="v9.9.9-beta.1", source="e"*40)
 
     def test_incomplete_duplicate_and_tamper_fail(self):
         with self.assertRaisesRegex(ValueError, "Incomplete widget page inventory"):
-            w.build_widget_pages([r for r in self.rows if r["profile"] != "iPad"], KEY, STAMP)
+            w.build_current_widget_pages([r for r in self.rows if r["profile"] != "iPad"], KEY, STAMP, tag="v9.9.9-beta.1", source=SOURCE)
         with self.assertRaisesRegex(ValueError, "Duplicate widget image path"):
-            w.build_widget_pages([*self.rows, self.rows[0]], KEY, STAMP)
+            w.build_current_widget_pages([*self.rows, self.rows[0]], KEY, STAMP, tag="v9.9.9-beta.1", source=SOURCE)
         self.rows[0]["file"].write_bytes(b"not the previously verified PNG")
         with self.assertRaisesRegex(ValueError, "PNG changed"):
-            w.build_widget_pages(self.rows, KEY, STAMP)
+            w.build_current_widget_pages(self.rows, KEY, STAMP, tag="v9.9.9-beta.1", source=SOURCE)
 
 
 if __name__ == "__main__":

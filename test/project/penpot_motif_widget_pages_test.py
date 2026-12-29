@@ -20,8 +20,8 @@ RECIPE=Path(os.environ.get('JOURNAL_MOTIF_RECIPE',ROOT)).resolve()
 APP=Path(os.environ.get('JOURNAL_MOTIF_RELEASE_APP',ROOT)).resolve()
 sys.path[:0]=[str(ROOT/'scripts/project'),str(RECIPE/'scripts/project')]
 import penpot_motif_widget_pages as w
-from append_beta23 import ROOT as PAGE_ROOT, digest, uid
-from penpot_beta25_gate import verify_shapes
+from penpot_records import ROOT as PAGE_ROOT, digest, uid
+from penpot_current_gate import verify_shapes
 
 KEY='1'*64
 STAMP='2026-12-28T00:00:00Z'

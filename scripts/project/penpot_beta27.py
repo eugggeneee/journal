@@ -1,31 +1,20 @@
-"""Build the released beta.27 atlas using only authenticated native originals.
-
-The prior beta.25 export is an immutable historical base. No site or
-documentation source is restored; only machine-readable design artifacts
-and the native-evidence assembling pipeline are involved.
-"""
+"""Read-only exact native release, gallery and widget artifact receipts."""
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
-import penpot_beta25_gate as gate
+import penpot_current_gate as gate
 import penpot_beta25_artifacts as artifacts
 from app_release import identify, recipe_digest, release_key, api
 
 TAG = "v1.1.1-beta.27"
 NEW = "Journal-1.1.1-beta.27"
-BASE = Path("design/penpot/Journal-1.1.1-beta.25.penpot")
-BASE_SHA = "9e5130f3be8f7c55e1bd367d953f4614e534515f020b59f57eabd5cdfc9d8021"
-BASE_BYTES = 738337543
-BASE_PAGES = 76
 REPO = "eugggeneee/journal"
 DEVICES = artifacts.DEVICES
 SHA40 = gate.SHA40
@@ -42,12 +31,16 @@ def run_id(value):
     return int(value)
 
 
-def exact_run(rid, source, paths):
+def exact_run(rid, source, paths, *, release_tag=None):
     run = api(f"actions/runs/{rid}")
     repos = [run.get(k) or {} for k in ("repository", "head_repository")]
+    trusted = run.get("head_branch") == "main" and run.get("event") == "workflow_dispatch"
+    if release_tag is not None:
+        trusted |= (run.get("head_branch") == release_tag and
+                    (run.get("event") == "workflow_dispatch" or
+                     (run.get("event") == "push" and run.get("path") == ".github/workflows/release.yml")))
     require(run.get("id") == rid and run.get("head_sha") == source
-            and run.get("path") in paths and run.get("head_branch") == "main"
-            and run.get("event") == "workflow_dispatch"
+            and run.get("path") in paths and trusted
             and run.get("status") == "completed" and run.get("conclusion") == "success"
             and type(run.get("run_attempt")) is int and run["run_attempt"] > 0
             and all(r.get("full_name", "").lower() == REPO for r in repos)
@@ -64,8 +57,9 @@ def latest_jobs(rid):
     return jobs
 
 
-def native_receipts(rid, source):
-    run = exact_run(rid, source, {".github/workflows/release.yml", ".github/workflows/widget-probes.yml"})
+def native_receipts(rid, source, *, release_tag=None):
+    paths = {".github/workflows/release.yml", ".github/workflows/widget-probes.yml"}
+    run = exact_run(rid, source, paths, release_tag=release_tag) if release_tag is not None else exact_run(rid, source, paths)
     jobs = latest_jobs(rid)
     listed = api(f"actions/runs/{rid}/artifacts?per_page=100")
     found = listed.get("artifacts", [])
@@ -99,7 +93,7 @@ def native_receipts(rid, source):
         size, digest = remote.get("size_in_bytes"), remote.get("digest")
         require(all(remote.get(k) == a.get(k) for k in ("id", "name", "digest", "size_in_bytes", "expired", "created_at"))
                 and wr.get("id") == rid and wr.get("head_sha") == source
-                and wr.get("head_branch") == "main" and wr.get("repository_id") == run["repository"]["id"]
+                and wr.get("head_branch") == run["head_branch"] and wr.get("repository_id") == run["repository"]["id"]
                 and wr.get("head_repository_id") == run["repository"]["id"] and remote.get("expired") is False
                 and type(size) is int and 0 < size <= artifacts.MAX_BYTES
                 and isinstance(digest, str) and artifacts.SHA.fullmatch(digest),
@@ -160,25 +154,6 @@ def load_live(plan_path):
     return saved
 
 
-@contextmanager
-def archive_policy(data):
-    """Reuse the independently audited geometry/ZIP gate, pinned to this release."""
-    sources = data["widgetArtifacts"]
-    overrides = dict(TAG=TAG, SOURCE=data["publication"]["sourceRevision"], BASE=BASE,
-                     BASE_SHA=BASE_SHA, BASE_SIZE=BASE_BYTES, BASE_PAGES=BASE_PAGES, NEW=NEW,
-                     WIDGET_RUN=data["widgetRun"]["id"], WIDGET_ATTEMPT=data["widgetRun"]["runAttempt"],
-                     WIDGET_ARTIFACTS={d: (a["id"], a["name"], a["size"], a["digest"][7:], d)
-                                       for d, a in sources.items()})
-    prior = {k: getattr(gate, k) for k in overrides}
-    try:
-        for k, v in overrides.items():
-            setattr(gate, k, v)
-        yield
-    finally:
-        for k, v in prior.items():
-            setattr(gate, k, v)
-
-
 def extract(data, output):
     require(output.parent.is_dir() and not output.exists() and not output.is_symlink(),
             "Native widget output must be new")
@@ -199,29 +174,14 @@ def extract(data, output):
         stage.rename(output)
 
 
-def build(data, out, originals, widgets, app, recipe):
-    # Load app_capture from the gallery-pinned checkout in a clean standalone
-    # interpreter because the gate itself loaded its own capture helper.
-    source = data["publication"]["sourceRevision"]
-    key, revision = data["release"]["key"], data["release"]["recipe"]
-    driver = Path(__file__).with_name("penpot_beta27_build.py")
-    subprocess.run([sys.executable, str(driver), "--app", str(app), "--recipe-root", str(recipe),
-                    "--base", str(BASE.resolve()), "--root", str(originals), "--widgets", str(widgets),
-                    "--output", str(out / (NEW + ".penpot")), "--manifest", str(out / (NEW + "-captures.json")),
-                    "--source", source, "--recipe", revision, "--key", key], check=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     verbs = parser.add_subparsers(dest="verb", required=True)
-    for name in ("plan", "recheck", "extract", "build", "verify"):
+    for name in ("plan", "recheck", "extract"):
         command = verbs.add_parser(name)
         command.add_argument("plan", type=Path)
         if name == "extract":
             command.add_argument("output", type=Path)
-        if name in ("build", "verify"):
-            for name in ("out", "originals", "widgets", "app", "recipe_root"):
-                command.add_argument(name, type=Path)
     args = parser.parse_args()
     if args.verb == "plan":
         gate.dump(args.plan, plan())
@@ -229,15 +189,6 @@ def main():
     data = load_live(args.plan)
     if args.verb == "extract":
         extract(data, args.output)
-    elif args.verb == "build":
-        require(not args.out.exists(), "Atlas output must be new")
-        args.out.mkdir()
-        build(data, args.out.resolve(), args.originals.resolve(), args.widgets.resolve(),
-              args.app.resolve(), args.recipe_root.resolve())
-    elif args.verb == "verify":
-        with archive_policy(data):
-            gate.verify(args.plan, args.out, args.originals.resolve(), args.widgets.resolve(),
-                        args.app.resolve(), args.recipe_root.resolve())
 
 
 if __name__ == "__main__":

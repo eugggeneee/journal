@@ -1,9 +1,9 @@
-"""Reconcile stable-only followups after an interrupted publication, never rewrite a release."""
+"""Reconcile published beta/stable followups after an interrupted publication, never rewrite a release."""
 import os
 from pathlib import Path
 from publish_verified import GitHub, PolicyError
 
-STEPS = {'gallery': 'Собрать галерею стабильного релиза'}
+STEPS = {'gallery': 'Собрать галерею и актуальный Penpot'}
 
 
 def pending(fetch, run, attempt, result):
@@ -28,7 +28,7 @@ def pending(fetch, run, attempt, result):
             if len(jobs) < 100:
                 break
         else:
-            raise PolicyError('Cannot prove stable followups: pagination limit')
+            raise PolicyError('Cannot prove release followups: pagination limit')
         if done == STEPS.keys():
             break
     return set(STEPS) - done
