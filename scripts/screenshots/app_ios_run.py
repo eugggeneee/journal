@@ -40,7 +40,11 @@ def capture(args):
     else:
         for profile in todo:
             work=args.work/profile
-            command=[sys.executable,str(TOOL/"record.py"),str(args.app),str(work)]
+            # Only the reviewed released beta's Intel portrait smoke needs
+            # the cold-host recovery. The ordinary recorder stays unchanged.
+            from app_ios_intel_smoke import selected
+            recorder = "app_ios_intel_smoke.py" if selected(args.smoke, profile) else "record.py"
+            command=[sys.executable,str(TOOL/recorder),str(args.app),str(work)]
             if profile!="portrait":
                 command.extend(["--profile",profile])
             subprocess.run(command,check=True)
