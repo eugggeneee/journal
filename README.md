@@ -33,7 +33,7 @@ Android и iOS. Без рекламы и аккаунтов, работает о
 
 ## Установка
 
-Две плашки релизов вверху показывают актуальные версии.
+Две плашки вверху показывают проверенные владельцем версии. Для актуальных опубликованных выпусков используйте ссылки ниже.
 
 Выберите [стабильный выпуск](https://github.com/eugggeneee/journal/releases/latest) или [бета-версию](https://github.com/eugggeneee/journal/releases?q=beta&expanded=true). Файлы находятся в **Assets** выбранного релиза.
 
@@ -157,6 +157,12 @@ flutter run
 ```
 
 Папки `android/` и `ios/` создаются локально. Скрипт подготовки сохраняет корневой `pubspec.lock`, который обычный `flutter create` перезаписывает. Идентификатор приложения: `eugggeneee.journal`. Перед коммитом выполните `python3 scripts/project/check.py`.
+
+### Обновление проверяемых материалов репозитория
+
+[Граф проекта](https://github.com/eugggeneee/journal/actions/workflows/graph.yml) автоматически строится по точному коммиту `main`: проверяются все отслеживаемые пути и контрольная сумма графа. Артефакт `project-graph` доступен в успешном запуске 30 дней. Зафиксированный снимок в `graphify/` обновляет только владелец после проверки `python3 scripts/project/graph.py --check` по соответствующему коммиту. Граф вручную не редактируется.
+
+[Плашки версий](https://github.com/eugggeneee/journal/actions/workflows/readme-badges.yml) готовятся автоматически при изменении опубликованных релизов. Артефакт `verified-readme-badges` содержит предложенные README и SVG плюс SHA исходного снимка. Владелец перед применением сверяет актуальность SHA, повторно запускает `python3 scripts/readme/release_badges.py` и проверяет diff. Автоматические задания не создают коммиты в `main`.
 
 [Макеты Penpot](design/penpot/) · [Сообщить об ошибке](https://github.com/eugggeneee/journal/issues/new/choose) · [Сообщить об уязвимости](https://github.com/eugggeneee/journal/security/advisories/new)
 

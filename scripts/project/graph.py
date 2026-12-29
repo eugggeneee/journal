@@ -41,14 +41,21 @@ def encode(obj):
     return json.dumps(obj,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
 
 
+def require(condition, message):
+    # Validation must not be disabled by python -O or PYTHONOPTIMIZE.
+    if not condition:
+        raise AssertionError(message)
+
+
 def validate(data, files):
     nodes = {n['id'] for n in data['nodes']}
-    assert len(nodes) == len(data['nodes'])
-    assert all('file:'+path in nodes for path in files)
+    require(len(nodes) == len(data['nodes']), 'Повторяющийся идентификатор графа')
+    require(all('file:'+path in nodes for path in files), 'Не все файлы дерева присутствуют в графе')
     for edge in data['links']:
-        assert edge['source'] in nodes and edge['target'] in nodes
-    assert all(not n.get('source_file') or n['source_file'] in files for n in data['nodes'])
-    assert not re.search(rb'(?i)([A-Z]:[/\\\\](?:Users|Windows)|/home/runner/|/private/var/|/tmp/journal-graph-)',encode(data))
+        require(edge['source'] in nodes and edge['target'] in nodes, 'Ребро без конечной вершины')
+    require(all(not n.get('source_file') or n['source_file'] in files for n in data['nodes']),
+            'Неизвестный исходный файл графа')
+    require(not re.search(rb'(?i)([A-Z]:[/\\\\](?:Users|Windows)|/home/runner/|/private/var/|/tmp/journal-graph-)',encode(data)), 'Абсолютный локальный путь в графе')
 
 
 def canonicalize_entity_ids(nodes, edges, root_id):
@@ -114,8 +121,9 @@ def main():
     packed = DEST/'graph.json.gz'
     if args.check:
         info = json.loads(manifest.read_bytes())
-        assert info['treeSHA256'] == digest and info['files'] == files, 'Граф устарел'
-        assert hashlib.sha256(packed.read_bytes()).hexdigest() == info['graphSHA256']
+        require(info['treeSHA256'] == digest and info['files'] == files, 'Граф устарел')
+        require(hashlib.sha256(packed.read_bytes()).hexdigest() == info['graphSHA256'],
+                'Контрольная сумма графа не совпала')
         validate(json.loads(gzip.decompress(packed.read_bytes())),files)
         print(info['commit'],len(files))
         return

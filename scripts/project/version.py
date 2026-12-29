@@ -7,6 +7,7 @@
   python3 scripts/project/version.py next             следующая версия по правилам (только вывод)
   python3 scripts/project/version.py bump patch       поднять версию (patch | minor | major)
   python3 scripts/project/version.py tag v1.0.0       проверить, что тег совпадает с pubspec.yaml
+  python3 scripts/project/version.py published-tag v1.0.0.a1  проверить формат исторического тега
 
 Схема MAJOR.MINOR.PATCH:
   PATCH  0..20  обычные обновления; после X.Y.20 следующей может быть только X.(Y+1).0
@@ -137,9 +138,9 @@ def main(argv: list[str]) -> int:
         for e in errors:
             print(f'версия: {e}')
         return 1 if errors else 0
-    if cmd == 'tag':
+    if cmd in ('tag', 'published-tag'):
         tag = argv[2] if len(argv) > 2 else ''
-        m = TAG_RE.match(tag)
+        m = TAG_RE.fullmatch(tag)
         if not m:
             print(f'тег «{tag}» не соответствует схеме vMAJOR.MINOR.PATCH[.aN][-beta.N|-rc.N]')
             return 1
@@ -147,6 +148,8 @@ def main(argv: list[str]) -> int:
         if errors:
             print('; '.join(errors))
             return 1
+        if cmd == 'published-tag':
+            return 0
         current = base(read_version())
         requested = tag[1:]
         icon_revision = (

@@ -30,6 +30,8 @@ import penpot_beta25_artifacts as zipgate
 import penpot_beta25_gate as gate
 import penpot_beta27 as baseline_gate
 import penpot_motif_android_recovery as android_recovery
+import penpot_motif_ios_recovery as ios_recovery
+import penpot_motif_ipad_recovery as ipad_recovery
 from append_beta23 import digest, git_head, safe_base
 from app_release import identify, api
 
@@ -107,11 +109,13 @@ def _upload_attribution(jobs,name,upload,created):
     return dict(createdAt=created,uploadStartedAt=step['started_at'],uploadCompletedAt=step['completed_at'])
 
 
-def capture_receipts(rid,recovery_rid=None):
+def capture_receipts(rid,recovery_rid=None,ios_rid=None,ipad_rid=None):
     run=api(f'actions/runs/{rid}')
     recipe=run.get('head_sha','')
     require(gate.SHA40.fullmatch(recipe) is not None, 'Invalid supplement recipe revision')
-    recovery=None
+    recovery=None; ios_repair=None; pad_repair=None
+    require(ios_rid is None or recovery_rid is not None, 'iOS recovery only applies with exact Android repair')
+    require(ipad_rid is None or recovery_rid is not None and ios_rid is not None, 'iPad recovery requires the exact Android and iOS repair runs')
     if recovery_rid is None:
         run=baseline_gate.exact_run(rid,recipe,{CAPTURE_WORKFLOW})
     else:
@@ -166,6 +170,61 @@ def capture_receipts(rid,recovery_rid=None):
             failed_jobs[d]=dict(jobId=job['id'],step=android_recovery.PREPARE_STEP,conclusion='failure')
         recovery['originalFailedJobs']=failed_jobs
         repair_found=_artifact_listing(recovery_rid)
+        if ios_rid is not None:
+            require(type(ios_rid) is int and ios_rid>0 and ios_rid not in (rid,recovery_rid),
+                    'Wrong iOS recovery run identity')
+            selected=ios_recovery.selected_shards(jobs,found,rid)
+            i_run=api(f'actions/runs/{ios_rid}')
+            i_revision=i_run.get('head_sha','')
+            require(gate.SHA40.fullmatch(i_revision) is not None,'Invalid iOS recovery revision')
+            i_run=baseline_gate.exact_run(ios_rid,i_revision,{ios_recovery.RECOVERY_WORKFLOW})
+            require(i_run['repository']['id']==run['repository']['id'],'Different iOS recovery repository')
+            i_digest=ios_recovery.verified_workflow(i_revision)
+            i_jobs=baseline_gate.latest_jobs(ios_rid)
+            require(len(i_jobs)==len(selected)+1 and {j['name'] for j in i_jobs}==
+                    {'plan',*(f'iOS app motifs shard {n}' for n in selected)},
+                    'iOS recovery job set must match the missing original shards')
+            gate.successful_job(i_jobs,'plan',('Подтвердить точный опубликованный релиз и отдельный рецепт',ios_recovery.CHECK_STEP))
+            i_found=_artifact_listing(ios_rid)
+            require(len(i_found)==len(selected) and {a.get('name') for a in i_found}==
+                    {f'app-motif-supplement-ios-shard-{n}-{ios_rid}' for n in selected},
+                    'Unexpected iOS recovery artifact set')
+            ios_repair=dict(id=ios_rid,attempt=i_run['run_attempt'],workflowRevision=i_revision,
+                            workflowSha256=i_digest,recipe=recipe,url=i_run['html_url'],originalFailedJobs=selected)
+        if ipad_rid is not None:
+            require(type(ipad_rid) is int and ipad_rid>0 and ipad_rid not in (rid,recovery_rid,ios_rid),
+                    'Wrong iPad recovery run identity')
+            require(run['run_attempt']==ipad_recovery.ORIGINAL_ATTEMPT,'Original iPad attempt changed')
+            pad_failed=ipad_recovery.original_failure(jobs,found,rid)
+            p_run=api(f'actions/runs/{ipad_rid}')
+            p_revision=p_run.get('head_sha','')
+            require(gate.SHA40.fullmatch(p_revision) is not None,'Invalid iPad recovery revision')
+            p_run=baseline_gate.exact_run(ipad_rid,p_revision,{ipad_recovery.RECOVERY_WORKFLOW})
+            require(p_run['repository']['id']==run['repository']['id'],'Different iPad recovery repository')
+            p_digest=ipad_recovery.verified_workflow(p_revision)
+            p_jobs=baseline_gate.latest_jobs(ipad_rid)
+            require(len(p_jobs)==2 and {j['name'] for j in p_jobs}=={'plan',ipad_recovery.JOB},
+                    'iPad recovery must contain only plan and native iPad')
+            gate.successful_job(p_jobs,'plan',('Подтвердить точный опубликованный релиз и отдельный рецепт',ipad_recovery.CHECK_STEP))
+            p_found=_artifact_listing(ipad_rid)
+            require(len(p_found)==2 and {a.get('name') for a in p_found}==
+                    {ipad_recovery.raw_name(ipad_rid),f'widget-motif-supplement-ios-iPad-{ipad_rid}'}
+                    and len({a.get('id') for a in p_found})==2,'Unexpected iPad recovery artifact set')
+            diag=next(a for a in p_found if a['name']==ipad_recovery.raw_name(ipad_rid))
+            diag_id=diag.get('id')
+            require(type(diag_id) is int and diag_id>0,'Invalid diagnosis-only artifact ID')
+            diag_actual=api(f'actions/artifacts/{diag_id}');diag_run=diag_actual.get('workflow_run') or {}
+            require(all(diag_actual.get(k)==diag.get(k) for k in ('id','name','digest','size_in_bytes','created_at','expired'))
+                    and diag_run.get('id')==ipad_rid and diag_run.get('head_sha')==p_revision
+                    and diag_run.get('head_branch')=='main'
+                    and diag_run.get('repository_id')==p_run['repository']['id']==diag_run.get('head_repository_id')
+                    and type(diag_actual.get('size_in_bytes')) is int and diag_actual['size_in_bytes']>0
+                    and isinstance(diag_actual.get('digest'),str) and zipgate.SHA.fullmatch(diag_actual['digest']),
+                    'Wrong diagnosis-only iPad artifact provenance')
+            diag_stamp=_upload_attribution(p_jobs,ipad_recovery.JOB,ipad_recovery.RAW_STEP,diag_actual['created_at'])
+            pad_repair=dict(id=ipad_rid,attempt=p_run['run_attempt'],workflowRevision=p_revision,
+                            workflowSha256=p_digest,recipe=recipe,url=p_run['html_url'],originalFailedJob=pad_failed,
+                            diagnosisOnly=dict(id=diag_id,name=diag['name'],digest=diag['digest'],**diag_stamp))
     results={};seen=set()
     for label,job,steps,prefix,kind in details:
         recovered=recovery is not None and label in android_recovery.ANDROID_WIDGETS
@@ -175,6 +234,12 @@ def capture_receipts(rid,recovery_rid=None):
         actual_jobs=repair_jobs if recovered else jobs
         actual_found=repair_found if recovered else found
         if recovered:steps=android_recovery.RECOVERED_STEPS
+        if ios_repair and label.startswith('portrait-') and label.split('-',1)[1] in selected:
+            actual_run,actual_rid,actual_recipe,actual_jobs,actual_found=i_run,ios_rid,i_revision,i_jobs,i_found
+            steps=ios_recovery.RECOVERED_STEPS
+        if pad_repair and label=='iPad':
+            actual_run,actual_rid,actual_recipe,actual_jobs,actual_found=p_run,ipad_rid,p_revision,p_jobs,p_found
+            steps=ipad_recovery.RECOVERED_STEPS
         name=f'{prefix}-{actual_rid}'
         jid=gate.successful_job(actual_jobs,job,steps)
         candidates=[a for a in actual_found if a.get('name')==name]
@@ -194,20 +259,24 @@ def capture_receipts(rid,recovery_rid=None):
         if recovery:
             results[label].update(_upload_attribution(actual_jobs,job,steps[-1],actual['created_at']))
             results[label]['workflowRevision']=actual_recipe
+    require(not pad_repair or diag_id not in seen,'Diagnosis-only iPad artifact cannot be selected as a native original')
     require(len(results)==14,'Incomplete four native and ten app shard artifacts')
     origin=dict(id=rid,attempt=run['run_attempt'],recipe=recipe,url=run['html_url'])
     if recovery:origin.update(conclusion='failure',androidRecovery=recovery)
+    if ios_repair:origin['iosRecovery']=ios_repair
+    if pad_repair:origin['ipadRecovery']=pad_repair
     return origin,results
 
 
-def plan(rid,base_revision,recovery_rid=None):
+def plan(rid,base_revision,recovery_rid=None,ios_rid=None,ipad_rid=None):
     require(os.environ.get('GITHUB_REPOSITORY')==REPO and gate.SHA40.fullmatch(base_revision),'Wrong repository/base revision')
     release=normalized_release()
-    run,artifacts=capture_receipts(rid,recovery_rid)
+    run,artifacts=capture_receipts(rid,recovery_rid,ios_rid,ipad_rid)
     # The current machine workflow must descend from the captured recipe,
     # allowlisted recovery workflow (if used), and the verified baseline atlas.
     revisions=[run['recipe'],base_revision,SOURCE]
-    if 'androidRecovery' in run:revisions.append(run['androidRecovery']['workflowRevision'])
+    for key in ('androidRecovery','iosRecovery','ipadRecovery'):
+        if key in run:revisions.append(run[key]['workflowRevision'])
     for sha in revisions:
         subprocess.run(['git','merge-base','--is-ancestor',sha,'HEAD'],check=True)
     return dict(schema='journal-penpot-beta27-supplement-plan-v1',sourceRevision=SOURCE,publication=release,
@@ -216,7 +285,10 @@ def plan(rid,base_revision,recovery_rid=None):
 
 def live_plan(path):
     saved=strict_json(path)
-    current=plan(saved['captureRun']['id'],saved['baseRevision'],saved['captureRun'].get('androidRecovery',{}).get('id'))
+    args=[saved['captureRun']['id'],saved['baseRevision'],saved['captureRun'].get('androidRecovery',{}).get('id')]
+    if 'iosRecovery' in saved['captureRun']:args.append(saved['captureRun']['iosRecovery']['id'])
+    if 'ipadRecovery' in saved['captureRun']:args.append(saved['captureRun']['ipadRecovery']['id'])
+    current=plan(*args)
     require(saved==current,'Supplement release/artifact receipts changed')
     return current
 
@@ -290,6 +362,9 @@ def _check_native_binding(data,device,receipt):
     if recovery and device in android_recovery.ANDROID_WIDGETS:
         require(receipt.get('recovery')==android_recovery.expected_native_binding(recovery),
                 'Native APK receipt does not bind the exact recovery run/workflow')
+    elif data['captureRun'].get('ipadRecovery') and device=='iPad':
+        require(receipt.get('recovery')==ipad_recovery.expected_native_binding(data['captureRun']['ipadRecovery']),
+                'Signed native iPad receipt does not bind the exact recovery run/workflow')
     else:require('recovery' not in receipt,'Unexpected recovery binding in original native receipt')
 
 
@@ -336,7 +411,14 @@ def load_app(data,raw,app,recipe,base_archive,base_rows):
             label=f'{profile}-{n}';folder=raw/'apps'/label/('ios/portrait' if profile=='portrait' else 'android/portrait')
             key=subprocess.check_output([sys.executable,str(recipe/'scripts/screenshots/app_supplement_identity.py'),'--recipe',data['captureRun']['recipe'],'--shard',str(n)],cwd=recipe,text=True).strip()
             env={**os.environ,'JOURNAL_APP_SUPPLEMENT_SHARD':str(n)}
-            subprocess.run([sys.executable,str(recipe/'scripts/screenshots/app_capture.py'),'verify','--profile',profile,'--app',str(app),'--root',str(folder),'--tag',TAG,'--source',SOURCE,'--recipe',data['captureRun']['recipe'],'--key',key],cwd=recipe,env=env,check=True)
+            i_repair=data['captureRun'].get('iosRecovery')
+            if profile=='portrait' and i_repair and str(n) in i_repair['originalFailedJobs']:
+                verifier=Path(__file__).resolve().parents[2]/ios_recovery.RECOVERY_MODULE
+                subprocess.run([sys.executable,str(verifier),'verify','--app',str(app),'--recipe',str(recipe),
+                    '--out',str(folder),'--shard',str(n),'--run',str(i_repair['id']),
+                    '--revision',i_repair['workflowRevision']],cwd=recipe,env=env,check=True)
+            else:
+                subprocess.run([sys.executable,str(recipe/'scripts/screenshots/app_capture.py'),'verify','--profile',profile,'--app',str(app),'--root',str(folder),'--tag',TAG,'--source',SOURCE,'--recipe',data['captureRun']['recipe'],'--key',key],cwd=recipe,env=env,check=True)
             capture=strict_json(folder/'capture.json');require(capture['scope']==f'motif-supplement-{n}' and capture['source']==SOURCE and capture['releaseKey']==key,'Wrong isolated capture seal')
             expected={f'{theme}/{r["scene"]}.png' for r in by_new.values() if r['shard']==n for theme in ('light','dark')}
             require(set(k for k in capture['files'] if k.endswith('.png'))==expected,'Wrong actual app shard inventory')
@@ -380,7 +462,7 @@ def build(data,raw,app,recipe,base_root,out,*,verify_only=False):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);cmd=p.add_subparsers(dest='operation',required=True)
-    a=cmd.add_parser('plan');a.add_argument('out',type=Path);a.add_argument('--run',type=str,required=True);a.add_argument('--base',required=True);a.add_argument('--recovery-run',type=str)
+    a=cmd.add_parser('plan');a.add_argument('out',type=Path);a.add_argument('--run',type=str,required=True);a.add_argument('--base',required=True);a.add_argument('--recovery-run',type=str);a.add_argument('--ios-recovery-run',type=str);a.add_argument('--ipad-recovery-run',type=str)
     for op in ('recheck','extract','build','verify'):
         a=cmd.add_parser(op);a.add_argument('plan',type=Path)
         if op=='extract':a.add_argument('out',type=Path)
@@ -388,7 +470,7 @@ def main():
             for k in ('raw','app','recipe','base-root','out'):a.add_argument('--'+k,type=Path,required=True)
     a=p.parse_args()
     if a.operation=='plan':
-        gate.dump(a.out,plan(baseline_gate.run_id(a.run),a.base,baseline_gate.run_id(a.recovery_run) if a.recovery_run is not None else None));return
+        gate.dump(a.out,plan(baseline_gate.run_id(a.run),a.base,baseline_gate.run_id(a.recovery_run) if a.recovery_run is not None else None,baseline_gate.run_id(a.ios_recovery_run) if a.ios_recovery_run is not None else None,baseline_gate.run_id(a.ipad_recovery_run) if a.ipad_recovery_run is not None else None));return
     data=live_plan(a.plan)
     if a.operation=='extract':extract(data,a.out)
     elif a.operation in ('build','verify'):build(data,a.raw.resolve(),a.app.resolve(),a.recipe.resolve(),a.base_root.resolve(),a.out.resolve(),verify_only=a.operation=='verify')

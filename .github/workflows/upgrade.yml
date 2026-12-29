@@ -21,12 +21,14 @@ jobs:
       TARGET: ${{ inputs.target }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - name: Скачать опубликованные APK и проверить суммы
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for tag in "$PREVIOUS" "$TARGET"; do
-            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$ ]] || exit 1
+            python3 scripts/project/version.py published-tag "$tag" || exit 1
             name="Journal-$tag-android.apk"
             gh release download "$tag" --pattern "$name" --dir "$RUNNER_TEMP/$tag"
             digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq ".assets[] | select(.name == \"$name\") | .digest")
@@ -53,6 +55,8 @@ jobs:
       TARGET: ${{ inputs.target }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
           flutter-version-file: .fvmrc

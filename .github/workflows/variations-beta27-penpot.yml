@@ -10,14 +10,18 @@ on:
         description: ID отдельного восстановления двух Android-виджетов (только для исходного прогона 52365410311)
         type: string
         required: false
+      ios_recovery_run:
+        description: ID отдельного восстановления неудачных календарных фаз iOS (при необходимости)
+        type: string
+        required: false
+      ipad_recovery_run:
+        description: ID отдельного полного восстановления iPad (при необходимости)
+        type: string
+        required: false
       base_revision:
         description: Точная ревизия main с уже проверенным 95-страничным атласом beta.27
         type: string
         required: true
-      publish_branch:
-        description: Создать отдельную ветку с обоими проверенными дополнениями
-        type: boolean
-        default: false
 permissions:
   contents: read
   actions: read
@@ -30,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
       actions: read
     env:
       GIT_LFS_SKIP_SMUDGE: '1'
@@ -38,6 +42,8 @@ jobs:
       SOURCE_SHA: 074e57efe4dab65a1079990cedcba87e7d3ebc8b
       CAPTURE_RUN: ${{ inputs.capture_run }}
       ANDROID_RECOVERY_RUN: ${{ inputs.android_recovery_run }}
+      IOS_RECOVERY_RUN: ${{ inputs.ios_recovery_run }}
+      IPAD_RECOVERY_RUN: ${{ inputs.ipad_recovery_run }}
       BASE_REVISION: ${{ inputs.base_revision }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -61,6 +67,14 @@ jobs:
           if [[ -n "$ANDROID_RECOVERY_RUN" ]]; then
             [[ "$ANDROID_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ ]]
             args=(--recovery-run "$ANDROID_RECOVERY_RUN")
+          fi
+          if [[ -n "$IOS_RECOVERY_RUN" ]]; then
+            [[ "$IOS_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ && -n "$ANDROID_RECOVERY_RUN" ]]
+            args+=(--ios-recovery-run "$IOS_RECOVERY_RUN")
+          fi
+          if [[ -n "$IPAD_RECOVERY_RUN" ]]; then
+            [[ "$IPAD_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ && -n "$IOS_RECOVERY_RUN" ]]
+            args+=(--ipad-recovery-run "$IPAD_RECOVERY_RUN")
           fi
           python3 scripts/project/penpot_motif_supplement.py plan "$RUNNER_TEMP/plan.json" --run "$CAPTURE_RUN" --base "$BASE_REVISION" "${args[@]}"
           recipe=$(jq -er .captureRun.recipe "$RUNNER_TEMP/plan.json")
@@ -87,55 +101,81 @@ jobs:
               --base-root "$RUNNER_TEMP/base-atlas" --out "$out"
           done
           jq -e '.totalNewNativeImages==4908 and .totalBaseReferences==674 and .base.pages==95 and (.companions|length)==2' "$out/Journal-1.1.1-beta.27-variations-release.json"
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: Journal-beta27-Penpot-variations-verified
-          path: ${{ runner.temp }}/companions/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      - name: Подготовить отдельную ветку с дополнениями, не изменяя исходные 95 страниц
-        if: inputs.publish_branch
+      - name: Запечатать проверенные дополнения и доказательства без изменения репозитория
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/companions"
+          proof="$RUNNER_TEMP/companion-proof"
           base=design/penpot/Journal-1.1.1-beta.27.penpot
           summary=Journal-1.1.1-beta.27-variations-release.json
           expected_base=$(jq -er .base.archiveSha256 "$out/$summary")
           [[ "$expected_base" =~ ^[0-9a-f]{64}$ ]]
           git show "HEAD:$base" | grep -Fx "oid sha256:$expected_base"
-          for name in Journal-1.1.1-beta.27-variations-{app,widgets}.penpot Journal-1.1.1-beta.27-variations-{app,widgets}-captures.json "$summary"; do
-            [[ ! -e "design/penpot/$name" ]]
-            cp "$out/$name" "design/penpot/$name"
-          done
-          for kind in app widgets; do
-            file="design/penpot/Journal-1.1.1-beta.27-variations-$kind.penpot"
-            git lfs track "$file"
-            git add -- "$file" "design/penpot/Journal-1.1.1-beta.27-variations-$kind-captures.json"
-            git show ":$file" > "$RUNNER_TEMP/companion-pointer-$kind"
-            git lfs pointer --check --strict --file="$RUNNER_TEMP/companion-pointer-$kind"
-            digest=$(sha256sum "$out/$(basename "$file")" | awk '{print $1}')
-            grep -Fx "oid sha256:$digest" "$RUNNER_TEMP/companion-pointer-$kind"
-            grep -Fx "size $(stat -c %s "$out/$(basename "$file")")" "$RUNNER_TEMP/companion-pointer-$kind"
-          done
-          git add -- .gitattributes "design/penpot/$summary"
-          [[ -z "$(git diff --name-only)" && -z "$(git ls-files --others --exclude-standard)" ]]
-          git diff --cached --exit-code -- "$base" design/penpot/Journal-1.1.1-beta.27-captures.json design/penpot/Journal-1.1.1-beta.27-release.json
+          git diff --exit-code HEAD --
           python3 scripts/project/penpot_motif_supplement.py recheck "$RUNNER_TEMP/plan.json"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'design(penpot): все вариации Journal beta.27'
-          branch="penpot/beta27-variations-${SOURCE_SHA:0:12}"
-          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
-          [[ -z "$(git ls-remote origin "refs/heads/$branch")" ]]
-          gh auth setup-git
-          git lfs push origin HEAD
-          git push --force-with-lease="refs/heads/$branch:" origin "HEAD:refs/heads/$branch"
-          git clone --depth=1 --filter=blob:none --single-branch --branch "$branch" --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/durable"
-          git -C "$RUNNER_TEMP/durable" lfs install --local
-          git -C "$RUNNER_TEMP/durable" sparse-checkout init --no-cone
-          git -C "$RUNNER_TEMP/durable" sparse-checkout set '/.gitattributes' '/design/penpot/Journal-1.1.1-beta.27-variations-*'
-          git -C "$RUNNER_TEMP/durable" checkout "$branch"
-          git -C "$RUNNER_TEMP/durable" lfs pull --include='design/penpot/Journal-1.1.1-beta.27-variations-*.penpot' --exclude='' origin
-          for file in "$out"/*; do cmp "$file" "$RUNNER_TEMP/durable/design/penpot/$(basename "$file")"; done
-          printf '%s\n' "Проверенная отдельная ветка: $branch. Базовый атлас не изменён." >> "$GITHUB_STEP_SUMMARY"
+          mkdir "$proof"
+          cp "$RUNNER_TEMP/plan.json" "$proof/capture-plan.json"
+          for name in Journal-1.1.1-beta.27-variations-{app,widgets}-captures.json "$summary"; do
+            test -s "$out/$name"
+            cp "$out/$name" "$proof/$name"
+          done
+          (
+            cd "$out"
+            sha256sum Journal-1.1.1-beta.27-variations-{app,widgets}.penpot \
+              Journal-1.1.1-beta.27-variations-{app,widgets}-captures.json "$summary"
+          ) > "$proof/SHA256SUMS.txt"
+          (cd "$proof" && sha256sum capture-plan.json) >> "$proof/SHA256SUMS.txt"
+          # The verified outputs and proof stay under RUNNER_TEMP. Only the
+          # owner may later review readback and publish the exact bytes.
+      - name: Сохранить проверенный Penpot приложения
+        id: upload_app
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: Journal-beta27-Penpot-variations-app-verified
+          path: ${{ runner.temp }}/companions/Journal-1.1.1-beta.27-variations-app.penpot
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Сохранить проверенный Penpot виджетов
+        id: upload_widgets
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: Journal-beta27-Penpot-variations-widgets-verified
+          path: ${{ runner.temp }}/companions/Journal-1.1.1-beta.27-variations-widgets.penpot
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Сохранить манифесты и контрольные суммы
+        id: upload_proof
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: Journal-beta27-Penpot-variations-proof-verified
+          path: ${{ runner.temp }}/companion-proof/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Подтвердить три созданных артефакта только для чтения
+        env:
+          APP_ARTIFACT: ${{ steps.upload_app.outputs.artifact-id }}
+          WIDGETS_ARTIFACT: ${{ steps.upload_widgets.outputs.artifact-id }}
+          PROOF_ARTIFACT: ${{ steps.upload_proof.outputs.artifact-id }}
+          APP_DIGEST: ${{ steps.upload_app.outputs.artifact-digest }}
+          WIDGETS_DIGEST: ${{ steps.upload_widgets.outputs.artifact-digest }}
+          PROOF_DIGEST: ${{ steps.upload_proof.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          for id in "$APP_ARTIFACT" "$WIDGETS_ARTIFACT" "$PROOF_ARTIFACT"; do
+            [[ "$id" =~ ^[1-9][0-9]{0,18}$ ]]
+          done
+          [[ "$APP_ARTIFACT" != "$WIDGETS_ARTIFACT" && "$APP_ARTIFACT" != "$PROOF_ARTIFACT" && "$WIDGETS_ARTIFACT" != "$PROOF_ARTIFACT" ]]
+          for digest in "$APP_DIGEST" "$WIDGETS_DIGEST" "$PROOF_DIGEST"; do
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          done
+          git diff --exit-code HEAD --
+          printf '%s\n' \
+            "App Penpot: artifact $APP_ARTIFACT, SHA-256 $APP_DIGEST" \
+            "Widgets Penpot: artifact $WIDGETS_ARTIFACT, SHA-256 $WIDGETS_DIGEST" \
+            "Proof: artifact $PROOF_ARTIFACT, SHA-256 $PROOF_DIGEST" \
+            "No repository writes. Download all three artifacts, verify ZIP and SHA256SUMS.txt, then owner-reviewed publication only." >> "$GITHUB_STEP_SUMMARY"
