@@ -836,9 +836,10 @@ void main() {
         store,
         (group, date, force) async => _published(group, date, _lessons),
       );
-      await _mount(t, store, repo);
+      await _mount(t, store, repo, manualClock: true);
       final clock = find.byKey(const ValueKey('home-timer-clock'));
       final home = t.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+      expect(home.visibleClockActive, isFalse);
       final timerSlot = find.byKey(const ValueKey('home-timer-visual-offset'));
       expect(t.widget<Text>(clock).data, '1:40');
       expect(t.widget<Text>(clock).style!.fontSize, 134);
@@ -855,6 +856,8 @@ void main() {
       expect(find.byTooltip('Добавить отметку'), findsNothing);
       home.onVisibleClock(minskInstant(_day, 550), resumed: false);
       await t.pumpAndSettle();
+      // Cross the real-clock polling ceiling in fake widget-test time.
+      await t.pump(const Duration(seconds: 6));
       expect(find.text('Перерыв внутри пары'), findsOneWidget);
       expect(find.byKey(_grade), findsOneWidget);
       expect(find.byKey(_absence), findsOneWidget);
