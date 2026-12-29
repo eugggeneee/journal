@@ -64,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$CAPTURE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$BASE_REVISION" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$CAPTURE_RUN" == 52365410311 && "$BASE_REVISION" == 6a636f97d2305c1b9799ad89fc172f418b569481 && "$IOS_RECOVERY_RUN" == 52461561697 && "$IPAD_RECOVERY_RUN" == 52461624642 && "$ANDROID_RECOVERY_RUN" == 52375360761 ]]
+          [[ "$CAPTURE_RUN" == 52365410311 && "$BASE_REVISION" == 6a636f97d2305c1b9799ad89fc172f418b569481 && "$IOS_RECOVERY_RUN" == 52461561697 && "$IPAD_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ && "$ANDROID_RECOVERY_RUN" == 52375360761 ]]
           args=()
           if [[ "$ANDROID_RECOVERY_RUN" == 52375360761 ]]; then
             [[ "$ANDROID_RECOVERY_RUN" =~ ^[1-9][0-9]{0,18}$ ]]

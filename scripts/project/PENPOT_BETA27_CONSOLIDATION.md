@@ -39,7 +39,17 @@ PNG SHA-256, CRC и фактические размеры, дедуплицир�
 
 Специальный read-only workflow `variations-beta27-current.yml` закрепляет
 capture 52365410311, Android recovery 52375360761, iOS recovery 52461561697,
-iPad recovery 52461624642 и базу 6a636f97d2305c1b9799ad89fc172f418b569481.
+iPad recovery исходного run 52461624642 и базу 6a636f97d2305c1b9799ad89fc172f418b569481.
+Если успешная съёмка и проверка attempt 1 завершились только с ошибкой загрузки,
+используйте отдельный read-only workflow variations-beta27-ipad-seal.yml.
+Он проверяет именно attempt 1 / job 162291794049, закреплённый raw artifact
+18120975962 (полный SHA-256 и размер), повторно запускает неизменённый released
+native verifier и независимый replay, требует 1433 кадра и 656 новых вариантов,
+и загружает один новый полный проверенный iPad ZIP с явным source receipt.
+Диагностика attempt 2 не принимается. Для общего current workflow укажите ID
+этого **нового успешного** seal run, не ID исходного failed run и не ID raw
+артефакта. Свежая успешная загрузка, полный replay и исходный receipt обязательны;
+никаких повторных съёмок или подмены доказательств.
 Он экспортирует один временный handoff ZIP только после полного независимого
 native replay. До terminal success всех входов запуск не считается доказательством.
 После owner-публикации точного content-addressed asset и проверки публичной

@@ -134,6 +134,31 @@ class FourRunGateTest(fixtures.ThreeRunGateTest):
                           ('iPad',dict(recovery=dict(p.expected_native_binding(origin['ipadRecovery']),runId=self.rid)))):
             with self.assertRaises(ValueError):s._check_native_binding(dict(captureRun=origin),d,receipt)
 
+    def test_fresh_seal_is_complete_artifact_only_original_binding_preserved(self):
+        import penpot_motif_ipad_seal as seal
+        from penpot_motif_ipad_seal_test import Attempt1ReceiptTest
+        source_fixture=Attempt1ReceiptTest();source_fixture.setUp()
+        source=source_fixture.verify()
+        self.prepare_pad()
+        self.pad_run['path']=seal.WORKFLOW
+        worker=deepcopy(self.pad_jobs[1]);worker['name']=seal.JOB
+        worker['steps']=[dict(name=n,conclusion='success',started_at='2026-12-28T09:59:50Z',
+                              completed_at='2026-12-28T10:00:10Z') for n in seal.STEPS]
+        self.pad_jobs=[worker];self.pad_assets=self.pad_assets[:1]
+        with patch.object(seal,'source_receipt',return_value=source),patch.object(seal,'verified_seal_workflow',return_value='d'*64):
+            origin,art=self.four()
+            self.assertEqual(len(art),14)
+            self.assertEqual(art['iPad']['run'],self.pad_id)
+            self.assertEqual(origin['ipadRecovery']['sourceReceipt'],source)
+            self.assertNotIn(seal.RAW_ID,{a['id'] for a in art.values()})
+            s._check_native_binding(dict(captureRun=origin),'iPad',dict(recovery=dict(originalRunId=p.ORIGINAL_RUN,
+                 runId=seal.SOURCE_RUN,workflowRevision=seal.SOURCE_REV)))
+            with self.assertRaises(ValueError):
+                s._check_native_binding(dict(captureRun=origin),'iPad',dict(recovery=dict(originalRunId=p.ORIGINAL_RUN,
+                    runId=self.pad_id,workflowRevision=self.pad_revision)))
+            worker['steps'][1]['conclusion']='failure'
+            with self.assertRaises(ValueError):self.four()
+
     def test_reject_original_success_or_wrong_failure(self):
         self.prepare_pad()
         job=next(j for j in self.original_jobs if j['name']==p.JOB)

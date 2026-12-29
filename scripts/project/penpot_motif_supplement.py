@@ -30,6 +30,7 @@ import penpot_beta27 as baseline_gate
 import penpot_motif_android_recovery as android_recovery
 import penpot_motif_ios_recovery as ios_recovery
 import penpot_motif_ipad_recovery as ipad_recovery
+import penpot_motif_ipad_seal as ipad_seal
 from penpot_records import digest, git_head, inspect_export
 from app_release import identify, api
 from penpot_index import latest_published
@@ -198,32 +199,50 @@ def capture_receipts(rid,recovery_rid=None,ios_rid=None,ipad_rid=None):
             p_run=api(f'actions/runs/{ipad_rid}')
             p_revision=p_run.get('head_sha','')
             require(gate.SHA40.fullmatch(p_revision) is not None,'Invalid iPad recovery revision')
-            p_run=baseline_gate.exact_run(ipad_rid,p_revision,{ipad_recovery.RECOVERY_WORKFLOW})
-            require(p_run['repository']['id']==run['repository']['id'],'Different iPad recovery repository')
-            p_digest=ipad_recovery.verified_workflow(p_revision)
-            p_jobs=baseline_gate.latest_jobs(ipad_rid)
-            require(len(p_jobs)==2 and {j['name'] for j in p_jobs}=={'plan',ipad_recovery.JOB},
-                    'iPad recovery must contain only plan and native iPad')
-            gate.successful_job(p_jobs,'plan',('Подтвердить точный опубликованный релиз и отдельный рецепт',ipad_recovery.CHECK_STEP))
-            p_found=_artifact_listing(ipad_rid)
-            require(len(p_found)==2 and {a.get('name') for a in p_found}==
-                    {ipad_recovery.raw_name(ipad_rid),f'widget-motif-supplement-ios-iPad-{ipad_rid}'}
-                    and len({a.get('id') for a in p_found})==2,'Unexpected iPad recovery artifact set')
-            diag=next(a for a in p_found if a['name']==ipad_recovery.raw_name(ipad_rid))
-            diag_id=diag.get('id')
-            require(type(diag_id) is int and diag_id>0,'Invalid diagnosis-only artifact ID')
-            diag_actual=api(f'actions/artifacts/{diag_id}');diag_run=diag_actual.get('workflow_run') or {}
-            require(all(diag_actual.get(k)==diag.get(k) for k in ('id','name','digest','size_in_bytes','created_at','expired'))
-                    and diag_run.get('id')==ipad_rid and diag_run.get('head_sha')==p_revision
-                    and diag_run.get('head_branch')=='main'
-                    and diag_run.get('repository_id')==p_run['repository']['id']==diag_run.get('head_repository_id')
-                    and type(diag_actual.get('size_in_bytes')) is int and diag_actual['size_in_bytes']>0
-                    and isinstance(diag_actual.get('digest'),str) and zipgate.SHA.fullmatch(diag_actual['digest']),
-                    'Wrong diagnosis-only iPad artifact provenance')
-            diag_stamp=_upload_attribution(p_jobs,ipad_recovery.JOB,ipad_recovery.RAW_STEP,diag_actual['created_at'])
-            pad_repair=dict(id=ipad_rid,attempt=p_run['run_attempt'],workflowRevision=p_revision,
-                            workflowSha256=p_digest,recipe=recipe,url=p_run['html_url'],originalFailedJob=pad_failed,
-                            diagnosisOnly=dict(id=diag_id,name=diag['name'],digest=diag['digest'],**diag_stamp))
+            if p_run.get('path')==ipad_seal.WORKFLOW:
+                p_run=baseline_gate.exact_run(ipad_rid,p_revision,{ipad_seal.WORKFLOW})
+                require(p_run['repository']['id']==run['repository']['id'],'Different sealed iPad recovery repository')
+                p_digest=ipad_seal.verified_seal_workflow(p_revision)
+                p_jobs=baseline_gate.latest_jobs(ipad_rid)
+                require(len(p_jobs)==1 and p_jobs[0]['name']==ipad_seal.JOB,
+                        'Unexpected fresh iPad verification job inventory')
+                gate.successful_job(p_jobs,ipad_seal.JOB,ipad_seal.STEPS)
+                p_found=_artifact_listing(ipad_rid)
+                require(len(p_found)==1 and p_found[0]['name']==f'widget-motif-supplement-ios-iPad-{ipad_rid}',
+                        'Fresh seal must upload exactly one complete artifact')
+                source_receipt=ipad_seal.source_receipt()
+                diag_id=source_receipt['rawArtifact']['id']
+                pad_repair=dict(id=ipad_rid,attempt=p_run['run_attempt'],workflowRevision=p_revision,
+                                workflowSha256=p_digest,recipe=recipe,url=p_run['html_url'],
+                                originalFailedJob=pad_failed,kind='sealed-preverify',sourceReceipt=source_receipt)
+                ipad_seal.validate_plan_binding(pad_repair)
+            else:
+                p_run=baseline_gate.exact_run(ipad_rid,p_revision,{ipad_recovery.RECOVERY_WORKFLOW})
+                require(p_run['repository']['id']==run['repository']['id'],'Different iPad recovery repository')
+                p_digest=ipad_recovery.verified_workflow(p_revision)
+                p_jobs=baseline_gate.latest_jobs(ipad_rid)
+                require(len(p_jobs)==2 and {j['name'] for j in p_jobs}=={'plan',ipad_recovery.JOB},
+                        'iPad recovery must contain only plan and native iPad')
+                gate.successful_job(p_jobs,'plan',('Подтвердить точный опубликованный релиз и отдельный рецепт',ipad_recovery.CHECK_STEP))
+                p_found=_artifact_listing(ipad_rid)
+                require(len(p_found)==2 and {a.get('name') for a in p_found}==
+                        {ipad_recovery.raw_name(ipad_rid),f'widget-motif-supplement-ios-iPad-{ipad_rid}'}
+                        and len({a.get('id') for a in p_found})==2,'Unexpected iPad recovery artifact set')
+                diag=next(a for a in p_found if a['name']==ipad_recovery.raw_name(ipad_rid))
+                diag_id=diag.get('id')
+                require(type(diag_id) is int and diag_id>0,'Invalid diagnosis-only artifact ID')
+                diag_actual=api(f'actions/artifacts/{diag_id}');diag_run=diag_actual.get('workflow_run') or {}
+                require(all(diag_actual.get(k)==diag.get(k) for k in ('id','name','digest','size_in_bytes','created_at','expired'))
+                        and diag_run.get('id')==ipad_rid and diag_run.get('head_sha')==p_revision
+                        and diag_run.get('head_branch')=='main'
+                        and diag_run.get('repository_id')==p_run['repository']['id']==diag_run.get('head_repository_id')
+                        and type(diag_actual.get('size_in_bytes')) is int and diag_actual['size_in_bytes']>0
+                        and isinstance(diag_actual.get('digest'),str) and zipgate.SHA.fullmatch(diag_actual['digest']),
+                        'Wrong diagnosis-only iPad artifact provenance')
+                diag_stamp=_upload_attribution(p_jobs,ipad_recovery.JOB,ipad_recovery.RAW_STEP,diag_actual['created_at'])
+                pad_repair=dict(id=ipad_rid,attempt=p_run['run_attempt'],workflowRevision=p_revision,
+                                workflowSha256=p_digest,recipe=recipe,url=p_run['html_url'],originalFailedJob=pad_failed,
+                                diagnosisOnly=dict(id=diag_id,name=diag['name'],digest=diag['digest'],**diag_stamp))
     results={};seen=set()
     for label,job,steps,prefix,kind in details:
         recovered=recovery is not None and label in android_recovery.ANDROID_WIDGETS
@@ -238,7 +257,8 @@ def capture_receipts(rid,recovery_rid=None,ios_rid=None,ipad_rid=None):
             steps=ios_recovery.RECOVERED_STEPS
         if pad_repair and label=='iPad':
             actual_run,actual_rid,actual_recipe,actual_jobs,actual_found=p_run,ipad_rid,p_revision,p_jobs,p_found
-            steps=ipad_recovery.RECOVERED_STEPS
+            if pad_repair.get("kind")=="sealed-preverify":job,steps=ipad_seal.JOB,ipad_seal.STEPS
+            else:steps=ipad_recovery.RECOVERED_STEPS
         name=f'{prefix}-{actual_rid}'
         jid=gate.successful_job(actual_jobs,job,steps)
         candidates=[a for a in actual_found if a.get('name')==name]
@@ -362,8 +382,14 @@ def _check_native_binding(data,device,receipt):
         require(receipt.get('recovery')==android_recovery.expected_native_binding(recovery),
                 'Native APK receipt does not bind the exact recovery run/workflow')
     elif data['captureRun'].get('ipadRecovery') and device=='iPad':
-        require(receipt.get('recovery')==ipad_recovery.expected_native_binding(data['captureRun']['ipadRecovery']),
-                'Signed native iPad receipt does not bind the exact recovery run/workflow')
+        recovery=data['captureRun']['ipadRecovery']
+        if recovery.get('kind')=='sealed-preverify':
+            source=ipad_seal.validate_plan_binding(recovery)
+            expected=dict(originalRunId=ipad_recovery.ORIGINAL_RUN,runId=source['runId'],
+                          workflowRevision=source['workflowRevision'])
+        else:
+            expected=ipad_recovery.expected_native_binding(recovery)
+        require(receipt.get('recovery')==expected,'Signed native iPad receipt does not bind exact source recovery run/workflow')
     else:require('recovery' not in receipt,'Unexpected recovery binding in original native receipt')
 
 
@@ -375,6 +401,9 @@ def load_widgets(data,raw,app,recipe,base_rows):
         manifest=strict_json(folder/'supplement-manifest.json')
         require(manifest['sourceRevision']==SOURCE and manifest['recipeRevision']==data['captureRun']['recipe'] and manifest['newCaseCount']==MISSING[device],'Wrong missing-only widget proof')
         _check_native_binding(data,device,manifest['buildProof'])
+        recovery=data['captureRun'].get('ipadRecovery',{})
+        if device=='iPad' and recovery.get('kind')=='sealed-preverify':
+            ipad_seal.verify_sealed_folder(folder,recovery)
         missing={r['id']:r for r in manifest['newCaptures']}
         require(len(missing)==len(manifest['newCaptures'])==MISSING[device],'Incomplete supplementary widget inventory')
         for group in manifest['comparisonGroups']:
