@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: tracked-project-graph
+  group: tracked-project-graph-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   generate:
@@ -32,39 +32,4 @@ jobs:
             graphify/graph.json.gz
             graphify/manifest.json
           if-no-files-found: error
-          retention-days: 1
-
-  publish:
-    needs: generate
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          ref: main
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
-        with:
-          name: project-graph
-          path: ${{ runner.temp }}/project-graph
-      - name: Опубликовать только проверенные файлы графа
-        env:
-          SOURCE_SHA: ${{ github.sha }}
-          GRAPH_IN: ${{ runner.temp }}/project-graph
-        run: |
-          set -euo pipefail
-          if [[ "$(git rev-parse HEAD)" != "$SOURCE_SHA" ]]; then
-            echo 'В main уже есть более свежие изменения.'
-            exit 0
-          fi
-          for file in graph.json.gz manifest.json; do
-            [[ -f "$GRAPH_IN/$file" && ! -L "$GRAPH_IN/$file" ]]
-            cp -- "$GRAPH_IN/$file" "graphify/$file"
-          done
-          python3 scripts/project/graph.py --check
-          git add -- graphify/graph.json.gz graphify/manifest.json
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'chore: обновить машинный граф проекта'
-          git push origin HEAD:main
+          retention-days: 30

@@ -98,6 +98,17 @@ class ReleaseBadgesTest(unittest.TestCase):
         b = 'v1.0.4-beta.1' + '0' * 4500
         self.assertEqual(badges.beta_tag([release(b), release(a)]), b)
 
+    def test_badges_workflow_is_read_only_and_preserves_auditable_source(self):
+        workflow = (ROOT / '.github/workflows/readme-badges.yml').read_text(encoding='utf-8')
+        for expected in ('contents: read', 'persist-credentials: false',
+                         'scripts/readme/release_badges.py', 'git diff --check',
+                         'git rev-parse HEAD', 'name: verified-readme-badges',
+                         'if-no-files-found: error', 'README.md', 'assets/readme/stable.svg',
+                         'assets/readme/beta.svg', 'readme-source-sha'):
+            self.assertIn(expected, workflow)
+        for forbidden in ('contents: write', 'git commit', 'git push', 'git reset --hard'):
+            self.assertNotIn(forbidden, workflow)
+
 
 if __name__ == '__main__':
     unittest.main()

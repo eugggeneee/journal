@@ -8,6 +8,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -75,15 +76,25 @@ class ProjectGraphTest(unittest.TestCase):
                     with self.assertRaises(AssertionError):
                         GRAPH.main()
 
-    def test_graph_workflow_upload_and_publish_exclusively_machine_outputs(self):
+    def test_graph_validation_remains_active_when_python_is_optimized(self):
+        code = f"import runpy; module=runpy.run_path({str(ROOT / 'scripts/project/graph.py')!r}); " \
+               "module['validate']({'nodes': [], 'links': []}, {'app.dart': '0' * 40})"
+        result = subprocess.run([sys.executable, '-O', '-c', code], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('AssertionError', result.stderr)
+
+    def test_graph_workflow_generates_read_only_verified_artifact(self):
         workflow = (ROOT / '.github/workflows/graph.yml').read_text(encoding='utf-8')
-        self.assertIn('for file in graph.json.gz manifest.json; do', workflow)
-        self.assertIn('git add -- graphify/graph.json.gz graphify/manifest.json\n', workflow)
-        self.assertIn('if [[ "$(git rev-parse HEAD)" != "$SOURCE_SHA" ]]', workflow)
+        self.assertIn('ref: ${{ github.sha }}', workflow)
+        self.assertIn('persist-credentials: false', workflow)
+        self.assertIn('contents: read', workflow)
         self.assertIn('python3 scripts/project/graph.py --check', workflow)
-        self.assertNotIn('REPORT.md', workflow)
-        self.assertNotIn('index.html', workflow)
-        self.assertNotIn('README.md', workflow)
+        self.assertIn('name: project-graph', workflow)
+        self.assertIn('graphify/graph.json.gz', workflow)
+        self.assertIn('graphify/manifest.json', workflow)
+        self.assertIn('if-no-files-found: error', workflow)
+        for forbidden in ('contents: write', 'git commit', 'git push', 'REPORT.md', 'index.html', 'README.md'):
+            self.assertNotIn(forbidden, workflow)
 
 
 if __name__ == '__main__':

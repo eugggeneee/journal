@@ -9,7 +9,7 @@ xcrun simctl bootstatus "$sim" -b
 for stage in previous target; do
   app="$RUNNER_TEMP/journal-$stage"
   if [[ $stage == previous ]]; then tag=$PREVIOUS; else tag=$TARGET; fi
-  [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$ ]]
+  python3 scripts/project/version.py published-tag "$tag"
   git fetch --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
   mkdir "$app"
   git archive "$tag" | tar -x -C "$app"

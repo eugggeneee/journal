@@ -18,7 +18,7 @@ on:
       - 'assets/readme/beta.svg'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: journal-readme-versions
@@ -32,21 +32,23 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: main
-      - name: Обновить плашки опубликованных версий
+          persist-credentials: false
+      - name: Подготовить плашки для проверки владельцем
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          for attempt in 1 2 3; do
-            git fetch --no-tags origin refs/heads/main
-            git reset --hard FETCH_HEAD
-            python3 scripts/readme/release_badges.py
-            git add README.md assets/readme/stable.svg assets/readme/beta.svg
-            if git diff --cached --quiet; then exit 0; fi
-            git commit -m 'chore: обновить версии в README'
-            if git push origin HEAD:main; then exit 0; fi
-            sleep "$((attempt * 2))"
-          done
-          exit 1
+          python3 scripts/readme/release_badges.py
+          git diff --check
+          git ls-files --error-unmatch README.md assets/readme/stable.svg assets/readme/beta.svg
+          git rev-parse HEAD > "$RUNNER_TEMP/readme-source-sha"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: verified-readme-badges
+          path: |
+            README.md
+            assets/readme/stable.svg
+            assets/readme/beta.svg
+            ${{ runner.temp }}/readme-source-sha
+          if-no-files-found: error
+          retention-days: 30
