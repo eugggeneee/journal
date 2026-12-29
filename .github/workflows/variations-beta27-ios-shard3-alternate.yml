@@ -1,5 +1,5 @@
 # Mechanically derived from the exact original iOS capture workflow.
-# Final shard3 ARM64 dispatch after a proven zero-runner cancellation; retain all prior exact receipts.
+# Final shard3 Intel dispatch after two zero-runner ARM cancellations; retain all prior exact receipts.
 name: Вариативность beta.27 · только iOS shard 3 на отдельном runner
 on:
   workflow_dispatch:
@@ -100,13 +100,13 @@ jobs:
               assert value['encoding']=='base64'
               return hashlib.sha256(base64.b64decode(value['content'])).hexdigest()
           _,_,_,receipt=source_receipt(api,checked_workflow)
-          print('Retained exact shards 2/4; verified unassigned ARM cancellation; final dispatch only:',receipt)
+          print('Retained exact shards 2/4; verified both unassigned ARM cancellations; final Intel dispatch only:',receipt)
           PY_PRIOR
   app_ios:
     name: iOS app motifs shard ${{ matrix.shard }}
     needs: plan
-    runs-on: macos-26
-    timeout-minutes: 160
+    runs-on: macos-26-intel
+    timeout-minutes: 190
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -173,7 +173,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git -C repair rev-parse HEAD)" == "$GITHUB_SHA" && "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" ]]
-          python3 repair/scripts/screenshots/app_ios_vm_retry.py capture \
+          python3 repair/scripts/screenshots/app_ios_intel_direct.py capture \
             --app capture-app --recipe "$GITHUB_WORKSPACE" --raw "$RUNNER_TEMP/native" \
             --out "$RUNNER_TEMP/sealed/ios/portrait" --shard "$JOURNAL_APP_SUPPLEMENT_SHARD" \
             --run "$GITHUB_RUN_ID" --revision "$GITHUB_SHA"
