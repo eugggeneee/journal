@@ -1,4 +1,4 @@
-"""One exact shard-3 retry on a different native runner, after two queue cancellations.
+"""One final shard-3 dispatch after a proven zero-runner ARM cancellation.
 
 Only the original attempt-1 shards 2 and 4 can be retained. No partial shard3
 files, duplicate native capture, or weaker image/phase verification is allowed.
@@ -28,6 +28,12 @@ INTEL_WORKFLOW_SHA='25f16048ed24fdd4a73488c75dcff92b479b3df5efd885ff7472d1a0635e
 INTEL_JOB=162398356868
 INTEL_PLAN=162398132286
 INTEL_RUNNER='macos-26-intel'
+ARM_CANCEL_RUN=52516117461
+ARM_CANCEL_REV='3472d5de0142e944e1862538dd4c7e8b0efbc052'
+ARM_CANCEL_WORKFLOW_SHA='d67983ecf4fc9737a3af1b60255bfff5a81c2859c1086217150c05001ee11aed'
+ARM_CANCEL_PLAN=162473637274
+ARM_CANCEL_JOB=162473855225
+ARM_VM_RETRY_SHA='ebdec8a00a9fa534886950e1f3febcbca219123402bc3f77d7cff5a65861ad4a'
 VM_RETRY='scripts/screenshots/app_ios_vm_retry.py'
 OLD_RUNNER='macos-15'
 WORKFLOW='.github/workflows/variations-beta27-ios-shard3-alternate.yml'
@@ -54,10 +60,10 @@ def require(ok,message):
 
 
 def source_binding():
-    return dict(schema='journal-beta27-ios-shard3-alternate-source-v1',id=SOURCE_RUN,
+    return dict(schema='journal-beta27-ios-shard3-alternate-source-v2',id=SOURCE_RUN,
                 attempt=1,latestAttempt=3,workflowRevision=SOURCE_REV,workflowSha256=SOURCE_WORKFLOW_SHA,
                 planJobId=SOURCE_PLAN_JOB,failedJobId=FAILED_JOB,cancelledJobIds=list(CANCELLED_JOBS),
-                originalRunner=OLD_RUNNER,intelFailure=intel_binding(),retained={k:dict(v) for k,v in RETAINED.items()})
+                originalRunner=OLD_RUNNER,intelFailure=intel_binding(),armUnassigned=arm_binding(),retained={k:dict(v) for k,v in RETAINED.items()})
 
 
 def _rows(data,key):
@@ -135,7 +141,63 @@ def intel_receipt(get,workflow_check=intel_workflow_digest):
     return intel_binding()
 
 
-def source_receipt(get,workflow_check=old.verified_workflow,intel_check=intel_workflow_digest):
+def arm_binding():
+    return dict(id=ARM_CANCEL_RUN,attempt=1,workflowRevision=ARM_CANCEL_REV,
+                workflowSha256=ARM_CANCEL_WORKFLOW_SHA,vmRetrySha256=ARM_VM_RETRY_SHA,
+                planJobId=ARM_CANCEL_PLAN,cancelledJobId=ARM_CANCEL_JOB,runnerLabel=RUNNER,
+                runnerId=0,runnerName='',runnerGroupId=0,runnerGroupName='',
+                planStartedAt='2026-12-29T12:01:21Z',planCompletedAt='2026-12-29T12:01:37Z',
+                jobStartedAt='2026-12-29T12:01:37Z',jobCompletedAt='2026-12-29T12:16:39Z',
+                runConclusion='failure',jobConclusion='cancelled',stepCount=0,artifactCount=0)
+
+
+def arm_workflow_digest(get):
+    def previous_file(path):
+        data=get('contents/'+path+'?ref='+ARM_CANCEL_REV)
+        require(data.get('encoding')=='base64','Missing immutable cancelled ARM source bytes')
+        return hashlib.sha256(base64.b64decode(data['content'])).hexdigest()
+    require(previous_file(VM_RETRY)==ARM_VM_RETRY_SHA,'Previous ARM native VM guard differs')
+    return previous_file(WORKFLOW)
+
+
+def arm_cancellation_receipt(get,workflow_check=arm_workflow_digest):
+    """Prove the previous ARM job was never assigned a runner, not a native failure."""
+    root=f'actions/runs/{ARM_CANCEL_RUN}'
+    run=get(root)
+    require(run.get('id')==ARM_CANCEL_RUN and run.get('head_sha')==ARM_CANCEL_REV
+            and run.get('path')==WORKFLOW and run.get('event')=='workflow_dispatch'
+            and run.get('head_branch')=='main' and run.get('status')=='completed'
+            and run.get('conclusion')=='failure' and run.get('run_attempt')==1
+            and all((run.get(k) or {}).get('id')==REPO_ID and
+                    (run.get(k) or {}).get('full_name','').lower()==REPO
+                    for k in ('repository','head_repository')),
+            'Wrong terminal unassigned ARM shard3 run')
+    require(workflow_check(get)==ARM_CANCEL_WORKFLOW_SHA,'Previous ARM workflow differs')
+    jobs=_rows(get(root+'/attempts/1/jobs?per_page=100'),'jobs')
+    require(len(jobs)==2 and {j.get('name') for j in jobs}=={'plan',JOB},
+            'Unexpected previous ARM jobs')
+    expected=arm_binding()
+    for name,jid,conclusion,runner,start,end in (
+        ('plan',ARM_CANCEL_PLAN,'success','ubuntu-latest',expected['planStartedAt'],expected['planCompletedAt']),
+        (JOB,ARM_CANCEL_JOB,'cancelled',RUNNER,expected['jobStartedAt'],expected['jobCompletedAt'])):
+        j=next(j for j in jobs if j['name']==name)
+        require(j.get('id')==jid and j.get('head_sha')==ARM_CANCEL_REV
+                and j.get('status')=='completed' and j.get('conclusion')==conclusion
+                and j.get('labels')==[runner] and j.get('started_at')==start and j.get('completed_at')==end,
+                'Wrong exact previous ARM job: '+name)
+        if name=='plan':
+            for step in (RELEASE_STEP,old.CHECK_STEP,CHECK_STEP):_step(j,step,'success')
+        else:
+            require(j.get('steps')==[] and j.get('runner_id')==0 and j.get('runner_name')==''
+                    and j.get('runner_group_id')==0 and j.get('runner_group_name')=='',
+                    'Previous ARM job had an assigned runner or executed steps; no new dispatch')
+    require(not _rows(get(root+'/artifacts?per_page=100'),'artifacts'),
+            'Previous ARM run unexpectedly contains evidence; no new dispatch')
+    return expected
+
+
+def source_receipt(get,workflow_check=old.verified_workflow,intel_check=intel_workflow_digest,
+                   arm_check=arm_workflow_digest):
     """Authenticate the actual old attempt1 successful uploads and both zero-step cancellations.
 
     Return only the original attempt1 jobs for later upload attribution (never
@@ -187,6 +249,7 @@ def source_receipt(get,workflow_check=old.verified_workflow,intel_check=intel_wo
                 <=stamp(a['created_at'])<=stamp(up['completed_at'])<=stamp(j['completed_at']),
                 'Retained exact native artifact or upload attribution differs: '+n)
     intel_receipt(get,intel_check)
+    arm_cancellation_receipt(get,arm_check)
     return run,jobs,found,source_binding()
 
 
@@ -195,17 +258,20 @@ def reject_duplicate_dispatch(get,run_id):
     listed=_rows(get('actions/workflows/'+Path(WORKFLOW).name+'/runs?event=workflow_dispatch&per_page=100'),
                  'workflow_runs')
     require(sum(r.get('id')==run_id for r in listed)==1,'Current alternate dispatch was not located')
-    require(run_id!=INTEL_RUN and {r.get('id') for r in listed}=={INTEL_RUN,run_id}
-            and len(listed)==2 and all(r.get('status')=='completed' and r.get('conclusion')=='failure'
+    prior={INTEL_RUN:INTEL_REV,ARM_CANCEL_RUN:ARM_CANCEL_REV}
+    require(run_id not in prior and {r.get('id') for r in listed}=={*prior,run_id}
+            and len(listed)==3 and all(r.get('status')=='completed' and r.get('conclusion')=='failure'
+                and r.get('head_sha')==prior[r['id']] and r.get('run_attempt')==1
                 for r in listed if r.get('id')!=run_id),
-            'Unexpected extra or already succeeded alternate dispatch; ARM retry is bounded')
+            'Unexpected extra or already succeeded alternate dispatch; final ARM retry is bounded')
+
 
 
 def render_workflow(original):
     """Derive from the original immutable workflow via the reviewed three-phase generator."""
     raw=old.render_workflow(original).decode()
     raw=old.replace_once(raw,'# Only the three real fixed-date phases replace the one racy native test.',
-        '# Only shard3 on ARM64; prior successful shards2/4 and the failed Intel receipt are retained.')
+        '# Final shard3 ARM64 dispatch after a proven zero-runner cancellation; retain all prior exact receipts.')
     raw=old.replace_once(raw,'name: Вариативность beta.27 · восстановление календаря iOS',
         'name: Вариативность beta.27 · только iOS shard 3 на отдельном runner')
     raw=old.replace_once(raw,'''  workflow_dispatch:
@@ -249,7 +315,7 @@ def render_workflow(original):
               assert value['encoding']=='base64'
               return hashlib.sha256(base64.b64decode(value['content'])).hexdigest()
           _,_,_,receipt=source_receipt(api,checked_workflow)
-          print('Retained exact attempt1 shards 2/4; only shard3 may run:',receipt)
+          print('Retained exact shards 2/4; verified unassigned ARM cancellation; final dispatch only:',receipt)
           PY_PRIOR
   app_ios:''')
     raw=old.replace_once(raw,'python3 repair/scripts/screenshots/app_ios_phase_recovery.py capture',
@@ -278,7 +344,7 @@ def validate_plan_binding(recovery,artifacts):
             and recovery.get('workflowRevision')==SOURCE_REV and recovery.get('workflowSha256')==SOURCE_WORKFLOW_SHA
             and recovery.get('sourceReceipt')==source_binding()
             and set(recovery.get('originalFailedJobs',{}))=={'2','3','4'}
-            and type(alt.get('id')) is int and alt['id']>0 and alt['id'] not in (SOURCE_RUN,INTEL_RUN)
+            and type(alt.get('id')) is int and alt['id']>0 and alt['id'] not in (SOURCE_RUN,INTEL_RUN,ARM_CANCEL_RUN)
             and type(alt.get('attempt')) is int and alt['attempt']==1 and alt.get('runner')==RUNNER
             and re.fullmatch(r'[0-9a-f]{40}',alt.get('workflowRevision',''))
             and re.fullmatch(r'[0-9a-f]{64}',alt.get('workflowSha256','')),

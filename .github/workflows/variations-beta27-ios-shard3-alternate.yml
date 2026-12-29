@@ -1,5 +1,5 @@
 # Mechanically derived from the exact original iOS capture workflow.
-# Only shard3 on ARM64; prior successful shards2/4 and the failed Intel receipt are retained.
+# Final shard3 ARM64 dispatch after a proven zero-runner cancellation; retain all prior exact receipts.
 name: Вариативность beta.27 · только iOS shard 3 на отдельном runner
 on:
   workflow_dispatch:
@@ -100,7 +100,7 @@ jobs:
               assert value['encoding']=='base64'
               return hashlib.sha256(base64.b64decode(value['content'])).hexdigest()
           _,_,_,receipt=source_receipt(api,checked_workflow)
-          print('Retained exact attempt1 shards 2/4; only shard3 may run:',receipt)
+          print('Retained exact shards 2/4; verified unassigned ARM cancellation; final dispatch only:',receipt)
           PY_PRIOR
   app_ios:
     name: iOS app motifs shard ${{ matrix.shard }}
