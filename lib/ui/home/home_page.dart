@@ -62,7 +62,16 @@ bool _animateScheduleProgress(BuildContext context) =>
 /// Главная: герой дня от верхней границы, быстрые действия и
 /// нейтральные группы, порядок и видимость которых определяет студент.
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.onTab, required this.onDay});
+  const HomePage({
+    super.key,
+    required this.onTab,
+    required this.onDay,
+    this.clockNow,
+  });
+
+  /// Optional time source for deterministic integration tests. Production
+  /// samples the device wall clock, including when a visible timer fires.
+  final DateTime Function()? clockNow;
 
   /// Открыть вкладку по номеру.
   final ValueChanged<int> onTab;
@@ -82,7 +91,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
   final _overviewScroll = ScrollController();
   final _tomorrow = GlobalKey<_HomeScheduleState>();
   final _focus = ValueNotifier(_HomeFocus.tasks);
-  late final _clock = ValueNotifier(minskClock(journalNow()));
+  late final _clock = ValueNotifier(minskClock(visibleClockNow()));
   late DateTime _day = dateOnly(_clock.value);
   bool _showZone = false;
   int _zoneRequest = 0;
@@ -100,6 +109,10 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
     final show = zone != 'Europe/Minsk';
     if (_showZone != show) setState(() => _showZone = show);
   }
+
+  @override
+  DateTime visibleClockNow() =>
+      widget.clockNow?.call() ?? super.visibleClockNow();
 
   @override
   Duration nextClockTick(DateTime now) => nextDeviceMinuteTick(now);
