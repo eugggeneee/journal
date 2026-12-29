@@ -4,7 +4,9 @@ The same injected navigation runs inside Journal on both native runners. Source
 checks avoid quietly dropping cases if a future tag renames an entry point.
 """
 from pathlib import Path
+import hashlib
 import re
+import subprocess
 
 HERE = Path(__file__).parent
 # Each group matches its actual entry points, not a purported lookalike.
@@ -130,6 +132,43 @@ def extra_scenes(app:Path)->list[str]:
         raise ValueError("Incomplete or overlapping additional state IDs")
     return sorted(ids)
 
+
+# Exact stable 1.1.0 uses the compact legacy label "H:MM мин", while
+# expanded digits and the accessibility duration remain correct. Do not edit
+# the released UI, add a new scene, or accept a generic substring.
+STABLE_FOLDED_CLOCK_SOURCE = "007c3efcec2b79f11f93aa5964d01253cf65dcfd"
+STABLE_FOLDED_CLOCK_SHA256 = "e4195084ba1da5dd0dbfcda6ee9a9ba537b34d8e0a4cebd6310d0c9e111215ba"
+LEGACY_FOLDED_CLOCK_ANCHOR = "final durationLabel = showHours\n        ? '$hours:$minuteDigits мин'"
+MODERN_FOLDED_SHOT = "await checkShot('home-countdown-folded-61', find.text('1:01 ч:мин до начала'));"
+STABLE_FOLDED_SHOT = """final foldedClock = top(find.text('1:01 мин до начала'));
+          expect(store.settings.dayCardFolded, isTrue);
+          expect(find.byKey(const ValueKey('home-timer-clock')), findsNothing);
+          final spokenClock = find.ancestor(
+            of: foldedClock,
+            matching: find.byWidgetPredicate((w) => w is Semantics &&
+                w.excludeSemantics &&
+                w.properties.label == '1 час 1 минута до начала в 12:11'),
+          );
+          expect(top(spokenClock), findsOneWidget);
+          await checkShot('home-countdown-folded-61', foldedClock);"""
+
+def folded_clock_compatibility(app: Path, source: str) -> str:
+    day_card = app / "lib/ui/home/day_card.dart"
+    if not day_card.is_file():
+        return source
+    native = day_card.read_bytes()
+    if LEGACY_FOLDED_CLOCK_ANCHOR not in native.decode("utf-8"):
+        return source  # The modern exact label and all checks stay unchanged.
+    revision = subprocess.check_output(
+        ["git", "-C", str(app), "rev-parse", "HEAD"], text=True).strip()
+    if (revision != STABLE_FOLDED_CLOCK_SOURCE
+            or hashlib.sha256(native).hexdigest() != STABLE_FOLDED_CLOCK_SHA256):
+        raise ValueError("Unreviewed legacy folded countdown source; use its own exact capture contract")
+    if source.count(MODERN_FOLDED_SHOT) != 1:
+        raise ValueError("Unexpected folded countdown capture recipe")
+    return source.replace(MODERN_FOLDED_SHOT, STABLE_FOLDED_SHOT)
+
+
 def inject(source:str,app:Path)->str:
     groups=available(app)
     parts=_parts()
@@ -188,6 +227,8 @@ def inject(source:str,app:Path)->str:
         source=once(source,"final now = journalNow();","final now = minskClock(journalNow());")
         source=once(source,"journalNow().hour*60+journalNow().minute",
                     "minskClock(journalNow()).hour*60+minskClock(journalNow()).minute")
+    if "clock" in groups:
+        source = folded_clock_compatibility(app, source)
     hero_reading = app/"lib/ui/home/hero_reading.dart"
     if hero_reading.is_file():
         source=once(source,"await checkShot('home-no-bells',find.text('Сегодня'));",
