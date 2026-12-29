@@ -16,7 +16,20 @@ import penpot_index as index
 
 class CurrentPenpotIndexTest(unittest.TestCase):
     def setUp(self):
-        self.old = index.read_json(ROOT / 'design/penpot/index.json')
+        # Keep transition tests deterministic after either live channel advances.
+        # The production seed is separately anchored by validate(); the legacy
+        # entry below is a unit-test fixture, not a publication receipt.
+        self.live = index.read_json(ROOT / 'design/penpot/index.json')
+        self.old = {
+            'schema': 2, 'repository': index.REPO,
+            'channels': {'beta': {
+                'tag': index.LEGACY_TAG, 'sha256': index.LEGACY_SHA,
+                'bytes': 1077868894, 'publication': copy.deepcopy(index.LEGACY_PUBLICATION),
+                'notes': 'Исторический тестовый changelog.',
+                'storage': copy.deepcopy(index.LEGACY_LOCATOR),
+            }, 'stable': None},
+            'archive': copy.deepcopy(self.live['archive'][:len(index.SEED_TAGS)]),
+        }
         self.data = b'authentic-fixture-bytes'
         self.h = hashlib.sha256(self.data).hexdigest()
         self.candidate = self.make_candidate('v1.1.1', 'stable')
@@ -49,12 +62,24 @@ class CurrentPenpotIndexTest(unittest.TestCase):
         with self.assertRaises(ValueError):index.extend_consolidated(self.old,changed)
 
     def test_seed_and_actual_current_paths(self):
-        index.validate(self.old)
-        self.assertEqual(len(self.old['archive']), 7)
-        self.assertTrue(all('storage' not in e and e['notes'] for e in self.old['archive']))
-        self.assertEqual(self.old['channels']['beta']['tag'], 'v1.1.1-beta.27')
-        self.assertIsNone(self.old['channels']['stable'])
-        index.verify_git(self.old, ref='HEAD')
+        index.validate(self.live)
+        self.assertEqual([e['tag'] for e in self.live['archive'][:len(index.SEED_TAGS)]], index.SEED_TAGS)
+        self.assertTrue(all('storage' not in e and e['notes'] for e in self.live['archive']))
+        beta = self.live['channels']['beta']
+        self.assertIsNotNone(beta)
+        self.assertGreaterEqual(index.version(beta['tag']), index.version(index.LEGACY_TAG))
+        index.verify_git(self.live, ref='HEAD')
+
+    def test_later_channels_keep_incremental_history(self):
+        stable = index.extend(self.old, self.candidate)
+        both = index.extend(stable, self.make_candidate('v1.1.1-beta.28', 'beta', b'new beta', asset=9))
+        newest = index.extend(both, self.make_candidate('v1.1.2', 'stable', b'new stable', asset=10))
+        index.verify_history(self.old, stable)
+        index.verify_history(stable, both)
+        index.verify_history(both, newest)
+        self.assertEqual([e['tag'] for e in newest['archive'][-2:]], [index.LEGACY_TAG, 'v1.1.1'])
+        self.assertEqual(newest['channels']['stable']['tag'], 'v1.1.2')
+        self.assertEqual(newest['channels']['beta']['tag'], 'v1.1.1-beta.28')
 
     def test_append_first_stable_and_retry(self):
         new = index.extend(self.old, self.candidate)
