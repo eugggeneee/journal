@@ -1,6 +1,7 @@
 import '../core/dates.dart';
 import '../data/models.dart';
 import '../data/store.dart';
+import '../data/task_index.dart';
 import 'grade_balance.dart';
 import 'limits.dart';
 import 'schedule/day_rules.dart';
@@ -161,8 +162,8 @@ class JournalWidgetSnapshot {
   final WidgetJson home, lock;
 
   static const schema = 2;
-  static const daysInProjection = 14;
-  static const maxPreviewRows = 7;
+  static const daysInProjection = TaskIndex.previewDays;
+  static const maxPreviewRows = TaskIndex.previewRows;
 
   /// Build calendar facts once; project only the minimal fields allowed on
   /// each surface. No teacher names, record IDs, raw journal, note bodies or
@@ -408,22 +409,7 @@ class JournalWidgetSnapshot {
   };
 
   static WidgetJson _personal(AppStore store, DateTime personalDay) {
-    final open = store.openTasks;
-    final due = <String, int>{};
-    var overdue = 0, later = 0;
-    for (final task in open) {
-      final delta = dayDiff(task.due, personalDay);
-      if (delta < 0) {
-        overdue++;
-        continue;
-      }
-      if (delta >= daysInProjection) {
-        later++;
-        continue;
-      }
-      final date = ymd(task.due);
-      due[date] = (due[date] ?? 0) + 1;
-    }
+    final preview = store.taskIndex.preview(personalDay);
     final recent = <Grade>[];
     int compare(Grade a, Grade b) {
       final d = b.date.compareTo(a.date);
@@ -476,13 +462,13 @@ class JournalWidgetSnapshot {
     return {
       'asOfDate': ymd(personalDay),
       'tasks': {
-        'count': open.length,
+        'count': preview.count,
         'totalCount': store.tasks.length,
-        'dueDays': due,
-        'overdue': overdue,
-        'later': later,
+        'dueDays': preview.dueDays,
+        'overdue': preview.beforeWindow,
+        'later': preview.later,
         'items': [
-          for (final t in open.take(maxPreviewRows))
+          for (final t in preview.first)
             {
               'text': _short(t.text),
               'due': ymd(t.due),

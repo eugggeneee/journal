@@ -32,7 +32,45 @@ class _Probe extends ScheduleRepo {
   }
 }
 
+class _CountedTask extends Task {
+  _CountedTask(int index, DateTime day)
+    : super(id: '$index', text: 'Задание $index', due: day);
+
+  static int reads = 0;
+  @override
+  DateTime get due {
+    reads++;
+    return super.due;
+  }
+}
+
 void main() {
+  testWidgets('Главная не сортирует все 10 000 заданий до первого кадра', (
+    t,
+  ) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final store = await AppStore.load();
+    store.settings
+      ..onboarded = true
+      ..group = '0000'
+      ..autoRefresh = false;
+    const count = 10000;
+    final day = DateTime(2030, 1, 1);
+    store.tasks.addAll(List.generate(count, (i) => _CountedTask(i, day)));
+    _CountedTask.reads = 0;
+    await t.pumpWidget(JournalApp(store: store, repo: _Probe(store)));
+    final reads = _CountedTask.reads;
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    store.dispose();
+    // One date per record for counters, at most three comparisons
+    // for the preview and a small allowance for visible task rows.
+    expect(reads, lessThanOrEqualTo(8 * count + 100));
+  });
+
   testWidgets('Запуск следует настройке движения сразу и не повторяется', (
     t,
   ) async {

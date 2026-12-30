@@ -10,6 +10,7 @@ import '../../core/dates.dart';
 import '../../core/haptics.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
+import '../../data/task_index.dart';
 import '../../logic/limits.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../../logic/schedule/day_rules.dart';
@@ -318,16 +319,27 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
       for (final b in store.settings.homeOrder)
         if (b != kBlockMetrics && !store.settings.homeHidden.contains(b)) b,
     ];
-    Widget taskBlock(String id) => MotionChange(
-      key: ValueKey(id),
-      role: MotionRole.row,
-      value: id == kBlockTasks
-          ? Object.hashAll(store.openTasks)
-          : Object.hashAll(store.grades.take(5)),
-      child: id == kBlockTasks
-          ? _TasksBlock(store: store)
-          : _Recent(store: store, onTab: widget.onTab),
-    );
+    Widget taskBlock(String id) {
+      final preview = id == kBlockTasks
+          ? store.taskIndex.preview(today())
+          : null;
+      return MotionChange(
+        key: ValueKey(id),
+        role: MotionRole.row,
+        value: preview == null
+            ? Object.hashAll(store.grades.take(5))
+            : (
+                preview.count,
+                preview.overdue,
+                preview.dueToday,
+                Object.hashAll(preview.first.take(3)),
+              ),
+        child: preview == null
+            ? _Recent(store: store, onTab: widget.onTab)
+            : _TasksBlock(store: store, preview: preview),
+      );
+    }
+
     final available = <_HomeFocus, List<String>>{
       for (final focus in _HomeFocus.values)
         if (shown.any(focus.includes))
@@ -1066,7 +1078,8 @@ class _LimitNote extends StatelessWidget {
 
 /// Задания на главной: ближайшие три с отметкой «сделано». Заголовок напоминает о просроченном и сегодняшнем.
 class _TasksBlock extends StatelessWidget {
-  const _TasksBlock({required this.store});
+  const _TasksBlock({required this.store, required this.preview});
+  final TaskPreview preview;
   final AppStore store;
 
   void _openAll(BuildContext context) {
@@ -1079,10 +1092,8 @@ class _TasksBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final tt = context.tt;
-    final t = today();
-    final open = store.openTasks;
-    final overdue = open.where((x) => x.due.isBefore(t)).length;
-    final dueToday = open.where((x) => sameDay(x.due, t)).length;
+    final overdue = preview.overdue;
+    final dueToday = preview.dueToday;
 
     String trailing;
     Color? trailingColor;
@@ -1096,7 +1107,7 @@ class _TasksBlock extends StatelessWidget {
       trailing = 'Все задания';
     }
 
-    final shown = open.take(3).toList();
+    final shown = preview.first.take(3).toList();
     return JournalGroup(
       key: const ValueKey('home-tasks-group'),
       header: SectionHeader(
@@ -1106,10 +1117,10 @@ class _TasksBlock extends StatelessWidget {
         trailingColor: trailingColor,
         onTap: store.tasks.isEmpty ? null : () => _openAll(context),
       ),
-      footer: open.length <= shown.length
+      footer: preview.count <= shown.length
           ? null
           : Text(
-              'и ещё ${open.length - shown.length}',
+              'и ещё ${preview.count - shown.length}',
               style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
       children: [

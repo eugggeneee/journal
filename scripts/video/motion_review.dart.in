@@ -1,0 +1,332 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:journal/main.dart';
+import 'package:journal/data/models.dart';
+import 'package:journal/data/store.dart';
+import 'package:journal/logic/bells.dart';
+import 'package:journal/ui/kit/components/expressive.dart';
+import 'package:journal/ui/schedule/schedule_page.dart';
+
+import 'fixture.dart' show fixture, DemoRepo, day, subjects;
+
+const candidate = bool.fromEnvironment('REVIEW_CHANGED');
+const report = bool.fromEnvironment('REVIEW_DEVICE');
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Real Journal controls and screen transitions', (t) async {
+    final frames = <List<int>>[];
+    final taps = <List<int>>[];
+    void onFrames(List<ui.FrameTiming> batch) {
+      for (final f in batch) {
+        frames.add([
+          f.timestampInMicroseconds(ui.FramePhase.vsyncStart),
+          f.buildDuration.inMicroseconds,
+          f.rasterDuration.inMicroseconds,
+          f.totalSpan.inMicroseconds,
+        ]);
+      }
+    }
+
+    final client = HttpClient();
+    final watch = Stopwatch()..start();
+    if (report) t.binding.addTimingsCallback(onFrames);
+    addTearDown(() {
+      if (report) t.binding.removeTimingsCallback(onFrames);
+      client.close(force: true);
+    });
+    Future<void> settle() async {
+      await t.pump();
+      await t.pumpAndSettle(const Duration(milliseconds: 50));
+      expect(t.takeException(), isNull);
+    }
+
+    Future<void> mark(
+      String name, [
+      Map<String, Object?> values = const {},
+    ]) async {
+      expect(t.takeException(), isNull, reason: name);
+      if (!report) {
+        print('Route check: $name');
+        return;
+      }
+      final request = await client.postUrl(
+        Uri.http('127.0.0.1:8765', '/$name'),
+      );
+      final size = t.view.physicalSize;
+      request.headers.set(
+        'x-journal-native-view',
+        '${size.width.round()}x${size.height.round()}',
+      );
+      request.headers.set(
+        'x-journal-native-dpr',
+        t.view.devicePixelRatio.toString(),
+      );
+      final body = utf8.encode(
+        jsonEncode({
+          'elapsedUs': watch.elapsedMicroseconds,
+          'rss': ProcessInfo.currentRss,
+          'frameTimingsUs': frames,
+          'pid': pid,
+          'tabs': taps,
+          'cacheBytes': PaintingBinding.instance.imageCache.currentSizeBytes,
+          ...values,
+        }),
+      );
+      frames.clear();
+      taps.clear();
+      request.contentLength = body.length;
+      request.add(body);
+      final response = await request.close().timeout(
+        const Duration(seconds: 60),
+      );
+      await response.drain<void>();
+      expect(response.statusCode, 204, reason: name);
+    }
+
+    Future<void> detach(AppStore store) async {
+      await t.pumpWidget(const SizedBox.shrink());
+      await settle();
+      store.dispose();
+    }
+
+    Future<void> tab(int index, {int? interrupt}) async {
+      final down = watch.elapsedMicroseconds;
+      await t.tap(find.byType(NavigationDestination).at(index));
+      final up = watch.elapsedMicroseconds;
+      await t.pump();
+      expect(
+        t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        index,
+      );
+      taps.add([index, down, up, watch.elapsedMicroseconds, interrupt ?? -1]);
+      if (interrupt != null) {
+        await t.pump(Duration(milliseconds: interrupt));
+      } else {
+        await settle();
+      }
+    }
+
+    for (final theme in ['light', 'dark']) {
+      final mode = theme == 'light' ? 1 : 2;
+      SharedPreferences.setMockInitialValues({});
+      final start = await AppStore.load();
+      start.settings
+        ..themeMode = mode
+        ..autoRefresh = false
+        ..followThemeIcon = false
+        ..motion = 0
+        ..haptics = false;
+      await t.pumpWidget(
+        JournalBootstrap(load: () async => start, repoFor: DemoRepo.new),
+      );
+      await settle();
+      await mark('$theme/welcome');
+      for (int i = 0; i < 4; i++) {
+        await t.tap(find.text('Продолжить'));
+        await settle();
+      }
+      start.setGroup('0000');
+      for (final key in kBellKeys) {
+        start.setBellProfile(
+          key,
+          kBellPresets.firstWhere((p) => p.key == key).profile,
+        );
+        expect(start.confirmBells(key), isTrue);
+      }
+      await settle();
+      await t.tap(find.text('Продолжить'));
+      await settle();
+      expect(find.text('Открыть Journal'), findsOneWidget);
+      await mark('$theme/intro');
+      await t.tap(find.byKey(const ValueKey('onboarding-primary')));
+      await settle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(start.settings.onboarded, isTrue);
+      await detach(start);
+
+      final store = await fixture();
+      store.settings
+        ..motion = 0
+        ..themeMode = mode;
+      void endIn(int minutes) => store.setBellProfile(
+        kBellWeek,
+        BellProfile(
+          slots: {
+            1: const BellSlot(start: 500, end: 590),
+            2: BellSlot(start: 620, end: 670 + minutes),
+            3: const BellSlot(start: 795, end: 875),
+            4: const BellSlot(start: 885, end: 945),
+          },
+        ),
+      );
+      endIn(40);
+      await t.pumpWidget(JournalApp(store: store, repo: DemoRepo(store)));
+      await settle();
+      await mark('$theme/home');
+      final digits = find.byKey(const ValueKey('home-timer-clock'));
+      expect(t.widget<Text>(digits).data, '40');
+      endIn(100);
+      await settle();
+      expect(t.widget<Text>(digits).data, '1:40');
+      endIn(40);
+      await settle();
+      await t.tap(find.byTooltip('Свернуть карточку'));
+      await settle();
+      await t.tap(find.byTooltip('Развернуть карточку'));
+      await settle();
+      await mark('$theme/fold');
+      final area = t.view.physicalSize / t.view.devicePixelRatio;
+      final finger = await t.startGesture(
+        Offset(area.width * .34, area.height * .16),
+      );
+      for (int i = 0; i < 36; i++) {
+        await finger.moveBy(const Offset(0, 12));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      await finger.up();
+      await settle();
+      await mark('$theme/refresh');
+      await tab(3);
+      await tab(0, interrupt: 280);
+      await tab(3, interrupt: 80);
+      await tab(1, interrupt: 16);
+      await tab(0);
+      await mark('$theme/reverse');
+      await t.tap(find.byTooltip('Настройки'));
+      await settle();
+      for (final label in ['Оформление', 'Цвет темы']) {
+        final link = find.text(label);
+        await t.ensureVisible(link);
+        await settle();
+        await t.tap(link);
+        await settle();
+      }
+      final sheet = find.byType(BottomSheet);
+      expect(sheet, findsOneWidget);
+      if (candidate) {
+        final handle = find.byKey(const ValueKey('journal-sheet-handle'));
+        // A short sheet can initially fit its content. Detents use the full safe area.
+        final height =
+            area.height - t.view.padding.top / t.view.devicePixelRatio - 8;
+        await t.tap(handle);
+        await settle();
+        expect(t.getSize(sheet).height, closeTo(height / 2, 1));
+        await mark('$theme/medium');
+        await t.timedDrag(
+          handle,
+          Offset(0, -height * .45),
+          const Duration(milliseconds: 420),
+        );
+        await settle();
+        expect(t.getSize(sheet).height, closeTo(height, 1));
+      }
+      final center = t.getCenter(sheet);
+      await t.timedDragFrom(
+        center,
+        const Offset(0, -200),
+        const Duration(milliseconds: 450),
+      );
+      await settle();
+      await mark('$theme/sheet');
+      await t.binding.handlePopRoute();
+      await settle();
+      expect(sheet, findsNothing);
+      for (int i = 0; i < 2; i++) {
+        await t.binding.handlePopRoute();
+        await settle();
+      }
+      expect(find.byType(NavigationBar), findsOneWidget);
+      for (final section in [2, 3]) {
+        await tab(section);
+        final control = find.byType(ExpressiveSwitch<int>).first;
+        await t.ensureVisible(control);
+        await settle();
+        await t.tap(
+          find.descendant(of: control, matching: find.text('Журнал')),
+        );
+        await settle();
+        if (candidate) {
+          final grade = section == 2;
+          final row = find.byKey(ValueKey(grade ? 'g-grade-0' : 'a-absence-0'));
+          await t.scrollUntilVisible(
+            row,
+            160,
+            scrollable: find
+                .byWidgetPredicate(
+                  (w) =>
+                      w is Scrollable && w.axisDirection == AxisDirection.down,
+                )
+                .last,
+          );
+          await settle();
+          final label = find.descendant(
+            of: row,
+            matching: find.text(subjects[grade ? 0 : 1]),
+          );
+          await t.ensureVisible(label);
+          await settle();
+          await t.tap(label);
+          await settle();
+          expect(
+            t
+                .widget<SchedulePage>(find.byType(SchedulePage))
+                .controller
+                .selected,
+            day,
+          );
+          await t.binding.handlePopRoute();
+          await settle();
+          expect(
+            t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+            section,
+          );
+        }
+        await mark('$theme/journal-$section');
+      }
+      await detach(store);
+    }
+
+    // The recorder is stopped at the final journal callback before timing.
+    for (final theme in ['light', 'dark']) {
+      final mode = theme == 'light' ? 1 : 2;
+      // Isolated decoding and rendering. Fixture construction and encoding
+      // stay outside the timed region. No user preferences or disk are read.
+      SharedPreferences.setMockInitialValues({});
+      final seed = await AppStore.load();
+      seed.settings
+        ..themeMode = mode
+        ..onboarded = true
+        ..group = '0000'
+        ..followThemeIcon = false
+        ..autoRefresh = false;
+      seed.tasks = List.generate(
+        10000,
+        (i) => Task(id: '$i', text: 'Задание $i', due: DateTime(2030, 1, 1)),
+      );
+      final json = jsonEncode(seed.exportMap());
+      seed.dispose();
+      SharedPreferences.setMockInitialValues({
+        'data_v1': json,
+        'release.checked': DateTime.now().millisecondsSinceEpoch,
+      });
+      final clock = Stopwatch()..start();
+      final heavy = await AppStore.load();
+      final loaded = clock.elapsedMicroseconds;
+      await t.pumpWidget(JournalApp(store: heavy, repo: DemoRepo(heavy)));
+      final first = clock.elapsedMicroseconds;
+      expect(heavy.tasks, hasLength(10000));
+      expect(find.byType(NavigationBar), findsOneWidget);
+      await settle();
+      await mark('$theme/large', {'loadUs': loaded, 'pumpUs': first - loaded});
+      await detach(heavy);
+    }
+  }, timeout: const Timeout(Duration(minutes: 20)));
+}

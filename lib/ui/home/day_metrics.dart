@@ -133,10 +133,9 @@ class DayMetrics extends StatelessWidget {
   List<_MetricReading> _readings() {
     final avg = GradeBalance.of(store.grades).average;
     final day = today();
-    final nextDay = addDays(day, 1);
     final hours = monthUnexcusedHours(store.absences, day);
-    final open = store.openTasks;
-    final tomorrow = open.where((t) => sameDay(t.due, nextDay)).length;
+    final preview = store.taskIndex.preview(day);
+    final tomorrow = preview.dueTomorrow;
     return [
       (
         'Средний балл',
@@ -146,7 +145,7 @@ class DayMetrics extends StatelessWidget {
       ('Пропуски', '$hours ч', 'из $kMonthLimit ч'),
       (
         'Задания',
-        '${open.length}',
+        '${preview.count}',
         tomorrow == 0 ? 'к сдаче' : 'завтра $tomorrow',
       ),
     ];

@@ -1,0 +1,138 @@
+name: Compare Journal motion on hosted phones
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/motion-review.yml'
+      - 'scripts/video/motion_review*'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: >-
+      github.repository == 'eugggeneee/journal' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'eugggeneee' &&
+      github.actor == 'eugggeneee' &&
+      startsWith(github.head_ref, 'beta/')
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, android]
+        side: [baseline, candidate]
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-latest' }}
+    timeout-minutes: 100
+    env:
+      SOURCE_SHA: ${{ matrix.side == 'candidate' && github.event.pull_request.head.sha || github.event.pull_request.base.sha }}
+      RECIPE_SHA: ${{ github.event.pull_request.head.sha }}
+      PLATFORM: ${{ matrix.platform }}
+      SIDE: ${{ matrix.side }}
+      AVD_DEVICE: pixel_10
+      TZ: Europe/Minsk
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.RECIPE_SHA }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: capture-app
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/*
+            /docs/logo.png
+            /docs/logo-dark.png
+            /assets/brand/
+            !/design/
+            !/graphify/
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version-file: capture-app/.fvmrc
+          channel: stable
+          cache: false
+      - name: Подготовить точные исходники и тестовый fixture
+        run: |
+          set -euo pipefail
+          command -v ffprobe && command -v ffmpeg
+          [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          if [[ "$PLATFORM" == ios ]]; then bash scripts/icons/select_xcode.sh; fi
+          cd capture-app
+          git show HEAD:pubspec.lock > "$RUNNER_TEMP/source.lock"
+          if [[ "$PLATFORM" == ios ]]; then
+            flutter create --no-pub --platforms=ios --org eugggeneee --project-name journal .
+            python3 scripts/icons/setup_ios.py
+          else
+            if [[ -f scripts/project/create_native.py ]]; then
+              python3 scripts/project/create_native.py --platforms android
+            else
+              flutter create --no-pub --platforms=android --org eugggeneee --project-name journal .
+            fi
+            python3 scripts/icons/setup_android.py
+          fi
+          cp "$RUNNER_TEMP/source.lock" pubspec.lock
+          JOURNAL_ALLOW_SOURCE_CHECKOUT=1 python3 scripts/screenshots/prepare.py "$PWD"
+          if [[ "$PLATFORM" == android ]]; then python3 ../scripts/screenshots/android_app.py prepare "$PWD"; fi
+          python3 ../scripts/video/motion_review.py prepare --app "$PWD"
+          flutter pub get
+          ruby -ryaml -e '
+            base, actual = ARGV.map { |p| YAML.safe_load_file(p).fetch("packages") }
+            fields = %w[source version description]
+            wrong = base.keys.reject { |k| base.fetch(k).slice(*fields) == actual.fetch(k, {}).slice(*fields) }
+            abort("Changed source dependencies: #{wrong.join(", ")}") unless wrong.empty?
+          ' "$RUNNER_TEMP/source.lock" pubspec.lock
+      - name: Записать iPhone 17
+        if: matrix.platform == 'ios'
+        run: python3 scripts/video/motion_review.py record --app capture-app
+      - name: Подготовить одноразовый Pixel AVD
+        if: matrix.platform == 'android'
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/journal-video-avd"
+          mkdir -p "$ANDROID_USER_HOME"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          profiles=$("$manager" list device)
+          if [[ "$AVD_DEVICE" == pixel_10 ]] && ! grep -Fq '"pixel_10"' <<< "$profiles"; then
+            cp scripts/screenshots/android_app_pixel10.xml "$ANDROID_USER_HOME/devices.xml"
+            profiles=$("$manager" list device)
+          fi
+          grep -F "\"$AVD_DEVICE\"" <<< "$profiles"
+      - name: Записать Pixel 10 с анимациями
+        if: matrix.platform == 'android'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '36'
+          system-image-api-level: '36.1'
+          arch: x86_64
+          target: google_apis_playstore
+          profile: ${{ env.AVD_DEVICE }}
+          avd-name: Journal_Pixel10_AppScreens
+          ram-size: 4096M
+          emulator-boot-timeout: 660
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
+          disable-animations: false
+          script: python3 scripts/video/motion_review.py record --app capture-app
+      - name: Проверить кадры, метрики и установку
+        run: python3 scripts/video/motion_review.py verify --out "$RUNNER_TEMP/motion-review"
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: motion-${{ matrix.platform }}-${{ matrix.side }}-${{ env.RECIPE_SHA }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/motion-review/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error

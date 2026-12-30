@@ -382,7 +382,7 @@ class AppStore extends ChangeNotifier {
     final restoredGrades = records('grades', Grade.tryFromJson);
     final restoredAbsences = records('absences', Absence.tryFromJson);
     final restoredMarks = records('marks', DayMark.tryFromJson);
-    final restoredTasks = records('tasks', Task.tryFromJson);
+    final restoredTasks = records('tasks', Task.batchDecoder());
     if (strict) {
       _uniqueBackupKeys(restoredGrades.map((record) => record.id));
       _uniqueBackupKeys(restoredAbsences.map((record) => record.id));
