@@ -52,7 +52,7 @@ jobs:
         timeout-minutes: 15
         run: bash scripts/acceptance/apple.sh truth "$DEVICE"
       - name: Boot and install on one bounded simulator
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: bash scripts/acceptance/apple.sh boot "$DEVICE"
       - name: Render and verify seven real medium widgets first
         # 40s container + 210s launch + 150s watch, plus termination and verification.

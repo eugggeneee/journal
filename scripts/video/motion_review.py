@@ -50,6 +50,36 @@ def install_harness(app):
 
 LAUNCH = 'integration_test/launch.dart'
 PACKAGE_ID = 'eugggeneee.journal'
+MAIN = 'android.intent.action.MAIN'
+LAUNCHER = 'android.intent.category.LAUNCHER'
+
+
+def launcher_command(adb, shell_read=read):
+    """Use the one enabled launcher alias reported by Android itself.
+
+    Journal's icon aliases deliberately omit CATEGORY_DEFAULT. An implicit
+    am start may reject that MAIN/LAUNCHER intent even after a valid install.
+    Query with flags 0, then launch that exact public component, not an
+    assumed MainActivity or a different installed package.
+    """
+    result = shell_read(*adb, 'shell', 'cmd', 'package', 'query-activities',
+                        '--components', '--query-flags', '0', '--user', 'current',
+                        '-a', MAIN, '-c', LAUNCHER, '-p', PACKAGE_ID)
+    rows = result.splitlines()
+    alias = re.compile(re.escape(PACKAGE_ID) + r'/(?:' + re.escape(PACKAGE_ID) + r')?\.Icon_[A-Za-z0-9_]+')
+    require(len(rows) == 1 and alias.fullmatch(rows[0].strip()),
+            f'Expected exactly one enabled Journal launcher alias, got {result!r}')
+    component = rows[0].strip()
+    return [*adb, 'shell', 'am', 'start', '-W', '-a', MAIN, '-c', LAUNCHER,
+            '-f', '0x10200000', '-n', component]
+
+
+def launch_status(command, timeout):
+    """Keep the host's actual error output; never count a failed launch."""
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError(f'Native launch exit {result.returncode}: {result.stdout} {result.stderr}')
+    return result.stdout.strip()
 
 
 def startup(app, out, platform, device, size, launch_events):
@@ -75,8 +105,6 @@ def startup(app, out, platform, device, size, launch_events):
     else:
         apk = app / 'build/app/outputs/flutter-apk/app-debug.apk'
         read(*adb, 'install', '-t', str(apk), timeout=180)
-        launch = [*adb, 'shell', 'am', 'start', '-W', '-a', 'android.intent.action.MAIN',
-                  '-c', 'android.intent.category.LAUNCHER', '-p', PACKAGE_ID]
         background = [*adb, 'shell', 'input', 'keyevent', 'KEYCODE_HOME']
         apk_path = read(*adb, 'shell', 'pm', 'path', PACKAGE_ID).removeprefix('package:')
         require(re.fullmatch(r'/data/app/[\w./=+~-]+/base\.apk', apk_path), 'Unexpected launch install')
@@ -89,11 +117,16 @@ def startup(app, out, platform, device, size, launch_events):
     try:
         for name in ('cold', 'resume'):
             if name == 'resume':
-                read(*background)
+                read(*background, timeout=210 if ios else 30)
                 time.sleep(1.1)
+            if not ios:
+                launch = launcher_command(adb)
             video.scene(name)
             before = time.monotonic_ns()
-            status = read(*launch, timeout=90)
+            # The prior hosted iOS launch actually delivered its cold witness
+            # but simctl exceeded 90s. Keep the existing 210s bounded widget
+            # launch precedent; still require a successful command and PID.
+            status = launch_status(launch, timeout=210 if ios else 90)
             observed, data = launch_events.get(timeout=60)
             require(data.pop('name') == name and observed > before, 'Unexpected launch event')
             data.update(hostUs=(observed-before)//1000, response=status)

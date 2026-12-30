@@ -66,7 +66,7 @@ jobs:
       - name: Подготовить точные исходники и тестовый fixture
         run: |
           set -euo pipefail
-          command -v ffprobe && command -v ffmpeg
+          bash scripts/video/ensure_tools.sh
           [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
           if [[ "$PLATFORM" == ios ]]; then bash scripts/icons/select_xcode.sh; fi
           cd capture-app
@@ -136,3 +136,14 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
+      - name: Сохранить только диагностические материалы неудачного прогона
+        if: failure()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: motion-diagnostics-${{ matrix.platform }}-${{ matrix.side }}-${{ env.RECIPE_SHA }}-a${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/motion-review/
+            ${{ runner.temp }}/tour.log
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: warn

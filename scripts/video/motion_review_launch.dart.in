@@ -24,6 +24,7 @@ class _LaunchProbe extends WidgetsBindingObserver {
   final WidgetsBinding binding;
   String? pending = 'cold';
   int pausedUs = 0;
+  int phaseStartedUs = 0;
   bool complete = false;
 
   @override
@@ -33,6 +34,7 @@ class _LaunchProbe extends WidgetsBindingObserver {
       pausedUs = watch.elapsedMicroseconds;
     } else if (state == AppLifecycleState.resumed && pausedUs > 0) {
       pending = 'resume';
+      phaseStartedUs = watch.elapsedMicroseconds;
       binding.addPostFrameCallback(observe);
       binding.scheduleFrame();
     }
@@ -40,7 +42,8 @@ class _LaunchProbe extends WidgetsBindingObserver {
 
   void observe(Duration _) {
     if (pending == null) return;
-    if (watch.elapsed > const Duration(seconds: 50)) {
+    if (watch.elapsedMicroseconds - phaseStartedUs >
+        const Duration(seconds: 50).inMicroseconds) {
       throw StateError('No enabled, laid-out onboarding action');
     }
     bool ready = false;

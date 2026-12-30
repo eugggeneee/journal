@@ -53,7 +53,9 @@ PY
   udid=$(cat "$tmp/udid")
   limit 55 xcrun simctl boot "$udid" || { limit 40 xcrun simctl list devices | grep -F "$udid" | grep Booted; }
   limit 420 xcrun simctl bootstatus "$udid" -b
-  limit 90 xcrun simctl install "$udid" "$tmp/Probe.app"
+  # The iPad worker reached booted but its install exceeded 90s. Keep a
+  # bounded 180s deadline; no successful install or native proof is waived.
+  limit 180 xcrun simctl install "$udid" "$tmp/Probe.app"
   # Both required simulator commands have succeeded. Metadata comes from the
   # already verified SDK selection and real device-list response, not another
   # optional, potentially slow simctl/getenv query in the critical path.
