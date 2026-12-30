@@ -1,0 +1,255 @@
+// macOS 15+, hosted disposable iPhone 17 only. No display filter or permission requests.
+import AppKit
+import ApplicationServices
+import AVFoundation
+import ScreenCaptureKit
+
+private let width = 1206, height = 2622
+
+private func check(_ ok: Bool, _ reason: String) throws {
+    if !ok { throw NSError(domain: "Journal.Window", code: 1, userInfo: [NSLocalizedDescriptionKey:reason]) }
+}
+
+private func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+
+private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+    var result: CFTypeRef?
+    return AXUIElementCopyAttributeValue(element, key as CFString, &result) == .success ? result : nil
+}
+
+// Only use the public Simulator Window > Pixel Accurate menu, if already trusted.
+private func pixelAccurate(_ pid: pid_t) throws {
+    try check(AXIsProcessTrusted(), "Pixel Accurate required, no existing AX access")
+    let app = AXUIElementCreateApplication(pid)
+    guard let bar = attribute(app, kAXMenuBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID() else {
+        throw NSError(domain: "Missing Simulator menu bar", code: 1)
+    }
+    var node = bar as! AXUIElement
+    for label in ["Window", "Pixel Accurate"] {
+        let children = attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+        let items = children.filter { (attribute($0, kAXTitleAttribute) as? String) == label }
+        try check(items.count == 1, "Ambiguous or missing Simulator menu item \(label)")
+        node = items[0]
+        if label == "Window" {
+            let menu = attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            try check(menu.count == 1, "Ambiguous Window submenu")
+            node = menu[0]
+        }
+    }
+    try check(AXUIElementPerformAction(node, kAXPressAction as CFString) == .success,
+              "Simulator did not accept Pixel Accurate")
+}
+
+private func simulator(_ bundle: URL) async throws -> SCWindow {
+    let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+    let windows = content.windows.filter {
+        $0.owningApplication?.bundleIdentifier == "com.apple.iphonesimulator" &&
+        $0.windowLayer == 0 && $0.isOnScreen &&
+        ["Journal pack", "Journal pack – iOS 26.2", "Journal pack - iOS 26.2"].contains($0.title ?? "")
+    }
+    try check(windows.count == 1, "Expected one visible Journal pack window in the selected Simulator")
+    let w = windows[0]
+    let app = NSRunningApplication(processIdentifier: w.owningApplication!.processID)
+    try check(app?.bundleURL?.resolvingSymlinksInPath().path == bundle.resolvingSymlinksInPath().path,
+              "Simulator does not belong to selected Xcode")
+    return w
+}
+
+// Find a 1:1 integer crop of the device display in the window. No image scaling.
+// Reference is an independent simctl PNG decoded into BGRA, never a video source.
+private func locate(_ pixels: UnsafePointer<UInt8>, _ stride: Int, _ w: Int, _ h: Int,
+                    _ reference: Data) throws -> (Int,Int) {
+    try check(reference.count == width*height*4, "Invalid reference")
+    return try reference.withUnsafeBytes { raw in
+        let ref = raw.bindMemory(to: UInt8.self).baseAddress!
+        var best = Int.max, second = Int.max, bx = 0, by = 0
+        var probes: [(Int,Int)] = []
+        for y in Swift.stride(from: 39, to: height-40, by: 67) {
+            for x in Swift.stride(from: 36, to: width-36, by: 59) {
+                probes.append((y*stride+x*4, (y*width+x)*4))
+            }
+        }
+        for dy in 0...(h-height) {
+            for dx in 0...(w-width) {
+                let origin = dy*stride+dx*4
+                var score = 0
+                for (window, device) in probes {
+                    for k in 0..<3 {
+                        score += abs(Int(pixels[origin+window+k]) - Int(ref[device+k]))
+                    }
+                    if score >= second { break }
+                }
+                if score < best {
+                    second = best
+                    (best,bx,by) = (score,dx,dy)
+                } else { second = min(score,second) }
+            }
+        }
+        try check(best < probes.count*3*6 && best < second, "Ambiguous or mismatched 1:1 viewport")
+        return (bx,by)
+    }
+}
+
+private final class Receiver: NSObject, SCStreamDelegate, SCStreamOutput {
+    let queue = DispatchQueue(label: "journal.window.frames")
+    let writer: AVAssetWriter
+    let input: AVAssetWriterInput
+    let adaptor: AVAssetWriterInputPixelBufferAdaptor
+    let w: Int, h: Int, prefix: String, reference: Data
+    var crop: (Int, Int)?
+    var scale: Int32 = 0
+    var ticks: [Int64] = []
+    var receipt: [String:Any]
+
+    init(_ path: String, _ codec: String, _ w: Int, _ h: Int, _ reference: Data,
+         _ window: SCWindow, _ id: String) throws {
+        self.w = w
+        self.h = h
+        self.reference = reference
+        prefix = path
+        receipt = ["window": Int(window.windowID), "device":id, "windowSize":[w,h],
+                   "title":window.title ?? "", "codec":codec, "preflight":true]
+        writer = try AVAssetWriter(outputURL: URL(fileURLWithPath:path), fileType:.mp4)
+        let output: [String:Any] = [
+            AVVideoCodecKey: codec == "hevc" ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
+            AVVideoWidthKey:width, AVVideoHeightKey:height,
+            AVVideoCompressionPropertiesKey:[AVVideoAllowFrameReorderingKey:false,
+                                             AVVideoAverageBitRateKey:18000000] as [String:Any]]
+        input = AVAssetWriterInput(mediaType:.video, outputSettings:output)
+        input.expectsMediaDataInRealTime = true
+        adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input, sourcePixelBufferAttributes:[
+            kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String:width, kCVPixelBufferHeightKey as String:height,
+            kCVPixelBufferIOSurfacePropertiesKey as String:[:] as [String:Any]])
+        super.init()
+        try check(writer.canApply(outputSettings:output, forMediaType:.video) && writer.canAdd(input),
+                  "Unsupported native encoder settings")
+        writer.add(input)
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        fail("Stream stopped: \(error)")
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer,
+                of type: SCStreamOutputType) {
+        do { try append(sample,type) } catch { fail(error.localizedDescription) }
+    }
+
+    func append(_ sample: CMSampleBuffer, _ type: SCStreamOutputType) throws {
+        guard type == .screen, sample.isValid,
+              let items = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary:false)
+                  as? [[SCStreamFrameInfo:Any]],
+              let raw = items.first?[.status] as? Int, let status = SCFrameStatus(rawValue:raw) else {
+            fail("Invalid screen sample metadata")
+        }
+        if status == .idle || status == .started || status == .stopped { return }
+        guard status == .complete, let source = sample.imageBuffer,
+              (items.first?[.contentScale] as? NSNumber)?.doubleValue == 1,
+              CVPixelBufferGetWidth(source) == w, CVPixelBufferGetHeight(source) == h,
+              CVPixelBufferGetPixelFormatType(source) == kCVPixelFormatType_32BGRA,
+              CVPixelBufferLockBaseAddress(source,.readOnly) == kCVReturnSuccess else {
+            fail("Incomplete, scaled, or resized Simulator frame")
+        }
+        defer { CVPixelBufferUnlockBaseAddress(source,.readOnly) }
+        let pts = sample.presentationTimeStamp
+        let pixels = CVPixelBufferGetBaseAddress(source)!.assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRow(source)
+        try check(pts.isNumeric && pts.timescale > 0 && pts.epoch == 0, "No capture PTS")
+        if ticks.isEmpty {
+            crop = try locate(pixels,stride,w,h,reference)
+            scale = pts.timescale
+            input.mediaTimeScale = scale
+            writer.movieTimeScale = scale
+            try check(writer.startWriting(), "Cannot start writer")
+            writer.startSession(atSourceTime:pts)
+        }
+        try check(pts.timescale == scale && (ticks.last.map { pts.value > $0 } ?? true),
+                  "Nonmonotonic complete sample or changed time base")
+        guard input.isReadyForMoreMediaData, let pool = adaptor.pixelBufferPool else {
+            fail("Writer back pressure before frame \(ticks.count)")
+        }
+        var output: CVPixelBuffer?
+        guard CVPixelBufferPoolCreatePixelBuffer(nil,pool,&output) == kCVReturnSuccess,
+              let destination = output, CVPixelBufferLockBaseAddress(destination,[]) == kCVReturnSuccess
+        else { fail("No output pixel buffer") }
+        let (x,y) = crop!
+        let dst = CVPixelBufferGetBaseAddress(destination)!
+        let dstStride = CVPixelBufferGetBytesPerRow(destination)
+        for row in 0..<height {
+            memcpy(dst.advanced(by:row*dstStride),pixels.advanced(by:(y+row)*stride+x*4),width*4)
+        }
+        CVPixelBufferUnlockBaseAddress(destination,[])
+        try check(adaptor.append(destination,withPresentationTime:pts), "Rejected original sample")
+        ticks.append(pts.value)
+        if ticks.count == 1 {
+            receipt["origin"] = [x,y]
+            receipt["scale"] = scale
+            receipt["first"] = pts.value
+            try save(".ready")
+        }
+    }
+
+    func save(_ suffix: String) throws {
+        try JSONSerialization.data(withJSONObject:receipt).write(to:URL(fileURLWithPath:prefix+suffix),
+                                                                options:.atomic)
+    }
+}
+
+@main private struct SimulatorCapture {
+    static func main() async {
+        do { try await run() } catch { fail(error.localizedDescription) }
+    }
+
+    static func run() async throws {
+        let args = CommandLine.arguments
+        try check(args.count == 6 && ["h264","hevc"].contains(args[2]), "Invalid capture arguments")
+        try check(CGPreflightScreenCaptureAccess(), "Screen capture unavailable, no permission requested")
+        let bundle = URL(fileURLWithPath:args[4])
+        var window = try await simulator(bundle)
+        var filter = SCContentFilter(desktopIndependentWindow:window)
+        if filter.contentRect.width*CGFloat(filter.pointPixelScale) < CGFloat(width) ||
+           filter.contentRect.height*CGFloat(filter.pointPixelScale) < CGFloat(height) {
+            try pixelAccurate(window.owningApplication!.processID)
+            try await Task.sleep(nanoseconds:800_000_000)
+            window = try await simulator(bundle)
+            filter = SCContentFilter(desktopIndependentWindow:window)
+        }
+        let w = Int((filter.contentRect.width*CGFloat(filter.pointPixelScale)).rounded())
+        let h = Int((filter.contentRect.height*CGFloat(filter.pointPixelScale)).rounded())
+        try check((width...width+350).contains(w) && (height...height+550).contains(h),
+                  "No full-resolution viewport in \(w)x\(h) Simulator window")
+        let config = SCStreamConfiguration()
+        config.width = w
+        config.height = h
+        config.scalesToFit = false
+        config.ignoreShadowsSingleWindow = true
+        config.ignoreGlobalClipSingleWindow = true
+        config.includeChildWindows = false
+        config.capturesAudio = false
+        config.showsCursor = false
+        config.queueDepth = 6
+        config.minimumFrameInterval = .zero
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        let receiver = try Receiver(args[1],args[2],w,h,Data(contentsOf:URL(fileURLWithPath:args[3])),
+                                    window,args[5])
+        let stream = SCStream(filter:filter, configuration:config, delegate:receiver)
+        try stream.addStreamOutput(receiver, type:.screen, sampleHandlerQueue:receiver.queue)
+        try await stream.startCapture()
+        let stop = await Task.detached { readLine() }.value
+        try check(stop == "stop", "No controlled stop")
+        try await stream.stopCapture()
+        try receiver.queue.sync {
+            try check(receiver.ticks.count >= 3, "No motion frames")
+            receiver.receipt["ticks"] = receiver.ticks
+            try receiver.save(".pts.json")
+            receiver.input.markAsFinished()
+        }
+        await receiver.writer.finishWriting()
+        try check(receiver.writer.status == .completed,
+                  "Writer failed: \(String(describing:receiver.writer.error))")
+    }
+}

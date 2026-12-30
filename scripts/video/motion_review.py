@@ -13,6 +13,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from native import Chapters, capture_artwork_args, capture_clock, digest, dump, read, require, select_profile, video_binding, probe, verify_chapter_plan
 
+from launch_clock import AndroidLaunch, verify_launch, READY
+from window_capture import AppleReview, verify_window, READY as WINDOW_READY
+
 HERE = Path(__file__).resolve().parent
 TARGET = 'integration_test/journal_screens_test.dart'
 
@@ -179,13 +182,23 @@ def startup(app, out, platform, device, size, launch_events):
         require(signature == digest(apk), 'Launch APK mismatch')
     directory = out/'launch'
     directory.mkdir()
-    video = Chapters({'cold', 'resume', 'returned'}, directory, platform, device, size, wait_ios=ios)
+    launch_writer = AppleReview if ios else AndroidLaunch
+    video = launch_writer({'cold', 'resume', 'returned'}, directory, platform, device, size, wait_ios=ios)
     result = dict(observerSHA256=digest(app/LAUNCH), binarySHA256=signature, command=build,
                   source=os.environ['SOURCE_SHA'], recipe=os.environ['RECIPE_SHA'],
                   method='First process without recording. Separate recorded process on the same install. '
                          'hostUs includes command, scheduling and loopback. entryUs starts at Dart entry '
                          'and ends after layout and hit testing. No screen presentation time is inferred.')
     for stage in ('measured', 'recorded'):
+        if stage == 'recorded':
+            # Re-establish the system foreground after terminating the measured
+            # process. This is outside both lifecycle measurements.
+            launch_status(background, timeout=210 if ios else 30)
+            if ios:
+                # Stable independent reference for the initial window crop.
+                time.sleep(.8)
+            else:
+                foreground(adb, SETTINGS, timeout=20)
         steps = result[stage] = {}
         try:
             for name in ('cold', 'resume'):
@@ -270,7 +283,8 @@ def emulator():
 def tour_codec(platform):
     if platform != 'ios':
         return 'h264'
-    # Check the actual selected Xcode. No silent codec substitution.
+    # Keep the existing Xcode HEVC capability check. ScreenCaptureKit's
+    # AVAssetWriter separately checks actual encoder support on this host.
     help_text = subprocess.check_output(['xcrun','simctl','help','io'], text=True,
                                         stderr=subprocess.STDOUT, timeout=30)
     require('recordVideo' in help_text and '--codec' in help_text and
@@ -324,7 +338,8 @@ def capture(app, out, platform, changed):
             return read(*adb, 'shell', *args)
     sequence = expected(changed)
     checkpoints = phases(sequence)
-    writer = Chapters(set(sequence), out, platform, device, spec['encodedFramebuffer'], wait_ios=ios,
+    tour_writer = AppleReview if ios else Chapters
+    writer = tour_writer(set(sequence), out, platform, device, spec['encodedFramebuffer'], wait_ios=ios,
                       chapter_plan=android_tour_plan(sequence) if not ios else None)
     events = {}
     pending = Queue()
@@ -430,6 +445,13 @@ def capture(app, out, platform, changed):
         if launch_error:
             raise RuntimeError('Launch gate failed independently of the recorded tour') from launch_error
         launch = dict(launch, chapters=video.finish())
+        if not ios:
+            part, = launch['chapters']
+            part['deviceProof'] = verify_launch(out/'launch'/part['file'], part)
+        else:
+            for folder, recorder in ((out,writer),(out/'launch',video)):
+                for part in recorder.parts:
+                    verify_window(folder/part['file'], part, recorder.codec)
         dump(out/'review.json', dict(
             run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'], source=source, recipe=recipe,
             target=platform, changed=changed, device=metadata, scenes=sequence, chapters=chapters,
@@ -469,7 +491,10 @@ def verify_launch_chapter_receipt(path, sha, chapters):
     require(set(raw) == {'parts','incomplete','failure'} and
             raw['incomplete'] is None and raw['failure'] is None and
             len(raw['parts']) == len(chapters) and
-            all(set(a) == ({'file','scenes','started','ended','firstFrame','requested'}
+            all(set(a) == ({'file','scenes','started','ended','firstFrame','requested','requestClock','stopClock','idr'}
+                          if b.get('firstFrame') == READY else
+                          {'file','scenes','started','ended','firstFrame','requested','ready','ledger','reference','device'}
+                          if b.get('firstFrame') == WINDOW_READY else {'file','scenes','started','ended','firstFrame','requested'}
                           if 'firstFrame' in b else {'file','scenes','started','ended'}) and
                 a == {k:b[k] for k in a} for a,b in zip(raw['parts'],chapters)),
             'Launch chapter receipts changed')
@@ -494,12 +519,17 @@ def verify(out):
         for i, p in enumerate(parts, 1):
             require(p['file'] == f'chapter-{i:03d}.mp4', 'Unexpected chapter name')
             if r['target'] == 'ios':
-                require(p['firstFrame'] == 'simctl: Recording started' and
+                require(p['firstFrame'] == WINDOW_READY and p['device'] == r['chapters'][0]['device'] and
                         0 <= p['requested'] <= p['started'] < p['ended'], 'Missing first frame receipt')
             path = folder / p['file']
             require(path.is_file() and not path.is_symlink(), 'Missing video')
             codec = r['tourCodec'] if folder == out else 'h264'
             evidence = probe(path, size, platform=r['target'], codec=codec)
+            if r['target'] == 'ios':
+                verify_window(path,p,codec)
+            if folder != out and r['target'] == 'android':
+                require(len(parts) == 1 and p['deviceProof'] == verify_launch(path, p),
+                        'Android launch clock or pixels changed')
             require(all(p[k] == v for k,v in evidence.items()), 'Video mismatch')
             require(all(0 <= s['wallOffsetSeconds'] <= p['durationSeconds'] + 1.5 for s in p['scenes']),
                     'Event outside recording')

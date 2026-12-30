@@ -112,5 +112,7 @@ def verify(path, frames):
     require(all(x>0 for x in micros) and all(abs(y-x*1000)<=999 for x,y in zip(micros,nanos))
             and all(a<b for a,b in zip(micros,micros[1:]))
             and all(a<b for a,b in zip(nanos,nanos[1:]))
-            and all(abs((x-micros[0])/1e6-(y-frames[0]))<=.001 for x,y in zip(micros,frames)),
+            and all(abs((x-micros[0])/1e6-(y-frames[0]))<=.001 for x,y in zip(micros,frames))
+            and all(abs((x-nanos[0])/1e9-(y-frames[0]))<=.001 for x,y in zip(nanos,frames)),
             'Winscope timings do not match native video')
+    return nanos

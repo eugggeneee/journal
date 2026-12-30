@@ -302,6 +302,10 @@ class Chapters:
         self.parts.append(self.current)
         self.current = None
 
+    def mark(self, key):
+        self.current['scenes'].append({'id':key,'wallOffsetSeconds':round(
+            time.monotonic()-self.wall_zero-self.current['started'],3)})
+
     def scene(self, key):
         require(key in self.expected and key not in self.seen, 'Unknown or duplicate scene: '+key)
         if self.chapter_plan is not None:
@@ -318,8 +322,7 @@ class Chapters:
                 self.stop()
         if self.process is None:
             self.start()
-        self.current['scenes'].append({'id':key,'wallOffsetSeconds':round(
-            time.monotonic()-self.wall_zero-self.current['started'],3)})
+        self.mark(key)
         self.seen.add(key)
         planned_end = self.chapter_plan is not None and key == self.chapter_plan[len(self.parts)][-1]
         if planned_end or self.seen == self.expected:

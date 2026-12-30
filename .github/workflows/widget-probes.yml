@@ -26,6 +26,9 @@ jobs:
     name: apple (${{ matrix.device }})
     strategy:
       fail-fast: false
+      # Avoid simultaneous requests to the hosted Xcode 27 pool. Both
+      # devices must still produce independent, full render receipts.
+      max-parallel: 1
       matrix:
         device: [iPhone, iPad]
     runs-on: xcode-27

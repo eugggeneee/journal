@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/motion-review.yml'
       - 'scripts/video/motion_review*'
+      - 'scripts/video/SimulatorWindow.swift'
+      - 'scripts/video/window_capture.py'
+      - 'scripts/video/launch_clock.py'
+      - 'scripts/video/native.py'
+      - 'scripts/video/winscope.py'
 
 permissions:
   contents: read
@@ -24,6 +29,10 @@ jobs:
         platform: [ios, android]
         side: [baseline, candidate]
     runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-latest' }}
+    # Queue the two Apple comparisons serially, without sharing a writable checkout.
+    concurrency:
+      group: motion-${{ github.run_id }}-${{ matrix.platform }}-${{ matrix.platform == 'ios' && 'serial' || matrix.side }}
+      cancel-in-progress: false
     timeout-minutes: 100
     env:
       SOURCE_SHA: ${{ matrix.side == 'candidate' && github.event.pull_request.head.sha || github.event.pull_request.base.sha }}
@@ -93,6 +102,13 @@ jobs:
             wrong = base.keys.reject { |k| base.fetch(k).slice(*fields) == actual.fetch(k, {}).slice(*fields) }
             abort("Changed source dependencies: #{wrong.join(", ")}") unless wrong.empty?
           ' "$RUNNER_TEMP/source.lock" pubspec.lock
+      - name: Собрать проверку окна Simulator
+        if: matrix.platform == 'ios'
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -target arm64-apple-macosx15.0 \
+            scripts/video/SimulatorWindow.swift -o "$RUNNER_TEMP/journal-window-capture"
       - name: Записать iPhone 17
         if: matrix.platform == 'ios'
         run: python3 scripts/video/motion_review.py record --app capture-app
