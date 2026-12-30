@@ -1,5 +1,6 @@
 """Supervisor-only fixtures: these temp files are never counted as native UI output."""
 import importlib.util
+from itertools import product
 import json
 import os
 import shutil
@@ -90,8 +91,8 @@ class AppleProbeProgress(unittest.TestCase):
                 self.assertEqual(budgets, [1,4] if denied else [1,4,1])
 
     def test_boot_uses_selected_device_metadata_without_extra_simctl_queries(self):
-        for fail_install in (False,True):
-            with self.subTest(fail_install=fail_install), tempfile.TemporaryDirectory() as td:
+        for fail_install, ui in product((False,True), ('disabled','missing','selector-failed','open-failed','opened')):
+            with self.subTest(fail_install=fail_install, ui=ui), tempfile.TemporaryDirectory() as td:
                 root=Path(td);bin_dir=root/'bin';bin_dir.mkdir()
                 scripts=root/'scripts/acceptance';scripts.mkdir(parents=True)
                 shutil.copyfile(ROOT/'scripts/acceptance/apple_job.py',scripts/'apple_job.py')
@@ -116,12 +117,30 @@ class AppleProbeProgress(unittest.TestCase):
                     f'if a[:2]==["simctl","install"] and a[2]=={udid!r}:sys.exit({7 if fail_install else 0})\n'
                     'sys.exit(96)\n'
                 )
-                for name in ('git','xcrun'):(bin_dir/name).chmod(0o755)
+                developer = root/'Xcode 27.app/Contents/Developer'
+                app = developer/'Applications/Simulator.app'
+                if ui in ('opened', 'open-failed'):
+                    app.mkdir(parents=True)
+                (bin_dir/'xcode-select').write_text(
+                    '#!/usr/bin/env python3\n'
+                    'from pathlib import Path\n'
+                    'import sys\n'
+                    "Path('selector-called').write_text('yes')\n"
+                    f'print({str(developer)!r});sys.exit({7 if ui == "selector-failed" else 0})\n')
+                (bin_dir/'open').write_text(
+                    '#!/usr/bin/env python3\n'
+                    'import json,sys\n'
+                    'from pathlib import Path\n'
+                    "Path('open-called').write_text(json.dumps(sys.argv[1:]))\n"
+                    f'sys.exit(0 if Path(sys.argv[2]).is_dir() and {ui == "opened"!r} else 1)\n')
+                for name in ('git','xcrun','xcode-select','open'):(bin_dir/name).chmod(0o755)
                 # The unit stub never opens a simulator. It rejects every extra
                 # query so the proven optional metadata timeout cannot recur.
                 diag=root/'diagnostics/iPhone';diag.mkdir(parents=True)
                 (diag/'build.txt').write_text('SDK: 27.1\nDevice: iPhone\nSHA: unit-source\n')
-                env={**os.environ,'PATH':str(bin_dir)+os.pathsep+os.environ['PATH'],'RUNNER_TEMP':str(root/'runner')}
+                env={**os.environ,'PATH':str(bin_dir)+os.pathsep+os.environ['PATH'],'RUNNER_TEMP':str(root/'runner'),
+                     'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted',
+                     'JOURNAL_WIDGET_SIMULATOR_UI':'0' if ui=='disabled' else '1'}
                 result=subprocess.run(['bash',str(ROOT/'scripts/acceptance/apple.sh'),'boot','iPhone'],cwd=root,env=env,
                     capture_output=True,text=True,timeout=12)
                 self.assertEqual(result.returncode,7 if fail_install else 0,result.stdout+result.stderr)
@@ -133,6 +152,15 @@ class AppleProbeProgress(unittest.TestCase):
                 for fact in ('SDK: 27.1','Selected simulator: iPhone 18 Pro',f'UDID: {udid}',runtime):
                     self.assertIn(fact,metadata)
                 self.assertEqual('Probe installation: success' in metadata,not fail_install)
+                self.assertEqual((root/'selector-called').exists(), ui != 'disabled')
+                self.assertEqual((root/'open-called').exists(), ui in ('opened','open-failed'))
+                if ui in ('opened', 'open-failed'):
+                    self.assertEqual(json.loads((root/'open-called').read_text()),
+                                     ['-a',str(app),'--args','-CurrentDeviceUDID',udid])
+                if ui == 'opened':
+                    self.assertIn('Simulator UI requested', metadata)
+                elif ui != 'disabled':
+                    self.assertIn('Simulator UI unavailable', metadata)
 
     def test_completion_receipt_copies_png_written_after_initial_glob(self):
         from unittest.mock import patch

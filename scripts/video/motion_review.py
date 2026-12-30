@@ -11,7 +11,7 @@ import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from native import Chapters, capture_artwork_args, capture_clock, digest, dump, read, require, select_profile, video_binding, probe
+from native import Chapters, capture_artwork_args, capture_clock, digest, dump, read, require, select_profile, video_binding, probe, verify_chapter_plan
 
 HERE = Path(__file__).resolve().parent
 TARGET = 'integration_test/journal_screens_test.dart'
@@ -23,6 +23,13 @@ def expected(changed):
         names.append('medium')
     names.extend(['sheet', 'journal-2', 'journal-3'])
     return [theme + '/' + name for theme in ['light', 'dark'] for name in names]
+
+
+def android_tour_plan(sequence):
+    groups = tuple(tuple(name for name in sequence if name.startswith(theme+'/')) for theme in ('light','dark'))
+    require(tuple(sequence) == tuple(key for group in groups for key in group) and all(len(g) >= 2 for g in groups),
+            'Invalid theme tour plan')
+    return groups
 
 
 def distribution(samples):
@@ -216,6 +223,11 @@ def startup(app, out, platform, device, size, launch_events):
         finally:
             dump(directory/'lifecycle.json', result)
             video.abort()
+            if stage == 'recorded':
+                # Preserve actual recorder timestamps even if decoding later
+                # rejects the movie. This is diagnostic, not validation.
+                dump(directory/'chapters.json', dict(parts=video.parts, incomplete=video.current,
+                                                     failure=video.failure))
             if ios:
                 read(*sim, 'terminate', device, PACKAGE_ID)
             else:
@@ -312,7 +324,8 @@ def capture(app, out, platform, changed):
             return read(*adb, 'shell', *args)
     sequence = expected(changed)
     checkpoints = phases(sequence)
-    writer = Chapters(set(sequence), out, platform, device, spec['encodedFramebuffer'], wait_ios=ios)
+    writer = Chapters(set(sequence), out, platform, device, spec['encodedFramebuffer'], wait_ios=ios,
+                      chapter_plan=android_tour_plan(sequence) if not ios else None)
     events = {}
     pending = Queue()
     phase = 'launch'
@@ -420,7 +433,8 @@ def capture(app, out, platform, changed):
         dump(out/'review.json', dict(
             run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'], source=source, recipe=recipe,
             target=platform, changed=changed, device=metadata, scenes=sequence, chapters=chapters,
-            launch=launch, tourCodec=writer.codec, frameTimes=stats,
+            launch=launch, launchChapterReceipt=digest(out/'launch/chapters.json'),
+            tourCodec=writer.codec, frameTimes=stats,
             unrecordedSHA256=digest(out/'unrecorded.json'), toolchain=json.loads(read('flutter', '--version', '--machine', cwd=app)),
             testSHA256=digest(app/TARGET), fixtureSHA256=digest(app/'integration_test/fixture.dart'),
             installedReceipt=digest(out/'installed.json'), sampleSHA256=digest(out/'samples.json'),
@@ -449,6 +463,18 @@ def capture(app, out, platform, changed):
             subprocess.run([*adb, 'reverse', '--remove', 'tcp:8765'], timeout=30, check=False)
 
 
+def verify_launch_chapter_receipt(path, sha, chapters):
+    require(digest(path) == sha, 'Launch chapter receipt digest changed')
+    raw = json.loads(path.read_text())
+    require(set(raw) == {'parts','incomplete','failure'} and
+            raw['incomplete'] is None and raw['failure'] is None and
+            len(raw['parts']) == len(chapters) and
+            all(set(a) == ({'file','scenes','started','ended','firstFrame','requested'}
+                          if 'firstFrame' in b else {'file','scenes','started','ended'}) and
+                a == {k:b[k] for k in a} for a,b in zip(raw['parts'],chapters)),
+            'Launch chapter receipts changed')
+
+
 def verify(out):
     """Re-decode original assets, binding them to the reviewed PR source and toolchain."""
     r = json.loads((out/'review.json').read_text())
@@ -463,6 +489,8 @@ def verify(out):
     for folder, parts, sequence in [(out, r['chapters'], r['scenes']),
                                     (out/'launch', r['launch']['chapters'], ['cold', 'resume', 'returned'])]:
         require([s['id'] for p in parts for s in p['scenes']] == sequence, 'Missing video scene')
+        if folder == out and r['target'] == 'android':
+            verify_chapter_plan(parts, android_tour_plan(sequence), frames=True)
         for i, p in enumerate(parts, 1):
             require(p['file'] == f'chapter-{i:03d}.mp4', 'Unexpected chapter name')
             if r['target'] == 'ios':
@@ -495,6 +523,7 @@ def verify(out):
             all(tour[k] == r[k] for k in ('source','recipe','frameTimes','sampleSHA256',
                                           'installedReceipt','testSHA256','fixtureSHA256')),
             'Tour evidence mismatch')
+    verify_launch_chapter_receipt(out/'launch/chapters.json', r['launchChapterReceipt'], r['launch']['chapters'])
     observation = json.loads((out/'launch/lifecycle.json').read_text())
     require(observation == {k:v for k,v in r['launch'].items() if k != 'chapters'} and
             observation['source'] == r['source'] and observation['recipe'] == r['recipe'], 'Launch evidence mismatch')

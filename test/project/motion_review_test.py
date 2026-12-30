@@ -110,6 +110,80 @@ class MotionReviewTest(unittest.TestCase):
             self.assertEqual(review.tour_codec('ios'), 'hevc')
             self.assertEqual(tool.call_args.args[0], ['xcrun','simctl','help','io'])
 
+    def test_android_tour_splits_at_theme_boundaries_not_elapsed_time(self):
+        import native
+        names = review.expected(True)
+        plan = review.android_tour_plan(names)
+        self.assertEqual([len(x) for x in plan], [10, 10])
+        writer = native.Chapters(set(names), Path('.'), 'android', 'unit-only', (720,1616),
+                                 chapter_plan=plan)
+        # No recorder is invoked by this host-only fixture. Force the old
+        # 90-second split to fall immediately before the final scene.
+        clock = [writer.wall_zero]
+        def start():
+            writer.process = Mock()
+            writer.process.poll.return_value = None
+            writer.current = {'file':f'chapter-{len(writer.parts)+1:03d}.mp4',
+                              'scenes':[], 'started':clock[0]-writer.wall_zero}
+        def stop():
+            writer.current['ended'] = clock[0]-writer.wall_zero
+            writer.parts.append(writer.current)
+            writer.current = writer.process = None
+        with patch.object(native.time, 'monotonic', side_effect=lambda: clock[0]), \
+                patch.object(native.time, 'sleep'), patch.object(writer, 'start', side_effect=start), \
+                patch.object(writer, 'stop', side_effect=stop):
+            for i, key in enumerate(names):
+                clock[0] = writer.wall_zero + i*5
+                writer.scene(key)
+        self.assertEqual([[s['id'] for s in p['scenes']] for p in writer.parts],
+                         [list(x) for x in plan])
+        parts = [dict(p, frames=len(p['scenes'])*2) for p in writer.parts]
+        native.verify_chapter_plan(parts, plan, frames=True)
+        fragments = [dict(parts[0]), dict(parts[1],scenes=parts[1]['scenes'][:-1]),
+                     dict(parts[1],scenes=parts[1]['scenes'][-1:],frames=2)]
+        with self.assertRaises(ValueError):
+            native.verify_chapter_plan(fragments, plan, frames=True)
+        with self.assertRaises(ValueError):
+            native.verify_chapter_plan([parts[0],parts[1] | {'frames':2}], plan, frames=True)
+        with self.assertRaises(ValueError):
+            native.Chapters(set(names),Path('.'),'android','unit-only',(720,1616),
+                            chapter_plan=[names[:-1],names[-1:]])
+
+    def test_android_tour_does_not_silently_split_an_overlong_theme(self):
+        import native
+        names = review.expected(False)
+        writer = native.Chapters(set(names),Path('.'),'android','unit-only',(720,1616),
+                                 chapter_plan=review.android_tour_plan(names))
+        writer.seen.add(names[0])
+        writer.current = {'scenes':[{'id':names[0]}], 'started':0}
+        writer.process = Mock(); writer.process.poll.return_value = None
+        with patch.object(native.time, 'monotonic', return_value=writer.wall_zero+170), \
+                patch.object(writer, 'stop') as stop, self.assertRaisesRegex(ValueError,'theme recording'):
+            writer.scene(names[1])
+        stop.assert_not_called()
+
+    def test_launch_chapter_receipt_binds_raw_scene_timestamps(self):
+        import json
+        from tempfile import TemporaryDirectory
+        chapters = [dict(file='chapter-001.mp4',scenes=[{'id':'cold','wallOffsetSeconds':0.1}],
+                         started=10,ended=12,firstFrame='simctl: Recording started',requested=9,frames=42)]
+        raw = {k:v for k,v in chapters[0].items() if k != 'frames'}
+        with TemporaryDirectory() as td:
+            path = Path(td)/'chapters.json'
+            valid = dict(parts=[raw],incomplete=None,failure=None)
+            path.write_text(json.dumps(valid))
+            sha = review.digest(path)
+            review.verify_launch_chapter_receipt(path,sha,chapters)
+            for broken in (valid | {'incomplete':raw}, valid | {'failure':'capture failed'},
+                           valid | {'parts':[dict(raw, started=10.1)]},
+                           valid | {'parts':[{k:v for k,v in raw.items() if k!='requested'}]},
+                           valid | {'parts':[dict(raw,scenes=[{'id':'cold','wallOffsetSeconds':0.2}])]}):
+                path.write_text(json.dumps(broken))
+                with self.assertRaises(ValueError):
+                    review.verify_launch_chapter_receipt(path,sha,chapters)
+                with self.assertRaises(ValueError):
+                    review.verify_launch_chapter_receipt(path,review.digest(path),chapters)
+
     def test_raw_pts_and_decoder_order_cannot_mask_each_other(self):
         import native
         with self.assertRaises(ValueError):

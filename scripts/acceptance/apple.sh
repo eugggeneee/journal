@@ -58,12 +58,18 @@ print(selected['udid'])
 PY
   udid=$(cat "$tmp/udid")
   limit 55 xcrun simctl boot "$udid" || { limit 40 xcrun simctl list devices | grep -F "$udid" | grep Booted; }
-  # Use the same visible Simulator startup as the app gallery. Scope to
-  # this disposable runner and the single UDID selected from the SDK list.
+  # A visible Simulator may help the disposable runner, but Xcode 27's
+  # hosted service can expose simctl without a launchable Simulator.app.
+  # This is optional preparation, not the native proof: bootstatus, install,
+  # launch and all image/meaning gates below remain mandatory.
   if [[ "${JOURNAL_WIDGET_SIMULATOR_UI:-}" == 1 && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_ACTIONS:-}" == true ]]; then
-    developer="$(limit 10 xcode-select -p)"
-    limit 30 open -a "$developer/Applications/Simulator.app" --args -CurrentDeviceUDID "$udid"
-    printf 'Simulator UI requested for %s\n' "$udid" >> "$diag/device.txt"
+    if ! developer="$(limit 10 xcode-select -p)" || [[ "$developer" != /* || ! -d "$developer/Applications/Simulator.app" ]]; then
+      printf 'Simulator UI unavailable: selected developer app not found; continuing mandatory simctl checks.\n' | tee -a "$diag/device.txt"
+    elif limit 30 open -a "$developer/Applications/Simulator.app" --args -CurrentDeviceUDID "$udid"; then
+      printf 'Simulator UI requested for %s\n' "$udid" >> "$diag/device.txt"
+    else
+      printf 'Simulator UI unavailable: selected app could not open; continuing mandatory simctl checks.\n' | tee -a "$diag/device.txt"
+    fi
   fi
   limit 420 xcrun simctl bootstatus "$udid" -b
   # The iPad worker reached booted but its install exceeded 90s. Keep a

@@ -224,9 +224,23 @@ def wait_for_first_frame(process, log, timeout=30):
         time.sleep(.025)
 
 
+def verify_chapter_plan(parts, plan, *, frames=False):
+    require([[s['id'] for s in part['scenes']] for part in parts] == [list(group) for group in plan],
+            'Unexpected planned chapter coverage')
+    if frames:
+        require(all(part['frames'] >= max(3, len(group)) for part, group in zip(parts, plan)),
+                'Planned chapter has too few native frames')
+
+
 class Chapters:
     """Native capture begins at first settled callback; no artificial interpolated frames."""
-    def __init__(self, expected, out, platform, device, size, *, wait_ios=False):
+    def __init__(self, expected, out, platform, device, size, *, wait_ios=False, chapter_plan=None):
+        self.chapter_plan = tuple(tuple(group) for group in chapter_plan) if chapter_plan is not None else None
+        self.planned_order = tuple(key for group in self.chapter_plan for key in group) if self.chapter_plan is not None else ()
+        if self.chapter_plan is not None:
+            require(self.chapter_plan and all(len(group) >= 2 for group in self.chapter_plan) and
+                    len(self.planned_order) == len(expected) and set(self.planned_order) == expected,
+                    'Invalid explicit chapter plan')
         self.wait_ios = wait_ios
         self.codec = 'h264'
         self.expected, self.out, self.platform, self.device, self.size = expected, out, platform, device, size
@@ -290,17 +304,25 @@ class Chapters:
 
     def scene(self, key):
         require(key in self.expected and key not in self.seen, 'Unknown or duplicate scene: '+key)
+        if self.chapter_plan is not None:
+            require(key == self.planned_order[len(self.seen)], 'Unexpected planned scene order')
         if self.process is not None:
             require(self.process.poll() is None,'Native recorder exited during scene')
-            # Split within Android's 180s bound at settled scene boundaries.
-            if time.monotonic()-self.wall_zero-self.current['started'] >= 90:
+            elapsed = time.monotonic()-self.wall_zero-self.current['started']
+            if self.chapter_plan is not None:
+                # Explicit theme tours must not start a new movie after the
+                # final gesture. Fail if the host cannot finish the theme
+                # safely inside screenrecord's existing 180-second limit.
+                require(elapsed < 165, 'Native theme recording exceeded safe chapter duration')
+            elif elapsed >= 90:
                 self.stop()
         if self.process is None:
             self.start()
         self.current['scenes'].append({'id':key,'wallOffsetSeconds':round(
             time.monotonic()-self.wall_zero-self.current['started'],3)})
         self.seen.add(key)
-        if self.seen == self.expected:
+        planned_end = self.chapter_plan is not None and key == self.chapter_plan[len(self.parts)][-1]
+        if planned_end or self.seen == self.expected:
             time.sleep(1.2)
             self.stop()
 
@@ -315,6 +337,8 @@ class Chapters:
             part.update(probe(path,self.size,part.get('rotationDegrees',0),platform=self.platform,codec=self.codec))
             require(all(0 <= s['wallOffsetSeconds'] <= part['durationSeconds']+1.5 for s in part['scenes']),
                     'Scene timestamp not inside native chapter')
+        if self.chapter_plan is not None:
+            verify_chapter_plan(self.parts, self.chapter_plan, frames=True)
         return self.parts
 
     def abort(self):
