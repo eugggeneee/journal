@@ -80,6 +80,7 @@ class MotionReviewTest(unittest.TestCase):
         self.assertLess(source.index('chapters = writer.finish()'), source.index('chapters=video.finish()'))
         self.assertIn("dump(directory/'lifecycle.json', result)", source)
         self.assertIn("raise RuntimeError('Launch gate failed independently", source)
+        self.assertIn('pristine=lambda: not events, launch_timeout=300, total_timeout=4100', source)
 
     def test_fixture_reports_both_phases_and_full_derived_metrics(self):
         for changed in (False, True):

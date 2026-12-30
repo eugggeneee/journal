@@ -355,7 +355,12 @@ def capture(app, out, platform, changed):
                    '--dart-define=JOURNAL_CLOCK=' + capture_clock(app), *capture_artwork_args(app), TARGET]
         if ios:
             from ios_capture_supervisor import guarded_capture
-            guarded_capture(command, app, out.parent/'tour.log', device, pristine=lambda: not events, total_timeout=4100)
+            # The actual baseline built successfully then emitted neither a Dart
+            # scenario nor a native callback for over an hour. Use the existing
+            # bounded post-Xcode watchdog; keep the genuine full-tour deadline
+            # and never retry or promote a failed recording as evidence.
+            guarded_capture(command, app, out.parent/'tour.log', device,
+                            pristine=lambda: not events, launch_timeout=300, total_timeout=4100)
         else:
             subprocess.run(command, cwd=app, check=True, timeout=4100)
         require(list(events) == checkpoints, 'Incomplete gesture sequence')

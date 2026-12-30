@@ -4,6 +4,8 @@ import SwiftUI
 import WidgetKit
 import CryptoKit
 import CoreText
+import ImageIO
+import UniformTypeIdentifiers
 
 // ImageRenderer renders the actual production WidgetFace in a simulator. It is
 // NOT a SpringBoard widget gallery, Lock Screen, or live ActivityKit session.
@@ -218,7 +220,9 @@ struct JournalProbeApp: App {
                 let renderer=ImageRenderer(content:picture); renderer.scale=2
                 JournalRegionAudit.shared.reset()
                 let image=renderer.uiImage
-                let png=image?.pngData()
+                var png=image?.pngData()
+                var pngEncoding="UIKit"
+                var pngDiagnostic:String?=nil
                 let measured=JournalRegionAudit.shared.snapshot()
                 let actualWidth=image.map{Int($0.size.width.rounded())}
                 let actualHeight=image.map{Int($0.size.height.rounded())}
@@ -250,6 +254,16 @@ struct JournalProbeApp: App {
                     (c.expectedRail.map{$0 != actualRail} ?? false) {
                     errors.append("incorrect native compact rail "+c.id)
                 }
+                // UIKit can decline a bitmap that is still available as a
+                // real CGImage. Only encode that same capture: no new renderer,
+                // alternate fixture, redraw, scaling or color conversion.
+                if png == nil,actualWidth==c.width,actualHeight==c.height,
+                   layoutProof != nil,errors.isEmpty {
+                    let recovery=encodeCapturedPNG(image,pixelWidth:2*c.width,pixelHeight:2*c.height)
+                    png=recovery.data
+                    pngDiagnostic=recovery.diagnostic
+                    if png != nil {pngEncoding="ImageIO"}
+                }
                 // Only an encoding failure with a valid measured UIImage and
                 // ALL other native checks satisfied is retryable. Never retry
                 // a rendered image with a real placement/meaning/size defect.
@@ -260,7 +274,7 @@ struct JournalProbeApp: App {
                     return .retryPNG
                 }
                 if png == nil {
-                    errors.append("native PNG serialization failed "+c.id+" (attempt \(attempt)/2, \(actualWidth ?? 0)×\(actualHeight ?? 0))")
+                    errors.append("native PNG serialization failed "+c.id+" (attempt \(attempt)/2, \(actualWidth ?? 0)×\(actualHeight ?? 0)): "+(pngDiagnostic ?? "UIKit returned nil; other proofs did not permit recovery"))
                 }
                 if errors.isEmpty,let png,let layoutProof {
                     try png.write(to:docs.appendingPathComponent(name),options:.atomic)
@@ -270,7 +284,7 @@ struct JournalProbeApp: App {
                         actualCache:c.expectedCache == nil ? nil:entry.card.eyebrow.hasSuffix(" · Из кэша"),
                         actualMeaning:actualMeaning,actualDeviceDate:actualDeviceDate,
                         actualMotif:actualMotif,actualLessonRows:actualLessonRows,actualRail:actualRail,
-                        layoutProof:layoutProof,inlineProof:inlineProof,renderAttempts:attempt))
+                        layoutProof:layoutProof,inlineProof:inlineProof,renderAttempts:attempt,pngEncoding:pngEncoding,pngDiagnostic:pngDiagnostic))
                     return .accepted
                 }
                 // Failed images never share the successful evidence namespace
@@ -426,6 +440,35 @@ private func validateLayout(_ c:Suite.Case,card:JournalCardModel,count:Int,roles
     return NativeLayoutProof(count:count,roles:names.sorted(),violations:violations,required:required,
                              modelHasReading:hasReading,modelHasHint:hasHint,modelHasRail:hasRail,modelHasRows:hasRows)
 }
+// Preserve the actual SwiftUI capture. ImageIO can work with bitmap
+// layouts UIKit does not accept for pngData(); it must return a real PNG with
+// exactly the original raster dimensions. If the UIImage has no CGImage
+// (or ImageIO cannot encode it), fail closed and retain the diagnostic.
+@MainActor private func encodeCapturedPNG(_ image:UIImage?,pixelWidth:Int,pixelHeight:Int)
+    -> (data:Data?,diagnostic:String) {
+    guard let image else {return (nil,"ImageRenderer returned nil UIImage")}
+    guard let bitmap=image.cgImage else {return (nil,"UIImage has no CGImage")}
+    let detail="CGImage \(bitmap.width)×\(bitmap.height), bits/component=\(bitmap.bitsPerComponent), bits/pixel=\(bitmap.bitsPerPixel), bytes/row=\(bitmap.bytesPerRow), alpha=\(bitmap.alphaInfo.rawValue), bitmapInfo=\(bitmap.bitmapInfo.rawValue), colorSpaceModel=\(String(describing:bitmap.colorSpace?.model)), orientation=\(image.imageOrientation.rawValue)"
+    guard image.imageOrientation == .up,bitmap.width==pixelWidth,bitmap.height==pixelHeight else {
+        return (nil,detail+"; incompatible raster geometry or orientation")
+    }
+    guard let buffer=CFDataCreateMutable(nil,0),let destination=CGImageDestinationCreateWithData(
+        buffer,UTType.png.identifier as CFString,1,nil) else {
+        return (nil,detail+"; ImageIO destination unavailable")
+    }
+    CGImageDestinationAddImage(destination,bitmap,nil)
+    guard CGImageDestinationFinalize(destination) else {
+        return (nil,detail+"; ImageIO finalization failed")
+    }
+    guard let source=CGImageSourceCreateWithData(buffer,nil),CGImageSourceGetCount(source)==1,
+          let format=CGImageSourceGetType(source),CFEqual(format,UTType.png.identifier as CFString),
+          let decoded=CGImageSourceCreateImageAtIndex(source,0,nil),
+          decoded.width==bitmap.width,decoded.height==bitmap.height else {
+        return (nil,detail+"; ImageIO PNG readback failed")
+    }
+    return (buffer as Data,detail+"; ImageIO encoded original raster")
+}
+
 // Diagnostic-only records; the strict verifier never accepts them as ResultLine.
 private enum NativeCaseOutcome {
     case accepted,retryPNG,rejected(RejectedCase)
@@ -445,6 +488,7 @@ private struct ResultLine:Codable {
     let actualMotif:String,actualLessonRows:Int,actualRail:Bool
     let layoutProof:NativeLayoutProof, inlineProof:NativeInlineProof?
     let renderAttempts:Int
+    let pngEncoding:String,pngDiagnostic:String?
 }
 private struct Suite:Decodable {
     let studyDate:String, sets:[String:Pair],plans:[String:[Case]]
