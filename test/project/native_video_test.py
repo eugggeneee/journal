@@ -18,6 +18,20 @@ from app_states import inject as inject_additional
 
 
 class NativeVideoTest(unittest.TestCase):
+    def test_video_uses_existing_binding_and_device_controller(self):
+        source=(ROOT/'scripts/video/motion_review.dart.in').read_text()
+        result=native.video_binding(source)
+        self.assertIn('IntegrationTestWidgetsFlutterBinding.ensureInitialized()',result)
+        self.assertNotIn('extends IntegrationTestWidgetsFlutterBinding',result)
+        self.assertIn('final videoGestures = LiveWidgetController(t.binding);',result)
+        self.assertIn('..shouldPropagateDevicePointerEvents = true;',result)
+        for action in ('tap','startGesture','timedDragFrom','scrollUntilVisible'):
+            self.assertIn('videoGestures.'+action+'(',result)
+            self.assertNotIn('t.'+action+'(',result)
+        self.assertIn('await t.pump()',result)
+        with self.assertRaises(ValueError):
+            native.video_binding(source.replace("(t) async {","(other) async {"))
+
     def test_exact_current_fixture(self):
         source=(ROOT/'scripts/screenshots/scenes.dart.in').read_text()
         full=inject_additional(inject(source,ROOT),ROOT)
