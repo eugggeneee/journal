@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import time
-from queue import Queue
+from queue import Empty, Queue
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -82,6 +82,60 @@ def launch_status(command, timeout):
     return result.stdout.strip()
 
 
+SETTINGS = 'com.android.settings'
+
+
+def focus_matches(rows, package):
+    return bool(rows) and all(re.search(r'(?:^|[\s{])'+re.escape(package)+r'/[^\s}]+', row)
+                              and 'Not Responding' not in row for row in rows)
+
+
+def foreground(adb, package, timeout=4):
+    end = time.monotonic() + timeout
+    while True:
+        raw = read(*adb, 'shell', 'dumpsys', 'window', 'displays', timeout=8)
+        rows = [s.strip() for s in raw.splitlines() if 'mCurrentFocus=' in s]
+        if focus_matches(rows, package):
+            return rows
+        require(time.monotonic() < end, f'Expected foreground {package}, observed {rows}')
+        time.sleep(.15)
+
+
+def diagnostics(adb, out):
+    # Fresh, dedicated AVD only. Filter to lifecycle, focus and ANR, never dump a user's log.
+    for name, cmd, match in [
+        ('window', ['dumpsys', 'window', 'displays'], r'mCurrentFocus|mFocusedApp'),
+        ('tasks', ['dumpsys', 'activity', 'activities'], r'ResumedActivity|mLastPausedActivity|mFocusedApp'),
+        ('events', ['logcat', '-b', 'events', '-d', '-t', '300'],
+         r'am_anr|am_crash|am_proc_died|wm_(pause|resume|stop|restart)_activity')]:
+        try:
+            lines = read(*adb, 'shell', *cmd, timeout=8).splitlines()
+            (out/(name+'.log')).write_text('\n'.join(s[:500] for s in lines if re.search(match, s))+'\n')
+        except (OSError, subprocess.SubprocessError) as exc:
+            print('Diagnostic unavailable:', name, exc, flush=True)
+
+
+def lifecycle(steps, ios):
+    require(set(steps) == {'cold','resume'}, 'Incomplete launch phases')
+    a, b = steps['cold'], steps['resume']
+    require(a['pid'] == b['pid'] > 0 and a['pausedUs'] == a['resumedUs'] == 0 and
+            0 < a['entryUs'] <= a['afterFirstRasterUs'] < b['pausedUs'] < b['resumedUs']
+            <= b['entryUs'] <= b['afterFirstRasterUs'], 'Invalid process or lifecycle order')
+    for event in (a, b):
+        require(event['hostUs'] > 0 and event['rss'] > 0, 'Missing launch sample')
+        if ios:
+            require(event['response'] == f"{PACKAGE_ID}: {event['pid']}", 'Wrong simulator process')
+        else:
+            require(event['osPid'] == event['pid'] and focus_matches(event['focus'], PACKAGE_ID),
+                    'Journal PID or focus mismatch')
+    if ios:
+        match = re.fullmatch(r'com\.apple\.Preferences: ([1-9][0-9]*)', b['background'])
+        require(match and int(match[1]) != a['pid'], 'Missing Settings PID')
+    else:
+        require(focus_matches(b['background'], SETTINGS) and b['pausedPid'] == a['pid'],
+                'Settings did not background this Journal process')
+
+
 def startup(app, out, platform, device, size, launch_events):
     """Measure the first enabled, hit-testable primary control in a clean install and the same process."""
     ios = platform == 'ios'
@@ -105,7 +159,13 @@ def startup(app, out, platform, device, size, launch_events):
     else:
         apk = app / 'build/app/outputs/flutter-apk/app-debug.apk'
         read(*adb, 'install', '-t', str(apk), timeout=180)
-        background = [*adb, 'shell', 'input', 'keyevent', 'KEYCODE_HOME']
+        background = [*adb, 'shell', 'am', 'start', '-W', '-a', 'android.settings.SETTINGS', '-p', SETTINGS]
+        require(read(*adb, 'shell', 'getprop', 'sys.boot_completed') == '1' and
+                read(*adb, 'shell', 'getprop', 'init.svc.bootanim') in ('stopped', ''),
+                'Android system services are not ready')
+        # Make Settings, rather than a still-initializing launcher, the previous task.
+        launch_status(background, timeout=30)
+        foreground(adb, SETTINGS, timeout=20)
         apk_path = read(*adb, 'shell', 'pm', 'path', PACKAGE_ID).removeprefix('package:')
         require(re.fullmatch(r'/data/app/[\w./=+~-]+/base\.apk', apk_path), 'Unexpected launch install')
         signature = read(*adb, 'shell', 'sha256sum', apk_path).split()[0]
@@ -113,46 +173,56 @@ def startup(app, out, platform, device, size, launch_events):
     directory = out/'launch'
     directory.mkdir()
     video = Chapters({'cold', 'resume', 'returned'}, directory, platform, device, size)
-    samples = {}
-    try:
-        for name in ('cold', 'resume'):
-            if name == 'resume':
-                read(*background, timeout=210 if ios else 30)
-                time.sleep(1.1)
-            if not ios:
-                launch = launcher_command(adb)
-            video.scene(name)
-            before = time.monotonic_ns()
-            # The prior hosted iOS launch actually delivered its cold witness
-            # but simctl exceeded 90s. Keep the existing 210s bounded widget
-            # launch precedent; still require a successful command and PID.
-            status = launch_status(launch, timeout=210 if ios else 90)
-            observed, data = launch_events.get(timeout=60)
-            require(data.pop('name') == name and observed > before, 'Unexpected launch event')
-            data.update(hostUs=(observed-before)//1000, response=status)
-            samples[name] = data
-            if not ios:
-                from android_app import ensure_focus
-                ensure_focus(lambda *args: read(*adb, 'shell', *args))
-                require(read(*adb, 'shell', 'pidof', PACKAGE_ID) == str(data['pid']), 'Process identity mismatch')
+    result = dict(observerSHA256=digest(app/LAUNCH), binarySHA256=signature, command=build,
+                  source=os.environ['SOURCE_SHA'], recipe=os.environ['RECIPE_SHA'],
+                  method='First process without recording. Separate recorded process on the same install. '
+                         'hostUs includes command, scheduling and loopback. entryUs starts at Dart entry '
+                         'and ends after layout and hit testing. No screen presentation time is inferred.')
+    for stage in ('measured', 'recorded'):
+        steps = result[stage] = {}
+        try:
+            for name in ('cold', 'resume'):
+                evidence = {}
+                if name == 'resume':
+                    status = launch_status(background, timeout=210 if ios else 30)
+                    if ios:
+                        evidence['background'] = status
+                    else:
+                        evidence['background'] = foreground(adb, SETTINGS)
+                        evidence['pausedPid'] = int(read(*adb, 'shell', 'pidof', PACKAGE_ID))
+                    # Allow the platform transition to finish. Its actual paused
+                    # and resumed events must still be proven by the Dart observer.
+                    time.sleep(.45)
+                if not ios:
+                    launch = launcher_command(adb)
+                if stage == 'recorded':
+                    video.scene(name)
+                before = time.monotonic_ns()
+                status = launch_status(launch, timeout=210 if ios else 90)
+                try:
+                    observed, data = launch_events.get(timeout=60)
+                except Empty as exc:
+                    raise TimeoutError(f'No {stage} {name} callback after {status}') from exc
+                require(data.pop('name') == name and observed > before, 'Unexpected launch event')
+                data.update(hostUs=(observed-before)//1000, response=status, **evidence)
+                steps[name] = data
+                if not ios:
+                    data['focus'] = foreground(adb, PACKAGE_ID)
+                    data['osPid'] = int(read(*adb, 'shell', 'pidof', PACKAGE_ID))
+                dump(directory/'lifecycle.json', result)
+            lifecycle(steps, ios)
+            if stage == 'recorded':
+                video.scene('returned')
+        finally:
+            dump(directory/'lifecycle.json', result)
+            video.abort()
+            if ios:
+                read(*sim, 'terminate', device, PACKAGE_ID)
             else:
-                require(status.endswith(': ' + str(data['pid'])), 'Process identity mismatch')
-            time.sleep(.45)
-        video.scene('returned')
-        parts = video.finish()
-        require(samples['cold']['pid'] == samples['resume']['pid'], 'App was restarted instead of resumed')
-        require(samples['cold']['entryUs'] < samples['resume']['pausedUs'] < samples['resume']['entryUs'],
-                'Missing same-process transition into background')
-        return dict(steps=samples, chapters=parts, observerSHA256=digest(app/LAUNCH), binarySHA256=signature,
-                    command=build, method='Host launch to loopback receipt includes command, scheduling and HTTP. '
-                    'entryUs counts from Dart entry to enabled primary CTA center hit in post-frame. '
-                    'Debug instrumented app. No implication of screen presentation time.')
-    finally:
-        video.abort()
-        if ios:
-            read(*sim, 'terminate', device, PACKAGE_ID)
-        else:
-            read(*adb, 'shell', 'am', 'force-stop', PACKAGE_ID)
+                read(*adb, 'shell', 'am', 'force-stop', PACKAGE_ID)
+    require(result['measured']['cold']['pid'] != result['recorded']['cold']['pid'],
+            'Recorded launch reused the measurement process')
+    return result, video
 
 
 def emulator():
@@ -224,7 +294,7 @@ def capture(app, out, platform, changed):
                 event = json.loads(self.rfile.read(size))
                 if phase == 'launch':
                     require(key in ('launch/cold', 'launch/resume') and
-                            set(event) == {'entryUs', 'afterFirstRasterUs', 'rss', 'pid', 'pausedUs'} and
+                            set(event) == {'entryUs', 'afterFirstRasterUs', 'rss', 'pid', 'pausedUs', 'resumedUs'} and
                             all(type(v) is int and v >= 0 for v in event.values()), 'Invalid launch event')
                     pending.put((time.monotonic_ns(), dict(event, name=key.split('/')[1])))
                     self.send_response(204)
@@ -253,6 +323,7 @@ def capture(app, out, platform, changed):
                                         shell('ps', '-p', pid, '-o', 'TIME').splitlines()[-1])
                 except (subprocess.SubprocessError, OSError, IndexError):
                     event['cpuTime'] = None
+                dump(out/'samples.json', events)
                 if key in sequence:
                     writer.scene(key)
                 self.send_response(204)
@@ -267,8 +338,17 @@ def capture(app, out, platform, changed):
     try:
         if not ios:
             read(*adb, 'reverse', 'tcp:8765', 'tcp:8765')
-        launch = startup(app, out, platform, device, spec['encodedFramebuffer'], pending)
-        require(pending.empty(), 'Duplicate launch event')
+        launch_error = None
+        try:
+            launch, video = startup(app, out, platform, device, spec['encodedFramebuffer'], pending)
+            require(pending.empty(), 'Duplicate launch event')
+        except Exception as exc:
+            # Keep the diagnostic tour independent. This run must still fail.
+            launch_error = exc
+            (out/'launch-error.txt').write_text(repr(exc))
+            print('Launch gate failed:', repr(exc), flush=True)
+            if not ios:
+                diagnostics(adb, out)
         phase = 'tour'
         command = ['flutter', 'test', '--no-pub', '-d', device, '--reporter', 'expanded',
                    '--dart-define=REVIEW_DEVICE=true', '--dart-define=REVIEW_CHANGED=' + str(changed).lower(),
@@ -278,7 +358,6 @@ def capture(app, out, platform, changed):
             guarded_capture(command, app, out.parent/'tour.log', device, pristine=lambda: not events, total_timeout=4100)
         else:
             subprocess.run(command, cwd=app, check=True, timeout=4100)
-        chapters = writer.finish()
         require(list(events) == checkpoints, 'Incomplete gesture sequence')
         if not ios:
             installed = json.loads((out/'installed.json').read_text())
@@ -286,6 +365,12 @@ def capture(app, out, platform, changed):
                     'Installed APK mismatch')
         stats = summarize(events)
         dump(out/'samples.json', events)
+        dump(out/'tour.json', dict(source=source, recipe=recipe, frameTimes=stats, scenes=list(events),
+                                    chapters=writer.parts, sampleSHA256=digest(out/'samples.json')))
+        chapters = writer.finish()
+        if launch_error:
+            raise RuntimeError('Launch gate failed independently of the recorded tour') from launch_error
+        launch = dict(launch, chapters=video.finish())
         dump(out/'review.json', dict(
             run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'], source=source, recipe=recipe,
             target=platform, changed=changed, device=metadata, scenes=sequence, chapters=chapters,
@@ -299,6 +384,11 @@ def capture(app, out, platform, changed):
                    'Over-budget counts are not dropped frames. Tour recording starts on welcome. Startup is a separate debug recording. Demo data, bell changes '
                    'and group setup are controlled fixtures. Large workload excludes encoding and native I/O.'))
         print(json.dumps(stats))
+    except Exception as exc:
+        (out/'failure.txt').write_text(repr(exc) + '\n' + str(writer.failure))
+        if not ios and not (out/'events.log').exists():
+            diagnostics(adb, out)
+        raise
     finally:
         server.shutdown()
         server.server_close()
@@ -328,7 +418,7 @@ def verify(out):
             require(p['file'] == f'chapter-{i:03d}.mp4', 'Unexpected chapter name')
             path = folder / p['file']
             require(path.is_file() and not path.is_symlink(), 'Missing video')
-            require(all(p[k] == v for k,v in probe(path, size).items()), 'Video mismatch')
+            require(all(p[k] == v for k,v in probe(path, size, platform=r['target']).items()), 'Video mismatch')
             require(all(0 <= s['wallOffsetSeconds'] <= p['durationSeconds'] + 1.5 for s in p['scenes']),
                     'Event outside recording')
     require(r['installedReceipt'] == digest(out/'installed.json') and r['sampleSHA256'] == digest(out/'samples.json'),
@@ -344,9 +434,13 @@ def verify(out):
                 all(t[1] <= t[2] <= t[3] for t in tabs), 'Interrupted tab sequence missing')
         e = events[theme+'/large']
         require(e['pumpUs'] > 0 and e['loadUs'] > 0, 'Missing large store probe')
-    cold, warm = (r['launch']['steps'][k] for k in ('cold','resume'))
-    require(cold['pid'] == warm['pid'] and cold['entryUs'] < warm['pausedUs'] < warm['entryUs'],
-            'Lifecycle mismatch')
+    observation = json.loads((out/'launch/lifecycle.json').read_text())
+    require(observation == {k:v for k,v in r['launch'].items() if k != 'chapters'} and
+            observation['source'] == r['source'] and observation['recipe'] == r['recipe'], 'Launch evidence mismatch')
+    for stage in ('measured','recorded'):
+        lifecycle(observation[stage], r['target'] == 'ios')
+    require(observation['measured']['cold']['pid'] != observation['recorded']['cold']['pid'],
+            'No independent recording process')
     receipt = json.loads((out/'installed.json').read_text())
     if r['target'] == 'ios':
         require(receipt['bundleID'] == PACKAGE_ID and receipt['sourceSHA'] == r['source'] and

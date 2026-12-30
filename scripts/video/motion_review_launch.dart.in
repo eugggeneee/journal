@@ -93,6 +93,7 @@ class _LaunchProbe extends WidgetsBindingObserver {
           'rss': ProcessInfo.currentRss,
           'pid': pid,
           'pausedUs': pausedUs,
+          'resumedUs': phaseStartedUs,
         }),
       );
       request.contentLength = data.length;

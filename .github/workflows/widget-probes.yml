@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 75
     env:
       DEVICE: ${{ matrix.device }}
+      JOURNAL_IPAD_SESSION: ${{ matrix.device == 'iPad' && '1' || '0' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -55,7 +56,7 @@ jobs:
         timeout-minutes: 15
         run: bash scripts/acceptance/apple.sh boot "$DEVICE"
       - name: Render and verify seven real medium widgets first
-        # 40s container + 210s launch + 150s watch, plus termination and verification.
+        # 40s container lookup or app handshake + 210s launch + 150s watch, plus termination and verification.
         timeout-minutes: 8
         run: bash scripts/acceptance/apple.sh showcase "$DEVICE"
       - name: Preserve verified native seven-widget showcase immediately

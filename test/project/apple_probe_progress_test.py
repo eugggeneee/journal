@@ -7,12 +7,46 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from uuid import uuid4
 
 ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('apple_job',ROOT/'scripts/acceptance/apple_job.py')
 job=importlib.util.module_from_spec(spec);spec.loader.exec_module(job)
 
 class AppleProbeProgress(unittest.TestCase):
+    def test_only_current_ipad_process_can_supply_the_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            device, session = str(uuid4()).upper(), str(uuid4())
+            data = Path(tmp).resolve()/device/'data'
+            apps = data/'Containers/Data/Application'
+            docs = apps/str(uuid4())/'Documents'
+            docs.mkdir(parents=True)
+            inventory = {'devices':{'com.apple.CoreSimulator.SimRuntime.iOS-27-0':[
+                dict(udid=device, name='iPad (A16)', isAvailable=True, dataPath=str(data))]}}
+            def resolve(result='org.journalqa.widgets.v2: 321'):
+                return job.session_container(inventory, device, session, result, deadline=0)
+            (docs/('journal-'+str(uuid4()))).write_text('321')
+            with self.assertRaises(TimeoutError):
+                resolve()
+            marker = docs/('journal-'+session)
+            marker.write_text('321')
+            self.assertEqual(resolve(), docs.parent)
+            for invalid in ('org.journalqa.widgets.v2: 322','other: 321',''):
+                with self.assertRaises(ValueError):
+                    resolve(invalid)
+            second = apps/str(uuid4())/'Documents'
+            second.mkdir(parents=True)
+            (second/marker.name).write_text('321')
+            with self.assertRaises(ValueError):
+                resolve()
+            marker.unlink()
+            (second/marker.name).unlink()
+            marker.symlink_to(__file__)
+            with self.assertRaises(ValueError):
+                resolve()
+            with self.assertRaises(ValueError):
+                job.session_container(inventory, str(uuid4()), session, 'org.journalqa.widgets.v2: 321', 0)
+
     def test_partial_survives_failure_and_no_pass_is_fabricated(self):
         with tempfile.TemporaryDirectory() as td:
             a,b=Path(td)/'sim',Path(td)/'out';a.mkdir()

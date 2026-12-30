@@ -159,15 +159,20 @@ def reusable(identity, run_id, get=None):
     return {'run':run_id,'id':str(aid),'attempt':str(attempt)}
 
 
-def probe(path, size, rotation=0):
+def probe(path, size, rotation=0, *, platform=None):
     """Use actual decoded container timing, never a nominal encoder FPS."""
     info = json.loads(read('ffprobe','-v','error','-show_streams','-show_format',
                            '-show_frames','-show_entries',
-                           'stream=codec_type,codec_name,width,height:stream_side_data=rotation:format=duration:frame=best_effort_timestamp_time',
+                           'stream=codec_type,codec_name,codec_tag_string,width,height:stream_tags=handler_name:stream_side_data=rotation:format=duration:frame=best_effort_timestamp_time',
                            '-of','json',str(path), timeout=180))
     streams = info.get('streams', [])
-    require(len(streams) == 1 and streams[0].get('codec_type') == 'video', 'Unexpected audio or stream')
-    st = streams[0]
+    videos = [s for s in streams if s.get('codec_type') == 'video']
+    metadata = [s for s in streams if s.get('codec_type') != 'video']
+    require(len(videos) == 1 and (not metadata or (platform == 'android' and len(metadata) == 2
+            and all(s.get('codec_type') == 'data' and s.get('codec_tag_string') == 'mett'
+                    and s.get('tags', {}).get('handler_name') == 'MetadHandle' for s in metadata))),
+            'Unexpected audio or stream')
+    st = videos[0]
     rotations=[int(x['rotation']) for x in st.get('side_data_list',[]) if 'rotation' in x]
     require(len(rotations)<=1 and (rotations[0] if rotations else 0)==rotation and rotation in (-90,0,90), 'Unexpected native playback rotation')
     encoded=(st.get('width'),st.get('height'))
@@ -177,6 +182,9 @@ def probe(path, size, rotation=0):
     duration = float(info['format']['duration'])
     require(len(frames) >= 2 and math.isfinite(duration) and duration > 0 and
             all(math.isfinite(f) for f in frames), 'No usable video frames')
+    if metadata:
+        from winscope import verify
+        verify(path, frames)
     gaps = [b-a for a,b in zip(frames, frames[1:])]
     require(min(gaps) > 0 and frames[0] >= -0.01 and frames[-1] <= duration+0.1,
             'Non-monotonic/out-of-range frame timestamps')
@@ -268,7 +276,7 @@ class Chapters:
             if self.orientation is not None:
                 from video_orientation import normalize
                 part.update(normalize(path,self.orientation))
-            part.update(probe(path,self.size,part.get('rotationDegrees',0)))
+            part.update(probe(path,self.size,part.get('rotationDegrees',0),platform=self.platform))
             require(all(0 <= s['wallOffsetSeconds'] <= part['durationSeconds']+1.5 for s in part['scenes']),
                     'Scene timestamp not inside native chapter')
         return self.parts

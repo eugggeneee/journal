@@ -17,6 +17,22 @@ struct JournalProbeApp: App {
         guard !started else { return }
         started=true
         let phases=ProbePhase.sequence(ProcessInfo.processInfo.arguments)
+        #if targetEnvironment(simulator)
+        // Only the disposable iPad worker requests a rendezvous. Refuse a
+        // previous render before revealing this process's output location.
+        let process=ProcessInfo.processInfo
+        if let key=process.environment["JOURNAL_PROBE_SESSION"] {
+            let fm=FileManager.default
+            let docs=fm.urls(for:.documentDirectory,in:.userDomainMask)[0]
+            guard UIDevice.current.userInterfaceIdiom == .pad, UUID(uuidString:key) != nil,
+                  !fm.fileExists(atPath:docs.appendingPathComponent("showcase").path),
+                  !fm.fileExists(atPath:docs.appendingPathComponent("full").path) else {return}
+            do {
+                try Data(String(process.processIdentifier).utf8)
+                    .write(to:docs.appendingPathComponent("journal-"+key),options:.atomic)
+            } catch {return}
+        }
+        #endif
         // The showcase is committed first. A failed/interrupted showcase may
         // never start a full render, and no new simulator launch is required.
         for phase in phases {

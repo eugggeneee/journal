@@ -9,6 +9,10 @@ exec > >(tee -a "$diag/$phase.log") 2>&1
 echo "UTC $(date -u '+%F %T') phase=$phase family=$family sha=$(git rev-parse HEAD)"
 watcher=scripts/acceptance/apple_job.py
 limit(){ python3 "$watcher" bounded "$@"; }
+ipad_session() {
+  [[ "$family" == iPad && "${JOURNAL_IPAD_SESSION:-}" == 1 &&
+     "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_ACTIONS:-}" == true ]]
+}
 case "$phase" in
  prepare)
   sdk="$(limit 45 xcrun --sdk iphonesimulator --show-sdk-path)"
@@ -70,13 +74,20 @@ PY
     # Do not terminate/relaunch it: the second simctl launch timed out on CI
     # despite a successful first launch and the already installed app.
     udid=$(cat "$tmp/udid")
-    container="$(limit 40 xcrun simctl get_app_container "$udid" org.journalqa.widgets.v2 data)"
-    [[ -n "$container" ]] || { echo "Missing native probe data container";exit 1; }
-    [[ ! -e "$container/Documents/showcase" && ! -e "$container/Documents/full" ]] || { echo "Stale native probe phase directory";exit 1; }
+    if ipad_session; then
+      # The iPad service stalled on get_app_container after a successful
+      # installation. Bind to the PID of the one combined launch instead.
+      export SIMCTL_CHILD_JOURNAL_PROBE_SESSION
+      SIMCTL_CHILD_JOURNAL_PROBE_SESSION="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+      limit 210 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined" > "$diag/launch.txt"
+      container="$(python3 "$watcher" session "$diag/available.json" "$udid" "$SIMCTL_CHILD_JOURNAL_PROBE_SESSION" "$diag/launch.txt")"
+    else
+      container="$(limit 40 xcrun simctl get_app_container "$udid" org.journalqa.widgets.v2 data)"
+      [[ -n "$container" ]] || { echo "Missing native probe data container";exit 1; }
+      [[ ! -e "$container/Documents/showcase" && ! -e "$container/Documents/full" ]] || { echo "Stale native probe phase directory";exit 1; }
+      limit 210 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined"
+    fi
     printf '%s\n' "$container/Documents" > "$tmp/documents"
-    # A hosted simulator delivered the first process more than 120s after
-    # the launch request. Keep one bounded launch, then require actual proofs.
-    limit 210 xcrun simctl launch "$udid" org.journalqa.widgets.v2 "--journal-proof=combined"
     # One nil-PNG recovery may wait 15s for a cold native render pipeline.
     python3 "$watcher" watch "$container/Documents/showcase" "$out" 150 70
     python3 "$watcher" preview "$out" "$(git rev-parse HEAD)"
@@ -89,7 +100,11 @@ PY
   fi
   ;;
  diagnose)
-  if [[ -s "$tmp/udid" ]];then
+  # On a wedged iPad host, another optional simctl invocation can prevent
+  # even diagnostic uploads. Retain the bounded step logs and partial files.
+  if ipad_session; then
+    echo "Disposable iPad runner: preserving local diagnostics without querying CoreSimulator again."
+  elif [[ -s "$tmp/udid" ]];then
     udid=$(cat "$tmp/udid")
     limit 25 xcrun simctl list devices > "$diag/devices-at-end.txt" || true
     limit 25 xcrun simctl spawn "$udid" log show --last 2m --predicate 'process == "Probe"' --style compact > "$diag/probe-runtime.log" || true
