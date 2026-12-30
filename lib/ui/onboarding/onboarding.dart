@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
+import '../kit/animation/reveal.dart';
 import '../kit/components/feedback.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
@@ -57,7 +58,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               _destination == destination &&
               _controller.hasClients) {
             _controller.jumpToPage(destination);
-            _destination = null;
+            setState(() => _destination = null);
           }
         });
       }
@@ -90,21 +91,27 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _destination = null;
       _controller.jumpToPage(index);
     } else {
-      _destination = index;
+      setState(() => _destination = index);
       final transition = _controller.animateToPage(
         index,
         duration: duration,
-        curve: Motion.dayPageCurve,
+        curve: MotionPolicy.levelOf(context) == 0
+            ? Motion.onboardingCurve
+            : Motion.standard,
       );
       unawaited(
         transition.whenComplete(() {
           if (mounted && trip == _trip && _destination == index) {
-            _destination = null;
+            setState(() => _destination = null);
           }
         }),
       );
     }
   }
+
+  // Запускаем рисунок при входе в кадр. onPageChanged приходит лишь
+  // в середине пути, когда часть иллюстрации уже видна.
+  bool _inFlight(int index) => _page == index || _destination == index;
 
   void _selectGroup(AppStore store) {
     Haptics.selection();
@@ -157,17 +164,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (previous >= 0) _go(previous);
   }
 
-  Widget _back(BuildContext context) => IconButton.filledTonal(
-    tooltip: 'Назад',
-    onPressed: _prev,
-    style: IconButton.styleFrom(
-      minimumSize: const Size.square(56),
-      backgroundColor: context.cs.surfaceContainerHigh,
-      foregroundColor: context.cs.onSurface,
-    ),
-    icon: const Icon(Icons.arrow_back_rounded),
-  );
-
   @override
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
@@ -175,9 +171,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     final canNext =
         _page < _groupPage ||
         (store.hasGroup && (store.onboarded || store.bellsReady));
-    final footerButton = FilledButton.styleFrom(minimumSize: const Size(0, 56));
+
     return PopScope(
-      canPop: _page == 0,
+      canPop: _page == 0 && _destination == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _prev();
       },
@@ -217,49 +213,33 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               constraints: const BoxConstraints(maxWidth: 560),
               child: Padding(
                 padding: const JournalInsets.fromLTRB(16, 8, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_page == 0) ...[
-                      _privacyNotice(context),
-                      const SizedBox(height: 12),
-                    ],
-                    StartProgress(index: _page, count: _count),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        if (_page > 0) ...[
-                          _back(context),
-                          const SizedBox(width: 12),
-                        ],
-                        Expanded(
-                          child: FilledButton(
-                            style: footerButton,
-                            key: const ValueKey('onboarding-primary'),
-                            onPressed: canNext
-                                ? _next
-                                : !store.hasGroup
-                                ? () => _selectGroup(store)
-                                : () => _selectBells(store),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                !canNext
-                                    ? (store.hasGroup
-                                          ? 'Настроить звонки'
-                                          : 'Выбрать группу')
-                                    : _page == _lookPage
-                                    ? 'Открыть Journal'
-                                    : 'Продолжить',
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                child: StartStep(
+                  index: _page,
+                  count: _count,
+                  child: _StartFooter(
+                    controller: _controller,
+                    page: _page,
+                    notice: _privacyNotice(context),
+                    onBack: _prev,
+                    onPressed: canNext
+                        ? _next
+                        : !store.hasGroup
+                        ? () => _selectGroup(store)
+                        : () => _selectBells(store),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        !canNext
+                            ? (store.hasGroup
+                                  ? 'Настроить звонки'
+                                  : 'Выбрать группу')
+                            : _page == _lookPage
+                            ? 'Открыть Journal'
+                            : 'Продолжить',
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -351,7 +331,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   );
 
   Widget _welcome(BuildContext context) => _screen(
-    artwork: StartArt(scene: StartScene.welcome, active: _page == 0),
+    artwork: StartArt(scene: StartScene.welcome, active: _inFlight(0)),
     eyebrow: 'Дневник студента МГТЭК',
     intro: true,
     interactiveArtwork: true,
@@ -385,7 +365,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     title: 'Всё для\nучёбы',
     description:
         'Расписание на любой день, отметки со средним баллом и учёт пропусков.',
-    artwork: StartArt(scene: StartScene.features, active: _page == 1),
+    artwork: StartArt(scene: StartScene.features, active: _inFlight(1)),
     children: [
       Align(
         alignment: AlignmentDirectional.centerStart,
@@ -428,14 +408,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     title: 'День под рукой',
     description: 'На главной видно текущую пару и время до следующего события.',
     compactArt: true,
-    artwork: StartArt(scene: StartScene.schedule, active: _page == 2),
+    artwork: StartArt(scene: StartScene.schedule, active: _inFlight(2)),
     children: const [
       _StartTip(
         icon: Icons.date_range_rounded,
         title: 'Листайте дни',
         body: 'Выбирайте дату в ленте или свайпайте по расписанию.',
       ),
-      SizedBox(height: 8),
+      SizedBox(height: 4),
       _StartTip(
         icon: Icons.touch_app_outlined,
         title: 'Открывайте пары',
@@ -451,14 +431,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     description:
         'Добавляйте отметки и пропуски во вкладках или прямо из расписания.',
     compactArt: true,
-    artwork: StartArt(scene: StartScene.records, active: _page == 3),
+    artwork: StartArt(scene: StartScene.records, active: _inFlight(3)),
     children: const [
       _StartTip(
         icon: Icons.star_outline_rounded,
         title: 'Отметки и пропуски',
         body: 'Смотрите средний балл по предметам и количество пропущенных часов.',
       ),
-      SizedBox(height: 8),
+      SizedBox(height: 4),
       _StartTip(
         icon: Icons.task_alt_rounded,
         title: 'Задания и пометки',
@@ -495,12 +475,14 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             limits.maxWidth / scale < 210;
         // Низкий экран в альбомной ориентации: два обычных ряда
         // не помещаются из-за крупных подписей и системных полей.
-        final shortLandscape = limits.maxHeight < 184;
+        final shortLandscape =
+            limits.maxHeight < 184 + 68 * (scale - 1).clamp(0.0, 1.5);
         final sideBySide =
             compact && (limits.maxWidth >= 440 || shortLandscape);
         final actions = [
           _SetupTile(
             key: const ValueKey('start-group-picker'),
+            count: sideBySide ? 1 : 2,
             icon: Icons.groups_outlined,
             title: hasGroup ? 'Группа $group' : 'Выбрать группу',
             subtitle: hasGroup ? 'Изменить' : 'Откроется список',
@@ -510,6 +492,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           ),
           _SetupTile(
             key: const ValueKey('start-bell-times'),
+            index: sideBySide ? 0 : 1,
+            count: sideBySide ? 1 : 2,
             icon: Icons.notifications_none_rounded,
             title: 'Время пар',
             subtitle: hasGroup
@@ -530,7 +514,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: _GroupIntroduction(active: _page == _groupPage)),
+              Expanded(
+                child: _GroupIntroduction(active: _inFlight(_groupPage)),
+              ),
               if (sideBySide)
                 Row(
                   children: [
@@ -541,7 +527,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                 )
               else ...[
                 for (final (i, action) in actions.indexed) ...[
-                  if (i > 0) const SizedBox(height: 8),
+                  if (i > 0) const SizedBox(height: 4),
                   action,
                 ],
               ],
@@ -560,7 +546,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           'Выберите тему и цвет. Всё можно изменить позже в настройках.',
       artwork: StartArt(
         scene: StartScene.appearance,
-        active: _page == _lookPage,
+        active: _inFlight(_lookPage),
         onOpenPalette: () => showThemeColorSheet(context),
       ),
       children: [
@@ -625,16 +611,10 @@ class _StartTip extends StatelessWidget {
     final cs = context.cs;
     final fill = accent ? cs.tertiaryContainer : cs.secondaryContainer;
     final ink = accent ? cs.onTertiaryContainer : cs.onSecondaryContainer;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: cs.surfaceContainer,
-        borderRadius: BorderRadiusDirectional.only(
-          topStart: const Radius.circular(24),
-          topEnd: Radius.circular(accent ? 24 : 12),
-          bottomStart: Radius.circular(accent ? 12 : 24),
-          bottomEnd: const Radius.circular(24),
-        ),
-      ),
+    return SegmentCard(
+      index: accent ? 1 : 0,
+      count: 2,
+      appear: false,
       child: Padding(
         padding: const JournalInsets.all(12),
         child: Row(
@@ -788,6 +768,8 @@ class _SetupTile extends StatelessWidget {
     this.trailing,
     this.compact = false,
     this.shortSideBySide = false,
+    this.index = 0,
+    this.count = 1,
   });
   final IconData icon;
   final String title;
@@ -796,6 +778,7 @@ class _SetupTile extends StatelessWidget {
   final Widget? trailing;
   final bool compact;
   final bool shortSideBySide;
+  final int index, count;
 
   Widget _shortLabel(BuildContext context) {
     final separator = title.indexOf(' ');
@@ -829,8 +812,8 @@ class _SetupTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SegmentCard(
-    index: 0,
-    count: 1,
+    index: index,
+    count: count,
     onTap: onTap,
     appear: false,
     child: Semantics(
@@ -852,4 +835,141 @@ class _SetupTile extends StatelessWidget {
             ),
     ),
   );
+}
+
+/// Обе кнопки и сообщение о приватности следуют за тем же перелистыванием.
+/// Уход с первой страницы обратим в любой точке, без второго таймера.
+class _StartFooter extends StatelessWidget {
+  const _StartFooter({
+    required this.controller,
+    required this.page,
+    required this.notice,
+    required this.onBack,
+    required this.onPressed,
+    required this.label,
+  });
+
+  final PageController controller;
+  final int page;
+  final Widget notice, label;
+  final VoidCallback onBack, onPressed;
+
+  RoundedRectangleBorder _shape(
+    double contact,
+    double joint, {
+    bool back = false,
+  }) {
+    final outer = Radius.circular((28 - 11 * contact).clamp(12.0, 32.0));
+    final inner = Radius.circular(
+      outer.x + (8 + 6 * contact - outer.x) * joint,
+    );
+    return RoundedRectangleBorder(
+      borderRadius: BorderRadiusDirectional.horizontal(
+        start: back ? outer : inner,
+        end: back ? inner : outer,
+      ),
+    );
+  }
+
+  Widget _back(BuildContext context) => PressScale.contour(
+    child: const Icon(Icons.arrow_back_rounded),
+    builder: (context, pressure, icon) => IconButton.filledTonal(
+      tooltip: 'Назад',
+      onPressed: onBack,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(56),
+        minimumSize: const Size.square(56),
+        shape: _shape(pressure, 1, back: true),
+        backgroundColor: context.cs.secondaryContainer,
+        foregroundColor: context.cs.onSecondaryContainer,
+        animationDuration: Duration.zero,
+      ),
+      icon: icon!,
+    ),
+  );
+
+  Widget _primary(double joint) => PressScale.contour(
+    child: label,
+    builder: (context, pressure, label) => FilledButton(
+      key: const ValueKey('onboarding-primary'),
+      style: FilledButton.styleFrom(
+        shape: _shape(pressure, joint),
+        minimumSize: const Size(0, 56),
+        padding: const JournalInsets.symmetric(horizontal: 16),
+        animationDuration: Duration.zero,
+      ),
+      onPressed: onPressed,
+      child: label,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final immediate =
+        context.reduceMotion || !TickerMode.valuesOf(context).enabled;
+    return AnimatedBuilder(
+      // Начиная со второго шага геометрия подвала неизменна.
+      animation: page > 1 || immediate ? kAlwaysCompleteAnimation : controller,
+      builder: (context, _) {
+        final position =
+            !immediate &&
+                controller.hasClients &&
+                controller.position.hasContentDimensions
+            ? controller.page ?? page.toDouble()
+            : page.toDouble();
+        final t = position.clamp(0.0, 1.0);
+        // Скрытая кнопка не принимает фокус, пока для неё нет 48 dp.
+        final hidden = page == 0 || t * 56 < 48;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (t < 1)
+              ExcludeSemantics(
+                excluding: page != 0,
+                child: ClipRect(
+                  child: Align(
+                    heightFactor: 1 - t,
+                    child: Opacity(
+                      opacity: (1 - t) * (1 - t),
+                      child: Padding(
+                        padding: const JournalInsets.only(bottom: 12),
+                        child: notice,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            Row(
+              children: [
+                if (t > 0)
+                  ExcludeFocus(
+                    excluding: hidden,
+                    child: ExcludeSemantics(
+                      excluding: hidden,
+                      child: IgnorePointer(
+                        ignoring: hidden,
+                        child: SizedBox(
+                          width: 60 * t,
+                          height: 56,
+                          child: FittedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 4),
+                              child: _back(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Expanded(child: _primary(t)),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
 }

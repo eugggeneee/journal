@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
-    show MethodCall, StandardMethodCodec, PlatformException;
+    show LogicalKeyboardKey, MethodCall, StandardMethodCodec, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
@@ -190,7 +190,7 @@ void main() {
   });
 
   testWidgets(
-    'вкладки перелистываются как дни, без смешивания и скачка при прерывании',
+    'короткий переход не показывает промежуточные вкладки и не прыгает',
     (tester) async {
       final paint = GlobalKey();
       var index = 0;
@@ -242,23 +242,21 @@ void main() {
       update(() => index = 2);
       await tester.pump();
       await tester.pump(Motion.dayPage * .1);
-      // Full-width surfaces take an analytic, monotone spatial handoff;
-      // by the first tenth they reveal one edge without cross-fading.
-      const distance = 120 * (1 - .9 * .9 * .9 * .9 * 1.4);
       final amberX = tester.getTopLeft(amber).dx;
-      expect(amberX - frameX, closeTo(120 - distance, .5));
+      expect(amberX - frameX, closeTo(13.13, .01));
       expect(blue, findsNothing);
       final left = await tester.runAsync(() => _middlePixel(paint, x: 8));
       final right = await tester.runAsync(() => _middlePixel(paint, x: 112));
-      expect(left, [255, 0, 0, 255]);
-      expect(right, [192, 128, 0, 255]);
-      expect(_shownTab(2), findsNothing);
+      expect(left, right);
+      expect(left![0], greaterThan(210));
+      expect(left[2], 0);
+      expect(_shownTab(2), findsOneWidget);
 
       // Новый выбор из середины движения сохраняет обе позиции и может
       // сменить направление без промежуточного кадра с другой вкладкой.
       update(() => index = 1);
       await tester.pump();
-      expect(tester.getTopLeft(amber).dx, closeTo(amberX, .5));
+      expect(amber, findsNothing); // Still transparent at the interruption.
       expect(await tester.runAsync(() => _middlePixel(paint, x: 8)), left);
       expect(await tester.runAsync(() => _middlePixel(paint, x: 112)), right);
       await tester.pumpAndSettle();
@@ -371,6 +369,37 @@ void main() {
   });
 
   testWidgets(
+    'Фокус вкладки сохраняется при включении Reduce Motion и возврате',
+    (tester) async {
+      final store = await _mountApp(tester);
+      final slot = find.byType(NavigationDestination).at(2);
+      final glyph = find
+          .descendant(of: slot, matching: find.byType(Icon))
+          .first;
+      final node = Focus.of(tester.element(glyph));
+      node.requestFocus();
+      await tester.pump();
+      expect(node.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 62));
+      expect(_shownTab(2), findsOneWidget);
+      store.setMotion(2);
+      await tester.pump();
+      expect(_shownTab(2), findsOneWidget);
+      expect(node.hasPrimaryFocus, isTrue);
+      store.setMotion(0);
+      await tester.pump();
+      expect(Focus.of(tester.element(glyph)), same(node));
+      expect(node.hasPrimaryFocus, isTrue);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_shownTab(0), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'нижняя навигация неподвижна, отключённое движение действует сразу',
     (tester) async {
       final store = await _mountApp(tester);
@@ -382,7 +411,7 @@ void main() {
       await tester.pump();
       await tester.pump(Motion.dayPage * .1);
       expect(tester.getRect(bar), initial);
-      expect(_shownTab(1), findsNothing);
+      expect(_shownTab(1), findsOneWidget);
       await tester.pumpAndSettle();
       expect(_shownTab(1), findsOneWidget);
       expect(tester.getRect(bar), initial);
@@ -560,7 +589,7 @@ void main() {
       await tester.tap(find.widgetWithText(NavigationDestination, 'Отметки'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 30));
-      expect(_shownTab(2), findsNothing);
+      expect(_shownTab(2), findsOneWidget);
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(reduceMotion: true);
       addTearDown(

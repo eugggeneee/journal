@@ -3,6 +3,9 @@ part of 'shell.dart';
 /// Open a fixed, validated widget destination without replacing a live editor.
 extension _WidgetNavigation on _ShellState {
   Future<void> _openWidget() async {
+    // A native reply can arrive after a manual selection, even when the
+    // user has already returned to the original tab.
+    final request = _widgetSerial;
     String? key;
     try {
       key = await WidgetSync.channel.invokeMethod<String>('open');
@@ -11,7 +14,7 @@ extension _WidgetNavigation on _ShellState {
     } on PlatformException {
       return;
     }
-    if (!mounted || key == null) return;
+    if (!mounted || key == null || request != _widgetSerial) return;
     final route = parseWidgetRoute(key, StoreScope.repoOf(context).clock());
     if (route == null) return;
     final target = route.destination;
@@ -37,7 +40,7 @@ extension _WidgetNavigation on _ShellState {
         _openDay(route.day!, week: true);
       case WidgetDestination.changes:
         _openDay(route.day!);
-        unawaited(_openWidgetChanges(route.day!, serial));
+        unawaited(_openWidgetChanges(route.day!, _widgetSerial));
       case WidgetDestination.now ||
           WidgetDestination.actions ||
           WidgetDestination.addGrade ||

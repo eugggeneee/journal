@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
 import '../../core/haptics.dart';
+import '../app/record_day.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/components/matte_chrome.dart';
@@ -35,6 +36,7 @@ class ScheduleController extends ChangeNotifier {
   DateTime? _pending;
   int _jumpRequest = 0;
   bool _linkedWeek = false;
+  RecordDay? _record;
 
   void attach(void Function(DateTime) jump) {
     _jump = jump;
@@ -56,7 +58,8 @@ class ScheduleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void jumpTo(DateTime d, {bool week = false}) {
+  void jumpTo(DateTime d, {bool week = false, RecordDay? record}) {
+    _record = record;
     _linkedWeek = week;
     ++_jumpRequest;
     final j = _jump;
@@ -116,6 +119,7 @@ class _SchedulePageState extends State<SchedulePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _selected = widget.controller._pending ?? _base;
     widget.controller.attach(_openLinkedDay);
     _scheduleMidnight();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -156,7 +160,8 @@ class _SchedulePageState extends State<SchedulePage>
   void _updateDate() {
     final current = studyDay();
     if (sameDay(_base, current)) return;
-    final followedToday = sameDay(_selected, _base);
+    final followedToday =
+        widget.controller._record == null && sameDay(_selected, _base);
     setState(() => _base = current);
     if (followedToday) _jumpTo(current);
   }
@@ -178,6 +183,7 @@ class _SchedulePageState extends State<SchedulePage>
 
   void _shiftWeek(int weeks) {
     Haptics.selection();
+    widget.controller._record = null;
     setState(
       () => _selected = _dateAt(_indexOf(addDays(_selected, 7 * weeks))),
     );
@@ -185,6 +191,7 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   void _openFromWeek(DateTime d) {
+    widget.controller._record = null;
     setState(() => _selected = dateOnly(d));
     widget.controller.setSelected(_selected);
     StoreScope.of(context).setWeekView(false);
@@ -195,6 +202,16 @@ class _SchedulePageState extends State<SchedulePage>
     final store = StoreScope.of(context);
     if (store.settings.weekView != widget.controller._linkedWeek) {
       store.setWeekView(widget.controller._linkedWeek);
+    }
+    final record = widget.controller._record;
+    if (record != null) {
+      ++_pageTrip;
+      _requestedPage = null;
+      setState(() => _selected = d);
+      widget.controller.setSelected(d);
+      if (_pc.hasClients) _pc.jumpToPage(_indexOf(d));
+      _centerStrip(_indexOf(d));
+      return;
     }
     _jumpTo(d);
   }
@@ -252,6 +269,7 @@ class _SchedulePageState extends State<SchedulePage>
   void _selectDate(int i) {
     final date = _dateAt(i);
     if (!sameDay(_selected, date)) {
+      widget.controller._record = null;
       setState(() => _selected = date);
       widget.controller.setSelected(date);
     }
@@ -601,8 +619,15 @@ class _SchedulePageState extends State<SchedulePage>
             itemBuilder: (context, i) {
               final d = _dateAt(i);
               final group = store.settings.group;
+              final link = widget.controller._record;
               final page = DayView(
                 key: ValueKey('${ymd(d)}|$group'),
+                record:
+                    link != null &&
+                        sameDay(link.date, d) &&
+                        (link.group == null || link.group == group)
+                    ? link
+                    : null,
                 date: d,
                 refresh: _refresh,
                 onJump: _jumpTo,

@@ -13,13 +13,17 @@ class CountdownLane extends MultiChildRenderObjectWidget {
     required this.clockHeight,
     required this.minuteWidth,
     required this.hourWidth,
+    required this.longHourWidth,
     required this.direction,
     required Widget face,
     required Widget caption,
     required Widget deadline,
   }) : super(children: [face, caption, deadline]);
 
-  final double progress, clockHeight, minuteWidth, hourWidth;
+  /// 0 = minutes, 1 = h:mm, 2 = hh:mm. One spring drives the two
+  /// changes in footprint and can reverse without exchanging children.
+  final double progress;
+  final double clockHeight, minuteWidth, hourWidth, longHourWidth;
   final TextDirection direction;
 
   @override
@@ -46,6 +50,7 @@ class _Lane extends RenderBox
         old.clockHeight != value.clockHeight ||
         old.minuteWidth != value.minuteWidth ||
         old.hourWidth != value.hourWidth ||
+        old.longHourWidth != value.longHourWidth ||
         old.direction != value.direction) {
       markNeedsLayout();
     }
@@ -56,7 +61,12 @@ class _Lane extends RenderBox
     if (child.parentData is! _LaneData) child.parentData = _LaneData();
   }
 
-  double _mix(double a, double b, double p) => a + (b - a) * p;
+  // Make room for incoming ink before it opens. The paused or departing
+  // face keeps the entire two-hour-digit coordinate system.
+  double _reveal(double value) {
+    final t = value.clamp(0.0, 1.0);
+    return t * (2 - t);
+  }
 
   @override
   void performLayout() {
@@ -66,13 +76,11 @@ class _Lane extends RenderBox
     final c = _config;
     final w = constraints.maxWidth;
     const gap = 9.0;
-    final p = c.progress.clamp(0.0, 1.0);
-    // The label makes room before the incoming numeral blooms. A reverse
-    // remains at the trailing edge until the old wide glyph has contracted.
-    final slide = 1 - math.pow(1 - p, 2).toDouble();
-    final sideStart = c.minuteWidth + gap;
-    final hourStart = c.hourWidth + gap;
-    final x = _mix(sideStart, hourStart, slide);
+    final x =
+        c.minuteWidth +
+        gap +
+        (c.hourWidth - c.minuteWidth) * _reveal(c.progress) +
+        (c.longHourWidth - c.hourWidth) * _reveal(c.progress - 1);
     final width = math.max(1.0, w - x);
     deadline.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
     caption.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
@@ -81,7 +89,7 @@ class _Lane extends RenderBox
     // the numeral. The timeline and every sibling retain a fixed vertical
     // origin throughout the motion, rather than following the caption.
     face.layout(
-      BoxConstraints.tight(Size(c.hourWidth, c.clockHeight)),
+      BoxConstraints.tight(Size(c.longHourWidth, c.clockHeight)),
       parentUsesSize: true,
     );
     final h = math.max(

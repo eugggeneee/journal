@@ -403,7 +403,6 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
         ),
     ];
 
-    final heroColor = context.cs.primaryContainer;
     final bodyColor = context.cs.surface;
     return ContentFrame(
       child: LayoutBuilder(
@@ -503,7 +502,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
                 controller: _scroll,
                 physics: physics,
                 slivers: [
-                  SliverToBoxAdapter(
+                  HomeHeroSliver(
                     child: ColoredBox(
                       color: bodyColor,
                       child: ValueListenableBuilder<DateTime>(
@@ -531,55 +530,50 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
               ),
             ),
           );
-          return AnimatedBuilder(
-            animation: _scroll,
-            builder: (context, child) {
-              final pulling = _scroll.hasClients && _scroll.offset < 0;
-              final background = pulling ? heroColor : bodyColor;
-              return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: overlayForSurface(background),
-                child: ColoredBox(color: background, child: child),
-              );
-            },
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context)
-                  .copyWith(overscroll: false),
-              child: Row(
-                children: [
-                  Expanded(
-                    key: const ValueKey('home-primary-pane'),
-                    flex: 11,
-                    child: primary,
-                  ),
-                  if (split) ...[
-                    VerticalDivider(
-                      width: 1,
-                      thickness: 1,
-                      color: context.cs.outlineVariant,
-                    ),
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: overlayForSurface(bodyColor),
+            child: ColoredBox(
+              color: bodyColor,
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(overscroll: false),
+                child: Row(
+                  children: [
                     Expanded(
-                      key: const ValueKey('home-overview-pane'),
-                      flex: 9,
-                      child: withStatusBarHitGuard(
-                        AnnotatedRegion<SystemUiOverlayStyle>(
-                          value: overlayForSurface(bodyColor),
-                          child: ColoredBox(
-                            color: bodyColor,
-                            child: CustomScrollView(
-                              key: const PageStorageKey(
-                                'home-secondary-scroll',
+                      key: const ValueKey('home-primary-pane'),
+                      flex: 11,
+                      child: primary,
+                    ),
+                    if (split) ...[
+                      VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: context.cs.outlineVariant,
+                      ),
+                      Expanded(
+                        key: const ValueKey('home-overview-pane'),
+                        flex: 9,
+                        child: withStatusBarHitGuard(
+                          AnnotatedRegion<SystemUiOverlayStyle>(
+                            value: overlayForSurface(bodyColor),
+                            child: ColoredBox(
+                              color: bodyColor,
+                              child: CustomScrollView(
+                                key: const PageStorageKey(
+                                  'home-secondary-scroll',
+                                ),
+                                controller: _overviewScroll,
+                                primary: false,
+                                physics: physics,
+                                slivers: [sectionsSliver()],
                               ),
-                              controller: _overviewScroll,
-                              primary: false,
-                              physics: physics,
-                              slivers: [sectionsSliver()],
                             ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           );
@@ -960,11 +954,7 @@ class _Recent extends StatelessWidget {
               grade: shown[i],
               index: i,
               count: shown.length,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SubjectPage(subject: shown[i].subject),
-                ),
-              ),
+              onTap: () => SubjectPage.open(context, shown[i].subject),
             ),
           ),
       ],

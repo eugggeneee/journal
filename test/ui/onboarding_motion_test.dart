@@ -2,9 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/onboarding/start_art.dart';
 import 'package:journal/ui/onboarding/start_progress.dart';
-import 'package:flutter/rendering.dart';
-
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -46,92 +43,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'волна движется без изменения геометрии и останавливается по настройке',
-    (tester) async {
-      final animate = ValueNotifier(true);
-      addTearDown(animate.dispose);
-      final current = ValueNotifier(0);
-      addTearDown(current.dispose);
-      await tester.pumpWidget(
+  testWidgets('Номер шага не добавляет высоты, движения или общей кнопки', (
+    t,
+  ) async {
+    for (final index in [0, 1, 2, 3, 4, 5, 3, 0]) {
+      await t.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: ValueListenableBuilder(
-              valueListenable: animate,
-              builder: (context, active, _) => MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(disableAnimations: !active),
-                child: ValueListenableBuilder(
-                  valueListenable: current,
-                  builder: (context, index, _) => Center(
-                    child: SizedBox(
-                      width: 292,
-                      child: StartProgress(index: index, count: 6),
-                    ),
-                  ),
-                ),
-              ),
+          home: Center(
+            child: StartStep(
+              index: index,
+              count: 6,
+              child: const SizedBox(width: 320, height: 56),
             ),
           ),
         ),
       );
-      final progress = find.byKey(const ValueKey('start-progress'));
-      final ribbon = find.byKey(const ValueKey('start-progress-ribbon'));
-      final bounds = tester.getRect(ribbon);
-      Future<List<int>> pixels() async {
-        final boundary = tester.renderObject<RenderRepaintBoundary>(
-          find.descendant(of: progress, matching: find.byType(RepaintBoundary)),
-        );
-        final image = boundary.toImageSync();
-        try {
-          return (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!
-              .buffer
-              .asUint8List();
-        } finally {
-          image.dispose();
-        }
-      }
-
-      expect(find.bySemanticsLabel('Шаг 1 из 6'), findsOneWidget);
-      final first = await tester.runAsync(pixels);
-      await tester.pump(const Duration(milliseconds: 530));
-      final moving = await tester.runAsync(pixels);
-      expect(moving, isNot(orderedEquals(first!)));
-      expect(tester.getRect(ribbon), bounds);
-      current.value = 1;
-      await tester.pump();
-      expect(find.bySemanticsLabel('Шаг 2 из 6'), findsOneWidget);
-      animate.value = false;
-      await tester.pumpAndSettle();
-      final still = await tester.runAsync(pixels);
-      await tester.pump(const Duration(milliseconds: 530));
-      expect(await tester.runAsync(pixels), orderedEquals(still!));
-      expect(tester.getRect(ribbon), bounds);
-      expect(tester.hasRunningAnimations, isFalse);
-
-      animate.value = true;
-      await tester.pump();
-      expect(tester.hasRunningAnimations, isTrue);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      await tester.pumpAndSettle();
-      expect(tester.hasRunningAnimations, isFalse);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump();
-      expect(tester.hasRunningAnimations, isTrue);
-      await tester.pump(const Duration(seconds: 3));
-      expect(tester.hasRunningAnimations, isFalse);
-      expect(await tester.runAsync(pixels), orderedEquals(still));
-      current.value = 2;
-      await tester.pump();
-      expect(tester.hasRunningAnimations, isTrue);
-      await tester.pump(const Duration(seconds: 3));
-      expect(tester.hasRunningAnimations, isFalse);
-      await tester.pumpWidget(const SizedBox.shrink());
-      expect(tester.takeException(), isNull);
-    },
-  );
+      expect(t.getSize(find.byType(StartStep)), const Size(320, 56));
+      expect(find.bySemanticsLabel('Шаг ${index + 1} из 6'), findsOneWidget);
+      expect(find.byKey(const ValueKey('start-progress-ribbon')), findsNothing);
+      expect(t.hasRunningAnimations, isFalse);
+    }
+  });
 }

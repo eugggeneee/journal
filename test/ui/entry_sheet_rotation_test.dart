@@ -7,6 +7,7 @@ import 'package:journal/ui/absences/absence_sheet.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/grades/grade_sheet.dart';
 import 'package:journal/ui/kit/inputs/pickers.dart';
+import 'package:journal/ui/settings/bells_sheet.dart';
 import 'package:journal/ui/tasks/task_sheet.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -127,6 +128,56 @@ void main() {
     );
   });
   tearDown(() => store.dispose());
+
+  testWidgets(
+    'Длинный заголовок звонков не выталкивает действие за край шторки',
+    (t) async {
+      await _open(
+        t,
+        store,
+        (context) => showBellsSheet(context, DateTime(2026, 12, 22)),
+        size: const Size(320, 568),
+      );
+      final handle = find.byKey(const ValueKey('journal-sheet-handle'));
+      for (final h in [280.0, 560.0, 280.0]) {
+        await t.tap(handle);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(t.getSize(find.byType(BottomSheet)).height, closeTo(h, 1));
+        expect(find.text('Настроить звонки').hitTestable(), findsOneWidget);
+        expect(find.text('Звонки').hitTestable(), findsOneWidget);
+      }
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+    },
+  );
+
+  testWidgets('Два положения защищённой формы, 320 dp и 200%', (t) async {
+    final grade = Grade(id: 'test', subject: _subject, value: 7, date: day);
+    store.saveGrade(grade);
+    await _open(
+      t,
+      store,
+      (context) => showGradeSheet(context, edit: grade),
+      size: const Size(320, 568),
+    );
+    final handle = find.byKey(const ValueKey('journal-sheet-handle'));
+    final panel = find.byType(BottomSheet);
+    await t.tap(handle);
+    await t.pumpAndSettle();
+    expect(t.getSize(panel).height, closeTo(280, 2));
+    expect(t.takeException(), isNull);
+    await t.drag(handle, const Offset(0, 245));
+    await t.pumpAndSettle();
+    expect(t.getSize(panel).height, closeTo(280, 2));
+    await t.tap(handle);
+    await t.pumpAndSettle();
+    expect(t.getSize(panel).height, closeTo(560, 2));
+    expect(store.grades.single.value, 7);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+  });
 
   testWidgets(
     'grade edit keeps chosen date, score and draft through both orientations',

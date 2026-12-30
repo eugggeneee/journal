@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/dates.dart';
 import '../../logic/stats.dart';
 import '../../logic/grade_balance.dart';
+import '../app/record_day.dart';
 import '../app/scope.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/expressive.dart';
@@ -21,6 +22,42 @@ import 'grades_page.dart';
 class SubjectPage extends StatefulWidget {
   const SubjectPage({super.key, required this.subject});
   final String subject;
+
+  /// Сохраняет позицию на странице предмета на время перехода к дню.
+  static void open(BuildContext context, String subject) {
+    // A second pointer can reach either entry before the route repaints.
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    final navigator = Navigator.of(context);
+    final open = RecordDayScope.of(context);
+    final storage = PageStorageBucket();
+    void show() {
+      if (!navigator.mounted) return;
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (routeContext) {
+            final page = PageStorage(
+              bucket: storage,
+              child: SubjectPage(
+                key: PageStorageKey(subject),
+                subject: subject,
+              ),
+            );
+            if (open == null) return page;
+            return RecordDayScope(
+              open: (day, {restore}) {
+                if (ModalRoute.of(routeContext)?.isCurrent != true) return;
+                navigator.pop();
+                open(day, restore: show);
+              },
+              child: page,
+            );
+          },
+        ),
+      );
+    }
+
+    show();
+  }
 
   @override
   State<SubjectPage> createState() => _SubjectPageState();

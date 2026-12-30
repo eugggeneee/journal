@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/dates.dart';
+import '../app/record_day.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../data/task_index.dart';
@@ -30,9 +31,11 @@ class DayTimeline extends StatefulWidget {
     required this.slots,
     required this.date,
     required this.now,
+    this.record,
     this.cachedWarning = false,
   });
   final bool cachedWarning;
+  final RecordDay? record;
   final AppStore store;
   final List<LessonSlot> slots;
   final DateTime date, now;
@@ -41,6 +44,37 @@ class DayTimeline extends StatefulWidget {
 }
 
 class _DayTimelineState extends State<DayTimeline> {
+  final _target = GlobalKey();
+  RecordDay? _handled;
+  int? _anchor;
+
+  void _followRecord() {
+    final record = widget.record;
+    if (record == null || _handled == record) return;
+    final number = record.lessonIn(ordered);
+    if (number == null) return;
+    _handled = record;
+    selected = _anchor = number;
+    collapsed = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _target.currentContext;
+      if (!mounted ||
+          row == null ||
+          widget.record != record ||
+          selected != number ||
+          !TickerMode.valuesOf(context).enabled)
+        return;
+      // Only the vertical day list should move. The strip and page are
+      // already at the requested date, including during a rapid reversal.
+      Scrollable.of(row, axis: Axis.vertical).position.ensureVisible(
+        row.findRenderObject()!,
+        alignment: .22,
+        duration: context.motion(Motion.medium),
+        curve: Motion.decelerate,
+      );
+    });
+  }
+
   int? selected;
   int? collapsed;
   late List<LessonSlot> ordered;
@@ -786,6 +820,7 @@ class _DayTimelineState extends State<DayTimeline> {
   @override
   Widget build(BuildContext context) {
     prepare();
+    _followRecord();
     final firstUntimed = ordered.where((s) => b(s) == null).firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -805,7 +840,10 @@ class _DayTimelineState extends State<DayTimeline> {
                 style: style(t.labelLarge, c.onSurfaceVariant),
               ),
             ),
-          _memoItem(s, i),
+          if (s.number == _anchor)
+            KeyedSubtree(key: _target, child: _memoItem(s, i))
+          else
+            _memoItem(s, i),
         ],
       ],
     );

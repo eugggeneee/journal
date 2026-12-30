@@ -75,6 +75,7 @@ Future<void> showAbsenceForm(
     subject: subject,
     hours: hours,
   ),
+  allowDragDismiss: false,
 );
 
 // ═════════════════════════ быстрая шторка ═════════════════════════
@@ -598,7 +599,7 @@ class _AbsenceFormState extends State<_AbsenceForm> {
       mainAxisSize: MainAxisSize.min,
       children: [
         MotionSize(
-          duration: Motion.ms(200),
+          duration: Motion.shape,
           child: _canSave
               ? const SizedBox(width: double.infinity)
               : Padding(

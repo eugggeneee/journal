@@ -407,7 +407,7 @@ void main() {
   );
 
   testWidgets(
-    'первый шаг: колокольчик на оси точно по центру, шкала в краях кнопки',
+    'первый шаг: колокольчик на оси точно по центру, единая кнопка без шкалы',
     (tester) async {
       store.settings.group = '';
       await screen(
@@ -422,14 +422,11 @@ void main() {
       final next = tester.getRect(
         find.widgetWithText(FilledButton, 'Продолжить'),
       );
-      final progress = tester.getRect(
-        find.byKey(const ValueKey('start-progress')),
-      );
-      expect(progress.left, next.left);
-      expect(progress.right, next.right);
-      expect(progress.left, 16);
-      expect(progress.right, 386);
+      expect(find.byKey(const ValueKey('start-progress')), findsNothing);
       expect(find.bySemanticsLabel('Шаг 1 из 6'), findsOneWidget);
+      expect(next.left, 16);
+      expect(next.right, 386);
+      expect(next.height, 56);
     },
   );
 

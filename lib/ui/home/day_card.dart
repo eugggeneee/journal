@@ -560,9 +560,15 @@ class DayCard extends StatelessWidget {
         // Keep the longest word intact even in the stacked caption.
         final wordWidth = measure.minIntrinsicWidth.ceilToDouble();
         measure
+          ..text = TextSpan(text: 'мин', style: style)
+          ..layout();
+        final minuteInk = measure.width;
+        final inkHeight = measure.height;
+        measure
           ..text = TextSpan(text: 'ч:мин', style: style)
           ..layout();
-        final unitWidth = measure.width.ceilToDouble() + 2 * unitPadding;
+        final hourInk = measure.width;
+        final unitWidth = hourInk.ceilToDouble() + 2 * unitPadding;
         measure
           ..text = TextSpan(text: 'в 88:88', style: style)
           ..layout();
@@ -576,10 +582,10 @@ class DayCard extends StatelessWidget {
 
         // The ordinary reading keeps the exact previous two-digit slot.
         // On regular screens only, the caption yields its lane to hours.
-        if (!dense &&
-            !constrainedVertically &&
-            scale.scale(1) <= 1.3 &&
-            bounds.maxWidth >= 270) {
+        final roomy = bounds.maxWidth >= longHourWidth + scale.scale(190);
+        if (!constrainedVertically &&
+            ((!dense && scale.scale(1) <= 1.3 && bounds.maxWidth >= 270) ||
+                roomy)) {
           const gap = 9.0;
           final available = math.max(0.0, bounds.maxWidth - gap);
           final minuteWidth = math.min(plain.width, available * .625);
@@ -602,36 +608,39 @@ class DayCard extends StatelessWidget {
           final alignment = AlignmentDirectional.bottomStart.resolve(
             Directionality.of(context),
           );
-          // Match the source minute geometry: original insets and no
-          // artificially reserved "ч:мин" slot when only minutes are shown.
+          // Only the two-digit hour format needs the full reserve. Let
+          // the label follow the actual footprint even on wide screens.
+          final shortHour = math.min(reservedHour, hourWidth * factor);
+          // Unit measurements stay outside the spring's per-frame builder.
+          double unitInk(double p) => minuteInk + (hourInk - minuteInk) * p;
           Widget regularUnit(double p) {
             final unitStyle = labelStyle?.copyWith(
               color: Theme.of(context).brightness == Brightness.light
                   ? fg
                   : journalWhiteInk,
             );
-            final unitPainter = TextPainter(
-              text: TextSpan(text: 'мин', style: style),
-              textDirection: Directionality.of(context),
-              textScaler: scale,
-              locale: Localizations.maybeLocaleOf(context),
-            )..layout();
-            final minuteInk = unitPainter.width;
-            final inkHeight = unitPainter.height;
-            unitPainter
-              ..text = TextSpan(text: 'ч:мин', style: style)
-              ..layout();
-            final hourInk = unitPainter.width;
-            unitPainter.dispose();
-            final width = minuteInk + (hourInk - minuteInk) * p;
-            Widget ink(String value, double opacity) => Opacity(
-              opacity: opacity,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(value, style: unitStyle),
-              ),
-            );
+            final width = unitInk(p);
+            // The common suffix is a single, full-opacity run throughout.
+            // Grow only the prefix in its own advance, with no superimposed
+            // copies of "мин" or a changing baseline.
+            final ink = p == 0 || p == 1
+                ? Text(p == 0 ? 'мин' : 'ч:мин', style: unitStyle)
+                : Row(
+                    textDirection: TextDirection.ltr,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: Opacity(
+                          opacity: p,
+                          child: FittedBox(
+                            fit: BoxFit.fill,
+                            child: Text('ч:', style: unitStyle),
+                          ),
+                        ),
+                      ),
+                      Text('мин', style: unitStyle),
+                    ],
+                  );
             return DecoratedBox(
               key: const ValueKey('home-timer-minute-unit'),
               decoration: unit.decoration,
@@ -640,49 +649,14 @@ class DayCard extends StatelessWidget {
                   horizontal: 8,
                   vertical: 4,
                 ),
-                child: SizedBox(
-                  width: width,
-                  height: inkHeight,
-                  child: Stack(
-                    alignment: AlignmentDirectional.centerStart,
-                    fit: StackFit.expand,
-                    children: [
-                      if (p < 1 || !showHours)
-                        ExcludeSemantics(
-                          excluding: showHours,
-                          child: ink('мин', 1 - p),
-                        ),
-                      if (p > 0 || showHours)
-                        ExcludeSemantics(
-                          excluding: !showHours,
-                          child: ink('ч:мин', p),
-                        ),
-                    ],
-                  ),
-                ),
+                child: SizedBox(width: width, height: inkHeight, child: ink),
               ),
             );
           }
 
           Widget regularCaption(double p) => LayoutBuilder(
             builder: (context, box) {
-              final word = TextPainter(
-                text: TextSpan(text: reason, style: style),
-                textDirection: Directionality.of(context),
-                textScaler: scale,
-              )..layout();
-              final wordWidth = word.minIntrinsicWidth.ceilToDouble();
-              word
-                ..text = TextSpan(text: 'мин', style: style)
-                ..layout();
-              final minuteInk = word.width;
-              word
-                ..text = TextSpan(text: 'ч:мин', style: style)
-                ..layout();
-              final actualUnit =
-                  (minuteInk + (word.width - minuteInk) * p).ceilToDouble() +
-                  16;
-              word.dispose();
+              final actualUnit = unitInk(p).ceilToDouble() + 16;
               const padding = JournalInsets.fromLTRB(3, 3, 9, 3);
               final inner = box.maxWidth - padding.horizontal;
               final stacked =
@@ -771,13 +745,19 @@ class DayCard extends StatelessWidget {
                   alignment: alignment,
                 ),
                 keepFaceHeight: true,
+                minuteWidth: plain.width,
                 textScaler: scaler,
               ),
             ),
           );
           return MotionValue.sampled(
-            target: showHours ? 1 : 0,
-            speed: MotionSpeed.standard,
+            target: !showHours
+                ? 0
+                : hours >= 10 && shortHour < reservedHour
+                ? 2
+                : 1,
+            bounds: (0, 2),
+            speed: MotionSpeed.slow,
             builder: (context, progress, velocity, _) {
               final p = progress.clamp(0.0, 1.0);
               // The note's elastic rim carries the rendered spring velocity.
@@ -797,7 +777,8 @@ class DayCard extends StatelessWidget {
                 progress: progress,
                 clockHeight: height,
                 minuteWidth: minuteWidth,
-                hourWidth: reservedHour,
+                hourWidth: shortHour,
+                longHourWidth: reservedHour,
                 direction: Directionality.of(context),
                 face: face,
                 caption: stretch(regularCaption(p), 1),
@@ -858,7 +839,9 @@ class DayCard extends StatelessWidget {
             ? AlignmentDirectional.bottomStart.resolve(
                 Directionality.of(context),
               )
-            : Alignment.bottomCenter;
+            : AlignmentDirectional.bottomEnd.resolve(
+                Directionality.of(context),
+              );
         final face = SizedBox(
           width: clockWidth,
           height: clockHeight,

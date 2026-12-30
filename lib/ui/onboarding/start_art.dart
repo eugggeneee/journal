@@ -87,7 +87,9 @@ class _StartArtState extends State<StartArt>
       _played = true;
       _flightSpan = Motion.long;
       _flightStagger = Motion.stagger;
-      _flightCurve = Motion.spatial;
+      _flightCurve = MotionPolicy.levelOf(context) == 0
+          ? Motion.unfurl
+          : Motion.standard;
       _flightSoftness = MotionPolicy.levelOf(context) == 0 ? .68 : 0;
       _entry.duration = _flightSpan + _flightStagger * 8;
       _entry.forward(from: 0);
@@ -160,7 +162,8 @@ class _StartArtState extends State<StartArt>
             ? 1.0
             : ((_entry.value * duration - offset) / _flightSpan.inMicroseconds)
                   .clamp(0.0, 1.0);
-        final scale = .86 + .14 * _flightCurve.transform(t);
+        final progress = _flightCurve.transform(t);
+        final scale = .86 + .14 * progress;
         // The contour unfolds from the same stroke as the orbit. Its clock
         // belongs to the scene: reversing/reducing motion cannot leave a
         // second spring running on an offstage illustration.
@@ -182,9 +185,13 @@ class _StartArtState extends State<StartArt>
               );
         // Орбитальные формы приходят к своему месту одновременно с
         // масштабом и больше не требуют кадров после появления экрана.
-        final remaining = 1 - Motion.decelerate.transform(t);
+        final remaining = 1 - progress;
         final direction = center - _center;
-        final drift = floats ? direction * (-.18 * remaining) : Offset.zero;
+        final drift = floats
+            ? direction * (-.18 * remaining) +
+                  Offset(-direction.dy, direction.dx) *
+                      (.10 * _flightSoftness * t * 4 * rest * rest)
+            : Offset.zero;
         final arc = floats ? 16 * t * t * rest * rest * _flightSoftness : 0.0;
         final turn = center.dx < _center.dx ? -1 : 1;
         return Transform.translate(

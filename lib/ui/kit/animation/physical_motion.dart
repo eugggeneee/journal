@@ -172,17 +172,18 @@ class _MotionValueState extends State<MotionValue>
     // small control, 2% for an ordinary shape, 1.3% for a large surface).
     // Increase elasticity without extending its landing at 60/120 Hz.
     // Effects, hard layout bounds and Calm keep their aperiodic profiles.
-    final (frequency, damping) = switch ((widget.speed, bounded, calm)) {
-      (MotionSpeed.fast, _, true) => (72.0, 1.0),
-      (MotionSpeed.standard, _, true) => (58.0, 1.0),
-      (MotionSpeed.slow, _, true) => (49.0, 1.0),
-      (MotionSpeed.fast, true, _) => (54.0, 1.0),
-      (MotionSpeed.standard, true, _) => (35.0, 1.0),
-      (MotionSpeed.slow, true, _) => (27.0, 1.0),
-      (MotionSpeed.fast, false, _) => (42.0, .71),
-      (MotionSpeed.standard, false, _) => (30.0, .78),
-      (MotionSpeed.slow, false, _) => (24.0, .81),
+    final profile = switch ((widget.speed, bounded, calm)) {
+      (MotionSpeed.fast, _, true) => const MotionSpring(72, 1),
+      (MotionSpeed.standard, _, true) => const MotionSpring(58, 1),
+      (MotionSpeed.slow, _, true) => const MotionSpring(49, 1),
+      (MotionSpeed.fast, true, _) => const MotionSpring(54, 1),
+      (MotionSpeed.standard, true, _) => const MotionSpring(35, 1),
+      (MotionSpeed.slow, true, _) => const MotionSpring(27, 1),
+      (MotionSpeed.fast, false, _) => Motion.light,
+      (MotionSpeed.standard, false, _) => Motion.regular,
+      (MotionSpeed.slow, false, _) => Motion.heavy,
     };
+    final frequency = profile.omega;
     if (release) {
       // A late pointer packet at tiny remaining distance must not fling the
       // surface far beyond its resting place. Internal handoffs are not capped.
@@ -212,11 +213,7 @@ class _MotionValueState extends State<MotionValue>
     final travel = math.max(distance.abs(), velocity.abs() / frequency);
     _position.animateWith(
       _AnchoredSpring(
-        SpringDescription.withDampingRatio(
-          mass: 1,
-          stiffness: frequency * frequency,
-          ratio: damping,
-        ),
+        profile.description,
         now,
         target,
         velocity,

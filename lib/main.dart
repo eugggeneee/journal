@@ -15,6 +15,7 @@ import 'logic/schedule/schedule_service.dart';
 import 'ui/app/scope.dart';
 import 'ui/app/shell.dart';
 import 'ui/kit/animation/motion.dart';
+import 'ui/kit/animation/physical_motion.dart';
 import 'ui/kit/animation/palette_motion.dart';
 import 'ui/kit/foundation/journal_theme.dart';
 import 'ui/onboarding/onboarding.dart';
@@ -61,7 +62,15 @@ class _JournalBootstrapState extends State<JournalBootstrap> {
   late Future<AppStore> _ready = widget.load();
   JournalApp? _app;
 
-  void _retry() => setState(() => _ready = widget.load());
+  // A second tap or repeated key event can arrive before FutureBuilder
+  // replaces the error frame. Only one attempt may own the store.
+  void _retry(Future<AppStore> failed) {
+    if (!identical(failed, _ready)) return;
+    final next = widget.load();
+    setState(() {
+      _ready = next;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<AppStore>(
@@ -74,6 +83,9 @@ class _JournalBootstrapState extends State<JournalBootstrap> {
           repo: widget.repoFor?.call(store) ?? ScheduleRepo(store),
         );
       }
+      final failed =
+          snapshot.hasError && snapshot.connectionState == ConnectionState.done;
+      final attempt = _ready;
       final brightness = MediaQuery.platformBrightnessOf(context);
       final scheme = AppTheme.schemeFor('default', brightness);
       return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -84,27 +96,24 @@ class _JournalBootstrapState extends State<JournalBootstrap> {
             key: const ValueKey('journal-startup-surface'),
             color: scheme.surface,
             child: Center(
-              child: snapshot.hasError
-                  ? GestureDetector(
-                      onTap: _retry,
-                      child: Semantics(
-                        button: true,
-                        label: 'Повторить запуск',
-                        child: Icon(
-                          Icons.refresh_rounded,
-                          color: scheme.primary,
-                          size: 44,
-                        ),
+              child: failed
+                  ? _RetryLaunch(scheme: scheme, retry: () => _retry(attempt))
+                  : MotionValue(
+                      initialValue: .88,
+                      target: 1,
+                      builder: (context, scale, mark) => Transform.scale(
+                        key: const ValueKey('startup-mark'),
+                        scale: scale,
+                        child: mark,
                       ),
-                    )
-                  : Semantics(
-                      label: 'Загрузка Journal',
-                      child: Image.asset(
-                        'assets/icons/preview/default.png',
-                        width: 64,
-                        height: 64,
-                        cacheWidth: 192,
-                        excludeFromSemantics: true,
+                      child: Semantics(
+                        label: 'Загрузка Journal',
+                        child: Image.asset(
+                          'assets/icons/preview/default.png',
+                          width: 64,
+                          height: 64,
+                          excludeFromSemantics: true,
+                        ),
                       ),
                     ),
             ),
@@ -112,6 +121,54 @@ class _JournalBootstrapState extends State<JournalBootstrap> {
         ),
       );
     },
+  );
+}
+
+/// Bootstrap precedes MaterialApp, so the retry needs its own keyboard action.
+class _RetryLaunch extends StatelessWidget {
+  const _RetryLaunch({required this.scheme, required this.retry});
+  final ColorScheme scheme;
+  final VoidCallback retry;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    autofocus: true,
+    onKeyEvent: (_, event) {
+      if (event is! KeyDownEvent ||
+          (event.logicalKey != LogicalKeyboardKey.enter &&
+              event.logicalKey != LogicalKeyboardKey.space)) {
+        return KeyEventResult.ignored;
+      }
+      retry();
+      return KeyEventResult.handled;
+    },
+    child: Semantics(
+      button: true,
+      liveRegion: true,
+      label: 'Не удалось открыть Journal. Повторить запуск',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: retry,
+        child: Builder(
+          builder: (context) => Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: scheme.primaryContainer,
+              border: Focus.of(context).hasFocus
+                  ? Border.all(color: scheme.primary, width: 2)
+                  : null,
+            ),
+            child: Icon(
+              Icons.refresh_rounded,
+              color: scheme.onPrimaryContainer,
+              size: 40,
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 

@@ -7,6 +7,7 @@ import '../../core/haptics.dart';
 import '../../data/store.dart';
 import '../../logic/heatmap.dart';
 import 'heat_cell_motion.dart';
+import '../app/record_day.dart';
 import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
 import '../kit/components/widgets.dart';
@@ -79,6 +80,22 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
     Haptics.selection();
     final date = DateTime(data.year, data.month, day);
     final hours = data.hoursByDay[day] ?? 0;
+    final open = RecordDayScope.of(context);
+    final store = widget.store;
+    void follow(BuildContext ctx, String subject) {
+      if (!mounted || !popCurrentJournalOverlay<void>(ctx)) return;
+      final matches = store.absences.where(
+        (a) => sameDay(a.date, date) && a.subject == subject,
+      );
+      open?.call(
+        RecordDay(
+          date,
+          group: store.settings.group,
+          absence: matches.length == 1 ? matches.single : null,
+        ),
+      );
+    }
+
     showAdaptiveSheet<void>(
       context,
       (ctx) => SheetScaffold(
@@ -89,32 +106,40 @@ class _AbsenceHeatmapState extends State<AbsenceHeatmap> {
             key: const ValueKey('absence-day-subjects-group'),
             children: [
               for (final e in subjects.entries)
-                Padding(
-                  padding: const JournalInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    children: [
-                      ExcludeSemantics(
-                        child: Icon(
-                          Icons.book_outlined,
-                          color: ctx.cs.onSurfaceVariant,
-                          size: 22,
-                        ),
+                Semantics(
+                  hint: open == null
+                      ? null
+                      : 'Открыть расписание на дату пропуска',
+                  child: InkWell(
+                    onTap: open == null ? null : () => follow(ctx, e.key),
+                    child: Padding(
+                      padding: const JournalInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          e.key,
-                          style: ctx.tt.titleSmall?.copyWith(
-                            fontWeight: JournalType.emphasis,
+                      child: Row(
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              Icons.book_outlined,
+                              color: ctx.cs.onSurfaceVariant,
+                              size: 22,
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              e.key,
+                              style: ctx.tt.titleSmall?.copyWith(
+                                fontWeight: JournalType.emphasis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Pill(hoursText(e.value), tone: neutralTone(ctx)),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Pill(hoursText(e.value), tone: neutralTone(ctx)),
-                    ],
+                    ),
                   ),
                 ),
             ],

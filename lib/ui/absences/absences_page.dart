@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/limits.dart';
 import '../../logic/stats.dart';
+import '../app/record_day.dart';
 import '../app/scope.dart';
 import '../kit/animation/physical_motion.dart';
 import '../kit/animation/reveal.dart';
@@ -723,6 +724,8 @@ Widget _absenceTile(
           contrast(cs.surfaceContainerLow) >= 4.5
       ? accent
       : cs.onSurfaceVariant;
+  final open = RecordDayScope.of(context);
+  void edit() => showAbsenceSheet(context, edit: a);
   return SegmentCard(
     key: key,
     index: index,
@@ -750,62 +753,79 @@ Widget _absenceTile(
       Haptics.medium();
       showUndo(m, 'Пропуск удалён', () => store.restoreDay(a.date, before));
     },
-    onTap: () => showAbsenceSheet(context, edit: a),
-    child: Reveal(
-      animate: fresh,
-      child: RecordModeRow(
-        child: Padding(
-          padding: const JournalInsets.symmetric(vertical: 12, horizontal: 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              CookieIcon(
-                size: 48,
-                bg: tone.bg,
-                glyph: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${a.hours} ч',
-                    style: context.tt.labelLarge?.copyWith(color: tone.fg),
+    onTap: open == null
+        ? edit
+        : () =>
+              open(RecordDay(a.date, absence: a, group: store.settings.group)),
+    child: Semantics(
+      hint: open == null ? null : 'Открыть расписание на дату пропуска',
+      child: Reveal(
+        animate: fresh,
+        child: RecordModeRow(
+          child: Padding(
+            padding: const JournalInsets.symmetric(
+              vertical: 12,
+              horizontal: 14,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                CookieIcon(
+                  size: 48,
+                  bg: tone.bg,
+                  glyph: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${a.hours} ч',
+                      style: context.tt.labelLarge?.copyWith(color: tone.fg),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      longDate(a.date),
-                      style: context.tt.labelMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      a.subject.isEmpty ? 'Без предмета' : a.subject,
-                      style: context.tt.titleMedium?.copyWith(
-                        fontWeight: JournalType.heading,
-                      ),
-                    ),
-                    if (details.isNotEmpty) ...[
-                      const SizedBox(height: 2),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        details,
-                        style: context.tt.bodyMedium?.copyWith(
+                        longDate(a.date),
+                        style: context.tt.labelMedium?.copyWith(
                           color: cs.onSurfaceVariant,
                         ),
                       ),
+                      const SizedBox(height: 3),
+                      Text(
+                        a.subject.isEmpty ? 'Без предмета' : a.subject,
+                        style: context.tt.titleMedium?.copyWith(
+                          fontWeight: JournalType.heading,
+                        ),
+                      ),
+                      if (details.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          details,
+                          style: context.tt.bodyMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 4),
+                      Text(
+                        status,
+                        style: context.tt.labelMedium?.copyWith(
+                          color: statusInk,
+                        ),
+                      ),
                     ],
-                    const SizedBox(height: 4),
-                    Text(
-                      status,
-                      style: context.tt.labelMedium?.copyWith(color: statusInk),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+                if (open != null)
+                  IconButton(
+                    tooltip: 'Изменить пропуск',
+                    onPressed: edit,
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

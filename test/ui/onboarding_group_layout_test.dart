@@ -92,6 +92,76 @@ void _visibleActions(
 }
 
 void main() {
+  testWidgets('Назад до середины первого перехода возвращает приветствие', (
+    t,
+  ) async {
+    final store = await _mount(
+      t,
+      size: const Size(393, 852),
+      safe: const FakeViewPadding(top: 30, bottom: 20),
+      group: '',
+      reduceMotion: false,
+      textScale: 1,
+    );
+    final primary = find.byKey(const ValueKey('onboarding-primary'));
+    final before = t.getRect(primary);
+    await t.tap(primary);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 45));
+    final page = t.widget<PageView>(find.byType(PageView)).controller!;
+    expect(page.page, inExclusiveRange(0, .5));
+    final during = t.getRect(primary);
+    expect(during.width, inExclusiveRange(before.width - 68, before.width));
+    expect(during.right, closeTo(before.right, .01));
+    await t.binding.handlePopRoute();
+    await t.pump();
+    expect(t.getRect(primary).width, closeTo(during.width, .01));
+    await t.pumpAndSettle();
+    expect(page.page, 0);
+    expect(t.getRect(primary), before);
+    expect(find.bySemanticsLabel('Шаг 1 из 6'), findsOneWidget);
+    expect(t.hasRunningAnimations, isFalse);
+    await t.pumpWidget(const SizedBox.shrink());
+    store.dispose();
+  });
+
+  testWidgets(
+    'Связка сохраняет наружный контур, две области ввода и зазор 4 dp',
+    (t) async {
+      final store = await _mount(
+        t,
+        size: const Size(320, 568),
+        safe: const FakeViewPadding(top: 24, bottom: 20),
+        group: '',
+        textScale: 2,
+      );
+      final primary = find.byKey(const ValueKey('onboarding-primary'));
+      expect(t.getSize(primary), const Size(288, 56));
+      expect(find.byTooltip('Назад'), findsNothing);
+      await t.tap(primary);
+      await t.pumpAndSettle();
+      final back = find.byTooltip('Назад');
+      final a = t.getRect(back), b = t.getRect(primary);
+      expect(a.size, const Size.square(56));
+      expect(b.height, 56);
+      expect(b.left - a.right, 4);
+      expect(b.top, a.top);
+      final style = t.widget<FilledButton>(primary).style!;
+      final shape = style.shape!.resolve({})! as RoundedRectangleBorder;
+      final corners = shape.borderRadius.resolve(TextDirection.ltr);
+      expect(corners.topLeft.x, 8);
+      expect(corners.topRight.x, 28);
+      await t.tapAt(Offset(a.right + 2, a.center.dy));
+      await t.pumpAndSettle();
+      expect(find.bySemanticsLabel('Шаг 2 из 6'), findsOneWidget);
+      await t.tap(back);
+      await t.pumpAndSettle();
+      expect(find.bySemanticsLabel('Шаг 1 из 6'), findsOneWidget);
+      await t.pumpWidget(const SizedBox.shrink());
+      store.dispose();
+    },
+  );
+
   for (final (size, scale) in [
     (const Size(393, 852), 1.0),
     (const Size(320, 568), 2.0),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -12,6 +13,7 @@ import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/home/hero_surface.dart';
 import 'package:journal/ui/home/home_page.dart';
 import 'package:journal/ui/kit/components/matte_chrome.dart';
+import 'package:journal/ui/kit/foundation/journal_artwork.dart';
 import 'package:journal/ui/kit/foundation/journal_theme.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,32 +24,35 @@ const _overview = ValueKey('home-overview-pane');
 const _capture = ValueKey('home-chrome-capture');
 
 class _Repo extends ScheduleRepo {
-  _Repo(super.store, this.response);
+  _Repo(super.store, this.response, this.refresh);
+  final Future<DayState> Function()? refresh;
   final DayState? response;
 
   @override
-  Future<DayState> load(DateTime date, {bool force = false}) async =>
-      response ??
-      DayState(
-        DayStatus.ok,
-        schedule: DaySchedule(
-          date: date,
-          group: store.settings.group,
-          fetchedAt: journalNow(),
-          slots: const [
-            LessonSlot(
-              number: 1,
-              entries: [
-                LessonEntry(
-                  subject: 'Информационные технологии в профессиональной деятельности',
-                  room: '201',
-                  teacher: 'А. А. Примеров',
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
+  Future<DayState> load(DateTime date, {bool force = false}) async {
+    if (force && refresh != null) return refresh!();
+    return response ??
+        DayState(
+          DayStatus.ok,
+          schedule: DaySchedule(
+            date: date,
+            group: store.settings.group,
+            fetchedAt: journalNow(),
+            slots: const [
+              LessonSlot(
+                number: 1,
+                entries: [
+                  LessonEntry(
+                    subject: 'Информационные технологии в профессиональной деятельности',
+                    room: '201',
+                    teacher: 'А. А. Примеров',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+  }
 }
 
 Future<AppStore> _mount(
@@ -59,6 +64,10 @@ Future<AppStore> _mount(
   double textScale = 1,
   TextDirection direction = TextDirection.ltr,
   bool contrastingHero = false,
+  bool oled = false,
+  bool followSystem = false,
+  Future<DayState> Function()? refresh,
+  TargetPlatform platform = TargetPlatform.iOS,
   DayState? response,
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -92,7 +101,8 @@ Future<AppStore> _mount(
   var theme = AppTheme.themeFor(
     'pink',
     brightness,
-  ).copyWith(platform: TargetPlatform.iOS);
+    oled: oled,
+  ).copyWith(platform: platform);
   if (contrastingHero) {
     theme = theme.copyWith(
       colorScheme: theme.colorScheme.copyWith(
@@ -107,6 +117,13 @@ Future<AppStore> _mount(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: theme,
+        darkTheme: followSystem
+            ? AppTheme.themeFor(
+                'pink',
+                Brightness.dark,
+                oled: true,
+              ).copyWith(platform: platform)
+            : null,
         builder: (context, navigator) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             disableAnimations: true,
@@ -116,7 +133,7 @@ Future<AppStore> _mount(
             textDirection: direction,
             child: StoreScope(
               store: store,
-              repo: _Repo(store, response),
+              repo: _Repo(store, response, refresh),
               child: navigator!,
             ),
           ),
@@ -150,6 +167,26 @@ Future<void> _stop(WidgetTester tester, AppStore store) async {
   store.dispose();
 }
 
+Future<Uint8List> _frame(WidgetTester t, String label) async =>
+    (await t.runAsync(() async {
+      final root = t.renderObject<RenderRepaintBoundary>(find.byKey(_capture));
+      final picture = await root.toImage();
+      try {
+        final directory = Platform.environment['JOURNAL_HOME_STATUS_CAPTURE'];
+        if (directory != null) {
+          Directory(directory).createSync(recursive: true);
+          final png = (await picture.toByteData(
+            format: ui.ImageByteFormat.png,
+          ))!;
+          File('$directory/$label.png')
+              .writeAsBytesSync(png.buffer.asUint8List());
+        }
+        return (await picture.toByteData())!.buffer.asUint8List();
+      } finally {
+        picture.dispose();
+      }
+    }))!;
+
 void main() {
   setUpAll(() async {
     for (final (family, path) in [
@@ -160,6 +197,177 @@ void main() {
       await (FontLoader(family)..addFont(rootBundle.load(path))).load();
     }
   });
+
+  testWidgets(
+    'pull-to-refresh paints a continuous motif through the status inset',
+    (t) async {
+      // Variant 04 has a broad, solid lobe which intersects the top edge.
+      JournalArtwork.debugVariantOverride = 3;
+      addTearDown(() => JournalArtwork.debugVariantOverride = null);
+      final waiting = Completer<DayState>();
+      var requests = 0;
+      final store = await _mount(
+        t,
+        brightness: Brightness.dark,
+        mode: TransparencyMode.expressive,
+        refresh: () {
+          requests++;
+          return waiting.future;
+        },
+      );
+      final surface = find.byType(HeroSurface);
+      final header = find.byKey(const ValueKey('home-header-date'));
+      final scroll = _controller(t, _primary);
+      final hero = t.getRect(surface);
+      final date = t.getRect(header);
+      final extent = scroll.position.maxScrollExtent;
+      final before = await _frame(t, 'refresh-rest');
+      final finger = await t.startGesture(const Offset(140, 10));
+      for (var i = 0; i < 32; i++) {
+        await finger.moveBy(const Offset(0, 12));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      final pull = -scroll.offset;
+      expect(pull, greaterThan(80));
+      expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+      final held = await _frame(t, 'refresh-pull');
+      // Compare the actual pixels outside both the indicator and the header.
+      // The top used to become a solid rectangle down to y = -scroll.offset.
+      List<int> pixel(Uint8List bytes, int x, int y) {
+        final i = (402 * y + x) * 4;
+        return bytes.sublist(i, i + 4);
+      }
+
+      final ink = pixel(before, 380, 2);
+      expect(ink, isNot(pixel(before, 5, 2)));
+      for (var y = 0; y <= pull.ceil() + 3; y++) {
+        expect(pixel(held, 380, y), ink, reason: 'art at y=$y, pull=$pull');
+      }
+      expect(t.getRect(header).top, closeTo(date.top + pull, .001));
+      expect(scroll.position.maxScrollExtent, closeTo(extent, .001));
+      expect(t.getRect(surface).top, closeTo(0, .001));
+      expect(t.getRect(surface).bottom, closeTo(hero.bottom + pull, .001));
+      await finger.up();
+      for (var i = 0; i < 60; i++) {
+        await t.pump(const Duration(milliseconds: 16));
+        expect(t.getRect(surface).top, closeTo(0, .001));
+      }
+      expect(requests, 1);
+      expect(t.getRect(surface), hero);
+      await _frame(t, 'refresh-waiting');
+      // A resumed foreground reload supersedes the older forced request.
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await t.pump();
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump();
+      waiting.complete(const DayState(DayStatus.error));
+      await t.pumpAndSettle();
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+      expect(find.text('Не удалось загрузить'), findsNothing);
+      expect(t.getRect(surface), hero);
+      await _frame(t, 'refresh-resumed');
+      await _stop(t, store);
+    },
+  );
+
+  for (final (theme, oled) in [
+    (Brightness.light, false),
+    (Brightness.dark, false),
+    (Brightness.dark, true),
+  ]) {
+    testWidgets(
+      'all ten artwork surfaces track the pull and fold, $theme OLED=$oled',
+      (t) async {
+        addTearDown(() => JournalArtwork.debugVariantOverride = null);
+        for (var art = 0; art < JournalArtwork.variants; art++) {
+          JournalArtwork.debugVariantOverride = art;
+          final store = await _mount(
+            t,
+            brightness: theme,
+            oled: oled,
+            mode: TransparencyMode.expressive,
+            platform: art.isEven ? TargetPlatform.android : TargetPlatform.iOS,
+          );
+          final scroll = _controller(t, _primary);
+          final hero = find.byType(HeroSurface);
+          final skin = art == 0
+              ? hero
+              : find.byKey(const ValueKey('home-hero-artwork'));
+          scroll.jumpTo(67);
+          await t.pump();
+          expect(t.getRect(skin).top, closeTo(-67, .001));
+          scroll.jumpTo(0);
+          await t.pump();
+          final finger = await t.startGesture(const Offset(100, 8));
+          for (final folded in [false, true, false]) {
+            store.setDayCardFolded(folded);
+            await finger.moveBy(const Offset(0, 60));
+            await finger.moveBy(const Offset(0, 54));
+            await t.pump(const Duration(milliseconds: 16));
+            expect(scroll.offset, lessThan(0));
+            expect(t.getRect(skin).top, closeTo(0, .001));
+            expect(
+              t.getRect(skin).bottom,
+              closeTo(t.getRect(hero).bottom, .001),
+            );
+            expect(find.byType(MatteChrome), findsNothing);
+            if (Platform.environment.containsKey(
+              'JOURNAL_HOME_STATUS_CAPTURE',
+            )) {
+              final mode = oled ? 'oled' : theme.name;
+              final state = folded ? 'folded' : 'expanded';
+              await _frame(t, 'pull-$mode-$art-$state');
+            }
+          }
+          await finger.up();
+          await t.pumpAndSettle();
+          expect(scroll.offset, closeTo(0, .001));
+          await _stop(t, store);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'changing the artwork, theme and viewport during overscroll keeps a single hero',
+    (t) async {
+      JournalArtwork.debugVariantOverride = 0;
+      addTearDown(() => JournalArtwork.debugVariantOverride = null);
+      addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+      final store = await _mount(
+        t,
+        brightness: Brightness.light,
+        mode: TransparencyMode.soft,
+        followSystem: true,
+        size: const Size(320, 740),
+        textScale: 2,
+        response: const DayState(DayStatus.offline),
+      );
+      final scroll = _controller(t, _primary);
+      final finger = await t.startGesture(const Offset(130, 100));
+      await finger.moveBy(const Offset(0, 60));
+      await finger.moveBy(const Offset(0, 130));
+      await t.pump();
+      expect(scroll.offset, lessThan(0));
+      JournalArtwork.debugVariantOverride = 8;
+      t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      t.view.viewInsets = const FakeViewPadding(bottom: 270);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      final skin = find.byKey(const ValueKey('home-hero-artwork'));
+      expect(Theme.of(t.element(skin)).brightness, Brightness.dark);
+      expect(t.getRect(skin).top, closeTo(0, .001));
+      t.view.resetViewInsets();
+      t.view.physicalSize = const Size(1024, 420);
+      await t.pump();
+      expect(t.getRect(skin).top, closeTo(0, .001));
+      await finger.up();
+      await t.pumpAndSettle();
+      expect(_controller(t, _primary), same(scroll));
+      expect(t.takeException(), isNull);
+      await _stop(t, store);
+    },
+  );
 
   for (final brightness in Brightness.values) {
     for (final (mode, response) in [
@@ -180,31 +388,10 @@ void main() {
           final surface = find.byType(HeroSurface);
           final height = t.getSize(surface).height;
           expect(find.byType(MatteChrome), findsNothing);
-          Future<Uint8List> capture({
-            String? label,
-          }) async => (await t.runAsync(() async {
-            final root = t.renderObject<RenderRepaintBoundary>(
-              find.byKey(_capture),
-            );
-            final picture = await root.toImage();
-            try {
-              final directory =
-                  Platform.environment['JOURNAL_HOME_STATUS_CAPTURE'];
-              if (label != null && directory != null) {
-                Directory(directory).createSync(recursive: true);
-                final png = (await picture.toByteData(
-                  format: ui.ImageByteFormat.png,
-                ))!;
-                File(
-                  '$directory/${brightness.name}-${mode.name}-${response?.status.name ?? 'lesson'}-$label.png',
-                ).writeAsBytesSync(png.buffer.asUint8List());
-              }
-              return (await picture.toByteData())!.buffer.asUint8List();
-            } finally {
-              picture.dispose();
-            }
-          }))!;
-          final before = await capture(label: 'unscrolled');
+          const width = 402;
+          final name =
+              '${brightness.name}-${mode.name}-${response?.status.name ?? 'lesson'}';
+          final before = await _frame(t, '$name-unscrolled');
           const offset = 174;
           expect(height, greaterThan(offset + 100));
           // Recreate the scrolled hero. For each pixel in and below the system
@@ -213,8 +400,7 @@ void main() {
           // A tint, blur, gradient, mask or rectangle would change far more.
           scroll.jumpTo(offset.toDouble());
           await t.pumpAndSettle();
-          final after = await capture(label: 'scrolled');
-          const width = 402;
+          final after = await _frame(t, '$name-scrolled');
           const stride = width * 4;
           var maximumDelta = 0;
           var fringePixels = 0;
@@ -302,6 +488,9 @@ void main() {
         overlayForSurface(cs.primaryContainer).statusBarIconBrightness,
         isNot(overlayForSurface(cs.surface).statusBarIconBrightness),
       );
+      expect(ink(), overlayForSurface(cs.primaryContainer));
+      scroll.jumpTo(-95.25);
+      await t.pump();
       expect(ink(), overlayForSurface(cs.primaryContainer));
       scroll.jumpTo(174);
       await t.pumpAndSettle();

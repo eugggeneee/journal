@@ -72,46 +72,48 @@ void main() {
     await t.pumpAndSettle();
   });
 
-  testWidgets(
-    'при смене шага волна не перескакивает, даже после двух разворотов',
-    (tester) async {
-      const key = ValueKey('ribbon-frame');
-      final step = ValueNotifier(0);
-      addTearDown(step.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Center(
-            child: RepaintBoundary(
-              key: key,
-              child: SizedBox(
-                width: 289,
-                child: ValueListenableBuilder<int>(
-                  valueListenable: step,
-                  builder: (_, index, _) =>
-                      StartProgress(index: index, count: 6),
+  testWidgets('объявление нового шага не рисует полосу даже при развороте', (
+    tester,
+  ) async {
+    const key = ValueKey('ribbon-frame');
+    final step = ValueNotifier(0);
+    addTearDown(step.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: SizedBox(
+              width: 289,
+              child: ValueListenableBuilder<int>(
+                valueListenable: step,
+                builder: (_, index, _) => StartStep(
+                  index: index,
+                  count: 6,
+                  child: const SizedBox(height: 56),
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+    for (final (index, ms) in [(1, 237), (3, 54), (0, 27), (4, 17), (2, 8)]) {
+      await tester.pump(Duration(milliseconds: ms));
+      final before = await _pixels(tester, key);
+      step.value = index;
+      await tester
+          .pump(); // same vsync instant; rendered pixels must agree exactly
+      expect(
+        await _pixels(tester, key),
+        orderedEquals(before),
+        reason: 'step $index',
       );
-      for (final (index, ms) in [(1, 237), (3, 54), (0, 27), (4, 17), (2, 8)]) {
-        await tester.pump(Duration(milliseconds: ms));
-        final before = await _pixels(tester, key);
-        step.value = index;
-        await tester
-            .pump(); // same vsync instant; rendered pixels must agree exactly
-        expect(
-          await _pixels(tester, key),
-          orderedEquals(before),
-          reason: 'step $index',
-        );
-        expect(find.bySemanticsLabel('Шаг ${index + 1} из 6'), findsOneWidget);
-      }
-      await tester.pumpWidget(const SizedBox.shrink());
-      expect(tester.hasRunningAnimations, isFalse);
-    },
-  );
+      expect(find.bySemanticsLabel('Шаг ${index + 1} из 6'), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 
   testWidgets(
     'отметка палитры меняет направление без скачка и сразу принимает Reduce Motion',

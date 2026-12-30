@@ -10,6 +10,7 @@ import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../logic/schedule/day_rules.dart';
 import '../../logic/schedule/schedule_service.dart';
+import '../app/record_day.dart';
 import '../app/scope.dart';
 import '../kit/animation/motion.dart';
 import '../kit/animation/visible_clock.dart';
@@ -31,6 +32,7 @@ class DayView extends StatefulWidget {
   const DayView({
     super.key,
     required this.date,
+    this.record,
     this.refresh = 0,
     required this.onJump,
     this.visible = true,
@@ -39,6 +41,7 @@ class DayView extends StatefulWidget {
   });
   final DateTime date;
   final int refresh;
+  final RecordDay? record;
   final bool visible;
 
   /// Высота закреплённой шапки, под которую проходит только лента пар.
@@ -132,7 +135,17 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
             (oldWidget.onUnderlapChanged == null)) {
       _reportedUnderlap = null;
     }
-    if (widget.refresh != oldWidget.refresh) _load(force: true);
+    if (widget.refresh != oldWidget.refresh) {
+      _load(force: true);
+    } else if (widget.record != null && widget.record != oldWidget.record) {
+      if (_dayScroll.hasClients) _dayScroll.jumpTo(0);
+      final store = StoreScope.of(context);
+      if (_st != null &&
+          store.cachedSchedule(store.settings.group, widget.date) == null) {
+        _st = null;
+        _load();
+      }
+    }
   }
 
   @override
@@ -299,6 +312,7 @@ class _DayViewState extends State<DayView> with VisibleClock<DayView> {
           // Lesson cards provide the only fill; empty hours stay on the page.
           DayTimeline(
             key: const ValueKey('schedule-day-timeline'),
+            record: widget.record,
             date: date,
             slots: slots,
             store: store,

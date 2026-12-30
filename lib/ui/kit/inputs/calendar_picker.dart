@@ -781,18 +781,37 @@ class _DaySheetState extends State<_DaySheet> {
   Widget build(BuildContext context) {
     final cs = context.cs;
     final month = _monthAt(_page);
+    final compact =
+        MediaQuery.sizeOf(context).width - 48 <
+        MediaQuery.textScalerOf(context).scale(14) * 13;
     return SheetScaffold(
       title: 'Выберите дату',
       subtitle: dayCaption(_selected),
-      footer: Row(
+      footer: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.end,
+        overflowSpacing: 4,
         children: [
-          TextButton.icon(
-            onPressed: _today,
-            icon: const Icon(Icons.today_rounded),
-            label: const Text('Сегодня'),
-          ),
-          const Spacer(),
+          if (compact)
+            TextButton(
+              style: TextButton.styleFrom(
+                padding: const JournalInsets.symmetric(horizontal: 6),
+              ),
+              onPressed: _today,
+              child: const Text('Сегодня'),
+            )
+          else
+            TextButton.icon(
+              onPressed: _today,
+              icon: const Icon(Icons.today_rounded),
+              label: const Text('Сегодня'),
+            ),
           FilledButton(
+            style: compact
+                ? FilledButton.styleFrom(
+                    padding: const JournalInsets.symmetric(horizontal: 12),
+                  )
+                : null,
             onPressed: () {
               if (popCurrentJournalOverlay<DateTime>(context, _selected))
                 Haptics.light();

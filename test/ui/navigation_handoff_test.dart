@@ -182,7 +182,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 1));
         final x1 = x();
         final incoming = x1 - x0;
-        expect(incoming, lessThan(-1.0));
+        expect(incoming, closeTo(-.06217, .0001));
         update(() => index = 0);
         await t.pump();
         expect(x(), closeTo(x1, .001));
@@ -198,7 +198,7 @@ void main() {
 
   for (final hz in [60, 120]) {
     testWidgets(
-      'Каждый кадр занят полотнами при четырёх быстрых выборах: $hz Гц',
+      'Малая амплитуда и один получатель ввода при четырёх быстрых выборах: $hz Гц',
       (t) async {
         late StateSetter update;
         var index = 0;
@@ -240,10 +240,27 @@ void main() {
                           .intersect(clip),
                 ].where((p) => p.width > .00001).toList()
                 ..sort((a, b) => a.left.compareTo(b.left));
-          expect(panes.first.left, closeTo(clip.left, .01));
-          expect(panes.last.right, closeTo(clip.right, .01));
-          for (var i = 1; i < panes.length; i++) {
-            expect(panes[i].left, closeTo(panes[i - 1].right, .01));
+          expect(panes, isNotEmpty);
+          final visible = t
+              .widgetList<Opacity>(
+                find.descendant(of: findView, matching: find.byType(Opacity)),
+              )
+              .where((pane) => pane.opacity > 0);
+          expect(
+            visible.length,
+            lessThanOrEqualTo(1),
+            reason: 'Две читаемые страницы наложились в кадре $n',
+          );
+
+          for (final pane in panes) {
+            expect(pane.width, greaterThan(clip.width - 17));
+            expect(pane.height, clip.height);
+          }
+          for (var i = 0; i < 4; i++) {
+            expect(
+              find.byKey(ValueKey('tile-$i')).hitTestable(),
+              i == index ? findsOneWidget : findsNothing,
+            );
           }
         }
         await t.pumpAndSettle();

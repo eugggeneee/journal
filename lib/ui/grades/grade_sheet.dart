@@ -43,6 +43,7 @@ Future<void> showGradeSheet(
   return showAdaptiveSheet<void>(
     context,
     (_) => _GradeForm(edit: edit, subject: subject ?? slot?.subject, date: day),
+    allowDragDismiss: false,
   );
 }
 
@@ -256,7 +257,7 @@ class _GradeFormState extends State<_GradeForm> {
       mainAxisSize: MainAxisSize.min,
       children: [
         MotionSize(
-          duration: Motion.ms(200),
+          duration: Motion.shape,
           child: _canSave
               ? const SizedBox(width: double.infinity)
               : Padding(

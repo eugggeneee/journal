@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:journal/core/dates.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/kit/animation/tab_switcher.dart';
 import 'package:journal/ui/kit/animation/visible_clock.dart';
@@ -8,6 +9,7 @@ class _ClockLog {
   final wakes = <(DateTime, bool)>[];
   DateTime now = DateTime(2026, 12, 11, 23, 58);
   int builds = 0;
+  DateTime Function()? sample;
 }
 
 class _ClockProbe extends StatefulWidget {
@@ -22,11 +24,15 @@ class _ClockProbe extends StatefulWidget {
 class _ClockProbeState extends State<_ClockProbe>
     with VisibleClock<_ClockProbe> {
   @override
-  DateTime visibleClockNow() => widget.log.now;
+  DateTime visibleClockNow() => widget.log.sample?.call() ?? widget.log.now;
 
   @override
-  Duration? nextClockTick(DateTime now) =>
-      widget.periodVisible ? const Duration(seconds: 1) : null;
+  Duration? nextClockTick(DateTime now) {
+    if (!widget.periodVisible) return null;
+    return widget.log.sample == null
+        ? const Duration(seconds: 1)
+        : nextDeviceMinuteTick(now);
+  }
 
   @override
   void onVisibleClock(DateTime now, {required bool resumed}) {
@@ -41,6 +47,33 @@ class _ClockProbeState extends State<_ClockProbe>
 }
 
 void main() {
+  testWidgets('На границе суток таймер использует тот же отсчёт, что и экран', (
+    t,
+  ) async {
+    final log = _ClockLog();
+    const step = Duration(microseconds: 1);
+    final midnight = DateTime.utc(2026, 12, 12, 21);
+    final samples = [
+      midnight.subtract(step * 2),
+      midnight.subtract(step),
+      midnight,
+    ];
+    // Часы переходят через полночь ровно между показом и расчётом
+    // следующего интервала. Повторное чтение сдвинуло бы его на 5 секунд.
+    log.sample = () => samples.isEmpty ? midnight : samples.removeAt(0);
+    await t.pumpWidget(MaterialApp(home: _ClockProbe(log)));
+    await t.pump(step * 2);
+    expect(log.wakes.last, (midnight.subtract(step), false));
+    await t.pump(step);
+    expect(log.wakes.last, (midnight, false));
+    expect(studyDay(log.wakes.last.$1), DateTime(2026, 12, 13));
+    final reset = midnight.subtract(const Duration(hours: 9));
+    log.sample = () => reset;
+    await t.pump(const Duration(seconds: 5));
+    expect(log.wakes.last, (reset, false));
+    expect(studyDay(log.wakes.last.$1), DateTime(2026, 12, 12));
+  });
+
   testWidgets(
     'на первом интерактивном кадре время свежее, скрытые вкладки не просыпаются',
     (tester) async {
@@ -80,40 +113,30 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 45));
       expect(a.wakes, hasLength(2));
-      expect(b.wakes, isEmpty);
+      expect(b.wakes, [(b.now, false)]);
       update(() => selected = 0);
       await tester.pump();
       await tester.pumpAndSettle();
-      expect(b.wakes, isEmpty);
+      expect(b.wakes, hasLength(1));
       expect(a.wakes, hasLength(3));
 
+      b.now = DateTime(2026, 12, 12, 0, 3);
       update(() => selected = 1);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 45));
-      expect(b.wakes, isEmpty);
-      b.now = DateTime(2026, 12, 12, 0, 3);
-      final incoming = find.byKey(const ValueKey('tab-1')).hitTestable();
-      // Время меняется в движении, но входящая вкладка ещё не получает
-      // ввод и её таймер не работает — даже непосредственно перед финишем.
-      await tester.pump(Motion.dayPage - const Duration(milliseconds: 46));
-      expect(b.wakes, isEmpty);
-      expect(incoming, findsNothing);
+      // The destination accepts input and samples the current time on
+      // the very first frame, before the capsule has advanced one pixel.
+      expect(find.byKey(const ValueKey('tab-1')).hitTestable(), findsOneWidget);
+      expect(b.wakes.last, (b.now, false));
+      expect(b.wakes, hasLength(2));
       final center = tester.getCenter(find.byType(TabSwitcher));
       await tester.tapAt(center);
-      expect(tapTimes, isEmpty);
-      expect(a.wakes, hasLength(3));
-
-      // Первый кадр после срока перелистывания одновременно включает ввод
-      // и считывает свежую дату. Один запоздалый тик не считается успехом.
-      await tester.pump(const Duration(milliseconds: 2));
-      expect(incoming, findsOneWidget);
-      expect(b.wakes, [(b.now, false)]);
-      await tester.tapAt(center);
       expect(tapTimes, [b.now]);
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 1));
-      expect(a.wakes, hasLength(3));
+      await tester.pump(Motion.dayPage);
       expect(b.wakes, hasLength(2));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 1000) - Motion.dayPage);
+      expect(a.wakes, hasLength(3));
+      expect(b.wakes, hasLength(3));
       expect(c.wakes, isEmpty);
       expect(c.builds, cBuilds);
       expect(tester.takeException(), isNull);
