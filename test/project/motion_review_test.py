@@ -82,6 +82,63 @@ class MotionReviewTest(unittest.TestCase):
         self.assertIn("raise RuntimeError('Launch gate failed independently", source)
         self.assertIn('pristine=lambda: not events, launch_timeout=300, total_timeout=4100', source)
 
+    def test_ios_recorder_waits_for_first_frame_and_fails_closed(self):
+        from tempfile import TemporaryFile
+        from native import wait_for_first_frame
+        process = Mock()
+        process.poll.return_value = None
+        with TemporaryFile() as log:
+            log.write(b'Recording request accepted\\n')
+            log.flush()
+            with self.assertRaises(TimeoutError):
+                wait_for_first_frame(process, log, timeout=0)
+            log.write(b'Recording started\\n')
+            log.flush()
+            wait_for_first_frame(process, log, timeout=0)
+            process.poll.return_value = 1
+            with self.assertRaises(ValueError):
+                wait_for_first_frame(process, log, timeout=0)
+
+    def test_tour_codec_requires_the_selected_xcode_to_advertise_hevc(self):
+        with patch.object(review.subprocess, 'check_output') as tool:
+            self.assertEqual(review.tour_codec('android'), 'h264')
+            tool.assert_not_called()
+            tool.return_value = 'recordVideo --codec=h264'
+            with self.assertRaises(ValueError):
+                review.tour_codec('ios')
+            tool.return_value = 'recordVideo --codec=h264|hevc'
+            self.assertEqual(review.tour_codec('ios'), 'hevc')
+            self.assertEqual(tool.call_args.args[0], ['xcrun','simctl','help','io'])
+
+    def test_raw_pts_and_decoder_order_cannot_mask_each_other(self):
+        import native
+        with self.assertRaises(ValueError):
+            native.check_timeline([0,1.083333,1.083333,1.2], 1.3)
+        with self.assertRaises(ValueError):
+            native.check_timeline([0,1.083333,.151667,1.2], 1.3)
+        with self.assertRaises(ValueError):
+            native.check_timeline([0,2.124034], 2.2)
+        self.assertEqual(native.check_timeline([0,.1,2.1], 2.15), 2)
+
+    def test_first_and_warmed_gestures_must_be_complete_and_distinct(self):
+        for changed in (True, False):
+            names = review.expected(changed)
+            keys = review.phases(names)
+            self.assertEqual(keys, ['measure/'+k for k in names]+names+['light/large','dark/large'])
+            tabs = [[a,1,2,3,b] for a,b in zip([3,0,3,1,0],[-1,280,80,16,-1])]
+            events = {k:dict(pid=3,elapsedUs=i+1,frameTimingsUs=[[i,2 if k.startswith('measure/') else 7,3,8]],
+                             tabs=tabs,loadUs=10,pumpUs=12) for i,k in enumerate(keys)}
+            result = review.compare_passes(events, names)
+            self.assertEqual(result['unrecorded']['build'], [2]*3)
+            self.assertEqual(result['recorded']['build'], [7]*3)
+            for key in ['measure/dark/reverse','light/reverse']:
+                for change in [dict(pid=5),dict(elapsedUs=0),dict(tabs=[])]:
+                    with self.assertRaises(ValueError):
+                        review.compare_passes(events | {key: events[key] | change}, names)
+            del events[keys[0]]
+            with self.assertRaises(ValueError):
+                review.compare_passes(events, names)
+
     def test_fixture_reports_both_phases_and_full_derived_metrics(self):
         for changed in (False, True):
             scenes = review.expected(changed)

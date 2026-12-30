@@ -172,7 +172,7 @@ def startup(app, out, platform, device, size, launch_events):
         require(signature == digest(apk), 'Launch APK mismatch')
     directory = out/'launch'
     directory.mkdir()
-    video = Chapters({'cold', 'resume', 'returned'}, directory, platform, device, size)
+    video = Chapters({'cold', 'resume', 'returned'}, directory, platform, device, size, wait_ios=ios)
     result = dict(observerSHA256=digest(app/LAUNCH), binarySHA256=signature, command=build,
                   source=os.environ['SOURCE_SHA'], recipe=os.environ['RECIPE_SHA'],
                   method='First process without recording. Separate recorded process on the same install. '
@@ -255,6 +255,38 @@ def emulator():
                             displaySize=display_settings(shell('wm', 'density')))
 
 
+def tour_codec(platform):
+    if platform != 'ios':
+        return 'h264'
+    # Check the actual selected Xcode. No silent codec substitution.
+    help_text = subprocess.check_output(['xcrun','simctl','help','io'], text=True,
+                                        stderr=subprocess.STDOUT, timeout=30)
+    require('recordVideo' in help_text and '--codec' in help_text and
+            re.search(r'\bhevc\b', help_text, re.I), 'Simulator must support HEVC recording')
+    return 'hevc'
+
+
+def phases(sequence):
+    return ['measure/'+name for name in sequence] + sequence + ['light/large', 'dark/large']
+
+
+def compare_passes(events, sequence):
+    keys = phases(sequence)
+    require(set(events) == set(keys), 'Missing observation')
+    times = [events[k]['elapsedUs'] for k in keys]
+    require(all(a < b for a,b in zip(times,times[1:])), 'Non-monotonic observations')
+    require(len({events[k]['pid'] for k in keys}) == 1, 'Tour process changed')
+    for theme in ['light', 'dark']:
+        for prefix in ('measure/', ''):
+            tabs = events[prefix+theme+'/reverse']['tabs']
+            require([t[0] for t in tabs] == [3,0,3,1,0] and [t[4] for t in tabs] == [-1,280,80,16,-1] and
+                    all(t[1] <= t[2] <= t[3] for t in tabs), 'Interrupted tab sequence missing')
+        large = events[theme+'/large']
+        require(large['loadUs'] > 0 and large['pumpUs'] > 0, 'Missing large store probe')
+    return {label: summarize({k: events[prefix+k] for k in sequence})
+            for label, prefix in [('unrecorded','measure/'), ('recorded','')]}
+
+
 def capture(app, out, platform, changed):
     require(os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted',
             'Recording requires an isolated GitHub-hosted worker')
@@ -279,8 +311,8 @@ def capture(app, out, platform, changed):
         def shell(*args):
             return read(*adb, 'shell', *args)
     sequence = expected(changed)
-    checkpoints = sequence + ['light/large', 'dark/large']
-    writer = Chapters(set(sequence), out, platform, device, spec['encodedFramebuffer'])
+    checkpoints = phases(sequence)
+    writer = Chapters(set(sequence), out, platform, device, spec['encodedFramebuffer'], wait_ios=ios)
     events = {}
     pending = Queue()
     phase = 'launch'
@@ -324,6 +356,13 @@ def capture(app, out, platform, changed):
                 except (subprocess.SubprocessError, OSError, IndexError):
                     event['cpuTime'] = None
                 dump(out/'samples.json', events)
+                if key == 'measure/'+sequence[-1]:
+                    require(not writer.seen and writer.process is None, 'Recorder active during measurement')
+                    dump(out/'unrecorded.json', dict(
+                        source=source, recipe=recipe, platform=platform, run=os.environ['GITHUB_RUN_ID'],
+                        attempt=os.environ['GITHUB_RUN_ATTEMPT'], scenes=list(events),
+                        frameTimes=summarize(events), samples=events, installedReceipt=digest(out/'installed.json')))
+                    writer.codec = tour_codec(platform)
                 if key in sequence:
                     writer.scene(key)
                 self.send_response(204)
@@ -368,9 +407,11 @@ def capture(app, out, platform, changed):
             installed = json.loads((out/'installed.json').read_text())
             require(installed['installedSHA256'] == digest(app/'build/app/outputs/flutter-apk/app-debug.apk'),
                     'Installed APK mismatch')
-        stats = summarize(events)
+        stats = compare_passes(events, sequence)
         dump(out/'samples.json', events)
-        dump(out/'tour.json', dict(source=source, recipe=recipe, frameTimes=stats, scenes=list(events),
+        dump(out/'tour.json', dict(source=source, recipe=recipe, frameTimes=stats, codec=writer.codec,
+                                    scenes=list(events), installedReceipt=digest(out/'installed.json'),
+                                    testSHA256=digest(app/TARGET), fixtureSHA256=digest(app/'integration_test/fixture.dart'),
                                     chapters=writer.parts, sampleSHA256=digest(out/'samples.json')))
         chapters = writer.finish()
         if launch_error:
@@ -379,13 +420,15 @@ def capture(app, out, platform, changed):
         dump(out/'review.json', dict(
             run=os.environ['GITHUB_RUN_ID'], attempt=os.environ['GITHUB_RUN_ATTEMPT'], source=source, recipe=recipe,
             target=platform, changed=changed, device=metadata, scenes=sequence, chapters=chapters,
-            launch=launch, frameTimes=stats, toolchain=json.loads(read('flutter', '--version', '--machine', cwd=app)),
+            launch=launch, tourCodec=writer.codec, frameTimes=stats,
+            unrecordedSHA256=digest(out/'unrecorded.json'), toolchain=json.loads(read('flutter', '--version', '--machine', cwd=app)),
             testSHA256=digest(app/TARGET), fixtureSHA256=digest(app/'integration_test/fixture.dart'),
             installedReceipt=digest(out/'installed.json'), sampleSHA256=digest(out/'samples.json'),
             lockSHA256=digest(app/'pubspec.lock'), command=command,
             tabsFormat=['destination', 'beforeTapUs', 'afterTapUs', 'selectedAfterPumpUs', 'requestedHoldMsOrMinusOne'],
             cpuFormat='Cumulative ps CPU time as reported. Coarse resolution, null if unavailable.',
-            limits='Hosted debug, not device profile. Engine timings are batched and recording adds overhead. '
+            limits='Hosted debug. Same process, unrecorded first, then warm recorded gestures. '
+                   'Batched timings include setup and host waits. Large runs are separate after recording. '
                    'Over-budget counts are not dropped frames. Tour recording starts on welcome. Startup is a separate debug recording. Demo data, bell changes '
                    'and group setup are controlled fixtures. Large workload excludes encoding and native I/O.'))
         print(json.dumps(stats))
@@ -416,29 +459,42 @@ def verify(out):
     require(r['changed'] is changed and changed == (r['source'] == r['recipe']), 'Wrong side')
     require(r['scenes'] == expected(changed), 'Missing route')
     size = select_profile(r['target'], 'phone-portrait')['encodedFramebuffer']
+    require(r['tourCodec'] == ('hevc' if r['target']=='ios' else 'h264'), 'Unexpected tour codec')
     for folder, parts, sequence in [(out, r['chapters'], r['scenes']),
                                     (out/'launch', r['launch']['chapters'], ['cold', 'resume', 'returned'])]:
         require([s['id'] for p in parts for s in p['scenes']] == sequence, 'Missing video scene')
         for i, p in enumerate(parts, 1):
             require(p['file'] == f'chapter-{i:03d}.mp4', 'Unexpected chapter name')
+            if r['target'] == 'ios':
+                require(p['firstFrame'] == 'simctl: Recording started' and
+                        0 <= p['requested'] <= p['started'] < p['ended'], 'Missing first frame receipt')
             path = folder / p['file']
             require(path.is_file() and not path.is_symlink(), 'Missing video')
-            require(all(p[k] == v for k,v in probe(path, size, platform=r['target']).items()), 'Video mismatch')
+            codec = r['tourCodec'] if folder == out else 'h264'
+            evidence = probe(path, size, platform=r['target'], codec=codec)
+            require(all(p[k] == v for k,v in evidence.items()), 'Video mismatch')
             require(all(0 <= s['wallOffsetSeconds'] <= p['durationSeconds'] + 1.5 for s in p['scenes']),
                     'Event outside recording')
     require(r['installedReceipt'] == digest(out/'installed.json') and r['sampleSHA256'] == digest(out/'samples.json'),
             'Evidence mismatch')
     events = json.loads((out/'samples.json').read_text())
-    checkpoints = r['scenes'] + ['light/large', 'dark/large']
-    require(set(events) == set(checkpoints) and summarize(events) == r['frameTimes'], 'Metrics mismatch')
-    clock = [events[s]['elapsedUs'] for s in checkpoints]
-    require(all(a < b for a,b in zip(clock, clock[1:])), 'Non-monotonic observations')
-    for theme in ['light','dark']:
-        tabs = events[theme+'/reverse']['tabs']
-        require([t[0] for t in tabs] == [3,0,3,1,0] and [t[4] for t in tabs] == [-1,280,80,16,-1] and
-                all(t[1] <= t[2] <= t[3] for t in tabs), 'Interrupted tab sequence missing')
-        e = events[theme+'/large']
-        require(e['pumpUs'] > 0 and e['loadUs'] > 0, 'Missing large store probe')
+    require(compare_passes(events, r['scenes']) == r['frameTimes'], 'Metrics mismatch')
+    first = json.loads((out/'unrecorded.json').read_text())
+    keys = ['measure/'+name for name in r['scenes']]
+    require(digest(out/'unrecorded.json') == r['unrecordedSHA256'] and
+            first['platform'] == r['target'] and first['scenes'] == keys and
+            first['frameTimes'] == r['frameTimes']['unrecorded'] and
+            first['samples'] == {k: events[k] for k in keys} and
+            all(first[k] == r[k] for k in ('source','recipe','run','attempt','installedReceipt')),
+            'Unrecorded evidence mismatch')
+    tour = json.loads((out/'tour.json').read_text())
+    require(len(tour['chapters']) == len(r['chapters']) and
+            all(a == {k:b[k] for k in a} and all(k in a for k in ('file','scenes','started','ended'))
+                for a,b in zip(tour['chapters'], r['chapters'])), 'Chapter receipts changed')
+    require(tour['scenes'] == phases(r['scenes']) and tour['codec'] == r['tourCodec'] and
+            all(tour[k] == r[k] for k in ('source','recipe','frameTimes','sampleSHA256',
+                                          'installedReceipt','testSHA256','fixtureSHA256')),
+            'Tour evidence mismatch')
     observation = json.loads((out/'launch/lifecycle.json').read_text())
     require(observation == {k:v for k,v in r['launch'].items() if k != 'chapters'} and
             observation['source'] == r['source'] and observation['recipe'] == r['recipe'], 'Launch evidence mismatch')

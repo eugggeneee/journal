@@ -37,6 +37,7 @@ void main() {
 
     final client = HttpClient();
     final watch = Stopwatch()..start();
+    var measuring = false;
     if (report) t.binding.addTimingsCallback(onFrames);
     addTearDown(() {
       if (report) t.binding.removeTimingsCallback(onFrames);
@@ -58,7 +59,7 @@ void main() {
         return;
       }
       final request = await client.postUrl(
-        Uri.http('127.0.0.1:8765', '/$name'),
+        Uri.http('127.0.0.1:8765', measuring ? '/measure/$name' : '/$name'),
       );
       final size = t.view.physicalSize;
       request.headers.set(
@@ -114,48 +115,28 @@ void main() {
       }
     }
 
-    for (final theme in ['light', 'dark']) {
+    // Exercise the same gestures before starting the native recorder. Keep
+    // the first route costs and the warmed recording in separate samples.
+    AppStore? previousTheme;
+    for (final (measure, theme) in [
+      if (report) ...[(true, 'light'), (true, 'dark')],
+      (false, 'light'),
+      (false, 'dark'),
+    ]) {
+      measuring = measure;
       final mode = theme == 'light' ? 1 : 2;
-      SharedPreferences.setMockInitialValues({});
-      final start = await AppStore.load();
-      start.settings
+      // One live root through onboarding and Home. DemoRepo treats any
+      // cache miss as Sunday, even on the Wednesday used in this tour.
+      final store = await fixture();
+      store.settings
+        ..onboarded = false
+        ..group = ''
         ..themeMode = mode
         ..autoRefresh = false
         ..followThemeIcon = false
         ..motion = 0
         ..haptics = false;
-      await t.pumpWidget(
-        JournalBootstrap(load: () async => start, repoFor: DemoRepo.new),
-      );
-      await settle();
-      await mark('$theme/welcome');
-      for (int i = 0; i < 4; i++) {
-        await t.tap(find.text('Продолжить'));
-        await settle();
-      }
-      start.setGroup('0000');
-      for (final key in kBellKeys) {
-        start.setBellProfile(
-          key,
-          kBellPresets.firstWhere((p) => p.key == key).profile,
-        );
-        expect(start.confirmBells(key), isTrue);
-      }
-      await settle();
-      await t.tap(find.text('Продолжить'));
-      await settle();
-      expect(find.text('Открыть Journal'), findsOneWidget);
-      await mark('$theme/intro');
-      await t.tap(find.byKey(const ValueKey('onboarding-primary')));
-      await settle();
-      expect(find.byType(NavigationBar), findsOneWidget);
-      expect(start.settings.onboarded, isTrue);
-      await detach(start);
-
-      final store = await fixture();
-      store.settings
-        ..motion = 0
-        ..themeMode = mode;
+      store.settings.confirmedBells.clear();
       void endIn(int minutes) => store.setBellProfile(
         kBellWeek,
         BellProfile(
@@ -167,9 +148,46 @@ void main() {
           },
         ),
       );
-      endIn(40);
-      await t.pumpWidget(JournalApp(store: store, repo: DemoRepo(store)));
+      await t.pumpWidget(
+        JournalBootstrap(
+          key: ValueKey(theme),
+          load: () async => store,
+          repoFor: DemoRepo.new,
+        ),
+      );
+      previousTheme?.dispose();
+      previousTheme = null;
       await settle();
+      await mark('$theme/welcome');
+      for (int i = 0; i < 4; i++) {
+        await t.tap(find.text('Продолжить'));
+        await settle();
+      }
+      store.setGroup('0000');
+      for (final key in kBellKeys) {
+        if (key == kBellWeek) {
+          endIn(40);
+        } else {
+          store.setBellProfile(
+            key,
+            kBellPresets.firstWhere((p) => p.key == key).profile,
+          );
+        }
+        expect(store.confirmBells(key), isTrue);
+      }
+      expect(store.cachedSchedule('0000', day), isNotNull);
+      await settle();
+      await t.tap(find.text('Продолжить'));
+      await settle();
+      expect(find.text('Открыть Journal'), findsOneWidget);
+      await mark('$theme/intro');
+      final root = t.element(find.byType(JournalApp));
+      await t.tap(find.byKey(const ValueKey('onboarding-primary')));
+      await settle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(store.settings.onboarded, isTrue);
+      expect(t.element(find.byType(JournalApp)), same(root));
+      expect(find.text('Воскресенье · нет расписания'), findsNothing);
       await mark('$theme/home');
       final digits = find.byKey(const ValueKey('home-timer-clock'));
       expect(t.widget<Text>(digits).data, '40');
@@ -291,7 +309,12 @@ void main() {
         }
         await mark('$theme/journal-$section');
       }
-      await detach(store);
+      if (theme == 'light') {
+        previousTheme = store;
+      } else {
+        // The last scene has stopped the recorder before teardown.
+        await detach(store);
+      }
     }
 
     // The recorder is stopped at the final journal callback before timing.

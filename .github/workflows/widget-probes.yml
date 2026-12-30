@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 75
     env:
       DEVICE: ${{ matrix.device }}
+      JOURNAL_WIDGET_SIMULATOR_UI: '1'
       JOURNAL_IPAD_SESSION: ${{ matrix.device == 'iPad' && '1' || '0' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

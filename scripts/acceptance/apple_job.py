@@ -11,21 +11,47 @@ import signal
 import subprocess
 import sys
 import time
+from tempfile import TemporaryFile
 
 
 def bounded(seconds, args):
     print(f'[{time.strftime("%H:%M:%S")}] deadline={seconds}s: {args[0]}',file=sys.stderr,flush=True)
-    proc=subprocess.Popen(args,start_new_session=True)
-    try:
-        return proc.wait(timeout=seconds)
-    except subprocess.TimeoutExpired:
-        # Only the process group created for this one disposable CI command.
-        os.killpg(proc.pid,signal.SIGTERM)
-        try:proc.wait(timeout=5)
+    # A stalled simulator child must not inherit the workflow's tee or the
+    # shell's command-substitution pipe. Replay only bytes already produced.
+    with TemporaryFile() as output, TemporaryFile() as error:
+        proc = subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL,
+                                stdout=output, stderr=error)
+        try:
+            return proc.wait(timeout=seconds)
         except subprocess.TimeoutExpired:
-            os.killpg(proc.pid,signal.SIGKILL);proc.wait()
-        print(f'::error::Timed out after {seconds}s: {args[0]}',file=sys.stderr,flush=True)
-        return 124
+            print(f'::error::Timed out after {seconds}s: {args[0]}', file=sys.stderr, flush=True)
+            for sig, grace in ((signal.SIGTERM, 4), (signal.SIGKILL, 1)):
+                if proc.poll() is not None:
+                    break
+                try:
+                    os.killpg(proc.pid, sig)
+                except ProcessLookupError:
+                    break
+                except PermissionError:
+                    print(f'Cleanup denied: {sig.name} for child group {proc.pid}',
+                          file=sys.stderr, flush=True)
+                    break
+                try:
+                    proc.wait(timeout=grace)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            return 124
+        finally:
+            for log, stream in ((output, sys.stdout), (error, sys.stderr)):
+                pos, stop = 0, os.fstat(log.fileno()).st_size
+                while pos < stop:
+                    chunk = os.pread(log.fileno(), min(65536, stop-pos), pos)
+                    if not chunk:
+                        break
+                    stream.buffer.write(chunk)
+                    pos += len(chunk)
+                stream.flush()
 
 
 def session_container(inventory, udid, token, launched, deadline=40):

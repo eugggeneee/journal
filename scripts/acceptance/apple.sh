@@ -49,13 +49,22 @@ from pathlib import Path
 c=[(runtime,d) for runtime,ds in json.load(open(sys.argv[2]))['devices'].items() if '.iOS-27-' in runtime for d in ds
    if d.get('isAvailable') and d['name'].startswith(sys.argv[1])]
 if not c:raise SystemExit('Required iOS 27 '+sys.argv[1]+' Simulator is not installed')
-runtime,selected=min(c,key=lambda item:item[1]['state']!='Booted')
+# Prefer the same form factors as the app gallery while still requiring SDK 27.
+preferred={'iPad':'iPad (A16)','iPhone':'iPhone 17'}[sys.argv[1]]
+runtime,selected=min(c,key=lambda item:(item[1]['name']!=preferred,item[1]['state']!='Booted'))
 Path(sys.argv[3]).write_text(Path(sys.argv[4]).read_text()+
   f"Selected simulator: {selected['name']}\nUDID: {selected['udid']}\nRuntime identifier: {runtime}\n")
 print(selected['udid'])
 PY
   udid=$(cat "$tmp/udid")
   limit 55 xcrun simctl boot "$udid" || { limit 40 xcrun simctl list devices | grep -F "$udid" | grep Booted; }
+  # Use the same visible Simulator startup as the app gallery. Scope to
+  # this disposable runner and the single UDID selected from the SDK list.
+  if [[ "${JOURNAL_WIDGET_SIMULATOR_UI:-}" == 1 && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${GITHUB_ACTIONS:-}" == true ]]; then
+    developer="$(limit 10 xcode-select -p)"
+    limit 30 open -a "$developer/Applications/Simulator.app" --args -CurrentDeviceUDID "$udid"
+    printf 'Simulator UI requested for %s\n' "$udid" >> "$diag/device.txt"
+  fi
   limit 420 xcrun simctl bootstatus "$udid" -b
   # The iPad worker reached booted but its install exceeded 90s. Keep a
   # bounded 180s deadline; no successful install or native proof is waived.

@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -68,6 +69,25 @@ class AppleProbeProgress(unittest.TestCase):
         import sys
         self.assertEqual(job.bounded(2,[sys.executable,'-c','pass']),0)
         self.assertEqual(job.bounded(1,[sys.executable,'-c','import time;time.sleep(20)']),124)
+
+    def test_denied_or_slow_cleanup_never_blocks_the_diagnostic_path(self):
+        for denied in (False, True):
+            with self.subTest(denied=denied):
+                process = Mock(pid=246, name='isolated command')
+                process.wait.side_effect = subprocess.TimeoutExpired('xcrun', 1)
+                process.poll.return_value = None
+                with patch.object(job.subprocess, 'Popen', return_value=process) as launch, \
+                        patch.object(job.os, 'killpg') as send:
+                    if denied:
+                        send.side_effect = [None, PermissionError('denied')]
+                    self.assertEqual(job.bounded(1, ['xcrun','simctl']), 124)
+                self.assertTrue(launch.call_args.kwargs['start_new_session'])
+                for channel in ('stdout','stderr'):
+                    self.assertTrue(launch.call_args.kwargs[channel].closed)
+                self.assertEqual([c.args for c in send.call_args_list],
+                                 [(246, job.signal.SIGTERM), (246, job.signal.SIGKILL)])
+                budgets = [c.kwargs['timeout'] for c in process.wait.call_args_list]
+                self.assertEqual(budgets, [1,4] if denied else [1,4,1])
 
     def test_boot_uses_selected_device_metadata_without_extra_simctl_queries(self):
         for fail_install in (False,True):

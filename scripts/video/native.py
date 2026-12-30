@@ -16,6 +16,7 @@ import signal
 import subprocess
 import sys
 import threading
+from tempfile import TemporaryFile
 import time
 
 SCRIPTS = Path(__file__).resolve().parents[1] / 'screenshots'
@@ -159,11 +160,22 @@ def reusable(identity, run_id, get=None):
     return {'run':run_id,'id':str(aid),'attempt':str(attempt)}
 
 
-def probe(path, size, rotation=0, *, platform=None):
+def check_timeline(frames, duration):
+    require(len(frames) >= 2 and math.isfinite(duration) and duration > 0 and
+            all(math.isfinite(f) for f in frames), 'No usable video frames')
+    gaps = [b-a for a,b in zip(frames, frames[1:])]
+    require(min(gaps) > 0 and frames[0] >= -0.01 and frames[-1] <= duration+0.1,
+            'Non-monotonic/out-of-range frame timestamps')
+    require(max(gaps) <= 2 and duration - frames[-1] <= 2 and frames[0] <= 2,
+            'Native video contains an excessive timing gap')
+    return max(gaps)
+
+
+def probe(path, size, rotation=0, *, platform=None, codec='h264'):
     """Use actual decoded container timing, never a nominal encoder FPS."""
     info = json.loads(read('ffprobe','-v','error','-show_streams','-show_format',
                            '-show_frames','-show_entries',
-                           'stream=codec_type,codec_name,codec_tag_string,width,height:stream_tags=handler_name:stream_side_data=rotation:format=duration:frame=best_effort_timestamp_time',
+                           'stream=codec_type,codec_name,codec_tag_string,width,height:stream_tags=handler_name:stream_side_data=rotation:format=duration:frame=pts_time,best_effort_timestamp_time',
                            '-of','json',str(path), timeout=180))
     streams = info.get('streams', [])
     videos = [s for s in streams if s.get('codec_type') == 'video']
@@ -176,20 +188,18 @@ def probe(path, size, rotation=0, *, platform=None):
     rotations=[int(x['rotation']) for x in st.get('side_data_list',[]) if 'rotation' in x]
     require(len(rotations)<=1 and (rotations[0] if rotations else 0)==rotation and rotation in (-90,0,90), 'Unexpected native playback rotation')
     encoded=(st.get('width'),st.get('height'))
-    require(st.get('codec_name') == 'h264' and (encoded[::-1] if rotation else encoded) == size,
+    require(codec == 'h264' or (platform == 'ios' and codec == 'hevc'), 'Invalid platform codec')
+    require(st.get('codec_name') == codec and (encoded[::-1] if rotation else encoded) == size,
             'Wrong video encoding or full display geometry')
     frames = [float(f['best_effort_timestamp_time']) for f in info.get('frames', [])]
     duration = float(info['format']['duration'])
-    require(len(frames) >= 2 and math.isfinite(duration) and duration > 0 and
-            all(math.isfinite(f) for f in frames), 'No usable video frames')
+    # Presentation order from the decoder. B frames make packet order unsuitable.
+    # best_effort can substitute DTS, hiding an original duplicate PTS.
+    raw = [float(f['pts_time']) for f in info['frames']]
+    max_gap = max(check_timeline(raw, duration), check_timeline(frames, duration))
     if metadata:
         from winscope import verify
         verify(path, frames)
-    gaps = [b-a for a,b in zip(frames, frames[1:])]
-    require(min(gaps) > 0 and frames[0] >= -0.01 and frames[-1] <= duration+0.1,
-            'Non-monotonic/out-of-range frame timestamps')
-    require(max(gaps) <= 2 and duration - frames[-1] <= 2 and frames[0] <= 2,
-            'Native video contains an excessive timing gap')
     decoded = subprocess.run(['ffmpeg','-hide_banner','-nostats','-xerror','-i',str(path),
               '-vf','blackdetect=d=2:pix_th=0.05:pic_th=0.99','-an','-f','null','-'],
               text=True, capture_output=True, timeout=240, check=True)
@@ -197,12 +207,28 @@ def probe(path, size, rotation=0, *, platform=None):
     return {'width':size[0], 'height':size[1], 'encodedWidth':encoded[0], 'encodedHeight':encoded[1],
             'rotationDegrees':rotation, 'durationSeconds':duration,
             'frames':len(frames), 'measuredFps':round(len(frames)/duration,3),
-            'maxInterframeSeconds':round(max(gaps),6), 'sha256':digest(path), 'bytes':path.stat().st_size}
+            'maxInterframeSeconds':round(max_gap,6), 'sha256':digest(path), 'bytes':path.stat().st_size}
+
+
+def wait_for_first_frame(process, log, timeout=30):
+    # Xcode 12.3 release notes: simctl emits this on stderr once it has
+    # enqueued the first frame. Popen returning cannot prove that.
+    end = time.monotonic() + timeout
+    while True:
+        require(process.poll() is None, 'Simulator recorder exited before first frame')
+        size = os.fstat(log.fileno()).st_size
+        if b'Recording started' in os.pread(log.fileno(), 65536, max(0, size - 65536)):
+            return
+        if time.monotonic() >= end:
+            raise TimeoutError('No simctl first frame notification')
+        time.sleep(.025)
 
 
 class Chapters:
     """Native capture begins at first settled callback; no artificial interpolated frames."""
-    def __init__(self, expected, out, platform, device, size):
+    def __init__(self, expected, out, platform, device, size, *, wait_ios=False):
+        self.wait_ios = wait_ios
+        self.codec = 'h264'
         self.expected, self.out, self.platform, self.device, self.size = expected, out, platform, device, size
         self.seen, self.parts = set(), []
         self.process, self.current = None, None
@@ -215,14 +241,24 @@ class Chapters:
         self.current = {'file':name,'scenes':[],'started':time.monotonic()-self.wall_zero}
         local = self.out / name
         if self.platform == 'ios':
-            cmd = ['xcrun','simctl','io',self.device,'recordVideo','--codec=h264',str(local)]
+            cmd = ['xcrun','simctl','io',self.device,'recordVideo','--codec='+self.codec,str(local)]
         else:
             self.remote = '/data/local/tmp/journal-video-' + name
             # Use a unique process in a newly provisioned disposable AVD.
             cmd = ['adb','-s',self.device,'shell','screenrecord','--size',f'{self.size[0]}x{self.size[1]}',
                    '--bit-rate','12000000','--time-limit','180',self.remote]
-        self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(1.0)
+        if self.platform == 'ios' and self.wait_ios:
+            with TemporaryFile() as log:
+                self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=log)
+                wait_for_first_frame(self.process, log)
+            self.current['requested'] = self.current['started']
+            self.current['started'] = time.monotonic() - self.wall_zero
+            self.current['firstFrame'] = 'simctl: Recording started'
+            print('First frame enqueued after',
+                  round(self.current['started'] - self.current['requested'], 3), 's', flush=True)
+        else:
+            self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(1.0)
         require(self.process.poll() is None,'Native recorder did not start')
 
     def stop(self):
@@ -276,7 +312,7 @@ class Chapters:
             if self.orientation is not None:
                 from video_orientation import normalize
                 part.update(normalize(path,self.orientation))
-            part.update(probe(path,self.size,part.get('rotationDegrees',0),platform=self.platform))
+            part.update(probe(path,self.size,part.get('rotationDegrees',0),platform=self.platform,codec=self.codec))
             require(all(0 <= s['wallOffsetSeconds'] <= part['durationSeconds']+1.5 for s in part['scenes']),
                     'Scene timestamp not inside native chapter')
         return self.parts
