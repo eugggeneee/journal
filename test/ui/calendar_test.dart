@@ -8,50 +8,82 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets(
-    'выбор периода: два нажатия задают диапазон, «Готово» возвращает его',
-    (tester) async {
-      DateTimeRange? result;
-      final t = today();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: FilledButton(
-                  onPressed: () async => result = await showRangePicker(
-                    context,
-                    initial: DateTimeRange(start: t, end: t),
-                    title: 'Период расписания',
+  for (final fixed in <DateTime?>[
+    null,
+    DateTime(2026, 4, 30),
+    DateTime(2026, 12, 31),
+    DateTime(2028, 2, 29),
+  ]) {
+    testWidgets(
+      'выбор периода: два нажатия задают диапазон, «Готово» возвращает его '
+      '(${fixed == null ? 'сегодня' : ymd(fixed)})',
+      (tester) async {
+        DateTimeRange? result;
+        final t = fixed ?? today();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    onPressed: () async => result = await showRangePicker(
+                      context,
+                      initial: DateTimeRange(start: t, end: t),
+                      title: 'Период расписания',
+                    ),
+                    child: const Text('Открыть'),
                   ),
-                  child: const Text('Открыть'),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.tap(find.text('Открыть'));
-      await tester.pumpAndSettle();
-      expect(find.text('Период расписания'), findsOneWidget);
+        );
+        await tester.tap(find.text('Открыть'));
+        await tester.pumpAndSettle();
+        expect(find.text('Период расписания'), findsOneWidget);
 
-      final next = addDays(t, 1);
-      await tester.tap(
-        find.bySemanticsLabel('Сегодня, ${longDate(t)}, выбрано'),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel(longDate(next)));
-      await tester.pumpAndSettle();
-      expect(find.text('2 дня'), findsOneWidget);
+        Future<void> tapDate(DateTime date, {required bool selected}) async {
+          final cell = find.byWidgetPredicate(
+            (w) => w is CalendarDayCell && sameDay(w.date, date),
+          );
+          // At month/year boundaries the next month may be built in the
+          // cache extent but not yet hittable, or not be built at all.
+          if (cell.evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              cell,
+              180,
+              scrollable: find.byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              ),
+            );
+          }
+          await Scrollable.ensureVisible(tester.element(cell), alignment: .5);
+          await tester.pumpAndSettle();
+          final day = tester.widget<CalendarDayCell>(cell);
+          expect(day.enabled, isTrue);
+          final label =
+              '${day.isToday ? 'Сегодня, ' : ''}${longDate(date)}'
+              '${selected ? ', выбрано' : ''}';
+          final button = find.bySemanticsLabel(label).hitTestable();
+          expect(button, findsOneWidget);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
 
-      await tester.tap(find.text('Готово'));
-      await tester.pumpAndSettle();
-      expect(result, isNotNull);
-      expect(sameDay(result!.start, t), isTrue);
-      expect(sameDay(result!.end, next), isTrue);
-      expect(tester.takeException(), isNull);
-    },
-  );
+        final next = addDays(t, 1);
+        await tapDate(t, selected: true);
+        await tapDate(next, selected: false);
+        expect(find.text('2 дня'), findsOneWidget);
+
+        await tester.tap(find.text('Готово'));
+        await tester.pumpAndSettle();
+        expect(result, isNotNull);
+        expect(sameDay(result!.start, t), isTrue);
+        expect(sameDay(result!.end, next), isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('выбор даты в шторке возвращает выбранный день', (tester) async {
     DateTime? picked;
