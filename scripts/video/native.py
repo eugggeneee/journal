@@ -46,24 +46,8 @@ def exact_replace(source, old, new):
 
 
 def video_binding(source):
-    # flutter test -d initializes IntegrationTestWidgetsFlutterBinding before
-    # calling main. Never construct a second binding. Native pointer routing via
-    # the public LiveWidgetController avoids the test-only crosshair overlay.
-    source = exact_replace(source, 'IntegrationTestWidgetsFlutterBinding.ensureInitialized();',
-        'IntegrationTestWidgetsFlutterBinding.ensureInitialized()\n'
-        '    ..framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive\n'
-        '    ..shouldPropagateDevicePointerEvents = true;')
-    callbacks = list(re.finditer(r"testWidgets\([^\n]*, \((tester|t)\) async \{", source))
-    require(len(callbacks) == 1, 'Expected one native video test callback')
-    callback = callbacks[0]
-    tester = callback.group(1)
-    source = source[:callback.end()] + f'\n    final videoGestures = LiveWidgetController({tester}.binding);' + source[callback.end():]
-    actions = ('tap','tapAt','tapOnText','press','longPress','longPressAt','drag','dragFrom',
-               'timedDrag','timedDragFrom','fling','flingFrom','startGesture','createGesture',
-               'dragUntilVisible','scrollUntilVisible','trackpadFling','trackpadFlingFrom')
-    source, count = re.subn(r'\b'+tester+r'\.('+ '|'.join(actions) +r')\b',r'videoGestures.\1',source)
-    require(count>0, 'No native tour gestures')
-    return source
+    from capture_input import native_input
+    return native_input(source, fully_live=True)
 
 
 def historical_countdown(source, app):

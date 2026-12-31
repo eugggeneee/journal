@@ -1,5 +1,7 @@
 """Host parser tests only. A mux header or mock process cannot certify a real launch."""
 from pathlib import Path
+from unittest.mock import patch, Mock
+import tempfile
 import struct
 import sys
 import unittest
@@ -45,6 +47,83 @@ class LaunchClockTest(unittest.TestCase):
                     dict(clock=stamp(500,7)), dict(clock=stamp(700,7) | {'before':6.1})]:
             with self.assertRaises(ValueError):
                 clock.coverage(part | {'scenes':events[:2]+[events[-1]|bad]}, pair)
+
+    def test_actual_truncated_launch_times_are_not_rescued(self):
+        # Original run 53001234560 candidate, artifact 18345054092. The
+        # returned marker followed the last original Winscope frame by 2.326 s.
+        stamps = [
+            (108490000000,16.181835877,16.257643958),
+            (113290000000,21.032948486,21.054356928),
+            (129590000000,37.330502396,37.363611673),
+            (132300000000,40.044955043,40.067639453),
+            (133530000000,41.267762451,41.297201254),
+        ]
+        stamps = [dict(bootNs=a,before=b,after=c) for a,b,c in stamps]
+        part = dict(started=21.032936658,requested=16.257648835,ended=41.297215446,
+                    durationSeconds=20.137411,requestClock=stamps[0],stopClock=stamps[-1],
+                    scenes=[dict(id=k,clock=c,wallOffsetSeconds=w) for k,c,w in
+                            zip(('cold','resume','returned'),stamps[1:4],(.021,16.331,19.035))])
+        with self.assertRaisesRegex(ValueError,'Uncovered launch marker'):
+            clock.coverage(part,dict(firstElapsedNs=109886056939,lastElapsedNs=129973855939))
+
+    def test_return_tail_requires_a_real_distinct_matching_frame(self):
+        # Synthetic rows for the parser only. No native footage is inferred.
+        m = 132300000000
+        a,b = bytes([110]*20),bytes([140]*20)
+        times = [m-50_000_000,m+1_000_000,m+10_000_000,m+900_000_000]
+        self.assertEqual(clock.return_tail_frame(times,[b,b,a,b],[a,b],m),3)
+        for t,images in [(times[:2],[b,b]),(times,[b,b,a,a]),(times,[a,a,b,a]),(times[:1],[b])]:
+            with self.assertRaisesRegex(ValueError,'Missing native frame after returned marker'):
+                clock.return_tail_frame(t,images,[a,b],m)
+
+    def test_returned_dwell_is_recording_only_and_pid_bound(self):
+        with tempfile.TemporaryDirectory() as d:
+            video = clock.AndroidLaunch({'cold','resume','returned'},Path(d),'android','emulator-5554',(720,1616))
+            video.adb = ['adb','-s','emulator-5554']
+            video.process = Mock()
+            video.process.poll.return_value = None
+            video.current = {'firstFrame':clock.READY}
+            video.seen = {'cold','resume'}
+            order = []
+            def scene(key):
+                order.append(key)
+                video.seen.add(key)
+                video.stop()
+            def focus(*args,**kwargs):
+                order.append('focus')
+            def pid(*args,**kwargs):
+                order.append('pid')
+                return '4979'
+            def stamp():
+                order.append('stamp')
+                return {'bootNs':123}
+            with patch('motion_review.foreground',side_effect=focus), \
+                    patch.object(clock,'read',side_effect=pid), \
+                    patch.object(clock.time,'sleep',side_effect=lambda n:order.append(n)), \
+                    patch.object(video,'scene',side_effect=scene),patch.object(video,'stamp',side_effect=stamp), \
+                    patch.object(clock.Chapters,'stop',side_effect=lambda:order.append('stop')):
+                video.returned(4979)
+            self.assertEqual(order,['focus','pid',2.0,'focus','pid','returned','focus','pid',6.0,
+                                    'focus','pid','stamp','stop'])
+            with patch('motion_review.foreground'),patch.object(clock,'read',return_value='3'), \
+                    patch.object(video,'scene') as scene,patch.object(clock.time,'sleep') as sleep:
+                with self.assertRaisesRegex(ValueError,'Recorded Journal process changed'):
+                    video.returned(4979)
+                scene.assert_not_called();sleep.assert_not_called()
+
+
+    def test_incomplete_capture_stops_without_a_return_tail(self):
+        with tempfile.TemporaryDirectory() as d:
+            video = clock.AndroidLaunch({'cold','resume','returned'},Path(d),'android','emulator-5554',(720,1616))
+            video.process=Mock()
+            video.seen={'cold','resume'}
+            video.current={'firstFrame':clock.READY}
+            with patch.object(clock.time,'sleep') as sleep, patch.object(video,'stamp',return_value={'bootNs':123}), \
+                    patch.object(clock.Chapters,'stop') as stop:
+                video.stop()
+            sleep.assert_not_called();stop.assert_called_once()
+            self.assertEqual(video.current['stopClock'],{'bootNs':123})
+
 
     def test_no_rescue_of_recording_without_settings_or_return(self):
         frames = [i*100000000 for i in range(40)]

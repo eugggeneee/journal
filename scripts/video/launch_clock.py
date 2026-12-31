@@ -20,6 +20,12 @@ import winscope
 LIMIT = 1 << 20
 TICK = 10000000  # Linux fs/proc/uptime.c truncates CLOCK_BOOTTIME to centiseconds.
 READY = 'screenrecord: live mdat IDR'
+# The host-side finalization delay is not a launch timing sample. A returned
+# checkpoint has to witness the already-visible state, and the original movie
+# must actually contain it. The a0f0f72 recording stopped with 3.556 s between
+# the last original Winscope timestamp and stopClock; it ended on Settings.
+RETURN_SETTLE_SECONDS = 2.0
+RETURN_TAIL_SECONDS = 6.0  # additional to Chapters' regular 1.2 s dwell
 
 
 @contextmanager
@@ -177,9 +183,34 @@ class AndroidLaunch(Chapters):
         self.current['scenes'].append(dict(item, clock=stamp,
             wallOffsetSeconds=round(stamp['after']-self.current['started'],3)))
 
+    def _confirmed_return(self, pid):
+        from motion_review import foreground, PACKAGE_ID
+        require(self.process is not None and self.process.poll() is None,
+                'Android recorder exited before return witness')
+        foreground(self.adb, PACKAGE_ID)
+        require(read(*self.adb, 'shell', 'pidof', PACKAGE_ID) == str(pid),
+                'Recorded Journal process changed')
+
+    def returned(self, pid):
+        # Called after the real resume callback, its latency measurement and
+        # foreground/PID validation. This is a separate visual checkpoint.
+        require(type(pid) is int and pid > 0, 'Missing recorded Journal PID')
+        self._return_pid = pid
+        self._confirmed_return(pid)
+        time.sleep(RETURN_SETTLE_SECONDS)
+        self._confirmed_return(pid)
+        self.scene('returned')
+
     def stop(self):
         try:
             if self.process and self.current.get('firstFrame'):
+                if self.seen == self.expected:
+                    # Wait for genuine native frames before stopping the encoder,
+                    # not a synthetic hold or an adjustment to its timestamps.
+                    require(hasattr(self,'_return_pid'), 'Missing recorded return witness')
+                    self._confirmed_return(self._return_pid)
+                    time.sleep(RETURN_TAIL_SECONDS)
+                    self._confirmed_return(self._return_pid)
                 self.current['stopClock'] = self.stamp()
         finally:
             super().stop()
@@ -208,9 +239,22 @@ def coverage(p, timing):
                     (stamp['after']-stamps[1]['after'])) <= 1.5, 'Uncovered launch marker')
 
 
+def distance(a, b):
+    return sum(abs(x-y) for x,y in zip(a,b))/len(a)
+
+
+def return_tail_frame(times, images, targets, marker):
+    """Require a *later original* returned frame, not merely a long movie."""
+    separation = distance(*targets)
+    require(separation > 4, 'Indistinguishable Settings and return references')
+    candidates = [(distance(targets[1], sample), i) for i,(t,sample) in enumerate(zip(times,images))
+                  if t > marker+TICK]
+    require(candidates and min(candidates)[0] < min(5, separation/3),
+            'Missing native frame after returned marker')
+    return min(candidates)[1]
+
+
 def match(times, images, targets, markers):
-    def distance(a,b):
-        return sum(abs(x-y) for x,y in zip(a,b))/len(a)
     separation = distance(*targets)
     require(separation > 4, 'Indistinguishable Settings and return references')
     found = []
@@ -266,4 +310,5 @@ def verify_launch(path, part):
     images = thumbnails(path)
     require(len(images) == len(times), 'Analysis altered frame count')
     return dict(timing, clockFrames=clock_frames(path,times), matchedFrames=match(times,images,targets,
-                [s['clock']['bootNs'] for s in part['scenes'][1:]]))
+                [s['clock']['bootNs'] for s in part['scenes'][1:]]),
+                returnedTailFrame=return_tail_frame(times,images,targets,part['scenes'][-1]['clock']['bootNs']))

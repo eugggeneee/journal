@@ -12,6 +12,7 @@ from pathlib import Path
 from threading import Thread
 
 from app_prepare import capture_clock, capture_artwork_args
+from capture_input import native_input
 from landscape_spec import PROFILES, device as landscape_device
 from record import allowed_scenes, create_device
 from frame_orientation import NativeFrame
@@ -56,7 +57,9 @@ def fixture(app, palettes, landscape, *, keep_home_variants=False):
         source = replace(source, '      store.setThemeMode(theme);',
                                   '      store.setThemeMode(theme);\n      store.setThemeColor(palette);')
         source = replace(source, "import 'package:integration_test/integration_test.dart';\n", '')
-        (path.parent / 'journal_palette_landscape_test.dart').write_text(source, encoding='utf-8')
+        # material_ui exports these widgets in the shared registration library.
+        source = replace(source, "import 'package:flutter/widgets.dart';\n", '')
+        (path.parent / 'journal_palette_landscape_test.dart').write_text(native_input(source,registered=True), encoding='utf-8')
         text = "import 'journal_palette_landscape_test.dart' show registerLandscape;\n" + text
         entries += [f'  registerLandscape({json.dumps(p)});' for p in palettes]
         config = app / 'ios/Runner/Info.plist'
@@ -70,7 +73,7 @@ def fixture(app, palettes, landscape, *, keep_home_variants=False):
         with config.open('wb') as file:
             plistlib.dump(preferences, file)
     text += '\nvoid main() {\n' + init + "\n  print('JOURNAL_DART_STARTED');\n" + '\n'.join(entries) + '\n}\n'
-    path.write_text(text, encoding='utf-8')
+    path.write_text(native_input(text), encoding='utf-8')
 
 
 def native_size(path):

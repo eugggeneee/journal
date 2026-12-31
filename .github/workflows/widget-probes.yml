@@ -121,6 +121,7 @@ jobs:
         device: [pixel_6,pixel_tablet]
     env:
       JOURNAL_PROBE_DEVICE: ${{ matrix.device }}
+      JOURNAL_AVD_CORES: '3'
       JOURNAL_UPGRADE: ${{ matrix.device == 'pixel_6' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -176,12 +177,22 @@ jobs:
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Release build resources before cold boot
+        run: |
+          set -euo pipefail
+          if [[ "$JOURNAL_UPGRADE" == true ]]; then
+            bash scripts/acceptance/android_host.sh android baseline/android
+          else
+            bash scripts/acceptance/android_host.sh android
+          fi
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 36
           arch: x86_64
           target: google_apis
           profile: ${{ matrix.device }}
+          cores: 3
+          ram-size: 4096M
           disable-animations: true
           script: bash scripts/acceptance/android.sh
       - name: Verify every Android matrix image and record exact source

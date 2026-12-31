@@ -219,6 +219,35 @@ def ios_launch_build(app, out):
         raise
 
 
+def finish_ios_launch_stage(sim, device, stage, directory, result, video, resources, launched_pid, primary):
+    """Preserve the actual failure; never terminate an unlaunched recording."""
+    actions = [('recorder', video.abort), ('resources', resources.close),
+               ('lifecycle-receipt', lambda: dump(directory/'lifecycle.json', result))]
+    if stage == 'recorded':
+        actions.append(('chapters-receipt', lambda: dump(directory/'chapters.json', dict(
+            parts=video.parts, incomplete=video.current, failure=video.failure))))
+    if launched_pid is not None:
+        # A successful simctl launch of the exact app in our disposable device
+        # is required before attempting a package-scoped termination.
+        actions.append(('terminate', lambda: read(*sim, 'terminate', device, PACKAGE_ID)))
+    failures = []
+    for name, action in actions:
+        try:
+            action()
+        except Exception as exc:
+            failures.append((name,exc))
+    if failures:
+        report = [dict(step=name,error=repr(exc)) for name,exc in failures]
+        print('iOS launch cleanup diagnostics:', json.dumps(report), flush=True)
+        try:
+            dump(directory/f'{stage}-cleanup-errors.json', report)
+        except OSError as exc:
+            print('Could not retain cleanup diagnostics:', repr(exc), flush=True)
+        if primary is None:
+            raise failures[0][1]
+
+
+
 def startup(app, out, platform, device, size, launch_events):
     """Measure the first enabled, hit-testable primary control in a clean install and the same process."""
     ios = platform == 'ios'
@@ -273,6 +302,7 @@ def startup(app, out, platform, device, size, launch_events):
                 foreground(adb, SETTINGS, timeout=20)
         steps = result[stage] = {}
         resources = ExitStack()
+        ios_launched_pid = None
         try:
             if stage == 'recorded' and not ios:
                 result['systemClock'] = resources.enter_context(seconds_on_avd(adb))
@@ -294,6 +324,10 @@ def startup(app, out, platform, device, size, launch_events):
                     video.scene(name)
                 before = time.monotonic_ns()
                 status = launch_status(launch, timeout=210 if ios else 90)
+                if ios:
+                    launched = re.fullmatch(re.escape(PACKAGE_ID)+r': ([1-9][0-9]*)', status)
+                    require(launched, 'No exact Journal process from simctl launch')
+                    ios_launched_pid = int(launched[1])
                 try:
                     observed, data = launch_events.get(timeout=60)
                 except Empty as exc:
@@ -307,21 +341,25 @@ def startup(app, out, platform, device, size, launch_events):
                 dump(directory/'lifecycle.json', result)
             lifecycle(steps, ios)
             if stage == 'recorded':
-                video.scene('returned')
+                if ios:
+                    video.scene('returned')
+                else:
+                    video.returned(steps['resume']['pid'])
         finally:
-            try:
-                video.abort()
-            finally:
-                resources.close()
-                dump(directory/'lifecycle.json', result)
-            if stage == 'recorded':
-                # Preserve actual recorder timestamps even if decoding later
-                # rejects the movie. This is diagnostic, not validation.
-                dump(directory/'chapters.json', dict(parts=video.parts, incomplete=video.current,
-                                                     failure=video.failure))
             if ios:
-                read(*sim, 'terminate', device, PACKAGE_ID)
+                finish_ios_launch_stage(sim, device, stage, directory, result, video,
+                                        resources, ios_launched_pid, sys.exc_info()[1])
             else:
+                try:
+                    video.abort()
+                finally:
+                    resources.close()
+                    dump(directory/'lifecycle.json', result)
+                if stage == 'recorded':
+                    # Preserve actual recorder timestamps even if decoding later
+                    # rejects the movie. This is diagnostic, not validation.
+                    dump(directory/'chapters.json', dict(parts=video.parts, incomplete=video.current,
+                                                         failure=video.failure))
                 read(*adb, 'shell', 'am', 'force-stop', PACKAGE_ID)
     require(result['measured']['cold']['pid'] != result['recorded']['cold']['pid'],
             'Recorded launch reused the measurement process')
@@ -588,7 +626,8 @@ def capture(app, out, platform, changed):
             # bounded post-Xcode watchdog; keep the genuine full-tour deadline
             # and never retry or promote a failed recording as evidence.
             guarded_capture(command, app, out.parent/'tour.log', device,
-                            pristine=lambda: not events, launch_timeout=300, total_timeout=4100)
+                            pristine=lambda: not events, launch_timeout=300, total_timeout=4100,
+                            motion_step_timeout=120)
         else:
             subprocess.run(command, cwd=app, check=True, timeout=4100)
         require(list(events) == checkpoints, 'Incomplete gesture sequence')

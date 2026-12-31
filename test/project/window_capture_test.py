@@ -33,6 +33,44 @@ class WindowCaptureTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 window.geometry(ready|bad,UDID,'hevc')
 
+    def test_actual_candidate_small_window_cannot_be_native_evidence(self):
+        ready = dict(window=1, origin=[0,0], windowSize=[440,939], title='Journal pack',
+                     device=UDID,codec='h264',preflight=True)
+        with self.assertRaises(ValueError):
+            window.geometry(ready,UDID,'h264')
+        # Native-sized geometry is still only one condition; the actual
+        # independent reference and source PTS checks remain separate.
+        window.geometry(ready|dict(windowSize=list(window.SIZE)),UDID,'h264')
+
+    def test_resize_readiness_is_bounded_and_keeps_native_viewport_gate(self):
+        code = (ROOT/'scripts/video/SimulatorWindow.swift').read_text()
+        readiness = code.split('private func readyWindow',1)[1].split('// Find a 1:1 integer crop',1)[0]
+        self.assertEqual(readiness.count('try pixelAccurate(owner)'),1)
+        self.assertIn('let deadline = clock.now.advanced(by:.seconds(6))',readiness)
+        self.assertIn('while clock.now < deadline',readiness)
+        self.assertEqual(readiness.count('try check(clock.now < deadline'),3)
+        self.assertIn('window.owningApplication?.processID == owner',readiness)
+        self.assertIn('try check(nativeViewport(size)',readiness)
+        # A previously native viewport takes the immediate path; only a
+        # measured short dimension enters the single-action deadline branch.
+        guard = ('if filter.contentRect.width*CGFloat(filter.pointPixelScale) < CGFloat(width) ||\n'
+                 '       filter.contentRect.height*CGFloat(filter.pointPixelScale) < CGFloat(height) {')
+        self.assertIn(guard,readiness)
+        self.assertLess(readiness.index('"Initial Simulator"'),readiness.index(guard))
+        self.assertLess(readiness.index(guard),readiness.index('let deadline'))
+        self.assertLess(readiness.index('let deadline'),readiness.index('try pixelAccurate(owner)'))
+        self.assertLess(readiness.index('"After Pixel Accurate"'),readiness.index('if nativeViewport(size) { break }'))
+        self.assertEqual(readiness.count('Pixel Accurate geometry readiness timed out at \\(size.w)x\\(size.h)'),3)
+        self.assertIn('No full-resolution viewport in \\(size.w)x\\(size.h)',readiness)
+        self.assertIn('(width...width+350).contains(size.w) && (height...height+550).contains(size.h)',code)
+        self.assertIn('screen.convertRectToBacking(screen.frame).size',code)
+        self.assertIn('pointPixelScale=\\(scale)',code)
+        self.assertIn('config.ignoreGlobalClipSingleWindow = true',code)
+        self.assertIn('config.scalesToFit = false',code)
+        self.assertIn('deadline = time.monotonic()+20',Path(window.__file__).read_text())
+        for forbidden in ('CGDisplaySetDisplayMode', 'CGRequestScreenCaptureAccess', 'tccutil'):
+            self.assertNotIn(forbidden,code)
+
     def test_exact_complete_samples_have_to_survive_encoding(self):
         def decoded(ticks):
             return [dict(pts=x,best_effort_timestamp=x) for x in ticks]

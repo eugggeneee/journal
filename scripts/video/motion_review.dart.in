@@ -45,9 +45,27 @@ void main() {
       if (report) t.binding.removeTimingsCallback(onFrames);
       client.close(force: true);
     });
-    Future<void> settle() async {
-      await t.pump();
-      await t.pumpAndSettle(const Duration(milliseconds: 50));
+    // On iOS identify real post-reversal route steps in the host trace.
+    // The host watchdog stops a wedged test, never creates or pumps frames.
+    Future<T> motionStep<T>(String? name, Future<T> Function() action) async {
+      if (!report || !Platform.isIOS || name == null) return action();
+      print('JOURNAL_MOTION_STEP_BEGIN $name');
+      final result = await action();
+      print('JOURNAL_MOTION_STEP_END $name');
+      return result;
+    }
+
+    Future<void> settle([String? name]) async {
+      if (name == null || !report || !Platform.isIOS) {
+        await t.pump();
+        await t.pumpAndSettle(const Duration(milliseconds: 50));
+      } else {
+        await motionStep('$name/pump', () => t.pump());
+        await motionStep(
+          '$name/settle',
+          () => t.pumpAndSettle(const Duration(milliseconds: 50)),
+        );
+      }
       expect(t.takeException(), isNull);
     }
 
@@ -307,14 +325,19 @@ void main() {
         'gestureFrames': [refreshStart, frame()],
       });
       await mark('$theme/reverse', await reversals());
-      await t.tap(find.byTooltip('Настройки'));
-      await settle();
-      for (final label in ['Оформление', 'Цвет темы']) {
+      final route = '${measure ? 'measure' : 'recorded'}/$theme';
+      await motionStep(
+        '$route/settings/tap',
+        () => t.tap(find.byTooltip('Настройки')),
+      );
+      await settle('$route/settings');
+      for (final (index, label) in ['Оформление', 'Цвет темы'].indexed) {
         final link = find.text(label);
-        await t.ensureVisible(link);
-        await settle();
-        await t.tap(link);
-        await settle();
+        final step = '$route/settings/link-$index';
+        await motionStep('$step/ensure-visible', () => t.ensureVisible(link));
+        await settle('$step/visible');
+        await motionStep('$step/tap', () => t.tap(link));
+        await settle('$step/open');
       }
       final sheet = find.byType(BottomSheet);
       expect(sheet, findsOneWidget);
@@ -323,32 +346,38 @@ void main() {
         // A short sheet can initially fit its content. Detents use the full safe area.
         final height =
             area.height - t.view.padding.top / t.view.devicePixelRatio - 8;
-        await t.tap(handle);
-        await settle();
+        await motionStep('$route/sheet/handle-tap', () => t.tap(handle));
+        await settle('$route/sheet/medium');
         expect(t.getSize(sheet).height, closeTo(height / 2, 1));
         await mark('$theme/medium');
-        await t.timedDrag(
-          handle,
-          Offset(0, -height * .45),
-          const Duration(milliseconds: 420),
+        await motionStep(
+          '$route/sheet/expand-drag',
+          () => t.timedDrag(
+            handle,
+            Offset(0, -height * .45),
+            const Duration(milliseconds: 420),
+          ),
         );
-        await settle();
+        await settle('$route/sheet/max');
         expect(t.getSize(sheet).height, closeTo(height, 1));
       }
       final center = t.getCenter(sheet);
-      await t.timedDragFrom(
-        center,
-        const Offset(0, -200),
-        const Duration(milliseconds: 450),
+      await motionStep(
+        '$route/sheet/drag',
+        () => t.timedDragFrom(
+          center,
+          const Offset(0, -200),
+          const Duration(milliseconds: 450),
+        ),
       );
-      await settle();
+      await settle('$route/sheet/dragged');
       await mark('$theme/sheet');
-      await t.binding.handlePopRoute();
-      await settle();
+      await motionStep('$route/sheet/pop', () => t.binding.handlePopRoute());
+      await settle('$route/sheet/closed');
       expect(sheet, findsNothing);
       for (int i = 0; i < 2; i++) {
-        await t.binding.handlePopRoute();
-        await settle();
+        await motionStep('$route/settings/pop-$i', () => t.binding.handlePopRoute());
+        await settle('$route/settings/return-$i');
       }
       expect(find.byType(NavigationBar), findsOneWidget);
       for (final section in [2, 3]) {

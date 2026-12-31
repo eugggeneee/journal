@@ -1,4 +1,5 @@
 """Check a freshly booted API 36 test AVD before starting an install."""
+import os
 import re
 import subprocess
 import time
@@ -8,6 +9,21 @@ import time
 # timeout window with the launcher in front, not just sys.boot_completed.
 STABLE_SECONDS = 21
 LAUNCHER = re.compile(r'\b(com\.google\.android\.apps\.nexuslauncher|com\.android\.launcher3)/')
+
+
+def capacity(read, expected):
+    # The action writes hw.cpu.ncore and hw.ramSize before cold boot. Check
+    # the live guest too: the older implicit 2-core/2560M phone did not
+    # complete a stock Google process's startup (99% CPU busy).
+    online = read('cat','/sys/devices/system/cpu/online')
+    mem = read('cat','/proc/meminfo')
+    actual = re.search(r'(?m)^MemTotal:\s+([0-9]+)\s+kB$', mem)
+    if expected != 3 or online != '0-2' or not actual or int(actual[1]) < 3*1024*1024:
+        raise RuntimeError(f'Unexpected live AVD capacity: online={online!r}, MemTotal={actual and actual[1]} KiB')
+    if 'package:eugggeneee.journal' in read('pm','list','packages','eugggeneee.journal').splitlines():
+        raise RuntimeError('Expected empty Journal install before native probe')
+    print(f'Cold guest verified: CPUs {online}, usable RAM {actual[1]} KiB, Journal absent')
+    return int(actual[1])
 
 
 def wait(read, now=time.monotonic, sleep=time.sleep):
@@ -40,3 +56,5 @@ if __name__ == '__main__':
     if shell('getprop','ro.kernel.qemu') != '1' and shell('getprop','ro.boot.qemu') != '1':
         raise RuntimeError('Expected emulator')
     wait(shell)
+    if 'JOURNAL_AVD_CORES' in os.environ:
+        capacity(shell,int(os.environ['JOURNAL_AVD_CORES']))

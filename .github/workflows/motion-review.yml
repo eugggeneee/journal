@@ -14,11 +14,15 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened]
     paths:
+      - 'scripts/screenshots/capture_input.py'
       - '.github/workflows/motion-review.yml'
       - 'scripts/video/motion_review*'
       - 'scripts/video/SimulatorWindow.swift'
       - 'scripts/video/window_capture.py'
       - 'scripts/video/launch_clock.py'
+      - 'scripts/video/android_anr.py'
+      - 'scripts/acceptance/android_ready.py'
+      - 'scripts/acceptance/android_host.sh'
       - 'scripts/video/native.py'
       - 'scripts/video/winscope.py'
 
@@ -76,6 +80,7 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       SIDE: ${{ matrix.side }}
       AVD_DEVICE: pixel_10
+      JOURNAL_AVD_CORES: '3'
       TZ: Europe/Minsk
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
@@ -175,6 +180,9 @@ jobs:
         if: matrix.platform == 'android'
         timeout-minutes: 31
         run: python3 scripts/video/motion_review.py build-launch --app capture-app
+      - name: Освободить ресурсы сборки перед холодной загрузкой
+        if: matrix.platform == 'android'
+        run: bash scripts/acceptance/android_host.sh capture-app/android
       - name: Записать Pixel 10 с анимациями
         if: matrix.platform == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -185,6 +193,7 @@ jobs:
           target: google_apis_playstore
           profile: ${{ env.AVD_DEVICE }}
           avd-name: Journal_Pixel10_AppScreens
+          cores: 3
           ram-size: 4096M
           emulator-boot-timeout: 660
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420

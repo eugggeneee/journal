@@ -35,6 +35,10 @@ class LaunchTimeout(TimeoutError):
     """Existing fresh-phone retry: a completed Xcode build with no Dart activity."""
 
 
+class MotionStepTimeout(TimeoutError):
+    """The actual integrated test did not complete its announced native step."""
+
+
 class BuildSettingsFailure(subprocess.CalledProcessError):
     """The exact pre-build Flutter settings/launch failure, not a test assertion."""
 
@@ -106,7 +110,7 @@ def stop_process(process, *, force_group=False):
 
 
 def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
-                pristine=lambda: True):
+                pristine=lambda: True, motion_step_timeout=None):
     """Capture the real command's output and retain the prior launch watchdog."""
     messages = Queue()
     state = OutputState()
@@ -126,12 +130,16 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
         reader.start()
         deadline = time.monotonic() + total_timeout
         launch = None
+        motion_step = None
+        motion_deadline = None
         started = False
         try:
             while True:
                 now = time.monotonic()
                 if now >= deadline:
                     raise subprocess.TimeoutExpired(command, total_timeout)
+                if motion_step is not None and now >= motion_deadline:
+                    raise MotionStepTimeout(f'Native motion step did not finish: {motion_step}; see {log}')
                 if launch is not None and not pristine():
                     # Even a rejected native callback is real application activity.
                     started = True
@@ -148,6 +156,21 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
                 trace.write(line)
                 trace.flush()
                 state.observe(line)
+                if motion_step_timeout is not None:
+                    marker = re.fullmatch(r'JOURNAL_MOTION_STEP_(BEGIN|END) ([a-z0-9/-]+)',
+                                          ANSI.sub('',line).strip())
+                    if marker:
+                        kind,name = marker.groups()
+                        state.scenario = True
+                        if kind == 'BEGIN':
+                            if motion_step is not None:
+                                raise RuntimeError(f'Native motion step overlapped: {motion_step}, {name}')
+                            motion_step = name
+                            motion_deadline = time.monotonic() + motion_step_timeout
+                        else:
+                            if motion_step != name:
+                                raise RuntimeError(f'Native motion step ended out of order: {name}')
+                            motion_step = motion_deadline = None
                 if state.scenario or any(marker in line for marker in ('[E]', 'Error:', 'Test failed')):
                     started = True
                     launch = None
@@ -158,7 +181,9 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
                 if state.retryable(code, pristine):
                     raise BuildSettingsFailure(code, command)
                 raise subprocess.CalledProcessError(code, command)
-        except (LaunchTimeout, subprocess.SubprocessError):
+            if motion_step is not None:
+                raise RuntimeError(f'Native motion step missing completion: {motion_step}')
+        except (LaunchTimeout, MotionStepTimeout, subprocess.SubprocessError):
             # A reaped leader may have surviving Xcode workers. Never retry
             # unless the original group is confirmed inactive.
             teardown_started = True
@@ -291,7 +316,7 @@ def prewarm(app, device, log, remaining):
 
 
 def guarded_capture(command, app, log, device, *, pristine, launch_timeout=None,
-                    total_timeout=3600, allow_recovery=True):
+                    total_timeout=3600, allow_recovery=True, motion_step_timeout=None):
     """One ordinary native test; at most one exact pre-build settings recovery."""
     deadline = time.monotonic() + total_timeout
 
@@ -313,9 +338,10 @@ def guarded_capture(command, app, log, device, *, pristine, launch_timeout=None,
         warm('initial')
     elif eligible:
         print('Flutter must first generate the native SPM project; deferring prewarm.', flush=True)
+    extra = {} if motion_step_timeout is None else dict(motion_step_timeout=motion_step_timeout)
     try:
         return run_capture(command, app, log, launch_timeout=launch_timeout,
-                           total_timeout=remaining(), pristine=pristine)
+                           total_timeout=remaining(), pristine=pristine, **extra)
     except BuildSettingsFailure:
         if not eligible or not allow_recovery or not pristine():
             raise
@@ -325,4 +351,4 @@ def guarded_capture(command, app, log, device, *, pristine, launch_timeout=None,
         # all Dart defines remain byte-identical; a second failure is final.
         verbose = [command[0], '--verbose', *command[1:]]
         return run_capture(verbose, app, log.with_name(f'{log.stem}-retry.log'),
-                           launch_timeout=launch_timeout, total_timeout=remaining(), pristine=pristine)
+                           launch_timeout=launch_timeout, total_timeout=remaining(), pristine=pristine, **extra)

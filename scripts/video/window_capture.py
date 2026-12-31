@@ -47,22 +47,35 @@ class AppleReview(Chapters):
         require_device(devices,self.device)
 
     def start(self):
+        path = self.out/f'chapter-{len(self.parts)+1:03d}.mp4'
+        self.current = dict(file=path.name, scenes=[], device=self.device, captureStage='device-check')
+        try:
+            self._start(path)
+        except Exception as exc:
+            # Even a complete-looking screenshot is not an accepted reference
+            # unless the native screenshot command itself completed successfully.
+            self.failure = repr(exc)
+            raise
+
+    def _start(self, path):
         require(self.size==SIZE and self.platform=='ios','ScreenCaptureKit requires native iPhone 17')
         self.check_device()
         tool = capture_tool()
         simulator = Path(read('xcode-select','-p'))/'Applications/Simulator.app'
         require(simulator.is_dir(), 'Selected Xcode has no Simulator GUI')
-        path = self.out/f'chapter-{len(self.parts)+1:03d}.mp4'
         screenshot = path.with_suffix('.png')
-        read('xcrun','simctl','io',self.device,'screenshot',str(screenshot),timeout=12)
         ready = path.with_suffix('.mp4.ready')
-        require(not any(f.exists() for f in (path,ready,path.with_suffix('.mp4.pts.json'))),
+        require(not any(f.exists() for f in (screenshot,path,ready,path.with_suffix('.mp4.pts.json'))),
                 'Stale capture output')
-        self.current = dict(file=path.name, scenes=[], device=self.device, reference=digest(screenshot))
+        self.current['captureStage'] = 'reference-screenshot'
+        read('xcrun','simctl','io',self.device,'screenshot',str(screenshot),timeout=12)
+        self.current['captureStage'] = 'decode-reference'
+        self.current['reference'] = digest(screenshot)
         with tempfile.TemporaryDirectory() as tmp:
             ref = Path(tmp)/'reference.bgra'
             read('ffmpeg','-v','error','-xerror','-i',str(screenshot),
                  '-pix_fmt','bgra','-f','rawvideo',str(ref),timeout=8)
+            self.current['captureStage'] = 'recorder-first-frame'
             self.current['requested'] = time.monotonic()-self.wall_zero
             with path.with_suffix('.log').open('xb') as log:
                 self.process = subprocess.Popen([str(tool),str(path),self.codec,str(ref),
@@ -76,6 +89,7 @@ class AppleReview(Chapters):
             geometry(json.loads(ready.read_text()), self.device, self.codec)
             self.current.update(started=time.monotonic()-self.wall_zero, firstFrame=READY,
                                 ready=digest(ready))
+        self.current.pop('captureStage')
 
     def stop(self):
         if self.process is None:

@@ -10,9 +10,27 @@ private func check(_ ok: Bool, _ reason: String) throws {
     if !ok { throw NSError(domain: "Journal.Window", code: 1, userInfo: [NSLocalizedDescriptionKey:reason]) }
 }
 
-private func fail(_ message: String) -> Never {
+private func diagnostic(_ message: String) {
     FileHandle.standardError.write(Data((message + "\n").utf8))
+}
+
+private func fail(_ message: String) -> Never {
+    diagnostic(message)
     exit(1)
+}
+
+@MainActor private func displayGeometry() {
+    // Read only the host's public geometry. Never capture the desktop,
+    // modify a display mode, or interpret host scaling as device pixels.
+    let main = CGMainDisplayID()
+    diagnostic("Main display pixels=\(CGDisplayPixelsWide(main))x\(CGDisplayPixelsHigh(main))")
+    for (index, screen) in NSScreen.screens.enumerated() {
+        let points = screen.frame.size, visible = screen.visibleFrame.size
+        let backing = screen.convertRectToBacking(screen.frame).size
+        diagnostic("Display \(index): points=\(points.width)x\(points.height) " +
+                   "visiblePoints=\(visible.width)x\(visible.height) " +
+                   "backingPixels=\(backing.width)x\(backing.height) scale=\(screen.backingScaleFactor)")
+    }
 }
 
 private func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
@@ -39,8 +57,12 @@ private func pixelAccurate(_ pid: pid_t) throws {
             node = menu[0]
         }
     }
-    try check(AXUIElementPerformAction(node, kAXPressAction as CFString) == .success,
-              "Simulator did not accept Pixel Accurate")
+    let enabled = (attribute(node, kAXEnabledAttribute) as? NSNumber)?.boolValue
+    diagnostic("Pixel Accurate enabled=\(enabled.map { String(describing:$0) } ?? "unavailable")")
+    try check(enabled != false, "Simulator Pixel Accurate menu item disabled")
+    let result = AXUIElementPerformAction(node, kAXPressAction as CFString)
+    diagnostic("Pixel Accurate AX result=\(result.rawValue)")
+    try check(result == .success, "Simulator did not accept Pixel Accurate")
 }
 
 private func simulator(_ bundle: URL) async throws -> SCWindow {
@@ -56,6 +78,58 @@ private func simulator(_ bundle: URL) async throws -> SCWindow {
     try check(app?.bundleURL?.resolvingSymlinksInPath().path == bundle.resolvingSymlinksInPath().path,
               "Simulator does not belong to selected Xcode")
     return w
+}
+
+// SCContentFilter uses screen points; its pointPixelScale is the actual
+// selected window's conversion, not the device's assumed 3x scale.
+private func viewport(_ window: SCWindow, _ filter: SCContentFilter, _ phase: String) throws -> (w:Int,h:Int) {
+    let rect = filter.contentRect
+    let scale = CGFloat(filter.pointPixelScale)
+    let pixelWidth = rect.width * scale, pixelHeight = rect.height * scale
+    diagnostic("\(phase): window=\(window.windowID) framePoints=\(window.frame.width)x\(window.frame.height) " +
+               "contentPoints=\(rect.width)x\(rect.height) pointPixelScale=\(scale) " +
+               "contentPixels=\(pixelWidth)x\(pixelHeight)")
+    try check(scale.isFinite && scale > 0 && pixelWidth.isFinite && pixelHeight.isFinite &&
+              pixelWidth >= 0 && pixelHeight >= 0 &&
+              pixelWidth <= CGFloat(Int32.max) && pixelHeight <= CGFloat(Int32.max),
+              "Invalid selected Simulator window geometry")
+    return (Int(pixelWidth.rounded()), Int(pixelHeight.rounded()))
+}
+
+private func nativeViewport(_ size: (w:Int,h:Int)) -> Bool {
+    (width...width+350).contains(size.w) && (height...height+550).contains(size.h)
+}
+
+@MainActor private func readyWindow(_ bundle: URL) async throws -> (SCWindow, SCContentFilter, Int, Int) {
+    var window = try await simulator(bundle)
+    let owner = window.owningApplication!.processID
+    var filter = SCContentFilter(desktopIndependentWindow:window)
+    var size = try viewport(window, filter, "Initial Simulator")
+    if filter.contentRect.width*CGFloat(filter.pointPixelScale) < CGFloat(width) ||
+       filter.contentRect.height*CGFloat(filter.pointPixelScale) < CGFloat(height) {
+        // AX success does not prove that the window resize has settled.
+        // Observe actual geometry within six seconds of the single action,
+        // rather than a fixed delay. The enclosing recorder's 20s watchdog
+        // still bounds any hung WindowServer or AX call.
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by:.seconds(6))
+        try pixelAccurate(owner)
+        while clock.now < deadline {
+            let nextPoll = min(deadline, clock.now.advanced(by:.milliseconds(200)))
+            try await clock.sleep(until:nextPoll,tolerance:.zero)
+            try check(clock.now < deadline, "Pixel Accurate geometry readiness timed out at \(size.w)x\(size.h)")
+            window = try await simulator(bundle)
+            try check(window.owningApplication?.processID == owner, "Simulator process changed during resize")
+            filter = SCContentFilter(desktopIndependentWindow:window)
+            size = try viewport(window, filter, "After Pixel Accurate")
+            try check(clock.now < deadline, "Pixel Accurate geometry readiness timed out at \(size.w)x\(size.h)")
+            if nativeViewport(size) { break }
+        }
+        try check(clock.now < deadline, "Pixel Accurate geometry readiness timed out at \(size.w)x\(size.h)")
+    }
+    try check(nativeViewport(size),
+              "No full-resolution viewport in \(size.w)x\(size.h) Simulator window")
+    return (window, filter, size.w, size.h)
 }
 
 // Find a 1:1 integer crop of the device display in the window. No image scaling.
@@ -214,19 +288,8 @@ private final class Receiver: NSObject, SCStreamDelegate, SCStreamOutput {
         try check(args.count == 6 && ["h264","hevc"].contains(args[2]), "Invalid capture arguments")
         try check(CGPreflightScreenCaptureAccess(), "Screen capture unavailable, no permission requested")
         let bundle = URL(fileURLWithPath:args[4])
-        var window = try await simulator(bundle)
-        var filter = SCContentFilter(desktopIndependentWindow:window)
-        if filter.contentRect.width*CGFloat(filter.pointPixelScale) < CGFloat(width) ||
-           filter.contentRect.height*CGFloat(filter.pointPixelScale) < CGFloat(height) {
-            try pixelAccurate(window.owningApplication!.processID)
-            try await Task.sleep(nanoseconds:800_000_000)
-            window = try await simulator(bundle)
-            filter = SCContentFilter(desktopIndependentWindow:window)
-        }
-        let w = Int((filter.contentRect.width*CGFloat(filter.pointPixelScale)).rounded())
-        let h = Int((filter.contentRect.height*CGFloat(filter.pointPixelScale)).rounded())
-        try check((width...width+350).contains(w) && (height...height+550).contains(h),
-                  "No full-resolution viewport in \(w)x\(h) Simulator window")
+        displayGeometry()
+        let (window, filter, w, h) = try await readyWindow(bundle)
         let config = SCStreamConfiguration()
         config.width = w
         config.height = h

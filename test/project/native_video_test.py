@@ -23,10 +23,9 @@ class NativeVideoTest(unittest.TestCase):
         result=native.video_binding(source)
         self.assertIn('IntegrationTestWidgetsFlutterBinding.ensureInitialized()',result)
         self.assertNotIn('extends IntegrationTestWidgetsFlutterBinding',result)
-        self.assertIn('final videoGestures = LiveWidgetController(t.binding);',result)
         self.assertIn('..shouldPropagateDevicePointerEvents = true;',result)
         for action in ('tap','startGesture','timedDragFrom','scrollUntilVisible'):
-            self.assertIn('videoGestures.'+action+'(',result)
+            self.assertIn('LiveWidgetController(t.binding).'+action+'(',result)
             self.assertNotIn('t.'+action+'(',result)
         self.assertIn('await t.pump()',result)
         with self.assertRaises(ValueError):
