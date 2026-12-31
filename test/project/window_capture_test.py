@@ -85,3 +85,22 @@ class WindowCaptureTest(unittest.TestCase):
         motion = (ROOT/'.github/workflows/motion-review.yml').read_text()
         self.assertIn('SimulatorWindow.swift -o',motion)
         self.assertIn("matrix.platform == 'ios' && 'serial' || matrix.side", motion)
+
+    def test_standard_apple_runners_share_queue_without_displacing_pending_jobs(self):
+        workflows = ROOT/'.github/workflows'
+        widget = (workflows/'widget-probes.yml').read_text().split('  apple:',1)[1].split('  android:',1)[0]
+        motion = (workflows/'motion-review.yml').read_text()
+        group = 'group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-'
+        self.assertIn(group+'serial', widget)
+        self.assertIn(group+"${{ matrix.platform == 'ios' && 'serial' || matrix.side }}",motion)
+        for job in (widget,motion):
+            self.assertIn('queue: max',job)
+            self.assertNotIn('cancel-in-progress: true',job)
+            self.assertNotIn('-large',job)
+            self.assertNotIn('-xlarge',job)
+        self.assertIn("matrix.platform == 'ios' && 'macos-26-intel' || 'ubuntu-latest'",motion)
+        self.assertIn('Build version 17C529',motion)
+        self.assertIn('-target x86_64-apple-macosx15.0',motion)
+        self.assertIn('test "$(uname -m)" = x86_64',motion)
+        self.assertNotIn('--no-dds', motion)
+        self.assertIn('iphonesimulator --show-sdk-version',motion)

@@ -1,5 +1,6 @@
 """Read-only PR evidence. Native debug integration tests on disposable hosted phones."""
 import argparse
+from contextlib import ExitStack
 import json
 import math
 import os
@@ -13,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from native import Chapters, capture_artwork_args, capture_clock, digest, dump, read, require, select_profile, video_binding, probe, verify_chapter_plan
 
-from launch_clock import AndroidLaunch, verify_launch, READY
+from launch_clock import AndroidLaunch, verify_launch, READY, seconds_on_avd, clock_receipt
 from window_capture import AppleReview, verify_window, READY as WINDOW_READY
 
 HERE = Path(__file__).resolve().parent
@@ -200,7 +201,10 @@ def startup(app, out, platform, device, size, launch_events):
             else:
                 foreground(adb, SETTINGS, timeout=20)
         steps = result[stage] = {}
+        resources = ExitStack()
         try:
+            if stage == 'recorded' and not ios:
+                result['systemClock'] = resources.enter_context(seconds_on_avd(adb))
             for name in ('cold', 'resume'):
                 evidence = {}
                 if name == 'resume':
@@ -234,8 +238,11 @@ def startup(app, out, platform, device, size, launch_events):
             if stage == 'recorded':
                 video.scene('returned')
         finally:
-            dump(directory/'lifecycle.json', result)
-            video.abort()
+            try:
+                video.abort()
+            finally:
+                resources.close()
+                dump(directory/'lifecycle.json', result)
             if stage == 'recorded':
                 # Preserve actual recorder timestamps even if decoding later
                 # rejects the movie. This is diagnostic, not validation.
@@ -446,6 +453,7 @@ def capture(app, out, platform, changed):
             raise RuntimeError('Launch gate failed independently of the recorded tour') from launch_error
         launch = dict(launch, chapters=video.finish())
         if not ios:
+            clock_receipt(launch['systemClock'])
             part, = launch['chapters']
             part['deviceProof'] = verify_launch(out/'launch'/part['file'], part)
         else:
@@ -528,6 +536,7 @@ def verify(out):
             if r['target'] == 'ios':
                 verify_window(path,p,codec)
             if folder != out and r['target'] == 'android':
+                clock_receipt(r['launch']['systemClock'])
                 require(len(parts) == 1 and p['deviceProof'] == verify_launch(path, p),
                         'Android launch clock or pixels changed')
             require(all(p[k] == v for k,v in evidence.items()), 'Video mismatch')

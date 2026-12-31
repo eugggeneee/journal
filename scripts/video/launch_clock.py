@@ -4,7 +4,9 @@ AOSP frameworks/av@297eaacfa6, MPEG4Writer.cpp: reserved free atom, extended
 mdat with an unfinished size, then length-prefixed AVC. A header, process,
 file length or --verbose banner alone cannot establish first-frame readiness.
 """
+from contextlib import contextmanager
 import hashlib
+import os
 import json
 import re
 import secrets
@@ -19,6 +21,86 @@ LIMIT = 1 << 20
 TICK = 10000000  # Linux fs/proc/uptime.c truncates CLOCK_BOOTTIME to centiseconds.
 READY = 'screenrecord: live mdat IDR'
 
+
+@contextmanager
+def seconds_on_avd(adb, shell=read):
+    """AOSP Android 16 QPR2 SystemUI Clock.CLOCK_SECONDS, disposable Pixel only.
+
+    Keep genuine status updates during an otherwise static cold splash. No
+    emulator clock setting, screen overlay, input injection or encoder repeat.
+    """
+    require(os.getenv('GITHUB_ACTIONS') == 'true' and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted'
+            and len(adb)==3 and adb[:2]==['adb','-s'] and re.fullmatch(r'emulator-\d+',adb[2]),
+            'Clock capture requires an isolated hosted emulator')
+
+    def run(*args):
+        return shell(*adb,'shell',*args,timeout=8)
+
+    require(run('getprop','ro.boot.qemu.avd_name') == 'Journal_Pixel10_AppScreens' and
+            run('getprop','ro.build.version.sdk') == '36' and
+            run('am','get-current-user') == '0', 'Wrong AVD or user')
+    def setting(verb,*args):
+        return run('settings','--user','0',verb,'secure','clock_seconds',*args)
+    prior = setting('get')
+    require(prior in ('null','0','1'), 'Unexpected SystemUI clock preference')
+    state = dict(previous=prior)
+    try:
+        if prior != '1':
+            setting('put','1')
+        state['during'] = setting('get')
+        require(state['during']=='1', 'SystemUI did not accept clock seconds')
+        yield state
+    finally:
+        if prior == 'null':
+            setting('delete')
+        elif prior == '0':
+            setting('put','0')
+        state['restored'] = setting('get')
+        require(state['restored']==prior, 'SystemUI clock restoration failed')
+
+
+def clock_receipt(state):
+    require(state['previous'] in ('null','0','1') and state['during']=='1'
+            and state['previous']==state['restored'], 'Unverified SystemUI clock state')
+
+
+def status_changes(raw, times):
+    """Witness changes in the seconds glyphs on Pixel 10 at 720x1616 / 400 dpi.
+
+    Count high-contrast changes in the right part of the clock while the
+    hour/minute prefix remains fixed. A single minute rollover is insufficient.
+    These indices are evidence, not an alternative source of timestamps.
+    """
+    stride = 104*30
+    require(len(raw)==len(times)*stride, 'Clock analysis changed the frame count')
+    def region(offset,width):
+        return [104*y+x for y in range(30) for x in range(offset,offset+width)]
+    left, right = region(0,40), region(64,40)
+    candidates = []
+    for i,t in enumerate(times):
+        frame = raw[i*stride:(i+1)*stride]
+        def ink(indices):
+            return {k for k in indices if abs(frame[k]-frame[0])>100}
+        prefix, suffix = ink(left), ink(right)
+        if len(prefix)<30 or len(suffix)<15:
+            continue
+        best = [i]
+        candidates = [v for v in candidates if t-v[0]<=1_500_000_000]
+        for old, a, b, chain in candidates:
+            if (t-old>=500_000_000 and len(prefix^a)<=12 and len(suffix^b)>=16
+                    and len(chain)>=len(best)):
+                best = chain+[i]
+        if len(best)==3:
+            return best
+        candidates.append((t,prefix,suffix,best))
+    raise ValueError('No visible SystemUI seconds in original launch frames')
+
+
+def clock_frames(path, times):
+    raw = subprocess.check_output(['ffmpeg','-v','error','-xerror','-i',str(path),
+        '-vf','crop=104:30:24:32','-fps_mode','passthrough','-enc_time_base','-1',
+        '-pix_fmt','gray','-f','rawvideo','-'],timeout=90)
+    return status_changes(raw,times)
 
 def elapsed_ns(raw):
     m = re.fullmatch(rb'(\d+)\.(\d\d) \d+\.\d\d\n?', raw)
@@ -183,5 +265,5 @@ def verify_launch(path, part):
         targets.append(frame)
     images = thumbnails(path)
     require(len(images) == len(times), 'Analysis altered frame count')
-    return dict(timing, matchedFrames=match(times,images,targets,
+    return dict(timing, clockFrames=clock_frames(path,times), matchedFrames=match(times,images,targets,
                 [s['clock']['bootNs'] for s in part['scenes'][1:]]))

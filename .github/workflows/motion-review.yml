@@ -28,11 +28,13 @@ jobs:
       matrix:
         platform: [ios, android]
         side: [baseline, candidate]
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-15' || 'ubuntu-latest' }}
-    # Queue the two Apple comparisons serially, without sharing a writable checkout.
+    # Standard Intel pool for both sides. Keep default Flutter DDS.
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'ubuntu-latest' }}
+    # Share the Apple admission queue with widget-probes for the same PR SHA.
+    # Multiple pending jobs must not replace one another. Android stays parallel.
     concurrency:
-      group: motion-${{ github.run_id }}-${{ matrix.platform }}-${{ matrix.platform == 'ios' && 'serial' || matrix.side }}
-      cancel-in-progress: false
+      group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.platform == 'ios' && 'serial' || matrix.side }}
+      queue: max
     timeout-minutes: 100
     env:
       SOURCE_SHA: ${{ matrix.side == 'candidate' && github.event.pull_request.head.sha || github.event.pull_request.base.sha }}
@@ -77,7 +79,14 @@ jobs:
           set -euo pipefail
           bash scripts/video/ensure_tools.sh
           [[ "$(git rev-parse HEAD)" == "$RECIPE_SHA" && "$(git -C capture-app rev-parse HEAD)" == "$SOURCE_SHA" ]]
-          if [[ "$PLATFORM" == ios ]]; then bash scripts/icons/select_xcode.sh; fi
+          if [[ "$PLATFORM" == ios ]]; then
+            echo "Runner ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            bash scripts/icons/select_xcode.sh
+            test "$(uname -m)" = x86_64
+            test "$(xcodebuild -version)" = $'Xcode 26.3\nBuild version 17C529'
+            test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 26.2
+            test -d "$(xcode-select -p)/Applications/Simulator.app"
+          fi
           cd capture-app
           git show HEAD:pubspec.lock > "$RUNNER_TEMP/source.lock"
           if [[ "$PLATFORM" == ios ]]; then
@@ -106,8 +115,8 @@ jobs:
         if: matrix.platform == 'ios'
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
-          xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -target arm64-apple-macosx15.0 \
+          test "$(uname -m)" = x86_64
+          xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -target x86_64-apple-macosx15.0 \
             scripts/video/SimulatorWindow.swift -o "$RUNNER_TEMP/journal-window-capture"
       - name: Записать iPhone 17
         if: matrix.platform == 'ios'

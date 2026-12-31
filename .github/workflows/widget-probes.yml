@@ -31,6 +31,11 @@ jobs:
       max-parallel: 1
       matrix:
         device: [iPhone, iPad]
+    # Preserve both individual release receipts. Admit only one Apple job
+    # at a time across this workflow and the two motion-review comparisons.
+    concurrency:
+      group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-serial
+      queue: max
     runs-on: xcode-27
     timeout-minutes: 75
     env:
@@ -49,6 +54,7 @@ jobs:
         timeout-minutes: 3
         run: |
           python3 -m pip install pillow==11.3.0
+          echo "Runner ${ImageOS:-unknown} ${ImageVersion:-unknown}"
           JOURNAL_XCODE_MAJOR=27 bash scripts/icons/select_xcode.sh
       - name: Compile signed production SwiftUI probe
         timeout-minutes: 7
