@@ -23,6 +23,7 @@ on:
       - 'scripts/video/android_anr.py'
       - 'scripts/acceptance/android_ready.py'
       - 'scripts/acceptance/android_host.sh'
+      - 'scripts/acceptance/android_adb.sh'
       - 'scripts/video/native.py'
       - 'scripts/video/winscope.py'
 
@@ -198,7 +199,8 @@ jobs:
           emulator-boot-timeout: 660
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1080x2424 -dpi-device 420
           disable-animations: false
-          script: python3 scripts/video/motion_review.py record --app capture-app
+          pre-emulator-launch-script: bash scripts/acceptance/android_adb.sh start
+          script: bash scripts/acceptance/android_adb.sh probe python3 scripts/video/motion_review.py record --app capture-app
       - name: Проверить кадры, метрики и установку
         run: python3 scripts/video/motion_review.py verify --out "$RUNNER_TEMP/motion-review"
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4

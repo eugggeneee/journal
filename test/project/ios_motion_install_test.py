@@ -57,27 +57,37 @@ class IOSMotionInstall(unittest.TestCase):
             return b'locked'
         self.fail('Unexpected command '+repr(args))
 
-    def test_inventory_before_tour_install_only_on_live_callback_then_verify(self):
+    def test_inventory_before_tour_install_only_on_live_handshake_and_seal_matching_callback(self):
         with patch.object(evidence.time,'monotonic',side_effect=lambda:self.time), \
                 patch.object(evidence.subprocess,'check_output',side_effect=self.query):
             live=evidence.motion_observer(UDID,self.app)
             self.assertEqual([x[-1] for x in self.calls],[45,43])
+            self.assertFalse(live.started)
             self.assertFalse(self.receipt.exists())
-            self.time+=1000  # Building the tour is not part of callback time.
-            live()
+            self.time+=1000  # Building the tour is not part of the authority budget.
+            live.begin(44)
+            self.assertTrue(live.started)
             self.assertEqual([x[-1] for x in self.calls],[45,43,35,33])
-            live()
+            self.assertFalse(self.receipt.exists())  # Still only provisional.
+            self.time+=1000  # The query has completed; fixture/rendering follows.
+            live(44)
+            live(44)
             self.assertEqual(len(self.calls),4)
         receipt=json.loads(self.receipt.read_text())
         built=hashlib.sha256(self.kernel.read_bytes()).hexdigest()
-        motion.verify_ios_tour_kernel(receipt,UDID,built)
-        for actual,device,kernel in [
-            (receipt,'wrong',built),(dict(receipt,runtime='26.3'),UDID,built),
-            (dict(receipt,deviceType='iPad'),UDID,built),(receipt,UDID,'f'*64),
-            (dict(receipt,installedSHA256={}),UDID,built),
-            (dict(receipt,installedSHA256={motion.IOS_KERNEL:None}),UDID,None)]:
-            with self.subTest(device=device,kernel=kernel),self.assertRaises(ValueError):
-                motion.verify_ios_tour_kernel(actual,device,kernel)
+        motion.verify_ios_tour_kernel(receipt,UDID,built,pid=44)
+        self.assertEqual(receipt['livePID'],44)
+        self.assertEqual(receipt['method'],evidence.MOTION_METHOD)
+        self.assertEqual((receipt['sourceSHA'],receipt['recipeSHA']),('a'*40,'b'*40))
+        for actual,device,kernel,pid in [
+            (receipt,'wrong',built,44),(dict(receipt,runtime='26.3'),UDID,built,44),
+            (dict(receipt,deviceType='iPad'),UDID,built,44),(receipt,UDID,'f'*64,44),
+            (dict(receipt,installedSHA256={}),UDID,built,44),
+            (dict(receipt,installedSHA256={motion.IOS_KERNEL:None}),UDID,None,44),
+            (receipt,UDID,built,45),(dict(receipt,livePID=None),UDID,built,44),
+            (dict(receipt,method='old launch install'),UDID,built,44)]:
+            with self.subTest(device=device,kernel=kernel,pid=pid),self.assertRaises(ValueError):
+                motion.verify_ios_tour_kernel(actual,device,kernel,pid=pid)
 
     def test_no_late_container_or_partial_receipt_after_lookup_timeout(self):
         def slow(args,**kwargs):
@@ -88,7 +98,13 @@ class IOSMotionInstall(unittest.TestCase):
                 patch.object(evidence.subprocess,'check_output',side_effect=slow) as run:
             live=evidence.motion_observer(UDID,self.app)
             with self.assertRaises(subprocess.TimeoutExpired):
-                live()
+                live.begin(44)
+            self.assertTrue(live.started)
+            self.assertEqual(run.call_count,3)
+            with self.assertRaises(ValueError):
+                live(44)
+            with self.assertRaises(ValueError):
+                live.begin(44)
             self.assertEqual(run.call_count,3)
             self.assertFalse(self.receipt.exists())
 
@@ -102,16 +118,18 @@ class IOSMotionInstall(unittest.TestCase):
             live=evidence.motion_observer(UDID,self.app)
             run.side_effect=too_late
             with self.assertRaises(subprocess.TimeoutExpired):
-                live()
+                live.begin(44)
             self.assertEqual(run.call_count,3)
             self.assertFalse(self.receipt.exists())
             run.side_effect=self.query
+            # A separate observer models a new native run, never retry the old.
+            live=evidence.motion_observer(UDID,self.app)
             digest=evidence.digest
             def slow_digest(path):
                 self.time+=40
                 return digest(path)
             with patch.object(evidence,'digest',side_effect=slow_digest),self.assertRaises(TimeoutError):
-                live()
+                live.begin(45)
             self.assertFalse(self.receipt.exists())
 
     def test_does_not_read_app_data_or_use_an_unbooted_or_ambiguous_device(self):
@@ -125,8 +143,109 @@ class IOSMotionInstall(unittest.TestCase):
             live=evidence.motion_observer(UDID,self.app)
             run.side_effect=lambda *a,**k:str(data)
             with self.assertRaisesRegex(ValueError,'app bundle'):
-                live()
+                live.begin(44)
         self.assertFalse(self.receipt.exists())
+
+    def test_missing_duplicate_wrong_pid_or_stale_receipt_is_terminal(self):
+        with patch.object(evidence.time,'monotonic',side_effect=lambda:self.time), \
+                patch.object(evidence.subprocess,'check_output',side_effect=self.query):
+            live=evidence.motion_observer(UDID,self.app)
+            with self.assertRaises(ValueError):
+                live(44)
+            self.assertTrue(live.started)
+            with self.assertRaises(ValueError):
+                live.begin(44)
+            self.assertFalse(self.receipt.exists())
+            for wrong_action in (lambda obs:obs.begin(44), lambda obs:obs(45)):
+                live=evidence.motion_observer(UDID,self.app)
+                live.begin(44)
+                count=len(self.calls)
+                with self.assertRaises(ValueError):
+                    wrong_action(live)
+                with self.assertRaises(ValueError):
+                    live(44)
+                self.assertEqual(len(self.calls),count)
+                self.assertFalse(self.receipt.exists())
+            self.receipt.write_text("stale launch receipt")
+            live=evidence.motion_observer(UDID,self.app)
+            count=len(self.calls)
+            with self.assertRaises(ValueError):
+                live.begin(44)
+            self.assertEqual(len(self.calls),count)
+            self.assertEqual(self.receipt.read_text(),"stale launch receipt")
+            self.receipt.unlink()
+            live=evidence.motion_observer(UDID,self.app)
+            live.begin(44)
+            self.receipt.write_text("late stale receipt")
+            with self.assertRaises(FileExistsError):
+                live(44)
+            self.assertEqual(self.receipt.read_text(),"late stale receipt")
+            self.assertEqual(list(self.app.glob(".install-receipt-*")),[])
+
+    def test_real_loopback_handshake_gates_first_callback_and_disables_retry(self):
+        from http.client import HTTPConnection
+        from http.server import HTTPServer
+        import record
+        class HaltTour(RuntimeError):
+            pass
+        welcome=dict(pid=44,elapsedUs=1,rss=1,cacheBytes=0,frameTimingsUs=[],tabs=[])
+        for case in ('missing','duplicate','wrong','malformed','valid'):
+            output=self.app/('capture-'+case)
+            box={}
+            def bind(_address, handler):
+                server=HTTPServer(('127.0.0.1',0),handler)
+                box['port']=server.server_port
+                return server
+            def stop(out,device,server,thread,writer,primary):
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+                self.assertFalse(thread.is_alive())
+            def send(route, data):
+                connection=HTTPConnection('127.0.0.1',box['port'],timeout=3)
+                try:
+                    connection.request('POST','/'+route,json.dumps(data),{'Content-Type':'application/json'})
+                    reply=connection.getresponse()
+                    reply.read()
+                    return reply.status
+                finally:
+                    connection.close()
+            def tour(*args,**kwargs):
+                pristine=kwargs['pristine']
+                self.assertTrue(pristine())
+                if case=='malformed':
+                    self.assertEqual(send('install-ready',{'pid':False}),500)
+                elif case=='missing':
+                    self.assertEqual(send('measure/light/welcome',welcome),500)
+                else:
+                    self.assertEqual(send('install-ready',{'pid':44}),204)
+                    self.assertFalse((output/'installed.json').exists())
+                    if case=='duplicate':
+                        self.assertEqual(send('install-ready',{'pid':44}),500)
+                    elif case=='wrong':
+                        self.assertEqual(send('measure/light/welcome',dict(welcome,pid=45)),500)
+                    else:
+                        self.assertEqual(send('measure/light/welcome',welcome),204)
+                        receipt=json.loads((output/'installed.json').read_text())
+                        self.assertEqual(receipt['livePID'],44)
+                self.assertFalse(pristine())  # Includes rejected real callbacks.
+                if case!='valid':
+                    self.assertFalse((output/'installed.json').exists())
+                raise HaltTour('host fixture stops after first callback')
+            with self.subTest(case=case),patch.dict(motion.os.environ,
+                    dict(GITHUB_ACTIONS='true',RUNNER_ENVIRONMENT='github-hosted',
+                         SOURCE_SHA='test',RECIPE_SHA='test')), \
+                    patch.object(motion,'read',side_effect=lambda *a,**k:
+                                 '' if 'diff' in a else '0:01' if a[0]=='ps' else 'test'), \
+                    patch.object(motion,'ios_launch_build'),patch.object(record,'create_device',
+                        return_value=(UDID,{})),patch.object(motion,'startup',return_value=({},None)), \
+                    patch.object(motion,'AppleReview',return_value=Mock(failure=None)), \
+                    patch.object(motion,'HTTPServer',side_effect=bind), \
+                    patch.object(motion,'dispose_ios_capture',side_effect=stop), \
+                    patch.object(evidence.subprocess,'check_output',side_effect=self.query), \
+                    patch.object(supervisor,'guarded_capture',side_effect=tour), \
+                    self.assertRaises(HaltTour):
+                motion.capture(self.app,output,'ios',True)
 
     def test_group_exit_waits_for_live_members_not_zombies_or_other_groups(self):
         leader=Mock(pid=321)

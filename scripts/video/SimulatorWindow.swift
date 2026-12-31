@@ -2,6 +2,7 @@
 import AppKit
 import ApplicationServices
 import AVFoundation
+import CryptoKit
 import ScreenCaptureKit
 
 private let width = 1206, height = 2622
@@ -135,7 +136,7 @@ private func nativeViewport(_ size: (w:Int,h:Int)) -> Bool {
 // Find a 1:1 integer crop of the device display in the window. No image scaling.
 // Reference is an independent simctl PNG decoded into BGRA, never a video source.
 private func locate(_ pixels: UnsafePointer<UInt8>, _ stride: Int, _ w: Int, _ h: Int,
-                    _ reference: Data) throws -> (Int,Int) {
+                    _ reference: Data, _ mismatch: inout [String:Any]) throws -> (Int,Int) {
     try check(reference.count == width*height*4, "Invalid reference")
     return try reference.withUnsafeBytes { raw in
         let ref = raw.bindMemory(to: UInt8.self).baseAddress!
@@ -161,6 +162,30 @@ private func locate(_ pixels: UnsafePointer<UInt8>, _ stride: Int, _ w: Int, _ h
                     (best,bx,by) = (score,dx,dy)
                 } else { second = min(score,second) }
             }
+        }
+        // Record diagnostics only on the same rejection path. Never change
+        // the search, uniqueness requirement, threshold or source pixels.
+        if !(best < probes.count*3*6 && best < second) {
+            var sums = [0,0,0], counts = [0,0,0]
+            var minAlpha = 255, maxAlpha = 0, nonOpaque = 0
+            let origin = by*stride+bx*4
+            for (window,device) in probes {
+                let band = min(2, (device/(width*4))*3/height)
+                for k in 0..<3 {
+                    sums[band] += abs(Int(pixels[origin+window+k]) - Int(ref[device+k]))
+                    counts[band] += 1
+                }
+                let alpha = Int(pixels[origin+window+3])
+                minAlpha = min(minAlpha,alpha)
+                maxAlpha = max(maxAlpha,alpha)
+                nonOpaque += alpha < 255 ? 1 : 0
+            }
+            mismatch = ["best":best,"second":second,"threshold":probes.count*3*6,
+                        "probes":probes.count,"bestOrigin":[bx,by],
+                        "bandMeanAbsRGB":zip(sums,counts).map { Double($0.0)/Double(max(1,$0.1)) },
+                        "probedAlphaMin":minAlpha,"probedAlphaMax":maxAlpha,"nonOpaqueProbes":nonOpaque]
+            diagnostic("Viewport rejected: best=\(best) second=\(second) threshold=\(probes.count*3*6) " +
+                       "origin=\(bx),\(by), probes=\(probes.count)")
         }
         try check(best < probes.count*3*6 && best < second, "Ambiguous or mismatched 1:1 viewport")
         return (bx,by)
@@ -213,6 +238,47 @@ private final class Receiver: NSObject, SCStreamDelegate, SCStreamOutput {
         do { try append(sample,type) } catch { fail(error.localizedDescription) }
     }
 
+    // One exact complete selected-window sample, on mismatch only. The raw
+    // file is diagnostic (not a video source or a substitute match). Strip
+    // row padding only; preserve every BGRA pixel including alpha.
+    func rejectedSample(_ source: CVPixelBuffer, _ pixels: UnsafePointer<UInt8>, _ stride: Int,
+                        _ pts: CMTime, _ frame: [SCStreamFrameInfo:Any],
+                        _ mismatch: [String:Any]) throws {
+        try check(stride >= w*4, "Invalid source row geometry")
+        var data = Data(capacity:w*h*4)
+        for row in 0..<h {
+            data.append(pixels.advanced(by:row*stride),count:w*4)
+        }
+        func sha(_ bytes: Data) -> String {
+            SHA256.hash(data:bytes).map { String(format:"%02x",$0) }.joined()
+        }
+        var detail: [String:Any] = ["window":receipt["window"]!, "device":receipt["device"]!,
+                                   "size":[w,h],"pixelFormat":"32BGRA",
+                                   "originalRowBytes":stride,"storedRowBytes":w*4,
+                                   "bytes":data.count,"sha256":sha(data),
+                                   "referenceBGRA_SHA256":sha(reference),
+                                   "sourcePTS":pts.value,"sourceTimeScale":pts.timescale,
+                                   "mismatch":mismatch]
+        for (key,label) in [(SCStreamFrameInfo.contentRect,"contentRect"),
+                            (.contentScale,"contentScale"),(.scaleFactor,"scaleFactor"),
+                            (.screenRect,"screenRect")] {
+            if let value = frame[key] { detail[label] = String(describing:value) }
+        }
+        if let space = CVImageBufferGetColorSpace(source)?.takeUnretainedValue(),
+           let name = space.name {
+            detail["colorSpaceName"] = String(describing:name)
+        }
+        let color = CVBufferCopyAttachments(source,.shouldPropagate) as? [String:Any] ?? [:]
+        for key in [kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey,
+                    kCVImageBufferYCbCrMatrixKey] {
+            if let value = color[key as String] { detail[key as String] = String(describing:value) }
+        }
+        try data.write(to:URL(fileURLWithPath:prefix+".rejected.bgra"),options:.atomic)
+        try JSONSerialization.data(withJSONObject:detail).write(
+            to:URL(fileURLWithPath:prefix+".rejected.json"),options:.atomic)
+        diagnostic("Saved one rejected native selected-window sample, not accepted evidence")
+    }
+
     func append(_ sample: CMSampleBuffer, _ type: SCStreamOutputType) throws {
         guard type == .screen, sample.isValid,
               let items = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary:false)
@@ -234,7 +300,16 @@ private final class Receiver: NSObject, SCStreamDelegate, SCStreamOutput {
         let stride = CVPixelBufferGetBytesPerRow(source)
         try check(pts.isNumeric && pts.timescale > 0 && pts.epoch == 0, "No capture PTS")
         if ticks.isEmpty {
-            crop = try locate(pixels,stride,w,h,reference)
+            var mismatch: [String:Any] = [:]
+            do {
+                crop = try locate(pixels,stride,w,h,reference,&mismatch)
+            } catch {
+                if !mismatch.isEmpty {
+                    do { try rejectedSample(source,pixels,stride,pts,items.first!,mismatch) }
+                    catch { diagnostic("Could not save mismatch diagnostics: \(error.localizedDescription)") }
+                }
+                throw error
+            }
             scale = pts.timescale
             input.mediaTimeScale = scale
             writer.movieTimeScale = scale

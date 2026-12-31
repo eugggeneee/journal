@@ -110,8 +110,12 @@ def stop_process(process, *, force_group=False):
 
 
 def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
-                pristine=lambda: True, motion_step_timeout=None):
+                pristine=lambda: True, motion_step_timeout=None, motion_steps=None):
     """Capture the real command's output and retain the prior launch watchdog."""
+    if motion_steps is not None:
+        motion_steps = tuple(motion_steps)
+        if not motion_step_timeout or not motion_steps or len(set(motion_steps)) != len(motion_steps):
+            raise ValueError('Expected unique ordered native motion steps and a deadline')
     messages = Queue()
     state = OutputState()
     with log.open('w', encoding='utf-8') as trace:
@@ -132,6 +136,7 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
         launch = None
         motion_step = None
         motion_deadline = None
+        motion_index = 0
         started = False
         try:
             while True:
@@ -165,12 +170,16 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
                         if kind == 'BEGIN':
                             if motion_step is not None:
                                 raise RuntimeError(f'Native motion step overlapped: {motion_step}, {name}')
+                            if motion_steps is not None and (motion_index >= len(motion_steps) or
+                                                                name != motion_steps[motion_index]):
+                                raise RuntimeError(f'Native motion step began out of order: {name}')
                             motion_step = name
                             motion_deadline = time.monotonic() + motion_step_timeout
                         else:
                             if motion_step != name:
                                 raise RuntimeError(f'Native motion step ended out of order: {name}')
                             motion_step = motion_deadline = None
+                            motion_index += 1
                 if state.scenario or any(marker in line for marker in ('[E]', 'Error:', 'Test failed')):
                     started = True
                     launch = None
@@ -183,6 +192,8 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
                 raise subprocess.CalledProcessError(code, command)
             if motion_step is not None:
                 raise RuntimeError(f'Native motion step missing completion: {motion_step}')
+            if motion_steps is not None and motion_index != len(motion_steps):
+                raise RuntimeError(f'Native motion step missing: {motion_steps[motion_index]}')
         except (LaunchTimeout, MotionStepTimeout, subprocess.SubprocessError):
             # A reaped leader may have surviving Xcode workers. Never retry
             # unless the original group is confirmed inactive.
@@ -316,7 +327,7 @@ def prewarm(app, device, log, remaining):
 
 
 def guarded_capture(command, app, log, device, *, pristine, launch_timeout=None,
-                    total_timeout=3600, allow_recovery=True, motion_step_timeout=None):
+                    total_timeout=3600, allow_recovery=True, motion_step_timeout=None, motion_steps=None):
     """One ordinary native test; at most one exact pre-build settings recovery."""
     deadline = time.monotonic() + total_timeout
 
@@ -339,6 +350,8 @@ def guarded_capture(command, app, log, device, *, pristine, launch_timeout=None,
     elif eligible:
         print('Flutter must first generate the native SPM project; deferring prewarm.', flush=True)
     extra = {} if motion_step_timeout is None else dict(motion_step_timeout=motion_step_timeout)
+    if motion_steps is not None:
+        extra['motion_steps'] = motion_steps
     try:
         return run_capture(command, app, log, launch_timeout=launch_timeout,
                            total_timeout=remaining(), pristine=pristine, **extra)

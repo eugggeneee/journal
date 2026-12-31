@@ -1,0 +1,57 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Exercise the real live Flutter test binding in the headless flutter_tester
+// engine, without requiring the integration_test package or a platform plugin.
+class IntegrationTestWidgetsFlutterBinding {
+  static LiveTestWidgetsFlutterBinding ensureInitialized() => LiveTestWidgetsFlutterBinding();
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('device input and bounded real live-frame scroll', (tester) async {
+    final binding = tester.binding as LiveTestWidgetsFlutterBinding;
+    expect(binding.framePolicy, LiveTestWidgetsFlutterBindingFramePolicy.fadePointers);
+    var tapped = -1;
+    final sources = <TestBindingEventSource>[];
+    final pointerTimes = <Duration>[];
+    void collect(PointerEvent e) {
+      sources.add(binding.pointerEventSource);
+      if (e is PointerMoveEvent) pointerTimes.add(e.timeStamp);
+    }
+    binding.pointerRouter.addGlobalRoute(collect);
+    addTearDown(() => binding.pointerRouter.removeGlobalRoute(collect));
+    final controller = ScrollController();
+    await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr,
+      child: Center(child: SizedBox(width: 350, height: 420,
+        child: ListView.builder(controller: controller, itemExtent: 64, itemCount: 100,
+          itemBuilder: (_, i) => GestureDetector(key: ValueKey(i), behavior: HitTestBehavior.opaque,
+            onTap: () { tapped = i; }, child: Text('Row $i')))))));
+    await tester.pumpAndSettle();
+    final target = find.byKey(const ValueKey(15));
+    expect(target, findsNothing);
+    print('BEFORE_SCROLL');
+    await tester.scrollUntilVisible(target, 300, scrollable: find.byType(Scrollable), maxScrolls: 20);
+    await tester.pumpAndSettle();
+    print('AFTER_SCROLL');
+    expect(target, findsOneWidget);
+    expect(controller.offset, greaterThan(0));
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(tapped, 15);
+    final p = tester.getCenter(find.byType(Scrollable));
+    final offset = controller.offset;
+    final wall = Stopwatch()..start();
+    await tester.timedDragFrom(p, const Offset(0, -180), const Duration(milliseconds: 220), frequency: 60);
+    wall.stop();
+    expect(wall.elapsedMilliseconds, greaterThanOrEqualTo(180));
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(offset));
+    expect(sources, isNotEmpty);
+    expect(sources.toSet(), {TestBindingEventSource.device});
+    expect(pointerTimes.length, greaterThan(4));
+    print('DEVICE_SOURCE_PASS events=${sources.length} moves=${pointerTimes.length} tapped=$tapped');
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  }, timeout: const Timeout(Duration(seconds: 12)));
+}

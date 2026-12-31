@@ -47,7 +47,34 @@ def native_input(source, *, registered=False, fully_live=False):
     # would be out of scope there. WidgetController's nextPointer is static;
     # constructing the public wrapper does not reset or synthesize pointer IDs.
     pattern=r'\b'+tester+r'\.('+'|'.join(_ACTIONS)+r')\b'
-    source,count=re.subn(pattern,rf'LiveWidgetController({tester}.binding).\1',source)
+    if fully_live:
+        controller=f'LiveWidgetController({tester}.binding)'
+    else:
+        # LiveWidgetController's default pump waits for endOfFrame after
+        # scheduleFrame, but the normal live test binding can skip that frame.
+        # Delegate frame advancement to WidgetTester while keeping the actual
+        # native/device pointer path for *all* inherited gestures (including
+        # scrollUntilVisible's own virtual pump). Preserve both frame policies.
+        controller=f'_JournalCaptureController({tester})'
+        # The standalone wide template imports the same widgets twice via
+        # material_ui (joint and video fixtures already omit this import).
+        # Keep historical templates intact and remove only this proven
+        # redundant import when compiling the standalone gallery fixture.
+        widgets_import = "import 'package:flutter/widgets.dart';\n"
+        if (not registered and "testWidgets('Пак Journal · landscape'," in source
+                and "import 'package:material_ui/material_ui.dart';\n" in source):
+            if source.count(widgets_import)>1:
+                raise ValueError('Ambiguous native landscape imports')
+            source=source.replace(widgets_import,'')
+        source += '''\nclass _JournalCaptureController extends LiveWidgetController {
+  _JournalCaptureController(this.tester) : super(tester.binding);
+  final WidgetTester tester;
+
+  @override
+  Future<void> pump([Duration? duration]) => tester.pump(duration);
+}
+'''
+    source,count=re.subn(pattern,rf'{controller}.\1',source)
     if not count:
         raise ValueError('No native capture gestures')
     return source

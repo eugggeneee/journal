@@ -9,6 +9,7 @@ from pathlib import Path
 import plistlib
 import re
 import subprocess
+import tempfile
 import time
 from app_capture import digest
 from app_prepare import capture_artwork_variant
@@ -38,15 +39,73 @@ def _query_before(deadline):
     return query
 
 
+MOTION_METHOD = "simctl app container after native tour startup; sealed at matching settled callback"
+
+
+class MotionInstallObserver:
+    """One fresh installed-app query before measured work; seal on real callback."""
+    def __init__(self, udid, app, identity):
+        self.udid, self.app, self.identity = udid, app, identity
+        output=os.environ.get("JOURNAL_APP_DEVICE_RECEIPT","")
+        if not output:
+            raise ValueError("Missing motion device receipt destination")
+        self.receipt=Path(output)
+        self.pid=None
+        self.data=None
+        self.sealed=False
+        self.failed=False
+
+    @property
+    def started(self):
+        return self.pid is not None or self.failed
+
+    def begin(self, pid):
+        # The actual running instrumentation emits this once, after Flutter
+        # installs/launches it. Nothing is cached from the earlier launch app.
+        if self.started or type(pid) is not int or pid<=0 or self.receipt.exists():
+            self.failed=True
+            raise ValueError("Duplicate, invalid or stale native install handshake")
+        self.pid=pid  # Real activity even if the authoritative query fails.
+        try:
+            self.data=_collect(self.udid,self.app,self.identity,time.monotonic()+35)
+            self.data.update(method=MOTION_METHOD,livePID=pid)
+        except Exception:
+            self.failed=True
+            raise
+
+    def __call__(self, pid):
+        if self.failed or self.data is None or type(pid) is not int or pid!=self.pid:
+            self.failed=True
+            raise ValueError("Missing or mismatched live native install handshake")
+        if self.sealed:
+            if not self.receipt.is_file():
+                self.failed=True
+                raise ValueError("Sealed native install receipt disappeared")
+            return
+        try:
+            self.receipt.parent.mkdir(parents=True,exist_ok=True)
+            # Same-directory atomic creation; never replace a stale receipt.
+            tmp=None
+            try:
+                with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=self.receipt.parent,
+                                                 prefix=".install-receipt-",delete=False) as file:
+                    tmp=Path(file.name)
+                    file.write(json.dumps(self.data,sort_keys=True,indent=2)+"\n")
+                os.link(tmp,self.receipt)
+            finally:
+                if tmp is not None:
+                    tmp.unlink(missing_ok=True)
+            self.sealed=True
+        except Exception:
+            self.failed=True
+            raise
+
+
 def motion_observer(udid,app):
     # Inventory is slow on a busy CoreSimulator. Read it before the tour;
-    # only query the *installed app* on this exact device once its Dart test calls back.
+    # the installed-app query is only allowed once native test startup speaks.
     identity=_device_identity(udid,_query_before(time.monotonic()+45))
-    def live_install():
-        # One shared budget for all subsequent subprocesses, not 35s per query.
-        # Leave time to return the actual failure within the Dart 60s request.
-        _observe(udid,app,identity,time.monotonic()+35)
-    return live_install
+    return MotionInstallObserver(udid,app,identity)
 
 
 def observe(udid,app):
@@ -60,6 +119,12 @@ def _observe(udid,app,identity,deadline):
     receipt=Path(output)
     if receipt.is_file():
         return
+    data=_collect(udid,app,identity,deadline)
+    receipt.parent.mkdir(parents=True,exist_ok=True)
+    receipt.write_text(json.dumps(data,sort_keys=True,indent=2)+"\n")
+
+
+def _collect(udid,app,identity,deadline):
     query=subprocess.check_output if deadline is None else _query_before(deadline)
     observed_id,runtime,device_type,model=identity or _device_identity(udid,query)
     if observed_id!=udid:
@@ -79,7 +144,6 @@ def _observe(udid,app,identity,deadline):
             files.append(candidate)
     if len(files)<3:
         raise ValueError("Missing installed Flutter application")
-    receipt.parent.mkdir(parents=True,exist_ok=True)
     data={"method":"simctl io after settled app test callback","udid":udid,"runtime":runtime,
           "deviceType":device_type,"model":model,"bundleID":bundle,"nativeVersion":info.get("CFBundleVersion"),
           "tag":os.environ["TAG"],"sourceSHA":os.environ["SOURCE_SHA"],"recipeSHA":os.environ["RECIPE_SHA"],
@@ -94,5 +158,5 @@ def _observe(udid,app,identity,deadline):
     from hashlib import sha256
     data["sourceLockSHA256"]=sha256(data["sourceLockSHA256"]).hexdigest()
     if deadline is not None and time.monotonic()>=deadline:
-        raise TimeoutError("Installed bundle observation exceeded callback budget")
-    receipt.write_text(json.dumps(data,sort_keys=True,indent=2)+"\n")
+        raise TimeoutError("Installed bundle observation exceeded native lookup budget")
+    return data

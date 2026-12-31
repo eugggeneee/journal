@@ -28,7 +28,7 @@ class AndroidHostCapacityTest(unittest.TestCase):
         self.assertIn('baseline/android',widgets)
         self.assertIn('android_host.sh capture-app/android',motion)
 
-    def test_stop_builds_before_starting_adb_and_fail_closed(self):
+    def test_stop_builds_without_premature_adb_and_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             bindir=root/'bin'
@@ -38,7 +38,7 @@ class AndroidHostCapacityTest(unittest.TestCase):
                 'nproc':'echo "$CORES"',
                 'grep':'printf "MemTotal: 16000000 kB\\nMemAvailable: 10000000 kB\\n"',
                 'awk':'test "$LOW_RAM" != true',
-                'adb':'printf "adb %s\\n" "$*" >> "$TRACE"',
+                'adb':'printf "unexpected early adb %s\\n" "$*" >> "$TRACE"; exit 127',
                 'cat':'echo "synthetic PSI for host script test"',
             }.items():
                 command=bindir/name
@@ -53,10 +53,17 @@ test "$FAIL_GRADLE" != "${PWD##*/}"
 ''')
             def run(**overrides):
                 trace.write_text('')
+                stale=root/'journal-adb-preboot-123-2-compare.ready'
+                stale.write_text('stale')
                 result=subprocess.run(['bash',str(ROOT/'scripts/acceptance/android_host.sh'),*map(str,projects)],
                     env={**os.environ,'PATH':str(bindir)+os.pathsep+os.environ['PATH'],
                          'TRACE':str(trace),'CORES':'4','GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted',
+                         'GITHUB_RUN_ID':'123','GITHUB_RUN_ATTEMPT':'2','GITHUB_JOB':'compare','RUNNER_TEMP':str(root),
                          'FAIL_GRADLE':'none','LOW_RAM':'false',**overrides},capture_output=True,timeout=10)
+                # The security guard must reject a non-CI invocation without
+                # touching files; all authorized runs reset stale receipts
+                # before resource/admission tests or Gradle work.
+                self.assertEqual(stale.exists(),overrides.get('GITHUB_ACTIONS')=='false')
                 return result.returncode,trace.read_text()
             expected='candidate --stop\npredecessor --stop\n'
             for env,order in [
@@ -68,7 +75,7 @@ test "$FAIL_GRADLE" != "${PWD##*/}"
                     code,log=run(**env)
                     self.assertNotEqual(code,0)
                     self.assertEqual(log,order)
-            self.assertEqual(run(),(0,expected+'adb start-server\n'))
+            self.assertEqual(run(),(0,expected))
 
     def test_live_capacity_and_clean_install_are_checked(self):
         self.assertTrue(hasattr(ready,'capacity'),'No actual guest capacity check')

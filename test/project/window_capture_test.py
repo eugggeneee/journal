@@ -71,6 +71,23 @@ class WindowCaptureTest(unittest.TestCase):
         for forbidden in ('CGDisplaySetDisplayMode', 'CGRequestScreenCaptureAccess', 'tccutil'):
             self.assertNotIn(forbidden,code)
 
+    def test_rejected_sample_is_diagnostic_and_does_not_change_one_to_one_gate(self):
+        code=(ROOT/'scripts/video/SimulatorWindow.swift').read_text()
+        match=code.split('private func locate',1)[1].split('private final class Receiver',1)[0]
+        self.assertIn('try check(best < probes.count*3*6 && best < second',match)
+        self.assertIn('bandMeanAbsRGB',match)
+        self.assertIn('probedAlphaMin',match)
+        source=code.split('func rejectedSample',1)[1].split('func append(',1)[0]
+        for exact in ('data.append(pixels.advanced(by:row*stride),count:w*4)',
+                      'SHA256.hash(data:bytes)','"sourcePTS":pts.value',
+                      '"sourceTimeScale":pts.timescale','"originalRowBytes":stride',
+                      'CVImageBufferGetColorSpace','prefix+".rejected.bgra"'):
+            self.assertIn(exact,source)
+        self.assertIn('if !mismatch.isEmpty {',code)
+        self.assertLess(code.index('crop = try locate('),code.index('try rejectedSample(source'))
+        self.assertLess(code.index('try rejectedSample(source'),code.index('writer.startSession(atSourceTime:pts)'))
+        self.assertIn('SCContentFilter(desktopIndependentWindow:window)',code)
+
     def test_exact_complete_samples_have_to_survive_encoding(self):
         def decoded(ticks):
             return [dict(pts=x,best_effort_timestamp=x) for x in ticks]

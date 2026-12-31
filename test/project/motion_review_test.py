@@ -171,7 +171,8 @@ class MotionReviewTest(unittest.TestCase):
         self.assertLess(source.index('chapters = writer.finish()'), source.index('chapters=video.finish()'))
         self.assertIn("dump(directory/'lifecycle.json', result)", source)
         self.assertIn("raise RuntimeError('Launch gate failed independently", source)
-        self.assertIn('pristine=lambda: not events, launch_timeout=300, total_timeout=4100', source)
+        self.assertIn('pristine=lambda: not tour_activity and not events and not observe_install.started', source)
+        self.assertIn('launch_timeout=300, total_timeout=4100', source)
 
     def test_ios_recorder_waits_for_first_frame_and_fails_closed(self):
         from tempfile import TemporaryFile

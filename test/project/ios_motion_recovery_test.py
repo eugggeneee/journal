@@ -92,6 +92,7 @@ class IOSMotionRecovery(unittest.TestCase):
             motion.finish_ios_launch_stage(['xcrun','simctl'],UDID,'recorded',
                 self.out,{},self.video,Mock(),44,None)
         self.assertIs(ctx.exception,failed)
+        self.assertTrue(failed.journal_unconfirmed_terminate)
         self.assertTrue((self.out/'recorded-cleanup-errors.json').is_file())
 
     def test_screenshot_file_after_timed_out_native_command_is_not_evidence(self):
@@ -150,6 +151,105 @@ class IOSMotionRecovery(unittest.TestCase):
         warm.assert_called_once()
         run.assert_called_once()
         self.assertEqual(run.call_args.kwargs['motion_step_timeout'],120)
+
+    def test_scoped_device_delete_timeout_preserves_actual_tour_failure(self):
+        server=Mock()
+        thread=Mock()
+        thread.is_alive.return_value=False
+        failed=subprocess.TimeoutExpired(['xcrun','simctl','delete',UDID],90)
+        primary=subprocess.CalledProcessError(1,['flutter','test'])
+        with patch.object(motion.subprocess,'run',side_effect=[
+                subprocess.CompletedProcess(['xcrun','simctl','shutdown',UDID],0),failed]) as run:
+            motion.dispose_ios_capture(self.out,UDID,server,thread,self.video,primary)
+        self.assertEqual([x.args[0] for x in run.call_args_list],
+            [['xcrun','simctl','shutdown',UDID],['xcrun','simctl','delete',UDID]])
+        self.assertTrue(all(x.kwargs['timeout']==90 and x.kwargs['check'] for x in run.call_args_list))
+        self.video.abort.assert_called_once()
+        thread.join.assert_called_once_with(timeout=5)
+        report=json.loads((self.out/'ios-cleanup-errors.json').read_text())
+        self.assertEqual(report,[dict(step='simctl-delete',error=repr(failed))])
+
+    def test_scoped_device_cleanup_error_is_a_gate_when_tour_succeeded(self):
+        server=Mock()
+        thread=Mock()
+        thread.is_alive.return_value=False
+        failed=subprocess.TimeoutExpired(['xcrun','simctl','shutdown',UDID],90)
+        with patch.object(motion.subprocess,'run',side_effect=[
+                failed,subprocess.CompletedProcess(['xcrun','simctl','delete',UDID],0)]), \
+                self.assertRaises(subprocess.TimeoutExpired) as ctx:
+            motion.dispose_ios_capture(self.out,UDID,server,thread,self.video,None)
+        self.assertIs(ctx.exception,failed)
+
+    def test_pending_scheduler_diagnostics_do_not_renew_the_real_step_deadline(self):
+        command=[sys.executable,'-u','-c',
+                 'import time;print("JOURNAL_MOTION_STEP_BEGIN measure/light/refresh/gesture");'
+                 '[(print("JOURNAL_MOTION_PENDING measure/light/refresh/gesture await=pump-17 framesEnabled=True"),time.sleep(.02)) for _ in range(100)]']
+        log=self.out/'tour.log'
+        before=time.monotonic()
+        with self.assertRaisesRegex(TimeoutError,'measure/light/refresh/gesture'):
+            supervisor.run_capture(command,self.app,log,launch_timeout=None,total_timeout=5,motion_step_timeout=.15)
+        self.assertLess(time.monotonic()-before,3)
+        self.assertIn('await=pump-17',log.read_text())
+
+    def test_exact_native_step_inventory_never_accepts_silent_or_partial_transport(self):
+        names=('measure/light/fold','measure/light/refresh/gesture')
+        for reported in ((),names[:1],names[::-1],names):
+            body=''.join(f'print("JOURNAL_MOTION_STEP_BEGIN {name}");'
+                         f'print("JOURNAL_MOTION_STEP_END {name}");' for name in reported)
+            command=[sys.executable,'-u','-c',body]
+            args=dict(launch_timeout=None,total_timeout=5,motion_step_timeout=1,motion_steps=names)
+            if reported==names:
+                supervisor.run_capture(command,self.app,self.out/'tour.log',**args)
+            else:
+                with self.subTest(reported=reported),self.assertRaisesRegex(RuntimeError,'Native motion step'):
+                    supervisor.run_capture(command,self.app,self.out/'tour.log',**args)
+
+    def test_native_step_inventory_covers_all_routes_on_both_sides(self):
+        baseline=motion.ios_motion_steps(False)
+        candidate=motion.ios_motion_steps(True)
+        self.assertEqual(len(baseline),152)
+        self.assertEqual(len(candidate),176)
+        self.assertEqual(len(set(candidate)),len(candidate))
+        self.assertEqual([x for x in candidate if '/sheet/medium/' not in x and '/sheet/max/' not in x
+                          and not x.endswith(('/sheet/handle-tap','/sheet/expand-drag'))],list(baseline))
+        for phase in ('measure','recorded'):
+            for theme in ('light','dark'):
+                route=phase+'/'+theme
+                self.assertIn(route+'/refresh/gesture',baseline)
+                self.assertIn(route+'/reverse/gesture',baseline)
+                self.assertIn(route+'/journal-3',baseline)
+        self.assertEqual(baseline[-3:],('large/dark/seed','large/dark/load-and-render','large/dark/detach'))
+
+    def test_unconfirmed_launch_termination_never_starts_tour_on_same_device(self):
+        import record
+        import app_ios_evidence as evidence
+        failed=subprocess.TimeoutExpired(('xcrun','simctl','terminate',UDID,motion.PACKAGE_ID),30)
+        # Exercise the actual scoped stage cleanup first, then the capture
+        # coordinator with that exact original failure.
+        with patch.object(motion,'read',side_effect=failed), \
+                self.assertRaises(subprocess.TimeoutExpired) as ctx:
+            motion.finish_ios_launch_stage(['xcrun','simctl'],UDID,'measured',
+                self.out,{},self.video,Mock(),44,None)
+        self.assertIs(ctx.exception,failed)
+        self.assertTrue(failed.journal_unconfirmed_terminate)
+        capture_out=self.root/'motion-output'
+        with patch.dict(motion.os.environ,dict(GITHUB_ACTIONS='true',RUNNER_ENVIRONMENT='github-hosted',
+                        SOURCE_SHA='test',RECIPE_SHA='test')), \
+                patch.object(motion,'read',side_effect=lambda *a,**k:'' if 'diff' in a else 'test'), \
+                patch.object(motion,'ios_launch_build'), \
+                patch.object(record,'create_device',return_value=(UDID,{})), \
+                patch.object(motion,'startup',side_effect=failed), \
+                patch.object(motion,'AppleReview',return_value=self.video), \
+                patch.object(motion,'HTTPServer'),patch.object(motion.threading,'Thread'), \
+                patch.object(motion,'dispose_ios_capture'), \
+                patch.object(evidence,'motion_observer') as observer, \
+                patch.object(supervisor,'guarded_capture') as tour, \
+                self.assertRaises(subprocess.TimeoutExpired) as ctx:
+            motion.capture(self.app,capture_out,'ios',True)
+        self.assertIs(ctx.exception,failed)
+        observer.assert_not_called()
+        tour.assert_not_called()
+        self.assertIn('TimeoutExpired', (capture_out/'launch-error.txt').read_text())
 
 
 if __name__=='__main__': unittest.main()

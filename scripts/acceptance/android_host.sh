@@ -6,6 +6,7 @@ set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_ENVIRONMENT:-}" = github-hosted
 test "$#" -ge 1
+bash "$(dirname "$0")/android_adb.sh" reset
 test "$(nproc)" -ge 4
 for project in "$@"; do
   (cd "$project"; timeout 45s bash ./gradlew --stop)
@@ -21,5 +22,4 @@ for resource in cpu memory io; do
     cat "/proc/pressure/$resource"
   fi
 done
-# ADB's startup raced emulator initialization in the failed jobs.
-timeout 20s adb start-server
+# ADB is installed/started later by the pinned action pre-emulator hook.

@@ -30,6 +30,50 @@ def expected(changed):
     return [theme + '/' + name for theme in ['light', 'dark'] for name in names]
 
 
+def ios_motion_steps(changed):
+    """Exact iOS report-only markers. Missing transport is not a successful tour."""
+    steps = []
+    def add(name):
+        steps.append(name)
+    def settle(name):
+        add(name+'/pump')
+        add(name+'/settle')
+    for phase in ('measure','recorded'):
+        for theme in ('light','dark'):
+            route = phase+'/'+theme
+            for name in ('fixture','welcome/root','intro','home','fold','refresh/gesture','reverse/gesture'):
+                add(route+'/'+name)
+            add(route+'/settings/tap')
+            settle(route+'/settings')
+            for index in range(2):
+                link = route+f'/settings/link-{index}'
+                add(link+'/ensure-visible')
+                settle(link+'/visible')
+                add(link+'/tap')
+                settle(link+'/open')
+            if changed:
+                add(route+'/sheet/handle-tap')
+                settle(route+'/sheet/medium')
+                add(route+'/sheet/expand-drag')
+                settle(route+'/sheet/max')
+            add(route+'/sheet/drag')
+            settle(route+'/sheet/dragged')
+            add(route+'/sheet/pop')
+            settle(route+'/sheet/closed')
+            for index in range(2):
+                add(route+f'/settings/pop-{index}')
+                settle(route+f'/settings/return-{index}')
+            add(route+'/journal-2')
+            add(route+'/journal-3')
+            if theme == 'dark':
+                add(route+'/detach')
+    for theme in ('light','dark'):
+        add('large/'+theme+'/seed')
+        add('large/'+theme+'/load-and-render')
+        add('large/'+theme+'/detach')
+    return tuple(steps)
+
+
 def android_tour_plan(sequence):
     groups = tuple(tuple(name for name in sequence if name.startswith(theme+'/')) for theme in ('light','dark'))
     require(tuple(sequence) == tuple(key for group in groups for key in group) and all(len(g) >= 2 for g in groups),
@@ -182,7 +226,7 @@ IOS_BUNDLE = 'build/ios/iphonesimulator/Runner.app'
 IOS_KERNEL = 'Frameworks/App.framework/flutter_assets/kernel_blob.bin'
 
 
-def verify_ios_tour_kernel(receipt, device, built_hash):
+def verify_ios_tour_kernel(receipt, device, built_hash, *, pid):
     # The reviewed product is a debug simulator bundle. Compare its unsigned
     # Dart payload, not a Mach-O signature that installation may legitimately alter.
     require(receipt['udid'] == device and receipt['deviceType'] == IOS_TYPE and
@@ -190,6 +234,10 @@ def verify_ios_tour_kernel(receipt, device, built_hash):
             re.fullmatch(r'[0-9a-f]{64}', built_hash) and
             receipt['installedSHA256'].get(IOS_KERNEL) == built_hash,
             'Wrong simulator or installed tour kernel differs from native build')
+    from app_ios_evidence import MOTION_METHOD
+    require(type(pid) is int and pid>0 and type(receipt.get('livePID')) is int and
+            receipt['livePID'] == pid and receipt.get('method') == MOTION_METHOD,
+            'Wrong native tour process receipt')
 
 
 def ios_launch_build(app, out):
@@ -243,8 +291,14 @@ def finish_ios_launch_stage(sim, device, stage, directory, result, video, resour
             dump(directory/f'{stage}-cleanup-errors.json', report)
         except OSError as exc:
             print('Could not retain cleanup diagnostics:', repr(exc), flush=True)
+        # A diagnostic tour on this device is only meaningful after the
+        # previously launched app was actually terminated. Preserve the
+        # original exception type/identity, including when its receipt fails.
+        raised = primary if primary is not None else failures[0][1]
+        if any(name == 'terminate' for name,_ in failures):
+            raised.journal_unconfirmed_terminate = True
         if primary is None:
-            raise failures[0][1]
+            raise raised
 
 
 
@@ -533,9 +587,15 @@ def capture(app, out, platform, changed):
     events = {}
     pending = Queue()
     phase = 'launch'
+    tour_activity = False
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
+            nonlocal tour_activity
+            # Even a malformed or rejected request is genuine activity; do
+            # not classify it as a pristine settings/build failure.
+            if phase == 'tour':
+                tour_activity = True
             try:
                 key = self.path.removeprefix('/')
                 size = int(self.headers.get('Content-Length', '0'))
@@ -549,6 +609,14 @@ def capture(app, out, platform, changed):
                     self.send_response(204)
                     self.end_headers()
                     return
+                if key == 'install-ready':
+                    require(ios and not events and set(event) == {'pid'} and
+                            type(event['pid']) is int and event['pid'] > 0,
+                            'Unexpected native install handshake')
+                    observe_install.begin(event['pid'])
+                    self.send_response(204)
+                    self.end_headers()
+                    return
                 require(len(events) < len(checkpoints) and key == checkpoints[len(events)], 'Missing or unexpected event')
                 require(set(event) == {'elapsedUs', 'rss', 'cacheBytes', 'frameTimingsUs', 'pid', 'tabs'} |
                         ({'loadUs', 'pumpUs'} if key.endswith('/large') else
@@ -557,7 +625,7 @@ def capture(app, out, platform, changed):
                 require(type(event['pid']) is int and event['pid'] > 0, 'Invalid process')
                 events[key] = event
                 if ios:
-                    observe_install()
+                    observe_install(event['pid'])
                 else:
                     ensure_focus(shell)
                     metadata['view'] = view_metrics(self.headers.get('x-journal-native-view'),
@@ -611,6 +679,12 @@ def capture(app, out, platform, changed):
             launch_error = exc
             (out/'launch-error.txt').write_text(repr(exc))
             print('Launch gate failed:', repr(exc), flush=True)
+            if ios and getattr(exc, 'journal_unconfirmed_terminate', False):
+                # The exact prior process may still be running, and the same
+                # CoreSimulator service may still be wedged. Never build or
+                # start another app tour on this unconfirmed device.
+                print('iOS launch termination unconfirmed; skipping diagnostic tour', flush=True)
+                raise
             if not ios:
                 diagnostics(adb, out)
         if ios:
@@ -626,8 +700,9 @@ def capture(app, out, platform, changed):
             # bounded post-Xcode watchdog; keep the genuine full-tour deadline
             # and never retry or promote a failed recording as evidence.
             guarded_capture(command, app, out.parent/'tour.log', device,
-                            pristine=lambda: not events, launch_timeout=300, total_timeout=4100,
-                            motion_step_timeout=120)
+                            pristine=lambda: not tour_activity and not events and not observe_install.started,
+                            launch_timeout=300, total_timeout=4100,
+                            motion_step_timeout=120, motion_steps=ios_motion_steps(changed))
         else:
             subprocess.run(command, cwd=app, check=True, timeout=4100)
         require(list(events) == checkpoints, 'Incomplete gesture sequence')
@@ -635,7 +710,7 @@ def capture(app, out, platform, changed):
         installed = json.loads((out/'installed.json').read_text())
         if ios:
             kernel_sha = digest(app/IOS_BUNDLE/IOS_KERNEL)
-            verify_ios_tour_kernel(installed, device, kernel_sha)
+            verify_ios_tour_kernel(installed, device, kernel_sha, pid=events[checkpoints[0]]['pid'])
             install_proof['builtKernelSHA256'] = kernel_sha
         else:
             metadata['anrWindow'] = anrs.finish()
@@ -689,15 +764,42 @@ def capture(app, out, platform, changed):
     finally:
         if anrs is not None:
             anrs.stop()
-        server.shutdown()
-        server.server_close()
-        thread.join()
-        writer.abort()
         if ios:
-            for step in ['shutdown', 'delete']:
-                subprocess.run(['xcrun', 'simctl', step, device], timeout=90, check=False)
+            dispose_ios_capture(out,device,server,thread,writer,sys.exc_info()[1])
         else:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+            writer.abort()
             subprocess.run([*adb, 'reverse', '--remove', 'tcp:8765'], timeout=30, check=False)
+
+
+def dispose_ios_capture(out, device, server, thread, writer, primary):
+    """Dispose only this recorded simulator, without hiding the native failure."""
+    def join_server():
+        thread.join(timeout=5)
+        require(not thread.is_alive(), 'Motion callback server did not stop')
+
+    actions = [('server-shutdown',server.shutdown),('server-close',server.server_close),
+               ('server-thread',join_server),('recorder',writer.abort)]
+    for step in ('shutdown','delete'):
+        actions.append(('simctl-'+step, lambda step=step: subprocess.run(
+            ['xcrun','simctl',step,device],timeout=90,check=True)))
+    failures = []
+    for name,action in actions:
+        try:
+            action()
+        except Exception as exc:
+            failures.append((name,exc))
+    if failures:
+        report = [dict(step=name,error=repr(exc)) for name,exc in failures]
+        print('iOS capture cleanup diagnostics:',json.dumps(report),flush=True)
+        try:
+            dump(out/'ios-cleanup-errors.json',report)
+        except OSError as exc:
+            print('Could not retain scoped cleanup diagnostics:',repr(exc),flush=True)
+        if primary is None:
+            raise failures[0][1]
 
 
 def verify_launch_chapter_receipt(path, sha, chapters):
@@ -785,7 +887,8 @@ def verify(out):
             'No independent recording process')
     receipt = json.loads((out/'installed.json').read_text())
     if r['target'] == 'ios':
-        verify_ios_tour_kernel(receipt, r['chapters'][0]['device'], tour['builtKernelSHA256'])
+        verify_ios_tour_kernel(receipt, r['chapters'][0]['device'], tour['builtKernelSHA256'],
+                               pid=events[phases(r['scenes'])[0]]['pid'])
         require(receipt['bundleID'] == PACKAGE_ID and receipt['sourceSHA'] == r['source'] and
                 receipt['recipeSHA'] == r['recipe'] and receipt['fixtureSHA256'] == r['testSHA256'] and
                 receipt['model'] == 'iPhone 17', 'Wrong simulator install')
