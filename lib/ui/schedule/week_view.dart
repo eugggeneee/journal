@@ -93,6 +93,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   static int _minuteOf(DateTime time) => time.hour * 60 + time.minute;
   int _generation = 0;
   DateTime get monday => addDays(widget.selected, 1 - widget.selected.weekday);
+  int get _dayCount => math.min(7, dayDiff(lastJournalDay, monday) + 1);
 
   @override
   Duration? nextClockTick(DateTime now) {
@@ -179,10 +180,11 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
       _open
         ..clear()
         ..add(dateOnly(widget.selected));
-      if (widget.selected.weekday < 7) _open.add(addDays(widget.selected, 1));
+      if (widget.selected.weekday < _dayCount)
+        _open.add(addDays(widget.selected, 1));
       _locateSelection();
     }
-    for (var i = 0; i < 7; i++) {
+    for (var i = 0, count = _dayCount; i < count; i++) {
       final date = addDays(monday, i);
       final cache = store.cachedSchedule(store.settings.group, date);
       if (cache != null && !_states.containsKey(date))
@@ -209,7 +211,12 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final today = minskClock(_clock);
-    void shift(int direction) => widget.onShift(direction);
+    final canGoBack = monday.isAfter(firstJournalDay);
+    final canGoForward = !addDays(monday, 7).isAfter(lastJournalDay);
+    void shift(int direction) {
+      if (direction < 0 ? canGoBack : canGoForward) widget.onShift(direction);
+    }
+
     final cs = context.cs;
     return WeekSwipe(
       onShift: shift,
@@ -230,13 +237,13 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
             ),
             IconButton.filledTonal(
               tooltip: 'Предыдущая неделя',
-              onPressed: () => shift(-1),
+              onPressed: canGoBack ? () => shift(-1) : null,
               icon: const Icon(Icons.chevron_left_rounded),
             ),
             const SizedBox(width: 4),
             IconButton.filledTonal(
               tooltip: 'Следующая неделя',
-              onPressed: () => shift(1),
+              onPressed: canGoForward ? () => shift(1) : null,
               icon: const Icon(Icons.chevron_right_rounded),
             ),
           ],
@@ -265,7 +272,7 @@ class _WeekViewState extends State<WeekView> with VisibleClock<WeekView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (int i = 0; i < 7; i++)
+                for (int i = 0, count = _dayCount; i < count; i++)
                   _section(addDays(monday, i), store, today, cs),
               ],
             ),

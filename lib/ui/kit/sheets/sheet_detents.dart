@@ -21,6 +21,8 @@ class JournalDetents extends StatefulWidget {
   State<JournalDetents> createState() => _JournalDetentsState();
 }
 
+enum _InitialDetent { short, medium, large }
+
 class _JournalDetentsState extends State<JournalDetents>
     with SingleTickerProviderStateMixin {
   late final _extent = AnimationController.unbounded(vsync: this, value: 1);
@@ -31,9 +33,29 @@ class _JournalDetentsState extends State<JournalDetents>
   double _target = 1;
   bool _quiet = false;
   bool _interacted = false;
+  _InitialDetent _initial = _InitialDetent.large;
+  bool _measurementQueued = false;
   bool _keyboard = false;
   ScrollMetrics? _drag;
   bool _closing = false;
+
+  // Wrap-content sheets may grow after an async load. Until the first
+  // gesture, their logical extent is only a ceiling, not a measured size.
+  void _measureInitialHeight() {
+    if (_measurementQueued) return;
+    _measurementQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurementQueued = false;
+      if (!mounted || _interacted || _keyboard) return;
+      final height = context.size!.height;
+      final initial = height < _large * _medium - .5
+          ? _InitialDetent.short
+          : height <= _large * _medium + .5
+          ? _InitialDetent.medium
+          : _InitialDetent.large;
+      if (_initial != initial) setState(() => _initial = initial);
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -151,22 +173,25 @@ class _JournalDetentsState extends State<JournalDetents>
   }
 
   Widget _handle(BuildContext context, double height) {
-    final expanded = height > (_medium + 1) * _large * .5;
+    final short = !_interacted && _initial == _InitialDetent.short;
+    final expanded = _interacted
+        ? height > (_medium + 1) * _large * .5
+        : _initial == _InitialDetent.large;
     final theme = Theme.of(context);
-    void expand() => _settle(1, 0);
+    void expand() => _settle(short ? _medium : 1, 0);
     void collapse() => _settle(_medium, 0);
     return Semantics(
       key: const ValueKey('journal-sheet-handle'),
       container: true,
       button: true,
-      expanded: expanded,
+      expanded: _keyboard ? null : expanded,
       label: _keyboard
           ? 'Скрыть клавиатуру'
           : expanded
           ? 'Свернуть панель'
           : 'Развернуть панель',
       onCollapse: expanded && !_keyboard ? collapse : null,
-      onExpand: expanded ? null : expand,
+      onExpand: !expanded && !_keyboard ? expand : null,
       onDismiss: widget.allowDragDismiss ? _dismiss : null,
       child: InkWell(
         onTap: _keyboard
@@ -204,7 +229,13 @@ class _JournalDetentsState extends State<JournalDetents>
           parent: behavior.getScrollPhysics(context),
         ),
       ),
-      child: widget.child,
+      child: NotificationListener<SizeChangedLayoutNotification>(
+        onNotification: (_) {
+          if (!_interacted) _measureInitialHeight();
+          return false;
+        },
+        child: SizeChangedLayoutNotifier(child: widget.child),
+      ),
     );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -224,6 +255,7 @@ class _JournalDetentsState extends State<JournalDetents>
       child: LayoutBuilder(
         builder: (context, box) {
           _large = math.max(1.0, box.maxHeight - 8);
+          if (!_interacted) _measureInitialHeight();
 
           return AnimatedBuilder(
             animation: _extent,

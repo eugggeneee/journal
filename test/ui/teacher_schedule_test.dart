@@ -7,6 +7,7 @@ import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_parser.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
+import 'package:journal/ui/kit/inputs/calendar_picker.dart';
 import 'package:journal/ui/schedule/teacher_schedule_page.dart';
 import 'package:journal/ui/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -330,6 +331,33 @@ void main() {
       await tester.pump(const Duration(days: 1));
       await tester.pumpAndSettle();
       expect(period, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Календарь преподавателя выбирает учебную неделю на момент нажатия',
+    (tester) async {
+      var now = DateTime.utc(2026, 12, 20, 20, 59, 50);
+      await pumpPage(tester, now: () => now);
+      await tester.tap(find.byTooltip('Выбрать период'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Выбрать даты…'));
+      await tester.pumpAndSettle();
+      Finder todayCell(DateTime day) => find.byWidgetPredicate(
+        (w) => w is CalendarDayCell && sameDay(w.date, day) && w.isToday,
+      );
+      expect(todayCell(DateTime(2026, 12, 20)), findsOneWidget);
+
+      // Advance the supplied school clock without rebuilding the picker first.
+      // The local phone's week and the week captured on sheet arrival are not oracles.
+      now = DateTime.utc(2026, 12, 20, 21, 0, 5);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Эта неделя'));
+      await tester.pumpAndSettle();
+      expect(todayCell(DateTime(2026, 12, 21)), findsOneWidget);
+      await tester.tap(find.text('Готово'));
+      await tester.pumpAndSettle();
+      expect(find.text('Эта неделя · 21 декабря – 27 декабря'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

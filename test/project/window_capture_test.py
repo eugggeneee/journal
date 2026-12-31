@@ -72,6 +72,8 @@ class WindowCaptureTest(unittest.TestCase):
 
     def test_serial_apple_jobs_and_isolated_window_only(self):
         code = (ROOT/'scripts/video/SimulatorWindow.swift').read_text()
+        self.assertLess(code.index('@MainActor static func main()'), code.index('NSApplication.shared'))
+        self.assertLess(code.index('NSApplication.shared'), code.index('CGPreflightScreenCaptureAccess()'))
         for required in ['CGPreflightScreenCaptureAccess()', 'AXIsProcessTrusted()',
                          'SCContentFilter(desktopIndependentWindow:window)', 'status == .complete',
                          'config.capturesAudio = false','withPresentationTime:pts',

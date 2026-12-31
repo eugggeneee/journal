@@ -69,7 +69,7 @@ class TestBeta25Append(unittest.TestCase):
         self.output = self.root / "current.penpot"
         self.manifest = self.root / "current.json"
         import penpot_current as current
-        self.identity = dict(tag="v1.1.1-beta.99",source="d"*40,recipe="b"*40,releaseKey="c"*64)
+        self.identity = dict(tag="v1.1.1-beta.99",source="d"*40,recipe="b"*40,releaseKey="c"*64, releasePublishedAt="2026-12-30T01:02:03Z")
         self.base_sha=current.fresh_base(self.base,self.identity["releaseKey"])
         self.captures, self.receipts = {}, {}
         for profile in app.PROFILES:

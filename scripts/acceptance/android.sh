@@ -8,18 +8,15 @@ diagnose() {
   local code=${1:-$?}
   if (( code != 0 ));then
     adb shell dumpsys activity lastanr > "$out/last-anr.txt" 2>&1 || true
-    adb logcat -b events -d -s am_anr am_crash > "$out/anr-events.txt" 2>&1 || true
+    adb logcat -b events -d -s am_anr am_crash > "$out/failure-anr-events.txt" 2>&1 || true
     adb logcat -d -s JournalProbe ActivityManager AndroidRuntime > "$out/probe-log.txt" 2>&1 || true
     adb exec-out screencap -p > "$out/failure-screen.png" 2>/dev/null || true
   fi
 }
 trap diagnose EXIT
-reject_anr() {
-  adb logcat -b events -d -s am_anr > "$out/anr-events.txt"
-  if grep -F "$pkg" "$out/anr-events.txt" >&2;then
-    echo "Journal ANR: refusing both capture and editor validation" >&2;return 1
-  fi
-}
+source scripts/acceptance/android_observe.sh
+reject_anr(){ android_no_anr "$out/anr-events.txt"; }
+python3 scripts/acceptance/android_ready.py
 args=()
 if [[ "${JOURNAL_UPGRADE:-false}" == "true" ]]; then
   adb install -r baseline/build/app/outputs/flutter-apk/app-debug.apk
@@ -74,9 +71,7 @@ while IFS=$'\t' read -r kind widget_id <&3; do
     -n "$pkg/.JournalWidgetConfigureV2" --ei appWidgetId "$widget_id" >/dev/null
   xml="$out/configure/$kind.xml"
   for attempt in 1 2 3; do
-    adb shell uiautomator dump /data/local/tmp/journal-v2-editor.xml >/dev/null 2>&1 || true
-    adb exec-out cat /data/local/tmp/journal-v2-editor.xml > "$xml" || true
-    if python3 scripts/acceptance/configure_check.py "$xml" "$kind";then break;fi
+    if android_fresh_dump "$xml" && python3 scripts/acceptance/configure_check.py "$xml" "$kind";then break;fi
     sleep 1
   done
   reject_anr
@@ -101,9 +96,7 @@ open_tasks_editor(){
 }
 fresh_tasks_dump(){
   for attempt in 1 2 3;do
-    adb shell uiautomator dump /data/local/tmp/journal-v2-editor-check.xml >/dev/null 2>&1 || true
-    adb exec-out cat /data/local/tmp/journal-v2-editor-check.xml > "$out/editor-draft.xml" || true
-    if python3 scripts/acceptance/configure_check.py "$out/editor-draft.xml" tasks;then return 0;fi
+    if android_fresh_dump "$out/editor-draft.xml" && python3 scripts/acceptance/configure_check.py "$out/editor-draft.xml" tasks;then return 0;fi
     sleep 1
   done
   return 1
@@ -118,20 +111,13 @@ select_light(){
 # Exercise the real Spinner, not just its underlying preferences or native
 # provider API. Every coordinate comes from observed accessibility-node bounds.
 # The editor and dropdown may each need scrolling on a smaller AVD.
-dump_motif_ui(){
-  local target=$1
-  adb shell rm -f /data/local/tmp/journal-v2-motif.xml
-  if ! adb shell uiautomator dump /data/local/tmp/journal-v2-motif.xml >/dev/null 2>&1;then return 1;fi
-  adb exec-out cat /data/local/tmp/journal-v2-motif.xml > "$target"
-  test -s "$target"
-}
 select_motif(){
   local tag=$1 label=$2 point move reach=false choose=false
   local control="$out/editor-motif-$tag-control.xml"
   local choice="$out/editor-motif-$tag-choice.xml"
   local selected="$out/editor-motif-$tag-selected.xml"
   for attempt in $(seq 1 12);do
-    if ! dump_motif_ui "$control";then sleep 1;continue;fi
+    if ! android_fresh_dump "$control";then sleep 1;continue;fi
     if point=$(python3 scripts/acceptance/configure_check.py motif-control "$control" 2>/dev/null);then
       read -r px py <<< "$point"
       adb shell input tap "$px" "$py"
@@ -144,7 +130,7 @@ select_motif(){
   done
   test "$reach" = true
   for attempt in $(seq 1 12);do
-    if ! dump_motif_ui "$choice";then sleep 1;continue;fi
+    if ! android_fresh_dump "$choice";then sleep 1;continue;fi
     if point=$(python3 scripts/acceptance/configure_check.py motif-choice "$choice" "$label" 2>/dev/null);then
       read -r px py <<< "$point"
       adb shell input tap "$px" "$py"
@@ -157,7 +143,7 @@ select_motif(){
   done
   test "$choose" = true
   for attempt in $(seq 1 6);do
-    if dump_motif_ui "$selected" && python3 scripts/acceptance/configure_check.py motif-selected "$selected" "$label";then
+    if android_fresh_dump "$selected" && python3 scripts/acceptance/configure_check.py motif-selected "$selected" "$label";then
       adb exec-out screencap -p > "$out/editor-motif-$tag.png"
       return 0
     fi
@@ -226,9 +212,7 @@ now_id=$(awk -F '\t' '$1=="now"{print $2}' "$out/configure-ids.tsv")
 adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -n "$pkg/.JournalWidgetConfigureV2" --ei appWidgetId "$now_id" >/dev/null
 xml="$out/editor-maximum-dark.xml"
 for attempt in 1 2 3;do
-  adb shell uiautomator dump /data/local/tmp/journal-v2-editor-max.xml >/dev/null 2>&1 || true
-  adb exec-out cat /data/local/tmp/journal-v2-editor-max.xml > "$xml" || true
-  if python3 scripts/acceptance/configure_check.py "$xml" now;then break;fi
+  if android_fresh_dump "$xml" && python3 scripts/acceptance/configure_check.py "$xml" now;then break;fi
   sleep 1
 done
 python3 scripts/acceptance/configure_check.py "$xml" now

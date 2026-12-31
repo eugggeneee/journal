@@ -1,5 +1,15 @@
 name: Compare Journal motion on hosted phones
 on:
+  workflow_dispatch:
+    inputs:
+      candidate_pr:
+        description: Номер проверенного beta PR, слитого владельцем в main
+        required: true
+        type: string
+      source_sha:
+        description: Полный SHA merge-коммита на main
+        required: true
+        type: string
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
@@ -16,13 +26,37 @@ permissions:
   contents: read
 
 jobs:
+  merged_identity:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'eugggeneee/journal' && github.ref == 'refs/heads/main' && github.actor == 'eugggeneee' && github.triggering_actor == 'eugggeneee'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      source: ${{ steps.identity.outputs.source }}
+      baseline: ${{ steps.identity.outputs.baseline }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/screenshots
+      - name: Подтвердить точные main, PR и базу
+        id: identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+          MERGED_PR: ${{ inputs.candidate_pr }}
+        run: python3 scripts/screenshots/merged_qa.py
   compare:
+    needs: merged_identity
     if: >-
-      github.repository == 'eugggeneee/journal' &&
+      !cancelled() && github.repository == 'eugggeneee/journal' &&
+      ((github.event_name == 'pull_request' && needs.merged_identity.result == 'skipped' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login == 'eugggeneee' &&
-      github.actor == 'eugggeneee' &&
-      startsWith(github.head_ref, 'beta/')
+      github.actor == 'eugggeneee' && startsWith(github.head_ref, 'beta/')) ||
+      (github.event_name == 'workflow_dispatch' && needs.merged_identity.result == 'success'))
     strategy:
       fail-fast: false
       matrix:
@@ -37,8 +71,8 @@ jobs:
       queue: max
     timeout-minutes: 100
     env:
-      SOURCE_SHA: ${{ matrix.side == 'candidate' && github.event.pull_request.head.sha || github.event.pull_request.base.sha }}
-      RECIPE_SHA: ${{ github.event.pull_request.head.sha }}
+      SOURCE_SHA: ${{ matrix.side == 'candidate' && (needs.merged_identity.outputs.source || github.event.pull_request.head.sha) || (needs.merged_identity.outputs.baseline || github.event.pull_request.base.sha) }}
+      RECIPE_SHA: ${{ needs.merged_identity.outputs.source || github.event.pull_request.head.sha }}
       PLATFORM: ${{ matrix.platform }}
       SIDE: ${{ matrix.side }}
       AVD_DEVICE: pixel_10
@@ -137,6 +171,10 @@ jobs:
             profiles=$("$manager" list device)
           fi
           grep -F "\"$AVD_DEVICE\"" <<< "$profiles"
+      - name: Собрать APK запуска до старта эмулятора
+        if: matrix.platform == 'android'
+        timeout-minutes: 31
+        run: python3 scripts/video/motion_review.py build-launch --app capture-app
       - name: Записать Pixel 10 с анимациями
         if: matrix.platform == 'android'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d

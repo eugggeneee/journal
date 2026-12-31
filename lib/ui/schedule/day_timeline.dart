@@ -47,20 +47,29 @@ class _DayTimelineState extends State<DayTimeline> {
   final _target = GlobalKey();
   RecordDay? _handled;
   int? _anchor;
+  bool _manual = false;
 
   void _followRecord() {
     final record = widget.record;
-    if (record == null || _handled == record) return;
-    final number = record.lessonIn(ordered);
-    if (number == null) return;
+    // A refreshed day can reuse the same lesson number for a different
+    // subject. Recheck automatic selection, but respect manual expansion.
+    if (_manual && record == _handled) return;
+    final number = record?.lessonIn(ordered);
+    if (_handled == record && _anchor == number) return;
+    if (!_manual && _anchor != null) selected = null;
+    _manual = false;
     _handled = record;
-    selected = _anchor = number;
+    _anchor = number;
+    if (number == null) return;
+    selected = number;
     collapsed = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final row = _target.currentContext;
       if (!mounted ||
           row == null ||
           widget.record != record ||
+          _manual ||
+          _anchor != number ||
           selected != number ||
           !TickerMode.valuesOf(context).enabled)
         return;
@@ -171,6 +180,9 @@ class _DayTimelineState extends State<DayTimeline> {
       activeGroup = widget.store.settings.group;
       selected = null;
       collapsed = null;
+      _manual = false;
+      _handled = null;
+      _anchor = null;
       _rowCache.clear();
     }
   }
@@ -205,6 +217,7 @@ class _DayTimelineState extends State<DayTimeline> {
       s?.copyWith(color: ink, fontWeight: bold ? JournalType.heading : null);
   void toggle(LessonSlot s) {
     setState(() {
+      _manual = true;
       if (focus == s.number && collapsed != s.number) {
         collapsed = s.number;
       } else {

@@ -9,13 +9,14 @@ import re
 import time
 from queue import Empty, Queue
 import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from native import Chapters, capture_artwork_args, capture_clock, digest, dump, read, require, select_profile, video_binding, probe, verify_chapter_plan
 
 from launch_clock import AndroidLaunch, verify_launch, READY, seconds_on_avd, clock_receipt
-from window_capture import AppleReview, verify_window, READY as WINDOW_READY
+from window_capture import AppleReview, verify_window, READY as WINDOW_READY, TARGET as IOS_TYPE, RUNTIME as IOS_RUNTIME
 
 HERE = Path(__file__).resolve().parent
 TARGET = 'integration_test/journal_screens_test.dart'
@@ -44,7 +45,7 @@ def distribution(samples):
 
 def summarize(events):
     frames = [f for e in events.values() for f in e['frameTimingsUs']]
-    require(all(len(f) == 4 and all(type(x) is int for x in f) for f in frames), 'Bad engine frame data')
+    require(all(len(f) in (4,6) and all(type(x) is int for x in f) for f in frames), 'Bad engine frame data')
     return dict(count=len(frames), unit='microseconds', quantiles=[50, 95, 99],
                 build=distribution(f[1] for f in frames), raster=distribution(f[2] for f in frames),
                 span=distribution(f[3] for f in frames),
@@ -106,6 +107,7 @@ def foreground(adb, package, timeout=4):
     while True:
         raw = read(*adb, 'shell', 'dumpsys', 'window', 'displays', timeout=8)
         rows = [s.strip() for s in raw.splitlines() if 'mCurrentFocus=' in s]
+        require(not any('Application Not Responding' in row for row in rows), f'ANR in foreground: {rows}')
         if focus_matches(rows, package):
             return rows
         require(time.monotonic() < end, f'Expected foreground {package}, observed {rows}')
@@ -113,6 +115,10 @@ def foreground(adb, package, timeout=4):
 
 
 def diagnostics(adb, out):
+    try:
+        (out/'host-cpu-pressure.log').write_bytes(Path('/proc/pressure/cpu').read_bytes())
+    except OSError as exc:
+        print('Host CPU pressure unavailable:', exc, flush=True)
     # Fresh, dedicated AVD only. Filter to lifecycle, focus and ANR, never dump a user's log.
     for name, cmd, match in [
         ('window', ['dumpsys', 'window', 'displays'], r'mCurrentFocus|mFocusedApp'),
@@ -147,16 +153,80 @@ def lifecycle(steps, ios):
                 'Settings did not background this Journal process')
 
 
+ANDROID_BUILD = ['flutter', 'build', 'apk', '--debug', '--no-pub', '--target=' + LAUNCH]
+
+
+def launch_apk(app, *, build):
+    # The first Gradle build and SDK downloads used to compete with Pixel
+    # Launcher during boot. Bind the separate build step to this same job.
+    require(os.environ['PLATFORM'] == 'android' and
+            read('git', 'rev-parse', 'HEAD', cwd=app) == os.environ['SOURCE_SHA'] and
+            read('git', 'rev-parse', 'HEAD', cwd=HERE) == os.environ['RECIPE_SHA'] and
+            digest(app/LAUNCH) == digest(HERE/'motion_review_launch.dart.in'), 'Wrong launch checkout')
+    receipt = Path(os.environ['RUNNER_TEMP'])/'journal-launch-apk.json'
+    apk = app/'build/app/outputs/flutter-apk/app-debug.apk'
+    if build:
+        require(not receipt.exists() and not apk.exists(), 'Expected clean launch build')
+        subprocess.run(ANDROID_BUILD, cwd=app, check=True, timeout=1800)
+    data = dict(command=ANDROID_BUILD, observerSHA256=digest(app/LAUNCH), binarySHA256=digest(apk),
+                source=os.environ['SOURCE_SHA'], recipe=os.environ['RECIPE_SHA'])
+    if build:
+        dump(receipt, data)
+    else:
+        require(json.loads(receipt.read_bytes()) == data, 'Launch APK or provenance changed')
+    return apk
+
+
+IOS_BUILD = ['flutter', 'build', 'ios', '--simulator', '--debug', '--no-pub', '--target=' + LAUNCH]
+IOS_BUNDLE = 'build/ios/iphonesimulator/Runner.app'
+IOS_KERNEL = 'Frameworks/App.framework/flutter_assets/kernel_blob.bin'
+
+
+def verify_ios_tour_kernel(receipt, device, built_hash):
+    # The reviewed product is a debug simulator bundle. Compare its unsigned
+    # Dart payload, not a Mach-O signature that installation may legitimately alter.
+    require(receipt['udid'] == device and receipt['deviceType'] == IOS_TYPE and
+            receipt['runtime'] == IOS_RUNTIME and isinstance(built_hash,str) and
+            re.fullmatch(r'[0-9a-f]{64}', built_hash) and
+            receipt['installedSHA256'].get(IOS_KERNEL) == built_hash,
+            'Wrong simulator or installed tour kernel differs from native build')
+
+
+def ios_launch_build(app, out):
+    # Launch and tour share Xcode's build database. Never start the second
+    # build after a failed first one, even when diagnostic tours are enabled.
+    from ios_capture_supervisor import run_native_command
+    require(not (app/IOS_BUNDLE).exists(), 'Expected clean launch build')
+    log = out/'ios-launch-build.log'
+    try:
+        run_native_command(IOS_BUILD, app, log, 1800)
+        require((app/IOS_BUNDLE/'Runner').is_file(), 'Missing launch executable')
+    except Exception as exc:
+        # Check for survivors (including workers outside the original group).
+        # No process arguments, environment, global kills or lock deletion.
+        report = dict(error=repr(exc), databases={})
+        try:
+            report['workers'] = [
+                row.strip() for row in read('ps', '-axo', 'pid=,ppid=,pgid=,etime=,comm=', timeout=5).splitlines()
+                if re.search(r'(?:/|\s)(?:xcodebuild|XCBBuildService|SWBBuildService|swift-frontend|dart)$', row)]
+            for path in sorted((app/'build/ios').rglob('build.db'))[:4]:
+                result = subprocess.run(['lsof','-nP','-t',str(path)], capture_output=True, text=True, timeout=5)
+                report['databases'][str(path.relative_to(app))] = dict(
+                    code=result.returncode, openPids=[int(x) for x in result.stdout.split() if x.isdecimal()])
+        except (OSError, subprocess.SubprocessError) as error:
+            report['diagnosticError'] = repr(error)
+        dump(out/'ios-launch-failure.json', report)
+        raise
+
+
 def startup(app, out, platform, device, size, launch_events):
     """Measure the first enabled, hit-testable primary control in a clean install and the same process."""
     ios = platform == 'ios'
     sim = ['xcrun', 'simctl']
     adb = ['adb', '-s', device]
-    target = ['ios', '--simulator'] if ios else ['apk']
-    build = ['flutter', 'build', *target, '--debug', '--no-pub', '--target=' + LAUNCH]
-    subprocess.run(build, cwd=app, check=True, timeout=1800)
     if ios:
-        bundle = app / 'build/ios/iphonesimulator/Runner.app'
+        build = IOS_BUILD
+        bundle = app / IOS_BUNDLE
         require(bundle.is_dir(), 'Missing simulator app')
         read(*sim, 'install', device, str(bundle), timeout=180)
         launch = [*sim, 'launch', device, PACKAGE_ID]
@@ -168,7 +238,8 @@ def startup(app, out, platform, device, size, launch_events):
         signature = digest(binary/rel)
         require(signature == digest(bundle/rel), 'Launch install mismatch')
     else:
-        apk = app / 'build/app/outputs/flutter-apk/app-debug.apk'
+        build = ANDROID_BUILD
+        apk = launch_apk(app, build=False)
         read(*adb, 'install', '-t', str(apk), timeout=180)
         background = [*adb, 'shell', 'am', 'start', '-W', '-a', 'android.settings.SETTINGS', '-p', SETTINGS]
         require(read(*adb, 'shell', 'getprop', 'sys.boot_completed') == '1' and
@@ -303,6 +374,82 @@ def phases(sequence):
     return ['measure/'+name for name in sequence] + sequence + ['light/large', 'dark/large']
 
 
+def engine_window(frames, low, high):
+    """Quantiles on a single action; decompose the *same* p95 span frame."""
+    require(type(low) is int and type(high) is int and 0 <= low < high, 'Invalid gesture bounds')
+    observed = [f for f in frames if low < f[4] <= high]
+    ids = [f[4] for f in observed]
+    require(ids and all(a < b for a,b in zip(ids,ids[1:])), 'Missing or unordered frame timings')
+    # totalSpan is vsyncStart through rasterFinish, not a screen presentation time.
+    def gap(f):
+        return f[3]-f[5]-f[1]-f[2]
+    ranked = sorted(observed, key=lambda f:(f[3], f[4]))
+    f = ranked[(95*len(ranked) + 99)//100 - 1]
+    return dict(observedBounds=[ids[0], ids[-1]],
+                vsyncOverheadUs=distribution(f[5] for f in observed),
+                buildFinishToRasterStartUs=distribution(gap(f) for f in observed),
+                p95SpanFrame=dict(frameId=f[4], vsyncOverheadUs=f[5], buildUs=f[1],
+                                  buildFinishToRasterStartUs=gap(f), rasterUs=f[2], spanUs=f[3]),
+                engine=summarize({'window':{'frameTimingsUs':observed}}))
+
+
+def reversal(event, frames, previous_us):
+    """Use the engine's frame IDs, not the HTTP or FrameTiming delivery batch."""
+    bounds = event['reverseFrames']
+    require(len(bounds) == 3 and all(type(x) is int for x in bounds)
+            and 0 <= bounds[0] < bounds[1] < bounds[2], 'Invalid frame bounds')
+    result = {}
+    for name, low, high in zip(('tabs','rapid'), bounds, bounds[1:]):
+        rows = event[name]
+        require(len(rows) == 5 and all(len(t) == 7 and all(type(v) is int for v in t) for t in rows)
+                and [t[0] for t in rows] == [3,0,3,1,0] and [t[4] for t in rows] == [-1,280,80,16,-1],
+                'Interrupted tab sequence missing')
+        require(previous_us < rows[0][1] and rows[-1][3] <= event['elapsedUs']
+                and all(t[1] <= t[2] <= t[3] and low < t[5] <= high for t in rows),
+                'Invalid pointer or frame clock')
+        previous_us = rows[-1][3]
+        merged = []
+        for i,(a,b) in enumerate(zip(rows,rows[1:])):
+            require(a[2] <= b[1] and b[1]-a[1] >= max(1,a[4]*1000)
+                    and a[5] <= b[5], 'Overlapping or early contacts')
+            if a[5] == b[5]:
+                require(name == 'rapid' and i != 0 and a[6] == b[6] and b[2] <= a[3] <= b[3],
+                        'Invalid shared draw')
+                merged.append(i)
+            else:
+                require(a[3] <= b[1] and a[0] == a[6], 'Selection not confirmed')
+        require(rows[-1][6] == rows[-1][0], 'Missing final selection')
+        ids = {f[4] for f in frames if low < f[4] <= high}
+        # A framework post-frame callback does not by itself prove a raster.
+        elapsed = [b[1]-a[1] for a,b in zip(rows[1:],rows[2:])]
+        result[name] = dict(downToDownUs=elapsed,
+            lateUs=[dt-t[4]*1000 for dt,t in zip(elapsed,rows[1:])],
+            superseded=merged, absentRasterIds=[t[5] for t in rows if t[5] not in ids],
+            **engine_window(frames, low, high))
+    return result
+
+
+def phase_stats(events, sequence, prefix):
+    batch = {k:events[prefix+k] for k in sequence}
+    frames = [f for event in batch.values() for f in event['frameTimingsUs']]
+    require(all(len(f)==6 and all(type(v) is int for v in f) for f in frames), 'Missing engine clocks')
+    stats = summarize(batch)
+    stats['gestures'] = {}
+    stats['reversal'] = {}
+    for theme in ('light','dark'):
+        previous = -1
+        for action in ('fold','refresh'):
+            key = theme+'/'+action
+            bounds = batch[key].get('gestureFrames')
+            require(isinstance(bounds,list) and len(bounds) == 2 and all(type(v) is int for v in bounds)
+                    and previous <= bounds[0] < bounds[1], 'Missing or overlapping gesture bounds')
+            stats['gestures'][key] = engine_window(frames, *bounds)
+            previous = bounds[1]
+        require(previous <= batch[theme+'/reverse']['reverseFrames'][0], 'Reversal overlaps refresh')
+        stats['reversal'][theme] = reversal(batch[theme+'/reverse'],frames,batch[theme+'/refresh']['elapsedUs'])
+    return stats
+
+
 def compare_passes(events, sequence):
     keys = phases(sequence)
     require(set(events) == set(keys), 'Missing observation')
@@ -310,13 +457,9 @@ def compare_passes(events, sequence):
     require(all(a < b for a,b in zip(times,times[1:])), 'Non-monotonic observations')
     require(len({events[k]['pid'] for k in keys}) == 1, 'Tour process changed')
     for theme in ['light', 'dark']:
-        for prefix in ('measure/', ''):
-            tabs = events[prefix+theme+'/reverse']['tabs']
-            require([t[0] for t in tabs] == [3,0,3,1,0] and [t[4] for t in tabs] == [-1,280,80,16,-1] and
-                    all(t[1] <= t[2] <= t[3] for t in tabs), 'Interrupted tab sequence missing')
         large = events[theme+'/large']
         require(large['loadUs'] > 0 and large['pumpUs'] > 0, 'Missing large store probe')
-    return {label: summarize({k: events[prefix+k] for k in sequence})
+    return {label: phase_stats(events, sequence, prefix)
             for label, prefix in [('unrecorded','measure/'), ('recorded','')]}
 
 
@@ -334,7 +477,8 @@ def capture(app, out, platform, changed):
     ios = platform == 'ios'
     if ios:
         from record import create_device
-        from app_ios_evidence import observe
+        from app_ios_evidence import motion_observer
+        ios_launch_build(app, out)
         device, metadata = create_device(spec['model'])
     else:
         from android_app import ensure_focus, view_metrics, PACKAGE
@@ -369,11 +513,13 @@ def capture(app, out, platform, changed):
                     return
                 require(len(events) < len(checkpoints) and key == checkpoints[len(events)], 'Missing or unexpected event')
                 require(set(event) == {'elapsedUs', 'rss', 'cacheBytes', 'frameTimingsUs', 'pid', 'tabs'} |
-                        ({'loadUs', 'pumpUs'} if key.endswith('/large') else set()), 'Unexpected sample')
+                        ({'loadUs', 'pumpUs'} if key.endswith('/large') else
+                         {'rapid','reverseFrames'} if key.endswith('/reverse') else
+                         {'gestureFrames'} if key.endswith(('/fold','/refresh')) else set()), 'Unexpected sample')
                 require(type(event['pid']) is int and event['pid'] > 0, 'Invalid process')
                 events[key] = event
                 if ios:
-                    observe(device, app)
+                    observe_install()
                 else:
                     ensure_focus(shell)
                     metadata['view'] = view_metrics(self.headers.get('x-journal-native-view'),
@@ -396,7 +542,7 @@ def capture(app, out, platform, changed):
                     dump(out/'unrecorded.json', dict(
                         source=source, recipe=recipe, platform=platform, run=os.environ['GITHUB_RUN_ID'],
                         attempt=os.environ['GITHUB_RUN_ATTEMPT'], scenes=list(events),
-                        frameTimes=summarize(events), samples=events, installedReceipt=digest(out/'installed.json')))
+                        frameTimes=phase_stats(events, sequence, 'measure/'), samples=events, installedReceipt=digest(out/'installed.json')))
                     writer.codec = tour_codec(platform)
                 if key in sequence:
                     writer.scene(key)
@@ -409,8 +555,14 @@ def capture(app, out, platform, changed):
     server = HTTPServer(('127.0.0.1', 8765), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    anrs = None
     try:
         if not ios:
+            from android_anr import AnrWindow
+            subprocess.run([sys.executable, HERE.parent/'acceptance/android_ready.py'],
+                           check=True, timeout=120)
+            anrs = AnrWindow(out, device)
+            anrs.start()
             read(*adb, 'reverse', 'tcp:8765', 'tcp:8765')
         launch_error = None
         try:
@@ -423,6 +575,8 @@ def capture(app, out, platform, changed):
             print('Launch gate failed:', repr(exc), flush=True)
             if not ios:
                 diagnostics(adb, out)
+        if ios:
+            observe_install = motion_observer(device, app)
         phase = 'tour'
         command = ['flutter', 'test', '--no-pub', '-d', device, '--reporter', 'expanded',
                    '--dart-define=REVIEW_DEVICE=true', '--dart-define=REVIEW_CHANGED=' + str(changed).lower(),
@@ -438,8 +592,14 @@ def capture(app, out, platform, changed):
         else:
             subprocess.run(command, cwd=app, check=True, timeout=4100)
         require(list(events) == checkpoints, 'Incomplete gesture sequence')
-        if not ios:
-            installed = json.loads((out/'installed.json').read_text())
+        install_proof = {}
+        installed = json.loads((out/'installed.json').read_text())
+        if ios:
+            kernel_sha = digest(app/IOS_BUNDLE/IOS_KERNEL)
+            verify_ios_tour_kernel(installed, device, kernel_sha)
+            install_proof['builtKernelSHA256'] = kernel_sha
+        else:
+            metadata['anrWindow'] = anrs.finish()
             require(installed['installedSHA256'] == digest(app/'build/app/outputs/flutter-apk/app-debug.apk'),
                     'Installed APK mismatch')
         stats = compare_passes(events, sequence)
@@ -447,7 +607,7 @@ def capture(app, out, platform, changed):
         dump(out/'tour.json', dict(source=source, recipe=recipe, frameTimes=stats, codec=writer.codec,
                                     scenes=list(events), installedReceipt=digest(out/'installed.json'),
                                     testSHA256=digest(app/TARGET), fixtureSHA256=digest(app/'integration_test/fixture.dart'),
-                                    chapters=writer.parts, sampleSHA256=digest(out/'samples.json')))
+                                    chapters=writer.parts, sampleSHA256=digest(out/'samples.json'), **install_proof))
         chapters = writer.finish()
         if launch_error:
             raise RuntimeError('Launch gate failed independently of the recorded tour') from launch_error
@@ -469,10 +629,16 @@ def capture(app, out, platform, changed):
             testSHA256=digest(app/TARGET), fixtureSHA256=digest(app/'integration_test/fixture.dart'),
             installedReceipt=digest(out/'installed.json'), sampleSHA256=digest(out/'samples.json'),
             lockSHA256=digest(app/'pubspec.lock'), command=command,
-            tabsFormat=['destination', 'beforeTapUs', 'afterTapUs', 'selectedAfterPumpUs', 'requestedHoldMsOrMinusOne'],
+            tabsFormat=['destination', 'routerDownUs', 'routerUpUs', 'checkedUs', 'requestedIntervalMsOrMinusOne'],
+            reverseFormat='tabs and rapid append postFrameId and selectedIndex. checkedUs is post-frame. '
+                          'Bounds exclude the start and include the end. Report lateUs and superseded indices separately.',
+            engineFormat=['vsyncStartUs','buildUs','rasterUs','spanUs','frameId','vsyncOverheadUs'],
             cpuFormat='Cumulative ps CPU time as reported. Coarse resolution, null if unavailable.',
             limits='Hosted debug. Same process, unrecorded first, then warm recorded gestures. '
-                   'Batched timings include setup and host waits. Large runs are separate after recording. '
+                   'Whole-pass timings include setup and host waits. Compare like gestures and the same theme: '
+                   'fold includes timer morph and collapse/expand; refresh and tab lanes have separate engine bounds. '
+                   'p95SpanFrame contains phases of that ranked frame, not independently ranked components. '
+                   'End of raster is not display presentation. Large runs are separate after recording. '
                    'Over-budget counts are not dropped frames. Tour recording starts on welcome. Startup is a separate debug recording. Demo data, bell changes '
                    'and group setup are controlled fixtures. Large workload excludes encoding and native I/O.'))
         print(json.dumps(stats))
@@ -482,6 +648,8 @@ def capture(app, out, platform, changed):
             diagnostics(adb, out)
         raise
     finally:
+        if anrs is not None:
+            anrs.stop()
         server.shutdown()
         server.server_close()
         thread.join()
@@ -516,6 +684,12 @@ def verify(out):
         require(r[k] == os.environ[env], 'Wrong ' + k)
     changed = os.environ['SIDE'] == 'candidate'
     require(r['changed'] is changed and changed == (r['source'] == r['recipe']), 'Wrong side')
+    if r['target'] == 'android':
+        from android_anr import evidence
+        command = r['command']
+        require(command.count('-d') == 1 and
+                r['device']['anrWindow'] == evidence(out,command[command.index('-d')+1]),
+                'Android ANR evidence mismatch')
     require(r['scenes'] == expected(changed), 'Missing route')
     size = select_profile(r['target'], 'phone-portrait')['encodedFramebuffer']
     require(r['tourCodec'] == ('hevc' if r['target']=='ios' else 'h264'), 'Unexpected tour codec')
@@ -572,6 +746,7 @@ def verify(out):
             'No independent recording process')
     receipt = json.loads((out/'installed.json').read_text())
     if r['target'] == 'ios':
+        verify_ios_tour_kernel(receipt, r['chapters'][0]['device'], tour['builtKernelSHA256'])
         require(receipt['bundleID'] == PACKAGE_ID and receipt['sourceSHA'] == r['source'] and
                 receipt['recipeSHA'] == r['recipe'] and receipt['fixtureSHA256'] == r['testSHA256'] and
                 receipt['model'] == 'iPhone 17', 'Wrong simulator install')
@@ -583,7 +758,7 @@ def verify(out):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['prepare', 'record', 'verify'])
+    parser.add_argument('command', choices=['prepare', 'build-launch', 'record', 'verify'])
     parser.add_argument('--app', type=Path)
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
@@ -597,6 +772,8 @@ if __name__ == '__main__':
                 'A detached, separate test checkout is required')
         if args.command == 'prepare':
             install_harness(app)
+        elif args.command == 'build-launch':
+            launch_apk(app, build=True)
         else:
             capture(app, Path(os.environ['RUNNER_TEMP'])/'motion-review', os.environ['PLATFORM'],
                     os.environ['SIDE'] == 'candidate')

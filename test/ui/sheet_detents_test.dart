@@ -42,6 +42,111 @@ Future<void> _open(
 }
 
 void main() {
+  testWidgets('Короткая шторка не предлагает свернуть панель для увеличения', (
+    t,
+  ) async {
+    t.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: Text('Экран'))));
+    final height = ValueNotifier(80.0);
+    addTearDown(height.dispose);
+    showAdaptiveSheet<void>(
+      t.element(find.text('Экран')),
+      (_) => ValueListenableBuilder<double>(
+        valueListenable: height,
+        builder: (_, value, _) => SizedBox(height: value),
+      ),
+    );
+    await t.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    final handle = find.byKey(const ValueKey('journal-sheet-handle'));
+    Semantics handleWidget() => t.widget<Semantics>(handle);
+    expect(t.getSize(sheet).height, lessThan(418));
+    expect(handleWidget().properties.label, 'Развернуть панель');
+    expect(handleWidget().properties.onExpand, isNotNull);
+    expect(handleWidget().properties.onCollapse, isNull);
+    height.value = 780;
+    await t.pumpAndSettle();
+    expect(handleWidget().properties.label, 'Свернуть панель');
+    height.value = 80;
+    await t.pumpAndSettle();
+    expect(handleWidget().properties.label, 'Развернуть панель');
+    await t.tap(handle);
+    await t.pumpAndSettle();
+    expect(t.getSize(sheet).height, closeTo(418, 1));
+    await t.tap(handle);
+    await t.pumpAndSettle();
+    expect(t.getSize(sheet).height, closeTo(836, 1));
+    expect(handleWidget().properties.label, 'Свернуть панель');
+  });
+
+  for (final bodyHeight in [370.0, 370.2]) {
+    testWidgets(
+      'Первое раскрытие шторки не застревает на средней высоте: $bodyHeight',
+      (t) async {
+        t.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(390, 844);
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          const MaterialApp(home: Scaffold(body: Text('Экран'))),
+        );
+        showAdaptiveSheet<void>(
+          t.element(find.text('Экран')),
+          (_) => SizedBox(height: bodyHeight),
+        );
+        await t.pumpAndSettle();
+        final sheet = find.byType(BottomSheet);
+        final handle = find.byKey(const ValueKey('journal-sheet-handle'));
+        expect(t.getSize(sheet).height, closeTo(bodyHeight + 48, 1));
+        expect(
+          t.widget<Semantics>(handle).properties.label,
+          'Развернуть панель',
+        );
+        await t.tap(handle);
+        await t.pumpAndSettle();
+        expect(t.getSize(sheet).height, closeTo(836, 1));
+        expect(t.widget<Semantics>(handle).properties.onCollapse, isNotNull);
+      },
+    );
+  }
+
+  testWidgets('При клавиатуре ручка не предлагает недоступное раскрытие', (
+    t,
+  ) async {
+    t.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(390, 844);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: Text('Экран'))));
+    showAdaptiveSheet<void>(
+      t.element(find.text('Экран')),
+      (_) => const TextField(),
+    );
+    await t.pumpAndSettle();
+    final handle = find.byKey(const ValueKey('journal-sheet-handle'));
+    Semantics data() => t.widget<Semantics>(handle);
+    await t.tap(find.byType(TextField));
+    t.view.viewInsets = const FakeViewPadding(bottom: 260);
+    await t.pumpAndSettle();
+    expect(data().properties.label, 'Скрыть клавиатуру');
+    expect(data().properties.onExpand, isNull);
+    expect(data().properties.onCollapse, isNull);
+    expect(data().properties.expanded, isNull);
+    await t.tap(handle);
+    await t.pump();
+    expect(
+      t.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isFalse,
+    );
+    t.view.resetViewInsets();
+    await t.pumpAndSettle();
+    expect(data().properties.label, 'Развернуть панель');
+    expect(data().properties.onExpand, isNotNull);
+  });
+
   for (final reduced in [false, true]) {
     testWidgets(
       'Один жест передаёт остаток от шторки списку и обратно, reduce=$reduced',

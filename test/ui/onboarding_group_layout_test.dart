@@ -92,6 +92,40 @@ void _visibleActions(
 }
 
 void main() {
+  for (final group in ['', '6312']) {
+    testWidgets(
+      'Два нажатия до кадра открывают только один маршрут для "$group"',
+      (t) async {
+        final store = await _mount(
+          t,
+          size: const Size(402, 874),
+          safe: const FakeViewPadding(),
+          group: group,
+          textScale: 1,
+        );
+        addTearDown(store.dispose);
+        final primary = find.byKey(const ValueKey('onboarding-primary'));
+        for (var page = 0; group.isEmpty && page < 4; page++) {
+          await t.tap(primary);
+          await t.pumpAndSettle();
+        }
+        final action = find.byType(
+          group.isEmpty ? BottomSheet : BellsPage,
+          skipOffstage: false,
+        );
+        final center = t.getCenter(primary.hitTestable());
+        await t.tapAt(center);
+        await t.tapAt(center);
+        await t.pumpAndSettle();
+        expect(action, findsOneWidget);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(action, findsNothing);
+        expect(primary.hitTestable(), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('Назад до середины первого перехода возвращает приветствие', (
     t,
   ) async {

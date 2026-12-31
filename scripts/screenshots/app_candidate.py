@@ -1,4 +1,4 @@
-"""Read-only full native-gallery QA for an exact, same-repository open beta PR.
+"""Read-only gallery QA of an exact open beta PR head or its owner-verified main merge.
 
 This mode has no release ID or installer digests and derives a distinct capture
 key. It cannot satisfy the normal published-release resolver or publication job.
@@ -10,20 +10,27 @@ from pathlib import Path
 import re
 import subprocess
 
+from merged_qa import identify as identify_merged
 from app_release import SHA, TAGS, api, recipe_digest, release_key
 
 
 def identify_candidate(*, repository, event, ref, event_sha, source, recipe,
                        tag, channel, pr, version, artifacts_only, smoke,
-                       resume_run, get=api):
+                       resume_run, get=api, actor="", triggering_actor="", workflow_sha=""):
     if (event != "workflow_dispatch" or not artifacts_only or smoke or resume_run
             or channel != "beta" or not TAGS["beta"].fullmatch(tag)
             or not re.fullmatch(r"[1-9][0-9]*", pr)
             or not all(SHA.fullmatch(value) for value in (event_sha, source, recipe))
             or source != event_sha or recipe != source
-            or not ref.startswith("refs/heads/") or ref == "refs/heads/main"
+            or not ref.startswith("refs/heads/")
             or not re.fullmatch(re.escape(tag[1:]) + r"\+[1-9][0-9]*", version)):
-        raise ValueError("Candidate QA requires full artifact-only beta dispatch at exact PR head")
+        raise ValueError("Candidate QA requires an exact artifact-only beta dispatch")
+    if ref == "refs/heads/main":
+        merged = identify_merged(repository=repository, event=event, ref=ref, actor=actor,
+            triggering_actor=triggering_actor, source=source, recipe=recipe, event_sha=event_sha, workflow_sha=workflow_sha, pr=pr, get=get)
+        return {"captureMode": "merged-candidate-qa", "candidatePR": int(pr),
+                "reviewedHead": merged["reviewed_head"], "baseline": merged["baseline"],
+                "channel": channel, "tag": tag, "sha": source}
     pull = get("pulls/" + pr)
     head, base = pull.get("head") or {}, pull.get("base") or {}
     if (str(pull.get("number")) != pr or pull.get("state") != "open"
@@ -53,7 +60,9 @@ def main():
     match = re.search(r"^version:\s*(\S+)\s*$", spec, re.M)
     if not match:
         raise ValueError("Missing candidate version")
-    meta = identify_candidate(repository=os.environ["GITHUB_REPOSITORY"],
+    meta = identify_candidate(workflow_sha=os.environ["GITHUB_WORKFLOW_SHA"],
+        actor=os.environ["GITHUB_ACTOR"], triggering_actor=os.environ["GITHUB_TRIGGERING_ACTOR"],
+        repository=os.environ["GITHUB_REPOSITORY"],
         event=os.environ["GITHUB_EVENT_NAME"], ref=os.environ["GITHUB_REF"],
         event_sha=os.environ["GITHUB_SHA"], source=args.sha, recipe=args.recipe,
         tag=args.tag, channel=args.channel, pr=args.pr, version=match.group(1),

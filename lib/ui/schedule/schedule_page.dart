@@ -11,7 +11,7 @@ import '../kit/animation/motion.dart';
 import '../kit/components/matte_chrome.dart';
 import '../kit/components/widgets.dart';
 import '../kit/foundation/journal_theme.dart';
-import '../kit/sheets/sheet.dart';
+import '../kit/inputs/calendar_picker.dart' show showDayPicker;
 import '../settings/bells_sheet.dart';
 import '../settings/group_picker.dart';
 import '../../data/models.dart';
@@ -91,16 +91,16 @@ class _SelectedPageController extends PageController {
 
 class _SchedulePageState extends State<SchedulePage>
     with WidgetsBindingObserver {
-  static final _first = DateTime(2020);
-  static final _last = DateTime(2100);
-  int get _total => dayDiff(_last, _first) + 1;
+  // Match parseYmd for restored records. Both pagers build lazily, with a
+  // stable origin even when a new link jumps to a different century.
+  int get _total => dayDiff(lastJournalDay, firstJournalDay) + 1;
   int _refresh = 0;
   Timer? _midnight;
   bool _wasWeek = false;
   int _pageTrip = 0;
   int? _requestedPage;
   final _underlappingDay = ValueNotifier<(DateTime, String)?>(null);
-  int _weekIndex(int dayIndex) => (dayIndex + _first.weekday - 1) ~/ 7;
+  int _weekIndex(int dayIndex) => (dayIndex + firstJournalDay.weekday - 1) ~/ 7;
 
   late DateTime _base = studyDay();
   late final PageController _pc = _SelectedPageController(
@@ -112,8 +112,9 @@ class _SchedulePageState extends State<SchedulePage>
   );
   late DateTime _selected = _base;
 
-  DateTime _dateAt(int i) => addDays(_first, i);
-  int _indexOf(DateTime d) => dayDiff(d, _first).clamp(0, _total - 1).toInt();
+  DateTime _dateAt(int i) => addDays(firstJournalDay, i);
+  int _indexOf(DateTime d) =>
+      dayDiff(d, firstJournalDay).clamp(0, _total - 1).toInt();
 
   @override
   void initState() {
@@ -442,14 +443,20 @@ class _SchedulePageState extends State<SchedulePage>
 
   String get _weekTitle {
     final monday = addDays(_selected, 1 - _selected.weekday);
-    final sunday = addDays(monday, 6);
+    final sunday = _dateAt(_indexOf(addDays(monday, 6)));
     return monday.month == sunday.month
         ? 'Неделя ${monday.day}–${shortDate(sunday)}'
         : 'Неделя ${shortDate(monday)} – ${shortDate(sunday)}';
   }
 
   Future<void> _pickDate() async {
-    final d = await pickDay(context, _selected);
+    final d = await showDayPicker(
+      context,
+      _selected,
+      first: firstJournalDay,
+      last: lastJournalDay,
+      currentDay: studyDay,
+    );
     if (mounted && d != null) _jumpTo(dateOnly(d));
   }
 
@@ -534,7 +541,8 @@ class _SchedulePageState extends State<SchedulePage>
         itemCount: _weekIndex(_total - 1) + 1,
         onPageChanged: (w) {
           if (w == _weekIndex(_indexOf(_selected))) return;
-          final index = w * 7 - (_first.weekday - 1) + _selected.weekday - 1;
+          final index =
+              w * 7 - (firstJournalDay.weekday - 1) + _selected.weekday - 1;
           _jumpTo(_dateAt(index.clamp(0, _total - 1)));
         },
         itemBuilder: (context, w) => Padding(
@@ -547,7 +555,7 @@ class _SchedulePageState extends State<SchedulePage>
               for (var i = 0; i < 7; i++)
                 Builder(
                   builder: (context) {
-                    final index = w * 7 + i - (_first.weekday - 1);
+                    final index = w * 7 + i - (firstJournalDay.weekday - 1);
                     if (index < 0 || index >= _total)
                       return const SizedBox.shrink();
                     final d = _dateAt(index);

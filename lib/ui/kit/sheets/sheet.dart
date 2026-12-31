@@ -824,7 +824,7 @@ class _PromptDialogState extends State<_PromptDialog> {
 }
 
 /// Подпись выбранной даты: «Сегодня, 31 октября» / «Среда, 28 октября».
-String dayCaption(DateTime d) {
-  final r = relativeDay(d);
+String dayCaption(DateTime d, {DateTime? relativeTo}) {
+  final r = relativeDay(d, relativeTo: relativeTo);
   return '$r, ${shortDate(d)}';
 }

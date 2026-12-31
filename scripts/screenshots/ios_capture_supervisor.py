@@ -63,13 +63,46 @@ class OutputState:
 
 
 def stop_process(process, *, force_group=False):
-    if force_group or process.poll() is None:
+    """Stop only a session launched by this module; confirm group quiescence.
+
+    Waiting for the Flutter/Xcode leader alone races its children releasing
+    build.db. A finished (reaped) leader no longer reserves its numeric PID:
+    never signal that group again. Read only PGID and state during teardown.
+    """
+    if not force_group and process.returncode is not None:
+        return
+    deadline = time.monotonic() + 10
+
+    def remaining():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise RuntimeError(f'Cannot confirm exit of process group {process.pid}')
+        return left
+
+    if process.returncode is None:
+        # Do not call poll() before the signal: that can reap the leader.
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-    if process.poll() is None:
-        process.wait(timeout=10)
+        try:
+            process.wait(timeout=remaining())
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(f'Leader of process group {process.pid} did not exit') from exc
+    # SIGKILL is asynchronous. Once the leader is reaped, its own children
+    # can still be exiting; zombies hold no files and need not be reaped by us.
+    while True:
+        try:
+            rows = subprocess.check_output(['ps','-ax','-o','pgid=','-o','stat='],
+                                           text=True, timeout=remaining()).splitlines()
+            states = [row.split() for row in rows if row.strip()]
+            if not states or any(len(row)!=2 or not row[0].isdecimal() for row in states):
+                raise ValueError('Malformed process state snapshot')
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f'Cannot inspect process group {process.pid}') from exc
+        if not any(int(group)==process.pid and not state.startswith('Z') for group,state in states):
+            return
+        time.sleep(min(.05, remaining()))
 
 
 def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
@@ -77,9 +110,13 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
     """Capture the real command's output and retain the prior launch watchdog."""
     messages = Queue()
     state = OutputState()
-    with log.open('w', encoding='utf-8') as trace, subprocess.Popen(
-            command, cwd=app, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors='replace', start_new_session=True) as process:
+    with log.open('w', encoding='utf-8') as trace:
+        # Popen.__exit__ waits without a deadline. Use the bounded teardown
+        # below instead, including on an unresponsive native host.
+        process = subprocess.Popen(command, cwd=app, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=True)
+        teardown_started = False
+
         def read():
             for line in process.stdout:
                 messages.put(line)
@@ -122,13 +159,22 @@ def run_capture(command, app, log, *, launch_timeout=180, total_timeout=6000,
                     raise BuildSettingsFailure(code, command)
                 raise subprocess.CalledProcessError(code, command)
         except (LaunchTimeout, subprocess.SubprocessError):
-            # A terminated Flutter leader may still have an Xcode child with
-            # an open pipe or package-manager lock. Clean its own session.
+            # A reaped leader may have surviving Xcode workers. Never retry
+            # unless the original group is confirmed inactive.
+            teardown_started = True
             stop_process(process, force_group=True)
             raise
         finally:
-            stop_process(process)
-            reader.join(timeout=3)
+            try:
+                if not teardown_started:
+                    stop_process(process)
+            finally:
+                reader.join(timeout=3)
+                # Closing a pipe while the reader is blocked can itself hang,
+                # e.g. if an escaped host worker inherited its write end.
+                if reader.is_alive():
+                    raise RuntimeError('Native capture output pipe did not close after teardown')
+                process.stdout.close()
 
 
 def reviewed_sdk(app):
@@ -206,19 +252,23 @@ def run_native_command(command, cwd, log, timeout):
     display = [f'{arg.split("=", 1)[0]}=<build-setting>' if '=' in arg and arg.split('=', 1)[0] in variables else arg
                for arg in command]
     print(f'Prewarm ({timeout:.0f}s maximum): {shlex.join(display)}', flush=True)
-    with log.open('w', encoding='utf-8') as trace, subprocess.Popen(
-            command, cwd=cwd, stdout=trace, stderr=subprocess.STDOUT, start_new_session=True) as process:
+    with log.open('w', encoding='utf-8') as trace:
+        process = subprocess.Popen(command, cwd=cwd, stdout=trace, stderr=subprocess.STDOUT,
+                                   start_new_session=True)
+        teardown_started = False
         try:
             code = process.wait(timeout=timeout)
             if code:
                 raise subprocess.CalledProcessError(code, command)
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            teardown_started = True
             stop_process(process, force_group=True)
             # Keep full diagnostic output on disk and surface the real Xcode error.
             print(log.read_text(encoding='utf-8', errors='replace')[-24000:], flush=True)
             raise
         finally:
-            stop_process(process)
+            if not teardown_started:
+                stop_process(process)
     return log.read_text(encoding='utf-8', errors='replace')
 
 

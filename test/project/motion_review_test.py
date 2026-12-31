@@ -1,6 +1,7 @@
 """Host-only unit fixtures: never accepted as native review evidence."""
 from pathlib import Path
 import subprocess
+import tempfile
 import sys
 import unittest
 from unittest.mock import Mock, patch
@@ -11,6 +12,96 @@ import motion_review as review
 
 
 class MotionReviewTest(unittest.TestCase):
+    def test_ios_build_timeout_is_terminal_before_boot_or_tour(self):
+        import ios_capture_supervisor as supervisor
+        import record
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(review.os.environ,
+                GITHUB_ACTIONS='true', RUNNER_ENVIRONMENT='github-hosted',
+                SOURCE_SHA='test', RECIPE_SHA='test'):
+            app = Path(tmp)
+            out = app/'result'
+            db = app/'build/ios/XCBuildData/build.db'
+            db.parent.mkdir(parents=True)
+            db.touch()
+            failure = subprocess.TimeoutExpired(review.IOS_BUILD, 1800)
+
+            def inspect(*args, **kwargs):
+                if args[0] == 'ps':
+                    return ' 123 12 1 30:00 /path/xcodebuild\n 45 2 1 10:20 other'
+                return '' if 'diff' in args else 'test'
+
+            with patch.object(review,'read',side_effect=inspect), \
+                    patch.object(supervisor,'run_native_command',side_effect=failure) as build, \
+                    patch.object(supervisor,'guarded_capture') as tour, \
+                    patch.object(record,'create_device') as boot, \
+                    patch.object(subprocess,'run',return_value=Mock(returncode=0,stdout='123\n')) as probe:
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    review.capture(app,out,'ios',True)
+                build.assert_called_once_with(review.IOS_BUILD,app,out/'ios-launch-build.log',1800)
+                boot.assert_not_called()
+                tour.assert_not_called()
+                self.assertEqual(probe.call_args.args[0], ['lsof','-nP','-t',str(db)])
+                failure = review.json.loads((out/'ios-launch-failure.json').read_text())
+                self.assertEqual(failure['workers'],['123 12 1 30:00 /path/xcodebuild'])
+                self.assertEqual(failure['databases']['build/ios/XCBuildData/build.db']['openPids'],[123])
+
+    def test_ios_only_accepts_fresh_compiled_launch_executable(self):
+        import ios_capture_supervisor as supervisor
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(review,'read',return_value=''), \
+                patch.object(supervisor,'run_native_command') as build:
+            app = Path(tmp)
+            binary = app/review.IOS_BUNDLE/'Runner'
+            with self.assertRaisesRegex(ValueError,'Missing launch executable'):
+                review.ios_launch_build(app,app)
+
+            def compile_runner(*args):
+                binary.parent.mkdir(parents=True)
+                binary.touch()
+
+            build.side_effect = compile_runner
+            review.ios_launch_build(app,app)
+            with self.assertRaisesRegex(ValueError,'clean launch build'):
+                review.ios_launch_build(app,app)
+            self.assertEqual(build.call_count,2)
+
+    def test_build_uses_same_android_home_before_emulator_and_binds_installed_bytes(self):
+        workflow = (ROOT/'.github/workflows/motion-review.yml').read_text()
+        step = workflow.index('motion_review.py build-launch --app capture-app')
+        self.assertLess(workflow.index('>> "$GITHUB_ENV"'),step)
+        self.assertLess(step,workflow.index('uses: reactivecircus/android-emulator-runner'))
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(review.os.environ,
+                RUNNER_TEMP=tmp, SOURCE_SHA='source', RECIPE_SHA='recipe', PLATFORM='android'):
+            app = Path(tmp)
+            observer = app/review.LAUNCH
+            observer.parent.mkdir()
+            observer.write_bytes((review.HERE/'motion_review_launch.dart.in').read_bytes())
+            apk = app/'build/app/outputs/flutter-apk/app-debug.apk'
+            apk.parent.mkdir(parents=True)
+            def git(*args,cwd):
+                return 'source' if cwd == app else 'recipe'
+            with patch.object(review,'read',side_effect=git), patch.object(
+                    review.subprocess,'run',side_effect=lambda *a,**k:apk.write_bytes(b'unit')) as build:
+                self.assertEqual(review.launch_apk(app,build=True),apk)
+                self.assertEqual(review.launch_apk(app,build=False),apk)
+                for file in (apk,observer):
+                    saved = file.read_bytes()
+                    file.write_bytes(b'changed')
+                    with self.assertRaises(ValueError):
+                        review.launch_apk(app,build=False)
+                    file.write_bytes(saved)
+                with self.assertRaises(ValueError):
+                    review.launch_apk(app,build=True)
+                build.assert_called_once_with(review.ANDROID_BUILD,cwd=app,check=True,timeout=1800)
+
+    def test_temporary_anr_cannot_be_passed_as_host_readiness(self):
+        with patch.object(review,'read',side_effect=[
+            'mCurrentFocus=Window{unit u0 Application Not Responding: com.google.android.apps.nexuslauncher}',
+            'mCurrentFocus=Window{unit u0 com.android.settings/.Settings}']):
+            with self.assertRaisesRegex(ValueError, 'ANR'):
+                review.foreground(['adb'],review.SETTINGS)
+
     def test_only_enabled_launcher_alias_from_live_query(self):
         adb = ['adb', '-s', 'emulator-5554']
         for alias in ['eugggeneee.journal/.Icon_default',
@@ -194,24 +285,93 @@ class MotionReviewTest(unittest.TestCase):
             native.check_timeline([0,2.124034], 2.2)
         self.assertEqual(native.check_timeline([0,.1,2.1], 2.15), 2)
 
+    def events(self, names):
+        def series(us, frame):
+            return [[idx,us+d,us+d+5,us+d+10,ms,frame+i,idx]
+                    for i,(idx,ms,d) in enumerate(zip([3,0,3,1,0],[-1,280,80,16,-1],
+                                                       [0,100,280200,360400,376700]))]
+        events = {}
+        for i,k in enumerate(review.phases(names)):
+            us, n = i*1000000, i*20
+            events[k] = dict(pid=3,elapsedUs=us+1000000,loadUs=10,pumpUs=12,tabs=[],
+                frameTimingsUs=[[us+j,2 if k.startswith('measure/') else 7,3,15,n+j,2] for j in range(1,11)])
+            if k.endswith(('/fold','/refresh')):
+                events[k]['gestureFrames'] = [n,n+10]
+            if k.endswith('/reverse'):
+                events[k].update(tabs=series(us+1,n+1),rapid=series(us+500000,n+6),reverseFrames=[n,n+5,n+10])
+        return events
+
     def test_first_and_warmed_gestures_must_be_complete_and_distinct(self):
         for changed in (True, False):
             names = review.expected(changed)
             keys = review.phases(names)
             self.assertEqual(keys, ['measure/'+k for k in names]+names+['light/large','dark/large'])
-            tabs = [[a,1,2,3,b] for a,b in zip([3,0,3,1,0],[-1,280,80,16,-1])]
-            events = {k:dict(pid=3,elapsedUs=i+1,frameTimingsUs=[[i,2 if k.startswith('measure/') else 7,3,8]],
-                             tabs=tabs,loadUs=10,pumpUs=12) for i,k in enumerate(keys)}
+            events = self.events(names)
             result = review.compare_passes(events, names)
             self.assertEqual(result['unrecorded']['build'], [2]*3)
             self.assertEqual(result['recorded']['build'], [7]*3)
             for key in ['measure/dark/reverse','light/reverse']:
-                for change in [dict(pid=5),dict(elapsedUs=0),dict(tabs=[])]:
+                for change in [dict(pid=5),dict(elapsedUs=0),dict(tabs=[]),dict(rapid=[]),
+                               dict(reverseFrames=[1,1,10]),dict(frameTimingsUs=[])]:
                     with self.assertRaises(ValueError):
                         review.compare_passes(events | {key: events[key] | change}, names)
             del events[keys[0]]
             with self.assertRaises(ValueError):
                 review.compare_passes(events, names)
+
+    def test_callback_batch_does_not_define_the_scene(self):
+        names = review.expected(True)
+        events = self.events(names)
+        event = events['measure/light/reverse']
+        tail = event['frameTimingsUs'].pop()
+        tail[3] = 200000
+        events['measure/light/medium']['frameTimingsUs'].insert(0,tail)
+        result = review.compare_passes(events,names)['unrecorded']['reversal']['light']
+        self.assertEqual(result['tabs']['engine']['span'][1],15)
+        self.assertEqual(result['rapid']['engine']['span'][1],200000)
+        self.assertEqual(result['rapid']['buildFinishToRasterStartUs'][1],199993)
+        self.assertEqual(result['rapid']['lateUs'],[100,200,300])
+        self.assertEqual(result['rapid']['downToDownUs'],[280100,80200,16300])
+
+    def test_fold_and_refresh_use_real_frame_bounds_not_receipt_order(self):
+        names = review.expected(True)
+        events = self.events(names)
+        key = 'measure/light/fold'
+        frame = events[key]['frameTimingsUs'].pop()
+        frame[1:4] = [12,35,100]
+        events['measure/light/refresh']['frameTimingsUs'].insert(0,frame)
+        result = review.compare_passes(events,names)['unrecorded']['gestures']
+        self.assertEqual(result['light/fold']['engine']['count'],10)
+        self.assertEqual(result['light/fold']['p95SpanFrame'],dict(frameId=frame[4],vsyncOverheadUs=2,
+            buildUs=12,buildFinishToRasterStartUs=51,rasterUs=35,spanUs=100))
+        self.assertEqual(result['light/refresh']['engine']['span'],[15,15,15])
+        for bad in (None,[],[1,1],events['measure/light/fold']['gestureFrames'],[True,99]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                changed=events['measure/light/refresh'] | {'gestureFrames':bad}
+                review.compare_passes(events | {'measure/light/refresh':changed},names)
+
+    def test_merge_is_visible_only_in_the_burst_and_last_selection_must_win(self):
+        names = review.expected(False)
+        for lane in ('tabs','rapid'):
+            events = self.events(names)
+            a,b = events['measure/light/reverse'][lane][-2:]
+            a[3],a[5],a[6] = b[3],b[5],b[6]
+            if lane == 'rapid':
+                row = review.compare_passes(events,names)['unrecorded']['reversal']['light'][lane]
+                self.assertEqual(row['superseded'],[3])
+                b[6] = a[6] = 1
+            with self.assertRaises(ValueError):
+                review.compare_passes(events,names)
+
+    def test_overlapping_early_out_of_range_and_unobserved_contacts_are_rejected(self):
+        names = review.expected(True)
+        for lane in ('tabs','rapid'):
+            for column,bad in [(1,0),(2,0),(3,0),(5,0),(6,2),(1,-1)]:
+                events = self.events(names)
+                taps = events['dark/reverse'][lane]
+                taps[2][column] = taps[1][1]+279999 if bad == -1 else bad
+                with self.assertRaises(ValueError):
+                    review.compare_passes(events,names)
 
     def test_fixture_reports_both_phases_and_full_derived_metrics(self):
         for changed in (False, True):

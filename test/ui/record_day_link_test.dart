@@ -7,6 +7,7 @@ import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
 import 'package:journal/ui/app/record_day.dart';
+import 'package:journal/ui/kit/inputs/calendar_picker.dart';
 import 'package:journal/ui/schedule/day_view.dart';
 import 'package:journal/ui/schedule/schedule_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,10 +83,17 @@ void main() {
       isNull,
     );
   });
-  for (final grades in [true, false]) {
+  for (final (grades, date) in [
+    (true, DateTime(2024, 12, 31)),
+    (false, DateTime(2024, 12, 31)),
+    (true, DateTime(2019, 12, 31)),
+    (false, DateTime(2100, 1, 2)),
+    (true, DateTime(1)),
+    (false, DateTime(9999, 12, 31)),
+  ]) {
     final section = grades ? 'Отметки' : 'Пропуски';
     testWidgets(
-      '$section открывают дату записи, отдельное редактирование и возврат',
+      '$section открывают дату записи ${ymd(date)}, отдельное редактирование и возврат',
       (t) async {
         SharedPreferences.setMockInitialValues({});
         final store = await AppStore.load();
@@ -95,7 +103,6 @@ void main() {
           ..onboarded = true
           ..motion = 2
           ..haptics = false;
-        final date = DateTime(2024, 12, 31);
         const title = 'Геометрия';
         if (grades) {
           store.saveGrade(
@@ -202,6 +209,35 @@ void main() {
           t.widget<SchedulePage>(find.byType(SchedulePage)).controller.selected,
           date,
         );
+        await t.tap(find.byTooltip('Календарь'));
+        await t.pumpAndSettle();
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is CalendarDayCell && w.date == date && w.isStart,
+          ),
+          findsOneWidget,
+        );
+        if (date.year == 9999) {
+          // The college day and the device date can differ around Minsk midnight.
+          await t.tap(find.text('Сегодня'));
+          await t.pumpAndSettle();
+          expect(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is CalendarDayCell &&
+                  sameDay(w.date, studyDay()) &&
+                  w.isToday &&
+                  w.isStart,
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Сегодня, ${shortDate(studyDay())}'),
+            findsOneWidget,
+          );
+        }
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
         await t.binding.handlePopRoute();
         await t.pumpAndSettle();
         expect(t.getTopLeft(row), before);

@@ -31,11 +31,11 @@ on:
         type: boolean
         default: false
       candidate_qa:
-        description: Полная нативная проверка точного открытого beta PR, только артефакты
+        description: Полная проверка точного beta PR или его проверенного merge в main, только артефакты
         type: boolean
         default: false
       candidate_pr:
-        description: Номер открытого PR для candidate_qa (head совпадает с source_sha и branch)
+        description: Номер beta PR для candidate_qa (точный head ветки или точный merge SHA на main)
         type: string
       penpot:
         description: Собрать два канала Penpot (только актуальная опубликованная версия выбранного канала)
@@ -111,6 +111,7 @@ jobs:
           ARTIFACTS_ONLY: ${{ inputs.artifacts_only || false }}
           REQUESTED_SMOKE: ${{ inputs.smoke || false }}
           REQUESTED_RESUME: ${{ inputs.resume_run || '' }}
+          REQUESTED_PENPOT: ${{ inputs.penpot || false }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
@@ -123,6 +124,7 @@ jobs:
             if [[ -z "$REQUESTED_TAG" ]]; then echo "quick=true" >> "$GITHUB_OUTPUT"; fi
           fi
           if [[ "$CANDIDATE_QA" == true ]]; then
+            [[ "$REQUESTED_PENPOT" == false ]] || { echo 'Candidate QA cannot prepare published Penpot assets' >&2; exit 1; }
             python3 scripts/screenshots/app_candidate.py --channel "$GALLERY_CHANNEL" --tag "$REQUESTED_TAG" --sha "$EXPECTED_SHA" --recipe "$(git rev-parse HEAD)" --pr "$CANDIDATE_PR" --ios-runner "$IOS_RUNNER"
           else
             [[ -z "$CANDIDATE_PR" ]] || { echo 'candidate_pr requires candidate_qa' >&2; exit 1; }

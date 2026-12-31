@@ -31,6 +31,8 @@ void main() {
           f.buildDuration.inMicroseconds,
           f.rasterDuration.inMicroseconds,
           f.totalSpan.inMicroseconds,
+          f.frameNumber,
+          f.vsyncOverhead.inMicroseconds,
         ]);
       }
     }
@@ -55,6 +57,7 @@ void main() {
     ]) async {
       expect(t.takeException(), isNull, reason: name);
       if (!report) {
+        taps.clear();
         print('Route check: $name');
         return;
       }
@@ -98,21 +101,106 @@ void main() {
       store.dispose();
     }
 
-    Future<void> tab(int index, {int? interrupt}) async {
-      final down = watch.elapsedMicroseconds;
-      await t.tap(find.byType(NavigationDestination).at(index));
-      final up = watch.elapsedMicroseconds;
+    int frame() => t.platformDispatcher.frameData.frameNumber;
+
+    // Timestamp events at the router. TestPointer's own timeStamp defaults
+    // to zero, and the finder and hit test can be expensive on a debug host.
+    Future<(int, int)> contact(Offset point) async {
+      final id = t.nextPointer;
+      final router = t.binding.pointerRouter;
+      int? down, up;
+      void note(PointerEvent event) {
+        if (event is PointerDownEvent) down = watch.elapsedMicroseconds;
+        if (event is PointerUpEvent) up = watch.elapsedMicroseconds;
+      }
+
+      router.addRoute(id, note);
+      try {
+        await t.tapAt(point, view: t.view);
+      } finally {
+        router.removeRoute(id, note);
+      }
+      return (down!, up!);
+    }
+
+    Future<void> waitFrom(int down, int ms) async {
+      if (!report) {
+        await t.pump(Duration(milliseconds: ms));
+        return;
+      }
+      // An overrun belongs to this interval. Never compress the next one.
+      final due = down + ms * 1000;
+      while (watch.elapsedMicroseconds < due) {
+        final us = due - watch.elapsedMicroseconds;
+        if (us > 0) {
+          await Future<void>.delayed(
+            Duration(milliseconds: (us + 999) ~/ 1000),
+          );
+        }
+      }
+    }
+
+    Offset center(int index) => t.getCenter(
+      find.byType(NavigationDestination).at(index),
+      warnIfMissed: true,
+    );
+
+    Future<void> tab(int index) async {
+      final (down, up) = await contact(center(index));
       await t.pump();
       expect(
         t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
         index,
       );
-      taps.add([index, down, up, watch.elapsedMicroseconds, interrupt ?? -1]);
-      if (interrupt != null) {
-        await t.pump(Duration(milliseconds: interrupt));
-      } else {
-        await settle();
+      taps.add([index, down, up, watch.elapsedMicroseconds, -1]);
+      await settle();
+    }
+
+    Future<Map<String, Object>> reversals() async {
+      const path = [3, 0, 3, 1, 0];
+      const holds = [-1, 280, 80, 16, -1];
+      final targets = List.generate(4, center);
+      final bar = t.element(find.byType(NavigationBar));
+      int selection() => (bar.widget as NavigationBar).selectedIndex;
+      final bounds = [frame()];
+      final rapid = <List<int>>[];
+      // Keep individual selected-state checks. Also exercise a warm burst
+      // without a frame barrier between contacts, even on a slow simulator.
+      for (final burst in [false, true]) {
+        final rows = burst ? rapid : taps;
+        for (final (i, index) in path.indexed) {
+          final hold = holds[i];
+          final (down, up) = await contact(targets[index]);
+          final row = [index, down, up, 0, hold, 0, -1];
+          rows.add(row);
+          t.binding.addPostFrameCallback((_) {
+            row[3] = watch.elapsedMicroseconds;
+            row[5] = frame();
+            row[6] = selection();
+          });
+          if (!burst || i == 0) {
+            await t.pump();
+            expect(selection(), index);
+          }
+          if (hold < 0) {
+            await settle();
+          } else {
+            await waitFrom(down, hold);
+          }
+        }
+        expect(selection(), path.last);
+        // Multiple contacts may be delivered before a single draw. Only
+        // the last one in that frame can already be visually selected.
+        for (var j = 0; j < rows.length; j++) {
+          final row = rows[j];
+          expect(row[3], greaterThanOrEqualTo(row[2]));
+          if (!burst || j == rows.length - 1 || row[3] < rows[j + 1][1]) {
+            expect(row[6], row[0]);
+          }
+        }
+        bounds.add(frame());
       }
+      return {'reverseFrames': bounds, 'rapid': rapid};
     }
 
     // Exercise the same gestures before starting the native recorder. Keep
@@ -189,6 +277,7 @@ void main() {
       expect(t.element(find.byType(JournalApp)), same(root));
       expect(find.text('Воскресенье · нет расписания'), findsNothing);
       await mark('$theme/home');
+      final foldStart = frame();
       final digits = find.byKey(const ValueKey('home-timer-clock'));
       expect(t.widget<Text>(digits).data, '40');
       endIn(100);
@@ -200,8 +289,11 @@ void main() {
       await settle();
       await t.tap(find.byTooltip('Развернуть карточку'));
       await settle();
-      await mark('$theme/fold');
+      await mark('$theme/fold', {
+        'gestureFrames': [foldStart, frame()],
+      });
       final area = t.view.physicalSize / t.view.devicePixelRatio;
+      final refreshStart = frame();
       final finger = await t.startGesture(
         Offset(area.width * .34, area.height * .16),
       );
@@ -211,13 +303,10 @@ void main() {
       }
       await finger.up();
       await settle();
-      await mark('$theme/refresh');
-      await tab(3);
-      await tab(0, interrupt: 280);
-      await tab(3, interrupt: 80);
-      await tab(1, interrupt: 16);
-      await tab(0);
-      await mark('$theme/reverse');
+      await mark('$theme/refresh', {
+        'gestureFrames': [refreshStart, frame()],
+      });
+      await mark('$theme/reverse', await reversals());
       await t.tap(find.byTooltip('Настройки'));
       await settle();
       for (final label in ['Оформление', 'Цвет темы']) {

@@ -200,11 +200,16 @@ private final class Receiver: NSObject, SCStreamDelegate, SCStreamOutput {
 }
 
 @main private struct SimulatorCapture {
-    static func main() async {
+    @MainActor static func main() async {
+        // A swiftc command-line entry point does not run NSApplicationMain.
+        // Establish the WindowServer connection before any Quartz preflight.
+        _ = NSApplication.shared
+        guard !NSScreen.screens.isEmpty else { fail("No graphical session for Simulator") }
+        FileHandle.standardError.write(Data("AppKit connected to WindowServer\n".utf8))
         do { try await run() } catch { fail(error.localizedDescription) }
     }
 
-    static func run() async throws {
+    @MainActor static func run() async throws {
         let args = CommandLine.arguments
         try check(args.count == 6 && ["h264","hevc"].contains(args[2]), "Invalid capture arguments")
         try check(CGPreflightScreenCaptureAccess(), "Screen capture unavailable, no permission requested")

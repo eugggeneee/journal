@@ -53,6 +53,69 @@ class _Repo extends ScheduleRepo {
 }
 
 void main() {
+  for (final (date, missing, count) in [
+    (DateTime(1, 1, 3), -1, 7),
+    (DateTime(9999, 12, 29), 1, 5),
+  ]) {
+    testWidgets('Архивная неделя ${ymd(date)} остаётся в пределах журнала', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = await AppStore.load();
+      addTearDown(store.dispose);
+      store.setGroup('1000');
+      final repo = _Repo(store)..waitOld = true;
+      final shifts = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StoreScope(
+            store: store,
+            repo: repo,
+            child: Scaffold(
+              body: WeekView(
+                selected: date,
+                refresh: 0,
+                onShift: shifts.add,
+                onOpenDay: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = addDays(date, 1 - date.weekday);
+      final allowed = [for (var i = 0; i < count; i++) addDays(first, i)];
+      expect(repo.waiting.keys, [for (final d in allowed) '1000|${ymd(d)}']);
+      for (final d in allowed) {
+        expect(find.byKey(ValueKey('week-date-${ymd(d)}')), findsOneWidget);
+      }
+      expect(find.byKey(const ValueKey('week-date-10000-01-01')), findsNothing);
+      Finder arrow(String label) =>
+          find.byWidgetPredicate((w) => w is IconButton && w.tooltip == label);
+      final previous = arrow('Предыдущая неделя');
+      final next = arrow('Следующая неделя');
+      expect(
+        tester.widget<IconButton>(missing < 0 ? previous : next).onPressed,
+        isNull,
+      );
+      await tester.drag(
+        find.byKey(const ValueKey('weekly-agenda')),
+        Offset(-180.0 * missing, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(shifts, isEmpty);
+      await tester.tap(missing < 0 ? next : previous);
+      expect(shifts, [-missing]);
+      await tester.pumpWidget(const SizedBox());
+      for (final d in allowed) {
+        repo.waiting['1000|${ymd(d)}']!.complete(
+          const DayState(DayStatus.dayOff),
+        );
+      }
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets(
     'смена группы: даже поздний ответ старой недели не подменяет новые пары',
     (tester) async {
