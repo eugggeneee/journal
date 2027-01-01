@@ -1,6 +1,6 @@
 {
-  "commit": "486c5c43a69aef3ca4bef3a51334ef79409e7a51",
-  "date": "2027-01-01T23:08:49+01:00",
+  "commit": "c5217479044778a4f53952a3f0788877a484c7c9",
+  "date": "2027-01-01T23:22:33+01:00",
   "tool": "graphifyy 0.9.122",
   "files": {
     ".agents/SOURCES.md": "9aa8007e631f8771dfe22d098ba63d8b2328b596",
@@ -1068,7 +1068,7 @@
     "test/ui/home_phase_shape_test.dart": "b21b1262da56d4a3431b8aec14173eaf0d2efb7e",
     "test/ui/home_recent_grade_card_test.dart": "a51e95909fe57ef988df8ea6aeb6db7f089efba6",
     "test/ui/home_schedule_motion_test.dart": "60ec8234833cffe847ffbdc835cd6950b86705dd",
-    "test/ui/home_state_contract_test.dart": "b44821635c5a2bcbf0a1850899478fe9d8f3790b",
+    "test/ui/home_state_contract_test.dart": "913dac129a7fbb6f44342cbb4dd4c634069ead5a",
     "test/ui/home_status_chrome_test.dart": "c9018151ffbbc699b3cfb2a9abd9feefdba7dc85",
     "test/ui/home_timer_handoff_test.dart": "cd84085dd57c1c8573cc6b122449e0e629e97f37",
     "test/ui/journal_group_test.dart": "e2df940546283a565dc7324f5ce61eb13e12df84",
@@ -1153,6 +1153,6 @@
     "test/ui/week_strip_physics_test.dart": "b1df662a3d2be26f9b1e75842711ada02115b078",
     "test/ui/week_swipe_motion_test.dart": "3bf139d1c2060ec05a92f5ba2f5f37246c33bcfe"
   },
-  "treeSHA256": "c843270dd898466998eface98a2f3a7cd8a528d9113d9a8aef7731557464a466",
-  "graphSHA256": "bfb57784bc41d3e27cc388b39b5a367444a62c291867bb21a3e23278f1c9f187"
+  "treeSHA256": "880cb4d3a86f5b56b3916270509ea74c52c85e5c4e303f3b2518705dabfb8ce7",
+  "graphSHA256": "8b93b3373a479b01f263f5bf45bfbdceb8a2ee9f3f453ed6ace3e6bbfbcce33b"
 }
