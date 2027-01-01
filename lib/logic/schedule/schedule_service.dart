@@ -350,8 +350,8 @@ class ScheduleRepo {
 
   /// Ephemeral views must distinguish a failed or in-flight request from an
   /// empty timetable. This callback neither persists nor triggers I/O.
-  void Function(String group, int epoch, DateTime day, DayState? result)?
-  onObservedDay;
+  void Function(String group, int generation, DateTime day, DayState? result)?
+  onCurrentDayChanged;
   final Map<String, Future<DayState>> _inflight = {};
 
   static const _freshFor = Duration(minutes: 20);
@@ -364,11 +364,10 @@ class ScheduleRepo {
     final day = dateOnly(date);
     final group = store.settings.group;
     final key = '$group|${ymd(day)}';
-    final epoch = store.widgetEpoch;
     final generation = store.watchGeneration;
     void observed(DayState? state) {
       if (store.watchGeneration == generation) {
-        onObservedDay?.call(group, epoch, day, state);
+        onCurrentDayChanged?.call(group, generation, day, state);
       }
     }
 

@@ -13,9 +13,9 @@ import android_ready as ready
 
 class AndroidHostCapacityTest(unittest.TestCase):
     def test_explicit_capacity_before_both_native_probes(self):
-        widgets=(ROOT/'.github/workflows/widget-probes.yml').read_text().split('\n  android:',1)[1]
+        native=(ROOT/'.github/workflows/native-app.yml').read_text().split('\n  android:',1)[1]
         motion=(ROOT/'.github/workflows/motion-review.yml').read_text()
-        for workflow in (widgets,motion):
+        for workflow in (native,motion):
             runner=workflow.index('uses: reactivecircus/android-emulator-runner@')
             prefix,action=workflow[:runner],workflow[runner:]
             with self.subTest(workflow=workflow[:100]):
@@ -24,8 +24,8 @@ class AndroidHostCapacityTest(unittest.TestCase):
                 self.assertIn('ram-size: 4096M',action)
                 self.assertIn('android_host.sh',prefix)
                 self.assertNotIn('continue-on-error',action)
-        self.assertIn('android_host.sh android',widgets)
-        self.assertIn('baseline/android',widgets)
+        self.assertIn('bash scripts/acceptance/android_host.sh "${projects[@]}"',native)
+        self.assertIn('baseline/android',native)
         self.assertIn('android_host.sh --no-gradle-build',motion)
 
     def test_stop_builds_without_premature_adb_and_fail_closed(self):

@@ -1,4 +1,4 @@
-"""Append current in-app states to a release's own test harness. No widget/OS capture.
+"""Append current in-app states to a release's own test harness. Only Journal's own screens.
 
 The same injected navigation runs inside Journal on both native runners. Source
 checks avoid quietly dropping cases if a future tag renames an entry point.
@@ -34,8 +34,6 @@ CHECKS = {
     "quickactions": {"ui/schedule/schedule_action_deck.dart": ("schedule-action-deck", "Быстрые действия")},
     "transparency": {"ui/settings/transparency_page.dart": ("class TransparencyPage", "Выразительная", "Нижнее меню", "Верхние панели")},
     "reminders": {"ui/app/reminder_field.dart": ("class ReminderField ", "class PairReminder ", "Выбрать дату и время",)},
-    "extensions": {"ui/settings/widget_settings.dart": ("class WidgetSettingsPage", "widget-kind-", "widget-personal-gate", "Как добавить и настроить", "Что важно", "Цвет и фон"),
-                   "logic/widget_catalog_v2.dart": ("enum JournalWidgetKind",)},
     "artwork": {"ui/kit/foundation/journal_artwork.dart": ("variants = 10", "debugVariantOverride"),
                 "ui/home/hero_surface.dart": ("JournalArtwork.variant", "'home.hero'"),
                 "ui/home/day_metrics.dart": ("JournalArtwork.variant", "'home.metrics'", "HomeMetricDetail"),
@@ -47,23 +45,13 @@ CHECKS = {
                 "ui/kit/components/expressive.dart": ("JournalArtwork.variant", "'empty.state'", "ExpressiveState")},
 }
 NEW = {"empty", "calculator", "diff", "reminders"}
-# Current app-only widget catalog is NOT an OS widget editor. Deliberately
-# use extension labels in raw callback IDs, so the existing capture guard
-# continues rejecting widget/launcher/springboard/lock-screen requests.
-EXTENSION_KINDS = ("now", "schedule", "tasks", "grades", "absences", "week", "actions")
-EXTENSION_SCENES = frozenset({
-    "settings-extensions", "settings-extensions-catalog", "settings-extensions-privacy",
-    "settings-extensions-help", "settings-extensions-help-details",
-    *(f"settings-extension-{kind}" for kind in EXTENSION_KINDS),
-    *(f"settings-extension-{kind}-details" for kind in EXTENSION_KINDS),
-})
 # Each context independently displays all ten selectors in the same theme
 # and fixture. The app snapshot, not an artwork-only render, is sealed.
 ARTWORK_CONTEXTS = (
     "home-artwork", "home-artwork-folded", "schedule-artwork",
     "grades-artwork", "subject-artwork", "absences-artwork",
     "settings-artwork", "appearance-artwork", "absence-settings-artwork",
-    "settings-extensions-artwork", "tasks-artwork-empty", "subject-artwork-empty",
+    "tasks-artwork-empty", "subject-artwork-empty",
 )
 ARTWORK_SCENES = frozenset(f"{context}-{index:02d}"
                           for context in ARTWORK_CONTEXTS for index in range(1,11))
@@ -83,7 +71,7 @@ def available(app: Path):
             continue  # The two-mode Home was introduced in build 90.
         if group=="homehero" and int(m[1]) < 103:
             continue  # The unified Home status hero is introduced in beta.27/build 103.
-        if group in {"extensions", "artwork"} and int(m[1]) < 103:
+        if group == "artwork" and int(m[1]) < 103:
             continue  # Do not add new captures to a published historical source.
         if group=="week":
             route=(app/"lib/ui/schedule/schedule_page.dart").read_text()
@@ -122,11 +110,10 @@ def extra_scenes(app:Path)->list[str]:
     def group_ids(group):
         return [name for line in re.findall(r"^\s*// requires: ([-a-z0-9 ]+)$",parts[group],re.M)
                 for name in line.split()]
-    for group, expected in (("extensions", EXTENSION_SCENES), ("artwork", ARTWORK_SCENES)):
-        if group in groups:
-            got = group_ids(group)
-            if set(got) != expected or len(got) != len(expected):
-                raise ValueError(f"{group}: required native context/variant inventory changed")
+    if "artwork" in groups:
+        got = group_ids("artwork")
+        if set(got) != ARTWORK_SCENES or len(got) != len(ARTWORK_SCENES):
+            raise ValueError("artwork: required native context/variant inventory changed")
     ids=[name for group in groups for name in group_ids(group)]
     if not ids or len(ids)!=len(set(ids)):
         raise ValueError("Incomplete or overlapping additional state IDs")
@@ -190,10 +177,6 @@ def inject(source:str,app:Path)->str:
         imports+=["package:journal/ui/settings/transparency_page.dart"]
     if "reminders" in groups:
         imports+=["package:journal/ui/app/reminder_field.dart"]
-    if "extensions" in groups:
-        imports += ["package:journal/ui/settings/widget_settings.dart",
-                    "package:journal/logic/widget_catalog_v2.dart",
-                    "package:journal/ui/kit/sheets/sheet.dart"]
     if "artwork" in groups:
         imports += ["package:journal/ui/kit/foundation/journal_artwork.dart",
                     "package:journal/ui/home/day_metrics.dart",

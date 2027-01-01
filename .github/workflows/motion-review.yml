@@ -136,7 +136,7 @@ jobs:
     # Controlled Android motion comparison: same official Google APIs API 36.1 rev4 image,
     # Pixel 10 profile and pinned standard LTS runner for both sides.
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'ubuntu-24.04' }}
-    # Share the Apple admission queue with widget-probes for the same PR SHA.
+    # Share the Apple admission queue with native-app for the same PR SHA.
     # Multiple pending jobs must not replace one another. Android stays parallel.
     concurrency:
       group: journal-native-${{ github.event.pull_request.head.sha || github.sha }}-${{ matrix.platform == 'ios' && 'serial' || matrix.side }}

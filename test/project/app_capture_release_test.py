@@ -94,8 +94,6 @@ class Contract(unittest.TestCase):
         self.assertTrue(any(c!=c.lower() for c in catalog))
         self.assertNotIn("lock-screen",catalog)
         fixture=inject((ROOT/"scripts/screenshots/scenes.dart.in").read_text(),ROOT)
-        self.assertNotIn("WidgetSettingsPage",fixture)
-        self.assertFalse(any("widget" in scene.lower() for scene in catalog))
         for word in ("sundayCell","'$brightness/notifications'","JOURNAL_APP_SMOKE"):
             self.assertIn(word,fixture)
         self.assertLess(fixture.index("await tester.tap(sundayCell.first)"),fixture.index("await shot('$brightness/weekend-strip')"))

@@ -6,16 +6,13 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
-import types
 import unittest
 from unittest.mock import patch
-import uuid
 import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "project"))
 import penpot_current_builder as app
-from penpot_records import encode
 
 
 def png(w, h, value):
@@ -29,38 +26,7 @@ def png(w, h, value):
     )
 
 
-def widget_pages(rows, key, created_at, *, tag=None, source=None):
-    """Minimal synthetic two-page module for testing the app merge contract."""
-    pages, shapes, images, media, objects = [], {}, [], {}, {}
-    for index, devices in ((1, ("iPhone", "iPad")), (2, ("pixel_6", "pixel_tablet"))):
-        pg = app.uid(key, "fixture-widget", str(index))
-        pages.append(dict(id=pg, name=f"{tag} synthetic widgets {index}", index=index))
-        root = app.frame(app.ROOT, pg, app.ROOT, app.ROOT, "Synthetic root", 0, 0, 0.01, 0.01)
-        local = shapes[pg] = {app.ROOT: root}
-        for n, row in enumerate(r for r in rows if r["profile"] in devices):
-            # A top-level frame holds the unscaled original, allowing geometry
-            # and hierarchy checks to exercise exactly the same shape helpers.
-            profile, path, sha = (row[k] for k in ("profile", "path", "sha256"))
-            w, h = (row[k] for k in ("width", "height"))
-            x, y = 12 + n * 100, 12
-            fid = app.uid(key, pg, path, profile, "f")
-            mid = app.uid(key, "media", profile, path)
-            oid = app.uid(key, "blob", sha)
-            iid = app.uid(key, pg, path, profile, "image")
-            parent = local[fid] = app.frame(fid, pg, app.ROOT, app.ROOT, profile, x, y, w + 4, h + 4)
-            root["shapes"].append(fid)
-            local[iid] = app.image_shape(iid, pg, fid, path, x + 2, y + 2, w, h, mid, (w, h))
-            parent["shapes"].append(iid)
-            media[mid] = dict(id=mid, width=w, height=h, name=path, mtype="image/png",
-                              mediaId=oid, isLocal=True, createdAt=created_at)
-            objects[oid] = (row["fixturePath"], sha)
-            images.append(dict(profile=profile, path=path, sha256=sha, width=w, height=h,
-                               pageId=pg, frameId=fid, imageId=iid, mediaId=mid, objectId=oid,
-                               x=x+2, y=y+2, frameWidth=w, frameHeight=h))
-    return pages, shapes, images, media, objects
-
-
-class TestBeta25Append(unittest.TestCase):
+class TestCurrentAtlas(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -83,37 +49,21 @@ class TestBeta25Append(unittest.TestCase):
                     files[f"{mode}/{scene}.png"] = (path, app.digest(path))
             self.captures[profile] = (dict(model="SYNTHETIC", environment="NOT native evidence"), dims, files)
             self.receipts[profile] = dict(sceneCount=len(files))
-        self.widget_rows, self.widget_receipts = [], {}
-        for profile in app.WIDGET_DEVICES:
-            # One content-identical 12x24 PNG overlaps an app capture, and
-            # all four device originals intentionally dedupe to that blob.
-            path = self.root / f"{profile}-fixture.png"
-            path.write_bytes(png(12, 24, 20))
-            self.widget_rows.append(dict(profile=profile, path="fixture.png", sha256=app.digest(path),
-                                         width=12, height=24, fixturePath=path))
-            self.widget_receipts[profile] = dict(captureCount=1, sha="d"*40)
-        self.widget_module = types.ModuleType("penpot_current_widgets")
-        self.widget_module.build_current_widget_pages = widget_pages
-        patcher = patch.dict(sys.modules, {"penpot_current_widgets": self.widget_module})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def run_append(self):
         return app.build_current(self.base, self.output, self.manifest, self.captures, self.receipts,
-                          self.identity, widget_rows=self.widget_rows, widget_receipts=self.widget_receipts,
+                          self.identity,
                           expected_sha=self.base_sha, expected_tag=self.identity["tag"], expected_source=self.identity["source"])
 
     def test_exact_current_pages(self):
         result = self.run_append()
         self.assertEqual(result["nativeImageCount"], 40)
-        self.assertEqual(result["widgetImageCount"], 4)
-        self.assertEqual(result["newMediaCount"], 44)
-        self.assertEqual(result["newPages"], 19)
+        self.assertEqual(result["newMediaCount"], 40)
+        self.assertEqual(result["newPages"], 17)
         self.assertEqual(result["outputSHA256"], app.digest(self.output))
         self.assertEqual(result, json.loads(self.manifest.read_text()))
-        self.assertEqual([p["index"] for p in result["pages"]], list(range(19)))
-        self.assertEqual([p["profile"] for p in result["pages"][:3]], ["index", "widget-ios", "widget-android"])
-        self.assertEqual(len(result["images"]), 44)
+        self.assertEqual([p["index"] for p in result["pages"]], list(range(17)))
+        self.assertEqual([p["profile"] for p in result["pages"][:1]], ["index"])
+        self.assertEqual(len(result["images"]), 40)
         self.assertLess(result["newObjectCount"], result["newMediaCount"])
         with zipfile.ZipFile(self.base) as before, zipfile.ZipFile(self.output) as after:
             self.assertEqual(len(before.namelist()),2)
@@ -132,31 +82,6 @@ class TestBeta25Append(unittest.TestCase):
             self.run_append()
         self.assertFalse(self.output.exists())
         self.assertFalse(self.manifest.exists())
-
-    def test_widget_mapping_changes_original_rejected(self):
-        original = self.widget_module.build_current_widget_pages
-        def tampered(rows, key, created_at, **kwargs):
-            result = original(rows, key, created_at, **kwargs)
-            result[2][0]["path"] = "changed.png"
-            return result
-        self.widget_module.build_current_widget_pages = tampered
-        with self.assertRaisesRegex(ValueError, "originals changed"):
-            self.run_append()
-        self.assertFalse(self.output.exists())
-
-    def test_widget_missing_device_rejected(self):
-        self.widget_rows.pop()
-        with self.assertRaisesRegex(ValueError, "missing native devices"):
-            self.run_append()
-
-    def test_widget_tamper_rejected_without_app_dedupe(self):
-        row = self.widget_rows[0]
-        row["fixturePath"].write_bytes(png(12, 24, 241))
-        row["sha256"] = app.digest(row["fixturePath"])
-        row["fixturePath"].write_bytes(png(12, 24, 242))
-        with self.assertRaisesRegex(ValueError, "Original object changed"):
-            self.run_append()
-        self.assertFalse(self.output.exists())
 
     def test_missing_app_theme_rejected(self):
         del self.captures["portrait"][2]["dark/home-default.png"]

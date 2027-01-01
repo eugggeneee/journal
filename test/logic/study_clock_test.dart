@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/dates.dart';
-import 'package:journal/logic/widget_refresh.dart';
 
 void main() {
   test('граница минуты устройства учитывает миллисекунды и микросекунды', () {
@@ -55,9 +54,6 @@ void main() {
         minskInstant(day, 500).toUtc(),
         midnight.add(const Duration(minutes: 500)),
       );
-      final input = {'day': ymd(addDays(day, 1)), 'requestId': 'one'};
-      expect(WidgetRefreshRequest.parse(input, before.toLocal()), isNull);
-      expect(WidgetRefreshRequest.parse(input, midnight.toLocal()), isNotNull);
     }
   });
 }

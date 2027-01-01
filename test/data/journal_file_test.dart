@@ -56,21 +56,14 @@ void main() {
     );
     source.skipAlert(111, DateTime(2090), route: 'task/t1');
     source.setAlerts(lessons: true, lead: 25, details: true);
-    source.setWidgetDisclosure(personal: true, rooms: true);
     await source.flushData();
   });
 
   test('portable journal restores all sections and survives an application restart', () async {
     final copy = source.exportJournal();
     expect(copy, startsWith('JOURNAL/1\n'));
-    expect(copy, isNot(contains('widgetPrivate')));
     expect(copy, isNot(contains('alertDetails')));
-    SharedPreferences.setMockInitialValues({
-      'widgetPrivate': false,
-      'widgetRooms': false,
-      'alertDetails': false,
-      'widgetTimes': false,
-    });
+    SharedPreferences.setMockInitialValues({'alertDetails': false});
     final target = await AppStore.load();
     expect(await target.importJournal(copy), isNull);
     SharedPreferences.resetStatic();
@@ -79,18 +72,50 @@ void main() {
     expect(restored.personal, source.personal);
     expect(restored.skipped(111, DateTime(2090), route: 'task/t1'), isTrue);
     expect(restored.cachedSchedule('6312', day)!.previousSlots, isEmpty);
-    expect(
-      (await SharedPreferences.getInstance()).containsKey('widgetTimes'),
-      isFalse,
-    );
-    expect(
-      restored.widgetV2Personal ||
-          restored.widgetV2Rooms ||
-          restored.alertDetails,
-      isFalse,
-    );
+    expect(restored.alertDetails, isFalse);
     expect(restored.lessonAlerts, isTrue);
     expect(restored.alertLead, 25);
+  });
+
+  test(
+    'ретронастройки не переносятся; записи прежней версии сохраняются',
+    () async {
+      final saved = source.exportJournal();
+      final old = jsonDecode(saved.split('\n').last) as Map<String, dynamic>;
+      final prefs = old['preferences'] as Map<String, dynamic>;
+      prefs['widgetMore'] = false;
+      prefs['widgetTheme'] = 'default';
+      final target = await AppStore.load();
+      expect(
+        await target.importJournal('JOURNAL/1\n${jsonEncode(old)}'),
+        isNull,
+      );
+      expect(target.exportJournal(), saved);
+      prefs['widgetMore'] = 1;
+      expect(
+        await target.importJournal('JOURNAL/1\n${jsonEncode(old)}'),
+        isNotNull,
+      );
+      expect(target.exportJournal(), saved);
+    },
+  );
+
+  test('upgrade deletes only obsolete device data, never journal or unrelated keys', () async {
+    final prior = source.exportJournal();
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'widgetV2RefreshResult:2026-12-22';
+    await prefs.setString('widgetV2Background', 'private payload');
+    await prefs.setString(key, 'old');
+    await prefs.setString('widgetV2RefreshResult:unrelated', 'keep');
+    await prefs.setString('widgetV2Other', 'keep');
+    SharedPreferences.resetStatic();
+    final store = await AppStore.load();
+    final upgraded = await SharedPreferences.getInstance();
+    expect(upgraded.containsKey('widgetV2Background'), isFalse);
+    expect(upgraded.containsKey(key), isFalse);
+    expect(upgraded.getString('widgetV2RefreshResult:unrelated'), 'keep');
+    expect(upgraded.getString('widgetV2Other'), 'keep');
+    expect(store.exportJournal(), prior);
   });
 
   test('old .journal gains only new transparency defaults; malformed values cannot restore', () async {
@@ -141,7 +166,7 @@ void main() {
       }
 
       for (final bad in [
-        changed((d) => d['preferences']['widgetPrivate'] = true),
+        changed((d) => d['preferences']['unrecognizedPreference'] = true),
         changed((d) => d['skippedReminders'] = [false]),
         changed((d) => d['schedules'][0]['slots'][0]['e'] = []),
         changed((d) => d['journal']['grades'][0]['v'] = 1.5),
@@ -223,7 +248,12 @@ void main() {
       final old = prefs.getString('data_v1');
       await prefs.setString(
         'journal.restore.undo.v1',
-        jsonEncode({'data_v1': old, 'alertLead': 25}),
+        jsonEncode({
+          'data_v1': old,
+          'alertLead': 25,
+          'widgetEpoch': 3,
+          'widgetV2Background': '{}',
+        }),
       );
       await prefs.setString('data_v1', '{}');
       await prefs.setInt('alertLead', 2);

@@ -1,4 +1,4 @@
-"""Build only an exact current native app/widget document from format metadata."""
+"""Build only an exact current native app document from format metadata."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -20,8 +20,7 @@ from penpot_records import (
     inspect_template, uid,
 )
 
-CURRENT_PAGES = 19
-WIDGET_DEVICES = ("iPhone", "iPad", "pixel_6", "pixel_tablet")
+CURRENT_PAGES = 17
 
 
 def verified_inputs(app, recipe_root, root, tag, source, recipe, key, *, expected_tag, expected_source, profiles=PROFILES):
@@ -64,84 +63,38 @@ def release_stamp(value):
 
 
 def build_current(base: Path, output: Path, manifest_output: Path, captures, receipts,
-           identity: dict, *, widget_rows, widget_receipts, expected_sha: str,
-           expected_tag, expected_source, profiles=PROFILES, widget_status="verified"):
+           identity: dict, *, expected_sha: str,
+           expected_tag, expected_source, profiles=PROFILES):
     """Build from previously verified complete native capture bundle; no source mutation."""
     if output.exists() or manifest_output.exists() or output.resolve()==manifest_output.resolve():
         raise ValueError("Destinations must be new distinct files")
     profiles = tuple(profiles)
-    if profiles not in (PROFILES, PROFILES[:2]):
-        raise ValueError("Unsupported profile set")
+    if profiles != PROFILES:
+        raise ValueError("All six native app profiles required")
     if set(captures)!=set(profiles) or set(receipts)!=set(profiles):
         raise ValueError("All required native profiles missing")
-    if widget_status not in ("verified", "not-present-at-released-source"):
-        raise ValueError("Unknown widget coverage")
-    no_widgets = widget_status != "verified"
-    if not no_widgets and profiles != PROFILES:
-        raise ValueError("Verified release requires all six native app profiles")
-    if no_widgets and (identity.get("tag") != "v1.1.0"
-                       or identity.get("source") != "007c3efcec2b79f11f93aa5964d01253cf65dcfd"
-                       or profiles != PROFILES[:2] or widget_rows or widget_receipts):
-        raise ValueError("The no-widget exception applies only to exact stable v1.1.0")
-    page_count = 1 + (0 if no_widgets else 2) + sum(6 if p in PROFILES[:2] else 1 for p in profiles)
+    page_count = 1 + sum(6 if p in PROFILES[:2] else 1 for p in profiles)
     if (identity.get("tag")!=expected_tag or identity.get("source")!=expected_source
             or not re.fullmatch(r"v\d+\.\d+\.\d+(?:-beta\.\d+|\.a\d+)?",expected_tag)
             or not SHA40.fullmatch(expected_source)
             or not SHA40.fullmatch(identity.get("recipe",""))
             or not SHA64.fullmatch(identity.get("releaseKey",""))):
-        raise ValueError("Invalid app/widget atlas identity")
-    if not no_widgets and (set(widget_receipts)!=set(WIDGET_DEVICES) or not widget_rows):
-        raise ValueError("All four native widget device proofs required")
-    if any(receipt.get("sha")!=identity["source"] for receipt in widget_receipts.values()):
-        raise ValueError("Widget source receipt does not match exact release")
+        raise ValueError("Invalid app atlas identity")
     meta,document,prefix,filemeta=inspect_template(base,expected_sha)
     old_title=document["name"]
     version=identity["tag"].removeprefix("v")
     beta=version.rsplit("-",1)[-1]
-    title=f"Journal · {version} · Интерфейс и системные виджеты"
+    title=f"Journal · {version} · Интерфейс"
     meta["files"][0]["name"]=title
     document["name"]=title
     key=identity["releaseKey"]
-    manifest={"schema":"journal-penpot-app-widget-current-v1","identity":identity,
+    manifest={"schema":"journal-penpot-app-current-v2","identity":identity,
               "baseSHA256":expected_sha,"baseTitle":old_title,"basePages":0,
               "basePreservation":"only format metadata; no historical pages, media or objects",
-              "widgetEvidence":"exact release native SwiftUI ImageRenderer and RemoteViews emulator captures, not physical devices",
-              "receipts":receipts,"widgetReceipts":widget_receipts,"pages":[],"images":[],
-              "profileCoverage":list(profiles),"widgetStatus":widget_status}
-    if no_widgets:
-        manifest["widgetEvidence"]="not applicable: exact stable v1.1.0 source contains no system widget implementation"
+              "receipts":receipts,"pages":[],"images":[],"profileCoverage":list(profiles)}
     created_at=release_stamp(identity.get("releasePublishedAt"))
-    if no_widgets:
-        new_pages, all_shapes, widget_images, pending_media, pending_objects = [], {}, [], {}, {}
-        page_content = []
-    else:
-        from penpot_current_widgets import build_current_widget_pages
-        widget_args = {"tag": identity["tag"], "source": identity["source"]}
-        (new_pages, all_shapes, widget_images, pending_media,
-         pending_objects) = build_current_widget_pages(widget_rows, key, created_at, **widget_args)
-        if len(new_pages)!=2 or [p["index"] for p in new_pages]!=[1,2]:
-            raise ValueError("Widget current page indices must be one and two")
-        if len({p["id"] for p in new_pages})!=2 or set(all_shapes)!={p["id"] for p in new_pages}:
-            raise ValueError("Widget page/shape inventory mismatch")
-        if len(widget_images)!=len(widget_rows) or len(widget_images)!=len(pending_media):
-            raise ValueError("Incomplete widget image/media inventory")
-        native_keys=("profile","path","sha256","width","height")
-        row_inventory={tuple(row[k] for k in native_keys) for row in widget_rows}
-        image_inventory={tuple(row[k] for k in native_keys) for row in widget_images}
-        if row_inventory!=image_inventory or len(row_inventory)!=len(widget_rows):
-            raise ValueError("Widget originals changed or duplicated by page builder")
-        for row in widget_images:
-            if row["profile"] not in WIDGET_DEVICES:
-                raise ValueError("Unknown widget profile")
-        manifest["images"].extend(widget_images)
-        page_content=[]
-        widget_platforms=({"iPhone","iPad"},{"pixel_6","pixel_tablet"})
-        for p,devices,profile in zip(new_pages,widget_platforms,("widget-ios","widget-android")):
-            subset=[r for r in widget_images if r["pageId"]==p["id"]]
-            if not subset or {r["profile"] for r in subset}!=devices:
-                raise ValueError("Widget page missing native devices or mixed platform")
-            manifest["pages"].append({**p,"profile":profile,"section":"Виджеты","sceneCount":len(subset)})
-            page_content.append((p["name"],p["id"],len(subset),p["index"]))
+    new_pages, all_shapes, pending_media, pending_objects = [], {}, {}, {}
+    page_content = []
     for profile in profiles:
         device,dims,files=captures[profile]
         scenes=sorted({Path(rel).stem for rel in files})
@@ -215,7 +168,7 @@ def build_current(base: Path, output: Path, manifest_output: Path, captures, rec
                         frameId=scene_frame,imageId=sid,mediaId=media_id,objectId=object_id,
                         x=bx,y=by,frameWidth=iw,frameHeight=ih))
             page_content.append((page_name, pg, len(names)*2, pgmeta["index"]))
-    # The current index is the first page, then two widget pages then app.
+    # The first page indexes the native app sections.
     pg=uid(key,"page","index")
     idx={"id":pg,"name":f"{beta}  00 · Индекс актуальных экранов","index":0}
     root=frame(ROOT,pg,ROOT,ROOT,"Root Frame",0,0,.01,.01,color="#FFFFFF")
@@ -229,22 +182,20 @@ def build_current(base: Path, output: Path, manifest_output: Path, captures, rec
         shapes[panel]["shapes"].append(sid)
     index_label("title",f"Journal · {version}",84,74,1720,66,44,700)
     index_label("identity",f'Проверенные нативные экраны · {identity["source"]}',84,140,1720,45,26)
-    index_label("preservation", ("Только актуальные нативные экраны; прежние версии — в changelog" if not no_widgets
-                                 else "Только актуальные экраны; системных виджетов в этом релизе нет"),84,188,1720,42,24)
+    index_label("preservation","Только актуальные экраны; прежние выпуски перечислены в истории изменений.",84,188,1720,42,24)
     for i,(name,_,count,position) in enumerate(page_content):
         y=248+i*72
         index_label(str(i),f'{position:02d} · {name} · {count} кадров',84,y,1720,54,24)
     all_shapes[pg]=shapes
     new_pages.insert(0,idx)
     manifest["pages"].insert(0,{**idx,"profile":"index","sceneCount":0})
-    manifest["widgetImageCount"]=len(widget_images)
-    manifest["nativeImageCount"]=len(manifest["images"])-len(widget_images)
+    manifest["nativeImageCount"]=len(manifest["images"])
     manifest["newPages"]=len(new_pages)
     manifest["newMediaCount"]=len(pending_media)
     manifest["newObjectCount"]=len(pending_objects)
     expected_images=sum(len(value[2]) for value in captures.values())
     if (expected_images!=manifest["nativeImageCount"]
-            or expected_images+len(widget_images)!=len(pending_media)
+            or expected_images!=len(pending_media)
             or len(new_pages)!=page_count or [p["index"] for p in new_pages]!=list(range(page_count))
             or len({p["id"] for p in new_pages})!=page_count):
         raise ValueError("Incomplete or ambiguous native capture inventory")

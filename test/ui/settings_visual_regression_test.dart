@@ -11,7 +11,6 @@ import 'package:journal/logic/schedule/check_coordinator.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/notification_sync.dart';
 import 'package:journal/ui/app/scope.dart';
-import 'package:journal/ui/app/widget_sync.dart';
 import 'package:journal/ui/kit/components/widgets.dart';
 import 'package:journal/ui/kit/inputs/selectors.dart';
 import 'package:journal/ui/kit/inputs/settings_tiles.dart';
@@ -134,19 +133,12 @@ void main() {
       store.setThemeColor(palette);
       store.setThemeMode(brightness == Brightness.light ? 1 : 2);
       final alerts = _Alerts(store);
-      final oldAvailable = WidgetSync.available.value;
-      final oldFailure = WidgetSync.failure;
-      WidgetSync.failure = 'group';
-      WidgetSync.available.value = false;
       addTearDown(() {
-        WidgetSync.failure = oldFailure;
-        WidgetSync.available.value = oldAvailable;
         alerts.dispose();
         store.dispose();
       });
 
       final imageKey = GlobalKey(), nav = GlobalKey<NavigatorState>();
-      var retries = 0;
       final findings = <String>[];
       void check(bool result, String failure) {
         if (!result) findings.add(failure);
@@ -159,7 +151,6 @@ void main() {
             store: store,
             repo: ScheduleRepo(store),
             alerts: alerts,
-            retryWidgets: () => retries++,
             child: MaterialApp(
               navigatorKey: nav,
               debugShowCheckedModeBanner: false,
@@ -327,45 +318,6 @@ void main() {
       nav.currentState!.pop();
       await t.pumpAndSettle();
       check(header() == rootHeader, 'Шапка настроек сместилась после возврата');
-
-      await enter('Виджеты');
-      final widgetHeader = header();
-      titleFits('Виджеты');
-      final privacy = find.byKey(const ValueKey('widget-personal-gate'));
-      await reveal(privacy, alignment: .06);
-      await frame('widgets-privacy');
-      final card = tile('Личные данные на главном экране');
-      final label = t.getRect(find.text('Личные данные на главном экране'));
-      final badge = t.getRect(
-        find.descendant(of: card, matching: find.byType(SettingsBadge)),
-      );
-      if (scale == 1) {
-        // У длинной строки значок и переключатель относятся к началу текста.
-        check(
-          badge.top <= label.top + 6,
-          'Значок висит в центре длинной строки',
-        );
-      } else {
-        check(
-          label.left >= t.getRect(card).left &&
-              label.right <= t.getRect(card).right,
-          'Заголовок вышел из карточки',
-        );
-      }
-      await reveal(find.text('Повторить синхронизацию'), alignment: .85);
-      await frame('widgets-sync-error');
-      separated('Виджеты после прокрутки');
-      check(header() == widgetHeader, 'Шапка виджетов сместилась');
-      gap(
-        tile('Нет связи с виджетами'),
-        button('Повторить синхронизацию'),
-        'Статус связи → Повторить синхронизацию',
-      );
-      await t.tap(find.text('Повторить синхронизацию'));
-      await t.pumpAndSettle();
-      expect(retries, 1);
-      nav.currentState!.pop();
-      await t.pumpAndSettle();
 
       await enter('Оформление');
       await reveal(find.text('Режим OLED'), alignment: .52);

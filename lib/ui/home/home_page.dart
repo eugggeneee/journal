@@ -15,7 +15,7 @@ import '../../logic/limits.dart';
 import '../../logic/schedule/schedule_service.dart';
 import '../../logic/schedule/day_rules.dart';
 import '../app/scope.dart';
-import '../app/widget_sync.dart';
+import '../app/lesson_tracking_bridge.dart';
 import '../grades/grade_sheet.dart';
 import '../grades/subject_page.dart';
 import '../kit/animation/reveal.dart';
@@ -105,7 +105,7 @@ class _HomePageState extends State<HomePage> with VisibleClock<HomePage> {
 
   Future<void> _readZone() async {
     final request = ++_zoneRequest;
-    final zone = await WidgetSync.deviceZone();
+    final zone = await LessonTrackingBridge.deviceZone();
     if (!mounted || request != _zoneRequest || zone == null) return;
     final show = zone != 'Europe/Minsk';
     if (_showZone != show) setState(() => _showZone = show);

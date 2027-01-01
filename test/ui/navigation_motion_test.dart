@@ -1,17 +1,14 @@
-import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart'
-    show LogicalKeyboardKey, MethodCall, StandardMethodCodec, PlatformException;
+    show LogicalKeyboardKey, MethodCall, StandardMethodCodec;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/main.dart';
-import 'package:journal/ui/app/scope.dart';
-import 'package:journal/ui/app/widget_sync.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
 import 'package:journal/ui/kit/animation/tab_switcher.dart';
 import 'package:journal/ui/settings/settings_home.dart';
@@ -69,101 +66,6 @@ Finder _shownTab(int i) => find.ancestor(
 );
 
 void main() {
-  tearDown(() => Motion.level = 0);
-
-  testWidgets(
-    'Ошибка App Group, повторная синхронизация, отзыв доступа в Journal',
-    (tester) async {
-      final sent = <Map<String, dynamic>>[];
-      final messenger = tester.binding.defaultBinaryMessenger;
-      var ready = false;
-      messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
-        if (call.method != 'sync') return null;
-        sent.add(jsonDecode((call.arguments as Map)['home'] as String));
-        if (!ready) throw PlatformException(code: 'group');
-        return true;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
-      );
-      final store = await _mountApp(tester, mode: 2);
-      Future<void> flush() async {
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 220));
-        await tester.pumpAndSettle();
-      }
-
-      await flush();
-      expect(WidgetSync.failure, 'group');
-      expect(WidgetSync.available.value, false);
-      ready = true;
-      StoreScope.retryWidgetsOf(tester.element(find.byType(TabSwitcher)))!();
-      await flush();
-      expect(WidgetSync.available.value, true);
-      expect(WidgetSync.failure, isNull);
-      final count = sent.length;
-      store.setThemeColor('red');
-      store.setThemeMode(2);
-      await flush();
-      // Per-instance native appearance is independent from the Journal theme.
-      expect(sent.length, count);
-      store.setWidgetDisclosure(personal: false);
-      await flush();
-      expect(sent.last['personalAllowed'], false);
-      expect(sent.last.containsKey('personal'), false);
-      store.settings.group = '';
-      store.setWidgetDisclosure(rooms: false);
-      await flush();
-      expect(
-        (sent.last['days'] as Map).values.every(
-          (d) => d['status'] == 'noGroup',
-        ),
-        true,
-      );
-    },
-  );
-
-  testWidgets('возвращение в Journal восстанавливает связь с виджетом', (
-    tester,
-  ) async {
-    final messenger = tester.binding.defaultBinaryMessenger;
-    var connected = true;
-    final sent = <Map>[];
-    messenger.setMockMethodCallHandler(WidgetSync.channel, (call) async {
-      if (call.method != 'sync') return null;
-      sent.add(call.arguments as Map);
-      if (!connected) throw PlatformException(code: 'group');
-      return true;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(WidgetSync.channel, null),
-    );
-    await _mountApp(tester, mode: 2);
-    await tester.pump(const Duration(milliseconds: 220));
-    await tester.pumpAndSettle();
-    expect(WidgetSync.available.value, true);
-    final before = sent.length;
-    connected = false;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 220));
-    expect(sent.length, greaterThan(before));
-    expect(WidgetSync.available.value, false);
-    expect(WidgetSync.failure, 'group');
-    connected = true;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    expect(WidgetSync.available.value, true);
-    expect(WidgetSync.failure, isNull);
-    expect(sent.last.containsKey('forceReload'), false);
-  });
-
   test('Кривые движения без скачков на экранах 60 и 120 Гц', () {
     for (final hz in [60, 120]) {
       for (final curve in [

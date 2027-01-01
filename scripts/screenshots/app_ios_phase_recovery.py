@@ -66,8 +66,7 @@ def require_exact(app, recipe):
     require(git_head(app) == SOURCE and git_head(recipe) == ORIGINAL_RECIPE,
             'Wrong released source or original recipe revision')
     subprocess.run(['git', '-C', str(recipe), 'diff', '--exit-code', 'HEAD', '--'], check=True)
-    subprocess.run(['git', '-C', str(app), 'diff', '--exit-code', 'HEAD', '--',
-                    'lib', 'assets', 'scripts/widgets'], check=True)
+    subprocess.run(['git', '-C', str(app), 'diff', '--exit-code', 'HEAD', '--'], check=True)
 
 
 def original_imports(recipe):

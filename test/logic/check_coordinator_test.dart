@@ -79,6 +79,25 @@ void main() {
     await db.close();
   });
 
+  test('only a newly committed, verified current date reaches the active-session refresher', () async {
+    final received = <DaySchedule>[];
+    Future<void> cycle() => check.runForActiveTracking(received.add);
+    await cycle();
+    expect(received.single.group, '6312');
+    expect(sameDay(received.single.date, day), isTrue);
+    expect(received.single.fetchedAt, now);
+    await cycle(); // A second pass inside the throttle window isn't a fetch.
+    expect(received.length, 1);
+    now = now.add(const Duration(minutes: 16));
+    reply = (_) => http.Response('', 500);
+    await cycle();
+    expect(received.length, 1);
+    now = now.add(const Duration(minutes: 16));
+    reply = (_) => ok('Б', date: '17.12.26');
+    await cycle();
+    expect(received.length, 1);
+  });
+
   test('Окно Минска, поездка и граница года', () {
     for (final (minute, open) in [
       (419, false),
@@ -257,7 +276,7 @@ void main() {
     now = DateTime.utc(2026, 12, 16, 19);
     await check.run();
     expect(requests, isEmpty);
-    // The app's pull-to-refresh/explicit widget check calls repo.load(force: true).
+    // The app's pull-to-refresh calls repo.load(force: true).
     final repo = ScheduleRepo(store)..manualCheck = check.check;
     final refreshed = await Future.wait([
       repo.load(day, force: true),

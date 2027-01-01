@@ -1,96 +1,21 @@
-"""Native receipt/record checks and independent current-only atlas validation."""
+"""Independent readback of current atlas records, geometry and original PNG bytes."""
 from __future__ import annotations
 
 from collections import Counter
 import hashlib
 import json
 import math
-import os
-from pathlib import Path, PurePosixPath
-import re
+from pathlib import PurePosixPath
 import stat
-import struct
-import subprocess
-import sys
 import uuid
 import zipfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "screenshots"))
-from app_release import api
-
 ROOT = "00000000-0000-0000-0000-000000000000"
-APPLE = {"iPhone", "iPad"}
-WIDGET_PROFILES = APPLE | {"pixel_6", "pixel_tablet"}
-SHA40 = re.compile(r"[a-f0-9]{40}")
-SHA64 = re.compile(r"[a-f0-9]{64}")
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
-
-
-def git(*args, cwd=None):
-    return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
-
-
-def raw(ref, path):
-    return json.loads(git("show", f"{ref}:{path}"))
-
-
-def dump(path, body):
-    path.write_text(json.dumps(body, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n")
-
-
-def hash_file(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def successful_job(jobs, name, required_steps):
-    matching = [job for job in jobs if job["name"] == name]
-    require(len(matching) == 1, f"Missing or duplicate latest job: {name}")
-    job = matching[0]
-    require(job.get("status") == "completed" and job.get("conclusion") == "success"
-            and type(job.get("id")) is int and job["id"] > 0, f"Unsuccessful job: {name}")
-    steps = job.get("steps") or []
-    for step in required_steps:
-        matched = [item for item in steps if item["name"] == step]
-        require(len(matched) == 1 and matched[0].get("conclusion") == "success",
-                f"Required step not proven: {name} / {step}")
-    return job["id"]
-
-
-def exact_checkout(path, sha):
-    require(SHA40.fullmatch(sha) and git("rev-parse", "HEAD", cwd=path) == sha,
-            f"Wrong exact checkout: {path}")
-    require(not git("status", "--porcelain", "--untracked-files=no", cwd=path),
-            f"Tracked checkout changes: {path}")
-
-
-def png_dimensions(path):
-    with path.open("rb") as stream:
-        header = stream.read(24)
-    require(len(header) == 24 and header[:16] == bytes.fromhex("89504e470d0a1a0a0000000d49484452"),
-            f"Invalid PNG header: {path}")
-    w, h = struct.unpack(">II", header[16:])
-    require(w > 0 and h > 0, f"Invalid PNG dimensions: {path}")
-    return w, h
-
-
-def safe_image(root, rel):
-    path = PurePosixPath(rel)
-    require(not path.is_absolute() and path.parts and path.as_posix() == rel
-            and ".." not in path.parts and "\\" not in rel and path.suffix == ".png",
-            f"Unsafe relative PNG path: {rel}")
-    candidate = root.joinpath(*path.parts)
-    current = root
-    require(not current.is_symlink() and current.is_dir(), f"Unsafe image root: {root}")
-    for part in path.parts:
-        current = current / part
-        require(not current.is_symlink(), f"Symlink in original PNG path: {rel}")
-    require(candidate.is_file(), f"Missing original PNG: {candidate}")
-    return candidate
 
 
 def safe_records(archive):
@@ -156,13 +81,12 @@ def verify_shapes(shapes, page_id):
     require(set(shapes) == reached, f"Orphan shapes: {page_id}")
 
 
-def verify_current_archive(target, manifest, app_rows, widget_rows, *, base, base_sha, tag, page_count, expected_profiles, widget_pages=2):
+def verify_current_archive(target, manifest, app_rows, *, base, base_sha, tag, page_count, expected_profiles):
     from penpot_records import inspect_template
     old_manifest,old_meta,prefix,metadata=inspect_template(base,base_sha)
-    require(manifest.get("basePages")==0 and manifest.get("schema")=="journal-penpot-app-widget-current-v1",
+    require(manifest.get("basePages")==0 and manifest.get("schema")=="journal-penpot-app-current-v2",
             "Only current-only capture manifest accepted")
-    expected = {**app_rows, **widget_rows}
-    require(len(expected) == len(app_rows) + len(widget_rows), "Ambiguous app/widget profile identity")
+    expected = app_rows
     actual = {(row["profile"], row["path"]): (row["sha256"], row["width"], row["height"])
               for row in manifest.get("images", [])}
     require(actual == expected and len(manifest["images"]) == len(actual),
@@ -194,7 +118,7 @@ def verify_current_archive(target, manifest, app_rows, widget_rows, *, base, bas
             uuid.UUID(pg)
             require(path == prefix + f"pages/{pg}.json" and tag.removeprefix("v").rsplit("-", 1)[-1] in meta["name"]
                     and all(declared[pg].get(k) == v for k,v in meta.items()), "New page metadata mismatch")
-            if meta["index"] >= 1 + widget_pages:
+            if meta["index"] >= 1:
                 seen_by_profile[declared[pg].get("profile")] += 1
             shapes, records = shape_records(new, new_names, path)
             verify_shapes(shapes, pg)
@@ -210,10 +134,7 @@ def verify_current_archive(target, manifest, app_rows, widget_rows, *, base, bas
             profile, pg, sid, fid, mid, oid = (row[k] for k in ("profile", "pageId", "imageId", "frameId", "mediaId", "objectId"))
             require(pg in fresh, "Current image placed outside declared pages")
             location = fresh[pg][1]["index"]
-            if profile in WIDGET_PROFILES:
-                require(location == (1 if profile in APPLE else 2), "Misplaced current widget image")
-            else:
-                require(location >= 1 + widget_pages and declared[pg].get("profile") == profile, "Misplaced current app image")
+            require(location >= 1 and declared[pg].get("profile") == profile, "Misplaced current app image")
             require(sid not in image_refs and mid not in media_refs, "Duplicate current image or media identity")
             image_refs.add(sid); media_refs.add(mid); page_counts[pg] += 1
             for uid in (sid, fid, mid, oid):

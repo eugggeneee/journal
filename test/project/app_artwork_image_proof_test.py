@@ -22,7 +22,7 @@ class NativeArtworkEvidence(unittest.TestCase):
                         rel=f'{mode}/{context}-{i:02d}.png';images.add(rel)
                         Image.new('RGBA',(40,60),(i*20,64,100,255)).save(root/rel)
             result=artwork_context_proof(root,images)
-            self.assertEqual(result['verifiedScreens'],240)
+            self.assertEqual(result['verifiedScreens'],220)
             self.assertEqual(result['variantsPerContext'],10)
             self.assertEqual(result['contexts'],list(ARTWORK_CONTEXTS))
             a=f'light/{ARTWORK_CONTEXTS[0]}-01.png';b=f'light/{ARTWORK_CONTEXTS[0]}-02.png'

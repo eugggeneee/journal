@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// The native Reduce Transparency preference is independent of Reduce Motion.
 /// Own this scope once in the foreground app shell; it never alters saved
-/// appearance preferences or the widget projection.
+/// appearance preferences.
 class PlatformTransparency extends StatefulWidget {
   const PlatformTransparency({super.key, required this.child});
 

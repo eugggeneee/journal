@@ -30,24 +30,24 @@ class TransparencyChannelTest(unittest.TestCase):
                 self.assertIn('UIAccessibility.isReduceTransparencyEnabled', first)
                 self.assertIn('UIAccessibility.reduceTransparencyStatusDidChangeNotification', first)
 
-    def test_upgrade_preserves_generated_widget_marker_and_app_channels(self):
+    def test_upgrade_preserves_generated_tracking_marker_and_app_channels(self):
         registry = 'engineBridge.pluginRegistry'
-        marker = '// Journal widget bridge'
+        marker = '// Journal lesson tracking'
         with TemporaryDirectory() as tmp:
             delegate = Path(tmp) / 'AppDelegate.swift'
             delegate.write_text(
                 'import UIKit\nimport Flutter\n'
                 f'    GeneratedPluginRegistrant.register(with: {registry})\n'
                 f'    AppIconChannel.register(with: {registry})\n'
-                f'    WidgetBridge.register({registry}, foreground: true)\n'
-                + MODULE.SWIFT + '\n' + marker + '\n// Existing widget bridge\n'
+                f'    LessonTrackingBridge.register({registry}, foreground: true)\n'
+                + MODULE.SWIFT + '\n' + marker + '\n// Existing tracking bridge\n'
             )
             with patch.object(MODULE, 'RUNNER', tmp):
                 self.assertTrue(MODULE.patch_delegate())
                 updated = delegate.read_text()
                 self.assertEqual(updated.count('final class AppIconChannel'), 1)
                 self.assertIn('final class JournalTransparencyChannel', updated.split(marker)[0])
-                self.assertIn('// Existing widget bridge', updated.split(marker)[1])
+                self.assertIn('// Existing tracking bridge', updated.split(marker)[1])
                 delegate.write_text(updated.split(marker)[0].rstrip() + '\n' + marker + '\n// New bridge\n')
                 replaced = delegate.read_text()
                 self.assertTrue(MODULE.patch_delegate())

@@ -1,7 +1,7 @@
 name: journal
 description: "Journal — МГТЭК · Дневник: расписание, отметки и пропуски."
 publish_to: none
-version: 1.1.1-beta.28+104
+version: 1.1.1-beta.29+105
 
 environment:
   sdk: '>=3.13.0 <4.0.0'
@@ -13,6 +13,8 @@ dependencies:
   # Официальная библиотека Material от команды Flutter (с Flutter 3.47 живёт отдельным пакетом).
   # Локализации Material/Widgets/Cupertino теперь тоже внутри неё.
   material_ui: ^1.5.0
+  journal_tracking_bridge:
+    path: packages/journal_tracking_bridge
   dynamic_color: ^2.1.0
   http: ^1.5.0
   url_launcher: ^6.3.2

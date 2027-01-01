@@ -18,9 +18,9 @@ import proof_receipts as receipts
 import publish_verified as release
 
 if __package__:
-    from .ipa_signature_fixture import GROUP, GROUP_KEY, signed_binary
+    from .ipa_signature_fixture import signed_binary
 else:
-    from ipa_signature_fixture import GROUP, GROUP_KEY, signed_binary
+    from ipa_signature_fixture import signed_binary
 
 SHA = 'a' * 40
 OTHER = 'b' * 40
@@ -205,16 +205,17 @@ class Evidence(unittest.TestCase):
         names = receipts.EXPECTED_JOBS[flow]
         run = dict(id=19, run_attempt=2, head_sha=SHA, path='.github/workflows/'+flow, status='completed',
                    conclusion='success', event='workflow_dispatch', head_branch='main', repository={'full_name':REPO,'id':51},
-                   head_repository={'full_name':REPO,'id':51})
+                   head_repository={'full_name':REPO,'id':51}, actor={'login':REPO.split('/')[0]},
+                   triggering_actor={'login':REPO.split('/')[0]})
         def completed_steps(name):
             keys = (receipts.CI_STEPS[name] if flow==receipts.CI else
                     receipts.APPLE_STEPS if name.startswith('apple (') else receipts.ANDROID_STEPS)
             return [dict(name=k,conclusion='success') for k in keys]
         jobs = dict(total_count=len(names), jobs=[dict(name=j, conclusion='success', steps=completed_steps(j)) for j in names])
-        arts = dict(total_count=4, artifacts=[dict(name='widget-v2-'+s+'-19', expired=False, size_in_bytes=20,
+        arts = dict(total_count=4, artifacts=[dict(name='native-app-'+s+'-19-2', expired=False, size_in_bytes=20,
                     id=i+1, created_at='2026-12-24T20:16:21Z', digest='sha256:'+'1'*64,
                     workflow_run=dict(id=19,head_sha=SHA,repository_id=51,head_repository_id=51))
-                    for i,s in enumerate(['ios-render-iPad', 'ios-render-iPhone', 'android-pixel_tablet', 'android-pixel_6'])])
+                    for i,s in enumerate(['iPad','iPhone','pixel_tablet','pixel_6'])])
         return run, jobs, arts
 
     def check(self, flow, inputs):
@@ -228,14 +229,16 @@ class Evidence(unittest.TestCase):
         return receipts.receipt(read, REPO, flow, SHA)
 
     def test_full_workflow_receipts(self):
-        for wf in [receipts.CI, receipts.WIDGETS]:
+        for wf in [receipts.CI, receipts.NATIVE]:
             self.assertEqual(self.check(wf, self.data(wf)), '19/2')
 
     def test_missing_expired_partial_wrong_sha_untrusted_skipped_never_reused(self):
-        for k in ['expired', 'partial', 'fork', 'path', 'sha', 'event', 'job', 'skipped', 'incomplete']:
-            a, b, c = self.data(receipts.WIDGETS)
+        for k in ['expired', 'partial', 'fork', 'path', 'sha', 'event', 'job', 'skipped', 'incomplete','actor','ref','triggering_actor']:
+            a, b, c = self.data(receipts.NATIVE)
             if k == 'expired': c['artifacts'][0]['expired'] = True
             if k == 'partial': c['artifacts'].pop()
+            if k in ('actor','triggering_actor'): a[k]={'login':'not-owner'}
+            if k == 'ref': a['head_branch']='feature'
             if k == 'fork': a['head_repository'] = {'full_name':'other/fork'}
             if k == 'path': a['path'] = '.github/workflows/other.yml'
             if k == 'sha': a['head_sha'] = OTHER
@@ -244,16 +247,17 @@ class Evidence(unittest.TestCase):
             if k == 'skipped': b['jobs'][0]['conclusion'] = 'skipped'
             if k == 'incomplete': b['total_count'] += 1
             with self.subTest(k=k):
-                self.assertEqual(self.check(receipts.WIDGETS,(a,b,c)), '')
+                self.assertEqual(self.check(receipts.NATIVE,(a,b,c)), '')
         a,b,c = self.data(receipts.CI)
         a['head_branch'] = 'feature'
         self.assertEqual(self.check(receipts.CI,(a,b,c)), '')
 
 
     def test_exact_native_rerun_with_duplicate_names_and_nonquality_skips(self):
-        a,b,c=self.data(receipts.WIDGETS)
+        a,b,c=self.data(receipts.NATIVE)
         # #40 iPad rerun published a new full artifact under the same name.
         older=copy.deepcopy(c['artifacts'][0])
+        older['name']=older['name'][:-1]+'1'
         older.update(id=100,created_at='2026-12-24T19:58:00Z',expired=False)
         newer=c['artifacts'][0]
         newer['id']=200
@@ -261,24 +265,20 @@ class Evidence(unittest.TestCase):
         c['total_count']+=1
         for j in b['jobs']:
             j['steps'].append(dict(name='Read simulator state and stop disposable runner device',conclusion='skipped'))
-        chosen=receipts.native_artifacts(c,19,SHA,51)
+        chosen=receipts.native_artifacts(c,19,SHA,51,2)
         self.assertIn(200,{x['id'] for x in chosen})
         self.assertNotIn(100,{x['id'] for x in chosen})
-        self.assertEqual(self.check(receipts.WIDGETS,(a,b,c)),'19/2')
+        self.assertEqual(self.check(receipts.NATIVE,(a,b,c)),'19/2')
         # A previous attempt cannot stand in for expired/corrupt latest proof.
         for change in [('expired',True),('digest',None),('workflow_run',{'id':19,'head_sha':OTHER})]:
             k,v=change
             old=newer[k]
             newer[k]=v
-            self.assertEqual(self.check(receipts.WIDGETS,(a,b,c)),'')
+            self.assertEqual(self.check(receipts.NATIVE,(a,b,c)),'')
             newer[k]=old
-        for j in b['jobs']:
-            if j['name'].startswith('android ('):
-                j['steps']=[dict(name=n,conclusion='success') for n in receipts.ANDROID_LEGACY_STEPS]
-        self.assertEqual(self.check(receipts.WIDGETS,(a,b,c)),'19/2')
         verify=next(j for j in b['jobs'] if j['name']=='apple (iPad)')['steps'][0]
         verify['conclusion']='skipped'
-        self.assertEqual(self.check(receipts.WIDGETS,(a,b,c)),'')
+        self.assertEqual(self.check(receipts.NATIVE,(a,b,c)),'')
 
 
 class InstallerMetadata(unittest.TestCase):
@@ -291,36 +291,30 @@ class InstallerMetadata(unittest.TestCase):
 
     def test_final_ipa_checks_runner_extension_uti_and_numeric_version(self):
         for defect in ['', 'runner', 'ext', 'uti', 'empty', 'identifier', 'extra', 'point',
-                       'runner-group', 'ext-group', 'runner-der', 'ext-der',
-                       'missing-der', 'duplicate-slot', 'malformed-der', 'wrong-architecture']:
+                       'runner-rights','ext-rights','signed','simulator','disabled','profile','wrong-architecture']:
             with self.subTest(defect=defect), tempfile.TemporaryDirectory() as d:
                 path = Path(d)/'app.ipa'
                 with zipfile.ZipFile(path, 'w') as archive:
                     for name, bid, root in [('Runner','eugggeneee.journal','Payload/Runner.app/'),
-                            ('JournalWidgets','eugggeneee.journal.widgets','Payload/Runner.app/PlugIns/JournalWidgets.appex/')]:
+                            ('JournalTracking','eugggeneee.journal.tracking','Payload/Runner.app/PlugIns/JournalTracking.appex/')]:
                         info=dict(CFBundleExecutable=name, CFBundleIdentifier='wrong' if defect=='identifier' else bid,
                                   CFBundleShortVersionString='1.1.1', CFBundleVersion='22')
                         if name=='Runner':
+                            info['NSSupportsLiveActivities']=defect!='disabled'
                             info['UTExportedTypeDeclarations']=[dict(UTTypeIdentifier='eugggeneee.journal.backup',
                                 UTTypeTagSpecification={'public.filename-extension':['bad' if defect=='uti' else 'journal']})]
                         else:
                             info['NSExtension']={'NSExtensionPointIdentifier':'x' if defect=='point' else 'com.apple.widgetkit-extension'}
-                        if (name,defect) in [('JournalWidgets','ext'),('Runner','runner')]:
+                        if (name,defect) in [('JournalTracking','ext'),('Runner','runner')]:
                             info['CFBundleVersion']='21'
                         archive.writestr(root+'Info.plist', plistlib.dumps(info))
-                        wrong = {GROUP_KEY: ['group.other']}
-                        groups = wrong if (name, defect) in [('Runner','runner-group'),
-                            ('JournalWidgets','ext-group')] else {GROUP_KEY: [GROUP]}
-                        der = wrong if (name, defect) in [('Runner','runner-der'),
-                            ('JournalWidgets','ext-der')] else groups
-                        executable = signed_binary(
-                            xml_rights=groups, der_rights=der,
-                            omit_der=defect=='missing-der',
-                            duplicate=defect=='duplicate-slot',
-                            der=b'bad' if defect=='malformed-der' else None)
+                        executable=signed_binary(
+                            claims=(name,defect) in [('Runner','runner-rights'),('JournalTracking','ext-rights')],
+                            flags=0 if defect=='signed' else 2, platform=7 if defect=='simulator' else 2)
                         if defect=='wrong-architecture':
                             executable = executable[:4] + b'\0'*4 + executable[8:]
                         archive.writestr(root+name, b'' if defect=='empty' else executable)
+                    if defect=='profile': archive.writestr('Payload/Runner.app/embedded.mobileprovision', b'profile')
                     if defect=='extra':
                         archive.writestr('Payload/Runner.app/PlugIns/Other.appex/Info.plist', b'bad')
                 with (self.assertRaises(ValueError) if defect else contextlib.nullcontext()):

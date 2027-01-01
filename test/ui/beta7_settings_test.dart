@@ -1,14 +1,10 @@
-import 'package:flutter/foundation.dart'
-    show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:journal/ui/kit/sheets/sheet.dart';
 import 'package:journal/core/palette.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
 import 'package:journal/logic/bells.dart';
-import 'package:journal/logic/widget_catalog_v2.dart';
 import 'package:journal/logic/schedule/schedule_service.dart';
 import 'package:journal/ui/app/scope.dart';
 import 'package:journal/ui/kit/animation/motion.dart';
@@ -92,92 +88,6 @@ Future<void> _reveal(
 }
 
 void main() {
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    testWidgets('Семь видов и инструкции системы · $platform', (tester) async {
-      debugDefaultTargetPlatformOverride = platform;
-      try {
-        final store = await _mount(tester);
-        await tester.tap(find.text('Виджеты'));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('widget-native-preview')),
-          findsNothing,
-        );
-        final help = find.text('Как добавить и настроить');
-        await _reveal(tester, help);
-        await tester.tap(help);
-        await tester.pumpAndSettle();
-        final apple = platform == TargetPlatform.iOS;
-        expect(
-          find.descendant(
-            of: find.byType(SheetScaffold),
-            matching: find.textContaining(
-              apple ? '«Добавить виджет»' : 'рабочем столе',
-            ),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.textContaining(apple ? '«Изменить виджет»' : 'меню лаунчера'),
-          findsOneWidget,
-        );
-        await tester.tap(find.byTooltip('Закрыть'));
-        await tester.pumpAndSettle();
-        for (final kind in JournalWidgetKind.values) {
-          final row = find.byKey(ValueKey('widget-kind-${kind.name}'));
-          await _reveal(tester, row);
-          await tester.tap(row);
-          await tester.pumpAndSettle();
-          expect(find.text('По нажатию'), findsOneWidget);
-          expect(find.text('Настройка этого виджета'), findsOneWidget);
-          expect(find.text(kind.title), findsWidgets);
-          await tester.tap(find.byTooltip('Закрыть'));
-          await tester.pumpAndSettle();
-        }
-        expect(store.widgetV2Rooms && store.widgetV2Personal, isTrue);
-        expect(tester.takeException(), isNull);
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
-    });
-  }
-
-  for (final brightness in Brightness.values) {
-    testWidgets('Ограничения виджетов и крупный шрифт · $brightness', (
-      tester,
-    ) async {
-      final store = await _mount(
-        tester,
-        size: const Size(320, 740),
-        brightness: brightness,
-        textScale: 2,
-      );
-      final original = store.settings.themeColor;
-      await _reveal(tester, find.text('Виджеты'));
-      await tester.tap(find.text('Виджеты'));
-      await tester.pumpAndSettle();
-      expect(find.text('Цвет виджетов'), findsNothing);
-      final disclosure = find.text('Личные данные на главном экране');
-      final rooms = find.text('Номера кабинетов');
-      for (final row in [disclosure, rooms]) {
-        await _reveal(tester, row);
-        await tester.tap(row);
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-      }
-      expect(store.widgetV2Rooms || store.widgetV2Personal, isFalse);
-      final lockHint = find.textContaining('здесь всегда скрыты');
-      await _reveal(tester, lockHint);
-      expect(lockHint, findsOneWidget);
-      await _reveal(tester, disclosure);
-      await tester.tap(disclosure);
-      await tester.pumpAndSettle();
-      expect(store.widgetV2Personal, isTrue);
-      expect(store.widgetV2Rooms, isFalse);
-      expect(store.settings.themeColor, original);
-    });
-  }
-
   testWidgets(
     'цвет и режим выбираются в оформлении, каталог сохраняет все прежние палитры',
     (tester) async {

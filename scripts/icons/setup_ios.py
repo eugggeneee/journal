@@ -159,9 +159,9 @@ def patch_delegate():
             s = s.replace(classic, classic + '\n    ' + classic_icon, 1)
         else:
             return False
-    # Widget installer replaces everything after this marker on each run.
+    # The tracking installer replaces the generated suffix on each run.
     # App-only channels must live BEFORE it, even when upgrading generated code.
-    marker = '// Journal widget bridge'
+    marker = '// Journal lesson tracking'
     def add_app_source(source, addition):
         if marker in source:
             return source.replace(marker, addition.lstrip() + '\n' + marker, 1)
@@ -184,7 +184,7 @@ def main():
         install_icons(json.load(f))
     if not patch_delegate():
         raise RuntimeError('Не удалось подключить канал в AppDelegate.swift')
-    subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'widgets', 'install.py'), 'ios'], check=True)
+    subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'tracking', 'ios', 'install.py')], check=True)
 
 
 if __name__ == '__main__':

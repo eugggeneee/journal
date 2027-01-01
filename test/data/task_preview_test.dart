@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:journal/core/dates.dart';
 import 'package:journal/data/models.dart';
 import 'package:journal/data/store.dart';
-import 'package:journal/logic/widget_catalog_v2.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -62,76 +61,6 @@ void main() {
       }
     },
   );
-
-  test('Снимок заданий сохраняет границы 14 дней, порядок семи строк и приватность', () async {
-    SharedPreferences.setMockInitialValues({});
-    final store = await AppStore.load();
-    addTearDown(store.dispose);
-    store.settings
-      ..group = '0000'
-      ..onboarded = true;
-    final day = DateTime(2028, 2, 28);
-    final offsets = [
-      14,
-      13,
-      12,
-      11,
-      10,
-      1,
-      3,
-      1,
-      2,
-      3,
-      2,
-      1,
-      0,
-      -1,
-      -2,
-      -3,
-      16,
-      0,
-    ];
-    store.tasks = [
-      for (final (i, offset) in offsets.indexed)
-        Task(
-          id: '$i',
-          text: 'Задание $i',
-          due: i.isOdd
-              ? DateTime.utc(2028, 2, 28 + offset, 12)
-              : addDays(day, offset),
-          done: i % 5 == 2,
-        ),
-    ];
-    JournalWidgetSnapshot snapshot(bool personal) =>
-        JournalWidgetSnapshot.build(
-          store,
-          DateTime.utc(2028, 2, 28, 10),
-          policy: (personal: personal, rooms: false),
-          deviceDay: day,
-        );
-    final open = store.openTasks;
-    final days = <String, int>{};
-    for (final t in open) {
-      final delta = dayDiff(t.due, day);
-      if (delta >= 0 && delta < 14) {
-        final key = ymd(t.due);
-        days[key] = (days[key] ?? 0) + 1;
-      }
-    }
-    final snap = snapshot(true);
-    final tasks = (snap.home['personal'] as Map)['tasks'] as Map;
-    expect(tasks['count'], open.length);
-    expect(tasks['totalCount'], store.tasks.length);
-    expect(tasks['overdue'], open.where((t) => dayDiff(t.due, day) < 0).length);
-    expect(tasks['later'], open.where((t) => dayDiff(t.due, day) >= 14).length);
-    expect(tasks['dueDays'], days);
-    expect(tasks['items'], [
-      for (final t in open.take(7)) {'text': t.text, 'due': ymd(t.due)},
-    ]);
-    expect(snap.lock.containsKey('personal'), isFalse);
-    expect(snapshot(false).home.containsKey('personal'), isFalse);
-    expect(jsonEncode(snap.lock), isNot(contains('Задание')));
-  });
 
   test(
     'Даты задания и пары при чтении копии сохраняют строгую проверку и формат',

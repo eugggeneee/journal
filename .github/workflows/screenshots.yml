@@ -41,9 +41,6 @@ on:
         description: Собрать два канала Penpot (только актуальная опубликованная версия выбранного канала)
         type: boolean
         default: false
-      widget_run:
-        description: Опциональный ID точного успешного нативного прогона виджетов
-        type: string
       resume_run:
         description: ID прошлого запуска для проверенного продолжения по готовым платформам
         type: string
@@ -539,7 +536,6 @@ jobs:
       RELEASE_KEY: ${{ needs.plan.outputs.key }}
       RECIPE_DIGEST: ${{ needs.plan.outputs.digest }}
       CAPTURE_RUNNER: ${{ needs.plan.outputs.runner }}
-      REQUESTED_WIDGET_RUN: ${{ inputs.widget_run || '' }}
       GIT_LFS_SKIP_SMUDGE: '1'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -577,12 +573,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          args=()
-          if [[ -n "$REQUESTED_WIDGET_RUN" ]]; then args=(--widget-run "$REQUESTED_WIDGET_RUN"); fi
           python3 scripts/project/penpot_current.py --app capture-app --recipe-root "$PWD" --originals originals \
-            --widgets "$RUNNER_TEMP/penpot-widgets" --out "$RUNNER_TEMP/current-penpot" \
+            --out "$RUNNER_TEMP/current-penpot" \
             --channel "$GALLERY_CHANNEL" --tag "$TAG" --source "$SOURCE_SHA" --recipe "$RECIPE_SHA" \
-            --recipe-digest "$RECIPE_DIGEST" --key "$RELEASE_KEY" --runner "$CAPTURE_RUNNER" "${args[@]}"
+            --recipe-digest "$RECIPE_DIGEST" --key "$RELEASE_KEY" --runner "$CAPTURE_RUNNER"
           echo 'Атлас собран, проверен; текущий указатель меняется только владельцем после публичного readback.' >> "$GITHUB_STEP_SUMMARY"
       - name: Сохранить только полный текущий атлас
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4

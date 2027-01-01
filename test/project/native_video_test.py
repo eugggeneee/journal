@@ -154,8 +154,8 @@ class NativeVideoTest(unittest.TestCase):
             self.assertEqual('x-journal-native-dpr' in fixture,platform=='android')
             for id in wide_ids(ROOT):self.assertIn("'"+id+"'",fixture)
             self.assertNotIn('orientation-probe',wide_ids(ROOT))
-            self.assertIn('widget-catalog',wide_ids(ROOT))
-        self.assertEqual(len(wide_ids(ROOT)),21)
+            self.assertIn('notifications',wide_ids(ROOT))
+        self.assertEqual(len(wide_ids(ROOT)),20)
 
     def test_known_historical_compact_overflow_rejected_before_runner(self):
         sha='007c3efcec2b79f11f93aa5964d01253cf65dcfd'

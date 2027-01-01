@@ -6,7 +6,7 @@ import '../../data/models.dart';
 import '../../logic/bells.dart';
 import '../absences/absence_sheet.dart';
 import '../app/scope.dart';
-import '../app/widget_tracking.dart' show LessonTrackingButton;
+import '../app/lesson_tracking.dart' show LessonTrackingButton;
 import '../app/reminder_field.dart';
 import '../grades/grade_sheet.dart';
 import '../kit/animation/reveal.dart';

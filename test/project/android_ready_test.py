@@ -33,9 +33,9 @@ class AndroidReadyTest(unittest.TestCase):
             self.run_probe(lambda _:'com.google.android.apps.nexuslauncher/.Home',anr)
         with self.assertRaisesRegex(RuntimeError,'ANR'):
             self.run_probe(lambda _:'Application Not Responding: com.android.systemui')
-        source = (ROOT/'scripts/acceptance/android.sh').read_text()
-        self.assertLess(source.index('trap diagnose EXIT'), source.index('android_ready.py'))
-        self.assertLess(source.index('android_ready.py'),source.index('adb install'))
+        # The production native lifecycle gate must prove readiness before installing the app.
+        source = (ROOT/'scripts/release/native_app.py').read_text()
+        self.assertLess(source.index('scripts/acceptance/android_ready.py'), source.index("adb('install'"))
 
     def test_exact_system_startup_anrs_with_launcher_in_front_stop_gate(self):
         # Actual event rows from 53001234634, 53001234560.

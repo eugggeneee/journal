@@ -9,24 +9,19 @@ from urllib.parse import urlencode
 
 from publish_verified import GitHub, PolicyError, SHA
 
-WIDGETS = 'widget-probes.yml'
+NATIVE = 'native-app.yml'
 CI = 'ci.yml'
 EXPECTED_JOBS = {
-    WIDGETS: {'apple (iPhone)', 'apple (iPad)', 'android (pixel_6)', 'android (pixel_tablet)'},
+    NATIVE: {'apple (iPhone)', 'apple (iPad)', 'android (pixel_6)', 'android (pixel_tablet)'},
     CI: {'Проверка репозитория', 'Анализ и тесты (0)', 'Анализ и тесты (1)'},
 }
 
 
-# Real step names from GitHub Actions. A green job with skipped verification
-# is not sufficient proof; those names changed when Android partial uploads
-# were split from successful matrix archives.
-APPLE_STEPS = {'Render entire native family and state matrix',
-               'Verify every planned image and record exact source',
-               'Preserve full verified native matrix'}
-ANDROID_STEPS = {'Verify every Android matrix image and record exact source',
-                 'Preserve full verified Android matrix'}
-ANDROID_LEGACY_STEPS = {'Run python3 scripts/acceptance/verify.py "$JOURNAL_PROBE_DEVICE"',
-                        'Run actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4'}
+# Require the actual device operation and its successful receipt upload.
+APPLE_STEPS = {'Verify native tracking boundaries','Build native Apple hosts',
+               'Verify installed Apple host lifecycle','Preserve verified native receipt'}
+ANDROID_STEPS = {'Build native Android hosts','Verify installed Android host lifecycle',
+                 'Preserve verified native receipt'}
 CI_STEPS = {
     'Проверка репозитория': {'Run python3 scripts/project/check.py',
                              'Run python3 -m unittest discover -s test/project -p "*_test.py"'},
@@ -44,11 +39,11 @@ def successful_steps(job, workflow):
     if name.startswith('apple ('):
         return APPLE_STEPS <= done
     if name.startswith('android ('):
-        return ANDROID_STEPS <= done or ANDROID_LEGACY_STEPS <= done
+        return ANDROID_STEPS <= done
     return True
 
 
-def native_artifacts(data, rid, sha, repository_id):
+def native_artifacts(data, rid, sha, repository_id, attempt):
     """Return one full artifact per device, bound to this run's exact SHA.
 
     GitHub retains artifacts with the same name across attempts. Never choose
@@ -58,16 +53,21 @@ def native_artifacts(data, rid, sha, repository_id):
     if len(artifacts) != data['total_count']:
         return []
     chosen = []
-    for prefix in ('widget-v2-ios-render-iPhone', 'widget-v2-ios-render-iPad',
-                   'widget-v2-android-pixel_6', 'widget-v2-android-pixel_tablet'):
-        name = f'{prefix}-{rid}'
-        matches = [a for a in artifacts if a['name'] == name]
+    for device in ('iPhone','iPad','pixel_6','pixel_tablet'):
+        prefix = f'native-app-{device}-{rid}-'
+        matches = [(int(tail), a) for a in artifacts if a['name'].startswith(prefix)
+                   and (tail := a['name'][len(prefix):]).isascii() and tail.isdigit()
+                   and 1 <= int(tail) <= attempt and str(int(tail)) == tail]
         if not matches:
             return []
-        a = max(matches, key=lambda a: (a['created_at'], int(a['id'])))
+        latest = max(n for n, _ in matches)
+        candidates = [a for n, a in matches if n == latest]
+        if len(candidates) != 1:
+            return []
+        a = candidates[0]
         src = a.get('workflow_run') or {}
         digest = a.get('digest') or ''
-        if (a['expired'] or a['size_in_bytes'] <= 0 or len(digest) != 71 or
+        if (not isinstance(a.get('id'), int) or a['id'] <= 0 or a['expired'] or a['size_in_bytes'] <= 0 or len(digest) != 71 or
                 not digest.startswith('sha256:') or re.fullmatch(r'[0-9a-f]{64}', digest[7:]) is None or
                 src.get('id') != rid or src.get('head_sha') != sha or
                 src.get('repository_id') != repository_id or src.get('head_repository_id') != repository_id):
@@ -88,7 +88,9 @@ def receipt(api, repo, workflow, sha):
         if workflow == CI and (run['event'] not in ('push', 'workflow_dispatch') or run['head_branch'] != 'main'):
             continue
         # A PR may run untrusted code or test a synthetic merge; never accept it as release proof.
-        if workflow == WIDGETS and run['event'] != 'workflow_dispatch':
+        if workflow == NATIVE and (run['event'] != 'workflow_dispatch' or run['head_branch'] != 'main' or
+                run.get('actor', {}).get('login') != repo.split('/')[0] or
+                run.get('triggering_actor', {}).get('login') != repo.split('/')[0]):
             continue
         rid, attempt = int(run['id']), int(run['run_attempt'])
         # Latest result per job across attempts includes already-green jobs from a failed-jobs rerun.
@@ -98,9 +100,9 @@ def receipt(api, repo, workflow, sha):
                 len(names) != len(jobs['jobs']) or not EXPECTED_JOBS[workflow].issubset(names) or
                 any(j['conclusion'] != 'success' or not successful_steps(j, workflow) for j in jobs['jobs'])):
             continue
-        if workflow == WIDGETS:
+        if workflow == NATIVE:
             data = api('GET', f'/actions/runs/{rid}/artifacts?per_page=100')
-            artifacts = native_artifacts(data, rid, sha, run['repository']['id'])
+            artifacts = native_artifacts(data, rid, sha, run['repository']['id'], attempt)
             if not artifacts:
                 continue
             for a in artifacts:
@@ -116,7 +118,7 @@ def main():
     repo = os.environ['GITHUB_REPOSITORY']
     github = GitHub(repo, os.environ['GH_TOKEN'])
     results = {}
-    for key, workflow in [('ci', CI), ('native', WIDGETS)]:
+    for key, workflow in [('ci', CI), ('native', NATIVE)]:
         run = receipt(github.request, repo, workflow, sha)
         results[key] = 'true' if run else 'false'
         print(f'{key}: ' + (f'https://github.com/{repo}/actions/runs/{run.split("/")[0]} (attempt {run.split("/")[1]}, {sha})' if run else 'run fresh checks'))

@@ -23,8 +23,8 @@ class AndroidPrebootHostTest(unittest.TestCase):
                       'script: bash scripts/acceptance/android_adb.sh probe python3 scripts/video/motion_review.py record'):
             self.assertIn(value,action)
         self.assertIn('android_preboot_host.py',workflow)
-        widgets=(ROOT/'.github/workflows/widget-probes.yml').read_text()
-        self.assertNotIn('--host-diagnostics',widgets)
+        native=(ROOT/'.github/workflows/native-app.yml').read_text()
+        self.assertNotIn('--host-diagnostics',native)
 
     def test_actual_affinity_and_ancestor_quota_are_not_nominal_cpu_count(self):
         import android_preboot_host as host
