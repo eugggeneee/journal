@@ -160,6 +160,12 @@ Future<void> _mount(
   double bottomInset = 34,
 }) async {
   final initialNow = minskInstant(_day, minute);
+  // A deliberately inactive clock does not repaint on the async load. Its
+  // explicit initial event below must cross a day boundary, like the original
+  // manual fixture, but without depending on the runner's wall-clock date.
+  final seededNow = manualClock
+      ? minskInstant(addDays(_day, -1), minute)
+      : initialNow;
   t.view
     ..devicePixelRatio = 1
     ..physicalSize = size
@@ -198,7 +204,7 @@ Future<void> _mount(
                       // The visible clock keeps polling even in reduced
                       // motion. A one-shot onVisibleClock below cannot freeze
                       // its time source across a fold or a wall-clock minute.
-                      clockNow: clockNow ?? () => initialNow,
+                      clockNow: clockNow ?? () => seededNow,
                     ),
                   ),
                 ),
@@ -926,6 +932,10 @@ void main() {
       final clock = find.byKey(const ValueKey('home-timer-clock'));
       final home = t.state(find.byType(HomePage)) as VisibleClock<HomePage>;
       expect(home.visibleClockActive, isFalse);
+      expect(repo.calls, [
+        (_group, addDays(_day, -1), false),
+        (_group, _day, false),
+      ]);
       final timerSlot = find.byKey(const ValueKey('home-timer-visual-offset'));
       expect(t.widget<Text>(clock).data, '1:40');
       expect(t.widget<Text>(clock).style!.fontSize, 134);
@@ -1007,6 +1017,11 @@ void main() {
         );
         await _mount(t, store, repo, theme: theme, manualClock: true);
         final home = t.state(find.byType(HomePage)) as VisibleClock<HomePage>;
+        expect(home.visibleClockActive, isFalse);
+        expect(repo.calls, [
+          (_group, addDays(_day, -1), false),
+          (_group, _day, false),
+        ]);
         final hero = find.byType(HeroSurface);
         const partial = BellProfile(slots: {1: BellSlot(start: 500, end: 600)});
         const lunch = BellProfile(
